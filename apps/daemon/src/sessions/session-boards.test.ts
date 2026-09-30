@@ -23,7 +23,7 @@ import {
   BOARD_MAX_BYTES,
   BOARD_MAX_MERMAID_CHARS,
   BOARD_MAX_SHAPES,
-  BOARDS_MAX_PER_CONTEXT,
+  BOARDS_MAX_PER_STATION,
   BOARDS_MAX_PER_SESSION,
   type BoardShape,
   type BoardsRecord,
@@ -38,7 +38,7 @@ import {
 import {
   projectSnapshot,
   withConversationRun,
-  type ContextRecord,
+  type StationRecord,
   type SessionRecord,
   type StateDocument,
 } from "../state/state-document"
@@ -62,7 +62,7 @@ const session = (
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "sh" },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   ...(run === undefined ? {} : { run }),
 })
 
@@ -81,7 +81,7 @@ const world = async (): Promise<{
 }> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-boards-"))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const context: ContextRecord = {
+  const station: StationRecord = {
     id: "planner",
     title: "Planner",
     updatedRevision: 0,
@@ -97,11 +97,11 @@ const world = async (): Promise<{
   }
   await writer.write((document: StateDocument) => ({
     ...document,
-    contexts: [context],
-    archived: [{ contextId: "planner", session: conversation("sess-old") }],
+    stations: [station],
+    archived: [{ stationId: "planner", session: conversation("sess-old") }],
   }))
   const boardsOf = (id: string) => {
-    for (const held of writer.current().contexts) {
+    for (const held of writer.current().stations) {
       const found = held.sessions.find((candidate) => candidate.id === id)
       if (found?.run?.kind === "conversation") return found.run.boards
     }
@@ -175,21 +175,21 @@ describe("board.patch", () => {
     await writer.close()
   })
 
-  test("the same guard covers context boards and refuses invalid revisions", async () => {
+  test("the same guard covers station boards and refuses invalid revisions", async () => {
     const { writer, boards } = await world()
     const add = { op: "add" as const, shape: rect("a") }
     for (const expectedRevision of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN]) {
-      await expect(boards.patch({ context: "planner", board: "notes", create: true, expectedRevision, ops: [add] }, user))
+      await expect(boards.patch({ station: "planner", board: "notes", create: true, expectedRevision, ops: [add] }, user))
         .rejects.toThrow(/expectedRevision must be a nonnegative safe integer/)
     }
-    await boards.patch({ context: "planner", board: "notes", create: true, expectedRevision: 0, ops: [add] }, user)
+    await boards.patch({ station: "planner", board: "notes", create: true, expectedRevision: 0, ops: [add] }, user)
     const before = writer.current()
-    await expect(boards.patch({ context: "planner", board: "notes", expectedRevision: 0, ops: [
+    await expect(boards.patch({ station: "planner", board: "notes", expectedRevision: 0, ops: [
       { op: "remove", id: "a" },
     ] }, user)).rejects.toThrow('The board "notes" is at revision 1, not expected revision 0.')
     expect(writer.current()).toBe(before)
-    await boards.patch({ context: "planner", board: "notes", expectedRevision: 1, ops: [{ op: "remove", id: "a" }] }, user)
-    expect(writer.current().contexts[0]?.boards?.notes).toMatchObject({ revision: 2, shapes: [] })
+    await boards.patch({ station: "planner", board: "notes", expectedRevision: 1, ops: [{ op: "remove", id: "a" }] }, user)
+    expect(writer.current().stations[0]?.boards?.notes).toMatchObject({ revision: 2, shapes: [] })
     await writer.close()
   })
 
@@ -267,7 +267,7 @@ describe("board.patch", () => {
     expect(boardsOf("sess-plan")).toEqual({ plan: { name: "the plan", revision: 3, shapes: [] } })
 
     /* The wire carries the boards whole, as a copy. */
-    const projected = projectSnapshot(writer.current()).contexts[0]!.sessions[0]!
+    const projected = projectSnapshot(writer.current()).stations[0]!.sessions[0]!
     expect(projected.conversation?.boards).toEqual(boardsOf("sess-plan"))
     expect(projected.conversation?.boards).not.toBe(boardsOf("sess-plan"))
     await writer.close()
@@ -486,17 +486,17 @@ describe("board.patch", () => {
     await writer.close()
   })
 
-  test("a session credential implies its own conversation; the user and context code name one", async () => {
+  test("a session credential implies its own conversation; the user and station code name one", async () => {
     const { writer, boards, boardsOf } = await world()
     await expect(boards.patch({ board: "plan", ops: [{ op: "clear" }] }, user)).rejects.toThrow(
       /needs the session whose board/,
     )
     await boards.patch({ board: "plan", create: true, ops: [{ op: "add", shape: rect("a") }] }, own)
     await boards.patch(
-      { session: "sess-plan", board: "plan", ops: [{ op: "rename", name: "by context" }] },
-      { kind: "context", contextId: "planner" },
+      { session: "sess-plan", board: "plan", ops: [{ op: "rename", name: "by station" }] },
+      { kind: "station", stationId: "planner" },
     )
-    expect(boardsOf("sess-plan")?.plan?.name).toBe("by context")
+    expect(boardsOf("sess-plan")?.plan?.name).toBe("by station")
     await writer.close()
   })
 
@@ -533,7 +533,7 @@ describe("board.patch", () => {
       ops: [{ op: "rename", name: "Closed plan" }, { op: "drop" }],
     }, user)
     expect(Object.keys(boardsOf("sess-plan") as object)).toEqual(["two"])
-    const archived = writer.current().contexts[0]!.sessions[0]!.run
+    const archived = writer.current().stations[0]!.sessions[0]!.run
     if (archived?.kind !== "conversation") throw new Error("unreachable")
     expect(
       (archived as typeof archived & { archivedBoards?: BoardsRecord }).archivedBoards,
@@ -560,7 +560,7 @@ describe("board.patch", () => {
       name: "Closed plan",
       shapes: [rect("a")],
     })
-    const restored = writer.current().contexts[0]!.sessions[0]!.run
+    const restored = writer.current().stations[0]!.sessions[0]!.run
     if (restored?.kind !== "conversation") throw new Error("unreachable")
     expect(
       (restored as typeof restored & { archivedBoards?: BoardsRecord })
@@ -572,7 +572,7 @@ describe("board.patch", () => {
 
     await boards.patch({ session: "sess-plan", board: "two", ops: [{ op: "drop" }] }, user)
     expect(Object.keys(boardsOf("sess-plan") as object)).toEqual(["one"])
-    const record = writer.current().contexts[0]!.sessions[0]!.run
+    const record = writer.current().stations[0]!.sessions[0]!.run
     if (record?.kind !== "conversation") throw new Error("unreachable")
     expect(
       (record as typeof record & { archivedBoards?: BoardsRecord }).archivedBoards,
@@ -720,7 +720,7 @@ describe("board.patch", () => {
     expect(validateSpawnLink(document, link, worker)).toBe("sess-plan")
 
     const linked = linkShapeInDocument(document, link, user, "sess-new")
-    const board = linked.contexts[0]!.sessions[0]!.run
+    const board = linked.stations[0]!.sessions[0]!.run
     if (board?.kind !== "conversation") throw new Error("unreachable")
     expect(board.boards?.plan?.revision).toBe(2)
     expect(board.boards?.plan?.shapes[0]?.link).toEqual({ session: "sess-new" })
@@ -728,13 +728,13 @@ describe("board.patch", () => {
     expect(() => linkShapeInDocument(linked, link, user, "sess-other")).toThrow(/already stands for "sess-new"/)
     /* A session that never stood takes its link back, including from a board
        closed before the session left; untouched boards stay untouched. */
-    const standing = linked.contexts[0]!.sessions[0]!.run
+    const standing = linked.stations[0]!.sessions[0]!.run
     if (standing?.kind !== "conversation") throw new Error("unreachable")
     const withArchived: StateDocument = {
       ...linked,
-      contexts: linked.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((candidate) =>
+      stations: linked.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((candidate) =>
           candidate.id === "sess-plan"
             ? withConversationRun(
                 { ...candidate },
@@ -750,7 +750,7 @@ describe("board.patch", () => {
       })),
     }
     const unlinked = unlinkSessionInDocument(withArchived, "sess-new")
-      .contexts[0]!.sessions[0]!.run
+      .stations[0]!.sessions[0]!.run
     if (unlinked?.kind !== "conversation") throw new Error("unreachable")
     expect(unlinked.boards?.plan?.revision).toBe(3)
     expect("link" in (unlinked.boards?.plan?.shapes[0] ?? {})).toBe(false)
@@ -770,7 +770,7 @@ describe("board.patch", () => {
     await expect(
       boards.patch(
         { session: "sess-plan", board: "plan", ops: [{ op: "clear" }] },
-        { kind: "context", contextId: "planner" },
+        { kind: "station", stationId: "planner" },
         {
           assertLive: () => {
             throw new Error("retired")
@@ -794,10 +794,10 @@ describe("the hand behind a selection", () => {
     expect(boardsOf("sess-plan")?.plan).toMatchObject({ selection: ["a"], selectedBy: "user" })
     await boards.patch({ board: "plan", ops: [{ op: "select", ids: ["b"] }] }, own)
     expect(boardsOf("sess-plan")?.plan).toMatchObject({ selection: ["b"], selectedBy: { session: "sess-plan" } })
-    /* Context code holds the socket, not a conversation: it selects as the user. */
+    /* Station code holds the socket, not a conversation: it selects as the user. */
     await boards.patch(
       { session: "sess-plan", board: "plan", ops: [{ op: "select", ids: ["a", "b"] }] },
-      { kind: "context", contextId: "planner" },
+      { kind: "station", stationId: "planner" },
     )
     expect(boardsOf("sess-plan")?.plan).toMatchObject({ selection: ["a", "b"], selectedBy: "user" })
     expect(await boards.read({ session: "sess-plan", board: "plan" }, user)).toMatchObject({
@@ -957,14 +957,14 @@ describe("board.read", () => {
     })
     /* The answer is a copy, never the document's own value. */
     const answer = await boards.read({ board: "plan" }, own)
-    const held = writer.current().contexts[0]!.sessions[0]!.run
+    const held = writer.current().stations[0]!.sessions[0]!.run
     expect("boards" in answer ? answer.boards.plan : undefined).not.toBe(
       held?.kind === "conversation" ? held.boards?.plan : undefined,
     )
     await writer.close()
   })
 
-  test("a linked session reads the board it is linked on and nothing else; the user and context code read all", async () => {
+  test("a linked session reads the board it is linked on and nothing else; the user and station code read all", async () => {
     const { writer, boards } = await world()
     await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
     await boards.patch({ session: "sess-plan", board: "private", create: true, ops: [{ op: "add", shape: rect("z") }] }, user)
@@ -976,11 +976,11 @@ describe("board.read", () => {
     await boards.patch({ board: "plan", ops: [{ op: "link", id: "a", session: "sess-worker" }] }, own)
     expect(idsOf(await boards.read({ session: "sess-plan" }, worker))).toEqual(["plan"])
     expect(idsOf(await boards.read({ session: "sess-plan", board: "plan" }, worker))).toEqual(["plan"])
-    expect(idsOf(await boards.read({ session: "sess-plan" }, { kind: "context", contextId: "planner" }))).toEqual([
+    expect(idsOf(await boards.read({ session: "sess-plan" }, { kind: "station", stationId: "planner" }))).toEqual([
       "plan",
       "private",
     ])
-    /* The user and context code name the session; a terminal or unknown one refuses. */
+    /* The user and station code name the session; a terminal or unknown one refuses. */
     await expect(boards.read({}, user)).rejects.toThrow(/needs the session/)
     await expect(boards.read({ session: "sess-shell" }, user)).rejects.toThrow(/is a terminal/)
     await expect(boards.read({ session: "sess-plan", board: "nope" }, user)).rejects.toThrow(/holds no board "nope"/)
@@ -1092,7 +1092,7 @@ describe("file cards", () => {
 
     /* `sess-plan` is on "local"; this card names "devbox". The person
        cannot open it from here whatever is on disk over there, because a
-       context may only read its own machine. */
+       station may only read its own machine. */
     const away = await patch([{ op: "add", shape: card("ev") }])
     expect(away).toEqual({ cards: [{ id: "ev", machine: "devbox", onThisMachine: false }] })
     /* And it still landed: this reports, it does not refuse. */
@@ -1160,7 +1160,7 @@ describe("file cards", () => {
     let writer = await open()
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: [
+      stations: [
         {
           id: "planner",
           title: "Planner",
@@ -1196,7 +1196,7 @@ describe("file cards", () => {
     const wire = JSON.stringify(page !== undefined && "shapes" in page ? page.shapes[1] : undefined)
     expect(wire).toContain("state-writer.ts")
     for (const key of ["bytes", "excerpt", "content", "text", "retained"]) expect(wire).not.toContain(`"${key}"`)
-    const projected = projectSnapshot(writer.current()).contexts[0]!.sessions[0]!.conversation?.boards?.plan
+    const projected = projectSnapshot(writer.current()).stations[0]!.sessions[0]!.conversation?.boards?.plan
     const snapshot = JSON.stringify(projected?.shapes[1])
     expect(snapshot).toContain("state-writer.ts")
     for (const key of ["bytes", "excerpt", "content", "text", "retained"]) expect(snapshot).not.toContain(`"${key}"`)
@@ -1237,9 +1237,9 @@ describe("Mermaid diagrams", () => {
   const diagram = (id: string, source: string, x = 0) => ({ id, kind: "mermaid" as const, x, y: 0, w: 640, h: 400, source })
   const seedLegacy = (writer: StateWriter, shapes: BoardShape[]) => writer.write((document: StateDocument) => ({
     ...document,
-    contexts: document.contexts.map((context) => ({
-      ...context,
-      sessions: context.sessions.map((session): SessionRecord => session.id === "sess-plan" && session.run?.kind === "conversation"
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session): SessionRecord => session.id === "sess-plan" && session.run?.kind === "conversation"
         ? { ...session, run: { ...session.run, boards: { ...(session.run.boards ?? {}), plan: { revision: 1, shapes } } } } as SessionRecord
         : session),
     })),
@@ -1264,7 +1264,7 @@ describe("Mermaid diagrams", () => {
     let writer = await open()
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: [{ id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [conversation("sess-plan")] }],
+      stations: [{ id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [conversation("sess-plan")] }],
     }))
     let boards = createSessionBoards({ writer })
     expect(sources).toHaveLength(38)
@@ -1372,13 +1372,13 @@ describe("Mermaid diagrams", () => {
   })
 })
 
-/* A context's own boards: the second owner. prs keys one per PR, so the
+/* A station's own boards: the second owner. prs keys one per PR, so the
    drawing outlives every lane that drew on it; the scope follows hosting. */
-describe("context boards", () => {
-  const twoContexts = async () => {
-    const directory = await mkdtemp(join(tmpdir(), "tend-context-boards-"))
+describe("station boards", () => {
+  const twoStations = async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-station-boards-"))
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    const context = (id: string, sessions: SessionRecord[]): ContextRecord => ({
+    const station = (id: string, sessions: SessionRecord[]): StationRecord => ({
       id,
       title: id,
       updatedRevision: 0,
@@ -1390,23 +1390,23 @@ describe("context boards", () => {
     })
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: [
-        context("prs", [conversation("sess-review"), conversation("sess-fix")]),
-        context("workers", [conversation("sess-worker-1")]),
+      stations: [
+        station("prs", [conversation("sess-review"), conversation("sess-fix")]),
+        station("workers", [conversation("sess-worker-1")]),
       ],
     }))
-    const held = () => writer.current().contexts.find((c) => c.id === "prs")?.boards
+    const held = () => writer.current().stations.find((c) => c.id === "prs")?.boards
     return { writer, boards: createSessionBoards({ writer }), held }
   }
   const review = { kind: "agent", sessionId: "sess-review" } as const
   const fixer = { kind: "agent", sessionId: "sess-fix" } as const
   const foreign = { kind: "agent", sessionId: "sess-worker-1" } as const
-  const prsCode = { kind: "context", contextId: "prs" } as const
-  const workersCode = { kind: "context", contextId: "workers" } as const
-  const pr = { context: "prs", board: "pr:3075" }
+  const prsCode = { kind: "station", stationId: "prs" } as const
+  const workersCode = { kind: "station", stationId: "workers" } as const
+  const pr = { station: "prs", board: "pr:3075" }
 
-  test("the user, the owning context, and any session hosted in it draw; a foreign context or session is refused by name", async () => {
-    const { writer, boards, held } = await twoContexts()
+  test("the user, the owning station, and any session hosted in it draw; a foreign station or session is refused by name", async () => {
+    const { writer, boards, held } = await twoStations()
     await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("registry") }] }, user)
     await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("rls", 200) }] }, prsCode)
     await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("importer", 400) }] }, review)
@@ -1419,7 +1419,7 @@ describe("context boards", () => {
     })
     await expect(
       boards.patch({ ...pr, ops: [{ op: "add", shape: rect("x") }] }, foreign),
-    ).rejects.toThrow(/on its context's boards; "sess-worker-1" is none of those for "prs\/pr:3075"/)
+    ).rejects.toThrow(/on its station's boards; "sess-worker-1" is none of those for "prs\/pr:3075"/)
     await expect(
       boards.patch({ ...pr, ops: [{ op: "add", shape: rect("x") }] }, workersCode),
     ).rejects.toThrow(/"workers" does not hold "prs\/pr:3075"/)
@@ -1432,64 +1432,64 @@ describe("context boards", () => {
       "importer",
       "backfill",
     ])
-    /* The context's boards never touch a conversation's. */
-    for (const context of writer.current().contexts) {
-      for (const session of context.sessions) {
+    /* The station's boards never touch a conversation's. */
+    for (const station of writer.current().stations) {
+      for (const session of station.sessions) {
         expect(session.run?.kind === "conversation" ? session.run.boards : undefined).toBeUndefined()
       }
     }
     await writer.close()
   })
 
-  test("a holder is a session or a context, never both, and a context must be on the board", async () => {
-    const { writer, boards } = await twoContexts()
+  test("a holder is a session or a station, never both, and a station must be on the board", async () => {
+    const { writer, boards } = await twoStations()
     await expect(
-      boards.patch({ session: "sess-review", context: "prs", board: "x", ops: [{ op: "clear" }] }, user),
+      boards.patch({ session: "sess-review", station: "prs", board: "x", ops: [{ op: "clear" }] }, user),
     ).rejects.toThrow(/name one, not both/)
     await expect(
-      boards.patch({ context: "nope", board: "x", ops: [{ op: "clear" }] }, user),
-    ).rejects.toThrow(/The context "nope" is not on the board/)
+      boards.patch({ station: "nope", board: "x", ops: [{ op: "clear" }] }, user),
+    ).rejects.toThrow(/The station "nope" is not on the board/)
     await writer.close()
   })
 
   test("reads name the owner; a hosted session sees every board, a foreign one only what it is linked on", async () => {
-    const { writer, boards } = await twoContexts()
+    const { writer, boards } = await twoStations()
     await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
-    await boards.patch({ context: "prs", board: "pr:3078", create: true, ops: [{ op: "add", shape: rect("b") }] }, user)
-    const owner = { context: "prs" }
-    expect(await boards.read({ context: "prs" }, review)).toEqual({
+    await boards.patch({ station: "prs", board: "pr:3078", create: true, ops: [{ op: "add", shape: rect("b") }] }, user)
+    const owner = { station: "prs" }
+    expect(await boards.read({ station: "prs" }, review)).toEqual({
       boards: {
         "pr:3075": { revision: 1, shapes: [rect("a")] },
         "pr:3078": { revision: 1, shapes: [rect("b")] },
       },
       owner,
     })
-    expect(await boards.read({ context: "prs", board: "pr:3078", since: 1 }, prsCode)).toEqual({
+    expect(await boards.read({ station: "prs", board: "pr:3078", since: 1 }, prsCode)).toEqual({
       boards: { "pr:3078": { revision: 1, unchanged: true } },
       owner,
     })
-    expect(await boards.read({ context: "prs" }, foreign)).toEqual({ boards: {}, owner })
-    await expect(boards.read({ context: "prs", board: "pr:3075" }, foreign)).rejects.toThrow(
+    expect(await boards.read({ station: "prs" }, foreign)).toEqual({ boards: {}, owner })
+    await expect(boards.read({ station: "prs", board: "pr:3075" }, foreign)).rejects.toThrow(
       /none of those for "prs\/pr:3075"/,
     )
-    await expect(boards.read({ context: "prs", board: "pr:9" }, user)).rejects.toThrow(
-      /The context "prs" holds no board "pr:9"/,
+    await expect(boards.read({ station: "prs", board: "pr:9" }, user)).rejects.toThrow(
+      /The station "prs" holds no board "pr:9"/,
     )
-    const image = await boards.read({ context: "prs", board: "pr:3075", as: "image" }, fixer)
+    const image = await boards.read({ station: "prs", board: "pr:3075", as: "image" }, fixer)
     expect("data" in image && image.board).toBe("pr:3075")
     await writer.close()
   })
 
-  test("a context board keeps no history: drop deletes it, restore and the archive read refuse", async () => {
-    const { writer, boards, held } = await twoContexts()
+  test("a station board keeps no history: drop deletes it, restore and the archive read refuse", async () => {
+    const { writer, boards, held } = await twoStations()
     await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
     await boards.patch({ ...pr, ops: [{ op: "drop" }] }, prsCode)
     expect(held()).toBeUndefined()
-    expect(Object.hasOwn(writer.current().contexts[0]!, "boards")).toBe(false)
+    expect(Object.hasOwn(writer.current().stations[0]!, "boards")).toBe(false)
     await expect(boards.patch({ ...pr, ops: [{ op: "restore" }] }, user)).rejects.toThrow(
       /keep no history; there is nothing to restore/,
     )
-    await expect(boards.archived({ context: "prs" }, user)).rejects.toThrow(/keep no history/)
+    await expect(boards.archived({ station: "prs" }, user)).rejects.toThrow(/keep no history/)
     /* The id is free again: a new board, from revision one. */
     await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("b") }] }, review)
     expect(held()?.["pr:3075"]?.revision).toBe(1)
@@ -1497,24 +1497,24 @@ describe("context boards", () => {
   })
 
   test("the shelf is wider than a conversation's, and refuses whole past it", async () => {
-    const { writer, boards } = await twoContexts()
-    for (let index = 0; index < BOARDS_MAX_PER_CONTEXT; index += 1) {
-      await boards.patch({ context: "prs", board: `pr:${index}`, create: true, ops: [{ op: "clear" }] }, user)
+    const { writer, boards } = await twoStations()
+    for (let index = 0; index < BOARDS_MAX_PER_STATION; index += 1) {
+      await boards.patch({ station: "prs", board: `pr:${index}`, create: true, ops: [{ op: "clear" }] }, user)
     }
     await expect(
-      boards.patch({ context: "prs", board: "pr:one-more", create: true, ops: [{ op: "clear" }] }, user),
-    ).rejects.toThrow(new RegExp(`The context "prs" already holds ${BOARDS_MAX_PER_CONTEXT} boards`))
+      boards.patch({ station: "prs", board: "pr:one-more", create: true, ops: [{ op: "clear" }] }, user),
+    ).rejects.toThrow(new RegExp(`The station "prs" already holds ${BOARDS_MAX_PER_STATION} boards`))
     await writer.close()
   })
 
-  test("context boards ride the snapshot whole, beside the context's sessions", async () => {
-    const { writer, boards } = await twoContexts()
+  test("station boards ride the snapshot whole, beside the station's sessions", async () => {
+    const { writer, boards } = await twoStations()
     await boards.patch({ ...pr, create: true, ops: [{ op: "add", shape: rect("a") }] }, user)
     const snapshot = projectSnapshot(writer.current())
-    const prs = snapshot.contexts.find((context) => context.id === "prs")
+    const prs = snapshot.stations.find((station) => station.id === "prs")
     expect(prs?.boards).toEqual({ "pr:3075": { revision: 1, shapes: [rect("a")] } })
-    expect(prs?.boards).not.toBe(writer.current().contexts[0]!.boards)
-    expect(snapshot.contexts.find((context) => context.id === "workers")?.boards).toBeUndefined()
+    expect(prs?.boards).not.toBe(writer.current().stations[0]!.boards)
+    expect(snapshot.stations.find((station) => station.id === "workers")?.boards).toBeUndefined()
     await writer.close()
   })
 })

@@ -32,7 +32,7 @@ type MethodName<Value, Prefix extends string = ""> = {
 /** Public lifecycle machinery and the deprecated `contexts` alias are not
  *  call paths. */
 type TendNonToolKey = "manage" | "contexts"
-/** Handle-only powers: reachable by trusted context code, never a wire verb. */
+/** Handle-only powers: reachable by trusted station code, never a wire verb. */
 type TendHandleOnlyPath =
   | "stations.host"
   | "stations.release"
@@ -81,7 +81,7 @@ export type TendToolDefinition = {
   /** A session credential implies its own id. Only entries carrying this
    *  projection are in an agent's direct reach. */
   readonly agent?: { readonly omit: readonly string[] }
-  /** Trusted context code alone; omit this path from direct user tools too. */
+  /** Trusted station code alone; omit this path from direct user tools too. */
   readonly user?: false
 }
 
@@ -96,9 +96,9 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
       ? (session as { id: string }).id : AGENT_TOOL_RESOURCE
   }
   const target = name === "requests.open" ? input.to
-    : name === "requests.list" ? (input.id ?? input.contextId)
+    : name === "requests.list" ? (input.id ?? input.stationId)
     : name.startsWith("requests.") ? input.id
-    : name.startsWith("board.") ? (input.session ?? input.context)
+    : name.startsWith("board.") ? (input.session ?? input.station)
     : input.id
   return typeof target === "string" ? target : AGENT_TOOL_RESOURCE
 }
@@ -133,7 +133,7 @@ const stringMapToolSchema = {
   additionalProperties: { type: "string" },
 } as const satisfies ToolJsonSchema
 
-const contextIdToolSchema = {
+const stationIdToolSchema = {
   type: "string",
   minLength: 1,
   maxLength: 80,
@@ -197,9 +197,9 @@ const sessionRefToolSchema = {
     target: {
       type: "object",
       additionalProperties: false,
-      required: ["context", "desk"],
+      required: ["station", "desk"],
       properties: {
-        context: { ...contextIdToolSchema, description: "A context id." },
+        station: { ...stationIdToolSchema, description: "A station id." },
         desk: {
           type: "string",
           minLength: 1,
@@ -266,25 +266,25 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "draw",
     kind: "verb",
-    description: "Draw to a context's region.",
+    description: "Draw to a station's region.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["contextId", "view"],
-      properties: { contextId: nonEmptyStringToolSchema, view: {} },
+      required: ["stationId", "view"],
+      properties: { stationId: nonEmptyStringToolSchema, view: {} },
     },
   },
   {
     name: "sessions.spawn",
     kind: "verb",
     description:
-      "Spawn a session in a context: a terminal launch, or a conversation on the context's agent program.",
+      "Spawn a session in a station: a terminal launch, or a conversation on the station's agent program.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["contextId", "displayName"],
+      required: ["stationId", "displayName"],
       properties: {
-        contextId: nonEmptyStringToolSchema,
+        stationId: nonEmptyStringToolSchema,
         displayName: displayNameToolSchema,
         subtitle: { type: "string" },
         refs: sessionRefsToolSchema,
@@ -297,7 +297,7 @@ export const TEND_TOOL_DEFINITIONS = [
           required: [],
           properties: {
             /* The program the conversation starts on, by catalog id; absent,
-               the context's declared agent (AG-03). */
+               the station's declared agent (AG-03). */
             program: { type: "string" },
             prompt: { type: "string" },
             cwd: { type: "string" },
@@ -326,7 +326,7 @@ export const TEND_TOOL_DEFINITIONS = [
             shape: nonEmptyStringToolSchema,
           },
         },
-        /* The delegating session, in the same context: the child's tether. */
+        /* The delegating session, in the same station: the child's tether. */
         parent: nonEmptyStringToolSchema,
       },
     },
@@ -346,14 +346,14 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.move",
     kind: "verb",
-    description: "Move a session to another context.",
+    description: "Move a session to another station.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "contextId"],
+      required: ["id", "stationId"],
       properties: {
         id: nonEmptyStringToolSchema,
-        contextId: nonEmptyStringToolSchema,
+        stationId: nonEmptyStringToolSchema,
       },
     },
   },
@@ -420,7 +420,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to a session's mailbox. An agent needs a current session grant for this exact recipient id. The author is stamped from your credential. Once committed, the daemon delivers it to the recipient itself: a running agent hears it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Trusted context code may retain advanceInputRevision: true for human-answer delivery. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to a session's mailbox. An agent needs a current session grant for this exact recipient id. The author is stamped from your credential. Once committed, the daemon delivers it to the recipient itself: a running agent hears it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Trusted station code may retain advanceInputRevision: true for human-answer delivery. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -554,14 +554,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.patch",
     kind: "verb",
     description:
-      "Draw on a conversation's board: shapes at positions, applied in order. Optional `expectedRevision` (a nonnegative safe integer) commits only when the live board has exactly that revision; zero guards creation before a board exists, and a mismatch refuses the whole patch. New shapes carry kind: rect|ellipse|diamond|text|arrow|line|path|file|html (the key is `kind`, not `type`) and a unique `id`. HTML: {id, kind: html, x, y, w, h, html} embeds a scriptless HTML document with inline CSS and data images (no scripts, external resources, or navigation); positive dimensions, source at most 131072 characters. HTML participates in moves, resizing and arrow connections. Keep stable element structure so the person's comments can identify elements by selector and quoted text. The person's comments reach you in Messages as one batch naming each comment's id; read them with board.comments.list, reply with board.comments.reply and close them with board.comments.resolve. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, fromHead?, toHead?, dash?, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); fromHead and toHead are each none|arrow|triangle|diamond|filled-diamond (triangle and diamond hollow) and dash: true dashes the stroke — absent is today's drawing (an arrow's open head at `to`, nothing at `from`, a line bare, the stroke solid), and a set of one back to its default (none, an arrow's arrow, dash: false) removes it; path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Existing mermaid blocks remain readable and editable under their current ids, but add, kind-changing replace, and duplicate refuse new opaque Mermaid blocks. Use a station's boardMermaid action for supported native conversion, or draw native shapes directly. Every other shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). `board` is the board's id (the `b-…` in the delta's `board <id> \"<name>\"` line), never its name: a patch naming a board the holder does not have refuses, listing the live boards as id (\"name\"). To start a new board, send `create: true` with an id of your choosing; a create naming a board that already exists refuses. To put one box beside, below or right of another, use your station's boardPlace action when it offers one (`tend tools` lists it as actions.<station>.boardPlace, <station> being your station's id) rather than working out x and y yourself; a station that offers none leaves placement to this patch. Example: {\"board\": \"plan\", \"create\": true, \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a context instead of a conversation: {\"context\": \"workspace\", \"board\": \"notes\"} draws the workspace context's own notes board — any session hosted in that context may draw there, and a context board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a context may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — that is your shell's to answer, so look before you point. A context board is not on one machine and answers nothing.",
+      "Draw on a conversation's board: shapes at positions, applied in order. Optional `expectedRevision` (a nonnegative safe integer) commits only when the live board has exactly that revision; zero guards creation before a board exists, and a mismatch refuses the whole patch. New shapes carry kind: rect|ellipse|diamond|text|arrow|line|path|file|html (the key is `kind`, not `type`) and a unique `id`. HTML: {id, kind: html, x, y, w, h, html} embeds a scriptless HTML document with inline CSS and data images (no scripts, external resources, or navigation); positive dimensions, source at most 131072 characters. HTML participates in moves, resizing and arrow connections. Keep stable element structure so the person's comments can identify elements by selector and quoted text. The person's comments reach you in Messages as one batch naming each comment's id; read them with board.comments.list, reply with board.comments.reply and close them with board.comments.resolve. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, fromHead?, toHead?, dash?, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); fromHead and toHead are each none|arrow|triangle|diamond|filled-diamond (triangle and diamond hollow) and dash: true dashes the stroke — absent is today's drawing (an arrow's open head at `to`, nothing at `from`, a line bare, the stroke solid), and a set of one back to its default (none, an arrow's arrow, dash: false) removes it; path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Existing mermaid blocks remain readable and editable under their current ids, but add, kind-changing replace, and duplicate refuse new opaque Mermaid blocks. Use a station's boardMermaid action for supported native conversion, or draw native shapes directly. Every other shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). `board` is the board's id (the `b-…` in the delta's `board <id> \"<name>\"` line), never its name: a patch naming a board the holder does not have refuses, listing the live boards as id (\"name\"). To start a new board, send `create: true` with an id of your choosing; a create naming a board that already exists refuses. To put one box beside, below or right of another, use your station's boardPlace action when it offers one (`tend tools` lists it as actions.<station>.boardPlace, <station> being your station's id) rather than working out x and y yourself; a station that offers none leaves placement to this patch. Example: {\"board\": \"plan\", \"create\": true, \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a station instead of a conversation: {\"station\": \"workspace\", \"board\": \"notes\"} draws the workspace station's own notes board — any session hosted in that station may draw there, and a station board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a station may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — that is your shell's to answer, so look before you point. A station board is not on one machine and answers nothing.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["board", "ops"],
       properties: {
         session: nonEmptyStringToolSchema,
-        context: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         create: { type: "boolean" },
         expectedRevision: { type: "number", description: "Nonnegative safe integer; zero means no live board yet." },
@@ -611,14 +611,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.read",
     kind: "read",
     description:
-      "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, mimeType: \"image/png\", data}: a base64 PNG of the drawing, including text, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on. A previously saved mermaid block comes back with its `source` whole, exactly as stored; the image shows it as a labelled box. New Mermaid input must become native shapes before writing. `context` instead of `session` reads a context's own boards ({\"context\": \"workspace\", \"board\": \"notes\"}); a session hosted in that context reads them all. The answer names its owner: {session} or {context}.",
+      "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, mimeType: \"image/png\", data}: a base64 PNG of the drawing, including text, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on. A previously saved mermaid block comes back with its `source` whole, exactly as stored; the image shows it as a labelled box. New Mermaid input must become native shapes before writing. `station` instead of `session` reads a station's own boards ({\"station\": \"workspace\", \"board\": \"notes\"}); a session hosted in that station reads them all. The answer names its owner: {session} or {station}.",
     input: {
       type: "object",
       additionalProperties: false,
       required: [],
       properties: {
         session: nonEmptyStringToolSchema,
-        context: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         since: { type: "number" },
         as: { type: "string", enum: ["image"] },
@@ -632,14 +632,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.list",
     kind: "read",
     description:
-      `Read the person's comments on a board: {owner, boards: {<id>: {revision, comments: [{id, target: {shape, element?: {selector, text}, at: {x, y}, box?}, author, body, state, revision, createdAt, sentAt, to, resolvedAt?, resolvedBy?, replies?: [{author, body, at}]}]}}}. A comment reaches you in Messages when the person sends a batch; it names the board, the shape, the element's selector and the words it showed, and the comment's id. \`state\` is open (the default: sent and not yet resolved), resolved, or all. The board's \`revision\` is the drawing now; a comment's own \`revision\` is the drawing it was made on — when they differ, read the shape again before acting. \`board\` names one; absent reads every board you may read. Scoped like board.read: a session reads its own boards and the boards it is linked on; {"context": "workspace", "board": "notes"} reads a context's board. Reply with board.comments.reply and close with board.comments.resolve, by id.`,
+      `Read the person's comments on a board: {owner, boards: {<id>: {revision, comments: [{id, target: {shape, element?: {selector, text}, at: {x, y}, box?}, author, body, state, revision, createdAt, sentAt, to, resolvedAt?, resolvedBy?, replies?: [{author, body, at}]}]}}}. A comment reaches you in Messages when the person sends a batch; it names the board, the shape, the element's selector and the words it showed, and the comment's id. \`state\` is open (the default: sent and not yet resolved), resolved, or all. The board's \`revision\` is the drawing now; a comment's own \`revision\` is the drawing it was made on — when they differ, read the shape again before acting. \`board\` names one; absent reads every board you may read. Scoped like board.read: a session reads its own boards and the boards it is linked on; {"station": "workspace", "board": "notes"} reads a station's board. Reply with board.comments.reply and close with board.comments.resolve, by id.`,
     input: {
       type: "object",
       additionalProperties: false,
       required: [],
       properties: {
         session: nonEmptyStringToolSchema,
-        context: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         state: { type: "string", enum: ["open", "resolved", "all"] },
       },
@@ -652,14 +652,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.reply",
     kind: "verb",
     description:
-      `Reply under one of the person's sent comments, in your own hand: {session?, context?, board, comment, body}. The reply appears threaded under the comment's pin for the person at once — say what you changed, and at which revision. body is at most ${BOARD_COMMENT_MAX_CHARS} characters; a thread holds at most ${BOARD_COMMENT_MAX_REPLIES} replies. Scoped like board.patch.`,
+      `Reply under one of the person's sent comments, in your own hand: {session?, station?, board, comment, body}. The reply appears threaded under the comment's pin for the person at once — say what you changed, and at which revision. body is at most ${BOARD_COMMENT_MAX_CHARS} characters; a thread holds at most ${BOARD_COMMENT_MAX_REPLIES} replies. Scoped like board.patch.`,
     input: {
       type: "object",
       additionalProperties: false,
       required: ["board", "comment", "body"],
       properties: {
         session: nonEmptyStringToolSchema,
-        context: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         comment: nonEmptyStringToolSchema,
         body: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_CHARS },
@@ -671,14 +671,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.resolve",
     kind: "verb",
     description:
-      "Mark one of the person's sent comments resolved once it is addressed — or, with resolved: false, open it again: {session?, context?, board, comment, resolved?}. A resolved comment stays on the board behind the person's filter. Scoped like board.patch.",
+      "Mark one of the person's sent comments resolved once it is addressed — or, with resolved: false, open it again: {session?, station?, board, comment, resolved?}. A resolved comment stays on the board behind the person's filter. Scoped like board.patch.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["board", "comment"],
       properties: {
         session: nonEmptyStringToolSchema,
-        context: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         comment: nonEmptyStringToolSchema,
         resolved: { type: "boolean" },
@@ -690,14 +690,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.draft",
     kind: "verb",
     description:
-      `The person's hand only: start a draft comment — {session|context, board, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|context, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. ANSWERS {comment}: the draft's id.`,
+      `The person's hand only: start a draft comment — {session|station, board, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. ANSWERS {comment}: the draft's id.`,
     input: {
       type: "object",
       additionalProperties: false,
       required: ["board", "body"],
       properties: {
         session: nonEmptyStringToolSchema,
-        context: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         comment: nonEmptyStringToolSchema,
         target: {
@@ -728,14 +728,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.send",
     kind: "verb",
     description:
-      "The person's hand only: send drafts to one session as ONE message and mark them sent in the same commit — every draft on the board, or the ids in `comments`: {session|context, board, to, comments?}. `to` is a session that may draw on the board: its owner, a session linked on it, or — for a context's board — a session hosted in that context. The message is at most 16 KiB; over it, or when the mailbox refuses, nothing is sent and the drafts stay drafts. ANSWERS {sent: [ids]}.",
+      "The person's hand only: send drafts to one session as ONE message and mark them sent in the same commit — every draft on the board, or the ids in `comments`: {session|station, board, to, comments?}. `to` is a session that may draw on the board: its owner, a session linked on it, or — for a station's board — a session hosted in that station. The message is at most 16 KiB; over it, or when the mailbox refuses, nothing is sent and the drafts stay drafts. ANSWERS {sent: [ids]}.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["board", "to"],
       properties: {
         session: nonEmptyStringToolSchema,
-        context: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         to: nonEmptyStringToolSchema,
         comments: { type: "array", items: nonEmptyStringToolSchema, maxItems: BOARD_MAX_COMMENTS },
@@ -746,14 +746,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.delete",
     kind: "verb",
     description:
-      "The person's hand only: delete one comment — a draft, or a sent comment with its thread: {session|context, board, comment}.",
+      "The person's hand only: delete one comment — a draft, or a sent comment with its thread: {session|station, board, comment}.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["board", "comment"],
       properties: {
         session: nonEmptyStringToolSchema,
-        context: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         comment: nonEmptyStringToolSchema,
       },
@@ -791,7 +791,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.programs",
     kind: "read",
     description:
-      "Read every program the session's owning context offers, each with whether its executable is present, and the program the record currently runs. Availability is executable presence alone.",
+      "Read every program the session's owning station offers, each with whether its executable is present, and the program the record currently runs. Availability is executable presence alone.",
     input: sessionIdInputSchema,
   },
   {
@@ -847,8 +847,8 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "stations.models",
     kind: "read",
     description: "Read one offered program's cached public models for a station, including exact setting values and catalog age, even before its first session. A session credential can read only its own station.",
-    input: { type: "object", additionalProperties: false, required: ["contextId", "program"], properties: {
-      contextId: contextIdToolSchema,
+    input: { type: "object", additionalProperties: false, required: ["stationId", "program"], properties: {
+      stationId: stationIdToolSchema,
       program: nonEmptyStringToolSchema,
     } },
     agent: { omit: [] },
@@ -856,12 +856,12 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "stations.source",
     kind: "read",
-    description: "Read a running context's published source: the digest a replacement must name as expectedSourceDigest, the destination name, and the manifest of files it covers — with files: true, every file's bytes too. Refuses with the reason when the source is not publishable.",
+    description: "Read a running station's published source: the digest a replacement must name as expectedSourceDigest, the destination name, and the manifest of files it covers — with files: true, every file's bytes too. Refuses with the reason when the source is not publishable.",
     input: {
       type: "object", additionalProperties: false,
-      required: ["contextId"],
+      required: ["stationId"],
       properties: {
-        contextId: contextIdToolSchema,
+        stationId: stationIdToolSchema,
         files: { type: "boolean" },
       },
     },
@@ -869,12 +869,12 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "stations.history",
     kind: "read",
-    description: "Read a context's change log, newest first: one entry per in-place change with when, who (the session, the user), the digests it moved between, the files added/changed/removed, and the commit message the change carried.",
+    description: "Read a station's change log, newest first: one entry per in-place change with when, who (the session, the user), the digests it moved between, the files added/changed/removed, and the commit message the change carried.",
     input: {
       type: "object", additionalProperties: false,
-      required: ["contextId"],
+      required: ["stationId"],
       properties: {
-        contextId: contextIdToolSchema,
+        stationId: stationIdToolSchema,
         limit: { type: "number" },
       },
     },
@@ -882,7 +882,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "stations.load",
     kind: "verb",
-    description: "Publish a context source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical context ID and source digest, and a change message: a commit subject (imperative, at most 72 characters) and a body saying what changed, why, and what was tested. Reuse requestId for recovery.",
+    description: "Publish a station source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical station ID and source digest, and a change message: a commit subject (imperative, at most 72 characters) and a body saying what changed, why, and what was tested. Reuse requestId for recovery.",
     input: {
       type: "object", additionalProperties: false,
       required: ["requestId", "source", "destinationName", "operation"],
@@ -904,7 +904,7 @@ export const TEND_TOOL_DEFINITIONS = [
         destinationName: { type: "string", minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$" },
         operation: { type: "object", additionalProperties: false, required: ["kind"], properties: {
           kind: { type: "string", enum: ["create", "replace"] },
-          expectedContextId: contextIdToolSchema,
+          expectedStationId: stationIdToolSchema,
           expectedSourceDigest: sha256ToolSchema,
         } },
       },
@@ -914,13 +914,13 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "requests.open",
     kind: "verb",
     description:
-      "Open a durable request to a context on this daemon: `to` names the context, `kind` is a label the receiver agrees on, and `input` is JSON of at most 16 KiB the receiver decodes. The sender is stamped from your credential. Answers {id}; opening the same `id` again with the same `to`, `kind` and `input` answers the request that already stands, and with anything else is refused. The receiver settles it; read the outcome with requests.list.",
+      "Open a durable request to a station on this daemon: `to` names the station, `kind` is a label the receiver agrees on, and `input` is JSON of at most 16 KiB the receiver decodes. The sender is stamped from your credential. Answers {id}; opening the same `id` again with the same `to`, `kind` and `input` answers the request that already stands, and with anything else is refused. The receiver settles it; read the outcome with requests.list.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["to", "kind", "input"],
       properties: {
-        to: { ...contextIdToolSchema, description: "A context id on this daemon." },
+        to: { ...stationIdToolSchema, description: "A station id on this daemon." },
         kind: {
           type: "string",
           pattern: REQUEST_KIND_PATTERN.source,
@@ -936,14 +936,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "requests.settle",
     kind: "verb",
     description:
-      "Answer a pending request addressed to the context that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two. The outcome records that you answered it. The person may refuse a request addressed to any context. `contextId`, when given, names the context the request was read among — addressed to it or opened by it: the call goes to the machine that holds that context, and a request that is neither is refused.",
+      "Answer a pending request addressed to the station that holds you, once: `result` (JSON of at most 16 KiB) or `refusal` (one line saying why not) — exactly one of the two. The outcome records that you answered it. The person may refuse a request addressed to any station. `stationId`, when given, names the station the request was read among — addressed to it or opened by it: the call goes to the machine that holds that station, and a request that is neither is refused.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["id"],
       properties: {
         id: requestIdToolSchema,
-        contextId: contextIdToolSchema,
+        stationId: stationIdToolSchema,
         /* Exactly one of result/refusal — a union the schema subset cannot
            spell; the decoder below refuses the rest. */
         result: {},
@@ -971,13 +971,13 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "requests.list",
     kind: "read",
     description:
-      "Read whole requests, input and outcome included, oldest first: those addressed to or opened by `contextId`, or the one named by `id`. A session reads the requests of the context that holds it and the ones it opened.",
+      "Read whole requests, input and outcome included, oldest first: those addressed to or opened by `stationId`, or the one named by `id`. A session reads the requests of the station that holds it and the ones it opened.",
     input: {
       type: "object",
       additionalProperties: false,
       required: [],
       properties: {
-        contextId: contextIdToolSchema,
+        stationId: stationIdToolSchema,
         id: requestIdToolSchema,
       },
     },
@@ -988,7 +988,7 @@ export const TEND_TOOL_DEFINITIONS = [
     kind: "verb",
     user: false,
     description:
-      "Mint an exact, revocable grant for one session. `for: session` grants ordinary agent tools/actions; `for: user` delegates an opted-in user action. The daemon derives the issuer from the authenticated context and verifies that the session belongs to it. This trusted-context verb is never available to agents.",
+      "Mint an exact, revocable grant for one session. `for: session` grants ordinary agent tools/actions; `for: user` delegates an opted-in user action. The daemon derives the issuer from the authenticated station and verifies that the session belongs to it. This trusted-station verb is never available to agents.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1007,7 +1007,7 @@ export const TEND_TOOL_DEFINITIONS = [
     kind: "verb",
     user: false,
     description:
-      "Revoke an issued grant by id, or close a session epoch even if the mint result was lost. A closed epoch cannot be minted later. The issuer is the authenticated context; agents never receive this verb.",
+      "Revoke an issued grant by id, or close a session epoch even if the mint result was lost. A closed epoch cannot be minted later. The issuer is the authenticated station; agents never receive this verb.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1019,7 +1019,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "grants.calls",
     kind: "read",
     user: false,
-    description: "Read bounded, redacted daemon journal entries for grants issued by this trusted context, including revoked grants. Never available as an agent tool.",
+    description: "Read bounded, redacted daemon journal entries for grants issued by this trusted station, including revoked grants. Never available as an agent tool.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1090,22 +1090,22 @@ const TRANSCRIPT_FIELDS_BY_READ: Record<TranscriptRead, readonly string[]> = {
 }
 
 /* The rules the JSON Schema cannot say: cross-field requirements of a
-   context load, a transcript read's page-or-content exclusivity, and the
+   station load, a transcript read's page-or-content exclusivity, and the
    integer laws on limits and offsets. */
-const expectContextLoadInput = (decoded: Record<string, unknown>): void => {
+const expectStationLoadInput = (decoded: Record<string, unknown>): void => {
   const source = decoded.source as Record<string, unknown>
-  if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote context source requires source.expectedManifest describing the intended bytes.")
+  if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote station source requires source.expectedManifest describing the intended bytes.")
   const operation = decoded.operation as Record<string, unknown>
   const change = decoded.change as StationChangeMessage | undefined
   if (operation.kind === "replace" && (change === undefined || change.subject.trim().length === 0)) {
-    throw new Error("A context replacement carries a change message: a subject of 1–72 characters saying what the change does, and a body saying why and what was tested.")
+    throw new Error("A station replacement carries a change message: a subject of 1–72 characters saying what the change does, and a body saying why and what was tested.")
   }
   if (change !== undefined && /[\r\n]/.test(change.subject)) throw new Error("A change subject is one line of at most 72 characters; the why goes in the body.")
   if (change !== undefined && change.body !== undefined && new TextEncoder().encode(change.body).byteLength > 4096) throw new Error("A change body is at most 4096 bytes.")
-  if (operation.kind === "create" && change !== undefined) throw new Error("A context creation carries no change message.")
+  if (operation.kind === "create" && change !== undefined) throw new Error("A station creation carries no change message.")
 }
 
-const expectContextHistoryInput = (decoded: Record<string, unknown>): void => {
+const expectStationHistoryInput = (decoded: Record<string, unknown>): void => {
   if (decoded.limit !== undefined && !isSafeIntegerAtLeast(decoded.limit, 1)) {
     throw new Error("A history limit is a positive integer.")
   }
@@ -1162,8 +1162,8 @@ export const decodeTendToolInput = (
   omit: readonly string[] = [],
 ): Record<string, unknown> => {
   const decoded = decodeToolInput(tendToolInputSchema(name, omit), input, name)
-  if (name === "stations.load") expectContextLoadInput(decoded)
-  if (name === "stations.history") expectContextHistoryInput(decoded)
+  if (name === "stations.load") expectStationLoadInput(decoded)
+  if (name === "stations.history") expectStationHistoryInput(decoded)
   if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
   if (name === "requests.settle") expectRequestSettleInput(decoded)
   if (name === "grants.mint") expectGrantMintInput(decoded)

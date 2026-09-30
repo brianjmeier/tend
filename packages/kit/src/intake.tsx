@@ -1,8 +1,8 @@
 /**
- * The intake popover (h5; gen_s2.py new_worker): the card every context's +
+ * The intake popover (h5; gen_s2.py new_worker): the card every station's +
  * opens before anything spawns — a title, fields (a goal, then choices as
  * quiet presses in a two-column grid), and the foot '⌘↵ start' · Cancel ·
- * the context's verb as the primary press. Every size and colour is the
+ * the station's verb as the primary press. Every size and colour is the
  * drawing's; the fields are the caller's (their shape comes from the
  * action's input schema). Presentational: opening, closing and the submit
  * belong to the caller.
@@ -41,7 +41,7 @@ export function Intake({
   readonly title: string
   /** The fields, in the caller's order. */
   readonly children: ReactNode
-  /** The context's verb: Start worker · Open shell · Send · New plan. */
+  /** The station's verb: Start worker · Open shell · Send · New plan. */
   readonly submitLabel: string
   readonly submitIcon?: IconName
   /** The word after ⌘↵ in the foot. */

@@ -10,7 +10,7 @@ interface PathFieldProps {
   readonly disabled: boolean
   readonly suggest?: DirectorySuggestionsPort
   /** The value as it changes — typed or picked — for an owner that acts on
-   *  it before any blur (the New context… press, CB-01). Optional: the
+   *  it before any blur (the New station… press, CB-01). Optional: the
    *  settings form reads its fields on blur and needs no hand here. */
   readonly onChange?: (value: string) => void
 }

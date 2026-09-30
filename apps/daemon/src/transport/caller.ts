@@ -4,7 +4,7 @@
  * Four hands reach the daemon: the user at the private socket (no header
  * is the user, §5), a paired phone through the gateway's door (it acts
  * with the user's authority and is named by its pairing), an agent through
- * its session credential (narrowed to one session), and context code from
+ * its session credential (narrowed to one session), and station code from
  * the hosting side. The door decides which, once; everything after —
  * mail, boards, presence, routing — reads the same `Caller` and ignores
  * what it does not care about. A verb that treats a phone as the user
@@ -20,7 +20,7 @@ export type Caller =
   | { readonly kind: "user" }
   | ({ readonly kind: "device" } & PairedPhone)
   | { readonly kind: "agent"; readonly sessionId: string }
-  | { readonly kind: "context"; readonly contextId: string }
+  | { readonly kind: "station"; readonly stationId: string }
 
 const USER: Caller = { kind: "user" }
 

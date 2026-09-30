@@ -1,7 +1,7 @@
 # ST-30 — Name station owners in daemon and renderer code
 
 ID: ST-30
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-26
 Spec: [Stations](../spec.md)
@@ -44,3 +44,5 @@ boundary.
 
 2026-09-26 — Internal naming follows the public contract. This ticket does
 not rename the on-disk state document or cross-process wire by itself.
+
+2026-09-30 — `apps/daemon/src/stations/`, `packages/renderer/src/stations/` and every station-owned module and symbol are renamed. Other meanings of context are kept by name: model context, React, DOM menus, trace context, diff context lines, Playwright, GitHub status contexts, Rust `std::task::Context`.

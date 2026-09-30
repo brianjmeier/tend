@@ -48,3 +48,5 @@ installed stations, and recover exactly from a failed step.
 2026-09-26 — This ticket owns the operational cutover, not permission to
 perform it from a speculative PR. Brian has authorized prompt forced updates
 and a backup-backed installation in the current session.
+
+2026-09-30 — The code side is ready (ADR 2026-09-30). This ticket stays Brian's: moving `~/.config/tend/contexts`, mirroring `examples/stations/brian` into ai-sharing (written stations must adopt the renamed data shapes), and installing the build.

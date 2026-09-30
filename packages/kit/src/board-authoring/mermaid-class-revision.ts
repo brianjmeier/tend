@@ -139,7 +139,7 @@ export function classSource(board: BoardReadBoard, namespace: string): { source:
   }
   const source = lines.join("\n")
   const original = mermaidClass(source, {
-    destination: { context: "source", board: "source" }, board: { revision: 0, shapes: [] }, namespace, origin: { x: 0, y: 0 },
+    destination: { station: "source", board: "source" }, board: { revision: 0, shapes: [] }, namespace, origin: { x: 0, y: 0 },
   }).patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "rect" ? [op.shape] : [])
   const at = new Map(original.map(shape => [shape.id, shape]))
   const offsets = [...drawn.nodes.values()].flatMap(box => {

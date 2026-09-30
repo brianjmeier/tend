@@ -21,7 +21,7 @@ afterEach(() => {
   window.matchMedia = realMatchMedia
 })
 
-const aContext = (overrides: Partial<TendBoardStation> = {}): TendBoardStation => ({
+const aStation = (overrides: Partial<TendBoardStation> = {}): TendBoardStation => ({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,
@@ -40,14 +40,14 @@ const aSession = (id: string): TendBoardStation["sessions"][number] => ({
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 
-/** A region with the shell's title slot lent, the way ContextPage lends it. */
+/** A region with the shell's title slot lent, the way StationPage lends it. */
 function WithSlot({ children, addsSessions = true }: { readonly children: ReactNode; readonly addsSessions?: boolean }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
-    <TendViewProvider runtime={{ context: aContext(), titleId: "context-title-0", titleActions: slot, addsSessions }}>
+    <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0", titleActions: slot, addsSessions }}>
       <span data-title-actions-for="workers" ref={setSlot} />
       {children}
     </TendViewProvider>
@@ -78,14 +78,14 @@ describe("the region's intake (h5, the page-3 card)", () => {
     await waitFor(() => expect(view.queryByRole("textbox", { name: "Goal" })).toBeNull())
   })
 
-  test("closes as soon as a session of the context arrives, long before the action answers (ledger 124)", async () => {
-    /* The context answers when the seat is ready; the row is on the board
+  test("closes as soon as a session of the station arrives, long before the action answers (ledger 124)", async () => {
+    /* The station answers when the seat is ready; the row is on the board
        first. A submit that never resolves stands for that minute. */
     function Standing() {
       const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
       const [slot, setSlot] = useState<HTMLElement | null>(null)
       return (
-        <TendViewProvider runtime={{ context: aContext({ sessions }), titleId: "context-title-0", titleActions: slot, addsSessions: true }}>
+        <TendViewProvider runtime={{ station: aStation({ sessions }), titleId: "station-title-0", titleActions: slot, addsSessions: true }}>
           <span data-title-actions-for="workers" ref={setSlot} />
           <button type="button" onClick={() => setSessions([aSession("w-1")])}>
             Land
@@ -113,7 +113,7 @@ describe("the region's intake (h5, the page-3 card)", () => {
       const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
       const [slot, setSlot] = useState<HTMLElement | null>(null)
       return (
-        <TendViewProvider runtime={{ context: aContext({ sessions }), titleId: "context-title-0", titleActions: slot, addsSessions: true }}>
+        <TendViewProvider runtime={{ station: aStation({ sessions }), titleId: "station-title-0", titleActions: slot, addsSessions: true }}>
           <span data-title-actions-for="workers" ref={setSlot} />
           <button type="button" onClick={() => setSessions([aSession("w-1")])}>
             Land
@@ -142,7 +142,7 @@ describe("the region's intake (h5, the page-3 card)", () => {
 
   test("renders nothing where the shell lends no slot, or where the region adds nothing", () => {
     const bare = render(
-      <TendViewProvider runtime={{ context: aContext(), titleId: "context-title-0" }}>
+      <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0" }}>
         <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => Promise.resolve()}>
           <input aria-label="Goal" />
         </RegionIntake>
@@ -182,7 +182,7 @@ describe("the region's actions", () => {
 
   test("render nothing without a slot", () => {
     const view = render(
-      <TendViewProvider runtime={{ context: aContext(), titleId: "context-title-0" }}>
+      <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0" }}>
         <RegionActions>
           <button type="button">Refresh</button>
         </RegionActions>
@@ -332,7 +332,7 @@ describe("the kit's switch", () => {
 
 /* ————— the start picker (AG-03) ————— */
 
-/** The station's catalog as `contexts.programs` answers it: the declared
+/** The station's catalog as `stations.programs` answers it: the declared
  *  agent ready, one program missing with the daemon's sentence, one more
  *  installed. */
 const CATALOG: readonly ConversationProgram[] = [
@@ -341,7 +341,7 @@ const CATALOG: readonly ConversationProgram[] = [
   { id: "claude-code", label: "Claude Code", state: "installed", available: true },
 ]
 
-/** A region whose context declares an agent: the runtime lends the picker
+/** A region whose station declares an agent: the runtime lends the picker
  *  its read and the start's run, and records every program a run was
  *  handed, then `null` as the run returned. `agent` is the station's
  *  declared program as the snapshot names it. */
@@ -372,8 +372,8 @@ function WithStart({
   return (
     <TendViewProvider
       runtime={{
-        context: aContext({ agent: agent.program, ...(agent.label === undefined ? {} : { agentLabel: agent.label }), ...(agent.icon === undefined ? {} : { agentIcon: agent.icon }) }),
-        titleId: "context-title-0",
+        station: aStation({ agent: agent.program, ...(agent.label === undefined ? {} : { agentLabel: agent.label }), ...(agent.icon === undefined ? {} : { agentIcon: agent.icon }) }),
+        titleId: "station-title-0",
         titleActions: slot,
         addsSessions: true,
         start,
@@ -476,7 +476,7 @@ describe("the intake's provider picker (AG-03)", () => {
       land = () => setSessions([aSession("w-1")])
       return (
         <TendViewProvider runtime={{
-          context: aContext({ agent: "pi", agentLabel: "Pi", sessions }), titleId: "context-title-0",
+          station: aStation({ agent: "pi", agentLabel: "Pi", sessions }), titleId: "station-title-0",
           titleActions: slot, addsSessions: true,
           start: {
             agent: { program: "pi", label: "Pi" },
@@ -661,7 +661,7 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(document.activeElement).toBe(picked)
   })
 
-  test("a context declaring no agent gets no picker", () => {
+  test("a station declaring no agent gets no picker", () => {
     const view = render(
       <WithSlot>
         <RegionIntake label="Open shell" submitLabel="Open shell" onSubmit={() => Promise.resolve({})}>

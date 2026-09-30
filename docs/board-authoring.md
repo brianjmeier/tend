@@ -103,7 +103,7 @@ leave fractions in the shapes placed after it. The answer is deterministic, and
 ```ts
 import { relativePlacement } from 'tend/kit'
 
-const answer = await tend.board.read({ context: ctx.id, board: 'design' })
+const answer = await tend.board.read({ station: ctx.id, board: 'design' })
 if (!('boards' in answer)) throw new Error('Expected geometry')
 const board = answer.boards.design
 if (!board) throw new Error('The design board is missing')
@@ -111,7 +111,7 @@ const { basedOnRevision, ...geometry } = relativePlacement(board, {
   anchor: 'plan', relation: 'below', gap: 30, alignment: 'center',
   size: { w: 160, h: 80 },
 })
-await tend.board.patch({ context: ctx.id, board: 'design', ops: [
+await tend.board.patch({ station: ctx.id, board: 'design', ops: [
   { op: 'add', shape: { id: 'implementation', kind: 'rect', ...geometry, text: 'Implement' } },
 ] })
 ```
@@ -188,7 +188,7 @@ unquoted label holding syntax. Nothing executes authored diagram content.
 import { mermaidFlowchart } from 'tend/kit'
 
 const plan = mermaidFlowchart(source, {
-  destination: { context: ctx.id, board: 'design' }, // or { session, board }
+  destination: { station: ctx.id, board: 'design' }, // or { session, board }
   board: fullBoardRead,
   namespace: 'request42',
   origin: { x: 600, y: 100 },
@@ -196,7 +196,7 @@ const plan = mermaidFlowchart(source, {
 await tend.board.patch(plan.patch)
 ```
 
-The destination is explicit and requires exactly one context or session owner.
+The destination is explicit and requires exactly one station or session owner.
 Pass the full current destination board read. For a deliberately new board,
 pass `{ revision: 0, shapes: [] }` and send the patch with `create: true`; the
 helper does not discover board existence.
@@ -295,7 +295,7 @@ import { flowchartSource, reviseFlowchart } from 'tend/kit'
 
 const { source, unsaid } = flowchartSource(board, 'request42')
 const revised = reviseFlowchart(source.replace('Publish', 'Ship it'), {
-  destination: { context: ctx.id, board: 'design' }, board, namespace: 'request42',
+  destination: { station: ctx.id, board: 'design' }, board, namespace: 'request42',
 })
 if (revised.patch.ops.length > 0) await tend.board.patch(revised.patch)
 ```

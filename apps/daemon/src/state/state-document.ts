@@ -23,7 +23,7 @@
 
 import { normalize } from "node:path"
 import {
-  CONTEXT_AGENT_FACE_KEYS,
+  STATION_AGENT_FACE_KEYS,
   CONVERSATION_DRAFT_MAX_BYTES,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -45,7 +45,7 @@ import {
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import { REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type ContextRequestOutcome, type MessageAuthor, type SessionMessage, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
@@ -335,7 +335,7 @@ type SessionRecordCommon = {
   /** What the session is on — set at spawn, replaced whole on rename. */
   refs?: WireSessionRef[]
   alive: boolean
-  /** The owning context's Machine.id at spawn — the session's fact for life. */
+  /** The owning station's Machine.id at spawn — the session's fact for life. */
   machine: string
   /** The adapter's self-declared Terminal.id at spawn — same deal. */
   terminal: string
@@ -343,14 +343,14 @@ type SessionRecordCommon = {
   terminalSessionId: string | null
   /** The session-scoped credential, minted at spawn and re-minted at revive. */
   token: string
-  card: { context: unknown; agent: unknown }
+  card: { station: unknown; agent: unknown }
   /** Absent is an empty mailbox: a session that has never been spoken to
    *  carries nothing, and every document written before mail existed
    *  restores unchanged. */
   mail?: MailboxRecord
   /** Conversation input and session-directed mail admitted here. Absent in older records = zero. */
   inputRevision?: number
-  /** The context recorded at spawn when it declared a `sessionLifecycle`
+  /** The station recorded at spawn when it declared a `sessionLifecycle`
    *  section (§6) — the durable dispatch address archive, kill and restore
    *  reach. Absent means no owner: those verbs behave as they always did.
    *  It never changes on move and rides the archived record. */
@@ -363,7 +363,7 @@ type SessionRecordCommon = {
    *  a revive, a spawn. Absent = never moved since the clock existed. */
   lastActiveAt?: string
   /** The session that delegated this one (a background worker's parent), by
-   *  id, in the same context — the tether every view shows (h1). Absent =
+   *  id, in the same station — the tether every view shows (h1). Absent =
    *  a top-level session. */
   parentId?: string
   /** How this session's desk was left, as the desk itself wrote it down
@@ -452,20 +452,20 @@ export const SESSION_DESK_MAX_BYTES = 4096
 
 /** Narrow by design: the address of the code owning a session's external
  *  resources, and nothing else. */
-export type SessionLifecycleOwner = { contextId: string }
+export type SessionLifecycleOwner = { stationId: string }
 
-/** What a context's new sessions wear unless told otherwise — the user's
- *  setting on the context, not the code's: it survives reloads and travels
+/** What a station's new sessions wear unless told otherwise — the user's
+ *  setting on the station, not the code's: it survives reloads and travels
  *  the wire so every renderer shows the same default. Absent means the
  *  agent profile decides, as it always did. */
-export type ContextDefaults = {
+export type StationDefaults = {
   model?: { provider: string; modelId: string }
 }
 
 /** One declared action as the board lists it (ledger 177): its route name,
  *  the verb people see (the action's `title`), and whether it is the
- *  context's + — the one an intake answers. Only titled actions ride. */
-export type ContextActionFacts = {
+ *  station's + — the one an intake answers. Only titled actions ride. */
+export type StationActionFacts = {
   name: string
   title: string
   primary?: true
@@ -474,17 +474,17 @@ export type ContextActionFacts = {
   takesInput: boolean
 }
 
-export type ContextRecord = {
+export type StationRecord = {
   id: string
   title: string
-  /** The owning writer revision of the last user-visible context change. */
+  /** The owning writer revision of the last user-visible station change. */
   updatedRevision: number
-  defaults?: ContextDefaults
+  defaults?: StationDefaults
   /** The icon the definition declares (`icon: "users"`), a name from the
    *  kit's vocabulary; absent = the renderer's fallback. */
   icon?: string
   /** The definition's titled actions, for ⌘K and the +. */
-  actions?: ContextActionFacts[]
+  actions?: StationActionFacts[]
   /** The declared agent program's catalog id (AG-03): what a new
    *  conversation starts on unless its start names another. Absent when
    *  the definition declares no agent. */
@@ -493,7 +493,7 @@ export type ContextRecord = {
    *  conversation's: its name one glance line, and an authored mark. */
   agentLabel?: string
   agentIcon?: string
-  /** The context's region draw — opaque. */
+  /** The station's region draw — opaque. */
   draw: unknown
   view: { href: string; fingerprint: string } | null
   /** A passing whole code/view version waiting for explicit reload. */
@@ -501,13 +501,13 @@ export type ContextRecord = {
   /** The hosting conditions currently active; the frame derives from these. */
   conditions: FrameCondition[]
   sessions: SessionRecord[]
-  /** The context's own whiteboards, by an id the context chooses (prs keys
+  /** The station's own whiteboards, by an id the station chooses (prs keys
    *  one per PR) — drawings that outlive any one conversation. The same
-   *  record as a conversation's; no history: a dropped context board is
+   *  record as a conversation's; no history: a dropped station board is
    *  gone. Absent = none, so older documents restore unchanged. */
   boards?: BoardsRecord
-  /** The session this context was activated for and dies with (a
-   *  session-owned context). Absent = an ordinary declared context. */
+  /** The session this station was activated for and dies with (a
+   *  session-owned station). Absent = an ordinary declared station. */
   ownerSessionId?: string
 }
 
@@ -523,12 +523,12 @@ export type StoredInvocationAnswer =
 
 /** An archived session: off the board, record kept whole, owner named. */
 export type ArchivedSessionRecord = {
-  contextId: string
+  stationId: string
   session: SessionRecord
 }
 
-/** A durable request from one sender to one context on this daemon (§5):
- *  the SDK's `ContextRequest` plus the revision of the commit that opened
+/** A durable request from one sender to one station on this daemon (§5):
+ *  the SDK's `StationRequest` plus the revision of the commit that opened
  *  it. The list is kept in that order, so each receiver reads one total
  *  order — two concurrent opens stand in the order they committed. */
 export type RequestRecord = {
@@ -540,20 +540,20 @@ export type RequestRecord = {
   input: unknown
   openedAt: string
   openedRevision: number
-  outcome: ContextRequestOutcome
+  outcome: StationRequestOutcome
 }
 
 export type StateDocument = {
   revision: number
-  contexts: ContextRecord[]
+  stations: StationRecord[]
   /** The archive (amendment 01): restorable records, never on the board. */
   archived: ArchivedSessionRecord[]
   /** Stored action answers by invocation id — retries are safe everywhere (§6). */
   invocations: Record<string, StoredInvocationAnswer>
   /** Answers held past the ordinary replay window until their owner acks. */
   retainedInvocations: string[]
-  /** Requests between contexts on this daemon, in commit order
-   *  (`contexts/context-requests.ts` is their one owner). */
+  /** Requests between stations on this daemon, in commit order
+   *  (`stations/station-requests.ts` is their one owner). */
   requests: RequestRecord[]
   /** The one user's composer state (ledger 59): the models chosen last,
    *  newest first, at most five — read by every renderer's model menu. */
@@ -568,7 +568,7 @@ export const COMPOSER_RECENTS_MAX = 5
 
 export const emptyStateDocument = (): StateDocument => ({
   revision: 0,
-  contexts: [],
+  stations: [],
   archived: [],
   invocations: emptyRecord(),
   retainedInvocations: [],
@@ -633,7 +633,7 @@ export type WireSession = {
   terminal: string
   /** The whole mail summary (§7) — bodies never ride the snapshot. */
   mail: { revision: number; count: number }
-  card: { context: unknown; agent: unknown }
+  card: { station: unknown; agent: unknown }
   conversation?: WireConversationSummary
   createdAt?: string
   lastActiveAt?: string
@@ -642,13 +642,13 @@ export type WireSession = {
   desk?: string
 }
 
-export type WireContext = {
+export type WireStation = {
   id: string
   title: string
   updatedRevision: number
-  defaults?: ContextDefaults
+  defaults?: StationDefaults
   icon?: string
-  actions?: ContextActionFacts[]
+  actions?: StationActionFacts[]
   agent?: string
   agentLabel?: string
   agentIcon?: string
@@ -657,7 +657,7 @@ export type WireContext = {
   pendingVersion: { fingerprint: string } | null
   sessions: WireSession[]
   frame: FrameCondition | null
-  /** The context's boards ride the snapshot whole, like a conversation's. */
+  /** The station's boards ride the snapshot whole, like a conversation's. */
   boards?: BoardsRecord
   ownerSessionId?: string
   /** How many requests wait for it and how many it asked — counts only;
@@ -665,11 +665,11 @@ export type WireContext = {
   requests?: WireRequestCounts
 }
 
-/** Where a context is held, beside the machine its definition declares —
+/** Where a station is held, beside the machine its definition declares —
  *  the ownership ledger's pin and the source tree's word, side by side, so
  *  a disagreement is a fact on the board rather than a discovery. */
 export type WireMachinePin = {
-  contextId: string
+  stationId: string
   /** The machine holding it now: an authored ssh alias, or `"local"`. */
   pinned: string
   /** What the definition declares now; null when nothing declares it. */
@@ -678,7 +678,7 @@ export type WireMachinePin = {
 
 export type WireSnapshot = {
   revision: number
-  contexts: WireContext[]
+  stations: WireStation[]
   /** The reading daemon's own fact, filled by the merger. A machine daemon
    *  keeps no ledger, so its snapshot never carries one — and the hostile
    *  decoder between daemons refuses the key precisely for that reason. */
@@ -688,12 +688,12 @@ export type WireSnapshot = {
   composer?: ComposerRecord
 }
 
-/** One context's public face. Keeping this projection singular lets the
+/** One station's public face. Keeping this projection singular lets the
  *  writer detect visible changes without teaching it the document internals
  *  that must remain private. */
-export const cloneContextDefaults = (
-  defaults: ContextDefaults,
-): ContextDefaults => ({
+export const cloneStationDefaults = (
+  defaults: StationDefaults,
+): StationDefaults => ({
   ...(defaults.model === undefined ? {} : { model: { ...defaults.model } }),
 })
 
@@ -745,12 +745,12 @@ export const programFaceOf = (
   }
 }
 
-/** What a context's record keeps of its declared agent (AG-03): the id,
+/** What a station's record keeps of its declared agent (AG-03): the id,
  *  and the same face a conversation on that program would wear — so the
  *  start picker's trigger and the conversation's control agree. */
 export const declaredAgentOf = (
   program: Pick<AgentProgram, "id" | "label" | "icon">,
-): Pick<ContextRecord, "agent" | "agentLabel" | "agentIcon"> => {
+): Pick<StationRecord, "agent" | "agentLabel" | "agentIcon"> => {
   const face = programFaceOf(program)
   return {
     agent: program.id,
@@ -760,34 +760,34 @@ export const declaredAgentOf = (
 }
 
 /** The declared-agent fields a record or a hosted version holds, copied
- *  as present — nothing for a context that declares no agent. */
+ *  as present — nothing for a station that declares no agent. */
 export const declaredAgentFieldsOf = (
-  source: Pick<ContextRecord, "agent" | "agentLabel" | "agentIcon"> | undefined,
-): Pick<ContextRecord, "agent" | "agentLabel" | "agentIcon"> => ({
+  source: Pick<StationRecord, "agent" | "agentLabel" | "agentIcon"> | undefined,
+): Pick<StationRecord, "agent" | "agentLabel" | "agentIcon"> => ({
   ...(source?.agent === undefined ? {} : { agent: source.agent }),
   ...(source?.agentLabel === undefined ? {} : { agentLabel: source.agentLabel }),
   ...(source?.agentIcon === undefined ? {} : { agentIcon: source.agentIcon }),
 })
 
-export const projectContext = (context: ContextRecord): WireContext => ({
-  id: context.id,
-  title: context.title,
-  updatedRevision: context.updatedRevision,
-  ...(context.defaults === undefined
+export const projectStation = (station: StationRecord): WireStation => ({
+  id: station.id,
+  title: station.title,
+  updatedRevision: station.updatedRevision,
+  ...(station.defaults === undefined
     ? {}
-    : { defaults: cloneContextDefaults(context.defaults) }),
-  ...(context.icon === undefined ? {} : { icon: context.icon }),
-  ...(context.actions === undefined
+    : { defaults: cloneStationDefaults(station.defaults) }),
+  ...(station.icon === undefined ? {} : { icon: station.icon }),
+  ...(station.actions === undefined
     ? {}
-    : { actions: context.actions.map((action) => ({ ...action })) }),
-  ...declaredAgentFieldsOf(context),
-  draw: context.draw,
-  view: context.view === null ? null : { ...context.view },
+    : { actions: station.actions.map((action) => ({ ...action })) }),
+  ...declaredAgentFieldsOf(station),
+  draw: station.draw,
+  view: station.view === null ? null : { ...station.view },
   pendingVersion:
-    context.pendingVersion === null ? null : { ...context.pendingVersion },
-  ...(context.boards === undefined ? {} : { boards: cloneBoards(context.boards) }),
-  ...(context.ownerSessionId === undefined ? {} : { ownerSessionId: context.ownerSessionId }),
-  sessions: context.sessions.map((session) => ({
+    station.pendingVersion === null ? null : { ...station.pendingVersion },
+  ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
+  ...(station.ownerSessionId === undefined ? {} : { ownerSessionId: station.ownerSessionId }),
+  sessions: station.sessions.map((session) => ({
     id: session.id,
     inputRevision: session.inputRevision ?? 0,
     displayName: session.displayName,
@@ -800,7 +800,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
       revision: session.mail?.revision ?? 0,
       count: session.mail?.messages.length ?? 0,
     },
-    card: { context: session.card.context, agent: session.card.agent },
+    card: { station: session.card.station, agent: session.card.agent },
     ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
     ...(session.lastActiveAt === undefined
       ? {}
@@ -830,7 +830,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
         }
       : {}),
   })),
-  frame: frameOf(context.conditions),
+  frame: frameOf(station.conditions),
 })
 
 const canonicalJsonValue = (value: unknown): unknown => {
@@ -843,8 +843,8 @@ const canonicalJsonValue = (value: unknown): unknown => {
   return sorted
 }
 
-const serializedVisibleContext = (context: WireContext): string => {
-  const { updatedRevision: _, ...visible } = context
+const serializedVisibleStation = (station: WireStation): string => {
+  const { updatedRevision: _, ...visible } = station
   /* The first serialization applies JSON's real boundary semantics (including
      toJSON, undefined, and non-finite numbers). The canonical pass then makes
      object insertion order and prototypes irrelevant without interpreting
@@ -853,39 +853,39 @@ const serializedVisibleContext = (context: WireContext): string => {
   return JSON.stringify(canonicalJsonValue(JSON.parse(json)))
 }
 
-/** Context recency follows serialized public behavior, never private state,
+/** Station recency follows serialized public behavior, never private state,
  *  source stamps, object prototypes, or object-key insertion order. */
-export const sameVisibleContext = (
-  left: WireContext,
-  right: WireContext,
+export const sameVisibleStation = (
+  left: WireStation,
+  right: WireStation,
 ): boolean =>
-  serializedVisibleContext(left) === serializedVisibleContext(right)
+  serializedVisibleStation(left) === serializedVisibleStation(right)
 
-/** Each context's request counts, in one pass over the document's list. */
+/** Each station's request counts, in one pass over the document's list. */
 export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<string, WireRequestCounts> => {
   const counts = new Map<string, { waiting: number; asked: number }>()
-  const of = (contextId: string) => {
-    let entry = counts.get(contextId)
-    if (entry === undefined) counts.set(contextId, (entry = { waiting: 0, asked: 0 }))
+  const of = (stationId: string) => {
+    let entry = counts.get(stationId)
+    if (entry === undefined) counts.set(stationId, (entry = { waiting: 0, asked: 0 }))
     return entry
   }
   for (const request of document.requests) {
     if (request.outcome.state === "pending") of(request.to).waiting += 1
-    if (request.from.kind === "context") of(request.from.contextId).asked += 1
+    if (request.from.kind === "station") of(request.from.stationId).asked += 1
   }
   return counts
 }
 
-/** A context's public projection as the snapshot carries it: its record,
+/** A station's public projection as the snapshot carries it: its record,
  *  and its request counts when it has any. The writer stamps recency from
  *  this same projection, so a request arriving moves a local station the
  *  way it moves a remote one. */
-export const projectContextWithRequests = (
-  context: ContextRecord,
+export const projectStationWithRequests = (
+  station: StationRecord,
   counts: ReadonlyMap<string, WireRequestCounts>,
-): WireContext => {
-  const projected = projectContext(context)
-  const requests = counts.get(context.id)
+): WireStation => {
+  const projected = projectStation(station)
+  const requests = counts.get(station.id)
   return requests === undefined ? projected : { ...projected, requests }
 }
 
@@ -894,7 +894,7 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => {
   const counts = requestCountsOf(document)
   return {
     revision: document.revision,
-    contexts: document.contexts.map((context) => projectContextWithRequests(context, counts)),
+    stations: document.stations.map((station) => projectStationWithRequests(station, counts)),
   ...(document.composer === undefined
     ? {}
     : { composer: cloneComposer(document.composer) }),
@@ -986,11 +986,11 @@ const decodeLaunch = (value: unknown, where: string): SessionLaunch => {
 const decodeCard = (
   value: unknown,
   where: string,
-): { context: unknown; agent: unknown } => {
+): { station: unknown; agent: unknown } => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value, ["context", "agent"], where)
+  expectExactKeys(value, ["station", "agent"], where)
   const record = value
-  return { context: record.context, agent: record.agent }
+  return { station: record.station, agent: record.agent }
 }
 
 const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
@@ -1007,14 +1007,14 @@ const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
       sessionId: expectString(record.sessionId, `${where}.sessionId`),
     }
   }
-  if (record.kind === "context") {
-    expectExactKeys(record, ["kind", "contextId"], where)
+  if (record.kind === "station") {
+    expectExactKeys(record, ["kind", "stationId"], where)
     return {
-      kind: "context",
-      contextId: expectString(record.contextId, `${where}.contextId`),
+      kind: "station",
+      stationId: expectString(record.stationId, `${where}.stationId`),
     }
   }
-  refuse(`${where}.kind must be "user", "agent", or "context"`)
+  refuse(`${where}.kind must be "user", "agent", or "station"`)
 }
 
 const decodeMessage = (value: unknown, where: string): SessionMessage => {
@@ -1083,8 +1083,8 @@ const decodeLifecycleOwner = (
   where: string,
 ): SessionLifecycleOwner => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value, ["contextId"], where)
-  return { contextId: expectString(value.contextId, `${where}.contextId`) }
+  expectExactKeys(value, ["stationId"], where)
+  return { stationId: expectString(value.stationId, `${where}.stationId`) }
 }
 
 const decodeConversationSummary = (
@@ -1543,7 +1543,7 @@ const expectStamp = (value: unknown, where: string): string => {
   return stamp
 }
 
-/** A context's icon is drawn by name: a name the kit has no glyph for would
+/** A station's icon is drawn by name: a name the kit has no glyph for would
  *  print as nothing at all, so the decoder refuses it (ledger 177). */
 const expectIconName = (value: unknown, where: string): string => {
   const name = expectString(value, where)
@@ -1553,15 +1553,15 @@ const expectIconName = (value: unknown, where: string): string => {
   return name
 }
 
-export const decodeContextActions = (
+export const decodeStationActions = (
   value: unknown,
   where: string,
-): ContextActionFacts[] => {
+): StationActionFacts[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
   /* The primary is the one action the head wears (ledger 177): a second one
      has nowhere to stand, so the decoder refuses rather than pick. */
   let primary: string | undefined
-  return value.map((entry: unknown, index: number): ContextActionFacts => {
+  return value.map((entry: unknown, index: number): StationActionFacts => {
     const at = `${where}[${index}]`
     if (!isRecord(entry)) refuse(`${at} must be an object`)
     expectKeys(entry, ["name", "title", "takesInput"], ["primary"], at)
@@ -1645,15 +1645,15 @@ const decodePendingVersion = (
   }
 }
 
-/** The user's defaults on a context: only the keys the record knows, each
+/** The user's defaults on a station: only the keys the record knows, each
  *  in its exact shape — a stray key here is a document nobody wrote. */
-export const decodeContextDefaults = (
+export const decodeStationDefaults = (
   value: unknown,
   where: string,
-): ContextDefaults => {
+): StationDefaults => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, [], ["model"], where)
-  const defaults: ContextDefaults = {}
+  const defaults: StationDefaults = {}
   if (Object.hasOwn(value, "model")) {
     if (!isRecord(value.model)) refuse(`${where}.model must be an object`)
     expectKeys(value.model, ["provider", "modelId"], [], `${where}.model`)
@@ -1665,7 +1665,7 @@ export const decodeContextDefaults = (
   return defaults
 }
 
-const decodeContext = (value: unknown, where: string): ContextRecord => {
+const decodeStation = (value: unknown, where: string): StationRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectKeys(
@@ -1679,7 +1679,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "agent", ...CONTEXT_AGENT_FACE_KEYS, "ownerSessionId"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions", "agent", ...STATION_AGENT_FACE_KEYS, "ownerSessionId"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1693,7 +1693,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
     title: expectString(record.title, `${where}.title`),
     updatedRevision: expectRevision(record.updatedRevision, `${where}.updatedRevision`),
     ...(Object.hasOwn(record, "defaults")
-      ? { defaults: decodeContextDefaults(record.defaults, `${where}.defaults`) }
+      ? { defaults: decodeStationDefaults(record.defaults, `${where}.defaults`) }
       : {}),
     ...(Object.hasOwn(record, "boards")
       ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
@@ -1702,7 +1702,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       ? { icon: expectIconName(record.icon, `${where}.icon`) }
       : {}),
     ...(Object.hasOwn(record, "actions")
-      ? { actions: decodeContextActions(record.actions, `${where}.actions`) }
+      ? { actions: decodeStationActions(record.actions, `${where}.actions`) }
       : {}),
     ...decodeDeclaredAgent(record, where, refuse),
     ...(Object.hasOwn(record, "ownerSessionId")
@@ -1726,7 +1726,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
 /* A refusal is one line; a line break is a record nobody wrote. */
 const LINE_BREAK = /[\r\n\u0085\u2028\u2029]/
 
-const decodeRequestOutcome = (value: unknown, where: string): ContextRequestOutcome => {
+const decodeRequestOutcome = (value: unknown, where: string): StationRequestOutcome => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   if (value.state === "pending") {
     expectExactKeys(value, ["state"], where)
@@ -1815,7 +1815,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
      ladder's 2 → 3 rung drops it before this decoder, which refuses it. */
   expectKeys(
     record,
-    ["revision", "contexts", "archived", "invocations", "retainedInvocations", "requests"],
+    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests"],
     ["composer"],
     "the state document",
   )
@@ -1826,7 +1826,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   ) {
     refuse("revision must be a non-negative integer")
   }
-  if (!Array.isArray(record.contexts)) refuse("contexts must be an array")
+  if (!Array.isArray(record.stations)) refuse("stations must be an array")
   if (!Array.isArray(record.archived)) refuse("archived must be an array")
   if (!isRecord(record.invocations)) {
     refuse("invocations must be an object")
@@ -1852,14 +1852,14 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     }
     retained.add(id)
   }
-  const contexts = record.contexts.map((context: unknown, index: number) =>
-    decodeContext(context, `contexts[${index}]`),
+  const stations = record.stations.map((station: unknown, index: number) =>
+    decodeStation(station, `stations[${index}]`),
   )
   const archived = record.archived.map((entry: unknown, index: number) => {
     if (!isRecord(entry)) refuse(`archived[${index}] must be an object`)
-    expectExactKeys(entry, ["contextId", "session"], `archived[${index}]`)
+    expectExactKeys(entry, ["stationId", "session"], `archived[${index}]`)
     return {
-      contextId: expectString(entry.contextId, `archived[${index}].contextId`),
+      stationId: expectString(entry.stationId, `archived[${index}].stationId`),
       session: decodeSession(entry.session, `archived[${index}].session`),
     }
   })
@@ -1868,7 +1868,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
      post-commit cleanup keys by id. */
   const seenSessionIds = new Set<string>()
   for (const session of [
-    ...contexts.flatMap((context) => context.sessions),
+    ...stations.flatMap((station) => station.sessions),
     ...archived.map((entry) => entry.session),
   ]) {
     if (seenSessionIds.has(session.id)) {
@@ -1878,7 +1878,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   }
   return {
     revision: record.revision,
-    contexts,
+    stations,
     archived,
     invocations,
     retainedInvocations,

@@ -6,7 +6,7 @@ import { reviseState, stateSource } from "./mermaid-state-revision"
 import docs from "./mermaid-state-doc-examples.json"
 
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
-const destination = { context: "design", board: "states" } as const
+const destination = { station: "design", board: "states" } as const
 const source = `stateDiagram-v2
   [*] --> Draft
   Draft --> Review : submit

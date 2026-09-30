@@ -1,7 +1,7 @@
 # `tend` — the daemon from a shell
 
 The catalogue, projected a third time. The daemon already describes every
-verb, read, and context action to the agent (as tools) and to the app (as
+verb, read, and station action to the agent (as tools) and to the app (as
 affordances); `tend` is the same list for a shell — a cron job, an alias,
 another agent, a person at a terminal. Nothing in it decides anything: each
 command is one call on the user-private socket, and a call without a
@@ -13,16 +13,16 @@ bin/tend health                              build and status
 bin/tend tools [name]                        the catalogue, or one entry's input schema
 bin/tend call <name> [--input <json>] [k=v…] any procedure: a verb, a read, actions.<ctx>.<name>
 bin/tend board                               one board snapshot
-bin/tend comments [<board>] [--session <id>] [--context <id>] [--state open|resolved|all]
+bin/tend comments [<board>] [--session <id>] [--station <id>] [--state open|resolved|all]
                                              the person's sent comments (open by default)
-bin/tend reply <board> <comment> <body…> [--session <id>] [--context <id>]
-bin/tend resolve <board> <comment> [--session <id>] [--context <id>]
-bin/tend sessions [--context <id>]           every session, flat
-bin/tend spawn <context> <name> [--prompt …] [--cwd …] [--model provider/id] [--thinking …]
+bin/tend reply <board> <comment> <body…> [--session <id>] [--station <id>]
+bin/tend resolve <board> <comment> [--session <id>] [--station <id>]
+bin/tend sessions [--station <id>]           every session, flat
+bin/tend spawn <station> <name> [--prompt …] [--cwd …] [--model provider/id] [--thinking …]
 bin/tend send <session> <body…>              mail
 bin/tend prompt <session> <message…> [--mode steer|followUp]
-bin/tend action <context> <name> [--input <json>] [k=v…]
-bin/tend draw <context> --input <json>
+bin/tend action <station> <name> [--input <json>] [k=v…]
+bin/tend draw <station> --input <json>
 bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --export adds the trace capture
 ```
 
@@ -39,7 +39,7 @@ bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --expo
   2 no daemon at the socket · 64 usage.
 - **Credential:** `--token`, else `TEND_SESSION_TOKEN`, else none — the user.
   With a session token every call is that agent's, scoped by the daemon
-  exactly as the pi adapter's calls are (`agentMayCall`: its own context's
+  exactly as the pi adapter's calls are (`agentMayCall`: its own station's
   actions plus the direct procedures; anything else is refused with the
   daemon's sentence). The CLI adds no permission of its own.
 - **The person's comments:** `comments`, `reply` and `resolve` are

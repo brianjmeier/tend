@@ -5,18 +5,18 @@ conversation surface (AG-01). It is declared like any program, beside the
 terminal:
 
 ```ts
-import { defineContext, local } from "tend"
+import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"
 import { claudeCode } from "tend/agents"
 
-export default defineContext({
+export default defineStation({
   id: "reviews",
   title: "Reviews",
   machine: local({ terminal: zellij(), agent: claudeCode() }),
 })
 ```
 
-Every conversation the context spawns is then a `claude -p` session under
+Every conversation the station spawns is then a `claude -p` session under
 Tend's custody: the card streams its words and tool calls, its approvals are
 requests answered from the desktop or the phone, and Tend's own tools are one
 shell command away inside it. The integration is the SDK-03 transport
@@ -27,7 +27,7 @@ as the terminal adapters.
 ## Setup
 
 1. **Install Claude Code** — `claude` 2.1.273 or newer on the `PATH` of the
-   machine that runs the context's sessions (the desktop for `local(...)`,
+   machine that runs the station's sessions (the desktop for `local(...)`,
    the remote host for `ssh(...)`). Tend speaks the flags that version
    ships: `--input-format stream-json`, `--include-partial-messages`,
    `--replay-user-messages`, `--permission-prompt-tool stdio`,
@@ -36,7 +36,7 @@ as the terminal adapters.
    uses that same home by default — an explicit `CLAUDE_CONFIG_DIR` in the
    session's environment wins, else `HOME/.claude` — so the login is seen on
    macOS and Linux alike. See *The provider home* below.
-3. **Declare it**: `agent: claudeCode()` on the context's machine. Options:
+3. **Declare it**: `agent: claudeCode()` on the station's machine. Options:
 
 | Option | What it does |
 | --- | --- |

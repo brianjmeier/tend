@@ -73,8 +73,8 @@ export const MAIL_DELIVERY_CLOSED_MESSAGE =
 const spokenAuthor = (from: MessageAuthor): string =>
   from.kind === "agent"
     ? `session ${from.sessionId}`
-    : from.kind === "context"
-      ? `context ${from.contextId}`
+    : from.kind === "station"
+      ? `station ${from.stationId}`
       : "the user"
 
 /** One turn's worth of coordination messages, as the lane reads them. They arrive
@@ -133,7 +133,7 @@ export const createMailDelivery = (options: {
      the archive is not delivered mail it already had. */
   const atBoot = writer.current()
   for (const session of [
-    ...atBoot.contexts.flatMap((context) => context.sessions),
+    ...atBoot.stations.flatMap((station) => station.sessions),
     ...atBoot.archived.map((entry) => entry.session),
   ]) {
     if (mine(session)) handed.set(session.id, session.mail?.revision ?? 0)
@@ -191,8 +191,8 @@ export const createMailDelivery = (options: {
   scope.own(() => unsubscribe())
   unsubscribe = writer.subscribe((document) => {
     const onTheBoard = new Set<string>()
-    for (const context of document.contexts) {
-      for (const session of context.sessions) {
+    for (const station of document.stations) {
+      for (const session of station.sessions) {
         if (!mine(session)) continue
         onTheBoard.add(session.id)
         if ((session.mail?.revision ?? 0) <= (handed.get(session.id) ?? 0)) continue

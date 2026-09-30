@@ -1,5 +1,5 @@
 name: Tests
-# The sharded suite (REL-02) on every pull request: core, contexts, machines,
+# The sharded suite (REL-02) on every pull request: core, stations, machines,
 # ui and examples, one runner each, so "green" means the suites and not only the
 # fault harness and the streaming benchmark. The full gate (real binaries,
 # sidecars and bounds; `bun run test:gate`) also runs on every pull request, in
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [core, contexts, machines, ui, examples]
+        shard: [core, stations, machines, ui, examples]
     steps:
       - uses: actions/checkout@v4
         with:

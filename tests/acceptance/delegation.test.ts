@@ -20,7 +20,7 @@ import {
   events,
   exists,
   expectOk,
-  installContext,
+  installStation,
   liveSessions,
   openWorld,
   rosterEntries,
@@ -65,7 +65,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A4 — a frontline Worker starts, visibly, with its own clone", () => {
     test("delegate requires an explicit child-or-sibling decision", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const refused = await rpc(world, "actions.workers.delegate", {
         goal: "This must not silently become a sibling.",
@@ -83,7 +83,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
     test("the user's delegate answers a slot, clones it, and rosters it as a user-origin root", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const started = await delegateWorker(world, {
         role: "frontline",
@@ -98,7 +98,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const session = sessionById(world, started.sessionId)
       expect(session.displayName.startsWith(`worker:${started.slot} · `)).toBe(true)
       expect(session.displayName).toContain("Run ai-pr-review on PR #101.")
-      expect(session.card.context).toEqual({
+      expect(session.card.station).toEqual({
         title: "frontline worker",
         chips: ["monorepo", "main"],
         tone: "active",
@@ -127,7 +127,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A5/A6 — the coordinator delegates nested background lanes", () => {
     test("each lane is rostered under its supervisor and launches with its multi-segment model route", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const coordinator = await delegateWorker(world, {
         role: "frontline",
@@ -185,7 +185,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
     test("option-like and empty model-route segments are refused before spawn", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       for (const model of ["-x/y", "a//b"]) {
         const refused = await rpc(world, "actions.workers.delegate", {
@@ -206,7 +206,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A7 — the shared workspace is one checkout", () => {
     test("two shared lanes share one directory and a refused spawn removes nothing shared", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       await delegateWorker(world, {
         role: "frontline",

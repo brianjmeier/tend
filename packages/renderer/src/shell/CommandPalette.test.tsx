@@ -72,7 +72,7 @@ const entry = (id: string, label: string, kbd?: string): PaletteEntry => ({
 const keyed = [
   { entry: entry("split-right", "Split right", "⌘\\"), key: "\\", shiftKey: false },
   { entry: entry("split-down", "Split down", "⌘⇧\\"), key: "|", shiftKey: true },
-  { entry: entry("reload", "Reload contexts", "⌘⇧R"), key: "R", shiftKey: true },
+  { entry: entry("reload", "Reload stations", "⌘⇧R"), key: "R", shiftKey: true },
   { entry: entry("settings", "Settings", "⌘,"), key: ",", shiftKey: false },
 ] as const
 
@@ -139,7 +139,7 @@ describe("⌘K's printed shortcuts", () => {
     const reload = { ...keyed[2].entry, disabled: true }
     const view = render(<PaletteHarness ran={ran} shown={[{ label: "Actions", rows: [reload] }]} />)
     const row = document.getElementById("palette-reload")
-    if (row === null) throw new Error("Missing Reload contexts row")
+    if (row === null) throw new Error("Missing Reload stations row")
     let clicked = false
     row.addEventListener("click", () => {
       clicked = true

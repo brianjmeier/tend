@@ -1,5 +1,5 @@
 /**
- * The shared `@ui/` layer the templates lean on: a context's sessions as
+ * The shared `@ui/` layer the templates lean on: a station's sessions as
  * the kit's rows (page 1: dot · name · word · hand · chips · age). One
  * place to read a session's state off the wire, so every template's list
  * speaks the same state language (h1) — and one place that says what
@@ -37,7 +37,7 @@ type Kin = { readonly id: string; readonly alive: boolean; readonly parentId?: s
  * The one rule for 'N inside' (ledger 119 a, 280): a LIVE child rides under
  * its parent and is no row of its own; a returned one has left the tree and
  * stands on the page like any other session. The wire's `parentId` is
- * authoritative; the roster the context published can add older kinships and
+ * authoritative; the roster the station published can add older kinships and
  * says whether they are still live.
  */
 export const nestLive = <Session extends Kin>(
@@ -89,16 +89,16 @@ export function SessionRows({
 }) {
   /* The rename verb the shell lends (§5) is the row's; the rest of the
      hand is the ⋯ menu the stage anchors. */
-  const { affordances, context } = useRuntime()
+  const { affordances, station } = useRuntime()
   const ticking = useNow()
   const now = given ?? ticking
-  const nested = inside === undefined ? nestLive(sessions, context.presentation?.relatedSessions) : { top: sessions, inside }
+  const nested = inside === undefined ? nestLive(sessions, station.presentation?.relatedSessions) : { top: sessions, inside }
   const rendered = new Set<string>()
   const rowOf = (session: WireSession): RowProps => {
     rendered.add(session.id)
     const children = (nested.inside.get(session.id) ?? []).flatMap((child) => rendered.has(child.id) ? [] : [rowOf(child)])
     const state = stateOf(session)
-    const whole = context.sessions.find((candidate) => candidate.id === session.id)
+    const whole = station.sessions.find((candidate) => candidate.id === session.id)
     return {
       ...(children.length === 0 ? {} : { inside: children }),
       name: session.displayName.length > 0 ? session.displayName : session.id,

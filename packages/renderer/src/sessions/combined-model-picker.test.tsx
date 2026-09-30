@@ -325,14 +325,14 @@ test("a target catalog marked too old stays visible but cannot switch", async ()
   expect(view.calls).toEqual([])
 })
 
-test("only the current program tab can change the context default", async () => {
+test("only the current program tab can change the station default", async () => {
   const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }) })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  fireEvent.click(within(dialog).getByRole("button", { name: /Make DeepSeek V4.1 Flash \(litellm\/venice\/us\) the context's default/ }))
+  fireEvent.click(within(dialog).getByRole("button", { name: /Make DeepSeek V4.1 Flash \(litellm\/venice\/us\) the station's default/ }))
   expect(view.calls).toEqual([["default", rows[1]!.value]])
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
   await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
-  expect(within(dialog).queryByRole("button", { name: /context's default/ })).toBeNull()
+  expect(within(dialog).queryByRole("button", { name: /station's default/ })).toBeNull()
   expect(view.calls).toEqual([["default", rows[1]!.value]])
 })
 
@@ -348,7 +348,7 @@ test.each([
   expect(within(dialog).queryByRole("menuitemradio")).toBeNull()
 })
 
-test("browsing back during a target switch cannot submit a current model or context default", async () => {
+test("browsing back during a target switch cannot submit a current model or station default", async () => {
   let release: (accepted: boolean) => void = () => {}
   const attempts: string[] = []
   const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }), onProgramModel: (program, choice) => { attempts.push(`${program}/${choice.value}`); return new Promise(resolve => { release = resolve }) } })
@@ -357,7 +357,7 @@ test("browsing back during a target switch cannot submit a current model or cont
   fireEvent.click(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ }))
   fireEvent.click(within(dialog).getByRole("tab", { name: "Pi" }))
   const model = within(dialog).getAllByRole("menuitemradio", { name: /DeepSeek/ })[0]!
-  const star = within(dialog).getAllByRole("button", { name: /context's default/ })[0]!
+  const star = within(dialog).getAllByRole("button", { name: /station's default/ })[0]!
   expect(model.getAttribute("aria-disabled")).toBe("true")
   expect(star.getAttribute("aria-disabled")).toBe("true")
   fireEvent.click(model)

@@ -1,0 +1,162 @@
+# Lanes
+
+One store over one source, worked by lanes with workers, remembered by Tend.
+The Pull requests and Backlog stations are both this shape; what differs
+between them is the source and the words.
+
+```
+rules ← memory ← lane ← store        tree (imports nothing; safe in a view)
+         memory ← roster ↗            mailbox (imports nothing)
+```
+
+- **rules.ts** — a rule is a named question that carries its reason; a table
+  is read top-down and `pick` is total (the last entry always holds). A rule
+  made with `wait` refuses in a way time lifts: a press stands pending behind
+  it (`waits`) instead of failing (`stops`).
+- **memory.ts** — what only Tend knows about a subject: one session per lane,
+  the stamp each lane handled it at, the `refs` handling left on it (a
+  builder's pull request, kept after the builder is gone), a worker's
+  question, the person's words, a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
+  that lane reads the subject as pressed — two lanes may share one subject),
+  the stamp each workerless lane last `acted` at, when Tend last changed the
+  subject on the source (`actedAt`), and the worker's last word on
+  `landing` its work — `{by, stamp, land, why, verdict?}`: whether it landed or held
+  for a person's eyes, one specific sentence why, and the verdict where the
+  lane's work is a judgment (a review's APPROVE), kept so a row says the
+  reason and the verdict and never a setting (`hasLandedAt` · `isHeldAt`), and a
+  report the station could not read (`refusal`: `{why}`, written by
+  `refused`, taken off by `heard` — the next report read — or a press or
+  stop, never by the quit, the wake or the moved stamp that follow it). The rail is
+  `Mode = off · on`. `remember(memory, outcome, lane)` folds an `Outcome` in
+  under the lane whose worker it is — a `handled` or `drafted` outcome may
+  carry a `landing`, a `handled` may keep the draft that stands (`keepDraft`:
+  another lane's work is no answer to it), and one that carries none leaves the last word standing
+  unless it is the same lane's newer word at the same stamp, which supersedes
+  it; `presses` are the person's. One versioned file holds the
+  switches and every memory; `decodeState` reads a `true`, `ask` or `auto`
+  switch as `on`, drops the fields of gone features (`watch`, `wants`,
+  `reportedAt`, a refusal's `at`),
+  folds an older file's one `session`/`handledAt` in (`legacyLanes`: a
+  session no lane claims goes to the lane that handled or was pressed for
+  it, else the first; a stamp no lane claims was every lane's) and its
+  stamps kept under their own names (`legacyStamps: { nudgedAt: "nudge" }`).
+  `LedgerRecord` is the line the ledger keeps per landing or hold. A failure
+  that carries no reason is filed as `quit without reporting` or `stalled
+  without a word`; `failedWhyOf(memory)` is the row's word for it, and reads
+  a memory from before reasons were kept as a quit. A retirement keeps only
+  the stamps, the moments and the mute.
+- **lane.ts** — a lane is a name, a switch, rules and one way to work.
+  `memoryRules(stampOf, source)` are the rules the memory answers
+  (`isCaughtUp` — a wait: a read older than Tend's last act on the subject
+  answers nothing yet — `isNotMuted`, `isNotBusy`, `hasNoDraft`,
+  `isNotHandled(lane, {durable})`, `isNotGivenUp`, `isAllowed`); the source's
+  rules come first in every lane, the switch last.
+
+  **The read lags Tend's own acts.** The loop ticks every 30 s; the source
+  is read on the cadence. A tick between two reads decides on the read the
+  last tick acted on — the review bot asked eight times on one PR. So the
+  store stamps every subject it builds with when its read began (`readAt`);
+  the store builds the Io from the station's, with every function that
+  changes a subject on the source wrapped in its `acting` (`StoreSpec.io`
+  as a function of it — nothing else holds an Io); an act Tend was told of
+  rather than made — a worker's push, a `handled` outcome that `acted` —
+  is stamped off its outcome; and `isCaughtUp` stands first in every lane
+  of a source Tend writes to. The rule cannot be forgotten per lane or per
+  verb. One monotonic stamp orders acts and reads even within a
+  millisecond. What a tick does once behind an act is the `Pace`'s
+  `afterAct`: `read` — the act quickens the next read, which the tick makes
+  before the lanes look, so they see the act now (Backlog — Linear prices
+  nothing) — or `wait` for the cadence (prs — GitHub's hour is priced).
+  `startWorker(subject, lane, io, { brief, stamp, branch, … })` wakes the lane's own session, else the one
+  the store's `handoff` hands over, else delegates a new one; its draft and
+  lane types are the subject's (`DraftOf`, `LaneOf`), so the lane it is asked
+  for is checked against the subject's lanes and no caller spells them. `LaneIo`
+  carries `ledger.append` beside the file, the roster and the workers.
+- **roster.ts** — a memory's sessions as the daemon's roster shows them now:
+  `withRoster` brings the listed ones up to date (named by id, running or
+  not, `seenLive`, the diagnostics' error), and `quitsSince(before, synced,
+  isOwned)` names the sessions of our own lanes that stopped without a
+  report or left the board since the last read — the store settles each as a
+  failure.
+- **store.ts** — the tick, one at a time (a second tick meanwhile joins the
+  one under way — a start takes minutes): refresh when due (60 s → 120 s →
+  240 s while the fingerprint holds; a press quickens), sync the roster,
+  settle reports (told which lane's session filed), count a silent stop as a
+  failure — a session that had filed its report is marked `reported` while the
+  roster still shows it running, and its stop is the rest that report settled
+  to; a failure keeps the question the way it keeps the draft — reap stalled
+  sessions, run every lane in order within capacity,
+  each lane reading a subject under its switch. A pending press fails on a
+  stop and stands behind a wait. `press` is `on` for that one subject: it
+  runs the lane past its switch and shows a refusal on the row; `tell`
+  sends words to the worker a lane holds the subject with (Push it · Open
+  the pull request), whoever owns the session. Every outcome that carries a
+  `landing` is appended to the ledger (`spec.ledger`: the station's name
+  and the subject as a record names it) once it has folded into the memory
+  and been written; a line the ledger refuses is said on the subject's row
+  (`actionError`) and costs nothing else. A waiting draft an older file
+  spelled is brought to today's shape by `state.draftOf`.
+  The store's `io` is the station's with its source's writes wrapped: every
+  one stamps the act on its subject. A `Source` says how to read, build,
+  key, stamp and ghost a subject; a `Pace` lets a priced source stretch the
+  cadence.
+- **tree.ts** — `forestOf(rows, {keyOf, parentOf})`, `flatten`, `countOf`:
+  rows nested under the row they belong to, each placed once — a row whose
+  parents lead round to itself is a root of its own with its cycle-mates
+  under it, never dropped. The station puts its own isolation and orders on
+  top (prs: a stack goes whole to its most urgent plate; backlog: a sub-issue
+  nests only on its parent's plate).
+- **mailbox.ts** — `mailboxOf<R>(path)`: the reports workers filed, each
+  carrying a stable id beside its session and report. Backlog takes one at a
+  time; PRs peeks and acknowledges self-reviews only after settlement, so a
+  failed GitHub head check leaves its report to retry. Public reviews still
+  take once: a posted review must not be posted twice after a crash. Filing,
+  taking and acknowledging serialize
+  over the same disk page; a reload keeps unacknowledged work.
+
+## What a lane may say about itself
+
+- `ownsSessions` (default true) — a lane whose sessions belong to another
+  station (Backlog's builders are Workers') remembers them and reads them off
+  the roster, but the store never stops, reaps, retires or counts a quit of
+  one, and Stop leaves them be. A session asked for through a request is
+  remembered by its `handle` until the roster names its id.
+- `isNotHandled(lane, {durable: true})` — the lane's work stands until a press
+  or a worker undoes it (specced), never a stamp comparison; without
+  `durable`, handled at this stamp (fixed at this head).
+
+## The landing judgment
+
+The switch says whether a lane starts, never what its worker may finish.
+Every brief carries `lib/landing-judgment.ts` — one prompt for every lane
+of both stations — and the worker decides whether its finished work lands
+or holds for a person's eyes, filing `land` and one specific sentence
+`why`. The judgment is the ruling's text verbatim — land by default; hold
+when it reaches someone, is bigger than the ask, you disagree, the evidence
+is thin, it is the first time, or a question is open — and each brief then
+says in one line what landing and holding *is* for its lane: fix — push, or
+commit without pushing and file `ready`; review and spec — posted or
+commented as filed, or filed with `land: false` and held as a draft; build
+— the pull request opened, or the branch pushed and `ready` filed. No brief
+carries a name: it says "a person", and the person's own words ride under
+`settings.me` where a sentence needs one. `settle` turns the report into an
+outcome with a `landing`; the memory keeps it; the row says it; the ledger
+records it for the retrospective (`lib/ledger.ts`:
+`$XDG_STATE_HOME/tend/ledger/<station>.jsonl`, `readLedger(stations,
+since)`).
+
+## The handoff seam
+
+`handoff(fromLane, toLane, subject)` answers which other lane's session a lane
+goes on with when it has none of its own. The lib ships `fresh` (never — every
+lane starts its own); prs keeps its rule as one function in its store — a PR's
+session is woken whichever lane wakes it. A handed-over session moves lanes
+(`started.from`). Continuity, compaction, prototype-first: one function swap.
+
+## What a station keeps for itself
+
+The facts and how to read them (`facts.ts`, `PULLS_QUERY`, the Linear
+adapter), the rules over those facts, the briefs, the situation table and the
+page, and any press only its subject has — `post`, `setDraft`, `autoMerge`,
+`update`. The PRs' stack tree is its `order` over `tree.ts`; its GitHub
+budget is its `Pace`.

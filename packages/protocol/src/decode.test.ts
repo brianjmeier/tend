@@ -34,7 +34,7 @@ describe("decode primitives", () => {
 
 describe("a session's refs on the wire", () => {
   test("a ref is its kind and id, a url and a target when carried, and nothing else", () => {
-    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { station: "backlog", desk: "TEN-12" } }
     expect(decodeSessionRefs([onTicket, { kind: "pr", id: "41" }], "refs", refuse)).toEqual([onTicket, { kind: "pr", id: "41" }])
     expect(decodeSessionRefs([], "refs", refuse)).toEqual([])
     expect(() => decodeSessionRefs({ kind: "pr", id: "41" }, "refs", refuse)).toThrow("refs must be an array")
@@ -43,7 +43,7 @@ describe("a session's refs on the wire", () => {
     expect(() => decodeSessionRefs([{ kind: "pr", id: 41 }], "refs", refuse)).toThrow("refs[0].id must be a non-empty string")
     expect(() => decodeSessionRefs([{ kind: "pr", id: "41", note: "x" }], "refs", refuse)).toThrow('refs[0] carries an unknown key "note"')
     expect(() => decodeSessionRefs([{ kind: "pr", id: "41", url: 7 }], "refs", refuse)).toThrow("refs[0].url must be a string")
-    expect(() => decodeSessionRefs([{ kind: "pr", id: "41", target: { context: "prs", desk: "41", tab: "x" } }], "refs", refuse)).toThrow('refs[0].target carries an unknown key "tab"')
-    expect(() => decodeSessionRefs([{ kind: "pr", id: "41", target: { context: "prs" } }], "refs", refuse)).toThrow('refs[0].target is missing "desk"')
+    expect(() => decodeSessionRefs([{ kind: "pr", id: "41", target: { station: "prs", desk: "41", tab: "x" } }], "refs", refuse)).toThrow('refs[0].target carries an unknown key "tab"')
+    expect(() => decodeSessionRefs([{ kind: "pr", id: "41", target: { station: "prs" } }], "refs", refuse)).toThrow('refs[0].target is missing "desk"')
   })
 })

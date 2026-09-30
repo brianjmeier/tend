@@ -3,7 +3,7 @@
 > **Alpha — actively changing, breaking changes expected.**
 >
 > - The public alpha has no compatibility promise between builds: the daemon,
->   SDK, wire and context authoring surface all move, and a context written
+>   SDK, wire and station authoring surface all move, and a station written
 >   against one alpha may need edits for the next.
 > - The main value proposition is still being discussed. Expect drastic
 >   changes — nothing here is stable, including the shape of the product.
@@ -19,7 +19,7 @@
 >   [Contributing](#contributing).
 
 **A UI for the workflows you write.** You write a workflow as trusted
-TypeScript — a context — and Tend gives it a place on screen: contexts hold the
+TypeScript — a station — and Tend gives it a place on screen: stations hold the
 sessions they control, sessions move between them, and the work stays visible,
 takeable, and there when you come back. Tend renders your workflow; it never
 defines one. What counts as a worker, a review, or a pull request is your
@@ -27,7 +27,7 @@ code's business — Tend core has never heard of them.
 
 It is also the surface where the agents inside those sessions and the person
 watching them see each other. The same SDK is in every hand: what an agent can
-draw, your context code can draw, and the other way round.
+draw, your station code can draw, and the other way round.
 
 ## Status
 
@@ -37,8 +37,8 @@ SDK exactly (see [Versions](#versions-and-installing-an-older-build)). The
 earlier `0.1.x` development builds precede this reset.
 
 Tend supports local daily-driver use on macOS: the native app starts one
-durable TypeScript daemon, discovers trusted context directories, renders their
-views and sessions, and carries the same scoped SDK to context code, the app,
+durable TypeScript daemon, discovers trusted station directories, renders their
+views and sessions, and carries the same scoped SDK to station code, the app,
 and agents. Linux desktop, remote Linux hosting and the phone app exist and
 work, with the caveats in the banner above.
 
@@ -49,12 +49,12 @@ failure invariants — is [`docs/architecture.md`](docs/architecture.md), and th
 product contract it implements is [`docs/rebuild-plan.md`](docs/rebuild-plan.md).
 
 ```
-   your context code (trusted TypeScript)          agents (pi sessions)
+   your station code (trusted TypeScript)          agents (pi sessions)
               │  Tend SDK                                 │  same SDK, as tools
               ▼                                           ▼
    ┌──────────────────────────────────────────────────────────────────┐
    │  daemon  (apps/daemon, Bun + Effect)  — one per user, long-lived │
-   │  state · context hosting · sessions · machines · phone gateway   │
+   │  state · station hosting · sessions · machines · phone gateway   │
    └───────────────┬──────────────────────────────┬───────────────────┘
                    │ wire (packages/protocol)      │ ssh + provisioning
                    ▼                               ▼
@@ -65,11 +65,11 @@ product contract it implements is [`docs/rebuild-plan.md`](docs/rebuild-plan.md)
    └───────────────────────────┘        └──────────────────────────┘
 ```
 
-- **Context code** — your workflow, installed and trusted. It runs inside the
+- **Station code** — your workflow, installed and trusted. It runs inside the
   daemon and speaks the SDK (`packages/tend/`). Tend interprets nothing it is
   handed: draws are opaque, and no workflow concept earns a core code path.
 - **Daemon** (`apps/daemon/`) — one long-lived process per user. Owns state,
-  hosts contexts, runs sessions in a terminal multiplexer, reaches remote
+  hosts stations, runs sessions in a terminal multiplexer, reaches remote
   machines, and serves the phone gateway. Effect lives here and only here.
 - **Native shell** (`native/tend-shell/`) — one Rust crate. On the desktop it
   supervises the daemon and owns windows, settings and updates; on every
@@ -80,7 +80,7 @@ product contract it implements is [`docs/rebuild-plan.md`](docs/rebuild-plan.md)
   entries and adapters around it.
 - **Contracts** (`packages/protocol/`, `packages/boards/`) — the wire
   vocabulary and the pure board model both ends agree on.
-- **Remote machines** — a context may run on a Linux host over SSH; the
+- **Remote machines** — a station may run on a Linux host over SSH; the
   reading daemon on your Mac provisions a hosting daemon there at the app's
   exact build and keeps it converged. Alpha-grade; see the banner.
 - **Phone** — the mobile app is a window onto a home daemon, through a
@@ -143,7 +143,7 @@ Gates — run them locally before opening a PR. CI runs them too:
 `.github/workflows/gate.yml` runs the full gate on every pull request.
 
 ```sh
-bun run test              # the five shards: core, contexts, machines, ui, examples, in parallel (tooling/test-shards.ts)
+bun run test              # the five shards: core, stations, machines, ui, examples, in parallel (tooling/test-shards.ts)
 bun test                  # the same files in one process, from the root; not the gate's *.gate.ts
 bun run test:gate         # real binaries, sidecars and bounds; every pull request, plus main, tags, nightly and manual (.github/workflows/gate.yml)
 bun run check-types       # core + ui + examples
@@ -177,7 +177,7 @@ The conventions are short and mechanical
 ([`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md)):
 
 - **One directory per feature**, `backlog/<feature>/`, with an optional
-  `spec.md` that keeps the context and `issues/NN-slug.md` for each ticket,
+  `spec.md` that keeps the station and `issues/NN-slug.md` for each ticket,
   numbered from `01`. Never a combined tickets file.
 - **A ticket is a Markdown file with a header**: `ID:` (`CS-08`, `REL-04`,
   …), `Status:`, `Type:` (`task` · `bug` · `feature` · `research`),
@@ -231,7 +231,7 @@ preview. Cancel restores the original form and its draft, with the same palette
 and typography throughout.
 
 Mobile Shells use the session's recorded terminal and machine. An SSH-backed
-Shells context opens a terminal on that remote machine, with its ordinary
+Shells station opens a terminal on that remote machine, with its ordinary
 filesystem and programs available. The phone or tablet renders the terminal
 and sends input and resize events; it does not run a local shell.
 
@@ -272,7 +272,7 @@ and sends input and resize events; it does not run a local shell.
   serves the daemon's page to its own webview from a local door, so the page
   fetches normally and knows nothing about relays.
 - **Relay** — one TypeScript program with three shipped hosts, chosen the
-  way a context chooses its terminal: the Cloudflare Worker (free, the app's
+  way a station chooses its terminal: the Cloudflare Worker (free, the app's
   default), Bun on Fly.io or any container, or Bun on a machine of your own —
   a LAN box or a Tailscale node. Each deploys with one command and Settings ›
   Phone is a single URL field, so bringing your own relay is one paste. The
@@ -333,11 +333,11 @@ counter and the same signing identity. Do not uninstall to reset the counter.
 
 A session's terminal is an authored choice, not a prerequisite of Tend. The
 SDK's terminal interface (`packages/tend/src/terminals.ts`) ships two adapters,
-`zellij` (≥ 0.44.1) and `tmux`, and a context names one in its `machine`
+`zellij` (≥ 0.44.1) and `tmux`, and a station names one in its `machine`
 (`local({ terminal })` or `ssh({ host, terminal })`); a user can also write
 their own adapter against the same interface. Each adapter addresses a private
 universe (`ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>`, `tmux -L tend-<uid>`), so
-Tend never collides with your own multiplexer. Whichever the context chooses
+Tend never collides with your own multiplexer. Whichever the station chooses
 must be installed on the machine that runs the session; the desktop app does
 not bundle either.
 

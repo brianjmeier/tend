@@ -246,7 +246,7 @@ export function renderWipPage({ invalidPassword = false, unavailable = false } =
       <div class="intro">
         <div class="label">Work in progress</div>
         <h1 id="wip-title">Tend is still growing.</h1>
-        <p class="lede">Tend is a macOS app that gives the workflows you write a place on screen — contexts hold your agent sessions, and the agents inside write back. The greenhouse is closed while the first release takes shape; if you have the preview password, you can step inside.</p>
+        <p class="lede">Tend is a macOS app that gives the workflows you write a place on screen — stations hold your agent sessions, and the agents inside write back. The greenhouse is closed while the first release takes shape; if you have the preview password, you can step inside.</p>
       </div>
 
       <div class="unlock">

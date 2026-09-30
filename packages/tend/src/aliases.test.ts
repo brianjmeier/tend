@@ -17,7 +17,8 @@ import {
   type Terminal,
 } from "./index"
 import { stationToolNameFor } from "./catalogue"
-import { STATION_ENTRY_FILENAMES } from "../../../apps/daemon/src/contexts/context-discovery"
+import { useContextView, useStationView } from "../../kit/src/view"
+import { STATION_ENTRY_FILENAMES } from "../../../apps/daemon/src/stations/station-discovery"
 import { fakeTerminalSpawn } from "../../../apps/daemon/src/test-support/test-terminal"
 
 const fakeTerminal = (): Terminal => ({
@@ -72,8 +73,12 @@ describe("the alpha aliases", () => {
     expect(stationToolNameFor("contexts.load")).toBe("stations.load")
     expect(stationToolNameFor("contexts.source")).toBe("stations.source")
     expect(stationToolNameFor("contexts.history")).toBe("stations.history")
-    expect(stationToolNameFor("contexts.configure")).toBe("contexts.configure")
+    expect(stationToolNameFor("contexts.unknown")).toBe("contexts.unknown")
     expect(stationToolNameFor("stations.load")).toBe("stations.load")
+  })
+
+  test("a view's pre-rename hook is the same one as useStationView", () => {
+    expect(useContextView).toBe(useStationView)
   })
 
   test("the entry filenames carry the new name and the old one", () => {

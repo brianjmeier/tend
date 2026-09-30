@@ -80,7 +80,7 @@ export async function retireProcessGroup(pid: number, exited: Promise<unknown>):
   if (present) throw permissionFailure ?? new Error('TypeScript descendants did not exit')
   await exited
 }
-// Context-owned, deliberately limited to full-document UTF-16 TS/TSX completion.
+// Station-owned, deliberately limited to full-document UTF-16 TS/TSX completion.
 // One process survives multiple requests; no SDK or per-request process wrapper.
 export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: TypeScriptConfiguration) {
   // This owner spawns a detached group it must be able to retire; the file ABI

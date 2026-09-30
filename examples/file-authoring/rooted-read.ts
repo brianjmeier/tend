@@ -7,7 +7,7 @@ export const SOURCE_LIMIT = 1024 * 1024
 export const DRAFT_LIMIT = 8 * 1024
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 // One verified-platform predicate for every owner that depends on this ABI:
-// each pair below has an executed libc proof (tooling/verification/context-source-dirent.c).
+// each pair below has an executed libc proof (tooling/verification/station-source-dirent.c).
 // Darwin arm64 2026-09-05, Linux x64 2026-09-09 (the executed Linux run and
 // its layout JSON: backlog/research/2026-09-09-linux-x64-enumeration-proof.md).
 // No unverified ABI fallback:
@@ -37,7 +37,7 @@ export function readFully(fd: number, size: number): Buffer {
 }
 // Configured root names are local to this owner; no session or machine inference.
 export function openRoots(configured: Readonly<Record<string, string>>, io: { readDirectoryEntry?: (read: () => number) => number } = {}) {
-  // Current context-source-filesystem uses this ABI for read-only opens; mode is unused.
+  // Current station-source-filesystem uses this ABI for read-only opens; mode is unused.
   const shared = {
     openat: { args: ['i32', 'ptr', 'i32', 'u32'], returns: 'i32' },
     renameat: { args: ['i32', 'ptr', 'i32', 'ptr'], returns: 'i32' },
@@ -148,7 +148,7 @@ export function openRoots(configured: Readonly<Record<string, string>>, io: { re
             if (status !== 0) throw new Error('Cannot enumerate directory')
             if (read.ptr(ptr(result)) === 0) break
             const entry = ptr(record)
-            // Each target's layout is pinned by context-source-dirent.c.
+            // Each target's layout is pinned by station-source-dirent.c.
             const length = read.u16(entry, 16)
             if (length < DIRENT.minimumRecord || length > DIRENT.maximumRecord) throw new Error('Invalid directory record')
             const bytes = Buffer.from(toArrayBuffer(entry, DIRENT.nameOffset, Math.min(length - DIRENT.nameOffset, 256)))

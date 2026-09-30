@@ -43,17 +43,17 @@ afterEach(async () => {
 test("a directly launched daemon creates its missing state root privately", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-direct-state-root-"))
   const stateDirectory = join(root, "state")
-  const contextsDirectory = join(root, "contexts")
+  const stationsDirectory = join(root, "stations")
   const socketPath = join(stateDirectory, "tend.sock")
-  await mkdir(contextsDirectory)
+  await mkdir(stationsDirectory)
   const child = Bun.spawn(
     [
       process.execPath,
       new URL("./daemon-sidecar.ts", import.meta.url).pathname,
       "--socket-path",
       socketPath,
-      "--contexts-directory",
-      contextsDirectory,
+      "--stations-directory",
+      stationsDirectory,
       "--linux-runtime-path",
       join(root, "unused-linux-runtime.gz"),
       "--linux-daemon-bundle-path",
@@ -122,13 +122,13 @@ test("a remote daemon keeps durable state separate from its stable runtime socke
   const root = await mkdtemp(join(tmpdir(), "tend-remote-durable-state-"))
   const runtimeDirectory = join(root, "runtime")
   const stateDirectory = join(root, "durable-state")
-  const contextsDirectory = join(root, "contexts")
+  const stationsDirectory = join(root, "stations")
   const activeDirectory = join(root, "active")
   const manifestPath = join(activeDirectory, "manifest")
   const socketPath = join(runtimeDirectory, "tend.sock")
   await Promise.all([
     mkdir(runtimeDirectory, { mode: 0o700 }),
-    mkdir(contextsDirectory, { mode: 0o700 }),
+    mkdir(stationsDirectory, { mode: 0o700 }),
     mkdir(activeDirectory, { mode: 0o700 }),
   ])
   await writeFile(
@@ -144,8 +144,8 @@ test("a remote daemon keeps durable state separate from its stable runtime socke
       socketPath,
       "--state-directory",
       stateDirectory,
-      "--contexts-directory",
-      contextsDirectory,
+      "--stations-directory",
+      stationsDirectory,
       "--machine-id",
       "brian@dev.internal",
       "--artifact-manifest-path",
@@ -226,13 +226,13 @@ const readFirstLine = async (response: Response): Promise<unknown> => {
 test("a remote daemon captures its private active generation before serving", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-generation-"))
   const stateDirectory = join(root, "state")
-  const contextsDirectory = join(root, "contexts")
+  const stationsDirectory = join(root, "stations")
   const activeDirectory = join(root, "active")
   const manifestPath = join(activeDirectory, "manifest")
   const replacement = join(root, "replacement")
   const socketPath = join(stateDirectory, "tend.sock")
   await Promise.all([
-    mkdir(contextsDirectory, { mode: 0o700 }),
+    mkdir(stationsDirectory, { mode: 0o700 }),
     mkdir(activeDirectory, { mode: 0o700 }),
   ])
   await writeFile(
@@ -246,8 +246,8 @@ test("a remote daemon captures its private active generation before serving", as
       new URL("./daemon-sidecar.ts", import.meta.url).pathname,
       "--socket-path",
       socketPath,
-      "--contexts-directory",
-      contextsDirectory,
+      "--stations-directory",
+      stationsDirectory,
       "--machine-id",
       "brian@dev.internal",
       "--artifact-manifest-path",
@@ -324,13 +324,13 @@ test("remote manifest startup failures happen before server publication", async 
   await Promise.all(scenarios.map(async (scenario) => {
     const root = await mkdtemp(join(tmpdir(), "tend-remote-generation-refusal-"))
     const stateDirectory = join(root, "state")
-    const contextsDirectory = join(root, "contexts")
+    const stationsDirectory = join(root, "stations")
     const activeDirectory = join(root, "active")
     const manifestPath = join(activeDirectory, "manifest")
     const socketPath = join(stateDirectory, "tend.sock")
     const diagnosticPath = join(root, "daemon.stderr")
     await Promise.all([
-      mkdir(contextsDirectory, { mode: 0o700 }),
+      mkdir(stationsDirectory, { mode: 0o700 }),
       mkdir(activeDirectory, { mode: 0o700 }),
     ])
     if (scenario === "malformed file") {
@@ -349,8 +349,8 @@ test("remote manifest startup failures happen before server publication", async 
         new URL("./daemon-sidecar.ts", import.meta.url).pathname,
         "--socket-path",
         socketPath,
-        "--contexts-directory",
-        contextsDirectory,
+        "--stations-directory",
+        stationsDirectory,
         "--machine-id",
         "brian@dev.internal",
         ...manifestArguments,
@@ -482,7 +482,7 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
   let lockCalls = 0
   let socketCalls = 0
   const shutdown = createDaemonShutdown({
-    /* Admitted context code blocking forever: the drain never resolves. */
+    /* Admitted station code blocking forever: the drain never resolves. */
     stopOwners: () => new Promise<never>(() => {}),
     removeLock: async () => {
       lockCalls += 1
@@ -685,7 +685,7 @@ test("shutdown aborts never-settling remote sync before draining in-flight hosti
         events.push("server-admission-closed")
       },
     },
-    remoteContexts: {
+    remoteStations: {
       stop: () => {
         events.push("remote-admission-closed")
         remoteAbort.abort()
@@ -857,7 +857,7 @@ test("shutdown closes every component admission before awaiting the server drain
         await Promise.all([hostingAdmissionClosed, sessionsAdmissionClosed])
       },
     },
-    remoteContexts: {
+    remoteStations: {
       stop: async () => {
         stopped.push("remote")
       },
@@ -895,7 +895,7 @@ test("shutdown drains every owner before reporting an earlier stop failure", asy
         throw new Error("server stop failed")
       },
     },
-    remoteContexts: {
+    remoteStations: {
       stop: async () => {
         events.push("remote-stopping")
         await remoteReleased
@@ -940,7 +940,7 @@ function stopDaemonLifecycle(services: {
   server: { stop(): Promise<void> }
   gateway?: { stop(): Promise<void> }
   machineEndpoint?: { stop(): Promise<void> }
-  remoteContexts?: { stop(): Promise<void> }
+  remoteStations?: { stop(): Promise<void> }
   remoteHosting?: { stop(): Promise<void> }
   hosting: { stop(): Promise<void> }
   sessions: { stop(): Promise<void> }
@@ -951,7 +951,7 @@ function stopDaemonLifecycle(services: {
   runtime.own(() => services.writer.close(), "writer")
   if (services.mergedSnapshots) runtime.own(() => services.mergedSnapshots!.stop(), "merger")
   for (const owner of [services.server, services.gateway, services.machineEndpoint,
-    services.conversations, services.remoteContexts, services.remoteHosting]) {
+    services.conversations, services.remoteStations, services.remoteHosting]) {
     if (owner) runtime.own(() => owner.stop())
   }
   runtime.own(() => services.hosting.stop(), services.remoteHosting ? "hosting" : "services")
@@ -1049,7 +1049,7 @@ test("a fatal before bootstrap built the shutdown logs and exits 1 on its own", 
  *  append descriptor to `<state>/daemon.log`. */
 const spawnLoggedDaemon = (root: string, extra: string[] = []) => {
   const stateDirectory = join(root, "state")
-  const contextsDirectory = join(root, "contexts")
+  const stationsDirectory = join(root, "stations")
   const socketPath = join(stateDirectory, "tend.sock")
   const logPath = daemonLogPathFor(stateDirectory)
   const logFd = openSync(logPath, "a")
@@ -1059,8 +1059,8 @@ const spawnLoggedDaemon = (root: string, extra: string[] = []) => {
       new URL("./daemon-sidecar.ts", import.meta.url).pathname,
       "--socket-path",
       socketPath,
-      "--contexts-directory",
-      contextsDirectory,
+      "--stations-directory",
+      stationsDirectory,
       "--linux-runtime-path",
       join(root, "unused-linux-runtime.gz"),
       "--linux-daemon-bundle-path",
@@ -1072,18 +1072,18 @@ const spawnLoggedDaemon = (root: string, extra: string[] = []) => {
     { stdin: "ignore", stdout: logFd, stderr: logFd },
   )
   closeSync(logFd)
-  return { child, stateDirectory, contextsDirectory, socketPath, logPath, lockPath: `${socketPath}.lock` }
+  return { child, stateDirectory, stationsDirectory, socketPath, logPath, lockPath: `${socketPath}.lock` }
 }
 
 test("an injected rejection in admitted code drains the daemon, removes its endpoints and leaves a log line", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-fatal-"))
   await mkdir(join(root, "state"), { mode: 0o700 })
-  const contextDirectory = join(root, "contexts", "faulty")
-  await mkdir(contextDirectory, { recursive: true })
+  const stationDirectory = join(root, "stations", "faulty")
+  await mkdir(stationDirectory, { recursive: true })
   await writeFile(
-    join(contextDirectory, "tend.context.ts"),
+    join(stationDirectory, "tend.station.ts"),
     `
-import { defineContext, local, type Terminal } from "tend"
+import { defineStation, local, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
   spawn: () => ({ result: Promise.resolve("unused"), retire: async () => {} }),
@@ -1091,7 +1091,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineContext({
+export default defineStation({
   id: "faulty",
   title: "Faulty",
   machine: local({ terminal }),
@@ -1107,17 +1107,17 @@ export default defineContext({
 })
 `,
   )
-  /* A second context that cannot build: the discovery worker's own stderr
+  /* A second station that cannot build: the discovery worker's own stderr
      has to reach the same log. */
-  const brokenDirectory = join(root, "contexts", "broken")
+  const brokenDirectory = join(root, "stations", "broken")
   await mkdir(brokenDirectory, { recursive: true })
-  await writeFile(join(brokenDirectory, "tend.context.ts"), "export default defineContext({ this is not a module")
+  await writeFile(join(brokenDirectory, "tend.station.ts"), "export default defineStation({ this is not a module")
   const daemon = spawnLoggedDaemon(root)
   try {
     const exitCode = await daemon.child.exited
     const log = await readFile(daemon.logPath, "utf8")
     expect(exitCode, log).toBe(1)
-    expect(log).toContain("[tend] context discovery worker: ")
+    expect(log).toContain("[tend] station discovery worker: ")
     expect(log).toContain("Fatal unhandled rejection; draining the daemon and exiting 1.")
     expect(log).toContain("injected fatal rejection")
     expect(log).toContain("Tend daemon exiting 1.")
@@ -1125,9 +1125,9 @@ export default defineContext({
     expect(await Bun.file(daemon.socketPath).exists()).toBe(false)
     expect(await Bun.file(daemon.lockPath).exists()).toBe(false)
     const document = JSON.parse(await readFile(join(daemon.stateDirectory, STATE_DOCUMENT_FILENAME), "utf8")) as {
-      contexts: Array<{ id: string; draw: unknown }>
+      stations: Array<{ id: string; draw: unknown }>
     }
-    expect(document.contexts.find((context) => context.id === "faulty")?.draw).toEqual({ phase: "about-to-fail" })
+    expect(document.stations.find((station) => station.id === "faulty")?.draw).toEqual({ phase: "about-to-fail" })
   } finally {
     daemon.child.kill("SIGKILL")
     await daemon.child.exited.catch(() => undefined)
@@ -1138,7 +1138,7 @@ export default defineContext({
 test("a corrupt state document is set aside and the daemon boots empty, with the refusal and both file names in the log", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-corrupt-boot-"))
   await mkdir(join(root, "state"), { mode: 0o700 })
-  await mkdir(join(root, "contexts"))
+  await mkdir(join(root, "stations"))
   const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
   await writeFile(statePath, "{ this is not json", { mode: 0o600 })
   const daemon = spawnLoggedDaemon(root)
@@ -1159,7 +1159,7 @@ test("a corrupt state document is set aside and the daemon boots empty, with the
     expect(log).toContain(`The state document at ${statePath} is not valid JSON.`)
     expect(log).toContain("starting empty")
     /* The empty document was committed at once, versioned by this build. */
-    expect(JSON.parse(await readFile(statePath, "utf8"))).toMatchObject({ buildId: TEND_BUILD_ID, contexts: [] })
+    expect(JSON.parse(await readFile(statePath, "utf8"))).toMatchObject({ buildId: TEND_BUILD_ID, stations: [] })
   } finally {
     daemon.child.kill("SIGTERM")
     await daemon.child.exited.catch(() => undefined)
@@ -1170,9 +1170,9 @@ test("a corrupt state document is set aside and the daemon boots empty, with the
 test("a state document a newer build wrote refuses boot, naming both versions, and is left in place", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-newer-boot-"))
   await mkdir(join(root, "state"), { mode: 0o700 })
-  await mkdir(join(root, "contexts"))
+  await mkdir(join(root, "stations"))
   const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
-  const newer = JSON.stringify({ schemaVersion: 9_999, buildId: "9.9.9", revision: 0, contexts: [], archived: [], invocations: {}, retainedInvocations: [] })
+  const newer = JSON.stringify({ schemaVersion: 9_999, buildId: "9.9.9", revision: 0, stations: [], archived: [], invocations: {}, retainedInvocations: [] })
   await writeFile(statePath, newer, { mode: 0o600 })
   const daemon = spawnLoggedDaemon(root)
   try {
@@ -1195,11 +1195,11 @@ test("a state document a newer build wrote refuses boot, naming both versions, a
 test("a startup the daemon lock refuses leaves the state document untouched: no migration, no generation, nothing set aside", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-locked-boot-"))
   await mkdir(join(root, "state"), { mode: 0o700 })
-  await mkdir(join(root, "contexts"))
+  await mkdir(join(root, "stations"))
   const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
   /* The unversioned document a live daemon owns: revision 42, one rung to
      climb. Opening it would commit the migration as revision 43. */
-  const legacy = `${JSON.stringify({ revision: 42, contexts: [], archived: [], invocations: {}, retainedInvocations: [] }, null, 2)}\n`
+  const legacy = `${JSON.stringify({ revision: 42, stations: [], archived: [], invocations: {}, retainedInvocations: [] }, null, 2)}\n`
   await writeFile(statePath, legacy, { mode: 0o600 })
   const lockPath = join(root, "state", "tend.sock.lock")
   /* This test process is the live owner. */

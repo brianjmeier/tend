@@ -4,7 +4,7 @@
  * GitHub says right now. Nothing here decides a plate.
  */
 
-import { LANDING_JUDGMENT } from "../../examples/contexts/brian/lib/landing-judgment"
+import { LANDING_JUDGMENT } from "../../examples/stations/brian/lib/landing-judgment"
 import type { Brief } from "./decider"
 import { ALL_FIXTURES, type Fixture, type PlateKind, type PrFact } from "./fixtures"
 import { rowQuestions, stationQuestions } from "./render-schema"

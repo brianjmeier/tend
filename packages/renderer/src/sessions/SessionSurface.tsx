@@ -28,7 +28,7 @@ import {
 } from "react"
 
 import { ConversationPart, DefaultConversationFooter, DefaultConversationActivity, DefaultConversationInitialLoading, resolveConversationPresentation, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
-import { useConversationPresentation } from "../contexts/RegionView"
+import { useConversationPresentation } from "../stations/RegionView"
 import { ConversationWidgets, hasConversationWidgets } from "./ConversationWidgets"
 import { ConversationDetail } from "./ConversationDetail"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabulary"
@@ -241,15 +241,15 @@ export type SessionSurfaceProps = {
   readonly session: TendBoardSession
   /** Selected in its pane. Recently deselected tabs retain their stream briefly. */
   readonly active?: boolean
-  /** The session's context: its draw is the roster the children ride on,
+  /** The session's station: its draw is the roster the children ride on,
    *  its defaults the model the ★ sets. */
-  readonly context: TendBoardStation
+  readonly station: TendBoardStation
   /** Every session on the snapshot, for the children's own facts. */
   readonly sessions: ReadonlyMap<string, TendBoardSession>
   /** A block to ride the words — a desk's selection. */
   readonly attach?: () => string | null
   /** Drawn between the header and the transcript, outside its scroll: what
-   *  a context wants read before the words. */
+   *  a station wants read before the words. */
   readonly head?: ReactNode
   /** Drawn directly above the composer, in its column: what rides the next
    *  message, named where the message is written. */
@@ -257,7 +257,7 @@ export type SessionSurfaceProps = {
   /** An authored desk's route for ordinary prose. The chat controller still
    * owns the draft, outgoing row, retry and attachment lifecycle. */
   readonly onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
-  /** The context's authored SSH alias when the session's canonical machine
+  /** The station's authored SSH alias when the session's canonical machine
    *  id is reached through one: a file link in the words opens by that route. */
   readonly sshHost?: string
   /** A subagent card's click (the sidebar row's rule, G22b): here, as a
@@ -294,7 +294,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
     props.session.id,
     props.active !== false,
   )
-  const owner = useConversationPresentation(props.context, props.client.fetchViewBundle)
+  const owner = useConversationPresentation(props.station, props.client.fetchViewBundle)
   const parts = resolveConversationPresentation(owner?.presentation, props.presentation)
   if (controller === null) return <div className={cx("flex min-h-0 flex-1 flex-col", props.className)} />
   return <Connected {...props} controller={controller} parts={parts} presentationError={owner?.error} />
@@ -303,7 +303,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
 function Connected({
   client,
   session,
-  context,
+  station,
   sessions,
   attach,
   head,
@@ -794,10 +794,10 @@ function Connected({
     void client.composer.recent({ provider: choice.provider, modelId: choice.id }).catch(() => {})
     void controller.configure({ setting: "model", value: choice.value })
   }
-  const defaultKey = context.defaults?.model === undefined ? null : `${context.defaults.model.provider}/${context.defaults.model.modelId}`
+  const defaultKey = station.defaults?.model === undefined ? null : `${station.defaults.model.provider}/${station.defaults.model.modelId}`
   const setDefault = (choice: ModelChoice | null) =>
     void client
-      .configureContext(context.id, { model: choice === null ? null : { provider: choice.provider, modelId: choice.id } })
+      .configureStationDefaults(station.id, { model: choice === null ? null : { provider: choice.provider, modelId: choice.id } })
       .catch((error: unknown) => toast(reasonOf(error, String(error))))
 
   /* ————— the keys ————— */
@@ -911,7 +911,7 @@ function Connected({
   const chatHidden = drawer !== undefined && !drawer.open
 
   /* ————— the children ————— */
-  const children = useMemo(() => childrenOf(context.presentation, sessionId, sessions, stamp), [context.presentation, sessionId, sessions, stamp])
+  const children = useMemo(() => childrenOf(station.presentation, sessionId, sessions, stamp), [station.presentation, sessionId, sessions, stamp])
   /* Every verb behind a child's ⋯ closes the menu first, then speaks. */
   const childMenuItems = (child: SubagentFacts): readonly MenuItem[] => {
     const childId = child.sessionId
@@ -1215,7 +1215,7 @@ function Connected({
       rows={modelRows}
       defaultKey={defaultKey}
       onModel={chooseModel}
-      {...(context.agent === glance.program ? { onDefault: setDefault } : {})}
+      {...(station.agent === glance.program ? { onDefault: setDefault } : {})}
       loadPrograms={loadPrograms}
       loadCatalog={loadProgramCatalog}
       onProgramModel={(program, choice) => controller.configure({ setting: "program", value: program, targetModel: { value: choice.value } })}

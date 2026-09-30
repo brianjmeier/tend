@@ -12,7 +12,7 @@ afterRuntime(async () => {
     ? error.errors.flatMap(flatten) : [error]
   const failures = flatten(failure)
   expect(failures).toHaveLength(expectedRecoveryFailures)
-  for (const error of failures) expect(error).toMatchObject({ message: "The hosted context transfer was refused." })
+  for (const error of failures) expect(error).toMatchObject({ message: "The hosted station transfer was refused." })
 })
 import { afterEach, describe, expect, test } from "bun:test"
 import * as fsPromises from "node:fs/promises"
@@ -30,13 +30,13 @@ import {
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
-import type { ContextHost } from "../contexts/context-hosting"
-import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
-import { contextChangeLimits, createContextChangeLog } from "../contexts/context-change-log"
+import type { StationHost } from "../stations/station-hosting"
+import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
+import { stationChangeLimits, createStationChangeLog } from "../stations/station-change-log"
 import { DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, startRemoteHostingController, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
-const running: Array<{ host: ContextHost; writer: StateWriter; root: string }> = []
+const running: Array<{ host: StationHost; writer: StateWriter; root: string }> = []
 
 afterEach(async () => {
   for (const entry of running.splice(0)) {
@@ -47,7 +47,7 @@ afterEach(async () => {
 })
 
 const source = (title: string) => `
-import { defineContext, ssh, type Terminal } from "tend"
+import { defineStation, ssh, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
   spawn: () => ({ result: Promise.resolve("remote-1"), retire: async () => {} }),
@@ -55,7 +55,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake", "attach"] }),
 }
-export default defineContext({
+export default defineStation({
   id: "workers",
   title: ${JSON.stringify(title)},
   machine: ssh({ host: "dev-brian", terminal }),
@@ -83,15 +83,15 @@ const interposedFilesystem = () => {
 const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number, maximumBytes?: number, decode?: HostedDecoder) => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-host-rpc-"))
   const stateDirectory = join(root, "state")
-  const contextsRoot = join(stateDirectory, "hosted-contexts")
-  await mkdir(contextsRoot, { mode: 0o700, recursive: true })
+  const stationsRoot = join(stateDirectory, "hosted-stations")
+  await mkdir(stationsRoot, { mode: 0o700, recursive: true })
   const machineId = "brian@dev.internal"
-  const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
+  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const { hooks, filesystem } = interposedFilesystem()
-  const { writer, host } = await bootTestHosting({ runtime, contextsRoot, stateDirectory, machineId, hosting: { changes } })
+  const { writer, host } = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId, hosting: { changes } })
   const controller = startRemoteHostingController({ runtime,
     stateDirectory,
-    contextsRoot,
+    stationsRoot,
     machineId,
     hosting: host,
     writer,
@@ -103,14 +103,14 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
     decode,
   })
   running.push({ root, host, writer })
-  return { root, stateDirectory, contextsRoot, writer, host, controller, machineId, changes, hooks, filesystem }
+  return { root, stateDirectory, stationsRoot, writer, host, controller, machineId, changes, hooks, filesystem }
 }
 
 /** A second controller over the same durable world, as after a daemon restart. */
 const restart = (world: Awaited<ReturnType<typeof openWorld>>) =>
   startRemoteHostingController({ runtime,
     stateDirectory: world.stateDirectory,
-    contextsRoot: world.contextsRoot,
+    stationsRoot: world.stationsRoot,
     machineId: world.machineId,
     hosting: world.host,
     writer: world.writer,
@@ -120,22 +120,22 @@ const restart = (world: Awaited<ReturnType<typeof openWorld>>) =>
 const syncInput = (machineId: string, fingerprint: string, title: string) => {
   const files = [
     {
-      path: "tend.context.ts",
+      path: "tend.station.ts",
       contents: Buffer.from(source(title)).toString("base64"),
     },
   ]
   return {
     machineId,
-    contextId: "workers",
+    stationId: "workers",
     fingerprint,
-    transferDigest: digestEncodedContextTransferFiles(files),
+    transferDigest: digestEncodedStationTransferFiles(files),
     files,
   }
 }
 
 const activationInput = (input: ReturnType<typeof syncInput>) => ({
   machineId: input.machineId,
-  contextId: input.contextId,
+  stationId: input.stationId,
   fingerprint: input.fingerprint,
   transferDigest: input.transferDigest,
 })
@@ -174,11 +174,11 @@ describe("remote host.sync + host.activate", () => {
     })
     const first = await controller.activate({
       machineId,
-      contextId: "workers",
+      stationId: "workers",
       fingerprint: "fp-1",
       transferDigest: input.transferDigest,
     })
-    expect(writer.current().contexts[0]?.title).toBe("Remote workers")
+    expect(writer.current().stations[0]?.title).toBe("Remote workers")
     expect(host.declaredFacts("workers")).toEqual({
       machine: machineId,
       terminal: "fake",
@@ -191,7 +191,7 @@ describe("remote host.sync + host.activate", () => {
     })
     const replay = await controller.activate({
       machineId,
-      contextId: "workers",
+      stationId: "workers",
       fingerprint: "fp-1",
       transferDigest: input.transferDigest,
     })
@@ -202,15 +202,15 @@ describe("remote host.sync + host.activate", () => {
   test("sync and activation share the same inclusive file bound, 4,096 by default, which a caller may only reduce", async () => {
     expect(DEFAULT_MAXIMUM_HOSTED_FILES).toBe(4_096)
     const maximumFiles = 8
-    const { controller, machineId, stateDirectory, contextsRoot, host, writer } = await openWorld(undefined, maximumFiles)
+    const { controller, machineId, stateDirectory, stationsRoot, host, writer } = await openWorld(undefined, maximumFiles)
     /* Neither transfer bound can be raised past the product's. */
     for (const raised of [{ maximumFiles: DEFAULT_MAXIMUM_HOSTED_FILES + 1 }, { maximumBytes: DEFAULT_MAXIMUM_HOSTED_BYTES + 1 }]) {
-      expect(() => startRemoteHostingController({ runtime, stateDirectory, contextsRoot, machineId, hosting: host, writer, ...raised }))
+      expect(() => startRemoteHostingController({ runtime, stateDirectory, stationsRoot, machineId, hosting: host, writer, ...raised }))
         .toThrow("A hosted transfer bound may only reduce the product's.")
     }
     const files = [
       {
-        path: "tend.context.ts",
+        path: "tend.station.ts",
         contents: Buffer.from(source("Boundary workers")).toString("base64"),
       },
       ...Array.from({ length: maximumFiles - 1 }, (_, index) => ({
@@ -220,9 +220,9 @@ describe("remote host.sync + host.activate", () => {
     ]
     const input = {
       machineId,
-      contextId: "workers",
+      stationId: "workers",
       fingerprint: "fp-boundary",
-      transferDigest: digestEncodedContextTransferFiles(files),
+      transferDigest: digestEncodedStationTransferFiles(files),
       files,
     }
 
@@ -245,10 +245,10 @@ describe("remote host.sync + host.activate", () => {
       controller.sync({
         ...input,
         fingerprint: "fp-over-bound",
-        transferDigest: digestEncodedContextTransferFiles(overBoundFiles),
+        transferDigest: digestEncodedStationTransferFiles(overBoundFiles),
         files: overBoundFiles,
       }),
-    ).rejects.toThrow("The hosted context transfer was refused.")
+    ).rejects.toThrow("The hosted station transfer was refused.")
   })
 
   test("sync refuses a transfer one byte past its inclusive aggregate byte bound, 64 MiB by default, before decoding past it, in either order, and writes nothing", async () => {
@@ -264,31 +264,31 @@ describe("remote host.sync + host.activate", () => {
       produced += bytes.byteLength
       return bytes
     }
-    const { controller, machineId, contextsRoot } = await openWorld(undefined, undefined, 3, countingDecoder)
-    const filling = { path: "tend.context.ts", contents: "AAAA" }
+    const { controller, machineId, stationsRoot } = await openWorld(undefined, undefined, 3, countingDecoder)
+    const filling = { path: "tend.station.ts", contents: "AAAA" }
     const overflowing = { path: "one-too-many.bin", contents: "AA==" }
     const huge = { path: "huge.bin", contents: Buffer.alloc(1024 * 1024).toString("base64") }
     const transfer = (files: readonly { path: string; contents: string }[], fingerprint: string) =>
-      ({ machineId, contextId: "workers", fingerprint, transferDigest: digestEncodedContextTransferFiles(files), files })
+      ({ machineId, stationId: "workers", fingerprint, transferDigest: digestEncodedStationTransferFiles(files), files })
 
     await expect(controller.sync(transfer([filling, overflowing], "fp-over-byte-bound")))
-      .rejects.toThrow("The hosted context transfer was refused.")
+      .rejects.toThrow("The hosted station transfer was refused.")
     await expect(controller.sync(transfer([overflowing, filling], "fp-over-byte-bound-reversed")))
-      .rejects.toThrow("The hosted context transfer was refused.")
+      .rejects.toThrow("The hosted station transfer was refused.")
     produced = 0
     await expect(controller.sync(transfer([filling, huge], "fp-over-byte-bound-huge")))
-      .rejects.toThrow("The hosted context transfer was refused.")
+      .rejects.toThrow("The hosted station transfer was refused.")
     expect(produced).toBe(3)
     produced = 0
     await expect(controller.sync(transfer([huge], "fp-huge-alone")))
-      .rejects.toThrow("The hosted context transfer was refused.")
+      .rejects.toThrow("The hosted station transfer was refused.")
     expect(produced).toBe(0)
     await expect(controller.sync(transfer([filling], "fp-at-byte-bound"))).resolves.toMatchObject({ fingerprint: "fp-at-byte-bound" })
-    expect(await readdir(contextsRoot)).toEqual([])
+    expect(await readdir(stationsRoot)).toEqual([])
   })
 
   test("host.sync refuses bytes whose canonical digest does not match the declared transfer", async () => {
-    const { contextsRoot, controller, machineId } = await openWorld()
+    const { stationsRoot, controller, machineId } = await openWorld()
     const input = syncInput(machineId, "fp-1", "Remote workers")
 
     await expect(
@@ -296,31 +296,31 @@ describe("remote host.sync + host.activate", () => {
         ...input,
         transferDigest: "0".repeat(64),
       }),
-    ).rejects.toThrow("The hosted context transfer was refused.")
-    expect(await readdir(contextsRoot)).toEqual([])
+    ).rejects.toThrow("The hosted station transfer was refused.")
+    expect(await readdir(stationsRoot)).toEqual([])
   })
 
   test("host.activate refuses staged bytes changed after sync", async () => {
-    const { stateDirectory, contextsRoot, writer, controller, machineId } =
+    const { stateDirectory, stationsRoot, writer, controller, machineId } =
       await openWorld()
     const input = syncInput(machineId, "fp-1", "Authorized")
     await controller.sync(input)
     const [stagedName] = await readdir(join(stateDirectory, "hosted-staging"))
     if (stagedName === undefined) throw new Error("expected a staged generation")
     await writeFile(
-      join(stateDirectory, "hosted-staging", stagedName, "tend.context.ts"),
+      join(stateDirectory, "hosted-staging", stagedName, "tend.station.ts"),
       source("Tampered"),
     )
 
     await expect(controller.activate(activationInput(input))).rejects.toThrow(
-      "The hosted context transfer was refused.",
+      "The hosted station transfer was refused.",
     )
-    expect(await readdir(contextsRoot)).toEqual([])
-    expect(writer.current().contexts).toEqual([])
+    expect(await readdir(stationsRoot)).toEqual([])
+    expect(writer.current().stations).toEqual([])
   })
 
   test("host.activate refuses an inode switched between validation and read", async () => {
-    const { root, stateDirectory, contextsRoot, writer, controller, machineId, hooks } =
+    const { root, stateDirectory, stationsRoot, writer, controller, machineId, hooks } =
       await openWorld()
     const input = syncInput(machineId, "fp-1", "Authorized")
     await controller.sync(input)
@@ -330,7 +330,7 @@ describe("remote host.sync + host.activate", () => {
       stateDirectory,
       "hosted-staging",
       stagedName,
-      "tend.context.ts",
+      "tend.station.ts",
     )
     const victim = join(root, "same-bytes-victim.ts")
     await writeFile(victim, source("Authorized"), { mode: 0o600 })
@@ -353,10 +353,10 @@ describe("remote host.sync + host.activate", () => {
     expect(switched).toBe(true)
     expect(activationError).toBeInstanceOf(Error)
     expect((activationError as Error).message).toBe(
-      "The hosted context transfer was refused.",
+      "The hosted station transfer was refused.",
     )
-    expect(await readdir(contextsRoot)).toEqual([])
-    expect(writer.current().contexts).toEqual([])
+    expect(await readdir(stationsRoot)).toEqual([])
+    expect(writer.current().stations).toEqual([])
     expect(await readFile(victim, "utf8")).toBe(source("Authorized"))
   })
 
@@ -376,10 +376,10 @@ describe("remote host.sync + host.activate", () => {
     const staged = join(stagingRoot, stagedName)
     const substituted = join(world.root, "substituted-generation")
     const inspected = join(world.root, "inspected-generation")
-    const active = join(world.contextsRoot, "workers")
+    const active = join(world.stationsRoot, "workers")
     await cp(staged, substituted, { recursive: true })
     await writeFile(
-      join(substituted, "tend.context.ts"),
+      join(substituted, "tend.station.ts"),
       source("Substituted"),
       { mode: 0o600 },
     )
@@ -403,10 +403,10 @@ describe("remote host.sync + host.activate", () => {
     expect(swapped).toBe(true)
     expect(activationError).toBeInstanceOf(Error)
     expect((activationError as Error).message).toBe(
-      "The hosted context transfer was refused.",
+      "The hosted station transfer was refused.",
     )
-    expect(world.writer.current().contexts[0]?.title).toBe("Version one")
-    expect(await readFile(join(active, "tend.context.ts"), "utf8")).toBe(
+    expect(world.writer.current().stations[0]?.title).toBe("Version one")
+    expect(await readFile(join(active, "tend.station.ts"), "utf8")).toBe(
       source("Version one"),
     )
   })
@@ -449,11 +449,11 @@ describe("remote host.sync + host.activate", () => {
     expect(stagingSyncs).toBe(3)
     expect(
       await readFile(
-        join(world.contextsRoot, "workers", "tend.context.ts"),
+        join(world.stationsRoot, "workers", "tend.station.ts"),
         "utf8",
       ),
     ).toBe(source("Version two"))
-    expect(world.writer.current().contexts[0]?.title).toBe("Version two")
+    expect(world.writer.current().stations[0]?.title).toBe("Version two")
   })
 
   test("a first activation receipt failure restores staging for an immediate retry", async () => {
@@ -463,7 +463,7 @@ describe("remote host.sync + host.activate", () => {
 
     const receiptFailure = new Error("injected activation manifest failure")
     const activeManifest = join(
-      world.contextsRoot,
+      world.stationsRoot,
       "workers",
       ".tend-host.json",
     )
@@ -480,8 +480,8 @@ describe("remote host.sync + host.activate", () => {
     ).rejects.toBe(receiptFailure)
 
     expect(failedReceipt).toBe(true)
-    expect(await readdir(world.contextsRoot)).toEqual([])
-    expect(world.writer.current().contexts).toEqual([])
+    expect(await readdir(world.stationsRoot)).toEqual([])
+    expect(world.writer.current().stations).toEqual([])
     await expect(
       world.controller.activate(activationInput(input)),
     ).resolves.toEqual({
@@ -489,7 +489,7 @@ describe("remote host.sync + host.activate", () => {
       transferDigest: input.transferDigest,
       revision: expect.any(Number),
     })
-    expect(world.writer.current().contexts[0]?.title).toBe("First generation")
+    expect(world.writer.current().stations[0]?.title).toBe("First generation")
   })
 
   test("a first receipt directory-sync failure is acknowledged by an exact retry", async () => {
@@ -498,7 +498,7 @@ describe("remote host.sync + host.activate", () => {
     const input = syncInput(world.machineId, "fp-1", "First generation")
     await world.controller.sync(input)
 
-    const active = join(world.contextsRoot, "workers")
+    const active = join(world.stationsRoot, "workers")
     const receiptSyncFailure = new Error(
       "injected first activation receipt directory-sync failure",
     )
@@ -512,7 +512,7 @@ describe("remote host.sync + host.activate", () => {
     }
 
     expect(injected.failed()).toBe(true)
-    expect(world.writer.current().contexts[0]?.title).toBe("First generation")
+    expect(world.writer.current().stations[0]?.title).toBe("First generation")
     await expect(world.controller.sync(input)).resolves.toEqual({
       fingerprint: "fp-1",
       transferDigest: input.transferDigest,
@@ -536,7 +536,7 @@ describe("remote host.sync + host.activate", () => {
     await world.controller.activate(activationInput(first))
     await world.controller.sync(second)
 
-    const active = join(world.contextsRoot, "workers")
+    const active = join(world.stationsRoot, "workers")
     const receiptSyncFailure = new Error(
       "injected activation receipt directory-sync failure",
     )
@@ -550,8 +550,8 @@ describe("remote host.sync + host.activate", () => {
     }
 
     expect(injected.failed()).toBe(true)
-    expect(world.writer.current().contexts[0]?.title).toBe("Version one")
-    expect(await readFile(join(active, "tend.context.ts"), "utf8")).toBe(
+    expect(world.writer.current().stations[0]?.title).toBe("Version one")
+    expect(await readFile(join(active, "tend.station.ts"), "utf8")).toBe(
       source("Version one"),
     )
     await expect(world.controller.sync(second)).resolves.toEqual({
@@ -566,7 +566,7 @@ describe("remote host.sync + host.activate", () => {
       transferDigest: second.transferDigest,
       revision: expect.any(Number),
     })
-    expect(world.writer.current().contexts[0]?.title).toBe("Version two")
+    expect(world.writer.current().stations[0]?.title).toBe("Version two")
   }, 30_000)
 
   test("restart repairs a receipt-bearing replacement stranded in staging during rollback", async () => {
@@ -583,7 +583,7 @@ describe("remote host.sync + host.activate", () => {
     )
     if (stagedName === undefined) throw new Error("expected a staged generation")
     const staged = join(stagingRoot, stagedName)
-    const active = join(world.contextsRoot, "workers")
+    const active = join(world.stationsRoot, "workers")
     const previous = join(
       stagingRoot,
       ".previous-00000000-0000-4000-8000-000000000012",
@@ -601,7 +601,7 @@ describe("remote host.sync + host.activate", () => {
     const restarted = restart(world)
     await restarted.ready()
 
-    expect(world.writer.current().contexts[0]?.title).toBe("Version one")
+    expect(world.writer.current().stations[0]?.title).toBe("Version one")
     expect(
       JSON.parse(await readFile(join(staged, ".tend-host.json"), "utf8"))
         .activatedRevision,
@@ -616,7 +616,7 @@ describe("remote host.sync + host.activate", () => {
       transferDigest: second.transferDigest,
       revision: expect.any(Number),
     })
-    expect(world.writer.current().contexts[0]?.title).toBe("Version two")
+    expect(world.writer.current().stations[0]?.title).toBe("Version two")
   })
 
   test("recovery is lazy, cached, and shared by stopped queued callers on failure", async () => {
@@ -637,7 +637,7 @@ describe("remote host.sync + host.activate", () => {
     }) as typeof fsPromises.readdir
     try {
       const controller = startRemoteHostingController({ runtime: ownedRuntime,
-        stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot,
+        stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot,
         machineId: world.machineId, hosting: world.host, writer: world.writer,
         filesystem: world.filesystem,
       })
@@ -659,7 +659,7 @@ describe("remote host.sync + host.activate", () => {
         if (outcome.status === "rejected") expect(outcome.reason).toBe(failure)
       }
       expect(reads).toBe(1)
-      expect(await readdir(world.contextsRoot)).toEqual([])
+      expect(await readdir(world.stationsRoot)).toEqual([])
       await expect(ownedRuntime.dispose()).rejects.toBeInstanceOf(AggregateError)
     } finally {
       released.resolve()
@@ -674,7 +674,7 @@ describe("remote host.sync + host.activate", () => {
     const invalid = world.controller.activate(activationInput(input))
     const syncing = world.controller.sync(input)
     const stopping = world.controller.stop()
-    await expect(invalid).rejects.toThrow("The requested context fingerprint has not been synced.")
+    await expect(invalid).rejects.toThrow("The requested station fingerprint has not been synced.")
     await expect(syncing).resolves.toMatchObject({ fingerprint: "fp-1" })
     await stopping
     const ready = world.controller.ready()
@@ -687,7 +687,7 @@ describe("remote host.sync + host.activate", () => {
     const input = syncInput(world.machineId, "fp-1", "Immediate shutdown")
     const syncing = world.controller.sync(input)
     const disposing = runtime.dispose()
-    await expect(world.controller.sync(input)).rejects.toThrow("The hosted context transfer was refused.")
+    await expect(world.controller.sync(input)).rejects.toThrow("The hosted station transfer was refused.")
     await expect(syncing).resolves.toMatchObject({ fingerprint: "fp-1" })
     await disposing
     expect(world.controller.ready()).toBe(world.controller.ready())
@@ -715,7 +715,7 @@ describe("remote host.sync + host.activate", () => {
       const disposing = runtime.dispose().then(() => { disposed = true })
       for (let turn = 0; turn < 20; turn++) await Promise.resolve()
       expect(disposed).toBe(false)
-      await expect(world.controller.activate(activationInput(input))).rejects.toThrow("The hosted context transfer was refused.")
+      await expect(world.controller.activate(activationInput(input))).rejects.toThrow("The hosted station transfer was refused.")
       released.resolve()
       await expect(syncing).resolves.toMatchObject({ fingerprint: "fp-1" })
       await disposing
@@ -762,7 +762,7 @@ describe("remote host.sync + host.activate", () => {
 
       expect(world.controller.stop()).toBe(controllerStopping)
       await expect(world.controller.sync(input)).rejects.toThrow(
-        "The hosted context transfer was refused.",
+        "The hosted station transfer was refused.",
       )
       await expect(
         Promise.race([stopping.then(() => "stopped"), Bun.sleep(20)]),
@@ -784,7 +784,7 @@ describe("remote host.sync + host.activate", () => {
         // The real host cannot admit a compiler once the root is stopping.
         // The accepted transaction still finishes its rollback before disposal.
         await expect(activating).rejects.toThrow()
-        expect(await readdir(world.contextsRoot)).toEqual([])
+        expect(await readdir(world.stationsRoot)).toEqual([])
         expect((await readdir(stagingRoot)).filter(name => /^[0-9a-f]{64}$/.test(name))).toHaveLength(1)
       }
       await stopping
@@ -809,19 +809,19 @@ describe("remote host.sync + host.activate", () => {
       activeFingerprint: "fp-1",
     })
 
-    expect(writer.current().contexts[0]?.title).toBe("Version one")
+    expect(writer.current().stations[0]?.title).toBe("Version one")
     await expect(
       controller.activate({
         machineId,
-        contextId: "workers",
+        stationId: "workers",
         fingerprint: "wrong",
         transferDigest: second.transferDigest,
       }),
     ).rejects.toThrow(/fingerprint|synced/i)
-    expect(writer.current().contexts[0]?.title).toBe("Version one")
+    expect(writer.current().stations[0]?.title).toBe("Version one")
 
     await controller.activate(activationInput(second))
-    expect(writer.current().contexts[0]?.title).toBe("Version two")
+    expect(writer.current().stations[0]?.title).toBe("Version two")
   })
 
   test("a changed transfer digest cannot masquerade as the active source fingerprint", async () => {
@@ -838,10 +838,10 @@ describe("remote host.sync + host.activate", () => {
     })
     await controller.activate(activationInput(corrected))
 
-    expect(writer.current().contexts[0]?.title).toBe("Corrected bytes")
+    expect(writer.current().stations[0]?.title).toBe("Corrected bytes")
   })
 
-  test("a newer pending fingerprint replaces the one context-owned stage", async () => {
+  test("a newer pending fingerprint replaces the one station-owned stage", async () => {
     const { stateDirectory, controller, machineId } = await openWorld()
     const first = syncInput(machineId, "fp-1", "Version one")
     const second = syncInput(machineId, "fp-2", "Version two")
@@ -866,7 +866,7 @@ describe("remote host.sync + host.activate", () => {
     const stagedName = (await readdir(stagingRoot)).find((name) =>
       /^[0-9a-f]{64}$/.test(name),
     )!
-    const active = join(world.contextsRoot, "workers")
+    const active = join(world.stationsRoot, "workers")
     const previous = join(
       stagingRoot,
       ".previous-00000000-0000-4000-8000-000000000001",
@@ -879,7 +879,7 @@ describe("remote host.sync + host.activate", () => {
 
     expect(
       JSON.parse(
-        await readFile(join(world.contextsRoot, "workers", ".tend-host.json"), "utf8"),
+        await readFile(join(world.stationsRoot, "workers", ".tend-host.json"), "utf8"),
       ).fingerprint,
     ).toBe("fp-1")
     expect(await readdir(stagingRoot)).toEqual([stagedName])
@@ -896,13 +896,13 @@ describe("remote host.sync + host.activate", () => {
     )!
     await rename(
       join(stagingRoot, stagedName),
-      join(world.contextsRoot, "workers"),
+      join(world.stationsRoot, "workers"),
     )
 
     const restarted = restart(world)
     await restarted.ready()
 
-    expect(await readdir(world.contextsRoot)).toEqual([])
+    expect(await readdir(world.stationsRoot)).toEqual([])
     expect(await readdir(stagingRoot)).toEqual([stagedName])
   })
 
@@ -913,7 +913,7 @@ describe("remote host.sync + host.activate", () => {
     await world.controller.activate(activationInput(input))
 
     const stagingRoot = join(world.stateDirectory, "hosted-staging")
-    const active = join(world.contextsRoot, "workers")
+    const active = join(world.stationsRoot, "workers")
     const previous = join(
       stagingRoot,
       ".previous-00000000-0000-4000-8000-000000000002",
@@ -938,7 +938,7 @@ describe("remote host.sync + host.activate", () => {
     await world.controller.activate(activationInput(input))
 
     const stagingRoot = join(world.stateDirectory, "hosted-staging")
-    const active = join(world.contextsRoot, "workers")
+    const active = join(world.stationsRoot, "workers")
     for (const suffix of [
       "00000000-0000-4000-8000-000000000003",
       "00000000-0000-4000-8000-000000000004",
@@ -1018,7 +1018,7 @@ describe("remote host.sync + host.activate", () => {
     const stagedName = (await readdir(stagingRoot)).find((name) =>
       /^[0-9a-f]{64}$/.test(name),
     )!
-    const entryPath = join(stagingRoot, stagedName, "tend.context.ts")
+    const entryPath = join(stagingRoot, stagedName, "tend.station.ts")
     let unboundedRead = false
     world.hooks.open = (async (path: string, flags?: string | number, mode?: number) => {
       const handle = await fsPromises.open(path, flags, mode)
@@ -1055,7 +1055,7 @@ describe("remote host.sync + host.activate", () => {
     const restarted = restart(world)
 
     await expect(restarted.ready()).rejects.toThrow(
-      "The hosted context transfer was refused.",
+      "The hosted station transfer was refused.",
     )
     expect(await readFile(collision, "utf8")).toBe("wrong shape")
   })
@@ -1086,7 +1086,7 @@ describe("remote host.sync + host.activate", () => {
     const restarted = restart(world)
 
     await expect(restarted.ready()).rejects.toThrow(
-      "The hosted context transfer was refused.",
+      "The hosted station transfer was refused.",
     )
     expect(await readFile(join(victim, "sentinel"), "utf8")).toBe("untouched")
     expect(await readdir(incoming)).toContain("unsafe")
@@ -1104,7 +1104,7 @@ describe("remote host.sync + host.activate", () => {
     expect(await readdir(join(stateDirectory, "hosted-staging"))).toEqual([])
   })
 
-  test("an activated tombstone retires a removed remote context", async () => {
+  test("an activated tombstone retires a removed remote station", async () => {
     const { writer, host, controller, machineId } = await openWorld()
     const active = syncInput(machineId, "fp-1", "Remote workers")
     await controller.sync(active)
@@ -1112,9 +1112,9 @@ describe("remote host.sync + host.activate", () => {
 
     const removed = {
       machineId,
-      contextId: "workers",
+      stationId: "workers",
       fingerprint: "removed-fp-1",
-      transferDigest: digestEncodedContextTransferFiles([]),
+      transferDigest: digestEncodedStationTransferFiles([]),
       removed: true as const,
     }
     expect(
@@ -1128,39 +1128,39 @@ describe("remote host.sync + host.activate", () => {
 
     await controller.activate({
       machineId,
-      contextId: "workers",
+      stationId: "workers",
       fingerprint: "removed-fp-1",
       transferDigest: removed.transferDigest,
     })
 
     expect(host.declaredFacts("workers")).toBeUndefined()
-    expect(writer.current().contexts).toEqual([])
+    expect(writer.current().stations).toEqual([])
   })
 
   test("a complete transfer preserves an empty ordinary file", async () => {
-    const { contextsRoot, controller, machineId } = await openWorld()
+    const { stationsRoot, controller, machineId } = await openWorld()
     const input = syncInput(machineId, "fp-empty", "Empty file")
     const files = [...input.files, { path: "empty.txt", contents: "" }]
     const complete = {
       ...input,
-      transferDigest: digestEncodedContextTransferFiles(files),
+      transferDigest: digestEncodedStationTransferFiles(files),
       files,
     }
 
     await controller.sync(complete)
     await controller.activate(activationInput(complete))
 
-    expect(await readFile(join(contextsRoot, "workers", "empty.txt"))).toEqual(
+    expect(await readFile(join(stationsRoot, "workers", "empty.txt"))).toEqual(
       Buffer.alloc(0),
     )
   })
 
   test("machine mismatch and traversal are refused without changing active bytes", async () => {
-    const { contextsRoot, controller, machineId } = await openWorld()
+    const { stationsRoot, controller, machineId } = await openWorld()
     const active = syncInput(machineId, "fp-1", "Safe")
     await controller.sync(active)
     await controller.activate(activationInput(active))
-    const activePath = join(contextsRoot, "workers", "tend.context.ts")
+    const activePath = join(stationsRoot, "workers", "tend.station.ts")
     const before = await readFile(activePath, "utf8")
 
     await expect(
@@ -1177,18 +1177,18 @@ describe("remote host.sync + host.activate", () => {
     const root = await mkdtemp(join(tmpdir(), "tend-remote-host-hostile-"))
     const stateDirectory = join(root, "state")
     const victim = join(root, "victim")
-    const contextsRoot = join(stateDirectory, "hosted-contexts")
+    const stationsRoot = join(stateDirectory, "hosted-stations")
     await mkdir(stateDirectory, { mode: 0o700 })
     await mkdir(victim, { mode: 0o700 })
     await writeFile(join(victim, "sentinel"), "untouched")
-    await symlink(victim, contextsRoot)
+    await symlink(victim, stationsRoot)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const machineId = "brian@dev.internal"
-    const host = startTestHosting({ runtime, contextsRoot, stateDirectory, writer, machineId })
+    const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, machineId })
     running.push({ root, host, writer })
     const controller = startRemoteHostingController({ runtime,
       stateDirectory,
-      contextsRoot,
+      stationsRoot,
       machineId,
       hosting: host,
       writer,
@@ -1199,12 +1199,12 @@ describe("remote host.sync + host.activate", () => {
   })
 
   test("a symlink-substituted active generation is refused without touching its victim", async () => {
-    const { root, contextsRoot, controller, machineId } = await openWorld()
+    const { root, stationsRoot, controller, machineId } = await openWorld()
     const input = syncInput(machineId, "fp-1", "Safe")
     await controller.sync(input)
     await controller.activate(activationInput(input))
 
-    const active = join(contextsRoot, "workers")
+    const active = join(stationsRoot, "workers")
     const victim = join(root, "victim")
     await cp(active, victim, { recursive: true })
     await writeFile(join(victim, "sentinel"), "untouched", { mode: 0o600 })
@@ -1212,7 +1212,7 @@ describe("remote host.sync + host.activate", () => {
     await symlink(victim, active)
 
     await expect(controller.sync(input)).rejects.toThrow(
-      "The hosted context transfer was refused.",
+      "The hosted station transfer was refused.",
     )
     expect(await readFile(join(victim, "sentinel"), "utf8")).toBe("untouched")
   })
@@ -1220,7 +1220,7 @@ describe("remote host.sync + host.activate", () => {
 
 test("publication activation returns the actual hosted generation and its retained view outcome", async () => {
   const world = await openWorld(), directory = join(world.root, "source")
-  await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), source("Publication"))
+  await mkdir(directory); await writeFile(join(directory, "tend.station.ts"), source("Publication"))
   const [fingerprint] = await fingerprintTestDirectories([directory], runtime)
   const input = syncInput(world.machineId, fingerprint!.whole, "Publication")
   await world.controller.sync(input)
@@ -1233,87 +1233,87 @@ test("publication activation returns the actual hosted generation and its retain
 
 test("the owner's reading of the source rides host.sync into the active manifest, reaches a bare active tree on the next matching sync, and is refused malformed", async () => {
   const world = await openWorld(), directory = join(world.root, "source")
-  await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), source("Read"))
+  await mkdir(directory); await writeFile(join(directory, "tend.station.ts"), source("Read"))
   const [fingerprint] = await fingerprintTestDirectories([directory], runtime)
   const input = syncInput(world.machineId, fingerprint!.whole, "Read")
   const bytes = Buffer.from(source("Read"))
   const shipped = { destinationName: "read", sourceDigest: "a".repeat(64),
-    manifest: { version: 1 as const, files: [{ path: "tend.context.ts", byteLength: bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") }] } }
+    manifest: { version: 1 as const, files: [{ path: "tend.station.ts", byteLength: bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") }] } }
   await world.controller.sync(input)
   await world.controller.activate(activationInput(input))
-  expect(await world.controller.source(input.contextId)).toBeUndefined()
+  expect(await world.controller.source(input.stationId)).toBeUndefined()
   await world.controller.sync({ ...input, source: shipped })
-  expect(await world.controller.source(input.contextId)).toEqual(shipped)
-  expect(await restart(world).source(input.contextId)).toEqual(shipped)
-  expect(await world.controller.source(input.contextId, { files: true })).toEqual({ ...shipped, files: [{ path: "tend.context.ts", contents: bytes.toString("base64") }] })
+  expect(await world.controller.source(input.stationId)).toEqual(shipped)
+  expect(await restart(world).source(input.stationId)).toEqual(shipped)
+  expect(await world.controller.source(input.stationId, { files: true })).toEqual({ ...shipped, files: [{ path: "tend.station.ts", contents: bytes.toString("base64") }] })
   const other = await openWorld()
   await other.controller.sync({ ...syncInput(other.machineId, fingerprint!.whole, "Read"),
     source: { ...shipped, manifest: { version: 1 as const, files: [{ ...shipped.manifest.files[0]!, sha256: "c".repeat(64) }] } } })
   await other.controller.activate(activationInput(input))
-  await expect(other.controller.source(input.contextId, { files: true })).rejects.toThrow("does not match the owner's reading")
+  await expect(other.controller.source(input.stationId, { files: true })).rejects.toThrow("does not match the owner's reading")
   expect(await world.controller.source("nobody")).toBeUndefined()
   await expect(world.controller.source("not an id!")).rejects.toThrow()
   for (const bad of [{ ...shipped, sourceDigest: "xyz" }, { ...shipped, extra: 1 }, { ...shipped, manifest: { version: 2, files: [] } },
     { ...shipped, destinationName: "read.bak" }, { ...shipped, manifest: { version: 1, files: [{ ...shipped.manifest.files[0]!, path: "other.ts" }] } }]) {
-    await expect(world.controller.sync({ ...input, source: bad as never })).rejects.toThrow("The hosted context transfer was refused.")
+    await expect(world.controller.sync({ ...input, source: bad as never })).rejects.toThrow("The hosted station transfer was refused.")
   }
-  await expect(world.controller.sync({ machineId: input.machineId, contextId: input.contextId, fingerprint: input.fingerprint,
-    transferDigest: digestEncodedContextTransferFiles([]), removed: true, source: shipped } as never)).rejects.toThrow("The hosted context transfer was refused.")
+  await expect(world.controller.sync({ machineId: input.machineId, stationId: input.stationId, fingerprint: input.fingerprint,
+    transferDigest: digestEncodedStationTransferFiles([]), removed: true, source: shipped } as never)).rejects.toThrow("The hosted station transfer was refused.")
 }, 30_000)
 
-test("a context the size of a shipped one — two hundred files, the owner's reading of every one in the manifest — is hosted, read back and survives a restart", async () => {
+test("a station the size of a shipped one — two hundred files, the owner's reading of every one in the manifest — is hosted, read back and survives a restart", async () => {
   const world = await openWorld(), directory = join(world.root, "source")
-  await mkdir(join(directory, "lib"), { recursive: true }); await writeFile(join(directory, "tend.context.ts"), source("Wide"))
+  await mkdir(join(directory, "lib"), { recursive: true }); await writeFile(join(directory, "tend.station.ts"), source("Wide"))
   const names = Array.from({ length: 199 }, (_, index) => `lib/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
   for (const name of names) await writeFile(join(directory, name), `export const value${name.length} = ${name.length}\n`)
   const [fingerprint] = await fingerprintTestDirectories([directory], runtime)
-  const files = [{ path: "tend.context.ts", contents: Buffer.from(source("Wide")).toString("base64") },
+  const files = [{ path: "tend.station.ts", contents: Buffer.from(source("Wide")).toString("base64") },
     ...names.map((name) => ({ path: name, contents: Buffer.from(`export const value${name.length} = ${name.length}\n`).toString("base64") }))]
-  const input = { machineId: world.machineId, contextId: "workers", fingerprint: fingerprint!.whole, transferDigest: digestEncodedContextTransferFiles(files), files }
+  const input = { machineId: world.machineId, stationId: "workers", fingerprint: fingerprint!.whole, transferDigest: digestEncodedStationTransferFiles(files), files }
   const shipped = { destinationName: "workers", sourceDigest: "b".repeat(64),
     manifest: { version: 1 as const, files: files.map((file) => { const bytes = Buffer.from(file.contents, "base64"); return { path: file.path, byteLength: bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") } }) } }
   expect(JSON.stringify(shipped).length).toBeGreaterThan(8_192)
   /* The owner's change log rides beside the tree: a full window of entries,
      each naming a shipped-size delta, lands in the hosting daemon's log and
      never in the manifest. */
-  const history = Array.from({ length: contextChangeLimits.recent + 1 }, (_, index) => ({
-    at: new Date(Date.UTC(2026, 8, 18, 12, 0, 0) - index * 60_000).toISOString(), requestId: `replace-${index}`, contextId: "workers",
-    from: "a".repeat(64), to: "b".repeat(64), files: { added: [], changed: names.slice(0, contextChangeLimits.listedPaths), removed: [], omitted: names.length - contextChangeLimits.listedPaths },
+  const history = Array.from({ length: stationChangeLimits.recent + 1 }, (_, index) => ({
+    at: new Date(Date.UTC(2026, 8, 18, 12, 0, 0) - index * 60_000).toISOString(), requestId: `replace-${index}`, stationId: "workers",
+    from: "a".repeat(64), to: "b".repeat(64), files: { added: [], changed: names.slice(0, stationChangeLimits.listedPaths), removed: [], omitted: names.length - stationChangeLimits.listedPaths },
     author: index % 2 === 0 ? { kind: "session" as const, id: "wf-1", machine: "brian@dev.internal" } : { kind: "user" as const },
     subject: `Change ${index}`, body: "Why: the shared modules moved.\nTested: bun test lib" }))
   expect(JSON.stringify(history).length).toBeGreaterThan(1_000_000)
   await world.controller.sync({ ...input, source: shipped, history })
   await world.controller.activate(activationInput(input))
-  expect(await world.controller.source(input.contextId)).toEqual(shipped)
-  expect(await world.changes.history(input.contextId)).toEqual(history)
-  expect(await restart(world).source(input.contextId)).toEqual(shipped)
+  expect(await world.controller.source(input.stationId)).toEqual(shipped)
+  expect(await world.changes.history(input.stationId)).toEqual(history)
+  expect(await restart(world).source(input.stationId)).toEqual(shipped)
   const shorter = history.slice(0, 3)
   await world.controller.sync({ ...input, source: shipped, history: shorter })
-  expect(await world.changes.history(input.contextId)).toEqual(shorter)
-  await expect(world.controller.sync({ machineId: input.machineId, contextId: input.contextId, fingerprint: input.fingerprint,
-    transferDigest: digestEncodedContextTransferFiles([]), removed: true, history: shorter } as never)).rejects.toThrow("The hosted context transfer was refused.")
+  expect(await world.changes.history(input.stationId)).toEqual(shorter)
+  await expect(world.controller.sync({ machineId: input.machineId, stationId: input.stationId, fingerprint: input.fingerprint,
+    transferDigest: digestEncodedStationTransferFiles([]), removed: true, history: shorter } as never)).rejects.toThrow("The hosted station transfer was refused.")
 }, 30_000)
 
 test("a history the host cannot write refuses the transfer before the tree lands: the same sync through a working log stages it and adopts the history", async () => {
   const world = await openWorld()
   const input = syncInput(world.machineId, "fp-history", "Remote workers")
-  const history = [{ at: "2026-09-18T12:00:00.000Z", requestId: "replace-1", contextId: "workers", from: "a".repeat(64), to: "b".repeat(64),
-    files: { added: [], changed: ["tend.context.ts"], removed: [], omitted: 0 }, author: { kind: "user" as const }, subject: "Change one", body: "" }]
-  const failing = startRemoteHostingController({ runtime, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, machineId: world.machineId,
+  const history = [{ at: "2026-09-18T12:00:00.000Z", requestId: "replace-1", stationId: "workers", from: "a".repeat(64), to: "b".repeat(64),
+    files: { added: [], changed: ["tend.station.ts"], removed: [], omitted: 0 }, author: { kind: "user" as const }, subject: "Change one", body: "" }]
+  const failing = startRemoteHostingController({ runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot, machineId: world.machineId,
     hosting: world.host, writer: world.writer, changes: { ...world.changes, receive: async () => { throw new Error("the log's disk is full") } } })
-  await expect(failing.sync({ ...input, history })).rejects.toThrow("The hosted context transfer was refused.")
-  expect(await world.changes.history(input.contextId)).toEqual([])
+  await expect(failing.sync({ ...input, history })).rejects.toThrow("The hosted station transfer was refused.")
+  expect(await world.changes.history(input.stationId)).toEqual([])
   await world.controller.sync({ ...input, history })
-  expect(await world.changes.history(input.contextId)).toEqual(history)
+  expect(await world.changes.history(input.stationId)).toEqual(history)
   await world.controller.activate(activationInput(input))
-  expect(world.writer.current().contexts[0]?.title).toBe("Remote workers")
+  expect(world.writer.current().stations[0]?.title).toBe("Remote workers")
   /* The activation reloaded the hosted tree; only the owner records a reload,
      so the hosting daemon's log is still exactly what the owner shipped. */
   const next = syncInput(world.machineId, "fp-history-two", "Remote workers again")
   await world.controller.sync({ ...next, history })
   await world.controller.activate(activationInput(next))
-  expect(world.writer.current().contexts[0]?.title).toBe("Remote workers again")
-  expect(await world.changes.history(input.contextId)).toEqual(history)
+  expect(world.writer.current().stations[0]?.title).toBe("Remote workers again")
+  expect(await world.changes.history(input.stationId)).toEqual(history)
 })
 
 test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot path is still refused", async () => {
@@ -1321,18 +1321,18 @@ test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot 
   const button = Buffer.from(`export const Button = () => "carried"`).toString("base64")
   const carried = syncInput(world.machineId, "d".repeat(64), "Carried")
   carried.files.push({ path: ".tend-ui/button.tsx", contents: button })
-  const withCarried = { ...carried, transferDigest: digestEncodedContextTransferFiles(carried.files) }
+  const withCarried = { ...carried, transferDigest: digestEncodedStationTransferFiles(carried.files) }
   await world.controller.sync(withCarried); await world.controller.activate(activationInput(withCarried))
-  expect(await readFile(join(world.contextsRoot, "workers", ".tend-ui", "button.tsx"), "utf8")).toContain("carried")
+  expect(await readFile(join(world.stationsRoot, "workers", ".tend-ui", "button.tsx"), "utf8")).toContain("carried")
   const hidden = syncInput(world.machineId, "e".repeat(64), "Hidden")
   hidden.files.push({ path: ".secret/button.tsx", contents: button })
-  await expect(world.controller.sync({ ...hidden, transferDigest: digestEncodedContextTransferFiles(hidden.files) })).rejects.toThrow("The hosted context transfer was refused.")
+  await expect(world.controller.sync({ ...hidden, transferDigest: digestEncodedStationTransferFiles(hidden.files) })).rejects.toThrow("The hosted station transfer was refused.")
   const nested = syncInput(world.machineId, "f".repeat(64), "Nested")
   nested.files.push({ path: "lib/.tend-ui/button.tsx", contents: button })
-  await expect(world.controller.sync({ ...nested, transferDigest: digestEncodedContextTransferFiles(nested.files) })).rejects.toThrow("The hosted context transfer was refused.")
+  await expect(world.controller.sync({ ...nested, transferDigest: digestEncodedStationTransferFiles(nested.files) })).rejects.toThrow("The hosted station transfer was refused.")
   const bare = syncInput(world.machineId, "a".repeat(63) + "b", "Bare")
   bare.files.push({ path: ".tend-ui", contents: button })
-  await expect(world.controller.sync({ ...bare, transferDigest: digestEncodedContextTransferFiles(bare.files) })).rejects.toThrow("The hosted context transfer was refused.")
+  await expect(world.controller.sync({ ...bare, transferDigest: digestEncodedStationTransferFiles(bare.files) })).rejects.toThrow("The hosted station transfer was refused.")
 })
 
 test("publication authority gate inventories active manifests, excludes unaccepted staging, and serializes activation", async () => {
@@ -1343,9 +1343,9 @@ test("publication authority gate inventories active manifests, excludes unaccept
     try {
       // The host's own tree fingerprint is machine-specific and never a grant
       // generation; only the manifest's transferred fingerprint is referenced.
-      expect(world.host.publicationGeneration(active.contextId)?.fingerprint).not.toBe(active.fingerprint)
-      expect(references.filter(reference => reference.contextId === active.contextId)).toEqual([{ contextId: active.contextId, generation: active.fingerprint }])
-      expect(references).not.toContainEqual({ contextId: staged.contextId, generation: staged.fingerprint })
+      expect(world.host.publicationGeneration(active.stationId)?.fingerprint).not.toBe(active.fingerprint)
+      expect(references.filter(reference => reference.stationId === active.stationId)).toEqual([{ stationId: active.stationId, generation: active.fingerprint }])
+      expect(references).not.toContainEqual({ stationId: staged.stationId, generation: staged.fingerprint })
     } finally { entered.resolve() }
     await release.promise
   })
@@ -1360,11 +1360,11 @@ test("publication authority gate inventories active manifests, excludes unaccept
 test("publication authority gate excludes a synthetic removal tombstone", async () => {
   const world = await openWorld(), active = syncInput(world.machineId, "a".repeat(64), "Active")
   await world.controller.sync(active); await world.controller.activate(activationInput(active))
-  const removed = { machineId: world.machineId, contextId: active.contextId, fingerprint: "c".repeat(64),
-    transferDigest: digestEncodedContextTransferFiles([]), removed: true as const }
-  await world.controller.sync(removed); await world.controller.activate({ machineId: removed.machineId, contextId: removed.contextId,
+  const removed = { machineId: world.machineId, stationId: active.stationId, fingerprint: "c".repeat(64),
+    transferDigest: digestEncodedStationTransferFiles([]), removed: true as const }
+  await world.controller.sync(removed); await world.controller.activate({ machineId: removed.machineId, stationId: removed.stationId,
     fingerprint: removed.fingerprint, transferDigest: removed.transferDigest })
   await world.controller.withPublicationAuthorityGate!(async references => {
-    expect(references).not.toContainEqual({ contextId: removed.contextId, generation: removed.fingerprint })
+    expect(references).not.toContainEqual({ stationId: removed.stationId, generation: removed.fingerprint })
   })
 })

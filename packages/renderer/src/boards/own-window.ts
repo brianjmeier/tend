@@ -1,5 +1,5 @@
 /**
- * Windows of their own: a context tab, or a worker's whiteboard, carried out
+ * Windows of their own: a station tab, or a worker's whiteboard, carried out
  * of the main window into a window of its own — the same board, read through
  * the same daemon, drawn by a second renderer on another screen. A board
  * window holds any number of boards, from one worker or several, each on a
@@ -25,7 +25,7 @@ export type BoardRef = {
 }
 
 export type DetachedSubject =
-  | { readonly kind: "context"; readonly contextId: string }
+  | { readonly kind: "station"; readonly stationId: string }
   | {
       /** A window of boards. `id` is the window's own handle — the label's
        *  identity never moves when boards join or leave. */
@@ -66,8 +66,8 @@ export const newBoardWindowId = (): string =>
   crypto.randomUUID().replace(/-/g, "").slice(0, 10)
 
 export const detachedWindowLabel = (subject: DetachedSubject): string =>
-  subject.kind === "context"
-    ? `${LABEL_PREFIX}context-${labelSafe(subject.contextId)}`
+  subject.kind === "station"
+    ? `${LABEL_PREFIX}station-${labelSafe(subject.stationId)}`
     : `${LABEL_PREFIX}boards-${labelSafe(subject.id)}`
 
 export const isDetachedWindowLabel = (label: string): boolean =>
@@ -78,8 +78,8 @@ export const isDetachedWindowLabel = (label: string): boolean =>
  *  from the remembered document and, afterwards, from the main window. */
 export const detachedWindowUrl = (subject: DetachedSubject): string => {
   const value =
-    subject.kind === "context"
-      ? `context:${subject.contextId}`
+    subject.kind === "station"
+      ? `station:${subject.stationId}`
       : `boards:${subject.id}`
   return `index.html?${DETACHED_QUERY}=${encodeURIComponent(value)}`
 }
@@ -88,7 +88,7 @@ export const detachedWindowUrl = (subject: DetachedSubject): string => {
  *  undefined for the main window. A window of boards knows its handle
  *  here and nothing more. */
 export type DetachedOpening =
-  | { readonly kind: "context"; readonly contextId: string }
+  | { readonly kind: "station"; readonly stationId: string }
   | { readonly kind: "boards"; readonly id: string }
 
 export const detachedSubjectFromSearch = (
@@ -101,7 +101,7 @@ export const detachedSubjectFromSearch = (
   const kind = value.slice(0, colon)
   const id = value.slice(colon + 1)
   if (id === "") return undefined
-  if (kind === "context") return { kind: "context", contextId: id }
+  if (kind === "station") return { kind: "station", stationId: id }
   if (kind === "boards") return { kind: "boards", id }
   return undefined
 }
@@ -115,8 +115,8 @@ export const sameDetachedSubject = (
   b: DetachedSubject,
 ): boolean =>
   a.kind === b.kind &&
-  (a.kind === "context"
-    ? a.contextId === (b as { contextId: string }).contextId
+  (a.kind === "station"
+    ? a.stationId === (b as { stationId: string }).stationId
     : a.id === (b as { id: string }).id)
 
 /** The opening a window label names — the label's own inverse. */
@@ -125,9 +125,9 @@ export const detachedSubjectFromLabel = (
 ): DetachedOpening | undefined => {
   if (!label.startsWith(LABEL_PREFIX)) return undefined
   const rest = label.slice(LABEL_PREFIX.length)
-  if (rest.startsWith("context-")) {
-    const id = labelPlain(rest.slice("context-".length))
-    return id === "" ? undefined : { kind: "context", contextId: id }
+  if (rest.startsWith("station-")) {
+    const id = labelPlain(rest.slice("station-".length))
+    return id === "" ? undefined : { kind: "station", stationId: id }
   }
   if (rest.startsWith("boards-")) {
     const id = labelPlain(rest.slice("boards-".length))
@@ -220,7 +220,7 @@ export const dropTargetFor = (
   return undefined
 }
 
-export const DETACHED_CONTEXT_SIZE = { width: 960, height: 720 } as const
+export const DETACHED_STATION_SIZE = { width: 960, height: 720 } as const
 export const DETACHED_BOARD_SIZE = { width: 900, height: 640 } as const
 
 /** Where a window opens for a drop at a screen point: the drop point is the

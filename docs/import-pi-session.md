@@ -35,7 +35,7 @@ change that would make it a single `tend spawn --import` command.
 
 ## The steps
 
-1. **Spawn a promptless conversation** into the context that should own it,
+1. **Spawn a promptless conversation** into the station that should own it,
    with the source session's working directory as its cwd:
 
    ```
@@ -109,7 +109,7 @@ change that would make it a single `tend spawn --import` command.
   before anything else — the imported turns are untouched, the next turn
   simply runs on Tend's configured model, not the terminal's. Pass
   `--model provider/id` at spawn if the terminal's model should carry over.
-- **Guidance skills are injected on revive.** The context's agent program
+- **Guidance skills are injected on revive.** The station's agent program
   (`pi(...)` in `packages/tend/src/agents.ts`) records `--skill` paths for
   the board skill and the pairing/guidance skill; revive verifies those
   files and passes them again. The imported conversation therefore gets the

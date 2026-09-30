@@ -153,11 +153,11 @@ export const probeDaemon = async (options: {
   const relayUrl = loopbackRelay(options.relayUrl)
   const startupMs = bound(options.startupTimeoutMs, 10_000), shutdownMs = bound(options.shutdownTimeoutMs, 6_000)
   const evidenceDirectory = await realpath(await mkdtemp("/private/tmp/tend-packaged-daemon-"))
-  const state = join(evidenceDirectory, "state"), contexts = join(evidenceDirectory, "contexts"), temporary = join(evidenceDirectory, "tmp")
-  for (const path of [state, contexts, temporary]) await mkdir(path, { mode: 0o700 })
+  const state = join(evidenceDirectory, "state"), stations = join(evidenceDirectory, "stations"), temporary = join(evidenceDirectory, "tmp")
+  for (const path of [state, stations, temporary]) await mkdir(path, { mode: 0o700 })
   if (options.relayUrl !== undefined) await record(join(state, "gateway.json"), { enabled: false, port: 0 })
   const socketPath = join(state, "tend.sock")
-  const command = [...options.command, "--supervising-pid", String(process.pid), "--socket-path", socketPath, "--contexts-directory", contexts,
+  const command = [...options.command, "--supervising-pid", String(process.pid), "--socket-path", socketPath, "--stations-directory", stations,
     "--linux-runtime-path", options.linuxArtifacts.runtime, "--linux-daemon-bundle-path", options.linuxArtifacts.daemon,
     "--linux-artifact-descriptor-path", options.linuxArtifacts.descriptor]
   // Do not inherit credentials, user configuration, runtime preload hooks, or relay overrides.

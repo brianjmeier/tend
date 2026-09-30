@@ -1,9 +1,9 @@
 # Isolated macOS desktop preview
 
 Use the harness as the supported entry. Do not open the inner `.app` directly:
-without its seeded settings, native production defaults select daily contexts.
+without its seeded settings, native production defaults select daily stations.
 This is a controlled debug UI verification build, not release performance evidence.
-It leaves `HOME`, the installed application, daily contexts and LaunchAgents alone.
+It leaves `HOME`, the installed application, daily stations and LaunchAgents alone.
 
 From the repository root, build with the already cached toolchain (no GUI launch):
 
@@ -37,7 +37,7 @@ its SHA-256 and signing metadata, and passes the Linux artifacts from that same
 bundle. No app window opens for this check.
 
 The gate prints a separate fresh `/private/tmp/tend-packaged-daemon-<random>`
-evidence directory. Its state, empty contexts and temporary files are private
+evidence directory. Its state, empty stations and temporary files are private
 and canonical. The child receives only a fixed system PATH, its private TMPDIR,
 and loopback gateway/relay settings; credential and runtime-preload environment
 variables are not inherited. Local state is selected by the explicit private
@@ -67,12 +67,12 @@ signed product executable; the build gate supplies the latter.
 
 The command prints a fresh `/private/tmp/tend-preview-<random>` root. It creates:
 
-- In that root: `contexts/` (empty, disposable), `state/` (private mode `0700`
+- In that root: `stations/` (empty, disposable), `state/` (private mode `0700`
   `XDG_STATE_HOME`), `tauri.preview.json`,
   `preview.json`, ownership/build/run records and logs, and `Tend Preview.app`.
 - `~/Library/Application Support/dev.tend.qa.<8-hex>/`: a fresh private directory
   containing `.preview-owner.json` and `settings.json`. The settings name only
-  the disposable contexts and start with System appearance. Native launch later
+  the disposable stations and start with System appearance. Native launch later
   stores its socket, lock, daemon state and board preferences here.
 - Existing ignored build outputs: `apps/mobile/web/dist`, `apps/desktop/dist`,
   `native/tend-shell/binaries`, and `.cache/cargo` (including the debug bundle).
@@ -97,15 +97,15 @@ its child to exit. If recording fails after spawn, start terminates and joins
 that exact child before releasing admission.
 
 Start rechecks identifier/profile, captured artifact hashes, ownership, seed,
-context directory, the owned canonical private `state/` directory and process
+station directory, the owned canonical private `state/` directory and process
 state. Missing or invalid settings, escaped paths, symlinks, permissive state
 permissions and running owners refuse launch. The app and its supervised daemon
 receive `XDG_STATE_HOME=<preview-root>/state` even if the caller has a different
-value; `HOME` remains unchanged. Authored context state under
+value; `HOME` remains unchanged. Authored station state under
 `$XDG_STATE_HOME/tend/` therefore stays inside the disposable preview root.
 The child uses only loopback gateway and relay addresses. No default relay is
-contacted. Keep contexts disposable;
-if needed, add only reviewed test fixtures beneath the printed `contexts/`.
+contacted. Keep stations disposable;
+if needed, add only reviewed test fixtures beneath the printed `stations/`.
 Confirm bootstrap settings and socket match the manifest before driving UI.
 Do not use directory completion or change settings to daily-driver paths.
 

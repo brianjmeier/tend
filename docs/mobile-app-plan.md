@@ -60,7 +60,7 @@
 > **2026-08-29 — the build arc, on `main`.** The plan below (2026-08-16) stands; four
 > things changed when it was built:
 >
-> - **Take-over (§3.4, M3) is not in v1.** Since 2026-08-22 every context runs on the
+> - **Take-over (§3.4, M3) is not in v1.** Since 2026-08-22 every station runs on the
 >   chat surface, and the chat already rides plain HTTP
 >   (`/v1/sessions/<id>/conversation/stream`, `sessions.prompt`). Interacting with agents
 >   from the phone needs no daemon-hosted PTY; terminals keep answering "open the app".
@@ -94,7 +94,7 @@
 >   `keepalive` every minute so the relay's idle limit never cuts it.
 >
 > - **Credential and sessions (2026-08-30, the away link).** Pairing enrols a
->   credential chosen by the page's context: on https (the tunnel) a P-256
+>   credential chosen by the page's station: on https (the tunnel) a P-256
 >   keypair whose private half is non-extractable in IndexedDB — no script on
 >   the origin, authored views included, can read it — and the daemon keeps only
 >   the public half; on plain http (the LAN) `crypto.subtle` does not exist, so
@@ -113,7 +113,7 @@
 >   CLI — since a secret over the wire is what the http path already is.
 >
 > Layout as shipped: the phone renders the same board as one column at three depths
-> (Home rows → a context's region + sessions → the conversation), hardware back walks
+> (Home rows → a station's region + sessions → the conversation), hardware back walks
 > up; a tablet gets two columns and the worker's whiteboard full-screen (the Board
 > Companion). Canvases: Tend Mobile, Board Companion, Tend Windows (design artifacts).
 
@@ -128,10 +128,10 @@ seam). File references below are against `1c7891b5` / v0.1.22.*
 
 **Tend Mobile runs nothing.** The phone is a second renderer of the Mac's
 reading daemon — the same daemon the desktop app reads. It shows the whole
-merged canvas (local contexts *and* every SSH machine's), sends messages,
+merged canvas (local stations *and* every SSH machine's), sends messages,
 reads mail, dispatches actions, and speaks the same verbs, because the
 reading daemon already owns all of that on the phone's behalf. Nothing is
-hosted on the phone, no context code runs there, and no state lives there
+hosted on the phone, no station code runs there, and no state lives there
 beyond presentation preferences and the pairing credential.
 
 Consequences the user accepts by design:
@@ -161,7 +161,7 @@ supply the ports.
 
 Today there are two roles on one daemon implementation: the *reading
 daemon* (discovery, SSH custody, the merged canvas) and *hosting daemons*
-(delegated contexts). Mobile adds a third role that already almost exists:
+(delegated stations). Mobile adds a third role that already almost exists:
 the **network reader** — a client with user authority that is not the
 native shell.
 
@@ -257,9 +257,9 @@ fatal for a network port. The network listener inverts the default:
   target, wrapping the same web app when OS integration beyond the PWA's
   reach is wanted; an iOS shell is possible later but not planned for.
 - Presentation: v1 reuses the shipped UI with a responsive pass (the board
-  becomes a vertical context list; focus view is already card-and-stage
+  becomes a vertical station list; focus view is already card-and-stage
   shaped and fits a phone naturally). No forked component tree — same
-  `tend-ui.tsx`, same view bundles, which also means authored context
+  `tend-ui.tsx`, same view bundles, which also means authored station
   views render on the phone unchanged.
 
 ### 3.4 Terminal take-over (implemented 2026-09-04)
@@ -384,7 +384,7 @@ listener through the real network client into rendered React, the same way
 - **D5 — mobile presentation. DECIDED 2026-08-16 (Brian): responsive
   board.** A responsive pass over the existing board and focus views; no
   phone-first fork. Same `tend-ui.tsx`, same view bundles, so authored
-  context views render unchanged.
+  station views render unchanged.
 
 ## 6. Non-goals
 

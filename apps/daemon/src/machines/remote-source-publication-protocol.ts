@@ -2,28 +2,29 @@ import { createHash } from "node:crypto"
 import { posix } from "node:path"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StationLoadReceipt } from "../../../../packages/tend/src/index"
-import { decodeContextSourceManifest, decodeCapturedContextSource, type ContextSourceManifest, type CapturedContextSource } from "../contexts/context-source-snapshot"
-import { decodeContextChange, decodeStampedContextChange, type StampedContextChange } from "../contexts/context-change-log"
+import { decodeStationSourceManifest, decodeCapturedStationSource, type StationSourceManifest, type CapturedStationSource } from "../stations/station-source-snapshot"
+import { toPreRenameSpelling } from "../state/pre-rename-spelling"
+import { decodeStationChange, decodeStampedStationChange, type StampedStationChange } from "../stations/station-change-log"
 
 export type PublicationBinding = {
   readonly ownerId: string
   readonly grantId: string
   readonly peerMachineId: string
-  readonly contextId: string
+  readonly stationId: string
   readonly generation: string
 }
 export type PublicationGrant = PublicationBinding & {
   readonly sourceRoot: string
-  readonly destinationScope: { readonly kind: "contexts-root-children" }
+  readonly destinationScope: { readonly kind: "stations-root-children" }
   readonly operations: readonly ("create" | "replace")[]
 }
 export type PublicationInput = {
   readonly requestId: string
-  readonly source: { readonly machine: string; readonly directory: string; readonly expectedManifest: ContextSourceManifest }
+  readonly source: { readonly machine: string; readonly directory: string; readonly expectedManifest: StationSourceManifest }
   readonly destinationName: string
-  readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedContextId: string; readonly expectedSourceDigest: string }
+  readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedStationId: string; readonly expectedSourceDigest: string }
   /** A replacement's commit message, its author stamped by the daemon that saw the caller. */
-  readonly change?: StampedContextChange
+  readonly change?: StampedStationChange
 }
 export type PublicationRequest = {
   readonly version: 1
@@ -37,7 +38,7 @@ export type PublicationOutcome = { readonly status: "completed"; readonly receip
   | { readonly status: "rejected"; readonly code: "conflict" | "unsupported" | "invalid-source"; readonly message: string }
 export type PublicationSettlement = { readonly version: 1; readonly key: string; readonly inputDigest: string; readonly outcome: PublicationOutcome }
 export const publicationLimits = { records: 64, decodedBytes: 256 * 1024 * 1024, encodedBytes: 384 * 1024 * 1024, requestBytes: 96 * 1024 * 1024, settlementBytes: 16 * 1024 } as const
-export const publicationHash = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex")
+export const publicationHash = (value: unknown): string => createHash("sha256").update(JSON.stringify(toPreRenameSpelling(value))).digest("hex")
 const invalid = (): never => { throw new Error("The source publication protocol value is invalid.") }
 const exact = (value: unknown, keys: readonly string[]) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return invalid()
@@ -80,13 +81,13 @@ const fingerprint = (value: unknown) => isVersionFingerprint(value) ? value : in
 
 /** Decoding checks shape and scope; only the trusted caller verifies a grant. */
 export const decodePublicationGrant = (value: unknown): PublicationGrant => {
-  const record = exact(value, ["ownerId", "grantId", "peerMachineId", "contextId", "generation", "sourceRoot", "destinationScope", "operations"])
+  const record = exact(value, ["ownerId", "grantId", "peerMachineId", "stationId", "generation", "sourceRoot", "destinationScope", "operations"])
   const destinationScope = exact(record.destinationScope, ["kind"])
-  if (destinationScope.kind !== "contexts-root-children" || !Array.isArray(record.operations) || !record.operations.length || record.operations.length > 2 || record.operations.some(kind => kind !== "create" && kind !== "replace")) return invalid()
+  if (destinationScope.kind !== "stations-root-children" || !Array.isArray(record.operations) || !record.operations.length || record.operations.length > 2 || record.operations.some(kind => kind !== "create" && kind !== "replace")) return invalid()
   if (new Set(record.operations).size !== record.operations.length) return invalid()
   return Object.freeze({ ownerId: identifier(record.ownerId), grantId: identifier(record.grantId), peerMachineId: text(record.peerMachineId, 512),
-    contextId: identifier(record.contextId, 80), generation: fingerprint(record.generation), sourceRoot: path(record.sourceRoot),
-    destinationScope: Object.freeze({ kind: "contexts-root-children" as const }), operations: Object.freeze([...record.operations].sort()) as PublicationGrant["operations"] })
+    stationId: identifier(record.stationId, 80), generation: fingerprint(record.generation), sourceRoot: path(record.sourceRoot),
+    destinationScope: Object.freeze({ kind: "stations-root-children" as const }), operations: Object.freeze([...record.operations].sort()) as PublicationGrant["operations"] })
 }
 export const decodePublicationInput = (value: unknown, grant: PublicationGrant): PublicationInput => {
   const carriesChange = typeof value === "object" && value !== null && Object.hasOwn(value, "change")
@@ -97,18 +98,18 @@ export const decodePublicationInput = (value: unknown, grant: PublicationGrant):
   if (!record.operation || typeof record.operation !== "object") return invalid()
   const kind = (record.operation as Record<string, unknown>).kind
   if (kind !== "create" && kind !== "replace" || !grant.operations.includes(kind)) return invalid()
-  const operation = exact(record.operation, kind === "create" ? ["kind"] : ["kind", "expectedContextId", "expectedSourceDigest"])
+  const operation = exact(record.operation, kind === "create" ? ["kind"] : ["kind", "expectedStationId", "expectedSourceDigest"])
   /* A replacement stored before change messages existed carries none; the SDK decoder demands one of new input. */
   if (kind === "create" && carriesChange) return invalid()
-  const change = carriesChange ? decodeStampedContextChange(record.change) : undefined
+  const change = carriesChange ? decodeStampedStationChange(record.change) : undefined
   if (change !== undefined && change.author.kind === "session" && change.author.machine !== grant.peerMachineId) return invalid()
   return Object.freeze({ requestId: identifier(record.requestId), source: Object.freeze({ machine: grant.peerMachineId, directory,
-    expectedManifest: decodeContextSourceManifest(source.expectedManifest) }), destinationName: name,
-    operation: Object.freeze(kind === "create" ? { kind } : { kind, expectedContextId: identifier(operation.expectedContextId, 80), expectedSourceDigest: publicationDigest(operation.expectedSourceDigest) }),
+    expectedManifest: decodeStationSourceManifest(source.expectedManifest) }), destinationName: name,
+    operation: Object.freeze(kind === "create" ? { kind } : { kind, expectedStationId: identifier(operation.expectedStationId, 80), expectedSourceDigest: publicationDigest(operation.expectedSourceDigest) }),
     ...(change === undefined ? {} : { change }) })
 }
 export const publicationKey = (grant: PublicationGrant, requestId: string): string => publicationHash({
-  ownerId: grant.ownerId, grantId: grant.grantId, peerMachineId: grant.peerMachineId, contextId: grant.contextId, generation: grant.generation, requestId,
+  ownerId: grant.ownerId, grantId: grant.grantId, peerMachineId: grant.peerMachineId, stationId: grant.stationId, generation: grant.generation, requestId,
 })
 export const decodePublicationRequest = (value: unknown): PublicationRequest => {
   const record = exact(value, ["version", "key", "grant", "input", "inputDigest", "sourceDigest"])
@@ -116,13 +117,13 @@ export const decodePublicationRequest = (value: unknown): PublicationRequest => 
   if (record.version !== 1 || record.key !== publicationKey(grant, input.requestId) || record.inputDigest !== publicationHash(input)) return invalid()
   return Object.freeze({ version: 1, key: record.key, grant, input, inputDigest: record.inputDigest, sourceDigest: publicationDigest(record.sourceDigest) })
 }
-export const validatePublicationCapture = (request: PublicationRequest, value: unknown): CapturedContextSource => {
-  const source = decodeCapturedContextSource(value)
+export const validatePublicationCapture = (request: PublicationRequest, value: unknown): CapturedStationSource => {
+  const source = decodeCapturedStationSource(value)
   if (source.sourceDigest !== request.sourceDigest || publicationHash(source.manifest) !== publicationHash(request.input.source.expectedManifest)) return invalid()
   return source
 }
 export const createPublicationRequest = (rawGrant: unknown, rawInput: unknown, value: unknown): PublicationRequest => {
-  const grant = decodePublicationGrant(rawGrant), input = decodePublicationInput(rawInput, grant), source = decodeCapturedContextSource(value)
+  const grant = decodePublicationGrant(rawGrant), input = decodePublicationInput(rawInput, grant), source = decodeCapturedStationSource(value)
   const request = decodePublicationRequest({ version: 1, key: publicationKey(grant, input.requestId), grant, input, inputDigest: publicationHash(input), sourceDigest: source.sourceDigest })
   validatePublicationCapture(request, source)
   return request
@@ -138,14 +139,14 @@ export const decodePublicationSettlement = (value: unknown, request: Publication
     if (rejected.code !== "conflict" && rejected.code !== "unsupported" && rejected.code !== "invalid-source") return invalid()
     outcome = Object.freeze({ status, code: rejected.code, message: text(rejected.message, 4096) })
   } else if (status === "completed") {
-    const completed = exact(record.outcome, ["status", "receipt"]), receipt = exactWithOptional(completed.receipt, ["requestId", "contextId", "sourceDigest", "destinationName", "activation", "viewStatus"], ["change"])
+    const completed = exact(record.outcome, ["status", "receipt"]), receipt = exactWithOptional(completed.receipt, ["requestId", "stationId", "sourceDigest", "destinationName", "activation", "viewStatus"], ["change"])
     const activation = exact(receipt.activation, ["machine", "fingerprint", "revision"])
     // The receipt's change entry rides the settlement when the owner wrote one (WC-08); a settlement from before the record carries none.
-    const change = receipt.change === undefined ? {} : { change: decodeContextChange(receipt.change) }
+    const change = receipt.change === undefined ? {} : { change: decodeStationChange(receipt.change) }
     if (receipt.requestId !== request.input.requestId || receipt.sourceDigest !== request.sourceDigest || receipt.destinationName !== request.input.destinationName ||
         !Number.isSafeInteger(activation.revision) || (activation.revision as number) < 1 ||
         receipt.viewStatus !== "absent" && receipt.viewStatus !== "built" && receipt.viewStatus !== "failed") return invalid()
-    outcome = Object.freeze({ status, receipt: Object.freeze({ requestId: request.input.requestId, contextId: identifier(receipt.contextId, 80), sourceDigest: request.sourceDigest,
+    outcome = Object.freeze({ status, receipt: Object.freeze({ requestId: request.input.requestId, stationId: identifier(receipt.stationId, 80), sourceDigest: request.sourceDigest,
       destinationName: request.input.destinationName, activation: Object.freeze({ machine: text(activation.machine, 512), fingerprint: fingerprint(activation.fingerprint), revision: activation.revision as number }), viewStatus: receipt.viewStatus, ...change }) })
   } else return invalid()
   return Object.freeze({ version: 1, key: request.key, inputDigest: request.inputDigest, outcome })

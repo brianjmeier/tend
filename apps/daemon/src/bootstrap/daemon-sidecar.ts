@@ -6,7 +6,7 @@
  * cutover handshake can retire the installed daemon. A remote daemon may name
  * a persistent `--state-directory` while retaining its stable runtime socket;
  * omission preserves the old direct-launch layout. The shell also passes
- * `--contexts-directory` (and legacy flags this entry ignores); hosting reads
+ * `--stations-directory` (and legacy flags this entry ignores); hosting reads
  * it when discovery lands.
  */
 
@@ -20,18 +20,18 @@ import { realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
-import { startContextHosting } from "../contexts/context-hosting"
-import { createProgramPreflight } from "../contexts/program-preflight"
-import { repairStation } from "../contexts/station-repair"
-import { createContextLoadService } from "../contexts/context-load"
-import { answerContextHistory, createContextChangeLog } from "../contexts/context-change-log"
+import { startStationHosting } from "../stations/station-hosting"
+import { createProgramPreflight } from "../stations/program-preflight"
+import { repairStation } from "../stations/station-repair"
+import { createStationLoadService } from "../stations/station-load"
+import { answerStationHistory, createStationChangeLog } from "../stations/station-change-log"
 import { openSourcePublicationAuthority, openSourcePublicationOrigin, createSourcePublicationRelay } from "../machines/remote-source-publication-relay"
-import { collectContextTransferSnapshot } from "../contexts/context-discovery"
+import { collectStationTransferSnapshot } from "../stations/station-discovery"
 import { claimDaemonLock } from "./daemon-lock"
 import {
-  contextTypesInstallSkipReason,
-  installedContextTypesSentence,
-} from "../contexts/install-context-types-plan"
+  stationTypesInstallSkipReason,
+  installedStationTypesSentence,
+} from "../stations/install-station-types-plan"
 import {
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
@@ -77,11 +77,12 @@ import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
 import { startRemoteHostingController } from "../machines/remote-hosting"
 import {
-  createRemoteContextCoordinator,
+  createRemoteStationCoordinator,
   createSshMachineGateway,
-} from "../machines/remote-contexts"
+} from "../machines/remote-stations"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
+import { migratePreRenameLayout } from "../state/station-layout-migration"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
@@ -119,10 +120,17 @@ const socketPath = (() => {
   return value
 })()
 
-const contextsRoot = (() => {
-  const value = argumentValue("--contexts-directory")
+const stationsRoot = (() => {
+  /* A LaunchAgent written before the station rename still passes the old
+     flag; it names the same root. Both at once name two roots. */
+  const current = argumentValue("--stations-directory")
+  const legacy = argumentValue("--contexts-directory")
+  if (current !== undefined && legacy !== undefined) {
+    throw new Error("The Tend daemon takes --stations-directory or the older --contexts-directory, not both.")
+  }
+  const value = current ?? legacy
   if (value === undefined || !value.startsWith("/")) {
-    throw new Error("The Tend daemon needs an absolute --contexts-directory.")
+    throw new Error("The Tend daemon needs an absolute --stations-directory.")
   }
   return value
 })()
@@ -308,6 +316,10 @@ const boot = bootDaemonWithRollback({
     await lockEndpoint.capture()
     runtime.checkpoint()
 
+    const movedToStationNames = await migratePreRenameLayout(stateDirectory)
+    if (movedToStationNames.length > 0) daemonLog.info("Moved state written before the station rename to station names.", { moved: movedToStationNames })
+    runtime.checkpoint()
+
     const writer = await openStateWriter({
       scope: runtime.scope("writer"),
       stateDirectory,
@@ -349,8 +361,8 @@ const boot = bootDaemonWithRollback({
       sessionIds: () => {
         const document = writer.current()
         return new Set([
-          ...document.contexts.flatMap((context) =>
-            context.sessions.map((session) => session.id),
+          ...document.stations.flatMap((station) =>
+            station.sessions.map((session) => session.id),
           ),
           ...document.archived.map(({ session }) => session.id),
         ])
@@ -381,13 +393,13 @@ const boot = bootDaemonWithRollback({
     const publicationStateDirectory = await realpath(stateDirectory)
     const publicationAuthority = await openSourcePublicationAuthority({ runtime, stateDirectory: publicationStateDirectory, machineId })
     const publicationOrigin = machineId === "local" ? undefined : await openSourcePublicationOrigin({ runtime, stateDirectory: publicationStateDirectory, machineId, authority: publicationAuthority })
-    const remoteContexts =
+    const remoteStations =
       machineId === "local" &&
       linuxRuntimePath !== undefined &&
       linuxDaemonBundlePath !== undefined &&
       linuxArtifactDescriptorPath !== undefined &&
       mergedSnapshots !== undefined
-        ? createRemoteContextCoordinator({
+        ? createRemoteStationCoordinator({
             runtime,
             gateway: createSshMachineGateway({
               runtime,
@@ -400,30 +412,30 @@ const boot = bootDaemonWithRollback({
             merger: mergedSnapshots,
             stateDirectory,
             issuePublication: publicationAuthority.issue,
-            collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime),
+            collectSnapshot: (directory) => collectStationTransferSnapshot(directory, runtime),
             onLinkUp: () => publicationRelay?.rearm(),
           })
         : undefined
-    if (remoteContexts !== undefined) {
-      runtime.own(() => remoteContexts.stop())
+    if (remoteStations !== undefined) {
+      runtime.own(() => remoteStations.stop())
     }
 
-    let contextLoads: ReturnType<typeof createContextLoadService> | undefined
+    let stationLoads: ReturnType<typeof createStationLoadService> | undefined
     /* The change log (WC-08): the owner writes it as a replacement or reload
        activates; a hosting daemon adopts what the owner ships with host.sync. */
-    const contextChanges = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
-    const readContextHistory = (input: unknown) => answerContextHistory(contextChanges, input)
-    const hosting = startContextHosting({
+    const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
+    const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
+    const hosting = startStationHosting({
       runtime,
-      contextsRoot,
+      stationsRoot,
       ...(nativeStationsRoot === undefined ? {} : { nativeStationsRoot }),
       stateDirectory,
       writer,
       sessions,
       rehomeSessions: (from, to) => sessions.moveAll(from, to),
       machineId,
-      remoteContexts,
-      changes: contextChanges,
+      remoteStations,
+      changes: stationChanges,
       /* The check searches the PATH every launch inherits and refuses the one
          the launch policy refuses, so it never calls a launch healthy that the
          spawn will turn away. */
@@ -431,21 +443,21 @@ const boot = bootDaemonWithRollback({
         path: process.env.PATH,
         launchPath: createProgramAdapterPathPolicy(programAdapters.binDirectory),
       }),
-      loadContext: (contextId, input, lease, actor) => {
-        if (publicationOrigin) return publicationOrigin.load(contextId, input, lease, actor)
-        if (!contextLoads) return Promise.reject(new Error("Context loading is unavailable during startup."))
-        return contextLoads.load({ kind: "context", contextId, ...(actor === undefined ? {} : { actor }) }, input, lease)
+      loadStation: (stationId, input, lease, actor) => {
+        if (publicationOrigin) return publicationOrigin.load(stationId, input, lease, actor)
+        if (!stationLoads) return Promise.reject(new Error("Station loading is unavailable during startup."))
+        return stationLoads.load({ kind: "station", stationId, ...(actor === undefined ? {} : { actor }) }, input, lease)
       },
-      readContextHistory: (_contextId, input) => readContextHistory(input),
+      readStationHistory: (_stationId, input) => readStationHistory(input),
       /* The owner reads its root; a hosting daemon answers from what the
          owner shipped with the tree. */
-      readContextSource: async (_contextId, input) => {
-        if (contextLoads) return contextLoads.source(input)
-        if (!remoteHosting) throw new Error("Context source reading is unavailable on this daemon.")
+      readStationSource: async (_stationId, input) => {
+        if (stationLoads) return stationLoads.source(input)
+        if (!remoteHosting) throw new Error("Station source reading is unavailable on this daemon.")
         const decoded = decodeTendToolInput("stations.source", input) as StationSourceInput
-        const shipped = await remoteHosting.source(decoded.contextId, decoded.files === true ? { files: true } : {})
-        if (!shipped) throw new Error(`The source of context "${decoded.contextId}" cannot be read: the owner has not shipped its reading of this tree; reload the context on the owner and ask again.`)
-        return { contextId: decoded.contextId, ...shipped }
+        const shipped = await remoteHosting.source(decoded.stationId, decoded.files === true ? { files: true } : {})
+        if (!shipped) throw new Error(`The source of station "${decoded.stationId}" cannot be read: the owner has not shipped its reading of this tree; reload the station on the owner and ask again.`)
+        return { stationId: decoded.stationId, ...shipped }
       },
       ...(mergedSnapshots === undefined ? {} : { machinePins: mergedSnapshots }),
       ...(daemonHostingPollInterval(machineId) === undefined
@@ -453,21 +465,21 @@ const boot = bootDaemonWithRollback({
         : { pollIntervalMs: 0 }),
     })
     runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
-    if (machineId === "local") contextLoads = createContextLoadService({ runtime, contextsRoot, stateDirectory, hosting, changes: contextChanges,
-      verifyPublication: publicationAuthority.verify, remoteExecution: remoteContexts !== undefined })
-    const publicationRelay = remoteContexts && contextLoads ? createSourcePublicationRelay({ runtime, authority: publicationAuthority,
-      machines: remoteContexts, loads: contextLoads }) : undefined
+    if (machineId === "local") stationLoads = createStationLoadService({ runtime, stationsRoot, stateDirectory, hosting, changes: stationChanges,
+      verifyPublication: publicationAuthority.verify, remoteExecution: remoteStations !== undefined })
+    const publicationRelay = remoteStations && stationLoads ? createSourcePublicationRelay({ runtime, authority: publicationAuthority,
+      machines: remoteStations, loads: stationLoads }) : undefined
 
     const remoteHosting =
       machineId === "local"
         ? undefined
         : startRemoteHostingController({ runtime,
             stateDirectory,
-            contextsRoot,
+            stationsRoot,
             machineId,
             hosting,
             writer,
-            changes: contextChanges,
+            changes: stationChanges,
             acceptPublication: publicationAuthority.accept,
           })
     if (remoteHosting !== undefined) {
@@ -484,7 +496,7 @@ const boot = bootDaemonWithRollback({
        remote declarations publish an honest first snapshot while network
        convergence remains owned by the same host in the background. */
     await reconcileDaemonBeforeServing({
-      sourcePublications: contextLoads,
+      sourcePublications: stationLoads,
       remoteHosting,
       hosting,
       sessions,
@@ -543,24 +555,24 @@ const boot = bootDaemonWithRollback({
     const localProcedures = buildProcedures({
       sessions,
       diagnostics: { logPath: daemonLog.path, traces: () => traces.read() },
-      loadContext: input => {
-        if (!contextLoads) return Promise.reject(new Error("Remote context loading is not supported yet."))
-        return contextLoads.load({ kind: "user" }, input)
+      loadStation: input => {
+        if (!stationLoads) return Promise.reject(new Error("Remote station loading is not supported yet."))
+        return stationLoads.load({ kind: "user" }, input)
       },
-      readContextSource: input => {
-        if (!contextLoads) return Promise.reject(new Error("Context source reading is unavailable on this daemon."))
-        return contextLoads.source(input)
+      readStationSource: input => {
+        if (!stationLoads) return Promise.reject(new Error("Station source reading is unavailable on this daemon."))
+        return stationLoads.source(input)
       },
-      readContextHistory,
+      readStationHistory,
       composer,
       machineFiles,
-      drawContext: (contextId, view) => hosting.drawContext(contextId, view),
+      drawStation: (stationId, view) => hosting.drawStation(stationId, view),
       actionTools: (audience) => hosting.actionTools(audience),
-      startAction: (contextId, action, input, program) =>
-        hosting.invokeAction(contextId, action, input, undefined, { program }),
-      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
-        hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
-      releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
+      startAction: (stationId, action, input, program) =>
+        hosting.invokeAction(stationId, action, input, undefined, { program }),
+      reloadStation: (stationId, expectedFingerprint, retainedInvocationId) =>
+        hosting.reload(stationId, expectedFingerprint, retainedInvocationId),
+      releaseMachinePin: (stationId) => hosting.releaseMachinePin(stationId),
       stations: {
         list: async () => hosting.stations(),
         customize: (name) => hosting.customizeStation(name),
@@ -576,7 +588,7 @@ const boot = bootDaemonWithRollback({
       ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
       connections: {
         rearm: (reason) => {
-          remoteContexts?.rearm(reason)
+          remoteStations?.rearm(reason)
           gateway?.rearm(reason)
           publicationRelay?.rearm()
         },
@@ -587,12 +599,12 @@ const boot = bootDaemonWithRollback({
       hosting.invokeAction,
     )
     const routedProcedures =
-      remoteContexts !== undefined && mergedSnapshots !== undefined
+      remoteStations !== undefined && mergedSnapshots !== undefined
         ? createRemoteProcedureRouter({
             local: localProcedures,
             localAction: localActionResolver,
             view: mergedSnapshots,
-            remote: remoteContexts,
+            remote: remoteStations,
             localFacts: hosting.declaredFacts,
           })
         : undefined
@@ -617,11 +629,11 @@ const boot = bootDaemonWithRollback({
       gatewaySnapshots: snapshotProjections.phone,
       procedures: routedProcedures?.procedures ?? localProcedures,
       views: {
-        get: (contextId, fingerprint) => {
-          if (mergedSnapshots?.contextIsAmbiguous(contextId)) return undefined
+        get: (stationId, fingerprint) => {
+          if (mergedSnapshots?.stationIsAmbiguous(stationId)) return undefined
           return (
-            hosting.views.get(contextId, fingerprint) ??
-            remoteContexts?.views.get(contextId, fingerprint)
+            hosting.views.get(stationId, fingerprint) ??
+            remoteStations?.views.get(stationId, fingerprint)
           )
         },
       },
@@ -634,7 +646,7 @@ const boot = bootDaemonWithRollback({
       },
       /* The reading daemon's relay (chat-surface S10): a remote session's
          stream is the hosting daemon's, piped whole. */
-      ...(mergedSnapshots !== undefined && remoteContexts !== undefined
+      ...(mergedSnapshots !== undefined && remoteStations !== undefined
         ? {
             /* A collision is refused before EITHER side answers — the
                local-first route must not short-circuit the guard. */
@@ -645,7 +657,7 @@ const boot = bootDaemonWithRollback({
               if (machineId === undefined || machineId === "local") {
                 return undefined
               }
-              return remoteContexts
+              return remoteStations
                 .clientForMachine(machineId)
                 ?.openConversationStream(sessionId, scope)
             },
@@ -695,7 +707,7 @@ const boot = bootDaemonWithRollback({
       sessions,
       conversations,
       mergedSnapshots,
-      remoteContexts,
+      remoteStations,
       remoteHosting,
       hosting,
       server,
@@ -711,20 +723,20 @@ try {
   daemonLog.info("Tend daemon ready.")
   if (machineId === "local") {
     /* Best-effort editor setup, after the socket is up. The gate is local
-       because only here is dirname(contextsRoot) the user's editor-facing
-       config directory — a remote daemon's contexts root is transfer
+       because only here is dirname(stationsRoot) the user's editor-facing
+       config directory — a remote daemon's stations root is transfer
        staging. The skip check costs a few stats; the emission costs
        seconds, so it runs in a child process and never holds this loop.
        (Reaching the install path implies a source tree, so the script
        exists and process.execPath is the real bun.) */
-    const configDirectory = dirname(contextsRoot)
-    const skip = contextTypesInstallSkipReason(configDirectory)
+    const configDirectory = dirname(stationsRoot)
+    const skip = stationTypesInstallSkipReason(configDirectory)
     if (skip !== null) {
       daemonLog.info(skip)
     } else {
       try {
         const installer = fileURLToPath(
-          new URL("../../../../tooling/build/install-context-types.ts", import.meta.url),
+          new URL("../../../../tooling/build/install-station-types.ts", import.meta.url),
         )
         const child = startOwnedSubprocess(runtime, () => Bun.spawn(
           [process.execPath, "run", installer, configDirectory],
@@ -734,13 +746,13 @@ try {
           (code) =>
             daemonLog.info(
               code === 0
-                ? installedContextTypesSentence(configDirectory)
-                : `Context types were not installed (installer exited ${code}).`,
+                ? installedStationTypesSentence(configDirectory)
+                : `Station types were not installed (installer exited ${code}).`,
             ),
-          (error: unknown) => daemonLog.warn("The context types installer could not be observed.", error),
+          (error: unknown) => daemonLog.warn("The station types installer could not be observed.", error),
         )
       } catch (error) {
-        daemonLog.warn("Context types were not installed.", error)
+        daemonLog.warn("Station types were not installed.", error)
       }
     }
   }

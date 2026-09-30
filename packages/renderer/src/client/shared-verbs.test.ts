@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { wireVerbs } from "./shared-verbs"
 import type { TendStation } from "../../../protocol/src/client"
-import { WORKERS_SETTINGS } from "../../../../examples/contexts/brian/contexts/workers/settings"
+import { WORKERS_SETTINGS } from "../../../../examples/stations/brian/stations/workers/settings"
 
 describe("the closed-board archive port", () => {
   test("reads summaries and restores through the ordinary board patch", async () => {
@@ -172,32 +172,32 @@ describe("the machine file upload", () => {
   })
 })
 
-describe("the user's hand on contexts.load (CB-01)", () => {
+describe("the user's hand on stations.load (CB-01)", () => {
   const request = {
-    requestId: "new-context-1",
-    source: { machine: "local" as const, directory: "/Users/sample/src/tend/examples/contexts/context-builder" },
-    destinationName: "context-builder",
+    requestId: "new-station-1",
+    source: { machine: "local" as const, directory: "/Users/sample/src/tend/examples/stations/station-builder" },
+    destinationName: "station-builder",
     operation: { kind: "create" as const },
   }
 
-  test("rides contexts.load whole and decodes the receipt", async () => {
+  test("rides stations.load whole and decodes the receipt", async () => {
     const calls: Array<{ name: string; body: object }> = []
     const ports = wireVerbs(async (name, body) => {
       calls.push({ name, body })
       return {
-        requestId: "new-context-1",
-        contextId: "context-builder",
+        requestId: "new-station-1",
+        stationId: "station-builder",
         sourceDigest: "a".repeat(64),
-        destinationName: "context-builder",
+        destinationName: "station-builder",
         activation: { machine: "local", fingerprint: "fp-1", revision: 1 },
         viewStatus: "absent",
       }
     })
 
-    expect(await ports.loadContext(request)).toEqual({
-      requestId: "new-context-1",
-      contextId: "context-builder",
-      destinationName: "context-builder",
+    expect(await ports.loadStation(request)).toEqual({
+      requestId: "new-station-1",
+      stationId: "station-builder",
+      destinationName: "station-builder",
       activation: { machine: "local", fingerprint: "fp-1", revision: 1 },
       viewStatus: "absent",
     })
@@ -205,8 +205,8 @@ describe("the user's hand on contexts.load (CB-01)", () => {
   })
 
   test("refuses a malformed receipt before the page opens anything", async () => {
-    const ports = wireVerbs(async () => ({ contextId: "context-builder" }))
-    await expect(ports.loadContext(request)).rejects.toThrow(/malformed context load receipt/)
+    const ports = wireVerbs(async () => ({ stationId: "station-builder" }))
+    await expect(ports.loadStation(request)).rejects.toThrow(/malformed station load receipt/)
   })
 })
 
@@ -215,7 +215,7 @@ describe("the user's hand on stations", () => {
     {
       name: "workers",
       origin: "native",
-      contextId: "workers",
+      stationId: "workers",
       title: "Workers",
     },
     { name: "pr-babysitters", origin: "native" },
@@ -244,7 +244,7 @@ describe("the user's hand on stations", () => {
               machine: { kind: "machine", title: "Where" },
             },
             values: { login: "me" },
-            file: "/contexts/alpha/settings.json",
+            file: "/stations/alpha/settings.json",
           },
         },
         { name: "beta", origin: "written", needsSetup: 'The setting "login" of "beta" is not set.' },
@@ -261,7 +261,7 @@ describe("the user's hand on stations", () => {
             machine: { kind: "machine", title: "Where" },
           },
           values: { login: "me" },
-          file: "/contexts/alpha/settings.json",
+          file: "/stations/alpha/settings.json",
         },
       },
       { name: "beta", origin: "written", needsSetup: 'The setting "login" of "beta" is not set.' },
@@ -275,14 +275,14 @@ describe("the user's hand on stations", () => {
         tunnels: { kind: "switch" as const, title: "Port forwarding", default: false },
       },
       values: { repositories: [], tunnels: false },
-      file: "/contexts/workers/settings.json",
+      file: "/stations/workers/settings.json",
     }
     const ports = wireVerbs(async () => ({
-      stations: [{ name: "workers", origin: "native", contextId: "workers", title: "Workers", settings }],
+      stations: [{ name: "workers", origin: "native", stationId: "workers", title: "Workers", settings }],
     }))
 
     expect(await ports.listStations()).toEqual([
-      { name: "workers", origin: "native", contextId: "workers", title: "Workers", settings },
+      { name: "workers", origin: "native", stationId: "workers", title: "Workers", settings },
     ])
   })
 
@@ -292,16 +292,16 @@ describe("the user's hand on stations", () => {
     const settings = {
       schema: { ...WORKERS_SETTINGS, telemetry: { kind: "switch" as const, title: "Telemetry", default: true } },
       values: { machine: "local", repositories: [] },
-      file: "/contexts/workers/settings.json",
+      file: "/stations/workers/settings.json",
     }
     expect(settings.schema.gcloudAuth).toEqual({ kind: "switch", title: "Google Cloud sign-in for workers" })
     expect("default" in settings.schema.tunnels).toBe(false)
     const ports = wireVerbs(async () => ({
-      stations: [{ name: "workers", origin: "native", contextId: "workers", title: "Workers", settings }],
+      stations: [{ name: "workers", origin: "native", stationId: "workers", title: "Workers", settings }],
     }))
 
     expect(await ports.listStations()).toEqual([
-      { name: "workers", origin: "native", contextId: "workers", title: "Workers", settings },
+      { name: "workers", origin: "native", stationId: "workers", title: "Workers", settings },
     ])
   })
 
@@ -409,39 +409,39 @@ describe("the user's hand on stations", () => {
   })
 })
 
-describe("contexts.history from the page", () => {
+describe("stations.history from the page", () => {
   const change = {
-    at: "2026-09-18T09:12:00.000Z", requestId: "replace-2", contextId: "prs", from: "a".repeat(64), to: "b".repeat(64),
-    files: { added: ["lib/review-retry.ts"], changed: ["context.ts"], removed: [], omitted: 0 },
+    at: "2026-09-18T09:12:00.000Z", requestId: "replace-2", stationId: "prs", from: "a".repeat(64), to: "b".repeat(64),
+    files: { added: ["lib/review-retry.ts"], changed: ["station.ts"], removed: [], omitted: 0 },
     author: { kind: "session" as const, id: "wf-review", machine: "brian@dev-brian" }, subject: "Retry a review the agent seat refused", body: "Why: the seat refused once.",
   }
 
-  test("asks the daemon for one context and decodes the entries it answers", async () => {
+  test("asks the daemon for one station and decodes the entries it answers", async () => {
     const calls: { name: string; body: unknown }[] = []
     const ports = wireVerbs(async (name, body) => {
       calls.push({ name, body })
-      return { contextId: "prs", changes: [change, { ...change, requestId: "reload-1", from: null, author: { kind: "user" }, subject: "Reloaded from disk", body: "" }] }
+      return { stationId: "prs", changes: [change, { ...change, requestId: "reload-1", from: null, author: { kind: "user" }, subject: "Reloaded from disk", body: "" }] }
     })
     const history = await ports.stationHistory("prs")
     expect(history.map((entry) => entry.requestId)).toEqual(["replace-2", "reload-1"])
     expect(history[0]).toEqual(change)
     expect(history[1]?.author).toEqual({ kind: "user" })
-    expect(calls).toEqual([{ name: "stations.history", body: { contextId: "prs" } }])
+    expect(calls).toEqual([{ name: "stations.history", body: { stationId: "prs" } }])
   })
 
   test("refuses a malformed entry rather than drawing it", async () => {
     for (const bad of [{ ...change, author: { kind: "session", id: "s" } }, { ...change, files: { added: [1], changed: [], removed: [], omitted: 0 } }, { ...change, subject: 4 }]) {
-      const ports = wireVerbs(async () => ({ contextId: "prs", changes: [bad] }))
-      await expect(ports.stationHistory("prs")).rejects.toThrow(/malformed context change/)
+      const ports = wireVerbs(async () => ({ stationId: "prs", changes: [bad] }))
+      await expect(ports.stationHistory("prs")).rejects.toThrow(/malformed station change/)
     }
-    await expect(wireVerbs(async () => ({ contextId: "prs" })).stationHistory("prs")).rejects.toThrow(/malformed context history/)
+    await expect(wireVerbs(async () => ({ stationId: "prs" })).stationHistory("prs")).rejects.toThrow(/malformed station history/)
   })
 })
 
 describe("the requests read (SDK-08)", () => {
-  const pending = { id: "req-1", from: { kind: "context", contextId: "backlog" }, to: "workers", kind: "delegate", input: { goal: "g" }, openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" } }
+  const pending = { id: "req-1", from: { kind: "station", stationId: "backlog" }, to: "workers", kind: "delegate", input: { goal: "g" }, openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" } }
 
-  test("asks the daemon for one context's requests and carries kind, input and result verbatim", async () => {
+  test("asks the daemon for one station's requests and carries kind, input and result verbatim", async () => {
     const calls: { name: string; body: unknown }[] = []
     const settled = { ...pending, id: "req-2", input: [1, "two"], outcome: { state: "settled", result: { anything: null }, at: "2026-09-23T10:05:00.000Z", by: { kind: "agent", sessionId: "sess-1" } } }
     const refused = { ...pending, id: "req-3", from: { kind: "user" }, outcome: { state: "refused", refusal: "No.", at: "2026-09-23T10:06:00.000Z" } }
@@ -450,7 +450,7 @@ describe("the requests read (SDK-08)", () => {
       return { requests: [pending, settled, refused] }
     })
     expect(await ports.listRequests("workers")).toEqual([pending, settled, refused] as never)
-    expect(calls).toEqual([{ name: "requests.list", body: { contextId: "workers" } }])
+    expect(calls).toEqual([{ name: "requests.list", body: { stationId: "workers" } }])
   })
 
   test("refuses a malformed row rather than drawing it", async () => {
@@ -469,7 +469,7 @@ describe("the requests read (SDK-08)", () => {
       return {}
     })
     await ports.refuseRequest("workers", "req-1", "No machine is free this week.")
-    expect(calls).toEqual([{ name: "requests.settle", body: { id: "req-1", contextId: "workers", refusal: "No machine is free this week." } }])
+    expect(calls).toEqual([{ name: "requests.settle", body: { id: "req-1", stationId: "workers", refusal: "No machine is free this week." } }])
     /* The daemon's refusal is the rejection, word for word. */
     await expect(wireVerbs(async () => { throw new Error('Request "req-1" is already refused; a request is answered once.') }).refuseRequest("workers", "req-1", "Later."))
       .rejects.toThrow('Request "req-1" is already refused; a request is answered once.')

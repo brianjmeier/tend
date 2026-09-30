@@ -42,11 +42,11 @@ describe("mailDeliveryMessage", () => {
   test("every author prints as the wire stamped it, never as a name", () => {
     const text = mailDeliveryMessage([
       message(1, { kind: "agent", sessionId: "sess-judge" }, "lane one green"),
-      message(2, { kind: "context", contextId: "workers" }, "wave 0 is ready"),
+      message(2, { kind: "station", stationId: "workers" }, "wave 0 is ready"),
     ])
 
     expect(text).toContain("from session sess-judge · message 1")
-    expect(text).toContain("from context workers · message 2")
+    expect(text).toContain("from station workers · message 2")
   })
 
   test("mail committed together arrives as one turn, in revision order", () => {

@@ -9,8 +9,8 @@
       "DOM.Iterable"
     ],
     "rootDirs": [
-      "contexts/brian/contexts/workers/prs",
-      "contexts/brian/contexts/prs"
+      "stations/brian/stations/workers/prs",
+      "stations/brian/stations/prs"
     ],
     "paths": {
       "@ui/*": [

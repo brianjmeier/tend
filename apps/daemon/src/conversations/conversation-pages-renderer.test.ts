@@ -67,7 +67,7 @@ test("results outside their owner's page remain readable and reconcile once when
  * where his words belong, his words stranded below the answer, and the
  * transcript saying live output was interrupted while the agent still ran.
  * The pager and the controller reproduce it together. */
-const spoken = `I think we should list the tickets that I have in progress and go from there.\n\n[tend board]\nboard planning @1\n${"shape rect 0,0 100×100 long board context\n".repeat(250)}`
+const spoken = `I think we should list the tickets that I have in progress and go from there.\n\n[tend board]\nboard planning @1\n${"shape rect 0,0 100×100 long board station\n".repeat(250)}`
 
 const live = () => {
   const pager = createConversationPager()

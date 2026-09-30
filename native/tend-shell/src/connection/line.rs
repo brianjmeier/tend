@@ -878,7 +878,7 @@ mod tests {
     #[test]
     fn every_wait_on_the_home_has_a_deadline_and_the_parked_call_names_its_own() {
         assert_eq!(head_deadline_for("GET", "/v1/board/stream", 0), Duration::from_secs(30));
-        assert_eq!(head_deadline_for("POST", "/v1/rpc/contexts.load", 512), Duration::from_secs(30));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/stations.load", 512), Duration::from_secs(30));
         assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.await?x=1", 64), Duration::from_secs(2 * 60 * 60 + 60));
         assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.prompt", 64), Duration::from_secs(10 * 60 + 10));
         assert_eq!(head_deadline_for("POST", "/v1/rpc/actions.workers.replyToWorker", 64), Duration::from_secs(12 * 60 + 20));

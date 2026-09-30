@@ -40,9 +40,9 @@ const wordsOf = (shape: BoardShape): string | undefined =>
     ? shape.text.trim().split("\n")[0]
     : undefined
 
-export const linkChipOf = (sessionId: string, contexts: readonly TendBoardStation[]): LinkChip | undefined => {
-  for (const context of contexts) {
-    for (const session of context.sessions) {
+export const linkChipOf = (sessionId: string, stations: readonly TendBoardStation[]): LinkChip | undefined => {
+  for (const station of stations) {
+    for (const session of station.sessions) {
       const boards = session.conversation?.boards
       if (boards === undefined) continue
       for (const [boardId, board] of Object.entries(boards)) {

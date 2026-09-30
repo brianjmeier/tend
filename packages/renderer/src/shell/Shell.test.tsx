@@ -1,4 +1,4 @@
-import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
+import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 /**
  * The shell, driven the way a hand drives it (h12 flows 1, 2, 3, 10): the
  * sidebar's rows open sessions into panes, ⌘-click makes tabs, a row
@@ -16,7 +16,7 @@ import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
 import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
 import { manualTimers } from "./manual-timers.test-support"
-import { resetViewFailures } from "../contexts/view-failures"
+import { resetViewFailures } from "../stations/view-failures"
 import { installExternalLinkPort } from "../platform/external-links"
 import { DOCS_HREF } from "./palette-index"
 import {
@@ -44,16 +44,16 @@ const session = (id: string, displayName: string, alive = true): TendBoardSessio
   machine: "dev-brian",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
 })
 
-const context = (
+const boardStation = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
   extra: Partial<TendBoardStation> = {},
-): TendBoardStation => presentFixtureContext({
+): TendBoardStation => presentFixtureStation({
   id,
   title,
   updatedRevision: 0,
@@ -67,19 +67,19 @@ const context = (
 
 const world = (): TendClientState => ({
   status: "ready",
-  settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" },
+  settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" },
   snapshot: {
     revision: 1,
-    contexts: [
-      context("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline"), session("w3", "Old one", false)]),
-      context("prs", "Pull requests", [], {
+    stations: [
+      boardStation("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline"), session("w3", "Old one", false)]),
+      boardStation("prs", "Pull requests", [], {
         draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] },
       }),
-      context("planner", "Planner"),
+      boardStation("planner", "Planner"),
     ],
     machinePins: [
-      { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
-      { contextId: "prs", pinned: "dev-brian", declared: "local" },
+      { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
+      { stationId: "prs", pinned: "dev-brian", declared: "local" },
     ],
   },
 })
@@ -141,8 +141,8 @@ const box = (left: number, top: number, width: number, height: number) =>
 describe("the sidebar and the panes", () => {
   test.each(["s:w1", "d:workers/session:w1"])("persisted subtitles reach sidebar, session tabs and headers as separate text: %s", (tab) => {
     const state = world()
-    const workers = context("workers", "Workers", [{ ...session("w1", "Literal"), subtitle: "Persisted description" }])
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })
+    const workers = boardStation("workers", "Workers", [{ ...session("w1", "Literal"), subtitle: "Persisted description" }])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers] } })
     leftAs({ active: tab, tree: { kind: "tile", tabs: [tab], active: tab } })
     const view = render(<TendApp client={client} />)
     expect(within(view.getByRole("complementary", { name: "Sidebar" })).getByText("Persisted description")).toBeDefined()
@@ -151,17 +151,17 @@ describe("the sidebar and the panes", () => {
   })
   test("an arbitrary desk key matching a session id acquires no subtitle", () => {
     const state = world()
-    const workers = context("workers", "Workers", [{ ...session("w1", "Literal"), subtitle: "Persisted description" }])
+    const workers = boardStation("workers", "Workers", [{ ...session("w1", "Literal"), subtitle: "Persisted description" }])
     const tab = "d:workers/w1"
     leftAs({ active: tab, tree: { kind: "tile", tabs: [tab], active: tab } })
-    const view = render(<TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })} />)
+    const view = render(<TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers] } })} />)
     expect(view.getByRole("tab", { name: /Literal/ }).querySelector("[data-session-subtitle]")).toBeNull()
   })
-  test("every supplied context appears in default navigation without a hidden-context control", () => {
-    const workers = context("workers", "Workers", [session("w1", "Extract Sprint")])
-    const remote = context("planner", "Planner", [session("p1", "Remote planning")])
+  test("every supplied station appears in default navigation without a hidden-station control", () => {
+    const workers = boardStation("workers", "Workers", [session("w1", "Extract Sprint")])
+    const remote = boardStation("planner", "Planner", [session("p1", "Remote planning")])
     const state = world()
-    const snapshot = { ...state.snapshot!, contexts: [workers, remote] }
+    const snapshot = { ...state.snapshot!, stations: [workers, remote] }
     const client = createFakeTendClient({ ...state, status: "connecting", snapshot })
     leftAs({ active: "s:p1", tree: { kind: "tile", tabs: ["s:p1"], active: "s:p1" } })
     const view = render(<TendApp client={client} />)
@@ -170,7 +170,7 @@ describe("the sidebar and the panes", () => {
     expect(view.getByRole("tab", { name: /Remote planning/ })).toBeDefined()
     expect(sidebar.getByText("Workers")).toBeDefined()
     expect(sidebar.getByText("Planner")).toBeDefined()
-    expect(sidebar.queryByRole("button", { name: /show (other|selected) contexts/i })).toBeNull()
+    expect(sidebar.queryByRole("button", { name: /show (other|selected) stations/i })).toBeNull()
   })
 
   test("a row opens the session in the focused pane in front of the page; ⌘-click adds a tab", () => {
@@ -206,7 +206,7 @@ describe("the sidebar and the panes", () => {
       .getAllByRole("button", { name: /^Extract Sprint/ })
       .find((node) => !sidebar.contains(node))!
 
-    /* The row inside the context's own page: the default interior, whose
+    /* The row inside the station's own page: the default interior, whose
        rows asked for a session tab until this ticket. */
     fireEvent.click(pageRow)
     expect(tabIds(view)).toEqual([place, "workers"])
@@ -276,8 +276,8 @@ describe("the sidebar and the panes", () => {
     setScreenWidth(width)
     const phone = width < 600
     const state = world()
-    const workers = (also: readonly TendBoardSession[]) => context("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers([])] } }, { chat: forkingChat("w9") })
+    const workers = (also: readonly TendBoardSession[]) => boardStation("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers([])] } }, { chat: forkingChat("w9") })
     const original = "d:workers/session:w1"
     leftAs({ active: original, tree: { kind: "tile", tabs: [original], active: original } })
     const view = render(<TendApp client={client} />)
@@ -295,7 +295,7 @@ describe("the sidebar and the panes", () => {
     /* The board holds the branch: it opens in the original's place — the
        desk a row, ⌘K or + would land on (DK-09), phone and desktop alike. */
     act(() => {
-      client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, contexts: [workers([session("w9", "Extract Sprint (branch)")])] } })
+      client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, stations: [workers([session("w9", "Extract Sprint (branch)")])] } })
     })
     await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w9"))
     expect(view.getByRole("region", { name: "Extract Sprint (branch) on stage" })).toBeDefined()
@@ -307,14 +307,14 @@ describe("the sidebar and the panes", () => {
     setScreenWidth(width)
     const phone = width < 600
     const state = world()
-    const workers = (also: readonly TendBoardSession[]) => context("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
+    const workers = (also: readonly TendBoardSession[]) => boardStation("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
     /* The daemon writes the branch's record — and publishes the snapshot
        — before its fork answers: the answer arrives to a board that
        already holds the branch, from a render that did not. */
     let answer: (() => void) | null = null
     const gate = new Promise<void>((resolve) => { answer = resolve })
     const client = createFakeTendClient(
-      { ...state, snapshot: { ...state.snapshot!, contexts: [workers([])] } },
+      { ...state, snapshot: { ...state.snapshot!, stations: [workers([])] } },
       { chat: forkingChat("w9", async () => { await gate; return { cancelled: false, text: "first words", id: "w9" } }) },
     )
     const original = "d:workers/session:w1"
@@ -324,7 +324,7 @@ describe("the sidebar and the panes", () => {
     expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
     fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
     act(() => {
-      client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, contexts: [workers([session("w9", "Extract Sprint (branch)")])] } })
+      client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, stations: [workers([session("w9", "Extract Sprint (branch)")])] } })
     })
     /* The board holds the branch; the view still shows the original,
        since nothing has asked to open it yet. */
@@ -346,7 +346,7 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
   })
 
-  test("a wide iPad can keep its context page beside the Worker desk", () => {
+  test("a wide iPad can keep its station page beside the Worker desk", () => {
     setScreenWidth(1024)
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
@@ -371,16 +371,16 @@ describe("the sidebar and the panes", () => {
 
   /* ————— L1: what a session is on ————— */
 
-  test("a session on a subject wears its chip; pressing it opens that subject's desk in another context, beside on ⌘", () => {
-    const onPr = { kind: "pr", id: "#3075", url: "https://github.com/o/r/pull/3075", target: { context: "prs", desk: "3075" } }
+  test("a session on a subject wears its chip; pressing it opens that subject's desk in another station, beside on ⌘", () => {
+    const onPr = { kind: "pr", id: "#3075", url: "https://github.com/o/r/pull/3075", target: { station: "prs", desk: "3075" } }
     const builder = { ...session("w1", "Extract Sprint"), refs: [onPr] }
     const state: TendClientState = {
       ...world(),
       snapshot: {
         revision: 1,
-        contexts: [
-          context("workers", "Workers", [builder, session("w2", "Assess Deadline")]),
-          context("prs", "Pull requests", [], { icon: "git", draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] } }),
+        stations: [
+          boardStation("workers", "Workers", [builder, session("w2", "Assess Deadline")]),
+          boardStation("prs", "Pull requests", [], { icon: "git", draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] } }),
         ],
         machinePins: [],
       },
@@ -392,7 +392,7 @@ describe("the sidebar and the panes", () => {
     const chip = view.container.querySelector<HTMLElement>("[data-ref-chip]")!
     expect(chip.textContent).toBe("#3075")
     expect(chip.title).toBe("https://github.com/o/r/pull/3075")
-    /* The glyph is the PR context's own. */
+    /* The glyph is the PR station's own. */
     expect(chip.querySelector("svg")?.classList.contains("lucide-git-fork")).toBe(true)
 
     fireEvent.click(chip, { metaKey: true })
@@ -406,7 +406,7 @@ describe("the sidebar and the panes", () => {
     const builder = { ...session("w1", "Extract Sprint"), refs: [{ kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12" }, { kind: "run", id: "wf-7" }] }
     const state: TendClientState = {
       ...world(),
-      snapshot: { revision: 1, contexts: [context("workers", "Workers", [builder])], machinePins: [] },
+      snapshot: { revision: 1, stations: [boardStation("workers", "Workers", [builder])], machinePins: [] },
     }
     leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
     const view = render(<TendApp client={createFakeTendClient(state)} />)
@@ -437,18 +437,18 @@ describe("the sidebar and the panes", () => {
      no intake) whose primary action needs no input — the live check's
      claudeCode() station. The + requested an intake nothing took, so it
      started nothing; it now runs the action, and a refusal is shown. */
-  const viewless = (dispatchAction: (contextId: string, action: string, input: object) => Promise<object>) => {
+  const viewless = (dispatchAction: (stationId: string, action: string, input: object) => Promise<object>) => {
     const state = world()
-    const station = context("claude-board", "Claude board", [], {
+    const station = boardStation("claude-board", "Claude board", [], {
       actions: [{ name: "new-conversation", title: "New conversation", primary: true, takesInput: false }],
     })
-    return createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [...state.snapshot!.contexts, station] } }, { dispatchAction })
+    return createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [...state.snapshot!.stations, station] } }, { dispatchAction })
   }
 
   test("a view-less station's + runs its primary action, which takes no input, and opens its page", async () => {
     const dispatched: [string, string, object][] = []
-    const client = viewless(async (contextId, action, input) => {
-      dispatched.push([contextId, action, input])
+    const client = viewless(async (stationId, action, input) => {
+      dispatched.push([stationId, action, input])
       return {}
     })
     const view = render(<TendApp client={client} />)
@@ -460,17 +460,17 @@ describe("the sidebar and the panes", () => {
   test("a view-less station that declares an agent starts through the same provider picker every start has: its + opens the default interior's intake, and the pick rides the start (AG-03)", async () => {
     const dispatched: Array<{ action: string; input: object; start: { program: string } | undefined }> = []
     const state = world()
-    const station = context("claude-board", "Claude board", [], {
+    const station = boardStation("claude-board", "Claude board", [], {
       agent: "claude-code",
       agentLabel: "Claude Code",
       actions: [{ name: "new-conversation", title: "New conversation", primary: true, takesInput: false }],
     })
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [...state.snapshot!.contexts, station] } }, {
-      dispatchAction: async (_contextId, action, input, start) => {
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [...state.snapshot!.stations, station] } }, {
+      dispatchAction: async (_stationId, action, input, start) => {
         dispatched.push({ action, input, start })
         return {}
       },
-      contextPrograms: async () => ({
+      stationPrograms: async () => ({
         currentProgram: "claude-code",
         programs: [
           { id: "pi", label: "Pi", state: "ready", available: true },
@@ -503,11 +503,11 @@ describe("the sidebar and the panes", () => {
   test("a view-less station whose primary action needs input says nothing can ask for it, and runs nothing", async () => {
     const dispatched: string[] = []
     const state = world()
-    const station = context("claude-board", "Claude board", [], {
+    const station = boardStation("claude-board", "Claude board", [], {
       actions: [{ name: "delegate", title: "Delegate…", primary: true, takesInput: true }],
     })
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [station] } }, {
-      dispatchAction: async (_contextId, action) => {
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [station] } }, {
+      dispatchAction: async (_stationId, action) => {
         dispatched.push(action)
         return {}
       },
@@ -734,7 +734,7 @@ describe("the sidebar and the panes", () => {
       },
     })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    /* A page tab of the shell's own: no session verbs, no context verbs. */
+    /* A page tab of the shell's own: no session verbs, no station verbs. */
     fireEvent.contextMenu(view.getByRole("tab", { name: /Settings/ }))
     expect(view.queryByRole("menuitem", { name: /Archive/ })).toBeNull()
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
@@ -805,10 +805,10 @@ describe("the sidebar and the panes", () => {
 
   test("a linked session's header wears the chip 'board › box' that jumps back to the shape (page 4)", async () => {
     const state = world()
-    const workers = state.snapshot!.contexts[0]!
+    const workers = state.snapshot!.stations[0]!
     const owner = { ...workers.sessions[0]!, conversation: { ...workers.sessions[0]!.conversation!, boards: { proof: { name: "diagram-proof", revision: 2, shapes: [{ id: "c1", kind: "rect" as const, x: 0, y: 0, w: 200, h: 96, text: "rank by project", link: { session: "w2" } }] } } } }
-    const contexts = [{ ...workers, sessions: [owner, ...workers.sessions.slice(1)] }, ...state.snapshot!.contexts.slice(1)]
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts } })
+    const stations = [{ ...workers, sessions: [owner, ...workers.sessions.slice(1)] }, ...state.snapshot!.stations.slice(1)]
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations } })
     const patches: unknown[] = []
     const patchBoard = client.patchBoard
     ;(client as { patchBoard: typeof patchBoard }).patchBoard = (input) => {
@@ -826,19 +826,19 @@ describe("the sidebar and the panes", () => {
     expect(patches).toEqual([{ session: "w1", board: "proof", ops: [{ op: "select", ids: ["c1"] }] }])
   })
 
-  test("Delegate… on a box opens the context's intake beside the sheet with the authored prefill: the box's words and { session, board, shape } exactly (WB-01)", async () => {
+  test("Delegate… on a box opens the station's intake beside the sheet with the authored prefill: the box's words and { session, board, shape } exactly (WB-01)", async () => {
     const state = world()
-    const workers = state.snapshot!.contexts[0]!
+    const workers = state.snapshot!.stations[0]!
     const owner = { ...workers.sessions[0]!, conversation: { ...workers.sessions[0]!.conversation!, boards: { proof: { name: "diagram-proof", revision: 2, selection: ["c1"], shapes: [{ id: "c1", kind: "rect" as const, x: 0, y: 0, w: 200, h: 96, text: "rank by project" }] } } } }
-    const contexts = [
+    const stations = [
       { ...workers, agent: "pi", agentLabel: "Pi", sessions: [owner, ...workers.sessions.slice(1)], view: { href: "/v1/views/workers/intakefp", fingerprint: "intakefp" } },
-      ...state.snapshot!.contexts.slice(1),
+      ...state.snapshot!.stations.slice(1),
     ]
-    /* The context's view, as production has it: `present` is the view's own
+    /* The station's view, as production has it: `present` is the view's own
        export (a presentation never rides the wire — a snapshot's function
        would not survive the republish), its boardIntake echoing what the
        shell hands it; the intake prints whatever prefill arrives. */
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts } }, {
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations } }, {
       fetchViewBundle: async () => [
         `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
         `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]`,
@@ -921,7 +921,7 @@ describe("the sidebar and the panes", () => {
     expect(sidebar().getByRole("button", { name: "Home" })).toBeDefined()
     expect(sidebar().queryByRole("button", { name: "Jump to…" })).toBeNull()
     expect(sidebar().queryByText("Extract Sprint")).toBeNull()
-    /* One icon per context; its press opens the page. */
+    /* One icon per station; its press opens the page. */
     fireEvent.click(view.getByRole("button", { name: "Planner" }))
     expect(readBoardPreferences().workspace?.active).toBe("planner")
 
@@ -931,7 +931,7 @@ describe("the sidebar and the panes", () => {
   })
 
   test("a section folds, shows six rows then '+ N more', and its ⋯ opens the page", () => {
-    const many = context(
+    const many = boardStation(
       "shells",
       "Shells",
       Array.from({ length: 8 }, (_, index) => session(`sh${index}`, `Shell ${index}`)),
@@ -939,7 +939,7 @@ describe("the sidebar and the panes", () => {
     const state = world()
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(
-      <TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [...state.snapshot!.contexts, many] } })} />,
+      <TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [...state.snapshot!.stations, many] } })} />,
     )
 
     expect(view.queryByText("Shell 7")).toBeNull()
@@ -951,7 +951,7 @@ describe("the sidebar and the panes", () => {
     const fold = within(view.container.querySelector('[data-sidebar-section="shells"]') as HTMLElement).getByRole("button", { name: "Fold" })
     fireEvent.click(fold)
     expect(view.queryByText("Shell 0")).toBeNull()
-    expect(readBoardPreferences().collapsedContextIds.has("shells")).toBe(true)
+    expect(readBoardPreferences().collapsedStationIds.has("shells")).toBe(true)
 
     const menu = view.getByRole("button", { name: "Shells menu" })
     fireEvent.click(menu)
@@ -1023,8 +1023,8 @@ describe("the sidebar and the panes", () => {
   })
 
   /* The desktop's side of UX-20: the pane's ⋯ hangs under the header, and
-     Move to… swaps its verbs for the other contexts in place. */
-  test("a session pane's ⋯ → Move to… swaps the verbs for the other contexts, and a press on one sends the move", async () => {
+     Move to… swaps its verbs for the other stations in place. */
+  test("a session pane's ⋯ → Move to… swaps the verbs for the other stations, and a press on one sends the move", async () => {
     const moved: [string, string][] = []
     leftAs({ active: "s:w1", tree: { kind: "tile", tabs: ["s:w1"], active: "s:w1" } })
     const view = render(
@@ -1032,8 +1032,8 @@ describe("the sidebar and the panes", () => {
         client={createFakeTendClient(world(), {
           sessions: {
             ...archivingSessions([]),
-            move: async (id, contextId) => {
-              moved.push([id, contextId])
+            move: async (id, stationId) => {
+              moved.push([id, stationId])
             },
           },
         })}
@@ -1047,7 +1047,7 @@ describe("the sidebar and the panes", () => {
     const moveTo = within(menu).getByRole("menuitem", { name: "Move to…" })
     fireEvent.pointerDown(moveTo)
     fireEvent.click(moveTo)
-    /* The same menu, now the destinations: every context but the session's own. */
+    /* The same menu, now the destinations: every station but the session's own. */
     expect(within(view.getByRole("menu")).queryByRole("menuitem", { name: "Move to…" })).toBeNull()
     expect(within(view.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pull requests", "Planner"])
     const planner = within(view.getByRole("menu")).getByRole("menuitem", { name: "Planner" })
@@ -1264,8 +1264,8 @@ describe("the sidebar and the panes", () => {
     const deadline = { ...session("c2", "deadline worker"), parentId: "p" }
     const spike = { ...session("c3", "spike worker", false), parentId: "p" }
     const state = world()
-    const workers = context("workers", "Workers", [parent, rank, deadline, spike])
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })
+    const workers = boardStation("workers", "Workers", [parent, rank, deadline, spike])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers] } })
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={client} />)
 
@@ -1293,8 +1293,8 @@ describe("the sidebar and the panes", () => {
       ],
     }
     const state = world()
-    const workers = context("workers", "Workers", [parent, rank], { draw })
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })
+    const workers = boardStation("workers", "Workers", [parent, rank], { draw })
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers] } })
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={client} />)
 
@@ -1313,10 +1313,10 @@ describe("the sidebar and the panes", () => {
     let stamp = start
     const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
     const state = world()
-    const workers = context("workers", "Workers", [
+    const workers = boardStation("workers", "Workers", [
       { ...session("w1", "Extract Sprint"), createdAt: new Date(start - 2 * MINUTE_MS).toISOString() },
     ])
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [workers] } })
     const view = render(
       <ClockContext.Provider value={clock}>
         <TendApp client={client} />
@@ -1337,8 +1337,8 @@ describe("the sidebar and the panes", () => {
   const dispatchSpy = () => {
     const dispatched: [string, string, object][] = []
     const client = createFakeTendClient(world(), {
-      dispatchAction: async (contextId, action, input) => {
-        dispatched.push([contextId, action, input])
+      dispatchAction: async (stationId, action, input) => {
+        dispatched.push([stationId, action, input])
         return {}
       },
     })
@@ -1348,25 +1348,25 @@ describe("the sidebar and the panes", () => {
 })
 
 /* The stage with no panes (TDA-04, FixEmptyStage): every press names what
-   it does — zero contexts, one, many — and the docs left it for Settings
+   it does — zero stations, one, many — and the docs left it for Settings
    and ⌘K, so nothing on it is underlined at rest. */
 describe("the resting stage", () => {
-  const withContexts = (contexts: readonly TendBoardStation[], pins: readonly { contextId: string; pinned: string; declared: string | null }[] = []): TendClientState => {
+  const withStations = (stations: readonly TendBoardStation[], pins: readonly { stationId: string; pinned: string; declared: string | null }[] = []): TendClientState => {
     const state = world()
-    return { ...state, snapshot: { ...state.snapshot!, contexts, machinePins: pins } }
+    return { ...state, snapshot: { ...state.snapshot!, stations, machinePins: pins } }
   }
   const stage = (view: RenderResult) => view.container.querySelector<HTMLElement>("[data-resting-stage]")
   const hint = (view: RenderResult) => view.container.querySelector("[data-resting-hint]")?.textContent ?? ""
 
-  test("many contexts: Home layout beside Open a context ⌄, whose menu opens an existing page; no link stands on the stage", () => {
+  test("many stations: Home layout beside Open a station ⌄, whose menu opens an existing page; no link stands on the stage", () => {
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     expect(stage(view)?.dataset.restingStage).toBe("stations")
     expect(stage(view)?.querySelector("a")).toBeNull()
-    expect(view.queryByRole("button", { name: /Add a context/ })).toBeNull()
+    expect(view.queryByRole("button", { name: /Add a station/ })).toBeNull()
     /* Nothing saved yet: the line says so instead of implying a layout. */
     expect(hint(view)).toContain("No Home saved yet")
 
-    fireEvent.click(view.getByRole("button", { name: "Open a context" }))
+    fireEvent.click(view.getByRole("button", { name: "Open a station" }))
     const planner = view.getByRole("menuitem", { name: /Planner/ })
     /* The row's fact is the session count, never a verb. */
     expect(planner.textContent).toContain("0")
@@ -1375,9 +1375,9 @@ describe("the resting stage", () => {
     expect(view.queryByRole("menu")).toBeNull()
   })
 
-  test("the Open a context trigger is a menu button: a press (pointer down, then click) toggles once each way", () => {
+  test("the Open a station trigger is a menu button: a press (pointer down, then click) toggles once each way", () => {
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    const trigger = view.getByRole("button", { name: "Open a context" })
+    const trigger = view.getByRole("button", { name: "Open a station" })
     expect(trigger.getAttribute("aria-haspopup")).toBe("menu")
     expect(trigger.getAttribute("aria-expanded")).toBe("false")
     /* The dismiss hook sees the pointer land on the trigger and leaves the
@@ -1398,7 +1398,7 @@ describe("the resting stage", () => {
 
   test("the keyboard: ↓ opens onto the first item, ↓ ↑ walk the items, Esc closes and hands focus back, ↵ on an item opens its page", async () => {
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    const trigger = view.getByRole("button", { name: "Open a context" })
+    const trigger = view.getByRole("button", { name: "Open a station" })
     trigger.focus()
     fireEvent.keyDown(trigger, { key: "ArrowDown" })
     const items = view.getAllByRole("menuitem")
@@ -1425,9 +1425,9 @@ describe("the resting stage", () => {
     expect(view.queryByRole("menu")).toBeNull()
   })
 
-  test("one context: Open <title> opens it straight away, no menu", () => {
-    const view = render(<TendApp client={createFakeTendClient(withContexts([context("workers", "Workers", [session("w1", "Extract Sprint")])]))} />)
-    expect(view.queryByRole("button", { name: "Open a context" })).toBeNull()
+  test("one station: Open <title> opens it straight away, no menu", () => {
+    const view = render(<TendApp client={createFakeTendClient(withStations([boardStation("workers", "Workers", [session("w1", "Extract Sprint")])]))} />)
+    expect(view.queryByRole("button", { name: "Open a station" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Open Workers" }))
     expect(tabIds(view)).toEqual(["workers"])
     expect(view.queryByRole("menu")).toBeNull()
@@ -1450,11 +1450,11 @@ describe("the resting stage", () => {
     expect(view.getByRole("tab", { name: /New tab/ })).toBeDefined()
   })
 
-  test("zero contexts: 'No stations yet' and New station… lands on Settings › Stations, where the shipped builder is offered as a copy and the docs stand (CB-01)", () => {
-    const view = render(<TendApp client={createFakeTendClient(withContexts([]))} />)
+  test("zero stations: 'No stations yet' and New station… lands on Settings › Stations, where the shipped builder is offered as a copy and the docs stand (CB-01)", () => {
+    const view = render(<TendApp client={createFakeTendClient(withStations([]))} />)
     expect(stage(view)?.dataset.restingStage).toBe("empty")
     expect(view.getByText("No stations yet")).toBeDefined()
-    expect(view.queryByRole("button", { name: /Home layout|Open|Add a context/ })).toBeNull()
+    expect(view.queryByRole("button", { name: /Home layout|Open|Add a station/ })).toBeNull()
 
     fireEvent.click(view.getByRole("button", { name: "New station…" }))
     expect(tabIds(view)).toEqual(["p:settings"])
@@ -1465,16 +1465,16 @@ describe("the resting stage", () => {
     expect(offer.dataset.newStation).toBe("absent")
     expect((within(offer).getByRole("button", { name: "New station…" }) as HTMLButtonElement).disabled).toBe(true)
     expect(within(offer).getByRole("combobox", { name: "Shipped template" })).toBeDefined()
-    expect(offer.textContent).toContain("/Users/sample/.config/tend/contexts/context-builder")
+    expect(offer.textContent).toContain("/Users/sample/.config/tend/stations/station-builder")
     expect(within(offer).getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
     /* The list under the field is honest about the empty board too. */
-    expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No stations yet")).toBeDefined()
+    expect(within(view.container.querySelector("[data-discovered-stations]") as HTMLElement).getByText("No stations yet")).toBeDefined()
   })
 
   test("Settings opens a shipped syntax repair before its new session reaches the board", async () => {
     const sentence = 'The station could not be built: Expected "}" but found ")"'
-    const failed = context("dir:beta", "beta", [], { frame: { kind: "reload-failing", detail: sentence } })
-    const state = withContexts([failed])
+    const failed = boardStation("dir:beta", "beta", [], { frame: { kind: "reload-failing", detail: sentence } })
+    const state = withStations([failed])
     const client = createFakeTendClient(state, {
       listStations: async () => [{ name: "beta", origin: "native", title: "Beta" }],
       repairStation: async () => ({ sessionId: "w-fix-beta" }),
@@ -1498,17 +1498,17 @@ describe("the resting stage", () => {
     expect(tabIds(view)).not.toContain("d:dir:beta/session:w-fix-beta")
     act(() => client.publish({
       ...client.getState(),
-      snapshot: { ...state.snapshot!, revision: 2, contexts: [{ ...failed, sessions: [session("w-fix-beta", "Fix Beta")] }] },
+      snapshot: { ...state.snapshot!, revision: 2, stations: [{ ...failed, sessions: [session("w-fix-beta", "Fix Beta")] }] },
     }))
     await waitFor(() => expect(tabIds(view)).toContain("d:dir:beta/session:w-fix-beta"))
   })
 
   test("a stations.list refusal leaves ownership unclassified until Retry succeeds (ST-27)", async () => {
-    const workers = context("workers", "Workers", [])
+    const workers = boardStation("workers", "Workers", [])
     let available = false
-    const client = createFakeTendClient(withContexts([workers]), {
+    const client = createFakeTendClient(withStations([workers]), {
       listStations: () => available
-        ? Promise.resolve([{ name: "workers", origin: "native" as const, contextId: "workers", title: "Workers" }])
+        ? Promise.resolve([{ name: "workers", origin: "native" as const, stationId: "workers", title: "Workers" }])
         : Promise.reject(new Error("The daemon answered stations.list with an unknown shape.")),
     })
     const view = render(<TendApp client={client} />)
@@ -1523,39 +1523,39 @@ describe("the resting stage", () => {
       return section
     })
     expect(within(shipped).queryByText("Shipped")).toBeNull()
-    expect(view.container.querySelector("[data-discovered-contexts]")).toBeNull()
+    expect(view.container.querySelector("[data-discovered-stations]")).toBeNull()
     available = true
     fireEvent.click(within(shipped).getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(shipped.textContent).toContain("Workers"))
     expect(shipped.textContent).toContain("Shipped")
-    expect(view.container.querySelector("[data-discovered-contexts] [data-context-row='workers']")).toBeNull()
+    expect(view.container.querySelector("[data-discovered-stations] [data-station-row='workers']")).toBeNull()
   })
 
   test("with the shipped builder discovered, ⌘K's Add a station… opens the builder's page itself (CB-01)", async () => {
-    const builder = context("context-builder", "Context builder", [], {
+    const builder = boardStation("station-builder", "Station builder", [], {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],
     })
-    const view = render(<TendApp client={createFakeTendClient(withContexts([builder]))} />)
+    const view = render(<TendApp client={createFakeTendClient(withStations([builder]))} />)
     fireEvent.keyDown(window, { key: "k", metaKey: true })
     const field = view.getByRole("combobox", { name: "Jump to" })
-    fireEvent.input(field, { target: { value: "add a context" } })
+    fireEvent.input(field, { target: { value: "add a station" } })
     expect(view.getByRole("option", { name: /Add a station…/ }).textContent).toContain("the Station builder")
     fireEvent.keyDown(field, { key: "Enter" })
-    await waitFor(() => expect(tabIds(view)).toEqual(["context-builder"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["station-builder"]))
     expect(view.container.querySelector("[data-settings-section]")).toBeNull()
   })
 
-  test("⌘K's Add a station… lands on Settings › Stations as well, and the Home page's Contexts rows open existing pages", async () => {
+  test("⌘K's Add a station… lands on Settings › Stations as well, and the Home page's Stations rows open existing pages", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     fireEvent.keyDown(window, { key: "k", metaKey: true })
     const field = view.getByRole("combobox", { name: "Jump to" })
-    fireEvent.input(field, { target: { value: "add a context" } })
+    fireEvent.input(field, { target: { value: "add a station" } })
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(tabIds(view)).toEqual(["p:settings", "workers"]))
     expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull()
 
-    /* Home (the mark's click) lists the contexts; a row opens the page. */
+    /* Home (the mark's click) lists the stations; a row opens the page. */
     fireEvent.click(within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name: "Home" }))
     const planner = view.getByRole("option", { name: /^Planner/ })
     expect(planner.textContent).toContain("0 sessions")
@@ -1564,7 +1564,7 @@ describe("the resting stage", () => {
   })
 })
 
-/* UX-09 (TDA-01, the quiet tier): a context whose view failed wears the
+/* UX-09 (TDA-01, the quiet tier): a station whose view failed wears the
    cue in the rail — the red dot beside its count, the reason as its
    tooltip — while the failure stands in the page header's state slot; the
    cue goes with the recovery. */
@@ -1574,9 +1574,9 @@ describe("the rail's cue for a failed view", () => {
     crashing.__tendShellViewCrashes = true
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
-    const workers = { ...state.snapshot!.contexts[0]!, view: { href: "/v1/views/workers/fp1", fingerprint: "fp1" } }
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/fp1", fingerprint: "fp1" } }
     const client = createFakeTendClient(
-      { ...state, snapshot: { ...state.snapshot!, contexts: [workers, ...state.snapshot!.contexts.slice(1)] } },
+      { ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } },
       {
         fetchViewBundle: async () =>
           [
@@ -1622,19 +1622,19 @@ describe("recovering a failed view through the shell", () => {
   test("an authored reload that fixes the view clears the slot and the cue; the view returns and the focus goes to its heading", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
-    const [workers, ...others] = state.snapshot!.contexts
+    const [workers, ...others] = state.snapshot!.stations
     /* The bundle the daemon serves is not a component; the authored fix
        waits as the pending version the Reload takes. */
     const broken: TendBoardStation = { ...workers!, view: { href: "/v1/views/workers/not-a-component", fingerprint: "not-a-component" }, pendingVersion: { fingerprint: "fixed" } }
     const fixed: TendBoardStation = { ...broken, view: { href: "/v1/views/workers/fixed", fingerprint: "fixed" }, pendingVersion: null }
     const reloads: string[] = []
     const client = createFakeTendClient(
-      { ...state, snapshot: { ...state.snapshot!, contexts: [broken, ...others] } },
+      { ...state, snapshot: { ...state.snapshot!, stations: [broken, ...others] } },
       {
         fetchViewBundle: async (href) => (href.endsWith("/not-a-component") ? "export default 42" : viewSource("Workers drawn again")),
-        reloadContext: async (contextId, expectedFingerprint) => {
-          reloads.push(`${contextId}@${expectedFingerprint}`)
-          client.publish({ ...state, snapshot: { revision: 2, contexts: [fixed, ...others], machinePins: state.snapshot!.machinePins } })
+        reloadStation: async (stationId, expectedFingerprint) => {
+          reloads.push(`${stationId}@${expectedFingerprint}`)
+          client.publish({ ...state, snapshot: { revision: 2, stations: [fixed, ...others], machinePins: state.snapshot!.machinePins } })
           return { fingerprint: "fixed", revision: 2 }
         },
       },
@@ -1654,17 +1654,17 @@ describe("recovering a failed view through the shell", () => {
     expect(cueOf(view)).toBeNull()
     /* The press the person held left with the slot; the focus went to the
        region's heading, not the body. */
-    const heading = view.container.querySelector("[data-context-id='workers'] h2") as HTMLElement
+    const heading = view.container.querySelector("[data-station-id='workers'] h2") as HTMLElement
     expect(heading.textContent).toBe("Workers")
     expect(document.activeElement).toBe(heading)
   })
 
-  test("daemon loss while a view failure stands is said once, at the shell; the context's slot is unchanged", async () => {
+  test("daemon loss while a view failure stands is said once, at the shell; the station's slot is unchanged", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
-    const [workers, ...others] = state.snapshot!.contexts
+    const [workers, ...others] = state.snapshot!.stations
     const crashing: TendBoardStation = { ...workers!, view: { href: "/v1/views/workers/crash-then-lost", fingerprint: "crash-then-lost" } }
-    const snapshot = { ...state.snapshot!, contexts: [crashing, ...others] }
+    const snapshot = { ...state.snapshot!, stations: [crashing, ...others] }
     const client = createFakeTendClient(
       { ...state, snapshot },
       { fetchViewBundle: async () => `export default () => { throw new Error("stacks is not iterable") }` },

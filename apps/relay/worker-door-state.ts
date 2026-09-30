@@ -80,21 +80,21 @@ export const rememberWorkerPipe = (socket: WorkerHomeSocket, pipe: PipeSession):
 }
 
 export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
-  context: WorkerDoorContext<Socket>,
+  station: WorkerDoorContext<Socket>,
   options: WorkerDoorOptions = {},
 ): WorkerDoorState<Socket> => {
   const report = options.report ?? ((message) => console.error(message))
   const homeFenceConfiguration = configureWorkerHomeFences(
-    context.storage,
+    station.storage,
     options.homeFenceMode,
   )
-  const machineFences = createWorkerMachineFenceRegistry(context.storage)
+  const machineFences = createWorkerMachineFenceRegistry(station.storage)
   const allowedHomes = (options.allowedHomes ?? "")
     .split(",")
     .map((hostId) => hostId.trim())
     .filter((hostId) => hostId.length > 0)
   const pendingBySocket = new Map<Socket, PendingAuthentication>()
-  const clock = createWorkerAlarmClock(context.alarm, report)
+  const clock = createWorkerAlarmClock(station.alarm, report)
 
   const reschedule = () => {
     let earliest: number | undefined
@@ -116,7 +116,7 @@ export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
     machineFences,
     machineEnrollment: machineFences,
     machineEnrollmentRateLimit: createWorkerMachineEnrollmentRateWindow(
-      context.storage,
+      station.storage,
       { limit: RELAY_MACHINE_ENROLLMENTS_PER_MINUTE, windowMs: 60_000 },
     ),
     report,
@@ -158,7 +158,7 @@ export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
     }
   }
   const pipeSockets: Array<{ socket: Socket; known: RememberedPipe }> = []
-  for (const socket of context.getWebSockets()) {
+  for (const socket of station.getWebSockets()) {
     const attachment = readableAttachment(socket)
     if (!attachment.ok) {
       socket.close(4401, "invalid endpoint attachment")

@@ -7,11 +7,11 @@ import { mapConcurrent } from "../runtime/map-concurrent"
  * poll that keeps `alive` honest.
  *
  * The host knows terminals only through the §10 interface, and it reaches
- * an instance through a registry hosting fills at activation: a context's
+ * an instance through a registry hosting fills at activation: a station's
  * declared adapter is registered under its id, and remembered under its
- * `Terminal.id` too, so a session can outlive its context's code (§11 keeps
+ * `Terminal.id` too, so a session can outlive its station's code (§11 keeps
  * the record; the daemon-lifetime instance keeps the reach). A session
- * whose adapter is gone entirely — user-written, daemon restarted, context
+ * whose adapter is gone entirely — user-written, daemon restarted, station
  * removed — keeps its last-known facts and answers verbs with the one
  * honest sentence there is.
  *
@@ -22,22 +22,22 @@ import { mapConcurrent } from "../runtime/map-concurrent"
  * launch verbatim, so a revive re-runs exactly what was asked and injects
  * fresh credentials on top.
  *
- * Scope rides the verbs (§5): a context's verbs reach its own sessions; the
+ * Scope rides the verbs (§5): a station's verbs reach its own sessions; the
  * user's reach every session. Both are this one implementation behind two
  * facades — same writer, same rules, different walls.
  *
  * `adapter-failing` is this host's condition: a failing adapter call lands
- * it on the owning context's frame, and the next call that succeeds takes
+ * it on the owning station's frame, and the next call that succeeds takes
  * it back off (§7's re-derivation: the condition ended).
  */
 
-import { narrateCondition } from "../contexts/condition-narration"
+import { narrateCondition } from "../stations/condition-narration"
 import { SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
-import type { ContextDefaults, ContextRecord } from "../state/state-document"
+import type { StationDefaults, StationRecord } from "../state/state-document"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, type SessionMail } from "./session-mail"
-import { createContextRequests, type ContextRequests } from "../contexts/context-requests"
+import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { createMailDelivery, type MailDelivery } from "./mail-delivery"
 import {
   createSessionBoards,
@@ -56,8 +56,8 @@ import type { StateWriter } from "../state/state-writer"
 import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
 import type { GrantJournal } from "./grant-journal"
 import { grantCallPageSize, projectGrantCallPage } from "./grant-call-projection"
-import { clampDetail } from "../contexts/loop-host"
-import { missingTerminalProgram, shippedTerminalProgram } from "../contexts/program-preflight"
+import { clampDetail } from "../stations/loop-host"
+import { missingTerminalProgram, shippedTerminalProgram } from "../stations/program-preflight"
 import { realTimers, type Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import {
@@ -145,9 +145,9 @@ const exactlyOneOf = <Key extends string>(
   return present[0]!
 }
 
-/** The context-side SDK uses the same advertised contract as the wire. */
+/** The station-side SDK uses the same advertised contract as the wire. */
 /** What a spawn asks for, discriminated: a terminal launch, or a
- *  conversation on the context's declared agent program. */
+ *  conversation on the station's declared agent program. */
 type SpawnInput = (
   | { kind: "terminal"; displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
   | {
@@ -201,7 +201,7 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
   const decoded = decodeTendToolInput(
     "sessions.spawn",
     input as Record<string, unknown>,
-    ["contextId"],
+    ["stationId"],
   )
   const kind = exactlyOneOf(
     decoded,
@@ -226,20 +226,20 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
       }
 }
 
-export type ContextDefaultsChange = {
+export type StationDefaultsChange = {
   model: { provider: string; modelId: string } | null
 }
 
 export type UserSessionVerbs = {
   spawnInto(
-    contextId: string,
+    stationId: string,
     input:
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<{ id: string }>
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
-  move(id: string, contextId: string): Promise<void>
+  move(id: string, stationId: string): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
@@ -249,36 +249,36 @@ export type UserSessionVerbs = {
    *  beside the session and hands it back on the next snapshot; it never
    *  looks inside. `null` forgets. */
   desk(id: string, desk: string | null): Promise<void>
-  /** The user's card draw lands in the context slot (§5). */
+  /** The user's card draw lands in the station slot (§5). */
   draw(id: string, card: unknown): Promise<void>
   /** The Session-history drawer's read: the archived records. */
-  archived(): Array<{ contextId: string; id: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
+  archived(): Array<{ stationId: string; id: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
-  /** The user's defaults on a context: what its new conversations wear
+  /** The user's defaults on a station: what its new conversations wear
    *  when the spawn names nothing. `model: null` clears the default. */
-  configureContext(
-    contextId: string,
-    change: ContextDefaultsChange,
+  configureStationDefaults(
+    stationId: string,
+    change: StationDefaultsChange,
   ): Promise<void>
   transcript: ConversationTranscriptReader
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
-  models(input: { contextId: string; program: string }, requesterSessionId?: string): Promise<ConversationAgentInfoAnswer>
-  /** Every program a context's machine offers, for a session that does not
-   *  exist yet (AG-03): the rows the start picker shows, with the context's
+  models(input: { stationId: string; program: string }, requesterSessionId?: string): Promise<ConversationAgentInfoAnswer>
+  /** Every program a station's machine offers, for a session that does not
+   *  exist yet (AG-03): the rows the start picker shows, with the station's
    *  declared agent as `currentProgram` — what a spawn that names no
    *  program starts on. */
-  contextPrograms(input: { contextId: string }): Promise<ConversationProgramsAnswer>
+  stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
 }
 
 export type AgentIdentity = {
   sessionId: string
-  contextId: string
+  stationId: string
 }
 
 /** Ephemeral process-start identity. Its barrier always resolves and only
@@ -296,41 +296,41 @@ export type AgentSessionVerbs = {
  *  wired by the daemon entry. */
 export type HostingPort = {
   /** The activation fence around each declaration evaluation. */
-  sessionCapabilityGeneration?(contextId: string): string | undefined
-  runSessionCapabilities?(contextId: string, session: {
+  sessionCapabilityGeneration?(stationId: string): string | undefined
+  runSessionCapabilities?(stationId: string, session: {
     id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
   }): Promise<readonly { resources: string[]; operations: string[] }[]>
   /** The destination's declared facts, when it is running. `agent` is the
    *  declared agent program's id: the default a new conversation starts on,
    *  never a wall a moving conversation must match. */
   declaredFacts(
-    contextId: string,
+    stationId: string,
   ): { machine: string; terminal: string; agent?: string } | undefined
-  /** The context's declared agent program object, for conversation spawns.
+  /** The station's declared agent program object, for conversation spawns.
    *  Live from the activation — a conversation spawns only into a running
-   *  context, and a revive re-runs the recorded launch without this. */
-  agentProgram(contextId: string): AgentProgram | undefined
-  /** Every program the context's machine offers — shipped, custom and the
+   *  station, and a revive re-runs the recorded launch without this. */
+  agentProgram(stationId: string): AgentProgram | undefined
+  /** Every program the station's machine offers — shipped, custom and the
    *  explicit `agent` alike — for the conversation provider read. Live from
-   *  the activation; an empty list when the context is not running. */
-  agentPrograms(contextId: string): readonly AgentProgram[]
+   *  the activation; an empty list when the station is not running. */
+  agentPrograms(stationId: string): readonly AgentProgram[]
   /** Opaque activation identity. A model read refuses without this seam;
-   * older test ports may omit it, never the production context host. */
-  catalogGeneration?(contextId: string): object | undefined
-  /** A read created here is cancelled when its context activation retires. */
-  catalogReadScope?(contextId: string, generation: object): DaemonScope | undefined
+   * older test ports may omit it, never the production station host. */
+  catalogGeneration?(stationId: string): object | undefined
+  /** A read created here is cancelled when its station activation retires. */
+  catalogReadScope?(stationId: string, generation: object): DaemonScope | undefined
   /** Fire the destination's arrival (§6) — after the move commits. */
   runArrival(
-    contextId: string,
+    stationId: string,
     session: { id: string; displayName: string; alive: boolean },
   ): Promise<void>
-  /** Whether this context's activation declares a `sessionLifecycle`
+  /** Whether this station's activation declares a `sessionLifecycle`
    *  section (§6). Spawn records the owner only when it does. */
-  declaresSessionLifecycle(contextId: string): boolean
+  declaresSessionLifecycle(stationId: string): boolean
   /** The owner's `remove` hook: dispatched after terminal custody stops and
    *  before archive or kill commits. Resolves when the hook resolves. */
   runSessionRemoval(
-    contextId: string,
+    stationId: string,
     event: {
       reason: SessionRemovalReason
       session: { id: string; displayName: string; alive: boolean }
@@ -339,7 +339,7 @@ export type HostingPort = {
   /** The owner's `restore` hook: dispatched before the archived record
    *  returns to the board. */
   runSessionRestore(
-    contextId: string,
+    stationId: string,
     session: { id: string; displayName: string },
   ): Promise<void>
 }
@@ -349,14 +349,14 @@ export type HostingPort = {
  *  two hosts share the writer without importing each other's insides. */
 export type ConversationCustody = {
   spawnInto(
-    contextId: string,
+    stationId: string,
     input: {
       displayName: string
       program: AgentProgram
       prompt?: string
       cwd?: string
       env?: Record<string, string>
-      lifecycleOwner?: { contextId: string }
+      lifecycleOwner?: { stationId: string }
       /** Runs inside the record commit — the lease's recheck. */
       guard?: () => void
       /** The whiteboard shape the new session stands for (Q13), written in
@@ -368,10 +368,10 @@ export type ConversationCustody = {
     id: string,
     options?: {
       /** Runs inside the removal commit with the record as it stands. */
-      guard?: (record: SessionRecord, ownerContextId: string) => void
+      guard?: (record: SessionRecord, ownerStationId: string) => void
     },
   ): Promise<void>
-  /** Resume the conversation — with its program at hand when its context
+  /** Resume the conversation — with its program at hand when its station
    *  is running, so the launch is derived again with the program's resume. */
   revive(id: string, options?: ProgramAtHand): Promise<void>
   /** Archive's half: stop the child, keep the record, mark it resting. */
@@ -395,7 +395,7 @@ export type ConversationCustody = {
   switchProgram(
     id: string,
     program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
   ): Promise<void>
   abort(id: string): Promise<void>
   respond(
@@ -406,31 +406,31 @@ export type ConversationCustody = {
   configure(
     id: string,
     change: ConversationSettingChange,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
-  /** Every program the session's owning context offers, judged by
+  /** Every program the session's owning station offers, judged by
    *  executable presence against the launch the record would run. */
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
   /** The same judgement for a conversation not yet spawned (AG-03): each
    *  candidate against the launch a fresh session would run, with the
-   *  context's declared agent as the current program. */
-  contextPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
+   *  station's declared agent as the current program. */
+  stationPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
   transcript(id: string): ConversationState | undefined
   /** The durable transcript off the program's own file, shaped by its
    *  transport (SDK-03 design §3), for resting reads. The transport is the
-   *  program's when its context is running and declares the same program;
-   *  without one — the context reloading, its file failing to load, its
-   *  program changed, an archived record whose context is gone — the host
+   *  program's when its station is running and declares the same program;
+   *  without one — the station reloading, its file failing to load, its
+   *  program changed, an archived record whose station is gone — the host
    *  answers through a transport it has seen for the record's program id,
    *  or reads empty. */
   readRestingTranscript(source: TranscriptSource, transport: ConversationTransport | undefined): Promise<ConversationRow[]>
 }
 
 export type AdapterRegistryUpdate = {
-  readonly removeContextIds: readonly string[]
+  readonly removeStationIds: readonly string[]
   readonly replacements: readonly {
-    readonly contextId: string
+    readonly stationId: string
     readonly terminal: Terminal
   }[]
 }
@@ -444,9 +444,9 @@ export type SessionHost = {
   /** Mail (§5): the one send and the two reads, for every caller alike —
    *  the wire scopes them by identity, never by a second implementation. */
   mail: SessionMail
-  /** Requests (§5): the three verbs and the read between contexts on this
+  /** Requests (§5): the three verbs and the read between stations on this
    *  daemon, for every caller alike — scoped by identity, like mail. */
-  requests: ContextRequests
+  requests: StationRequests
   /** Mail delivery: the daemon's own speaking of committed mail into its
    *  recipient. Exposed only so a caller can await what is in flight. */
   mailDelivery: MailDelivery
@@ -466,13 +466,13 @@ export type SessionHost = {
   /** §7's read procedure: the AttachCommand take-over runs, from the
    *  session's own recorded terminal. */
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
-  /** The context-scoped implementation the tend handle delegates to. */
-  verbsFor(contextId: string, lease?: MutationLease): SessionVerbs
-  /** The user's reach: every verb on every context (§5). */
+  /** The station-scoped implementation the tend handle delegates to. */
+  verbsFor(stationId: string, lease?: MutationLease): SessionVerbs
+  /** The user's reach: every verb on every station (§5). */
   userVerbs(): UserSessionVerbs
   /** A gravestone's whole population comes home when its directory first
    *  evaluates: every session of `from` moves to `to` in one write. */
-  moveAll(fromContextId: string, toContextId: string): Promise<void>
+  moveAll(fromStationId: string, toStationId: string): Promise<void>
   /** Resolve a credential from the durable current document. Archived and
    *  superseded tokens have no identity. */
   resolveAgent(token: string): AgentIdentity | undefined
@@ -486,13 +486,13 @@ export type SessionHost = {
    *  publication. This internal seam grants discovery, never mutation. */
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
   /** The direct reach routed from the daemon's final identity read. Each
-   *  write rechecks the token against the current record. Current context is
+   *  write rechecks the token against the current record. Current station is
    *  routing data for tools and actions, never self-write authority. */
   agentVerbs(sessionId: string, token: string): AgentSessionVerbs
   /** Hosting calls this at activation; the instance is remembered by
-   *  Terminal.id too, so sessions outlive their context's code. */
-  registerAdapter(contextId: string, terminal: Terminal): void
-  unregisterAdapter(contextId: string): void
+   *  Terminal.id too, so sessions outlive their station's code. */
+  registerAdapter(stationId: string, terminal: Terminal): void
+  unregisterAdapter(stationId: string): void
   /** Prepare every registry mutation before a state document is persisted. */
   prepareAdapterRegistry(
     update: AdapterRegistryUpdate,
@@ -565,9 +565,9 @@ export const createSessionHost = (options: {
   const transcriptReads = new Set<Promise<unknown>>()
   let activeTranscriptReads = 0
   const waitingTranscriptReads: Array<() => void> = []
-  let indexedSessionIds = new Set(writer.current().contexts.flatMap(context => context.sessions.map(session => session.id)))
+  let indexedSessionIds = new Set(writer.current().stations.flatMap(station => station.sessions.map(session => session.id)))
   const stopPruningPages = writer.subscribe(document => {
-    const next = new Set(document.contexts.flatMap(context => context.sessions.map(session => session.id)))
+    const next = new Set(document.stations.flatMap(station => station.sessions.map(session => session.id)))
     for (const id of indexedSessionIds) if (!next.has(id)) conversationPager.forget(id)
     indexedSessionIds = next
   })
@@ -586,7 +586,7 @@ export const createSessionHost = (options: {
     report,
   })
   const mail = createSessionMail({ scope, writer, timers, report })
-  const requests = createContextRequests({ scope, writer })
+  const requests = createStationRequests({ scope, writer })
   /* Getting a committed message to its recipient is the daemon's work, not
      the sender's (mail-delivery.ts). The closures run only after
      createSessionHost has finished installing the lifecycle below. */
@@ -604,7 +604,7 @@ export const createSessionHost = (options: {
   const boards = createSessionBoards({ writer })
   const boardComments = createBoardComments({ writer })
   const presence = createBoardPresence({ scope, writer, timers })
-  let byContext = new Map<string, Terminal>()
+  let byStation = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined
   let conversationCustody: ConversationCustody | undefined
@@ -651,18 +651,18 @@ export const createSessionHost = (options: {
     starting.phase = "committing"
   }
 
-  /** Registry reach lasts only while a running context or durable session
+  /** Registry reach lasts only while a running station or durable session
    *  record can still name the adapter. In-flight calls retain their own
    *  local reference until completion. */
   const referencedTerminalIds = (
     document: StateDocument,
-    contextAdapters: ReadonlyMap<string, Terminal>,
+    stationAdapters: ReadonlyMap<string, Terminal>,
   ): Set<string> => {
     const referenced = new Set(
-      [...contextAdapters.values()].map((terminal) => terminal.id),
+      [...stationAdapters.values()].map((terminal) => terminal.id),
     )
-    for (const context of document.contexts) {
-      for (const session of context.sessions) referenced.add(session.terminal)
+    for (const station of document.stations) {
+      for (const session of station.sessions) referenced.add(session.terminal)
     }
     for (const entry of document.archived) {
       referenced.add(entry.session.terminal)
@@ -671,7 +671,7 @@ export const createSessionHost = (options: {
   }
 
   const pruneAdapterRegistry = (): void => {
-    const referenced = referencedTerminalIds(writer.current(), byContext)
+    const referenced = referencedTerminalIds(writer.current(), byStation)
     for (const terminalId of byTerminalId.keys()) {
       if (!referenced.has(terminalId)) byTerminalId.delete(terminalId)
     }
@@ -681,24 +681,24 @@ export const createSessionHost = (options: {
     update: AdapterRegistryUpdate,
     document: StateDocument = writer.current(),
   ): PreparedAdapterRegistry => {
-    const nextByContext = new Map(byContext)
+    const nextByStation = new Map(byStation)
     const nextByTerminalId = new Map(byTerminalId)
-    for (const contextId of update.removeContextIds) {
-      nextByContext.delete(contextId)
+    for (const stationId of update.removeStationIds) {
+      nextByStation.delete(stationId)
     }
     for (const replacement of update.replacements) {
-      nextByContext.set(replacement.contextId, replacement.terminal)
+      nextByStation.set(replacement.stationId, replacement.terminal)
       nextByTerminalId.set(replacement.terminal.id, replacement.terminal)
     }
 
-    const referenced = referencedTerminalIds(document, nextByContext)
+    const referenced = referencedTerminalIds(document, nextByStation)
     for (const terminalId of nextByTerminalId.keys()) {
       if (!referenced.has(terminalId)) nextByTerminalId.delete(terminalId)
     }
 
     return {
       commit: () => {
-        byContext = nextByContext
+        byStation = nextByStation
         byTerminalId = nextByTerminalId
       },
     }
@@ -707,24 +707,24 @@ export const createSessionHost = (options: {
   /** The session and its owner, or the one refusal every verb answers alike. */
   const requireSession = (
     id: string,
-  ): { contextId: string; session: SessionRecord } => {
-    for (const context of writer.current().contexts) {
-      const session = context.sessions.find((candidate) => candidate.id === id)
-      if (session !== undefined) return { contextId: context.id, session }
+  ): { stationId: string; session: SessionRecord } => {
+    for (const station of writer.current().stations) {
+      const session = station.sessions.find((candidate) => candidate.id === id)
+      if (session !== undefined) return { stationId: station.id, session }
     }
     return speakably(`The session "${id}" does not exist.`)
   }
 
-  /** §5's wall: a context reaches only its own sessions; the user (no
-   *  withinContextId) reaches every one. The clause is the verb's own law. */
+  /** §5's wall: a station reaches only its own sessions; the user (no
+   *  withinStationId) reaches every one. The clause is the verb's own law. */
   const requireOwnership = (
     id: string,
-    ownerContextId: string,
-    withinContextId: string | undefined,
+    ownerStationId: string,
+    withinStationId: string | undefined,
     clause: string,
   ): void => {
-    if (withinContextId !== undefined && ownerContextId !== withinContextId) {
-      speakably(`The session "${id}" belongs to "${ownerContextId}" — ${clause}.`)
+    if (withinStationId !== undefined && ownerStationId !== withinStationId) {
+      speakably(`The session "${id}" belongs to "${ownerStationId}" — ${clause}.`)
     }
   }
 
@@ -751,23 +751,23 @@ export const createSessionHost = (options: {
     [...new Set(sessionIds)].sort().reduceRight<() => Promise<T>>(
       (next, sessionId) => () => withGrantTransition(sessionId, next), run)()
 
-  /** Bulk rehome is exceptional: pause only the departing context's new
+  /** Bulk rehome is exceptional: pause only the departing station's new
    * mints/declarations while its whole, changing population is fenced. */
-  const contextMoves = new Map<string, Promise<void>>()
-  const afterContextMove = <T>(contextId: string, run: () => Promise<T>): Promise<T> => {
-    const moving = contextMoves.get(contextId)
+  const stationMoves = new Map<string, Promise<void>>()
+  const afterStationMove = <T>(stationId: string, run: () => Promise<T>): Promise<T> => {
+    const moving = stationMoves.get(stationId)
     return moving === undefined ? run() : moving.then(run)
   }
-  const withContextMove = <T>(contextId: string, run: () => Promise<T>): Promise<T> => {
-    const previous = contextMoves.get(contextId)
+  const withStationMove = <T>(stationId: string, run: () => Promise<T>): Promise<T> => {
+    const previous = stationMoves.get(stationId)
     let release!: () => void
     const current = new Promise<void>((resolve) => { release = resolve })
-    contextMoves.set(contextId, current)
+    stationMoves.set(stationId, current)
     const execute = async (): Promise<T> => {
       if (previous !== undefined) await previous
       try { return await run() } finally {
         release()
-        if (contextMoves.get(contextId) === current) contextMoves.delete(contextId)
+        if (stationMoves.get(stationId) === current) stationMoves.delete(stationId)
       }
     }
     return execute()
@@ -783,18 +783,18 @@ export const createSessionHost = (options: {
     labels.every((label) => typeof label === "string" && label.length > 0 && label.length <= 128 && !/[\u0000-\u001f\u007f]/u.test(label)) &&
     new Set(labels).size === labels.length
 
-  const ensureAgentCapabilities = (sessionId: string, issuer: string): Promise<void> => afterContextMove(issuer, () => withGrantTransition(sessionId, async () => {
+  const ensureAgentCapabilities = (sessionId: string, issuer: string): Promise<void> => afterStationMove(issuer, () => withGrantTransition(sessionId, async () => {
     const port = hostingPort
     if (port?.sessionCapabilityGeneration === undefined || port.runSessionCapabilities === undefined) return
     const current = requireSession(sessionId)
-    if (current.contextId !== issuer || !current.session.alive) speakably("The Tend session credential cannot reach that procedure.")
+    if (current.stationId !== issuer || !current.session.alive) speakably("The Tend session credential cannot reach that procedure.")
     const summary = {
       id: sessionId, displayName: current.session.displayName, alive: current.session.alive,
       ...(current.session.subtitle === undefined ? {} : { subtitle: current.session.subtitle }),
       ...(current.session.refs === undefined ? {} : { refs: cloneRefs(current.session.refs) }),
     }
     const generation = port.sessionCapabilityGeneration(issuer)
-    if (generation === undefined) speakably(`The context "${issuer}" is not running for session capabilities.`)
+    if (generation === undefined) speakably(`The station "${issuer}" is not running for session capabilities.`)
     const scopes = await port.runSessionCapabilities(issuer, summary)
     if (!Array.isArray(scopes) || scopes.length > 128 || scopes.some((scope) =>
       scope === null || typeof scope !== "object" || Array.isArray(scope) ||
@@ -804,7 +804,7 @@ export const createSessionHost = (options: {
     }
     const fresh = requireSession(sessionId)
     const stillDeclared = port.sessionCapabilityGeneration(issuer)
-    if (fresh.contextId !== issuer || fresh.session.token !== current.session.token || !fresh.session.alive ||
+    if (fresh.stationId !== issuer || fresh.session.token !== current.session.token || !fresh.session.alive ||
       stillDeclared !== generation) {
       speakably("The session capability owner changed during declaration.")
     }
@@ -827,7 +827,7 @@ export const createSessionHost = (options: {
   }))
 
   const resolveCurrentGrant = async (use: GrantUse): Promise<SessionGrant | undefined> => {
-    const owner = writer.current().contexts.find((context) => context.sessions.some((session) =>
+    const owner = writer.current().stations.find((station) => station.sessions.some((session) =>
       session.id === use.sessionId && session.alive))
     if (owner?.id !== use.issuer) return undefined
     return options.grantStore?.resolve(use)
@@ -856,7 +856,7 @@ export const createSessionHost = (options: {
     }
   }
 
-  const mintGrant = async (contextId: string, input: GrantMintInput, lease?: MutationLease) => {
+  const mintGrant = async (stationId: string, input: GrantMintInput, lease?: MutationLease) => {
     const decoded = decodeTendToolInput("grants.mint", input)
     const mint: GrantMintInput = {
       sessionId: decoded.sessionId as string,
@@ -865,45 +865,45 @@ export const createSessionHost = (options: {
       operations: [...(decoded.operations as string[])],
       epoch: decoded.epoch as string,
     }
-    return afterContextMove(contextId, () => withGrantTransition(mint.sessionId, async () => {
+    return afterStationMove(stationId, () => withGrantTransition(mint.sessionId, async () => {
       lease?.assertLive()
       const owner = requireSession(mint.sessionId)
-      requireOwnership(mint.sessionId, owner.contextId, contextId, "grants are issued by the session's owning context")
+      requireOwnership(mint.sessionId, owner.stationId, stationId, "grants are issued by the session's owning station")
       const store = grantsOr()
-      const grant = await store.mint({ ...mint, issuer: contextId })
+      const grant = await store.mint({ ...mint, issuer: stationId })
       try {
         lease?.assertLive()
         const current = requireSession(mint.sessionId)
-        requireOwnership(mint.sessionId, current.contextId, contextId, "grants are issued by the session's owning context")
+        requireOwnership(mint.sessionId, current.stationId, stationId, "grants are issued by the session's owning station")
       } catch (error) {
-        await store.revoke({ issuer: contextId, id: grant.id })
+        await store.revoke({ issuer: stationId, id: grant.id })
         throw error
       }
       return grant
     }))
   }
 
-  const readGrantCalls = async (contextId: string, input: GrantCallsInput = {}, lease?: MutationLease) => {
+  const readGrantCalls = async (stationId: string, input: GrantCallsInput = {}, lease?: MutationLease) => {
     lease?.assertLive()
     const decoded = decodeTendToolInput("grants.calls", input)
     const journal = options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
     const limit = grantCallPageSize(decoded.limit as number | undefined)
-    const page = await journal.issuerPage(contextId, decoded.after as string | undefined, limit)
+    const page = await journal.issuerPage(stationId, decoded.after as string | undefined, limit)
     lease?.assertLive()
-    return { calls: projectGrantCallPage(page.calls, contextId, grantsOr().identity), next: page.next }
+    return { calls: projectGrantCallPage(page.calls, stationId, grantsOr().identity), next: page.next }
   }
 
-  /** Move's one wider door: a context also moves the sessions of a context
+  /** Move's one wider door: a station also moves the sessions of a station
    *  one of its own sessions owns (`ownerSessionId`). Judged against the
    *  document handed in — the precheck's current one, then the exact
    *  document the commit accepts — so a stale owner cannot win. */
   const governsThroughOwner = (
     document: StateDocument,
-    ownerContextId: string,
-    withinContextId: string,
+    ownerStationId: string,
+    withinStationId: string,
   ): boolean => {
-    const owned = document.contexts.find((context) => context.id === ownerContextId)
-    const acting = document.contexts.find((context) => context.id === withinContextId)
+    const owned = document.stations.find((station) => station.id === ownerStationId)
+    const acting = document.stations.find((station) => station.id === withinStationId)
     return (
       owned?.ownerSessionId !== undefined &&
       acting !== undefined &&
@@ -914,14 +914,14 @@ export const createSessionHost = (options: {
   const requireMoveAuthority = (
     document: StateDocument,
     id: string,
-    ownerContextId: string,
-    withinContextId: string | undefined,
+    ownerStationId: string,
+    withinStationId: string | undefined,
     refusal: string,
   ): void => {
     if (
-      withinContextId === undefined ||
-      ownerContextId === withinContextId ||
-      governsThroughOwner(document, ownerContextId, withinContextId)
+      withinStationId === undefined ||
+      ownerStationId === withinStationId ||
+      governsThroughOwner(document, ownerStationId, withinStationId)
     ) {
       return
     }
@@ -968,7 +968,7 @@ export const createSessionHost = (options: {
   const requireLikeHomes = (
     id: string,
     session: SessionRecord,
-    targetContextId: string,
+    targetStationId: string,
     destination: { machine: string; terminal: string; agent?: string },
   ): void => {
     if (session.run?.kind === "conversation") {
@@ -976,16 +976,16 @@ export const createSessionHost = (options: {
       if (destination.machine !== session.machine) {
         speakably(
           `The session "${id}" is a conversation on ${session.machine}; ` +
-            `"${targetContextId}" declares ${destination.machine} — ` +
-            `a conversation moves only between contexts declaring the same machine.`,
+            `"${targetStationId}" declares ${destination.machine} — ` +
+            `a conversation moves only between stations declaring the same machine.`,
         )
       }
-      const offered = hostingPort?.agentPrograms(targetContextId) ?? []
+      const offered = hostingPort?.agentPrograms(targetStationId) ?? []
       if (!offered.some((program) => program.id === run.program)) {
         speakably(
           `The session "${id}" is a conversation on ${programLabelOf(run)}; ` +
-            `"${targetContextId}" offers no program "${run.program}", so it could not run there. ` +
-            `Switch its program first, or move it to a context that offers it.`,
+            `"${targetStationId}" offers no program "${run.program}", so it could not run there. ` +
+            `Switch its program first, or move it to a station that offers it.`,
         )
       }
       return
@@ -996,8 +996,8 @@ export const createSessionHost = (options: {
     ) {
       speakably(
         `The session "${id}" lives on ${session.machine}/${session.terminal}; ` +
-          `"${targetContextId}" declares ${destination.machine}/${destination.terminal} — ` +
-          `a move is legal only between contexts declaring the same machine and terminal.`,
+          `"${targetStationId}" declares ${destination.machine}/${destination.terminal} — ` +
+          `a move is legal only between stations declaring the same machine and terminal.`,
       )
     }
   }
@@ -1018,10 +1018,10 @@ export const createSessionHost = (options: {
     document: StateDocument,
     id: string,
     refusal: string,
-  ): { contextId: string; session: SessionRecord } => {
-    for (const context of document.contexts) {
-      const session = context.sessions.find((candidate) => candidate.id === id)
-      if (session !== undefined) return { contextId: context.id, session }
+  ): { stationId: string; session: SessionRecord } => {
+    for (const station of document.stations) {
+      const session = station.sessions.find((candidate) => candidate.id === id)
+      if (session !== undefined) return { stationId: station.id, session }
     }
     return speakably(refusal)
   }
@@ -1040,22 +1040,22 @@ export const createSessionHost = (options: {
       session: SessionRecord,
       expected: SessionIncarnation,
     ) => boolean = isIncarnation,
-  ): { contextId: string; session: SessionRecord } => {
+  ): { stationId: string; session: SessionRecord } => {
     const found = requireSessionAtCommit(document, id, refusal)
     if (!matches(found.session, expected)) speakably(refusal)
     return found
   }
 
   const adapterFor = (
-    contextId: string,
+    stationId: string,
     terminalId: string,
   ): Terminal | undefined => {
-    /* The context's registered adapter answers only for sessions recorded
-       in ITS universe: a context reloaded onto a different terminal must
+    /* The station's registered adapter answers only for sessions recorded
+       in ITS universe: a station reloaded onto a different terminal must
        not answer its old sessions' verbs from the wrong one — the recorded
        Terminal.id is the arbiter, the instance registry just the reach. */
-    const contextAdapter = byContext.get(contextId)
-    if (contextAdapter?.id === terminalId) return contextAdapter
+    const stationAdapter = byStation.get(stationId)
+    if (stationAdapter?.id === terminalId) return stationAdapter
     return byTerminalId.get(terminalId)
   }
 
@@ -1074,30 +1074,30 @@ export const createSessionHost = (options: {
     return conversationCustody
   }
 
-  /** The program a record was spawned on, live from its context's
-   *  activation when the context runs and still declares the same program
+  /** The program a record was spawned on, live from its station's
+   *  activation when the station runs and still declares the same program
    *  — what a revive, a fork or a resting read hands the conversation host
    *  so the launch and the transcript follow the program's own word. */
-  const programAtHand = (contextId: string, programId: string): ProgramAtHand => {
-    const catalog = hostingPort?.agentPrograms?.(contextId)
+  const programAtHand = (stationId: string, programId: string): ProgramAtHand => {
+    const catalog = hostingPort?.agentPrograms?.(stationId)
     if (catalog !== undefined) {
       const matching = catalog.find((candidate) => candidate.id === programId)
       return matching === undefined ? {} : { program: matching }
     }
-    const program = hostingPort?.agentProgram(contextId)
+    const program = hostingPort?.agentProgram(stationId)
     return program !== undefined && program.id === programId ? { program } : {}
   }
 
-  /** The refusal for a conversation in a context that declares no agent. */
-  const noAgentProgram = (contextId: string): string =>
-    `The context "${contextId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`
+  /** The refusal for a conversation in a station that declares no agent. */
+  const noAgentProgram = (stationId: string): string =>
+    `The station "${stationId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`
 
-  const programNamed = (contextId: string, programId: string): AgentProgram | undefined => {
-    const catalog = hostingPort?.agentPrograms?.(contextId)
+  const programNamed = (stationId: string, programId: string): AgentProgram | undefined => {
+    const catalog = hostingPort?.agentPrograms?.(stationId)
     if (catalog !== undefined) {
       return catalog.find((candidate) => candidate.id === programId)
     }
-    const program = hostingPort?.agentProgram(contextId)
+    const program = hostingPort?.agentProgram(stationId)
     return program !== undefined && program.id === programId ? program : undefined
   }
 
@@ -1105,15 +1105,15 @@ export const createSessionHost = (options: {
    *  reaches it, and it is a conversation. */
   const requireOwnedConversation = (
     id: string,
-    withinContextId: string | undefined,
+    withinStationId: string | undefined,
     clause: string,
   ): {
-    contextId: string
+    stationId: string
     session: SessionRecord
     run: Extract<RunRecord, { kind: "conversation" }>
   } => {
     const found = requireSession(id)
-    requireOwnership(id, found.contextId, withinContextId, clause)
+    requireOwnership(id, found.stationId, withinStationId, clause)
     if (found.session.run?.kind !== "conversation") {
       speakably(`The session "${id}" is not a conversation.`)
     }
@@ -1122,22 +1122,22 @@ export const createSessionHost = (options: {
 
   const advanceInputRevision = async (
     id: string,
-    withinContextId: string | undefined,
+    withinStationId: string | undefined,
     clause: string,
   ): Promise<void> => {
     await writer.writeIfChanged((document) => {
-      const context = document.contexts.find(candidate =>
+      const station = document.stations.find(candidate =>
         candidate.sessions.some(session => session.id === id))
-      if (context === undefined) speakably(`The session "${id}" does not exist.`)
-      requireOwnership(id, context.id, withinContextId, clause)
-      const session = context.sessions.find(candidate => candidate.id === id)!
+      if (station === undefined) speakably(`The session "${id}" does not exist.`)
+      requireOwnership(id, station.id, withinStationId, clause)
+      const session = station.sessions.find(candidate => candidate.id === id)!
       if (session.run?.kind !== "conversation") speakably(`The session "${id}" is not a conversation.`)
       if ((session.inputRevision ?? 0) >= Number.MAX_SAFE_INTEGER) {
         speakably(`The session "${id}" input revision cannot advance further.`)
       }
       return {
         ...document,
-        contexts: document.contexts.map(candidate => candidate.id === context.id
+        stations: document.stations.map(candidate => candidate.id === station.id
           ? { ...candidate, sessions: candidate.sessions.map(held => held.id === id
             ? { ...held, inputRevision: (held.inputRevision ?? 0) + 1 }
             : held) }
@@ -1148,15 +1148,15 @@ export const createSessionHost = (options: {
 
   const conversationPrompt = async (
     input: ConversationPromptInput,
-    withinContextId?: string,
+    withinStationId?: string,
   ): Promise<void> => {
-    const clause = "a context prompts only its own sessions"
+    const clause = "a station prompts only its own sessions"
     requireOwnedConversation(
       input.id,
-      withinContextId,
+      withinStationId,
       clause,
     )
-    await advanceInputRevision(input.id, withinContextId, clause)
+    await advanceInputRevision(input.id, withinStationId, clause)
     await conversationsOr().prompt(input.id, {
       message: input.message,
       ...(input.attachments === undefined
@@ -1168,37 +1168,37 @@ export const createSessionHost = (options: {
 
   const conversationDraft = async (
     input: ConversationDraftInput,
-    withinContextId?: string,
+    withinStationId?: string,
   ): Promise<void> => {
     requireOwnedConversation(
       input.id,
-      withinContextId,
-      "a context edits only its own sessions' drafts",
+      withinStationId,
+      "a station edits only its own sessions' drafts",
     )
     await conversationsOr().draft(input.id, input.draft)
   }
 
   const conversationFork = async (
     input: ConversationForkInput,
-    withinContextId?: string,
+    withinStationId?: string,
   ): Promise<ConversationForkAnswer> => {
     requireOwnedConversation(
       input.id,
-      withinContextId,
-      "a context forks only its own sessions",
+      withinStationId,
+      "a station forks only its own sessions",
     )
-    const found = requireOwnedConversation(input.id, withinContextId, "a context forks only its own sessions")
-    return conversationsOr().fork(input.id, input.entryId, programAtHand(found.contextId, found.run.program))
+    const found = requireOwnedConversation(input.id, withinStationId, "a station forks only its own sessions")
+    return conversationsOr().fork(input.id, input.entryId, programAtHand(found.stationId, found.run.program))
   }
 
   const conversationAbort = async (
     id: string,
-    withinContextId?: string,
+    withinStationId?: string,
   ): Promise<void> => {
     requireOwnedConversation(
       id,
-      withinContextId,
-      "a context aborts only its own sessions",
+      withinStationId,
+      "a station aborts only its own sessions",
     )
     await conversationsOr().abort(id)
   }
@@ -1246,16 +1246,16 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const conversationRespond = async (
     input: ConversationRespondInput,
-    withinContextId?: string,
+    withinStationId?: string,
   ): Promise<void> => {
-    const clause = "a context answers only its own sessions' dialogs"
+    const clause = "a station answers only its own sessions' dialogs"
     requireOwnedConversation(
       input.id,
-      withinContextId,
+      withinStationId,
       clause,
     )
     const answer = decodeAnswer(input.answer)
-    await advanceInputRevision(input.id, withinContextId, clause)
+    await advanceInputRevision(input.id, withinStationId, clause)
     await conversationsOr().respond(
       input.id,
       input.requestId,
@@ -1265,13 +1265,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const conversationConfigure = async (
     input: ConversationConfigureInput,
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
   ): Promise<void> => {
     const found = requireOwnedConversation(
       input.id,
-      withinContextId,
-      "a context configures only its own sessions",
+      withinStationId,
+      "a station configures only its own sessions",
     )
     /* Decision D2: exactly one change per call, so a stored invocation
        answer always corresponds to one gesture — the shape says so. */
@@ -1293,11 +1293,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (input.setting === "program") {
       const programId = input.value
       if (typeof programId !== "string" || programId === "") {
-        speakably("A program switch names the id of one program the context offers.")
+        speakably("A program switch names the id of one program the station offers.")
       }
-      const program = programNamed(found.contextId, programId)
+      const program = programNamed(found.stationId, programId)
       if (program === undefined) {
-        speakably(`The context does not offer a program "${programId}".`)
+        speakably(`The station does not offer a program "${programId}".`)
       }
       if (input.targetModel !== undefined && found.run.program === programId) {
         const requested = splitModelValue(input.targetModel.value)
@@ -1307,13 +1307,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
       await conversationsOr().switchProgram(input.id, program, {
         ...(input.targetModel === undefined ? {} : { targetModel: input.targetModel }),
-        guard: (_record, ownerContextId) => {
+        guard: (_record, ownerStationId) => {
           lease?.assertLive()
           requireOwnership(
             input.id,
-            ownerContextId,
-            withinContextId,
-            "a context configures only its own sessions",
+            ownerStationId,
+            withinStationId,
+            "a station configures only its own sessions",
           )
         },
         /* The program the record runs now, from the same catalog: what
@@ -1321,7 +1321,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
            inside it, and tells a legacy launch's authored environment from
            its program's. Absent, the switch still moves the conversation. */
         ...(() => {
-          const source = programAtHand(found.contextId, found.run.program).program
+          const source = programAtHand(found.stationId, found.run.program).program
           return source === undefined ? {} : { source }
         })(),
       })
@@ -1331,13 +1331,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       input.id,
       { setting: input.setting, value: input.value ?? null },
       {
-        guard: (_record, ownerContextId) => {
+        guard: (_record, ownerStationId) => {
           lease?.assertLive()
           requireOwnership(
             input.id,
-            ownerContextId,
-            withinContextId,
-            "a context configures only its own sessions",
+            ownerStationId,
+            withinStationId,
+            "a station configures only its own sessions",
           )
         },
       },
@@ -1346,7 +1346,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const conversationTranscript = (
     input: ConversationTranscriptInput,
-    withinContextId?: string,
+    withinStationId?: string,
   ): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
     if (!scope.accepting) return Promise.reject(new Error("The session host is closed."))
     if (waitingTranscriptReads.length >= CONVERSATION_MAX_QUEUED_READS) {
@@ -1360,8 +1360,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       try {
       if (!scope.accepting) throw new Error("The session host is closed.")
       decodeTendToolInput("sessions.transcript", input)
-      const { run } = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
-      const { contextId } = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
+      const { run } = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+      const { stationId } = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
       let source = conversationCustody?.transcript(input.id)
       let held = source !== undefined
       let restingStatus: ConversationStatus | undefined
@@ -1372,9 +1372,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         // shaped by the program's transport (SDK-03 design §3).
         const rows = conversationCustody === undefined
           ? []
-          : await conversationCustody.readRestingTranscript(run, programAtHand(contextId, run.program).program?.transport)
+          : await conversationCustody.readRestingTranscript(run, programAtHand(stationId, run.program).program?.transport)
         if (!scope.accepting) throw new Error("The session host is closed.")
-        const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions").run
+        const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions").run
         // A revive can win while the disk read is in flight. Its live state is
         // authoritative; an unrelated file/epoch may never inherit old rows.
         source = conversationCustody?.transcript(input.id)
@@ -1424,33 +1424,33 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const conversationAgentInfo = async (
     input: { id: string; program?: string },
-    withinContextId?: string,
+    withinStationId?: string,
   ): Promise<ConversationAgentInfoAnswer> => {
     const found = requireOwnedConversation(
       input.id,
-      withinContextId,
-      "a context reads only its own sessions",
+      withinStationId,
+      "a station reads only its own sessions",
     )
     const run = found.session.run
     if (input.program !== undefined) {
       if (typeof input.program !== "string" || input.program.length === 0) speakably("A program catalog read needs a program id.")
-      const program = programNamed(found.contextId, input.program)
-      if (program === undefined) speakably(`The context does not offer a program "${input.program}".`)
-      const generation = hostingPort?.catalogGeneration?.(found.contextId)
-      const context = writer.current().contexts.find(candidate => candidate.id === found.contextId)
-      const live = context?.sessions.find(candidate => candidate.alive && candidate.run?.kind === "conversation" && candidate.run.program === program.id)
+      const program = programNamed(found.stationId, input.program)
+      if (program === undefined) speakably(`The station does not offer a program "${input.program}".`)
+      const generation = hostingPort?.catalogGeneration?.(found.stationId)
+      const station = writer.current().stations.find(candidate => candidate.id === found.stationId)
+      const live = station?.sessions.find(candidate => candidate.alive && candidate.run?.kind === "conversation" && candidate.run.program === program.id)
       if (live !== undefined) {
         let info: ConversationAgentInfoAnswer | undefined
         try {
           info = await conversationsOr().agentInfo(live.id)
         } catch { /* A failed live read cannot lend another program's routes. */ }
         if (info !== undefined) {
-          const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
-          const liveNow = writer.current().contexts.find(candidate => candidate.id === found.contextId)?.sessions.find(candidate => candidate.id === live.id)
-          if (!scope.accepting || current.contextId !== found.contextId || generation === undefined ||
-            hostingPort?.catalogGeneration?.(found.contextId) !== generation ||
-            (hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.contextId, generation) === undefined) ||
-            programNamed(found.contextId, program.id) === undefined ||
+          const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+          const liveNow = writer.current().stations.find(candidate => candidate.id === found.stationId)?.sessions.find(candidate => candidate.id === live.id)
+          if (!scope.accepting || current.stationId !== found.stationId || generation === undefined ||
+            hostingPort?.catalogGeneration?.(found.stationId) !== generation ||
+            (hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.stationId, generation) === undefined) ||
+            programNamed(found.stationId, program.id) === undefined ||
             !liveNow?.alive || liveNow.run?.kind !== "conversation" || liveNow.run.program !== program.id) {
             speakably("The model catalog changed while reading; retry shortly.")
           }
@@ -1467,25 +1467,25 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           }
         }
       }
-      const answer = await authoredProgramModels(found.contextId, program, generation)
-      const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
-      if (!scope.accepting || current.contextId !== found.contextId || hostingPort?.catalogGeneration?.(found.contextId) !== generation ||
-        (generation !== undefined && hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.contextId, generation) === undefined) ||
-        programNamed(found.contextId, program.id) === undefined) {
+      const answer = await authoredProgramModels(found.stationId, program, generation)
+      const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+      if (!scope.accepting || current.stationId !== found.stationId || hostingPort?.catalogGeneration?.(found.stationId) !== generation ||
+        (generation !== undefined && hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.stationId, generation) === undefined) ||
+        programNamed(found.stationId, program.id) === undefined) {
         speakably("The model catalog changed while reading; retry shortly.")
       }
       return answer
     }
     if (!found.session.alive && run?.kind === "conversation") {
-      const program = hostingPort?.agentPrograms(found.contextId)?.find((candidate) => candidate.id === run.program)
+      const program = hostingPort?.agentPrograms(found.stationId)?.find((candidate) => candidate.id === run.program)
       if (program?.modelCatalog !== undefined) {
-        const generation = hostingPort?.catalogGeneration?.(found.contextId)
+        const generation = hostingPort?.catalogGeneration?.(found.stationId)
         if (generation === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
-        const answer = await readProgramCatalog(found.contextId, program, generation, false)
-        const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
-        if (!scope.accepting || current.contextId !== found.contextId || hostingPort?.catalogGeneration?.(found.contextId) !== generation ||
-          (hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.contextId, generation) === undefined) ||
-          programNamed(found.contextId, program.id) === undefined) {
+        const answer = await readProgramCatalog(found.stationId, program, generation, false)
+        const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+        if (!scope.accepting || current.stationId !== found.stationId || hostingPort?.catalogGeneration?.(found.stationId) !== generation ||
+          (hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.stationId, generation) === undefined) ||
+          programNamed(found.stationId, program.id) === undefined) {
           speakably("The model catalog changed while reading; retry shortly.")
         }
         return answer
@@ -1495,10 +1495,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   const readProgramCatalog = (
-    contextId: string, program: AgentProgram, generation: object, includeMetadata: boolean,
+    stationId: string, program: AgentProgram, generation: object, includeMetadata: boolean,
   ): Promise<ConversationAgentInfoAnswer> => {
     if (!scope.accepting || program.modelCatalog === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
-    const key = `${contextId}\0${program.id}`
+    const key = `${stationId}\0${program.id}`
     let active = catalogReads.get(key)
     if (active !== undefined && active.generation !== generation) {
       active.read.abort()
@@ -1507,7 +1507,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       active = undefined
     }
     if (active === undefined) {
-      const owner = hostingPort?.catalogReadScope?.(contextId, generation)
+      const owner = hostingPort?.catalogReadScope?.(stationId, generation)
       if (hostingPort?.catalogReadScope !== undefined && owner === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
       active = { generation, read: startRestingModelCatalogRead(owner ?? scope, program.modelCatalog, timers, report) }
       catalogReads.set(key, active)
@@ -1520,7 +1520,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     return active.read.read(includeMetadata)
   }
 
-  const authoredProgramModels = async (contextId: string, program: AgentProgram, generation?: object): Promise<ConversationAgentInfoAnswer> => {
+  const authoredProgramModels = async (stationId: string, program: AgentProgram, generation?: object): Promise<ConversationAgentInfoAnswer> => {
     const unavailable = (): ConversationAgentInfoAnswer => ({
       status: "unavailable", sourceProgram: program.id,
       message: `No model catalog is available for ${program.label ?? program.id} without starting a conversation.`,
@@ -1528,33 +1528,33 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     })
     if (program.modelCatalog === undefined || generation === undefined) return unavailable()
     try {
-      return { ...await readProgramCatalog(contextId, program, generation, true), status: "ok", sourceProgram: program.id }
+      return { ...await readProgramCatalog(stationId, program, generation, true), status: "ok", sourceProgram: program.id }
     } catch { return unavailable() }
   }
 
   const stationModels = async (
-    input: { contextId: string; program: string },
-    withinContextId?: string,
+    input: { stationId: string; program: string },
+    withinStationId?: string,
     requesterSessionId?: string,
   ): Promise<ConversationAgentInfoAnswer> => {
-    const contextId = input.contextId
-    if (typeof contextId !== "string" || contextId.length === 0) speakably("A model catalog read needs a context id.")
-    if (withinContextId !== undefined && withinContextId !== contextId) speakably("A context reads only its own context's models.")
-    if (requesterSessionId !== undefined && !writer.current().contexts.some(context => context.id === contextId && context.sessions.some(session => session.id === requesterSessionId))) {
-      speakably("A session reads only its own context's models.")
+    const stationId = input.stationId
+    if (typeof stationId !== "string" || stationId.length === 0) speakably("A model catalog read needs a station id.")
+    if (withinStationId !== undefined && withinStationId !== stationId) speakably("A station reads only its own station's models.")
+    if (requesterSessionId !== undefined && !writer.current().stations.some(station => station.id === stationId && station.sessions.some(session => session.id === requesterSessionId))) {
+      speakably("A session reads only its own station's models.")
     }
-    if (!writer.current().contexts.some(context => context.id === contextId)) speakably(`The context "${contextId}" is not on the board.`)
+    if (!writer.current().stations.some(station => station.id === stationId)) speakably(`The station "${stationId}" is not on the board.`)
     if (typeof input.program !== "string" || input.program.length === 0) speakably("A model catalog read needs a program id.")
-    const program = programNamed(contextId, input.program)
-    if (program === undefined) speakably(`The context does not offer a program "${input.program}".`)
-    const generation = hostingPort?.catalogGeneration?.(contextId)
-    const answer = await authoredProgramModels(contextId, program, generation)
-    if (requesterSessionId !== undefined && !writer.current().contexts.some(context => context.id === contextId && context.sessions.some(session => session.id === requesterSessionId))) {
-      speakably("A session reads only its own context's models.")
+    const program = programNamed(stationId, input.program)
+    if (program === undefined) speakably(`The station does not offer a program "${input.program}".`)
+    const generation = hostingPort?.catalogGeneration?.(stationId)
+    const answer = await authoredProgramModels(stationId, program, generation)
+    if (requesterSessionId !== undefined && !writer.current().stations.some(station => station.id === stationId && station.sessions.some(session => session.id === requesterSessionId))) {
+      speakably("A session reads only its own station's models.")
     }
-    if (!scope.accepting || !writer.current().contexts.some(context => context.id === contextId) || programNamed(contextId, input.program) === undefined ||
-      hostingPort?.catalogGeneration?.(contextId) !== generation ||
-      (generation !== undefined && hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(contextId, generation) === undefined)) {
+    if (!scope.accepting || !writer.current().stations.some(station => station.id === stationId) || programNamed(stationId, input.program) === undefined ||
+      hostingPort?.catalogGeneration?.(stationId) !== generation ||
+      (generation !== undefined && hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(stationId, generation) === undefined)) {
       speakably("The model catalog changed while reading; retry shortly.")
     }
     return answer
@@ -1562,39 +1562,39 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const conversationPrograms = async (
     input: { id: string },
-    withinContextId?: string,
+    withinStationId?: string,
   ): Promise<ConversationProgramsAnswer> => {
     const found = requireOwnedConversation(
       input.id,
-      withinContextId,
-      "a context reads only its own sessions",
+      withinStationId,
+      "a station reads only its own sessions",
     )
-    const programs = hostingPort?.agentPrograms(found.contextId)
+    const programs = hostingPort?.agentPrograms(found.stationId)
     if (programs === undefined) {
-      speakably("The daemon hosting this session's context does not offer its machine's agent programs.")
+      speakably("The daemon hosting this session's station does not offer its machine's agent programs.")
     }
     return conversationsOr().programs(input.id, programs)
   }
 
-  const contextPrograms = async (
-    input: { contextId: string },
+  const stationPrograms = async (
+    input: { stationId: string },
   ): Promise<ConversationProgramsAnswer> => {
-    const contextId = input.contextId
-    if (typeof contextId !== "string" || contextId === "") {
-      speakably("contexts.programs needs a contextId.")
+    const stationId = input.stationId
+    if (typeof stationId !== "string" || stationId === "") {
+      speakably("stations.programs needs a stationId.")
     }
-    if (!writer.current().contexts.some((candidate) => candidate.id === contextId)) {
-      speakably(`The context "${contextId}" is not on the board.`)
+    if (!writer.current().stations.some((candidate) => candidate.id === stationId)) {
+      speakably(`The station "${stationId}" is not on the board.`)
     }
-    const agent = hostingPort?.agentProgram(contextId)
+    const agent = hostingPort?.agentProgram(stationId)
     if (agent === undefined) {
-      speakably(noAgentProgram(contextId))
+      speakably(noAgentProgram(stationId))
     }
-    const programs = hostingPort?.agentPrograms(contextId)
+    const programs = hostingPort?.agentPrograms(stationId)
     if (programs === undefined) {
-      speakably("The daemon hosting this context does not offer its machine's agent programs.")
+      speakably("The daemon hosting this station does not offer its machine's agent programs.")
     }
-    return conversationsOr().contextPrograms(programs, agent.id)
+    return conversationsOr().stationPrograms(programs, agent.id)
   }
 
   /** The credential, laid over the recorded launch: minted at spawn,
@@ -1613,13 +1613,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   /** This host's own kind on the shared condition list — nobody else's. */
   const narrateAdapter = (
-    contextId: string,
+    stationId: string,
     failure: string | null,
     lease?: MutationLease,
   ) =>
     narrateCondition(
       writer,
-      contextId,
+      stationId,
       "adapter-failing",
       failure,
       lease?.assertLive,
@@ -1628,7 +1628,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   /** Run one adapter call under the frame contract: failure narrates and
    *  rethrows speakably; success clears the narration. */
   const throughAdapter = async <Result>(
-    contextId: string,
+    stationId: string,
     call: () => Promise<Result>,
     options: {
       lease?: MutationLease
@@ -1651,7 +1651,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         throw leaseError
       }
       await narrateAdapter(
-        contextId,
+        stationId,
         clampDetail(messageOf(error), "The adapter call failed."),
         options.lease,
       )
@@ -1659,7 +1659,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     try {
       options.lease?.assertLive()
-      await narrateAdapter(contextId, null, options.lease)
+      await narrateAdapter(stationId, null, options.lease)
       return result
     } catch (error) {
       await options.compensate?.(result).catch((cleanupError) => {
@@ -1673,12 +1673,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   const terminalSpawnResult = async (
-    contextId: string,
+    stationId: string,
     owned: TerminalSpawn,
     lease?: MutationLease,
   ): Promise<string> => {
     try {
-      return await throughAdapter(contextId, () => owned.result, {
+      return await throughAdapter(stationId, () => owned.result, {
         lease,
       })
     } catch (error) {
@@ -1707,7 +1707,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         options.releaseCleanupCapacity,
       )
       const terminalSessionId = await terminalSpawnResult(
-        options.identity.contextId,
+        options.identity.stationId,
         owned,
         options.lease,
       )
@@ -1728,9 +1728,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ): Promise<void> => {
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
           session.id === id &&
           session.terminalSessionId === terminalSessionId &&
           session.alive
@@ -1742,7 +1742,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   /** §6's dispatch, in flight. A `remove` hook may archive other sessions
-   *  its context owns — those nested calls take the same one path — but the
+   *  its station owns — those nested calls take the same one path — but the
    *  session already inside its own hook refuses rather than recurse. */
   const lifecycleInFlight = new Set<string>()
 
@@ -1777,7 +1777,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             ? "killed"
             : action === "delete" ? "deleted" : "restored"
       speakably(
-        `The session "${id}" is owned by "${owner}", which is not running; it can be ${done} once that context returns.`,
+        `The session "${id}" is owned by "${owner}", which is not running; it can be ${done} once that station returns.`,
       )
     }
     lifecycleInFlight.add(id)
@@ -1787,8 +1787,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const detail = clampDetail(messageOf(error), "the hook failed")
       speakably(
         action === "restore"
-          ? `The context "${owner}" could not prepare "${id}" for its restore: ${detail}`
-          : `The context "${owner}" could not release "${id}" before the ${action}: ${detail}`,
+          ? `The station "${owner}" could not prepare "${id}" for its restore: ${detail}`
+          : `The station "${owner}" could not release "${id}" before the ${action}: ${detail}`,
       )
     } finally {
       lifecycleInFlight.delete(id)
@@ -1875,7 +1875,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     )
 
   const spawnInto = async (
-    contextId: string,
+    stationId: string,
     rawInput:
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails },
@@ -1885,7 +1885,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const input = validateSpawnInput(rawInput)
     /* The link is judged before anything launches (Q13): a bad link never
        costs a process. No agent reaches spawn today, so the user and
-       context code — full authority on every board — are the callers,
+       station code — full authority on every board — are the callers,
        and the board's session must be named. */
     const linkCaller = { kind: "user" } as const
     if (input.link !== undefined) {
@@ -1893,36 +1893,36 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     const link = input.link
     /* The tether (ledger 18 a / 57): a parent is a session of the same
-       context, judged before anything launches like the link. */
+       station, judged before anything launches like the link. */
     const parent = input.parent
     if (parent !== undefined) {
-      const home = writer.current().contexts.find((candidate) => candidate.id === contextId)
+      const home = writer.current().stations.find((candidate) => candidate.id === stationId)
       if (!(home?.sessions.some((session) => session.id === parent) ?? false)) {
-        speakably(`The parent session "${parent}" is not in the context "${contextId}".`)
+        speakably(`The parent session "${parent}" is not in the station "${stationId}".`)
       }
     }
     if (input.kind === "conversation") {
       /* The program the conversation starts on (AG-03): the one the spawn
-         names, from the context's catalog — a name the context does not
+         names, from the station's catalog — a name the station does not
          offer refuses before anything launches — else the declared agent. */
       const named = input.conversation.program
-      const declared = hostingPort?.agentProgram(contextId)
+      const declared = hostingPort?.agentProgram(stationId)
       const program =
         named === undefined
           ? declared
-          : programNamed(contextId, named)
+          : programNamed(stationId, named)
       if (program === undefined) {
         if (named !== undefined) {
-          speakably(`The context "${contextId}" does not offer a program "${named}".`)
+          speakably(`The station "${stationId}" does not offer a program "${named}".`)
         }
-        speakably(noAgentProgram(contextId))
+        speakably(noAgentProgram(stationId))
       }
       const owner =
-        hostingPort?.declaresSessionLifecycle(contextId) === true
-          ? { contextId }
+        hostingPort?.declaresSessionLifecycle(stationId) === true
+          ? { stationId }
           : undefined
       lease?.assertLive()
-      /* A spawn that names no model wears the context's default, when the
+      /* A spawn that names no model wears the station's default, when the
          user set one, and the conversation starts on the declared agent —
          the program that default was set against: it names a provider and
          a model, not the program they belong to, so a conversation picked
@@ -1933,9 +1933,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const model =
         input.conversation.model ??
         (onDeclared
-          ? writer.current().contexts.find((candidate) => candidate.id === contextId)?.defaults?.model
+          ? writer.current().stations.find((candidate) => candidate.id === stationId)?.defaults?.model
           : undefined)
-      return conversationsOr().spawnInto(contextId, {
+      return conversationsOr().spawnInto(stationId, {
         displayName: input.displayName,
         ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
         ...(input.refs === undefined ? {} : { refs: input.refs }),
@@ -1962,23 +1962,23 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       })
     }
     const { displayName, subtitle, refs, launch } = input
-    const context = writer
+    const station = writer
       .current()
-      .contexts.find((candidate) => candidate.id === contextId)
-    if (context === undefined) {
-      speakably(`The context "${contextId}" is not on the board.`)
+      .stations.find((candidate) => candidate.id === stationId)
+    if (station === undefined) {
+      speakably(`The station "${stationId}" is not on the board.`)
     }
-    const terminal = byContext.get(contextId)
+    const terminal = byStation.get(stationId)
     if (terminal === undefined) {
       speakably(
-        `The context "${contextId}" has no running adapter to spawn into.`,
+        `The station "${stationId}" has no running adapter to spawn into.`,
       )
     }
-    /* §6: the owner is recorded only when the spawning context declares the
+    /* §6: the owner is recorded only when the spawning station declares the
        section — a narrow core fact, never authored metadata. */
     const lifecycleOwner =
-      hostingPort?.declaresSessionLifecycle(contextId) === true
-        ? { contextId }
+      hostingPort?.declaresSessionLifecycle(stationId) === true
+        ? { stationId }
         : undefined
     /* C2: a terminal this machine does not have refuses this one session
        with its install sentence, before the adapter is called — no record,
@@ -1997,7 +1997,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
        ownership, so stop cannot enter between those two acts. */
     const { owned, terminalSessionId } = await startAgentTerminalSpawn({
       token,
-      identity: { sessionId: id, contextId },
+      identity: { sessionId: id, stationId },
       terminal,
       launch: runtimeLaunch,
       releaseCleanupCapacity,
@@ -2012,8 +2012,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       await writer.write(
         (document: StateDocument) => {
           lease?.assertLive()
-          if (!document.contexts.some((candidate) => candidate.id === contextId)) {
-            speakably(`The context "${contextId}" left the board mid-spawn.`)
+          if (!document.stations.some((candidate) => candidate.id === stationId)) {
+            speakably(`The station "${stationId}" left the board mid-spawn.`)
           }
           /* The link lands in the same accept as the record — one commit,
              never two — and refuses the whole spawn if the shape moved on. */
@@ -2024,8 +2024,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           const spawnedAt = new Date().toISOString()
           return {
             ...linked,
-            contexts: linked.contexts.map((candidate) =>
-              candidate.id === contextId
+            stations: linked.stations.map((candidate) =>
+              candidate.id === stationId
                 ? {
                     ...candidate,
                     sessions: [
@@ -2041,14 +2041,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         terminalSessionId,
                         token,
                         launch,
-                        card: { context: null, agent: null },
+                        card: { station: null, agent: null },
                         ...(lifecycleOwner === undefined
                           ? {}
                           : { lifecycleOwner }),
                         createdAt: spawnedAt,
                         lastActiveAt: spawnedAt,
                         /* Judged again at the commit: a parent that left the
-                           context while the seat was prepared tethers nothing. */
+                           station while the seat was prepared tethers nothing. */
                         ...(parent !== undefined && candidate.sessions.some((session) => session.id === parent)
                           ? { parentId: parent }
                           : {}),
@@ -2074,7 +2074,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const killSession = async (
     id: string,
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
     credentialToken?: string,
   ) => {
@@ -2087,11 +2087,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     requireOwnership(
       id,
-      found.contextId,
-      withinContextId,
-      "a context kills only its own sessions",
+      found.stationId,
+      withinStationId,
+      "a station kills only its own sessions",
     )
-    const lifecycleOwner = found.session.lifecycleOwner?.contextId
+    const lifecycleOwner = found.session.lifecycleOwner?.stationId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     refuseHeldForRemoval(id, "it can be killed")
     /* A conversation's custody is the conversation host's — but the verb's
@@ -2107,7 +2107,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           await dispatchRemoval(id, lifecycleOwner, "kill", found.session)
         }
         await conversationsOr().kill(id, {
-          guard: (record, ownerContextId) => {
+          guard: (record, ownerStationId) => {
             lease?.assertLive()
             if (
               credentialToken !== undefined &&
@@ -2117,9 +2117,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             }
             requireOwnership(
               id,
-              ownerContextId,
-              withinContextId,
-              "a context kills only its own sessions",
+              ownerStationId,
+              withinStationId,
+              "a station kills only its own sessions",
             )
           },
         })
@@ -2134,11 +2134,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const releaseHold =
       lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "kill")
     try {
-      const adapter = adapterFor(found.contextId, found.session.terminal)
+      const adapter = adapterFor(found.stationId, found.session.terminal)
       const terminalSessionId = found.session.terminalSessionId
       const expected = incarnationOf(found.session)
       let killedExternally = false
-      /* §11: the user must be able to kill what a removed context left
+      /* §11: the user must be able to kill what a removed station left
          behind. A gone adapter means the terminal side is beyond reach —
          the record still leaves, loudly noted, like archive's stance. */
       if (adapter === undefined) {
@@ -2147,7 +2147,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         )
       } else if (terminalSessionId !== null) {
         await throughAdapter(
-          found.contextId,
+          found.stationId,
           () => adapter.kill(terminalSessionId),
           {
             lease,
@@ -2180,13 +2180,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           }
           requireOwnership(
             id,
-            current.contextId,
-            withinContextId,
-            "a context kills only its own sessions",
+            current.stationId,
+            withinStationId,
+            "a station kills only its own sessions",
           )
           return {
             ...document,
-            contexts: document.contexts.map((candidate) => ({
+            stations: document.stations.map((candidate) => ({
               ...candidate,
               sessions: candidate.sessions.filter(
                 (session) => session.id !== id,
@@ -2208,32 +2208,32 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const reviveSession = async (
     id: string,
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
   ) => {
     assertProcessAdmissionOpen()
     const found = requireSession(id)
     requireOwnership(
       id,
-      found.contextId,
-      withinContextId,
-      "a context revives only its own sessions",
+      found.stationId,
+      withinStationId,
+      "a station revives only its own sessions",
     )
     if (found.session.alive) return
     /* A revive during a removal would hand the owner's hook a session whose
        custody it just released — the same interleaving move is refused for. */
     refuseHeldForRemoval(id, "it can be revived")
     /* A conversation revives by resuming its state directory, not through
-       a terminal adapter — with its program at hand when its context runs. */
+       a terminal adapter — with its program at hand when its station runs. */
     if (found.session.run?.kind === "conversation") {
-      await conversationsOr().revive(id, programAtHand(found.contextId, found.session.run.program))
+      await conversationsOr().revive(id, programAtHand(found.stationId, found.session.run.program))
       return
     }
     const expected = incarnationOf(found.session)
-    const adapter = adapterFor(found.contextId, found.session.terminal)
+    const adapter = adapterFor(found.stationId, found.session.terminal)
     if (adapter === undefined) {
       speakably(
-        `The "${found.session.terminal}" adapter that held "${id}" is gone; restore its context to revive the session.`,
+        `The "${found.session.terminal}" adapter that held "${id}" is gone; restore its station to revive the session.`,
       )
     }
     const token = mintToken()
@@ -2254,7 +2254,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
        its own bounded adapter seam; only then may process creation begin. */
     if (found.session.terminalSessionId !== null) {
       await throughAdapter(
-        found.contextId,
+        found.stationId,
         () => adapter.kill(found.session.terminalSessionId!),
         { lease },
       )
@@ -2264,7 +2264,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
        combines the admission recheck with the synchronous spawn handoff. */
     const { owned, terminalSessionId } = await startAgentTerminalSpawn({
       token,
-      identity: { sessionId: id, contextId: found.contextId },
+      identity: { sessionId: id, stationId: found.stationId },
       terminal: adapter,
       launch: runtimeLaunch,
       releaseCleanupCapacity,
@@ -2284,13 +2284,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           )
           requireOwnership(
             id,
-            current.contextId,
-            withinContextId,
-            "a context revives only its own sessions",
+            current.stationId,
+            withinStationId,
+            "a station revives only its own sessions",
           )
           return {
             ...document,
-            contexts: document.contexts.map((candidate) => ({
+            stations: document.stations.map((candidate) => ({
               ...candidate,
               sessions: candidate.sessions.map((session) =>
                 session.id === id
@@ -2322,8 +2322,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const moveSession = (
     id: string,
-    targetContextId: string,
-    withinContextId?: string,
+    targetStationId: string,
+    withinStationId?: string,
     lease?: MutationLease,
   ): Promise<void> => withGrantTransition(id, async () => {
     const found = requireSession(id)
@@ -2331,18 +2331,18 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     requireMoveAuthority(
       writer.current(),
       id,
-      found.contextId,
-      withinContextId,
-      `The session "${id}" belongs to "${found.contextId}" — move belongs to the current owner, to the context owning it, and to the user.`,
+      found.stationId,
+      withinStationId,
+      `The session "${id}" belongs to "${found.stationId}" — move belongs to the current owner, to the station owning it, and to the user.`,
     )
     refuseHeldForRemoval(id, "it can be moved")
-    const destination = hostingPort?.declaredFacts(targetContextId)
+    const destination = hostingPort?.declaredFacts(targetStationId)
     if (destination === undefined) {
-      speakably(`The context "${targetContextId}" is not running.`)
+      speakably(`The station "${targetStationId}" is not running.`)
     }
-    requireLikeHomes(id, found.session, targetContextId, destination)
-    if (found.contextId !== targetContextId && options.grantStore !== undefined) {
-      await options.grantStore.revokeSession({ issuer: found.contextId, sessionId: id })
+    requireLikeHomes(id, found.session, targetStationId, destination)
+    if (found.stationId !== targetStationId && options.grantStore !== undefined) {
+      await options.grantStore.revokeSession({ issuer: found.stationId, sessionId: id })
     }
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
@@ -2359,7 +2359,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         isSameTerminalIncarnation,
       )
       if (
-        !document.contexts.some((context) => context.id === targetContextId)
+        !document.stations.some((station) => station.id === targetStationId)
       ) {
         speakably(`The move of "${id}" could not commit.`)
       }
@@ -2368,34 +2368,34 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       requireMoveAuthority(
         document,
         id,
-        current.contextId,
-        withinContextId,
-        `The session "${id}" changed owners mid-move; it now belongs to "${current.contextId}".`,
+        current.stationId,
+        withinStationId,
+        `The session "${id}" changed owners mid-move; it now belongs to "${current.stationId}".`,
       )
       const moving = current.session
-      const currentDestination = hostingPort?.declaredFacts(targetContextId)
+      const currentDestination = hostingPort?.declaredFacts(targetStationId)
       if (currentDestination === undefined) {
-        speakably(`The context "${targetContextId}" is not running.`)
+        speakably(`The station "${targetStationId}" is not running.`)
       }
-      requireLikeHomes(id, moving, targetContextId, currentDestination)
+      requireLikeHomes(id, moving, targetStationId, currentDestination)
       return {
         ...document,
-        contexts: document.contexts.map((context) =>
-          context.id === targetContextId
+        stations: document.stations.map((station) =>
+          station.id === targetStationId
             ? {
-                ...context,
+                ...station,
                 sessions: [
-                  ...context.sessions,
+                  ...station.sessions,
                   /* Ownership only: the new owner has not spoken, so the
-                     context slot clears; the agent's slot rides along. The
-                     tether is a fact of ONE context (193): a moved session
+                     station slot clears; the agent's slot rides along. The
+                     tether is a fact of ONE station (193): a moved session
                      is nobody's child there. */
-                  { ...withoutParent(moving), card: { ...moving.card, context: null } },
+                  { ...withoutParent(moving), card: { ...moving.card, station: null } },
                 ],
               }
             : {
-                ...context,
-                sessions: context.sessions.filter(
+                ...station,
+                sessions: station.sessions.filter(
                   (session) => session.id !== id,
                 ),
               },
@@ -2404,14 +2404,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     })
     /* The move resolved on accept; the arrival runs after the commit and
        its failure lands on the frame (§6), never on this caller. */
-    void hostingPort?.runArrival(targetContextId, {
+    void hostingPort?.runArrival(targetStationId, {
       id,
       displayName: found.session.displayName,
       ...(found.session.subtitle === undefined ? {} : { subtitle: found.session.subtitle }),
       ...(found.session.refs === undefined ? {} : { refs: cloneRefs(found.session.refs) }),
       alive: found.session.alive,
     }).catch((error: unknown) =>
-      report(`[tend] the arrival of "${id}" in "${targetContextId}" could not run:`, messageOf(error)))
+      report(`[tend] the arrival of "${id}" in "${targetStationId}" could not run:`, messageOf(error)))
   })
 
   /** A gravestone's whole population moves home in one write: every session
@@ -2419,43 +2419,43 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
    *  own removal sweep. No arrival, no home check — the destination is the
    *  id the directory just declared, not yet running. */
   const moveAllSessions = (
-    fromContextId: string,
-    toContextId: string,
-  ): Promise<void> => withContextMove(fromContextId, () => withGrantTransitions(
-    writer.current().contexts.find((context) => context.id === fromContextId)?.sessions.map((session) => session.id) ?? [],
+    fromStationId: string,
+    toStationId: string,
+  ): Promise<void> => withStationMove(fromStationId, () => withGrantTransitions(
+    writer.current().stations.find((station) => station.id === fromStationId)?.sessions.map((session) => session.id) ?? [],
     async () => {
-    if (fromContextId !== toContextId && options.grantStore !== undefined) {
-      for (const session of writer.current().contexts.find((context) => context.id === fromContextId)?.sessions ?? []) {
-        await options.grantStore.revokeSession({ issuer: fromContextId, sessionId: session.id })
+    if (fromStationId !== toStationId && options.grantStore !== undefined) {
+      for (const session of writer.current().stations.find((station) => station.id === fromStationId)?.sessions ?? []) {
+        await options.grantStore.revokeSession({ issuer: fromStationId, sessionId: session.id })
       }
     }
     await writer.writeIfChanged((document: StateDocument) => {
-      const from = document.contexts.find(
-        (context) => context.id === fromContextId,
+      const from = document.stations.find(
+        (station) => station.id === fromStationId,
       )
       if (from === undefined || from.sessions.length === 0) return undefined
       const moved = from.sessions.map((session) => ({
         ...withoutParent(session),
-        card: { ...session.card, context: null },
+        card: { ...session.card, station: null },
       }))
-      const destinationExists = document.contexts.some(
-        (context) => context.id === toContextId,
+      const destinationExists = document.stations.some(
+        (station) => station.id === toStationId,
       )
-      const carried = (context: ContextRecord): ContextRecord => {
-        if (context.id === fromContextId) return { ...context, sessions: [] }
-        if (context.id !== toContextId) return context
-        return { ...context, sessions: [...context.sessions, ...moved] }
+      const carried = (station: StationRecord): StationRecord => {
+        if (station.id === fromStationId) return { ...station, sessions: [] }
+        if (station.id !== toStationId) return station
+        return { ...station, sessions: [...station.sessions, ...moved] }
       }
-      const contexts = document.contexts.map(carried)
+      const stations = document.stations.map(carried)
       return {
         ...document,
-        contexts: destinationExists
-          ? contexts
+        stations: destinationExists
+          ? stations
           : [
-              ...contexts,
+              ...stations,
               {
-                id: toContextId,
-                title: toContextId,
+                id: toStationId,
+                title: toStationId,
                 updatedRevision: 0,
                 draw: null,
                 view: null,
@@ -2481,10 +2481,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (found.session.terminalSessionId === null) {
       speakably(`The session "${id}" has no terminal to attach to.`)
     }
-    const adapter = adapterFor(found.contextId, found.session.terminal)
+    const adapter = adapterFor(found.stationId, found.session.terminal)
     if (adapter === undefined) {
       speakably(
-        `The "${found.session.terminal}" adapter that held "${id}" is gone; restore its context to attach.`,
+        `The "${found.session.terminal}" adapter that held "${id}" is gone; restore its station to attach.`,
       )
     }
     const command = adapter.attach(found.session.terminalSessionId)
@@ -2505,7 +2505,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const archiveSession = async (
     id: string,
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
     credentialToken?: string,
   ) => {
@@ -2518,11 +2518,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     requireOwnership(
       id,
-      found.contextId,
-      withinContextId,
-      "a context archives only its own sessions",
+      found.stationId,
+      withinStationId,
+      "a station archives only its own sessions",
     )
-    const lifecycleOwner = found.session.lifecycleOwner?.contextId
+    const lifecycleOwner = found.session.lifecycleOwner?.stationId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     refuseHeldForRemoval(id, "it can be archived")
     const releaseHold =
@@ -2539,13 +2539,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       /* The record survives; the terminal's session does not. A gone adapter
          still archives — the record is the point, and the terminal side is
          already beyond reach. */
-      const adapter = adapterFor(found.contextId, found.session.terminal)
+      const adapter = adapterFor(found.stationId, found.session.terminal)
       const terminalSessionId = found.session.terminalSessionId
       const expected = incarnationOf(found.session)
       let killedExternally = false
       if (adapter !== undefined && terminalSessionId !== null) {
         await throughAdapter(
-          found.contextId,
+          found.stationId,
           () => adapter.kill(terminalSessionId),
           {
             lease,
@@ -2580,17 +2580,17 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             speakably("The Tend session credential is invalid.")
           }
           if (
-            withinContextId !== undefined &&
-            current.contextId !== withinContextId
+            withinStationId !== undefined &&
+            current.stationId !== withinStationId
           ) {
             speakably(
-              `The session "${id}" changed owners mid-archive; it now belongs to "${current.contextId}".`,
+              `The session "${id}" changed owners mid-archive; it now belongs to "${current.stationId}".`,
             )
           }
           const fresh = current.session
           return {
             ...document,
-            contexts: document.contexts.map((candidate) => ({
+            stations: document.stations.map((candidate) => ({
               ...candidate,
               sessions: candidate.sessions.filter(
                 (session) => session.id !== id,
@@ -2599,7 +2599,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             archived: [
               ...document.archived,
               {
-                contextId: current.contextId,
+                stationId: current.stationId,
                 session: { ...fresh, alive: false },
               },
             ],
@@ -2617,29 +2617,29 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   /** Where a restored record would land: nowhere else may already hold the
-   *  id, and the owning context must be on the board to receive it. */
+   *  id, and the owning station must be on the board to receive it. */
   const requireRestorableBoard = (
     document: StateDocument,
     id: string,
-    contextId: string,
+    stationId: string,
   ): void => {
     if (
-      document.contexts.some((candidate) =>
+      document.stations.some((candidate) =>
         candidate.sessions.some((session) => session.id === id),
       )
     ) {
       speakably(`The session "${id}" is already on the board.`)
     }
-    if (!document.contexts.some((candidate) => candidate.id === contextId)) {
+    if (!document.stations.some((candidate) => candidate.id === stationId)) {
       speakably(
-        `The context "${contextId}" is not on the board; restore after it returns.`,
+        `The station "${stationId}" is not on the board; restore after it returns.`,
       )
     }
   }
 
   const restoreSession = async (
     id: string,
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
   ) => {
     refuseHeldForRemoval(id, "it can be restored")
@@ -2652,13 +2652,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const expected = incarnationOf(entry.session)
     requireOwnership(
       id,
-      entry.contextId,
-      withinContextId,
-      "a context restores only its own sessions",
+      entry.stationId,
+      withinStationId,
+      "a station restores only its own sessions",
     )
     /* §6: the owner reprovisions what a later revive will need, before the
        record returns. A refusal leaves it archived, and retry is safe. */
-    const lifecycleOwner = entry.session.lifecycleOwner?.contextId
+    const lifecycleOwner = entry.session.lifecycleOwner?.stationId
     /* The nested refusal comes before the hold, as an owned removal's does:
        a second restore that took the hold only to refuse would release it on
        the way out, and the first restore would be left unheld mid-hook. */
@@ -2675,7 +2675,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
            judged against the document as it stands before the hook runs.
            Authority still lives at the commit below — this only spares the
            owner work for a restore that was already doomed. */
-        requireRestorableBoard(writer.current(), id, entry.contextId)
+        requireRestorableBoard(writer.current(), id, entry.stationId)
         await dispatchLifecycleHook(
           id,
           lifecycleOwner,
@@ -2706,15 +2706,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }
         requireOwnership(
           id,
-          committed.contextId,
-          withinContextId,
-          "a context restores only its own sessions",
+          committed.stationId,
+          withinStationId,
+          "a station restores only its own sessions",
         )
-        requireRestorableBoard(document, id, committed.contextId)
+        requireRestorableBoard(document, id, committed.stationId)
         return {
           ...document,
-          contexts: document.contexts.map((candidate) =>
-            candidate.id === committed.contextId
+          stations: document.stations.map((candidate) =>
+            candidate.id === committed.stationId
               ? {
                   ...candidate,
                   sessions: [
@@ -2738,8 +2738,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     document: StateDocument,
     id: string,
   ): SessionRecord | undefined => {
-    for (const context of document.contexts) {
-      const session = context.sessions.find((candidate) => candidate.id === id)
+    for (const station of document.stations) {
+      const session = station.sessions.find((candidate) => candidate.id === id)
       if (session !== undefined) return session
     }
     return undefined
@@ -2783,10 +2783,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
    * and post-commit cleanup. Selection alone differs: one refuses a missing or
    * foreign record; clear-all skips records it cannot delete. */
   const deleteArchives = async (
-    selection: { id?: string; withinContextId?: string },
+    selection: { id?: string; withinStationId?: string },
     lease?: MutationLease,
   ): Promise<{ deleted: number; skipped: number }> => {
-    const { id, withinContextId } = selection
+    const { id, withinStationId } = selection
     const select = (document: StateDocument) => {
       if (id !== undefined) {
         if (liveSessionIn(document, id) !== undefined) {
@@ -2795,17 +2795,17 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         const entry = document.archived.find(candidate => candidate.session.id === id)
         if (entry === undefined) speakably(`The session "${id}" is not in the archive.`)
         refuseHeldForRestore(id)
-        requireOwnership(id, entry.contextId, withinContextId,
-          "a context deletes only its own archived sessions")
+        requireOwnership(id, entry.stationId, withinStationId,
+          "a station deletes only its own archived sessions")
         if (entry.session.run?.kind === "conversation") conversationsOr()
         return [entry]
       }
-      const standingIds = new Set(document.contexts.flatMap(context =>
-        context.sessions.map(session => session.id)))
+      const standingIds = new Set(document.stations.flatMap(station =>
+        station.sessions.map(session => session.id)))
       return document.archived.filter(entry =>
         !standingIds.has(entry.session.id) &&
         !heldForRestore.has(entry.session.id) &&
-        (withinContextId === undefined || entry.contextId === withinContextId) &&
+        (withinStationId === undefined || entry.stationId === withinStationId) &&
         (entry.session.run?.kind !== "conversation" || conversationCustody !== undefined))
     }
 
@@ -2818,13 +2818,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       for (const entry of candidates) {
         const sessionId = entry.session.id
         refuseHeldForRemoval(sessionId, "it can be deleted")
-        const owner = entry.session.lifecycleOwner?.contextId
+        const owner = entry.session.lifecycleOwner?.stationId
         if (owner !== undefined) refuseNestedDispatch(sessionId, owner)
         releases.push(holdForRemoval(sessionId, "delete"))
       }
       const approved = new Map<string, string>()
       for (const entry of candidates) {
-        const owner = entry.session.lifecycleOwner?.contextId
+        const owner = entry.session.lifecycleOwner?.stationId
         if (owner !== undefined) {
           lease?.assertLive()
           await dispatchRemoval(entry.session.id, owner, "delete", entry.session)
@@ -2861,22 +2861,22 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const deleteSession = async (
     id: string,
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
   ): Promise<void> => {
-    await deleteArchives({ id, withinContextId }, lease)
+    await deleteArchives({ id, withinStationId }, lease)
   }
 
   const deleteArchivedSessions = (
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
   ): Promise<{ deleted: number; skipped: number }> =>
-    deleteArchives({ withinContextId }, lease)
+    deleteArchives({ withinStationId }, lease)
 
   const renameSession = async (
     id: string,
     identity: SessionIdentity,
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
   ) => {
     const decoded = decodeTendToolInput("sessions.rename", { id, ...identity })
@@ -2884,9 +2884,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const found = requireSession(id)
     requireOwnership(
       id,
-      found.contextId,
-      withinContextId,
-      "a context renames only its own sessions",
+      found.stationId,
+      withinStationId,
+      "a station renames only its own sessions",
     )
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
@@ -2897,13 +2897,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       )
       requireOwnership(
         id,
-        current.contextId,
-        withinContextId,
-        "a context renames only its own sessions",
+        current.stationId,
+        withinStationId,
+        "a station renames only its own sessions",
       )
       return {
         ...document,
-        contexts: document.contexts.map((candidate) => ({
+        stations: document.stations.map((candidate) => ({
           ...candidate,
           sessions: candidate.sessions.map((session) =>
             session.id === id ? applyIdentity(session) : session,
@@ -2926,7 +2926,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const rememberDesk = async (
     id: string,
     desk: string | null,
-    withinContextId?: string,
+    withinStationId?: string,
     lease?: MutationLease,
   ) => {
     if (typeof id !== "string" || id === "") {
@@ -2943,9 +2943,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const found = requireSession(id)
     requireOwnership(
       id,
-      found.contextId,
-      withinContextId,
-      "a context remembers only its own sessions' desks",
+      found.stationId,
+      withinStationId,
+      "a station remembers only its own sessions' desks",
     )
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
@@ -2956,9 +2956,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       )
       requireOwnership(
         id,
-        current.contextId,
-        withinContextId,
-        "a context remembers only its own sessions' desks",
+        current.stationId,
+        withinStationId,
+        "a station remembers only its own sessions' desks",
       )
       const put = (session: SessionRecord): SessionRecord => {
         const { desk: _forgotten, ...rest } = session
@@ -2966,7 +2966,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
       return {
         ...document,
-        contexts: document.contexts.map((candidate) => ({
+        stations: document.stations.map((candidate) => ({
           ...candidate,
           sessions: candidate.sessions.map((session) =>
             session.id === id ? put(session) : session,
@@ -2976,17 +2976,17 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     })
   }
 
-  /** The user's defaults on a context, written whole into its record —
-   *  strictly shaped, and refused for a context the board does not hold. */
-  const configureContext = async (
-    contextId: string,
-    change: ContextDefaultsChange,
+  /** The user's defaults on a station, written whole into its record —
+   *  strictly shaped, and refused for a station the board does not hold. */
+  const configureStationDefaults = async (
+    stationId: string,
+    change: StationDefaultsChange,
   ): Promise<void> => {
-    if (typeof contextId !== "string" || contextId === "") {
-      speakably("contexts.configure needs a contextId.")
+    if (typeof stationId !== "string" || stationId === "") {
+      speakably("stations.configureDefaults needs a stationId.")
     }
     if (!isRecord(change) || !hasExactKeys(change, ["model"])) {
-      speakably("contexts.configure takes exactly one change: model.")
+      speakably("stations.configureDefaults takes exactly one change: model.")
     }
     const model = change.model
     if (
@@ -3001,35 +3001,35 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       speakably("model must be null or { provider, modelId }.")
     }
     await writer.write((document: StateDocument) => {
-      const context = document.contexts.find(
-        (candidate) => candidate.id === contextId,
+      const station = document.stations.find(
+        (candidate) => candidate.id === stationId,
       )
-      if (context === undefined) {
-        speakably(`The context "${contextId}" is not on the board.`)
+      if (station === undefined) {
+        speakably(`The station "${stationId}" is not on the board.`)
       }
-      const defaults: ContextDefaults = { ...(context.defaults ?? {}) }
+      const defaults: StationDefaults = { ...(station.defaults ?? {}) }
       if (model === null) delete defaults.model
       else defaults.model = { provider: model.provider, modelId: model.modelId }
-      const { defaults: _dropped, ...rest } = context
-      const next: ContextRecord =
+      const { defaults: _dropped, ...rest } = station
+      const next: StationRecord =
         Object.keys(defaults).length === 0 ? rest : { ...rest, defaults }
       return {
         ...document,
-        contexts: document.contexts.map((candidate) =>
-          candidate.id === contextId ? next : candidate,
+        stations: document.stations.map((candidate) =>
+          candidate.id === stationId ? next : candidate,
         ),
       }
     })
   }
 
   /** §5: update a session's card UI — the CALLER's slot on that card.
-   *  Contexts and the user speak into the context slot; agents get the
+   *  Stations and the user speak into the station slot; agents get the
    *  agent slot when they hold the SDK. */
   const drawCard = async (
     id: string,
     card: unknown,
-    slot: "context" | "agent",
-    withinContextId?: string,
+    slot: "station" | "agent",
+    withinStationId?: string,
     lease?: MutationLease,
     credentialToken?: string,
   ): Promise<void> => {
@@ -3042,9 +3042,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     requireOwnership(
       id,
-      found.contextId,
-      withinContextId,
-      "a context draws only on its own sessions' cards",
+      found.stationId,
+      withinStationId,
+      "a station draws only on its own sessions' cards",
     )
     const carried =
       card === null ? null : toJsonPaint(card, "the card draw")
@@ -3063,14 +3063,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
       requireOwnership(
         id,
-        current.contextId,
-        withinContextId,
-        "a context draws only on its own sessions' cards",
+        current.stationId,
+        withinStationId,
+        "a station draws only on its own sessions' cards",
       )
       if (sameJsonPaint(current.session.card[slot], carried)) return undefined
       return {
         ...document,
-        contexts: document.contexts.map((candidate) => ({
+        stations: document.stations.map((candidate) => ({
           ...candidate,
           sessions: candidate.sessions.map((session) =>
             session.id === id
@@ -3087,37 +3087,37 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     await terminalRuntime.poll()
     const document = writer.current()
     /* One stable, document-ordered queue makes eight a daemon-wide ceiling,
-       not eight per context. It also bounds a silent multi-context poll to
+       not eight per station. It also bounds a silent multi-station poll to
        ceil(total / eight) timeout waves. */
     const candidates: Array<{
-      readonly contextId: string
+      readonly stationId: string
       readonly session: SessionRecord
     }> = []
-    for (const context of document.contexts) {
-      for (const session of context.sessions) {
+    for (const station of document.stations) {
+      for (const session of station.sessions) {
         if (session.alive && session.terminalSessionId !== null) {
-          candidates.push({ contextId: context.id, session })
+          candidates.push({ stationId: station.id, session })
         }
       }
     }
     const observations = await mapConcurrent(
       candidates,
       ALIVE_POLL_CONCURRENCY,
-      async ({ contextId, session }) => {
-        const adapter = adapterFor(contextId, session.terminal)
+      async ({ stationId, session }) => {
+        const adapter = adapterFor(stationId, session.terminal)
         /* No adapter, no answer: the last-known fact stands, quietly — the
-           record's owner already wears context-unavailable if its code left. */
+           record's owner already wears station-unavailable if its code left. */
         if (adapter === undefined) {
-          return { contextId, session, sawAdapter: false } as const
+          return { stationId, session, sawAdapter: false } as const
         }
         try {
           const alive = await terminalRuntime.call(() =>
             adapter.alive(session.terminalSessionId!),
           )
-          return { contextId, session, sawAdapter: true, alive } as const
+          return { stationId, session, sawAdapter: true, alive } as const
         } catch (error) {
           return {
-            contextId,
+            stationId,
             session,
             sawAdapter: true,
             failure: clampDetail(
@@ -3136,15 +3136,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         deaths: Map<string, SessionIncarnation>
       }
     >()
-    for (const context of document.contexts) {
-      summaries.set(context.id, {
+    for (const station of document.stations) {
+      summaries.set(station.id, {
         sawAdapter: false,
         deaths: new Map(),
       })
     }
     for (const observation of observations) {
       if (!observation.sawAdapter) continue
-      const summary = summaries.get(observation.contextId)!
+      const summary = summaries.get(observation.stationId)!
       summary.sawAdapter = true
       if ("failure" in observation) {
         summary.firstFailure ??= observation.failure
@@ -3158,12 +3158,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if ([...summaries.values()].some((summary) => summary.deaths.size > 0)) {
       await writer.write((current: StateDocument) => ({
         ...current,
-        contexts: current.contexts.map((context) => {
-          const deaths = summaries.get(context.id)?.deaths
-          if (deaths === undefined || deaths.size === 0) return context
+        stations: current.stations.map((station) => {
+          const deaths = summaries.get(station.id)?.deaths
+          if (deaths === undefined || deaths.size === 0) return station
           return {
-            ...context,
-            sessions: context.sessions.map((session) =>
+            ...station,
+            sessions: station.sessions.map((session) =>
               deaths.has(session.id) &&
               isIncarnation(session, deaths.get(session.id)!)
                 ? { ...session, alive: false }
@@ -3173,14 +3173,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }),
       }))
     }
-    /* Narration remains context-ordered even when adapter answers settle in
+    /* Narration remains station-ordered even when adapter answers settle in
        another order; the first failure is the first session in the snapshot. */
-    for (const context of document.contexts) {
-      const summary = summaries.get(context.id)!
+    for (const station of document.stations) {
+      const summary = summaries.get(station.id)!
       if (summary.firstFailure !== undefined) {
-        await narrateAdapter(context.id, summary.firstFailure)
+        await narrateAdapter(station.id, summary.firstFailure)
       } else if (summary.sawAdapter) {
-        await narrateAdapter(context.id, null)
+        await narrateAdapter(station.id, null)
       }
     }
   }
@@ -3207,12 +3207,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   })
 
   const resolveAgent = (token: string): AgentIdentity | undefined => {
-    for (const context of writer.current().contexts) {
-      const session = context.sessions.find(
+    for (const station of writer.current().stations) {
+      const session = station.sessions.find(
         (candidate) => candidate.token === token,
       )
       if (session !== undefined) {
-        return { sessionId: session.id, contextId: context.id }
+        return { sessionId: session.id, stationId: station.id }
       }
     }
     return undefined
@@ -3225,100 +3225,100 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     boards,
     boardComments,
     presence,
-    verbsFor: (contextId, lease): SessionVerbs => ({
-      /* A context speaks in its own voice (§5): the author is stamped here,
+    verbsFor: (stationId, lease): SessionVerbs => ({
+      /* A station speaks in its own voice (§5): the author is stamped here,
          at the boundary, exactly as the wire stamps an agent's. */
       send: (input) =>
-        mail.send(input, { kind: "context", contextId }, lease),
+        mail.send(input, { kind: "station", stationId }, lease),
       patchBoard: (input) =>
-        boards.patch(input, { kind: "context", contextId }, lease),
-      readBoard: (input) => boards.read(input, { kind: "context", contextId }),
+        boards.patch(input, { kind: "station", stationId }, lease),
+      readBoard: (input) => boards.read(input, { kind: "station", stationId }),
       boardComments: {
-        list: (input) => boardComments.list(input ?? {}, { kind: "context", contextId }),
-        draft: (input) => boardComments.draft(input, { kind: "context", contextId }, lease),
-        send: (input) => boardComments.send(input, { kind: "context", contextId }, lease),
-        reply: (input) => boardComments.reply(input, { kind: "context", contextId }, lease),
-        resolve: (input) => boardComments.resolve(input, { kind: "context", contextId }, lease),
-        delete: (input) => boardComments.delete(input, { kind: "context", contextId }, lease),
+        list: (input) => boardComments.list(input ?? {}, { kind: "station", stationId }),
+        draft: (input) => boardComments.draft(input, { kind: "station", stationId }, lease),
+        send: (input) => boardComments.send(input, { kind: "station", stationId }, lease),
+        reply: (input) => boardComments.reply(input, { kind: "station", stationId }, lease),
+        resolve: (input) => boardComments.resolve(input, { kind: "station", stationId }, lease),
+        delete: (input) => boardComments.delete(input, { kind: "station", stationId }, lease),
       },
       messages: (input) =>
-        mail.messages(input ?? {}, { kind: "context", contextId }),
+        mail.messages(input ?? {}, { kind: "station", stationId }),
       await: (input, awaitOptions) =>
-        mail.await(input, { kind: "context", contextId }, awaitOptions),
-      /* A request is opened, settled and forgotten in the context's own
+        mail.await(input, { kind: "station", stationId }, awaitOptions),
+      /* A request is opened, settled and forgotten in the station's own
          name, stamped here like its mail. */
-      openRequest: (input) => requests.open(input, { kind: "context", contextId }, lease),
-      settleRequest: (input) => requests.settle(input, { kind: "context", contextId }, lease),
-      forgetRequest: (input) => requests.forget(input, { kind: "context", contextId }, lease),
-      listRequests: (input) => requests.list(input ?? {}, { kind: "context", contextId }),
-      mintGrant: (input) => mintGrant(contextId, input, lease),
+      openRequest: (input) => requests.open(input, { kind: "station", stationId }, lease),
+      settleRequest: (input) => requests.settle(input, { kind: "station", stationId }, lease),
+      forgetRequest: (input) => requests.forget(input, { kind: "station", stationId }, lease),
+      listRequests: (input) => requests.list(input ?? {}, { kind: "station", stationId }),
+      mintGrant: (input) => mintGrant(stationId, input, lease),
       revokeGrant: async (input) => {
         lease?.assertLive()
         const decoded = decodeTendToolInput("grants.revoke", input)
         if (decoded.id !== undefined) {
           const id = decoded.id as string
-          const grant = (await grantsOr().list()).find((entry) => entry.id === id && entry.issuer === contextId)
+          const grant = (await grantsOr().list()).find((entry) => entry.id === id && entry.issuer === stationId)
           if (grant !== undefined) {
-            await withGrantTransition(grant.sessionId, () => grantsOr().revoke({ issuer: contextId, id }))
+            await withGrantTransition(grant.sessionId, () => grantsOr().revoke({ issuer: stationId, id }))
           }
         } else {
           const sessionId = decoded.sessionId as string
-          await withGrantTransition(sessionId, () => grantsOr().revokeEpoch({ issuer: contextId, sessionId, epoch: decoded.epoch as string }))
+          await withGrantTransition(sessionId, () => grantsOr().revokeEpoch({ issuer: stationId, sessionId, epoch: decoded.epoch as string }))
         }
       },
-      grantCalls: (input) => readGrantCalls(contextId, input, lease),
-      spawn: (input) => spawnInto(contextId, input, lease),
-      kill: (id) => killSession(id, contextId, lease),
-      revive: (id) => reviveSession(id, contextId, lease),
-      move: (id, targetContextId) =>
-        moveSession(id, targetContextId, contextId, lease),
-      archive: (id) => archiveSession(id, contextId, lease),
-      restore: (id) => restoreSession(id, contextId, lease),
-      delete: (id) => deleteSession(id, contextId, lease),
-      deleteArchived: () => deleteArchivedSessions(contextId, lease),
+      grantCalls: (input) => readGrantCalls(stationId, input, lease),
+      spawn: (input) => spawnInto(stationId, input, lease),
+      kill: (id) => killSession(id, stationId, lease),
+      revive: (id) => reviveSession(id, stationId, lease),
+      move: (id, targetStationId) =>
+        moveSession(id, targetStationId, stationId, lease),
+      archive: (id) => archiveSession(id, stationId, lease),
+      restore: (id) => restoreSession(id, stationId, lease),
+      delete: (id) => deleteSession(id, stationId, lease),
+      deleteArchived: () => deleteArchivedSessions(stationId, lease),
       rename: (id, identity) =>
-        renameSession(id, identity, contextId, lease),
+        renameSession(id, identity, stationId, lease),
       draw: (id, card) =>
-        drawCard(id, card, "context", contextId, lease),
-      prompt: (input) => conversationPrompt(input, contextId),
-      draft: (input) => conversationDraft(input, contextId),
-      fork: (input) => conversationFork(input, contextId),
-      abort: (id) => conversationAbort(id, contextId),
-      respond: (input) => conversationRespond(input, contextId),
-      configure: (input) => conversationConfigure(input, contextId, lease),
-      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, contextId)) as ConversationTranscriptReader,
-      agentInfo: (input) => conversationAgentInfo(input, contextId),
-      programs: (input) => conversationPrograms(input, contextId),
-      models: (input) => stationModels(input, contextId),
+        drawCard(id, card, "station", stationId, lease),
+      prompt: (input) => conversationPrompt(input, stationId),
+      draft: (input) => conversationDraft(input, stationId),
+      fork: (input) => conversationFork(input, stationId),
+      abort: (id) => conversationAbort(id, stationId),
+      respond: (input) => conversationRespond(input, stationId),
+      configure: (input) => conversationConfigure(input, stationId, lease),
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, stationId)) as ConversationTranscriptReader,
+      agentInfo: (input) => conversationAgentInfo(input, stationId),
+      programs: (input) => conversationPrograms(input, stationId),
+      models: (input) => stationModels(input, stationId),
     }),
     userVerbs: (): UserSessionVerbs => ({
-      spawnInto: (contextId, input) => spawnInto(contextId, input),
+      spawnInto: (stationId, input) => spawnInto(stationId, input),
       kill: (id) => killSession(id),
       revive: (id) => reviveSession(id),
-      move: (id, contextId) => moveSession(id, contextId),
+      move: (id, stationId) => moveSession(id, stationId),
       archive: (id) => archiveSession(id),
       restore: (id) => restoreSession(id),
       delete: (id) => deleteSession(id),
       deleteArchived: () => deleteArchivedSessions(),
       rename: (id, identity) => renameSession(id, identity),
       desk: (id, desk) => rememberDesk(id, desk),
-      draw: (id, card) => drawCard(id, card, "context"),
+      draw: (id, card) => drawCard(id, card, "station"),
       prompt: (input) => conversationPrompt(input),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
       abort: (id) => conversationAbort(id),
       respond: (input) => conversationRespond(input),
       configure: (input) => conversationConfigure(input),
-      configureContext: (contextId, change) =>
-        configureContext(contextId, change),
+      configureStationDefaults: (stationId, change) =>
+        configureStationDefaults(stationId, change),
       transcript: conversationTranscript as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       programs: (input) => conversationPrograms(input),
       models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),
-      contextPrograms: (input) => contextPrograms(input),
+      stationPrograms: (input) => stationPrograms(input),
       archived: () =>
         writer.current().archived.map((entry) => ({
-          contextId: entry.contextId,
+          stationId: entry.stationId,
           id: entry.session.id,
           displayName: entry.session.displayName,
           ...(entry.session.subtitle === undefined ? {} : { subtitle: entry.session.subtitle }),
@@ -3331,7 +3331,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     ensureAgentCapabilities,
     admitGrantedCall,
     agentGrants: async (sessionId, issuer) => {
-      const owner = writer.current().contexts.find((context) => context.sessions.some((session) => session.id === sessionId && session.alive))
+      const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))
       if (owner?.id !== issuer) return []
       return (await options.grantStore?.list() ?? []).filter((grant) =>
         grant.state === "active" && grant.sessionId === sessionId && grant.issuer === issuer)
@@ -3362,15 +3362,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       conversationCustody = custody
     },
     attachCommandFor,
-    registerAdapter: (contextId, terminal) => {
+    registerAdapter: (stationId, terminal) => {
       prepareAdapterRegistry({
-        removeContextIds: [],
-        replacements: [{ contextId, terminal }],
+        removeStationIds: [],
+        replacements: [{ stationId, terminal }],
       }).commit()
     },
-    unregisterAdapter: (contextId) => {
+    unregisterAdapter: (stationId) => {
       prepareAdapterRegistry({
-        removeContextIds: [contextId],
+        removeStationIds: [stationId],
         replacements: [],
       }).commit()
     },

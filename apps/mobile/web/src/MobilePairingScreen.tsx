@@ -39,7 +39,7 @@ export function MobilePairingScreen(props: Omit<ComponentProps<typeof PairingScr
     setOpening(true)
     setScanRefusal(null)
     try {
-      try { window.sessionStorage.setItem(DRAFT_KEY, code) } catch { /* Native context still carries the draft if browser storage is unavailable. */ }
+      try { window.sessionStorage.setItem(DRAFT_KEY, code) } catch { /* Native station still carries the draft if browser storage is unavailable. */ }
       await camera(code)
     } catch {
       try { window.sessionStorage.removeItem(DRAFT_KEY) } catch { /* Storage can be unavailable. */ }

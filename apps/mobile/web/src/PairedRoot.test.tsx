@@ -5,7 +5,7 @@
  * daemon's network arm and a memory credential store. What it proves
  * (UX-04's empty phone Home): pairing into an empty world keeps the
  * credential and shows 'No stations yet'; New station… reaches Settings ›
- * Contexts and ‹ returns Home; the last context leaving keeps the pairing;
+ * Stations and ‹ returns Home; the last station leaving keeps the pairing;
  * only the daemon's own device-unpaired refusal clears it back to the code.
  */
 
@@ -53,9 +53,9 @@ const memoryStore = (): DeviceStore & { readonly held: () => StoredDevice | null
 }
 
 const envelope = (sequence: number) => ({ protocolVersion: 1, daemonInstanceId: "d-1", streamId: "s-1", sequence })
-const snapshotOf = (contexts: readonly { id: string; title: string }[], revision: number) => ({
+const snapshotOf = (stations: readonly { id: string; title: string }[], revision: number) => ({
   revision,
-  contexts: contexts.map((context) => ({ id: context.id, title: context.title, updatedRevision: revision, draw: null, view: null, pendingVersion: null, sessions: [], frame: null })),
+  stations: stations.map((station) => ({ id: station.id, title: station.title, updatedRevision: revision, draw: null, view: null, pendingVersion: null, sessions: [], frame: null })),
   machinePins: [],
 })
 
@@ -70,7 +70,7 @@ const liveStream = () => {
   line({ type: "status", status: "ready" })
   return {
     stream,
-    snapshot: (contexts: readonly { id: string; title: string }[], revision: number) => line({ type: "snapshot", snapshot: snapshotOf(contexts, revision) }),
+    snapshot: (stations: readonly { id: string; title: string }[], revision: number) => line({ type: "snapshot", snapshot: snapshotOf(stations, revision) }),
     end: () => controller.close(),
   }
 }
@@ -110,7 +110,7 @@ const networkArm = () => {
 
 const home = (view: ReturnType<typeof render>) => view.container.querySelector("[data-phone-home]")
 
-test("a phone pairs into an empty world and stays paired: 'No stations yet', New station… to Settings › Stations and back, the last context leaving, and only revocation clears the credential", async () => {
+test("a phone pairs into an empty world and stays paired: 'No stations yet', New station… to Settings › Stations and back, the last station leaving, and only revocation clears the credential", async () => {
   setScreenWidth(390)
   installPairingScanner()
   const arm = networkArm()
@@ -147,7 +147,7 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   fireEvent.click(within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "Back" }))
   await waitFor(() => expect(home(view)).not.toBeNull())
 
-  /* A context arrives, then leaves again: the pairing rides both. */
+  /* A station arrives, then leaves again: the pairing rides both. */
   await act(async () => {
     arm.stream().snapshot([{ id: "workers", title: "Workers" }], 2)
   })

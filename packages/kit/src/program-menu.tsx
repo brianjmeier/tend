@@ -12,7 +12,7 @@
  * a popover anchored to the trigger.
  *
  * Rows come from a read (`sessions.programs` for a conversation,
- * `contexts.programs` for a session not yet started): each carries where
+ * `stations.programs` for a session not yet started): each carries where
  * the program stands on the machine — ready, installed, not signed in, not
  * installed, unavailable. Installed rows with no further fact stay one line;
  * refused rows print the daemon's short reason under the name (C8). A row that cannot be chosen
@@ -97,7 +97,7 @@ export type ProgramAvailability = Availability & {
 export const useProgramAvailability = (input: {
   readonly open: boolean
   readonly active: boolean
-  /** What the rows are for — a session's id, or a context's for a session
+  /** What the rows are for — a session's id, or a station's for a session
    *  not yet started. A change clears the rows and drops the old answer. */
   readonly key: string
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
@@ -345,7 +345,7 @@ export function ProgramMenu({
 
 /**
  * The picker a session starts from (AG-03): the same trigger and rows as
- * the conversation's Provider menu, over the context's catalog. It wears
+ * the conversation's Provider menu, over the station's catalog. It wears
  * the station's declared agent — by the name and mark the snapshot
  * carries for it, before any read, as a conversation's control wears its
  * glance — until a program is picked, and the pick is the caller's to
@@ -353,7 +353,7 @@ export function ProgramMenu({
  * is open, exactly as the conversation's are.
  */
 export function ProgramPicker({
-  contextId,
+  stationId,
   agent,
   value,
   onPick,
@@ -363,7 +363,7 @@ export function ProgramPicker({
   row = false,
   blocked = false,
 }: {
-  readonly contextId: string
+  readonly stationId: string
   /** The station's declared agent — the default — with its face. */
   readonly agent: ProgramIdentity
   /** The picked program, or null for the default. */
@@ -388,7 +388,7 @@ export function ProgramPicker({
   const availability = useProgramAvailability({
     open: open && !blocked,
     active: true,
-    key: contextId,
+    key: stationId,
     load,
     ...(intervalMs === undefined ? {} : { intervalMs }),
     ...(timers === undefined ? {} : { timers }),
@@ -410,7 +410,7 @@ export function ProgramPicker({
     <div
       ref={container}
       className={cx("relative flex items-center", row ? "mx-4 h-11 border-b border-line" : "shrink-0")}
-      data-start-picker={contextId}
+      data-start-picker={stationId}
     >
       <ProgramTrigger face={face} open={open && !blocked} blocked={blocked} row={row} onPress={() => setOpen((held) => !held)} />
       {open && !blocked ? (

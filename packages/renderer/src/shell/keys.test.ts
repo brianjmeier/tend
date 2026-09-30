@@ -97,7 +97,7 @@ describe("the shell's keys", () => {
 })
 
 describe("the two keybinds from the wire round (ledger 5d8c85d5)", () => {
-  test("⌘, opens Settings and ⌘⇧R reloads the contexts, from a field too; bare , and r do nothing", () => {
+  test("⌘, opens Settings and ⌘⇧R reloads the stations, from a field too; bare , and r do nothing", () => {
     const chord = (key: string, shiftKey = false) => ({ key, metaKey: true, ctrlKey: false, shiftKey, altKey: false })
     expect(shellCommandOf(chord(","), true)).toEqual({ kind: "settings" })
     expect(shellCommandOf(chord("r", true), true)).toEqual({ kind: "reload" })

@@ -2,17 +2,17 @@
 
 *What is built, how it fits together, and where to change it. The product
 law lives in [`rebuild-plan.md`](rebuild-plan.md); this file explains the
-shipped shape. Vocabulary (context, region, session, card, draw, verb,
+shipped shape. Vocabulary (station, region, session, card, draw, verb,
 frame, machine, terminal) is defined once in the plan's glossary and used
 here without redefinition.*
 
 ## 1. The law and the ownership layers
 
 **Tend is a library; the daemon hosts what you define with it.** A user
-writes a workflow as trusted TypeScript — a *context* — and Tend renders
+writes a workflow as trusted TypeScript — a *station* — and Tend renders
 it. Tend core interprets nothing it is handed: what counts as a worker, a
-PR, or a review is context code's business. The `Tend` interface and its
-`TEND_TOOL_DEFINITIONS` catalogue define the public verbs and reads. Context
+PR, or a review is station code's business. The `Tend` interface and its
+`TEND_TOOL_DEFINITIONS` catalogue define the public verbs and reads. Station
 code, agents inside sessions, and the app use the same powers; callers differ
 in scope, enforced by identity. Each descriptor is stamped `kind: "verb"` or
 `kind: "read"`, and tool schemas and app affordances derive from that catalogue.
@@ -20,7 +20,7 @@ Lifecycle registration through `manage` stays local to an activation.
 
 | Layer | Where | Language | Owns |
 |---|---|---|---|
-| Trusted context code | inside its owning daemon | author's TypeScript | workflow loops, actions, arrivals, draws |
+| Trusted station code | inside its owning daemon | author's TypeScript | workflow loops, actions, arrivals, draws |
 | Daemon (`apps/daemon/`) | one long-lived process per machine | TypeScript (Bun), Effect only internally | state, wire, hosting, sessions, remote machines, phone gateway and home end of the seal |
 | Native shell (`native/tend-shell/`) | desktop or mobile app process | Rust | platform lifecycle and capabilities; shared sealed connection, line keeper, and local proxy |
 | Platform entry points (`apps/desktop/`, `apps/mobile/`) | the respective webview | TypeScript | client and capability adapters, platform bootstrap and packaging |
@@ -28,7 +28,7 @@ Lifecycle registration through `manage` stays local to an activation.
 | Public contracts (`packages/tend/`, `packages/protocol/`, `packages/boards/`) | their consumers | TypeScript | authoring surface, wire/presentation contracts, pure board data and operations |
 | Program adapters | inside each session | shipped source | registering the derived tools in the agent |
 
-Context code is *installed and trusted by the user* — the security boundary
+Station code is *installed and trusted by the user* — the security boundary
 is not around it. The hardening (exact decoders, allowlists, owner-private
 files) is against accidents, drift, and the local multi-user surface, not
 against the author.
@@ -37,7 +37,7 @@ against the author.
 loads the long-lived `apps/daemon/src/bootstrap/daemon-sidecar.ts`; its other mode runs the
 short-lived discovery worker described below. The router reads its mode flags
 from leaves, and the daemon reaches the worker client lazily
-(`contexts/context-discovery-worker-dispatch.ts`), so a worker child evaluates
+(`stations/station-discovery-worker-dispatch.ts`), so a worker child evaluates
 only the discovery and build modules it runs, never `effect` or the daemon's
 runtime. The reading and hosting custody roles are detailed in §6.
 
@@ -68,17 +68,17 @@ adapter can vary; they are not themselves a measure of depth.
 
 ### The state document and its one writer
 
-- `apps/daemon/src/state/state-document.ts` — the document shape (`revision`, `contexts`,
+- `apps/daemon/src/state/state-document.ts` — the document shape (`revision`, `stations`,
   `archived`, `invocations`, `retainedInvocations`, `requests`) and its public
-  projection `projectSnapshot`. Each context's `updatedRevision` is the
+  projection `projectSnapshot`. Each station's `updatedRevision` is the
   owning writer revision of its last serialized public change;
-  `sameVisibleContext` compares that projection canonically, ignoring the
+  `sameVisibleStation` compares that projection canonically, ignoring the
   stamp itself, object prototypes, and JSON object-key insertion order.
   `SessionRecord` keeps what the wire never
   sees: the recorded `launch`, the session `token`, the
   `terminalSessionId`, the durable `mail` mailbox (its own monotonic
   `revision`, retained `bytes`, and message bodies), and the
-  `lifecycleOwner` recorded at spawn when the spawning context declares a
+  `lifecycleOwner` recorded at spawn when the spawning station declares a
   `sessionLifecycle` section. Both are optional exactly like
   `updatedRevision`, so documents written before them decode unchanged; the
   wire's sessions carry only the `mail: {revision, count}` summary
@@ -87,13 +87,13 @@ adapter can vary; they are not themselves a measure of depth.
   conditions in the pinned `FRAME_KINDS` order. `decodeStateDocument` is a
   hostile exact-key decoder for the *current* shape only: it never
   backfills a fact an older build did not write. `requests` is the list of
-  durable requests between contexts on this daemon (SDK-08): each
-  `RequestRecord` is the SDK's `ContextRequest` — `from` stamped from the
+  durable requests between stations on this daemon (SDK-08): each
+  `RequestRecord` is the SDK's `StationRequest` — `from` stamped from the
   caller, `to`, an opaque `kind`, `input` and outcome — plus the
   `openedRevision` of the commit that opened it; the decoder requires the
   list in strictly ascending `openedRevision` order with unique ids, so a
   receiver reads one total order.
-- `apps/daemon/src/contexts/context-requests.ts` — the one owner of that
+- `apps/daemon/src/stations/station-requests.ts` — the one owner of that
   list, built by the session host beside mail on a child of its scope.
   `open`, `settle` and `forget` are plain commits through the writer (each
   checks the scope's admission and refuses with the shutdown sentence once
@@ -101,25 +101,25 @@ adapter can vary; they are not themselves a measure of depth.
   who may, every bound, every refusal's words — are
   `packages/tend/src/request-rules.ts`, pure transitions over a list that
   the request test kit in `tend/testing` applies too. `to` must name a
-  context in this daemon's document (ADR 2026-09-23). A sweep at start and
+  station in this daemon's document (ADR 2026-09-23). A sweep at start and
   one subscription keep the list honest: a receiver whose record leaves the
   document has every request still pending to it refused in its name, an
-  answered request whose context sender has gone is dropped, and every
+  answered request whose station sender has gone is dropped, and every
   request of a session sender that has gone is dropped. Hosting projects
-  `ctx.requests` (pending to the context) and `ctx.asked` (opened by it)
+  `ctx.requests` (pending to the station) and `ctx.asked` (opened by it)
   from the same committed document as `ctx.sessions`; a session-owned
-  context's `listRequests` reads only its own. `projectSnapshot` adds each
-  context's `requests: { waiting, asked }` counts — never a body — which the
+  station's `listRequests` reads only its own. `projectSnapshot` adds each
+  station's `requests: { waiting, asked }` counts — never a body — which the
   board stream and the daemon channel decode as an exact pair, and the
-  writer stamps a context's recency from that same projection; the renderer
+  writer stamps a station's recency from that same projection; the renderer
   reads rows on demand through `requests.list` (`listRequests` on the
   client port; remote-routing sends a remote station's read to its
   machine), re-reads them while open as the counts move, and prints them
   with the kit's `RequestList`. A pending row's Refuse (`refuseRequest` on
   the client port, `requests.settle` with a one-line refusal and the
-  station's `contextId`, which remote-routing sends to the station's
+  station's `stationId`, which remote-routing sends to the station's
   machine) is the person's hand; the rules in `request-rules.ts` let the person answer a
-  request to any station, and a session only one addressed to the context
+  request to any station, and a session only one addressed to the station
   that holds it.
 - `apps/daemon/src/state/state-document-version.ts` — the file's version and
   the migration ladder (CS-05). The persisted file wears two envelope keys
@@ -130,14 +130,14 @@ adapter can vary; they are not themselves a measure of depth.
   applied to the raw JSON from the file's version up to the current one —
   and only then the strict decoder. Version 0 is the unversioned document
   every earlier build wrote; its rung supplies the facts that used to be
-  backfilled ad hoc: `updatedRevision` 0 for a context written before
+  backfilled ad hoc: `updatedRevision` 0 for a station written before
   recency and first-sighting `createdAt`/`lastActiveAt` for a session
   written before the clocks (ledger 18 a), and the `writerBuild` stamp the
   last unversioned build (CS-04, #101) put on the document itself is read as
   the file's `buildId` and dropped from the document. The 1 → 2 rung names
   the user as the hand of a failed launch written before the caller was
   stored (PR-03); the 2 → 3 rung drops the retired Inbox feed — the
-  document's `inbox` record, each context's `inboxItems`, and the refused
+  document's `inbox` record, each station's `inboxItems`, and the refused
   actions' `failed` records it listed (a replayable answer keeps its outcome
   and message; one kept under a minted key only for the feed goes whole); the
   3 → 4 rung adds the empty `requests` list — no request stood before them. A new
@@ -186,7 +186,7 @@ adapter can vary; they are not themselves a measure of depth.
   teardown) perform those effects outside the writer; every accepted document
   change from every caller eventually enters as a synchronous pure update
   function applied by this one serialized writer. The writer bumps the
-  revision, stamps only contexts whose public projection changed,
+  revision, stamps only stations whose public projection changed,
   deep-freezes the result, and persists through the shared durable document
   owner before publishing or resolving — *a verb's promise resolves on accept, not
   on render*. Monotonic revisions, immutable snapshots, and last-write-wins
@@ -206,11 +206,11 @@ adapter can vary; they are not themselves a measure of depth.
 - `apps/daemon/src/state/snapshot-merge.ts` — the reading daemon's merged canvas: the local
   snapshot plus each machine's last-good remote snapshot, renumbered on the
   reader's own revision counter. It extends the local writer clock and
-  re-mints every later visible local or remote context change onto that one
+  re-mints every later visible local or remote station change onto that one
   comparable clock; raw remote revision magnitudes never escape. A remote
-  context's first observation is a neutral revision-0 baseline, not invented
+  station's first observation is a neutral revision-0 baseline, not invented
   activity. Also the home of cross-machine ambiguity
-  (`contextIsAmbiguous`, `sessionIsAmbiguous`) and the `reconnecting` /
+  (`stationIsAmbiguous`, `sessionIsAmbiguous`) and the `reconnecting` /
   `provisioning` machine states. Behind `reconnecting` stands the typed
   connection state (`packages/protocol/src/connection-state.ts`): the frame's
   `detail` is that state's sentence — a first drop still reads
@@ -269,18 +269,23 @@ reader-owned ledger.
 
 | File | Truth it holds |
 |---|---|
-| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`) | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, and any file the daemon refused set aside by name |
-| `remote-context-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |
-| `hosted-staging/` + promoted trees | context source this hosting daemon was handed |
+| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`) | that daemon's own hosted canvas: stations, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, and any file the daemon refused set aside by name |
+| `remote-station-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |
+| `hosted-staging/` + `hosted-stations/` | station source this hosting daemon was handed, staged and promoted |
 | `program-adapters-v1/` | the materialized pi shim + extension (§5) |
 | `files/` | private machine-local attachment snapshots, leases, and durable session claims |
 | `tend.sock` / `tend.sock.lock` | the wire and the pid lock the next daemon retires this one through |
 | `daemon.log` (+ `.1`…`.3`) | the daemon's diagnostics: every `daemonLog` line, every bare `console.error`, the discovery worker's stderr and the shell's own restart notes, rotated at 4 MiB into three kept generations (`packages/protocol/src/daemon-log.ts`) |
 
+A state directory a build before the station rename left is moved to these
+names once, under the daemon lock, before any store opens
+(`apps/daemon/src/state/station-layout-migration.ts`; ADR
+`2026-09-30-station-rename.md`).
+
 Settings are the shell's truth (`settings.rs`, `settings.json` in the app
-config dir), never the daemon's. `contextOrder` is `recent` by default and is
-omitted at that default for downgrade compatibility; `directory` is the
-explicit alternative.
+config dir), never the daemon's. `stationsDirectory` names the stations root;
+a file written before the station rename says `contextsDirectory`, which reads
+as the same key and is saved under the new one.
 
 ### The wire
 
@@ -289,10 +294,10 @@ socket: `GET /v1/health`, `GET /v1/board/stream` (NDJSON: `hello` with
 build identity and optional deployment generation, `status`, then coalesced
 snapshots, every line in the
 `{protocolVersion, daemonInstanceId, streamId, sequence, type}` envelope),
-`GET /v1/views/<contextId>/<fingerprint>` (immutable view bundles), and
+`GET /v1/views/<stationId>/<fingerprint>` (immutable view bundles), and
 `POST /v1/rpc/<name>` for everything else. The procedure namespace mirrors
 the SDK: its catalogue verbs — `sessions.send` among them —
-`actions.<contextId>.<action>`, the reads (`tools`, `sessions.attach`,
+`actions.<stationId>.<action>`, the reads (`tools`, `sessions.attach`,
 `sessions.archived`, and the mail reads `sessions.messages` /
 `sessions.await`), and the daemon-to-daemon hosting procedures
 (`host.sync`, `host.activate`, `host.reload`).
@@ -303,7 +308,7 @@ devices receive drafts so an unsent comment follows the person between
 devices.
 The user-only `machines.upload` and `machines.discard` infrastructure calls
 address a machine rather than a session. The machine strategy executes them
-in process for local contexts or forwards them to the owning SSH daemon.
+in process for local stations or forwards them to the owning SSH daemon.
 
 Request budgets are defined by `packages/protocol/src/request-limits.ts` and
 mirrored in `native/tend-shell/src/request_limits.rs`: ordinary request bodies
@@ -320,7 +325,7 @@ is refused. That is not secrecy against the user, who holds the socket; it
 is the guarantee that an agent never reads as someone else. Authorship on
 `sessions.send` is stamped from the same verified credential and never from
 the body. `ProcedureExecutionContext` is what carries that: the resolved
-`caller` (user or agent, with its session and context) and the caller's
+`caller` (user or agent, with its session and station) and the caller's
 `AbortSignal`, so a bounded `sessions.await` ends when its request does
 rather than outliving it.
 
@@ -415,7 +420,7 @@ reserves a closed transport-only parent carrier. Its implementation is pending:
 shared protocol vocabulary/limits, the native unary adapter and daemon ingress
 will own that boundary; desktop caller wiring stays in its platform adapter. It adds
 no SDK argument, authority, durable invocation identity or exporter. Invalid
-optional context is distinct from invalid operational envelopes; the ADR defines
+optional station is distinct from invalid operational envelopes; the ADR defines
 the narrow policy and required integration proofs.
 
 ### The authoring surface
@@ -424,7 +429,7 @@ the narrow policy and required integration proofs.
 its siblings: `handle.ts` (the `Tend` interface and wire types),
 `catalogue.ts` (the tool definitions and their decoder), `machines.ts`
 (`local()` / `ssh()` and the public `Terminal` / `Machine` seams),
-`context-config.ts` (every key `defineStation` takes, each documented once,
+`station-config.ts` (every key `defineStation` takes, each documented once,
 in one screen), `station-admission.ts` (the refusals `defineStation` runs once,
 and the readings the daemon takes off an admitted config), and `refusals.ts`
 (how the surface refuses). Two load-bearing derivations keep the "one list
@@ -442,19 +447,19 @@ read twice" promise:
   type of `run`'s `input`, and the tool schema adapters serve.
 
 **An action knows its caller.** `run`'s `ctx` is `ActionProps` — the
-ordinary context props plus `caller`, an `ActionCaller` of `{kind: "user"}`
-or `{kind: "agent", sessionId}` resolved in `context-hosting.ts` from the
+ordinary station props plus `caller`, an `ActionCaller` of `{kind: "user"}`
+or `{kind: "agent", sessionId}` resolved in `station-hosting.ts` from the
 credential the wire verified, never from input. `access: "user"` keeps an
-action with the user; absent or `"context"` serves it to that context's
-agents; `"all"` deliberately publishes it to agents in other contexts on
+action with the user; absent or `"station"` serves it to that station's
+agents; `"all"` deliberately publishes it to agents in other stations on
 the same daemon. A user-only action is omitted from every agent's served
 tool list *and* refused at the daemon boundary when a session credential
 calls it — the omission is presentation, the refusal is the boundary.
 
 **`sessionLifecycle` is an optional authored section**: a required `remove(tend, event, ctx)` and an
-optional `restore(tend, session, ctx)`, validated by `defineContext` like
-every other key. When a context declares it, spawn records one narrow core
-fact on the session — `lifecycleOwner: {contextId}`. It is a durable
+optional `restore(tend, session, ctx)`, validated by `defineStation` like
+every other key. When a station declares it, spawn records one narrow core
+fact on the session — `lifecycleOwner: {stationId}`. It is a durable
 dispatch address, not authored metadata: it rides the live and the archived
 record, survives daemon restart, and never changes on move, so archive,
 kill, and restore can still reach the code that owns the session's external
@@ -466,14 +471,14 @@ A station declares the names it needs — `credentials: ["LINEAR_API_KEY",
 `tend.credentials.read(name)`; the one station that declares a name writable
 may `tend.credentials.write` it back. Both are handle-only, like
 `stations.host`: no catalogue entry, no wire verb, no agent tool, so a value
-has no road into a transcript. `apps/daemon/src/contexts/station-credentials.ts`
+has no road into a transcript. `apps/daemon/src/stations/station-credentials.ts`
 holds the store: one 0600 file per name under `<state>/credentials/` behind
 a `CredentialBackend` seam a keychain can fill later. Each daemon keeps the
 credentials of the stations it hosts and none crosses the machine link; the
 user-only `credentials.list` (declared names, entered or not, per host) and
 `credentials.enter` are what Settings › Credentials draws from.
 
-`tend.manage` (backed by `apps/daemon/src/contexts/managed-work.ts`) is public lifecycle
+`tend.manage` (backed by `apps/daemon/src/stations/managed-work.ts`) is public lifecycle
 machinery — not a verb, not a catalogue entry, not a wire procedure: work
 registered synchronously against the
 current activation has teardown invoked exactly once when the result settles
@@ -492,13 +497,13 @@ activation's stale closures are fenced from writing through old handles.
 
 ### Hosting: discovery → build → activation → supervision
 
-- `apps/daemon/src/contexts/context-discovery.ts` — walks the contexts root one level deep and
+- `apps/daemon/src/stations/station-discovery.ts` — walks the stations root one level deep and
   fingerprints each directory twice: the *whole* tree (any change) and the
   *activation* graph (the entry's actual Bun-resolved import graph — a
   view-only change rebundles without reactivating). Also collects the
   bounded transfer snapshot for remote sync (4,096 files / 64 MiB,
   external links carried beside their logical anchors).
-- `apps/daemon/src/contexts/context-discovery-worker-{client,entry,protocol}.ts` — the resource
+- `apps/daemon/src/stations/station-discovery-worker-{client,entry,protocol}.ts` — the resource
   boundary around those resolver-graph scans. Bun 1.3.5 retains substantial
   native bundler memory after repeated graph builds in a long-lived process,
   so each hosting poll fingerprints its complete, stably ordered directory
@@ -511,47 +516,47 @@ activation's stale closures are fenced from writing through old handles.
   invalid graph cannot abort healthy discovery. Hosting displays the cause on
   the last-good activation or a directory-titled placeholder and retries on
   ordinary discovery. Unreadable child directories remain present instead of
-  triggering removal. Contexts-root and worker infrastructure failures still reject the pass;
+  triggering removal. Stations-root and worker infrastructure failures still reject the pass;
   publication/journal callers still require every fingerprint to succeed.
   Remote sync prepares transfer bytes before asking hosting to retire a prior
   local activation or remote identity, preserving last-good work when collection
   fails between discovery and handoff. Durable recovery and ownership barriers
   still complete before the daemon exposes its wire.
-- `apps/daemon/src/contexts/context-build.ts` — bundles and evaluates `tend.context.ts` with
+- `apps/daemon/src/stations/station-build.ts` — bundles and evaluates `tend.station.ts` with
   the daemon's own `tend` / `tend/terminals` modules synthesized in (no
-  install step exists; the compiler identity is shared, so `defineContext`
+  install step exists; the compiler identity is shared, so `defineStation`
   in author code *is* the daemon's), then re-validates the export through
-  `defineContext` itself. 30 s evaluation timeout.
-- `apps/daemon/src/contexts/context-hosting.ts` — the reconciler and the largest hosting
+  `defineStation` itself. 30 s evaluation timeout.
+- `apps/daemon/src/stations/station-hosting.ts` — the reconciler and the largest hosting
   module: activations, hot reload (a failed reload keeps the last working
   version and wears `reload-failing`), duplicate-id arbitration,
-  `context-unavailable` for removed contexts with retained sessions, the
+  `station-unavailable` for removed stations with retained sessions, the
   per-version view store, action invocation, and the delegation seam to
   remote machines. Each condition kind has one owner.
-- `apps/daemon/src/contexts/context-activation.ts` — one complete activation
+- `apps/daemon/src/stations/station-activation.ts` — one complete activation
   lifetime: its revocable handle, managed-work scope, and prepared loop. The
   writer's synchronous commit handoff installs the next activation and revokes
   the old one before publication. Retirement starts loop and managed-work
   cleanup exactly once and retains their drain promise even after the active
   pointer moves. A replacement does not wait for old work to drain.
-- `apps/daemon/src/contexts/context-view-store.ts` — the feature-owned immutable
+- `apps/daemon/src/stations/station-view-store.ts` — the feature-owned immutable
   bundle lookup contract used by hosting, remote coordination, and transport.
   Hosting does not depend on the HTTP server to describe its view store.
-- `apps/daemon/src/contexts/loop-host.ts` — one-shot timer chains (a loop never overlaps
+- `apps/daemon/src/stations/loop-host.ts` — one-shot timer chains (a loop never overlaps
   itself), failure backoff (2×, 4×… capped at max(5 min, `every`)),
   `loop-failing` narration, on the injected clock from
   `runtime/timers.ts`.
-- `apps/daemon/src/contexts/condition-narration.ts` — the one way any module speaks on a frame:
+- `apps/daemon/src/stations/condition-narration.ts` — the one way any module speaks on a frame:
   replace exactly your own kind, write nothing when unchanged. Per-kind
   ownership holds by construction.
 
 **Native stations (the second root).** A desktop daemon may be told the app
-bundle's own `native/` tree beside the user's contexts root. The bundle ships
-one native — Workers (`examples/contexts/brian/contexts/workers`, its `lib`
+bundle's own `native/` tree beside the user's stations root. The bundle ships
+one native — Workers (`examples/stations/brian/stations/workers`, its `lib`
 link dereferenced, tests and `settings.json` left out). The daemon hosts a
 native from a composed directory it owns (`<stateDirectory>/stations/<name>/`):
 the shipped tree with the person's overlay laid over it by path. The overlay
-is `<contextsRoot>/<name>/` holding no station entry — the person's files for
+is `<stationsRoot>/<name>/` holding no station entry — the person's files for
 a shipped station, `settings.json` today. Composition is a real tree, so the
 fingerprint, the transfer snapshot, the journal and remote sync see one
 ordinary directory; it is rebuilt before the pass reads it whenever either the
@@ -610,7 +615,7 @@ subscribers (`packages/protocol/src/conversation-wire.ts` is the shared
 vocabulary and its hostile decoders). `packages/renderer/src/chat/chat-session.ts`
 folds snapshots (authoritative) and progress (transient) into one
 `ChatModel`; `SessionSurface` and `option-cards.ts` paint from it, and
-`program-palette.ts` shapes `sessions.agentInfo` for authored contexts from
+`program-palette.ts` shapes `sessions.agentInfo` for authored stations from
 the program's description. No module on that path names a program.
 
 `packages/tend/src/terminals.ts` ships zellij and tmux as free defaults written
@@ -624,19 +629,19 @@ than argv or serialized layouts.
 
 ### Views and components
 
-Context code runs in Bun; pixels render in the browser. The split is the
-whole reason draws exist as data. `apps/daemon/src/contexts/context-view.ts` bundles
+Station code runs in Bun; pixels render in the browser. The split is the
+whole reason draws exist as data. `apps/daemon/src/stations/station-view.ts` bundles
 `tend.view.tsx` browser-target with the shared specifiers
-externalized; `packages/protocol/src/context-view-surface.ts` is the cross-process interface
+externalized; `packages/protocol/src/station-view-surface.ts` is the cross-process interface
 at that seam (size caps, route pattern, the exact module/name lists),
 imported by the daemon, the renderer, and mirrored by the Rust bridge.
-`packages/renderer/src/contexts/tend-view-runtime.ts` publishes the singletons blob-imported
-bundles resolve against; `packages/renderer/src/contexts/RegionView.tsx` imports the bundle behind
+`packages/renderer/src/stations/tend-view-runtime.ts` publishes the singletons blob-imported
+bundles resolve against; `packages/renderer/src/stations/RegionView.tsx` imports the bundle behind
 `view.href`, caches per href, and falls back to the default view inside an
 error boundary.
 
-A context view is a leaf of the render world: data reaches it through the
-draw and leaves through dispatch. `buildContextViewModule` refuses a view
+A station view is a leaf of the render world: data reaches it through the
+draw and leaves through dispatch. `buildStationViewModule` refuses a view
 whose graph reaches `node:` or the daemon SDK (`tend`, `tend/terminals`),
 naming the import chain and the remedy; pure local modules and `@ui/` shared
 components pass untouched.
@@ -644,13 +649,13 @@ components pass untouched.
 `packages/kit/src/` holds the public components and droppable source users
 copy. Its `board-authoring/` half (ST-08) is pure — Tend's board actions and
 flowchart and placement helpers, no React — and is the one part of `tend/kit`
-the daemon also serves to a station's own code (`context-build.ts`; the
-specifier is `STATION_CONTROLLER_KIT_SPECIFIER`). `apps/daemon/src/contexts/install-context-types-plan.ts` names the
-served SDK and kit entries; `install-context-types.ts` emits their editor
+the daemon also serves to a station's own code (`station-build.ts`; the
+specifier is `STATION_CONTROLLER_KIT_SPECIFIER`). `apps/daemon/src/stations/install-station-types-plan.ts` names the
+served SDK and kit entries; `install-station-types.ts` emits their editor
 contracts from the repository's actual sources. Build-time source embedding for
 shipped program adapters uses `read-source.macro.ts`. Shared tokens and semantic
-component styles live in `packages/kit/src/design-system.css`; context view styles compile
-against that same source. `context-view-resolution.ts` owns the shared `@ui/`
+component styles live in `packages/kit/src/design-system.css`; station view styles compile
+against that same source. `station-view-resolution.ts` owns the shared `@ui/`
 lookup rules used by discovery, bundling, and style compilation, keeping those
 consumers independent of one another. The two voices — the agent's card slot in the hand, everything else
 in print — are a convention that travels with the component file;
@@ -678,7 +683,7 @@ The bundled mobile launcher registers its selected HTTP(S) origin with the
 native pairing plugin before navigating to a relay, LAN page, or sealed local
 proxy. That origin receives only `pairing:allow-open-scanner`, which navigates
 to a fixed bundled scanner URL, carrying only a bounded draft code and the
-light/dark appearance. The bundled-only context getter exposes these UI values
+light/dark appearance. The bundled-only station getter exposes these UI values
 without the captured return URL. Camera access, origin registration, and the
 return command remain bundled-only. Returning restores the captured URL
 exactly, including the local proxy port that owns the device credential.
@@ -752,7 +757,7 @@ the background. Durable remote cards therefore remain honest provisioning
 placeholders while the local canvas is already usable. Local declarations,
 new SSH declarations, and restored remote ownership are arbitrated together
 before any activation, so opening earlier cannot create a duplicate-id window.
-A context directory
+A station directory
 appears → a disposable worker fingerprints the complete discovery batch →
 build → validate → activate; the file's top level runs once per activation,
 and each activation gets a fresh managed-work scope. Edit the entry graph →
@@ -762,72 +767,72 @@ scope drains bounded). Edit only the view → rebundle without reactivating.
 Break the build → last working version keeps running under
 `reload-failing`.
 
-**The five shipped UI/session flows.** These are template contexts, not Tend
+**The five shipped UI/session flows.** These are template stations, not Tend
 features: each is full source under the `rebuild-plan.md` §9 deal and proves a
 different composition of loops, actions, views, sessions, and draws.
 
-- [Shells](../examples/contexts/shells/tend.context.ts) is the copy-first
+- [Shells](../examples/stations/shells/tend.station.ts) is the copy-first
   minimum. Its **Open shell** button dispatches `open-shell`, which spawns one
   ordinary `/usr/bin/env bash -l` session. The default card supplies take-over
   and **Kill Shell**; no loop or special shell route exists.
-- [Workers](../examples/contexts/workers/tend.context.ts) is pull-driven
+- [Workers](../examples/stations/workers/tend.station.ts) is pull-driven
   automation. Each loop reads assigned Linear tickets, then spawns, revives,
   renames, and redraws one working session per ticket. Work that is no longer
   assigned is archived only after a complete follow-up read proves it is no
   longer active.
-- [Planner](../examples/contexts/planner/tend.context.ts) separates seeing from
+- [Planner](../examples/stations/planner/tend.station.ts) separates seeing from
   starting. Its loop draws assigned tickets grouped by Linear project and
   starts nothing; the human's **Plan** button dispatches the user-only `plan`
   action, which point-reads the ticket (a stale identity refuses speakably)
   and reuses, revives, or spawns the ticket's session. The ticket link remains
   a normal browser link; an agent's tools never carry the action.
-- [PR Babysitters](../examples/contexts/pr-babysitters/tend.context.ts) is
+- [PR Babysitters](../examples/stations/pr-babysitters/tend.station.ts) is
   object-first supervision. Its loop draws the authored PRs with their stack
   and CI facts, redraws the cards of sessions the user already started, and
   archives a babysitter only after a complete GitHub read proves its PR is no
   longer open — it never spawns or revives on its own. The user-only
   **Babysit** action re-reads the chosen PR and spawns (or returns) its one
   focused session.
-- [PR Reviewers](../examples/contexts/pr-reviewers/tend.context.ts) is the
+- [PR Reviewers](../examples/stations/pr-reviewers/tend.station.ts) is the
   deliberate middle ground. The loop draws incoming review requests with
   stack/CI state and prepares nothing — no checkout, no waiting session. The
   user-only **Review** action point-reads the PR, prepares its private
   checkout, and spawns the reviewing session, in that order. A merged PR's
   session leaves through the one `sessions.archive` implementation: the
-  context's `sessionLifecycle.remove` hook deletes the managed checkout
+  station's `sessionLifecycle.remove` hook deletes the managed checkout
   before the archive commits, and a failed removal refuses the verb, leaving
   the session visible and recoverable. Stack/CI presentation and the PR link
   remain view code.
 
 **Disposable workflow visualization.** An installed-app demonstration used four
-ordinary contexts named Intake, Inspect, Prove, and Done. An action spawned
+ordinary stations named Intake, Inspect, Prove, and Done. An action spawned
 ordinary sibling sessions; arrival callbacks moved them forward; the same
 session ids and agent card draws survived each ownership move and made the
 workflow visible. This is architectural composition, not a sixth product flow:
 Tend stored no workflow graph, stage kind, or coordinator concept. The
-disposable context code supplied those meanings using sessions, moves,
+disposable station code supplied those meanings using sessions, moves,
 arrivals, and opaque draws. The demonstration predates the forward-endpoint
 repair; the final live acceptance record remains in Git history
 (`.scratch/rebuild/progress.md`, before the September 2026 backlog cleanup).
 
 All external feeds in the shipped templates paginate to exhaustion within a
 1,000-page bound and fail the whole refresh closed on a partial read. Their
-subprocess adapter also demonstrates the lifecycle callback a copied context
+subprocess adapter also demonstrates the lifecycle callback a copied station
 should normally use: `tend.manage(() => ({ result, teardown }))` synchronously
 registers custody before the child can race a reload. Its teardown clears the
 timer, TERM/KILLs the detached process group when needed, drains both bounded
 output streams, and reaps the child. This is shipped user code in
-[`command.ts`](../examples/contexts/workers/command.ts), backed by the
-activation-owned scope in [`managed-work.ts`](../apps/daemon/src/contexts/managed-work.ts), not a
+[`command.ts`](../examples/stations/workers/command.ts), backed by the
+activation-owned scope in [`managed-work.ts`](../apps/daemon/src/stations/managed-work.ts), not a
 special privilege for these workflows.
 
 **Session lifecycle.** Spawn records machine + terminal as the session's
-own facts for life, records the `lifecycleOwner` when its context declares
+own facts for life, records the `lifecycleOwner` when its station declares
 one, and injects the credential. Kill removes from the
 canvas; a self-died session lingers `alive: false`, revivable. Archive and
 kill are one implementation with one ordering: terminal custody stops first
 (so the process can no longer write into its workspace), *then* the owner's
-`remove` hook runs outside the writer lock on that context's current
+`remove` hook runs outside the writer lock on that station's current
 activation, bounded at 60 s, and only its success reaches the commit — which
 is the single requested disposition, archive retaining the whole dead record
 and kill removing it with its mailbox. Failure is fail-closed and visible: a
@@ -840,12 +845,12 @@ a later revive will need; failure leaves it archived. Move is not removal —
 it runs no hook and rewrites no `lifecycleOwner`. Revive
 clears the terminal's corpse first, then re-runs the recorded launch —
 same id, same card, fresh token. Move is ownership only, legal between
-contexts declaring the same machine and terminal — for a conversation, the
+stations declaring the same machine and terminal — for a conversation, the
 same machine and a destination whose machine offers the conversation's own
 program by id: it moves as it is, keeping its program, and the destination's
 declared `agent` is only the default for new conversations (Brian,
 2026-09-23); it clears the card's
-context slot, the agent slot rides along, and the destination's `arrival`
+station slot, the agent slot rides along, and the destination's `arrival`
 closure runs after the move commits. Take-over: the app calls
 `sessions.attach`, gets an `AttachCommand`, and runs it in its own PTY —
 for remote sessions the argv arrives pre-wrapped in the master
@@ -856,15 +861,15 @@ inside; **Shrink to floating window** reveals retained floating geometry, and
 **Return to canvas** restores focus to the invoking card. Exactly one
 attachment can own full-screen while other open attachments remain floating.
 
-When an ordinary context-, agent-, or remote-initiated move replaces the
-snapshot, the renderer measures cards present in both contexts and animates a
+When an ordinary station-, agent-, or remote-initiated move replaces the
+snapshot, the renderer measures cards present in both stations and animates a
 decorative ghost from old to new while announcing the move. Reduced motion,
 custom views, filtering, or missing geometry degrade to the same immediate
 snapshot swap. A user drag consumes a one-shot acknowledgement so its own
 preview is not replayed as a second animation.
 
 **Card draw and archive.** A card has two independent slots — the
-context's and the agent's — so two authors coexist without overwriting
+station's and the agent's — so two authors coexist without overwriting
 each other. Draws are opaque to Tend end to end: `toJsonPaint` checks
 JSON-serializability with a speakable path, the wire carries the value
 untouched, and the author's own React renders it. Archive kills the
@@ -875,7 +880,7 @@ dead-but-revivable.
 There is currently no `SessionMail` export, native mailbox drawer, unread
 badge, or mailbox composer. The durable mailbox and its public
 `sessions.send`, `sessions.messages`, and `sessions.await` operations remain
-available to trusted contexts, agents, and authorized callers under their
+available to trusted stations, agents, and authorized callers under their
 existing scopes. The optional `to: user` addressee remains durable metadata.
 
 **Messages in the transcript.** A delivered coordination message rides the
@@ -897,9 +902,9 @@ into the recorded launch, so the durable document holds the current token
 but a revive always re-mints. The daemon stamps every write with the
 identity the token resolves to and scopes the served tool surface from it:
 the direct reach (draw own card slot, archive self, durable mail the daemon
-delivers to its recipient after the message commits), the owning context's
-context-accessible actions, and every running context's explicitly
-all-access actions. Context-local tools follow a moved session's new owner;
+delivers to its recipient after the message commits), the owning station's
+station-accessible actions, and every running station's explicitly
+all-access actions. Station-local tools follow a moved session's new owner;
 exported tools remain available across moves.
 
 **Provisional identity — why discovery is special.** There is a real
@@ -963,7 +968,7 @@ Both adapters address their private universes only (`ZELLIJ_SOCKET_DIR`,
 **Reader and host roles.** The local *reading daemon* owns discovery, the
 packaged Linux resources, SSH machine resolution, deployment convergence,
 durable remote declarations, and the merged canvas. A remote *hosting daemon*
-owns only the contexts delegated to that machine, its own state writer and
+owns only the stations delegated to that machine, its own state writer and
 terminal sessions, and the active Linux artifact pair it started from.
 Discovery therefore walks only the user's computer; remote daemons are told
 what to stage and activate. Both processes run the same daemon implementation
@@ -1007,9 +1012,9 @@ the compiled launcher.
 own `ssh -G` result reduced to canonical `user@hostname`; aliases that resolve
 to the same identity share one connection. The connection pool in
 [`apps/daemon/src/machines/machine-ssh.ts`](../apps/daemon/src/machines/machine-ssh.ts) owns one foreground
-`ControlMaster` per canonical id. Provisioning commands, context RPCs, and the
+`ControlMaster` per canonical id. Provisioning commands, station RPCs, and the
 board and conversation streams are multiplexed over it. The board stream is the
-one lightweight, machine-wide snapshot channel from which contexts such as
+one lightweight, machine-wide snapshot channel from which stations such as
 Workers learn the complete roster; it does not require every conversation to be
 open. Each visible conversation has its own logical channel. A newly hidden tab
 retains that channel for five minutes so quick switches stay warm, while a tab
@@ -1130,7 +1135,7 @@ the cancellation path. This separates deployment mutation custody from
 transport custody without losing either owner.
 
 **One lifecycle supervisor per machine.** The coordinator in
-[`apps/daemon/src/machines/remote-contexts.ts`](../apps/daemon/src/machines/remote-contexts.ts) synchronously installs one
+[`apps/daemon/src/machines/remote-stations.ts`](../apps/daemon/src/machines/remote-stations.ts) synchronously installs one
 [`RemoteMachineSupervisor`](../apps/daemon/src/machines/remote-machine-supervisor.ts) in its map
 before any await, so concurrent authored aliases cannot create two deployment
 or stream loops. First contact and a persisted retirement with no adopted
@@ -1218,13 +1223,13 @@ convergence remains owned by the hosting single-flight promise: post-wire
 failure is reported once, ordinary polling retries it, and shutdown joins it
 without arming another timer.
 
-**Context sync and durable ownership.** The reader collects one immutable,
+**Station sync and durable ownership.** The reader collects one immutable,
 bounded transfer snapshot whose fingerprints and digest all derive from the
 same exact bytes, sends it through `host.sync`, and the host recomputes the
 digest, stages, exact-reinspects, atomically promotes, and exact-reinspects again.
 `host.activate` returning the exact fingerprint/digest/receipt is the only
 acknowledgement; “already active” from sync is not.
-[`remote-context-ownership.ts`](../apps/daemon/src/machines/remote-context-ownership.ts)
+[`remote-station-ownership.ts`](../apps/daemon/src/machines/remote-station-ownership.ts)
 owns declaration generations, serialized durable updates, restoration,
 confirmation and retirement receipts. Its ledger adapter,
 [`remote-ownership.ts`](../apps/daemon/src/machines/remote-ownership.ts), restores
@@ -1232,7 +1237,7 @@ before discovery. A successful tombstone belongs to the exact declaration
 object; its successor cannot inherit the receipt. The coordinator remains
 responsible for clients, view warming and snapshot publication. A removed or relocated declaration is tombstoned through the same
 host protocol before the reader forgets it; an unreachable host leaves that
-retirement pending. Duplicate context ids are arbitrated before activation,
+retirement pending. Duplicate station ids are arbitrated before activation,
 and the ledger commit precedes acknowledgement so a lost response replays the
 same retained invocation instead of activating twice.
 
@@ -1256,7 +1261,7 @@ The recurring laws, and where tests cross each interface:
   `StateWriter.write`; asynchronous effects and their concurrency live outside
   the document.
 - **One recency clock after merge.** Hosting writers detect serialized public
-  context changes; the reading merger re-mints observed advances onto its own
+  station changes; the reading merger re-mints observed advances onto its own
   revision and the app sorts descending by that `updatedRevision`, with stable
   discovery-order ties. Visible frames count as updates. First remote
   observations remain neutral, live wires require the stamp, and old persisted
@@ -1267,14 +1272,14 @@ The recurring laws, and where tests cross each interface:
   pinned order stands (`state-document.test.ts`).
 - **One activation owns its complete lifetime.** Its stale handles are revoked
   before replacement publication, and loop plus managed work retire exactly
-  once even after the active pointer changes (`context-activation.test.ts`,
-  `context-hosting.test.ts`).
+  once even after the active pointer changes (`station-activation.test.ts`,
+  `station-hosting.test.ts`).
 - **Draws stay opaque.** Core never reads into a draw; navigation and
   relationships come from the view's explicit `present` export
-  (`tend-handle.test.ts`, `context-presentation.test.tsx`).
+  (`tend-handle.test.ts`, `station-presentation.test.tsx`).
 - **A failed reload keeps the last working version** — and a removed
-  context keeps its sessions under `context-unavailable`
-  (`context-hosting.test.ts`).
+  station keeps its sessions under `station-unavailable`
+  (`station-hosting.test.ts`).
 - **Unaccepted processes retain an owner.** Spawn/revive custody, the orphan
   ledger, and shutdown reconciliation (`terminal-runtime.test.ts`,
   `session-host.test.ts`); terminal wrapper cleanup
@@ -1302,11 +1307,11 @@ The recurring laws, and where tests cross each interface:
   ids with stored results, spawn included; store failure is ambiguous,
   never a refusal (`daemon-server.test.ts`). `host.reload`'s receipt is
   persisted in the same revision that activates the pair
-  (`context-hosting.test.ts`, `remote-hosting.test.ts`).
+  (`station-hosting.test.ts`, `remote-hosting.test.ts`).
 - **Reload commitment and presentation have separate owners.** The native
   client proves the exact replay-safe `host.reload` receipt, then returns it;
   the App keeps the region inert until that fingerprint is actually presented
-  (or its default/removed context is observably settled). A receipt revision
+  (or its default/removed station is observably settled). A receipt revision
   belongs to its source writer and is never compared with the reading daemon's
   merged canvas revision (`tauri-client.test.ts`, `App.test.tsx`).
 - **Exact identity or nothing** on every remote mutation: locks, daemon
@@ -1319,10 +1324,10 @@ The recurring laws, and where tests cross each interface:
   the only path from packaged descriptor to remote mutation; ordinary stream
   recovery stays on the supervisor's adopted client. Only three consecutive
   pre-open failures escalate the next action to deployment
-  (`remote-machine-supervisor.test.ts`, `remote-contexts.test.ts`).
+  (`remote-machine-supervisor.test.ts`, `remote-stations.test.ts`).
 - **Fail closed on ambiguity.** Duplicate ids, multi-machine session
   claims, unreachable owners: routing refuses with the speakable message
-  (`remote-routing.test.ts`, `remote-contexts.test.ts`,
+  (`remote-routing.test.ts`, `remote-stations.test.ts`,
   `snapshot-merge.test.ts`).
 - **Shutdown joins everything it admitted** — managed work drains bounded,
   admitted SSH commands and streams settle before retirement, and every
@@ -1401,7 +1406,7 @@ apps/
   daemon/src/             the long-lived host, organized by feature ownership
     bootstrap/            executable modes, boot and shutdown custody
     state/                document, durable publication and snapshot merge
-    contexts/             discovery, building, activation, loops, view compilation
+    stations/             discovery, building, activation, loops, view compilation
     sessions/             session policy, terminal runtime, handles and mailbox
     machines/             SSH, deployment, remote ownership/routing, machine files
     phone/                gateway, pairing, device identity and seal
@@ -1433,7 +1438,7 @@ native/tend-shell/
   tauri*.conf.json        common and platform-specific native configuration
 tooling/                  builds, maintenance, visual fixtures and boundary checks
 tests/acceptance/         tests that cross application boundaries
-examples/contexts/        authored workflow templates and their tests
+examples/stations/        authored workflow templates and their tests
 docs/                     product, architecture and design contracts
 ```
 
@@ -1468,7 +1473,7 @@ features split by lifecycle or responsibility, not to equalize file counts.
   list as `kind: "read"` and is projected by the same machinery — the
   catalogue is not verbs-plus-an-exception. The existing generic Rust RPC
   allowlist arm already carries syntactically valid procedure names; a new verb
-  does not need a new Rust route arm. Anything short of a verb must be a context
+  does not need a new Rust route arm. Anything short of a verb must be a station
   action instead.
 - *A new frame voice* is a new `FRAME_KINDS` entry with exactly one owning
   module speaking through `narrateCondition` — never a second writer of an
@@ -1704,7 +1709,7 @@ change to the seal is a change to both `seal.ts` and `seal.rs` with
 Settings.
 
 When editing, run the gates from the README: `bun run test` (the five
-shards — core, contexts, machines, ui, examples — each a `bun test` of its
+shards — core, stations, machines, ui, examples — each a `bun test` of its
 own, spawned in parallel by `tooling/test-shards.ts`, which refuses when a
 test file belongs to no shard and is not in the gate), `bun run check-types`,
 `bun run check-deps`, and `cargo test` from `native/tend-shell/`; judge by

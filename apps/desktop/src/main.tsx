@@ -40,7 +40,7 @@ document.documentElement.dataset.shell = "tauri"
 installScreenMark()
 
 // What this window is: the main window, or one carried out of it — a
-// context alone, a worker's board alone — told so by its own URL.
+// station alone, a worker's board alone — told so by its own URL.
 const detachedSubject = detachedSubjectFromSearch(window.location.search)
 
 // The board as it was left — tabs, stage, zoom, the ramp — lives in a file

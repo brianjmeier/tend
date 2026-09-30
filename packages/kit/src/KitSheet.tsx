@@ -372,7 +372,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
                     { label: "Reload", onPress: () => {} },
                     { label: "Use default view", onPress: () => {} },
                   ]}
-                  refusal="The context has no pending version to load."
+                  refusal="The station has no pending version to load."
                 />
               </span>
             </Lab>
@@ -388,7 +388,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           <PaneTabs className="w-[760px] rounded-t-[8px]">
             <PaneTab label="Extract Sprint Grooming Action Items" kind="session" active state="settled" />
             <PaneTab label="#3075" kind="desk" state="needs" />
-            <PaneTab label="Workers" kind="context" />
+            <PaneTab label="Workers" kind="station" />
             <PaneTab label="dev-brian · zsh" kind="term" state="settled" />
           </PaneTabs>
         </Sec>

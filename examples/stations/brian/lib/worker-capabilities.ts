@@ -1,0 +1,71 @@
+import type { RosterEntry } from "./worker-roster";
+
+/** The ordinary Worker profile. Each operation is named explicitly; the
+ * daemon still checks the action's own access and the exact resource. */
+const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"] as const;
+
+const WORKERS_ACTIONS = [
+	"claudeCode", "done", "message", "babysit", "delegate", "models",
+	"inspect", "logs", "wait", "cancel", "retry", "archive", "clearSettled", "ask",
+	"stationSource", "replaceStation", "landReplacement", "define", "lock",
+	"enter", "promote", "landPromotion", "addMonitor", "listMonitors",
+	"setMonitor", "removeMonitor", "requestTunnel", "releaseTunnel",
+	"folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder",
+	"removeFolder", "orderFolders", "sortFolder", "filesMoved", "filesReveal",
+	"boardPlace",
+] as const;
+
+/** Only these Workers actions deliberately publish across station owners. */
+const PUBLISHED_WORKERS_ACTIONS = ["delegate", "ask", "requestTunnel", "releaseTunnel"] as const;
+
+export type WorkerActionStationIds = { day: string; backlog: string; prs: string; retrospective: string };
+
+const TASK_ACTIONS: Record<keyof WorkerActionStationIds, readonly string[]> = {
+	day: ["read", "proposeGoal", "proposeNorth"],
+	backlog: ["update", "read", "search", "comment", "create", "split", "report"],
+	prs: ["fix", "send-review", "report", "babysit"],
+	retrospective: ["report"],
+};
+
+const taskActionsFor = (stationId: string, stations: WorkerActionStationIds): string[] =>
+	(Object.keys(TASK_ACTIONS) as Array<keyof WorkerActionStationIds>).flatMap((name) =>
+		stations[name] === stationId ? TASK_ACTIONS[name].map((action) => `actions.${stationId}.${action}`) : []);
+
+/** A task station's tools follow the individual Worker's recorded origin.
+ * A background child's session origin carries no station bundle of its own. */
+export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string }, ownerStationId: string, workersStationId: string, actionStationIds: WorkerActionStationIds = { day: "day", backlog: "backlog", prs: "prs", retrospective: "retrospective" }) => {
+	const taskStationId = entry.origin.kind === "station" ? entry.origin.stationId : ownerStationId;
+	const actions = [...new Set([
+		...(ownerStationId === workersStationId ? WORKERS_ACTIONS : PUBLISHED_WORKERS_ACTIONS)
+			.map((action) => `actions.${workersStationId}.${action}`),
+		...taskActionsFor(taskStationId, actionStationIds),
+	])];
+	const boardTargets = [...new Set([
+		"@tool", entry.sessionId, ownerStationId,
+		...(entry.origin.kind === "session" ? [entry.origin.sessionId] : []),
+		...(entry.recipe?.link?.session === undefined ? [] : [entry.recipe.link.session]),
+		...(entry.launch?.link?.session === undefined ? [] : [entry.launch.link.session]),
+	])];
+	const grant = (operations: string[], resources: string[]) => ({ operations, resources });
+	return [
+		grant(actions, ["@action"]),
+		grant(["sessions.draw", "sessions.messages", "sessions.await"], [entry.sessionId]),
+		grant(["sessions.await"], ["@tool"]),
+		grant([...BOARD_TOOLS], boardTargets),
+		grant(["requests.list"], ["@tool", ownerStationId]),
+		grant(["requests.open"], [...new Set([ownerStationId, workersStationId, taskStationId])]),
+	];
+};
+
+/** A Worker may inspect and forget only requests it opened itself. The
+ * author stamp lets the owner grant each exact id after admission. Incoming
+ * requests have no Worker recipient and stay with trusted station code. */
+export const workerRequestCapabilityProfile = (
+	sessionId: string,
+	asked: readonly { id: string; from?: { kind: string; sessionId?: string } }[],
+) => {
+	return asked.filter((request) => request.from?.kind === "agent" && request.from.sessionId === sessionId).map((request) => ({
+		operations: ["requests.forget", "requests.list"],
+		resources: [request.id],
+	}));
+};

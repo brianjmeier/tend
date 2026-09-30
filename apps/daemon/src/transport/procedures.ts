@@ -2,7 +2,7 @@
  * The §7 procedure namespace, as data: one table the daemon server
  * dispatches and later callers' tool surfaces are derived from. A call's
  * body is the SDK signature's parameters by name, plus the target the
- * caller's identity doesn't imply — the app names the context it spawns
+ * caller's identity doesn't imply — the app names the station it spawns
  * into; a session id names its session everywhere.
  *
  * A call without a token is the user (§5): these arms are the user's reach.
@@ -13,17 +13,17 @@
 import { callerOf, type Caller } from "./caller"
 import type { Procedure, ProcedureCaller } from "./daemon-server"
 import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
-import { ContextLoadPendingError } from "../contexts/context-load"
-import { decodeShippedContextHistory } from "../contexts/context-change-log"
+import { StationLoadPendingError } from "../stations/station-load"
+import { decodeShippedStationHistory } from "../stations/station-change-log"
 import { decodePublicationProvision } from "../machines/remote-source-publication-protocol"
 import type { PhoneGateway } from "../phone/phone-gateway"
 import type {
   ActionTool,
   ActionToolAudience,
-  ContextReloadReceipt,
+  StationReloadReceipt,
   StationRow,
-} from "../contexts/context-hosting"
-import type { CredentialRow } from "../contexts/station-credentials"
+} from "../stations/station-hosting"
+import type { CredentialRow } from "../stations/station-credentials"
 import type { SessionHost } from "../sessions/session-host"
 import type { MachineFileStore } from "../machines/machine-files"
 import type {
@@ -140,15 +140,15 @@ const expectUploadedFile = (input: unknown, procedure: string): UploadedFile => 
 }
 
 /** Resolve the live action namespace without teaching wire callers how
- * action authority is forwarded into hosting. Context and action names are
+ * action authority is forwarded into hosting. Station and action names are
  * dot-free by the declaration grammar, so exactly three segments is the
  * complete route grammar. */
 export const makeActionProcedureResolver = (
   invokeAction: (
-    contextId: string,
+    stationId: string,
     actionName: string,
     input: unknown,
-    agent?: string | { readonly sessionId: string; readonly contextId: string },
+    agent?: string | { readonly sessionId: string; readonly stationId: string },
   ) => Promise<unknown>,
 ): ((name: string) => Procedure | undefined) => {
   return (name) => {
@@ -164,20 +164,20 @@ export const makeActionProcedureResolver = (
           : "forwarded" in execution.caller
             ? {
                 sessionId: execution.caller.sessionId,
-                contextId: execution.caller.contextId,
+                stationId: execution.caller.stationId,
               }
             : execution.caller.token,
       ).catch(infrastructureIfPending)
   }
 }
 
-/** A context whose load is still pending is the daemon's own state, not
- *  the caller's: the action route and `contexts.start` (which runs the
+/** A station whose load is still pending is the daemon's own state, not
+ *  the caller's: the action route and `stations.start` (which runs the
  *  same action) both answer it as an infrastructure failure, a 500 that is
  *  never retained, so a retry with the same invocation id runs the action
  *  rather than replaying the pending refusal. */
 const infrastructureIfPending = (error: unknown): never => {
-  if (error instanceof ContextLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
+  if (error instanceof StationLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
   throw error
 }
 
@@ -236,22 +236,22 @@ const gatewayProcedures = (
 
 export const buildProcedures = (options: {
   sessions: SessionHost
-  loadContext?: (input: StationLoadInput) => Promise<StationLoadReceipt>
-  readContextSource?: (input: unknown) => Promise<StationSourceReceipt>
-  readContextHistory?: (input: unknown) => Promise<StationHistoryReceipt>
+  loadStation?: (input: StationLoadInput) => Promise<StationLoadReceipt>
+  readStationSource?: (input: unknown) => Promise<StationSourceReceipt>
+  readStationHistory?: (input: unknown) => Promise<StationHistoryReceipt>
   machineFiles?: Pick<MachineFileStore, "upload" | "discard">
-  drawContext(contextId: string, view: unknown): Promise<void>
+  drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
-  /** `contexts.start` (AG-03): a context's action run as the user's way to
+  /** `stations.start` (AG-03): a station's action run as the user's way to
    *  start a session, with the program they picked — a conversation the
    *  action spawns without naming one starts on it. */
-  startAction?(contextId: string, action: string, input: unknown, program: string): Promise<unknown>
-  reloadContext(
-    contextId: string,
+  startAction?(stationId: string, action: string, input: unknown, program: string): Promise<unknown>
+  reloadStation(
+    stationId: string,
     expectedFingerprint: string,
     retainedInvocationId?: string,
-  ): Promise<ContextReloadReceipt>
-  releaseMachinePin(contextId: string): Promise<void>
+  ): Promise<StationReloadReceipt>
+  releaseMachinePin(stationId: string): Promise<void>
   stations?: {
     list(): Promise<readonly StationRow[]>
     customize(name: string): Promise<void>
@@ -302,7 +302,7 @@ export const buildProcedures = (options: {
     }
   }
   /* A paired phone acts as the user except at desktop custody boundaries:
-     gateway governance and executable remote-context deployment. */
+     gateway governance and executable remote-station deployment. */
   const requireDesktop = (
     execution: Parameters<Procedure>[1],
     subject = "The phone gateway",
@@ -313,31 +313,31 @@ export const buildProcedures = (options: {
     }
   }
   const verbs = {
-    "grants.mint": async () => speakably("Session grants are minted only by trusted context code."),
-    "grants.revoke": async () => speakably("Session grants are revoked only by trusted context code."),
+    "grants.mint": async () => speakably("Session grants are minted only by trusted station code."),
+    "grants.revoke": async () => speakably("Session grants are revoked only by trusted station code."),
     "stations.load": async (input, execution) => {
       requireUser(execution)
-      if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
-      try { return await options.loadContext(input as StationLoadInput) }
+      if (!options.loadStation) throw new Error("Station loading is unavailable on this daemon.")
+      try { return await options.loadStation(input as StationLoadInput) }
       catch (error) {
-        if (error instanceof ContextLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
+        if (error instanceof StationLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
         throw error
       }
     },
     draw: async (input, execution) => {
       requireUser(execution)
       const body = input as Record<string, unknown>
-      await options.drawContext(body.contextId as string, body.view)
+      await options.drawStation(body.stationId as string, body.view)
     },
     "sessions.spawn": async (input, execution) => {
       requireUser(execution)
       /* The union rides whole: launch or conversation, exactly one —
          the host's validation is the arbiter. */
-      const { contextId, ...spawn } = input as { contextId: string } & (
+      const { stationId, ...spawn } = input as { stationId: string } & (
         | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink }
         | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink }
       )
-      return user.spawnInto(contextId, spawn)
+      return user.spawnInto(stationId, spawn)
     },
     "sessions.kill": async (input, execution) => {
       requireUser(execution)
@@ -350,7 +350,7 @@ export const buildProcedures = (options: {
     "sessions.move": async (input, execution) => {
       requireUser(execution)
       const body = input as Record<string, unknown>
-      await user.move(body.id as string, body.contextId as string)
+      await user.move(body.id as string, body.stationId as string)
     },
     "sessions.draw": async (input, execution) => {
       const isAgent = execution?.caller?.kind === "agent"
@@ -402,8 +402,8 @@ export const buildProcedures = (options: {
         },
       )
     },
-    /* The conversation verbs (chat-surface §5): user + owning-context only —
-       and context calls arrive through the tend handle, not this wire, so
+    /* The conversation verbs (chat-surface §5): user + owning-station only —
+       and station calls arrive through the tend handle, not this wire, so
        here every one refuses the agent credential outright. */
     "sessions.prompt": async (input, execution) => {
       requireUser(execution)
@@ -482,7 +482,7 @@ export const buildProcedures = (options: {
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
-    "grants.calls": async () => speakably("Grant calls are read only by trusted context code."),
+    "grants.calls": async () => speakably("Grant calls are read only by trusted station code."),
     "sessions.messages": async (input, execution) =>
       options.sessions.mail.messages(input, callerOf(execution)),
     "board.read": async (input, execution) =>
@@ -507,22 +507,22 @@ export const buildProcedures = (options: {
     },
     "stations.source": async (input, execution) => {
       requireUser(execution)
-      if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
-      return options.readContextSource(input)
+      if (!options.readStationSource) throw new Error("Station source reading is unavailable on this daemon.")
+      return options.readStationSource(input)
     },
     "stations.models": async (input, execution) => {
       const caller = execution?.caller
       if (caller?.kind === "agent") {
-        if ("forwarded" in caller || caller.contextId !== (input as { contextId?: unknown }).contextId) {
-          speakably("A session reads only its own context's models.")
+        if ("forwarded" in caller || caller.stationId !== (input as { stationId?: unknown }).stationId) {
+          speakably("A session reads only its own station's models.")
         }
       }
-      return user.models(input as { contextId: string; program: string }, caller?.kind === "agent" ? caller.sessionId : undefined)
+      return user.models(input as { stationId: string; program: string }, caller?.kind === "agent" ? caller.sessionId : undefined)
     },
     "stations.history": async (input, execution) => {
       requireUser(execution)
-      if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")
-      return options.readContextHistory(input)
+      if (!options.readStationHistory) throw new Error("Station history is unavailable on this daemon.")
+      return options.readStationHistory(input)
     },
     "requests.list": async (input, execution) =>
       options.sessions.requests.list(input, requestCallerOf(execution)),
@@ -549,17 +549,17 @@ export const buildProcedures = (options: {
       if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
       if (!("agent" in definition)) speakably("The Tend session credential cannot reach that procedure.")
       if (isAgentBaseCall(definition.name, decoded, caller.sessionId)) {
-        await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.contextId)
+        await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
         return implementation(decoded, execution)
       }
       const resource = agentToolResource(definition.name, decoded)
-      return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.contextId,
+      return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
         for: "session", operation: definition.name, resource, input: decoded },
       () => implementation(decoded, execution))
     }
     if (implementation.encoding === "objects") objectProcedure(procedures[definition.name]!)
   }
-  /* File transfer is machine infrastructure, not a Tend context tool and
+  /* File transfer is machine infrastructure, not a Tend station tool and
      not a session action. The returned machine-bound handle may later ride
      a prompt, survive in a draft, or be discarded without a session ever
      knowing about the upload. */
@@ -636,8 +636,8 @@ export const buildProcedures = (options: {
     const caller = execution?.caller
     if (caller?.kind === "agent") {
       if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
-      await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.contextId)
-      const grants = await options.sessions.agentGrants(caller.sessionId, caller.contextId)
+      await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
+      const grants = await options.sessions.agentGrants(caller.sessionId, caller.stationId)
       const hasSessionOperation = (operation: string): boolean => grants.some((grant) =>
         grant.for === "session" && grant.operations.includes(operation))
       return {
@@ -647,7 +647,7 @@ export const buildProcedures = (options: {
             hasSessionOperation(tool.name)),
           ...options.actionTools({
             kind: "agent",
-            contextId: caller.contextId,
+            stationId: caller.stationId,
           }).filter((tool) => grants.some((grant) => grant.for === (tool.grantFor ?? "session") && grant.operations.includes(tool.name)))
             .map(({ grantFor: _grantFor, ...tool }) => tool),
         ],
@@ -674,11 +674,11 @@ export const buildProcedures = (options: {
     "host.reload": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "host.reload", [
-        "contextId",
+        "stationId",
         "expectedFingerprint",
       ])
-      return options.reloadContext(
-        expectString(body.contextId, "contextId"),
+      return options.reloadStation(
+        expectString(body.stationId, "stationId"),
         expectString(body.expectedFingerprint, "expectedFingerprint"),
         execution?.retainedInvocationId,
       )
@@ -728,21 +728,21 @@ export const buildProcedures = (options: {
       })
       return {}
     },
-    "contexts.configure": async (input, execution) => {
+    "stations.configureDefaults": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "contexts.configure", [
-        "contextId",
+      const body = expectOnly(input, "stations.configureDefaults", [
+        "stationId",
         "model",
       ])
-      const contextId = expectString(body.contextId, "contextId")
+      const stationId = expectString(body.stationId, "stationId")
       if (!Object.hasOwn(body, "model")) {
-        speakably("contexts.configure takes a model: null clears the default.")
+        speakably("stations.configureDefaults takes a model: null clears the default.")
       }
       const model =
         body.model === null
           ? null
           : (() => {
-              const record = expectOnly(body.model, "contexts.configure model", [
+              const record = expectOnly(body.model, "stations.configureDefaults model", [
                 "provider",
                 "modelId",
               ])
@@ -751,31 +751,31 @@ export const buildProcedures = (options: {
                 modelId: expectString(record.modelId, "model.modelId"),
               }
             })()
-      await user.configureContext(contextId, { model })
+      await user.configureStationDefaults(stationId, { model })
     },
-    /* The start picker's read (AG-03): what a context's machine offers a
+    /* The start picker's read (AG-03): what a station's machine offers a
        session that does not exist yet, the declared agent as the current
        program. */
-    "contexts.programs": async (input, execution) => {
+    "stations.programs": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "contexts.programs", ["contextId"])
-      return user.contextPrograms({ contextId: expectString(body.contextId, "contextId") })
+      const body = expectOnly(input, "stations.programs", ["stationId"])
+      return user.stationPrograms({ stationId: expectString(body.stationId, "stationId") })
     },
-    /* The start itself (AG-03): the context's own action, dispatched as
-       `actions.<context>.<action>` would be, bound to the picked program. */
-    "contexts.start": async (input, execution) => {
+    /* The start itself (AG-03): the station's own action, dispatched as
+       `actions.<station>.<action>` would be, bound to the picked program. */
+    "stations.start": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "contexts.start", ["contextId", "action", "input", "program"])
-      const contextId = expectString(body.contextId, "contextId")
+      const body = expectOnly(input, "stations.start", ["stationId", "action", "input", "program"])
+      const stationId = expectString(body.stationId, "stationId")
       const action = expectString(body.action, "action")
       const program = expectString(body.program, "program")
-      if (options.startAction === undefined) throw new Error("Context actions are unavailable on this daemon.")
-      return options.startAction(contextId, action, body.input ?? {}, program).catch(infrastructureIfPending)
+      if (options.startAction === undefined) throw new Error("Station actions are unavailable on this daemon.")
+      return options.startAction(stationId, action, body.input ?? {}, program).catch(infrastructureIfPending)
     },
     "host.release": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "host.release", ["contextId"])
-      await options.releaseMachinePin(expectString(body.contextId, "contextId"))
+      const body = expectOnly(input, "host.release", ["stationId"])
+      await options.releaseMachinePin(expectString(body.stationId, "stationId"))
     },
     "stations.list": async (input, execution) => {
       requireUser(execution)
@@ -828,7 +828,7 @@ export const buildProcedures = (options: {
       return options.stations.repair(name)
     },
     "host.sync": async (input, execution) => {
-      requireDesktop(execution, "Remote context deployment")
+      requireDesktop(execution, "Remote station deployment")
       const removal = isRecord(input) && input.removed === true
       const body = expectOnly(
         input,
@@ -836,14 +836,14 @@ export const buildProcedures = (options: {
         removal
           ? [
               "machineId",
-              "contextId",
+              "stationId",
               "fingerprint",
               "transferDigest",
               "removed",
             ]
           : [
               "machineId",
-              "contextId",
+              "stationId",
               "fingerprint",
               "transferDigest",
               "files",
@@ -853,7 +853,7 @@ export const buildProcedures = (options: {
       )
       const identity = {
         machineId: expectString(body.machineId, "machineId"),
-        contextId: expectString(body.contextId, "contextId"),
+        stationId: expectString(body.stationId, "stationId"),
         fingerprint: expectString(body.fingerprint, "fingerprint"),
         transferDigest: expectString(body.transferDigest, "transferDigest"),
       }
@@ -885,7 +885,7 @@ export const buildProcedures = (options: {
         ...identity,
         files,
         ...(body.source === undefined ? {} : { source: body.source as HostSyncInput["source"] }),
-        ...(body.history === undefined ? {} : { history: decodeShippedContextHistory(body.history, identity.contextId) }),
+        ...(body.history === undefined ? {} : { history: decodeShippedStationHistory(body.history, identity.stationId) }),
       }
       if (options.remoteHosting === undefined) {
         speakably('The procedure "host.sync" does not exist.')
@@ -893,16 +893,16 @@ export const buildProcedures = (options: {
       return options.remoteHosting.sync(decoded)
     },
     "host.activate": async (input, execution) => {
-      requireDesktop(execution, "Remote context deployment")
+      requireDesktop(execution, "Remote station deployment")
       const body = expectOnly(input, "host.activate", [
-        "machineId", "contextId", "fingerprint", "transferDigest", "publication", "publicationReceipt",
+        "machineId", "stationId", "fingerprint", "transferDigest", "publication", "publicationReceipt",
       ])
       if (body.publicationReceipt !== undefined && body.publicationReceipt !== true) speakably("The publication receipt selector is invalid.")
       const decoded: HostActivateInput = {
         ...(body.publication === undefined ? {} : { publication: decodePublicationProvision(body.publication) }),
         ...(body.publicationReceipt === true ? { publicationReceipt: true as const } : {}),
         machineId: expectString(body.machineId, "machineId"),
-        contextId: expectString(body.contextId, "contextId"),
+        stationId: expectString(body.stationId, "stationId"),
         fingerprint: expectString(body.fingerprint, "fingerprint"),
         transferDigest: expectString(body.transferDigest, "transferDigest"),
       }

@@ -125,12 +125,12 @@ mod tests {
     fn beginning_a_reader_cancels_the_one_it_replaces_and_only_that_one() {
         let slots = StreamSlots::<String>::default();
         let first = slots.begin("main".into(), "first");
-        let detached = slots.begin("detached-context-prs".into(), "detached-1");
+        let detached = slots.begin("detached-station-prs".into(), "detached-1");
         let second = slots.begin("main".into(), "second");
         assert!(first.load(Ordering::Acquire));
         assert!(!second.load(Ordering::Acquire));
         assert!(!detached.load(Ordering::Acquire));
-        slots.cancel(&"detached-context-prs".into());
+        slots.cancel(&"detached-station-prs".into());
         assert!(detached.load(Ordering::Acquire));
         assert!(!second.load(Ordering::Acquire));
     }

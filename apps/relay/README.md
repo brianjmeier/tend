@@ -7,7 +7,7 @@ on the computer.
 
 The seal uses P-256 ECDHE against the daemon's static key, pinned by the
 fingerprint in the pairing QR, and AES-256-GCM per direction. The relay cannot
-read the app's context, conversation or API payloads. It can see endpoint
+read the app's station, conversation or API payloads. It can see endpoint
 identifiers, authentication controls, connection addresses, timing and frame
 sizes. Ownership fences and abuse-control records are separate from these
 sealed payloads; see the host configuration below.
@@ -58,7 +58,7 @@ host ids; empty or absent accepts any home. It never grants browser access.
 ## Choose a host
 
 The relay is one program (`relay-core.ts`) with three shipped hosts, the way
-a context chooses `zellij` or `tmux`: pick one, deploy it with one command,
+a station chooses `zellij` or `tmux`: pick one, deploy it with one command,
 paste its `wss://…/hosts` URL into Settings › Connections, and the daemon dials it.
 A phone or a home cannot tell the hosts apart — `relay-suite.ts` runs the same
 expectations against each — so the choice is about cost, reach and whose
@@ -81,7 +81,7 @@ Every door the relay offers is a sealed pipe: the hosts socket a daemon
 authenticates on, the `/h/<hostId>/pipe` and machine pipes it forwards, and
 the machine-enrollment and pairing-lookup controls. The browser page door was
 removed (LD-07, #186), so **the relay reads no door**: application requests,
-responses, context views and conversations travel inside the P-256/AES-GCM
+responses, station views and conversations travel inside the P-256/AES-GCM
 seal the phone pins from the QR. What the relay does see, and what its host
 may retain, is metadata: home and machine route identifiers, authentication
 outcomes, connection addresses, timing and frame sizes, the opaque ownership
@@ -140,7 +140,7 @@ production hibernation or recovery behavior.
 ### Fly.io, or any container host
 
 ```
-cd tend                            # repository root is the Docker build context
+cd tend                            # repository root is the Docker build station
 fly apps create tend-relay         # first time only; fly.toml already exists
 fly volumes create tend_relay_data --app tend-relay --region gru --size 1  # first time only
 fly secrets set 'ALLOWED_HOMES=<id>,<id>' --app tend-relay  # optional; empty accepts any
@@ -166,7 +166,7 @@ docker build -f apps/relay/Dockerfile -t tend-relay .
 ```
 
 The image preserves `apps/relay/` and its shared `packages/protocol/src/`
-imports. The Dockerfile's adjacent ignore file limits the build context to
+imports. The Dockerfile's adjacent ignore file limits the build station to
 those TypeScript sources and the relay package manifest.
 
 ### A machine of your own: LAN, home server, Tailscale

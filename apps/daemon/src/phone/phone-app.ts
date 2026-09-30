@@ -24,7 +24,7 @@ export type PhoneAppFile = {
  * (`native/tend-shell/tauri.conf.json`), with the daemon that served the
  * page in place of Tauri's IPC. Scripts, styles, images and fonts come
  * only from the page's own origin (a `data:` image or font, an inline
- * style, a `blob:` module for a context view), and the page connects
+ * style, a `blob:` module for a station view), and the page connects
  * only back to where it came from.
  *
  * This is what stands between a board's diagram and the network on a

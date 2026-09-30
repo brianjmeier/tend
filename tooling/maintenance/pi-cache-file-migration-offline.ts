@@ -7,7 +7,7 @@ import { lstat, link, mkdir, open, readFile, readdir, unlink } from "node:fs/pro
 import { dirname, isAbsolute, join, resolve } from "node:path"
 
 import { piSessionFileOf } from "../../packages/tend/src/pi-transport"
-import { digestContextTransferBytes } from "../../apps/daemon/src/contexts/context-transfer"
+import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { verifyLaunchFiles } from "../../apps/daemon/src/conversations/launch-files"
 import { bootIdentity } from "../../apps/daemon/src/conversations/process-groups"
 import { saveStateDocumentFile } from "../../apps/daemon/src/state/state-document-store"
@@ -90,8 +90,8 @@ const privateRead = async (path: string, maxBytes: number): Promise<Buffer> => {
 }
 
 const recordsOf = (document: StateDocument) => [
-  ...document.contexts.flatMap((context) => context.sessions.map((session) => ({ contextId: context.id, session }))),
-  ...document.archived.map(({ contextId, session }) => ({ contextId, session })),
+  ...document.stations.flatMap((station) => station.sessions.map((session) => ({ stationId: station.id, session }))),
+  ...document.archived.map(({ stationId, session }) => ({ stationId, session })),
 ]
 
 const proveNoChildWriter = async (conversations: string): Promise<void> => {
@@ -108,18 +108,18 @@ const proveNoChildWriter = async (conversations: string): Promise<void> => {
   }
 }
 
-const proveActiveSource = async (stateDirectory: string, contextId: string, machineId: string, proof: CacheActiveSourceProof,
+const proveActiveSource = async (stateDirectory: string, stationId: string, machineId: string, proof: CacheActiveSourceProof,
   sourceIdentity: { sha256: string; bytes: number } = { sha256: ACTIVE_SOURCE_SHA256, bytes: ACTIVE_SOURCE_BYTES }): Promise<void> => {
-  await privateStatus(join(stateDirectory, "contexts"), "directory", [0o700])
-  const root = join(stateDirectory, "contexts", contextId)
+  await privateStatus(join(stateDirectory, "hosted-stations"), "directory", [0o700])
+  const root = join(stateDirectory, "hosted-stations", stationId)
   await privateStatus(root, "directory", [0o700])
   const manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await privateRead(join(root, ".tend-host.json"), MAX_HOST_MANIFEST_BYTES))) as Record<string, unknown>
-  if (manifest.version !== 1 || manifest.machineId !== machineId || manifest.contextId !== contextId || manifest.removed === true ||
+  if (manifest.version !== 1 || manifest.machineId !== machineId || (manifest.stationId ?? manifest.contextId) !== stationId || manifest.removed === true ||
     manifest.fingerprint !== proof.fingerprint || manifest.transferDigest !== proof.transferDigest ||
-    !Number.isSafeInteger(manifest.activatedRevision)) throw new Error(`The ${contextId} active cache-only source differs from its receipt.`)
+    !Number.isSafeInteger(manifest.activatedRevision)) throw new Error(`The ${stationId} active cache-only source differs from its receipt.`)
   const activeSource = await privateRead(join(root, "lib", "litellm-model-discovery.ts"), sourceIdentity.bytes)
   if (activeSource.byteLength !== sourceIdentity.bytes || sha(activeSource) !== sourceIdentity.sha256) {
-    throw new Error(`The ${contextId} active cache-only source differs from its reviewed bytes.`)
+    throw new Error(`The ${stationId} active cache-only source differs from its reviewed bytes.`)
   }
   const files: Array<{ path: string; bytes: Uint8Array }> = []
   let total = 0
@@ -140,7 +140,7 @@ const proveActiveSource = async (stateDirectory: string, contextId: string, mach
     }
   }
   await walk(root, "")
-  if (digestContextTransferBytes(files) !== proof.transferDigest) throw new Error(`The ${contextId} source tree changed after activation.`)
+  if (digestStationTransferBytes(files) !== proof.transferDigest) throw new Error(`The ${stationId} source tree changed after activation.`)
 }
 
 const selectedTranscript = (conversations: string, session: SessionRecord): string => {
@@ -186,12 +186,12 @@ const inspect = async (input: CacheOfflineInput): Promise<CacheChecked> => {
   const plan = input.testHashes === undefined
     ? planPiCacheFileMigration(document, input.intent)
     : planPiCacheFileMigrationAtHash(document, input.intent, input.testHashes.target, input.testHashes.bytes, input.testHashes.old)
-  for (const contextId of ["workers", "prs", "retrospective"]) {
-    const proof = input.activeSources[contextId]
-    if (proof === undefined) throw new Error(`The ${contextId} cache-only source has no activation proof.`)
-    await proveActiveSource(input.stateDirectory, contextId, input.expectedMachineId, proof, input.testActiveSource)
+  for (const stationId of ["workers", "prs", "retrospective"]) {
+    const proof = input.activeSources[stationId]
+    if (proof === undefined) throw new Error(`The ${stationId} cache-only source has no activation proof.`)
+    await proveActiveSource(input.stateDirectory, stationId, input.expectedMachineId, proof, input.testActiveSource)
   }
-  if (Object.keys(input.activeSources).sort().join(",") !== "prs,retrospective,workers") throw new Error("The cache-only source proof names other contexts.")
+  if (Object.keys(input.activeSources).sort().join(",") !== "prs,retrospective,workers") throw new Error("The cache-only source proof names other stations.")
   const included = new Set(plan.entries.map((entry) => entry.id))
   for (const { session } of recordsOf(document)) {
     if (included.has(session.id) || (session.run?.kind === "conversation" && session.run.program === "pi" &&
@@ -289,7 +289,7 @@ const stage = async (checked: CacheChecked, input: CacheOfflineInput): Promise<v
     const directory = join(conversations, `${session.id}.launch-files`)
     await privateStatus(directory, "directory", [0o700])
     await stageSourceAt(directory, checked.plan.targetHash, input.intent.targetSource)
-    const migrated = checked.plan.document.contexts.flatMap((context) => context.sessions).find((candidate) => candidate.id === entry.id) ??
+    const migrated = checked.plan.document.stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === entry.id) ??
       checked.plan.document.archived.find((candidate) => candidate.session.id === entry.id)?.session
     if (migrated?.run?.kind !== "conversation") throw new Error("The staged cache session changed in the plan.")
     await verifyLaunchFiles(conversations, entry.id, migrated.run.files)
@@ -340,8 +340,8 @@ export const applyOfflinePiCacheMigration = async (input: CacheOfflineInput & { 
     const conversations = join(input.stateDirectory, "conversations")
     await privateStatus(conversations, "directory", [0o700])
     await proveNoChildWriter(conversations)
-    for (const contextId of ["workers", "prs", "retrospective"]) {
-      await proveActiveSource(input.stateDirectory, contextId, input.expectedMachineId, input.activeSources[contextId]!, input.testActiveSource)
+    for (const stationId of ["workers", "prs", "retrospective"]) {
+      await proveActiveSource(input.stateDirectory, stationId, input.expectedMachineId, input.activeSources[stationId]!, input.testActiveSource)
     }
     const included = new Set(planned.entries.map((entry) => entry.id))
     for (const { session } of recordsOf(accepted)) {

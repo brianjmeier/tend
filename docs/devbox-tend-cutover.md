@@ -6,7 +6,7 @@ paths are verified, and the disposable workflow and delegation replays are
 green.
 
 This is a replacement, not an integration. Beehive is read exactly once as
-migration input. After cutover, no Tend context imports Beehive code, reads
+migration input. After cutover, no Tend station imports Beehive code, reads
 Beehive state, or understands hives, combs, nests, or Beehive's Zellij
 sessions.
 
@@ -19,7 +19,7 @@ orchestrator around it:
   private, Tend-managed shallow clone and runs Pi with the `tend` workflow
   profile inside the repository's Nix development shell.
 - **Planner**, **PR Babysitters**, and **PR Reviewers** are native Tend
-  contexts on the same devbox and private Tend Zellij universe. They reuse
+  stations on the same devbox and private Tend Zellij universe. They reuse
   Brian's existing Pi skills instead of duplicating issue, review, or
   maintenance integrations in Tend.
 - **Shells** opens an ordinary devbox login shell and never installs or changes
@@ -44,11 +44,11 @@ The cutover uses a frozen manifest:
 1. Read the current Beehive catalog and only the newest Pi session header and
    user-authored session name for each current workspace.
 2. Record repository, branch, source Pi session id, display label, and target
-   Tend context. The manifest contains no message bodies or credentials.
+   Tend station. The manifest contains no message bodies or credentials.
 3. Create a new Tend-owned shallow clone for every migrated conversation.
 4. Launch `pi --workflow-profile tend --fork <session-id>` in that clone.
 5. Move the resulting Tend session from Workers to its native destination
-   context when appropriate.
+   station when appropriate.
 6. Verify all nine sessions through the installed app. Leave the old
    directories and Pi session files untouched as rollback.
 
@@ -59,8 +59,8 @@ silently claim that history was restored. Code changes that exist only in a
 dirty Beehive checkout are not copied implicitly; the old checkout remains the
 recovery source.
 
-The importer is one-shot tooling, not a context. Re-running it is idempotent
-against stable migration identities in the Tend canvas. Steady-state context
+The importer is one-shot tooling, not a station. Re-running it is idempotent
+against stable migration identities in the Tend canvas. Steady-state station
 code has no Beehive dependency.
 
 ## Workspace ownership
@@ -68,7 +68,7 @@ code has no Beehive dependency.
 Each checkout has an unguessable slot id and lives under:
 
 ```text
-${XDG_STATE_HOME:-~/.local/state}/tend/<context>/workspaces/<slot>/
+${XDG_STATE_HOME:-~/.local/state}/tend/<station>/workspaces/<slot>/
   metadata.json
   checkout/.git/
 ```
@@ -77,7 +77,7 @@ The workspace module validates the configured repository, branch input,
 private directory ownership, containment, metadata, and cloned origin. Clone
 commands are argv arrays, never interpolated shell. A clone is prepared in a
 private temporary slot and renamed into place only after validation. Failure
-or cancelled context work removes only that validated temporary slot.
+or cancelled station work removes only that validated temporary slot.
 
 The clone is both shallow and partial:
 
@@ -105,7 +105,7 @@ are positional argv, not shell interpolation.
 ## Rollback and acceptance
 
 Rollback is switching Pi back to the default `native` profile and restoring
-the previous Tend contexts directory. The cutover never deletes Beehive
+the previous Tend stations directory. The cutover never deletes Beehive
 directories, Pi histories, user Zellij state, or the global `work` entrypoint.
 
 Acceptance requires:
@@ -113,7 +113,7 @@ Acceptance requires:
 - workflow-profile unit tests proving native is byte-for-byte unchanged;
 - managed-workspace tests proving shallow clone argv, containment, atomic
   publication, cancellation cleanup, and a hard ten-worker limit;
-- the real Tend context build, browser-view build, transfer snapshot, and
+- the real Tend station build, browser-view build, transfer snapshot, and
   TypeScript gates;
 - remote devbox probes proving Pi runs inside the Nix shell with Tend tools;
 - installed-app Computer Use proving the nine migrated conversations, a new
@@ -121,8 +121,8 @@ Acceptance requires:
 - an explicit simplification and architecture review before live install.
 
 The default linked bootstrap layout is covered by a core discovery regression:
-a direct context-directory symlink is discovered under its canvas name, while
-missing or cyclic targets remain inert. This keeps versioned personal contexts
+a direct station-directory symlink is discovered under its canvas name, while
+missing or cyclic targets remain inert. This keeps versioned personal stations
 live without copying them out of their source repository.
 
 ## Installed-app evidence
@@ -132,33 +132,33 @@ Computer Use, the installed app has shown:
 
 - one ordinary remote Shell, full-screen by default and shrinkable to a
   floating window, resting at the user's normal devbox prompt;
-- all nine imported records in native Tend contexts (seven Workers, one PR
+- all nine imported records in native Tend stations (seven Workers, one PR
   Reviewer, and one PR Babysitter);
 - a revived migrated Pi history with its prior transcript and compaction state
   intact inside a Tend-owned clone; and
-- a task-specific four-context workflow with a Terra/medium coordinator and
+- a task-specific four-station workflow with a Terra/medium coordinator and
   three ordinary visible Pi sessions, with no Pi subagent runtime; and
 - one native Workers delegation into a Tend-owned shallow `ai-sharing` clone,
   where the visible Terra/medium worker waited for operator `GO`, reported the
   `main` branch, and stopped.
 
 That workflow found and now regression-locks an adapter ordering invariant:
-after a context command moves its caller, the command does not resolve until
-Pi has refreshed to the new context's scoped Tend tools. The barrier is limited
+after a station command moves its caller, the command does not resolve until
+Pi has refreshed to the new station's scoped Tend tools. The barrier is limited
 to `commands.*`; direct draw/kill tools keep their existing cost and credential
 lifecycle. The final acceptance replay started fresh sessions against the
 rebuilt adapter and all three peers reached Done, leaving zero sessions in
-Intake, Inspect, or Prove. The disposable records, context links, and local
+Intake, Inspect, or Prove. The disposable records, station links, and local
 build tree were removed exactly afterward; the nine migrated records remain.
 
 The final unrestricted verification gate is 1,310 Bun tests passing, five
 intentional platform/transaction skips, zero failures, plus clean core/UI/
-example and strict personal-context TypeScript checks. The personal migration,
+example and strict personal-station TypeScript checks. The personal migration,
 workflow-profile, workspace, and specialist suites add 28 passing tests. The
 old Beehive checkouts and Pi histories were never written or deleted.
 
 Final cleanup removed only the exact disposable workflow sessions, delegated
-worker, context links, local build trees, and Tend-owned remote workspace
+worker, station links, local build trees, and Tend-owned remote workspace
 roots. The remote daemon was stopped before disconnect. The installed app is
 not running, no local Tend daemon/socket remains, and `dev-brian` is
 `TERMINATED`. The local daemon remained alive after app quit and `TERM`, so the

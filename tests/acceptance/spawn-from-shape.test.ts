@@ -1,13 +1,13 @@
 /**
  * WB-01: a session started from a whiteboard shape. The chain the shell
- * walks — Delegate… on a box → the context's intake with the authored
- * prefill → the context's own delegate action → the daemon's spawn — is
+ * walks — Delegate… on a box → the station's intake with the authored
+ * prefill → the station's own delegate action → the daemon's spawn — is
  * driven here from the prefill down, through the real daemon RPC: the
  * new session's card stands on the shape the moment the session exists,
  * survives a daemon restart, and a link that cannot be honored is refused
  * speakably before anything is admitted or launched. The action here is
  * the lifecycle fixture's `delegate`; the shipped Workers example's
- * `delegate` (examples/contexts/workers) takes the same `{ goal, link }`
+ * `delegate` (examples/stations/workers) takes the same `{ goal, link }`
  * and hands the link to the same spawn — its own suite proves that half.
  */
 
@@ -20,7 +20,7 @@ import {
   delegateWorker,
   expectOk,
   findSession,
-  installContext,
+  installStation,
   liveSessions,
   openWorld,
   rosterEntries,
@@ -34,7 +34,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
   test("Delegate… from a shape spawns a session whose card stands on that shape; a bad link is refused and spawns nothing", async () => {
     const world = await openWorld()
-    await installContext(world, "workers")
+    await installStation(world, "workers")
     /* The drawing lives on a conversation: a frontline worker whose sheet
        holds the plan, drawn by the user's hand. */
     const { sessionId: owner } = await delegateWorker(world, {
@@ -55,7 +55,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const prefill = boardIntake({ session: owner, board: "plan", shape: shapeOf(drawn, "deliver") })
     expect(prefill).toEqual({ goal: "Deliver the diff", link: { session: owner, board: "plan", shape: "deliver" } })
 
-    /* The context's own action, invoked as the intake would: the spawn
+    /* The station's own action, invoked as the intake would: the spawn
        and the link land together. */
     const { sessionId: worker } = await delegateWorker(world, {
       role: "frontline", scenario: { kind: "idle", tag: "deliver" }, ...(prefill as { goal: string; link: { session: string; board: string; shape: string } }),

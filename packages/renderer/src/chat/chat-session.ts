@@ -539,7 +539,7 @@ const CHAT_RECONNECT_ERROR_AFTER = CHAT_RECONNECT_DELAYS_MS.length
 const CHAT_DELIVERY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const
 const CHAT_DELIVERY_FAILED_AFTER = CHAT_DELIVERY_RETRY_DELAYS_MS.length
 
-/** The reserved setting id for the program's context rewrite. */
+/** The reserved setting id for the program's station rewrite. */
 export const COMPACT_SETTING = "compact"
 
 /** One live tail part, as the deltas build it. */

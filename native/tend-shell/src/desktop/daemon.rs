@@ -243,7 +243,7 @@ pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
     }
 }
 
-/// The daemon's whole command line: where to listen, where the contexts are,
+/// The daemon's whole command line: where to listen, where the stations are,
 /// and, for a shell-spawned local daemon, who supervises it. Everything else —
 /// the state directory included — the daemon derives from the socket path
 /// itself, so there is no repository and no registry to name here.
@@ -259,8 +259,8 @@ pub fn daemon_arguments(
     let mut arguments = vec![
         "--socket-path".into(),
         socket_path.to_string_lossy().into_owned(),
-        "--contexts-directory".into(),
-        settings.contexts_directory.clone(),
+        "--stations-directory".into(),
+        settings.stations_directory.clone(),
         "--linux-runtime-path".into(),
         linux_runtime_path.to_string_lossy().into_owned(),
         "--linux-daemon-bundle-path".into(),
@@ -890,7 +890,7 @@ mod tests {
         let coordinator = super::DaemonCoordinator::default();
         let settings = TendSettings {
             appearance: Default::default(),
-            contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            stations_directory: directory.join("stations").to_string_lossy().into_owned(),
             heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
@@ -904,7 +904,7 @@ mod tests {
             Path::new("/runtime/bun.gz"),
             Path::new("/runtime/daemon.mjs"),
             Path::new("/runtime/artifact.json"),
-            Path::new("/runtime/tend-context-sources/native"),
+            Path::new("/runtime/tend-station-sources/native"),
         );
 
         assert_eq!(outcome.status, super::DaemonStatus::Spawned);
@@ -926,7 +926,7 @@ mod tests {
         coordinator.shutdown(&socket_path);
         let settings = TendSettings {
             appearance: Default::default(),
-            contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            stations_directory: directory.join("stations").to_string_lossy().into_owned(),
             heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
@@ -940,7 +940,7 @@ mod tests {
             Path::new("/runtime/bun.gz"),
             Path::new("/runtime/daemon.mjs"),
             Path::new("/runtime/artifact.json"),
-            Path::new("/runtime/tend-context-sources/native"),
+            Path::new("/runtime/tend-station-sources/native"),
         );
 
         assert_eq!(outcome.status, super::DaemonStatus::Unavailable);
@@ -966,7 +966,7 @@ mod tests {
         let coordinator = super::DaemonCoordinator::default();
         let settings = TendSettings {
             appearance: Default::default(),
-            contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            stations_directory: directory.join("stations").to_string_lossy().into_owned(),
             heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
@@ -980,7 +980,7 @@ mod tests {
                 Path::new("/runtime/bun.gz"),
                 Path::new("/runtime/daemon.mjs"),
                 Path::new("/runtime/artifact.json"),
-                Path::new("/runtime/tend-context-sources/native"),
+                Path::new("/runtime/tend-station-sources/native"),
             )
         };
         let confirm = || {
@@ -1574,7 +1574,7 @@ mod tests {
     fn the_daemon_is_started_with_exactly_its_stable_paths() {
         let settings = TendSettings {
             appearance: Default::default(),
-            contexts_directory: "/contexts".into(),
+            stations_directory: "/stations".into(),
             heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
@@ -1583,7 +1583,7 @@ mod tests {
         let artifact_descriptor =
             "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json";
         let native_stations =
-            "/Applications/Tend.app/Contents/Resources/tend-context-sources/native";
+            "/Applications/Tend.app/Contents/Resources/tend-station-sources/native";
         let arguments = |supervising_pid: Option<u32>| {
             daemon_arguments(
                 Path::new("/runtime/tend.sock"),
@@ -1602,8 +1602,8 @@ mod tests {
             vec![
                 "--socket-path",
                 "/runtime/tend.sock",
-                "--contexts-directory",
-                "/contexts",
+                "--stations-directory",
+                "/stations",
                 "--linux-runtime-path",
                 "/Applications/Tend.app/Contents/Resources/tend-bun-linux-x64.gz",
                 "--linux-daemon-bundle-path",
@@ -1645,7 +1645,7 @@ mod tests {
     fn a_configured_heartbeat_rides_the_daemons_argv() {
         let settings = TendSettings {
             appearance: Default::default(),
-            contexts_directory: "/contexts".into(),
+            stations_directory: "/stations".into(),
             heartbeat: Some(crate::desktop::settings::HeartbeatSettings { interval_ms: Some(10_000), misses_before_dead: Some(6) }),
             repository_path: None,
             context_order: Default::default(),
@@ -1657,7 +1657,7 @@ mod tests {
             Path::new("/runtime/bun.gz"),
             Path::new("/runtime/daemon.mjs"),
             Path::new("/runtime/artifact.json"),
-            Path::new("/runtime/tend-context-sources/native"),
+            Path::new("/runtime/tend-station-sources/native"),
             None,
         );
         let at = arguments.iter().position(|argument| argument == "--heartbeat-interval-ms").expect("the interval flag");
@@ -1671,7 +1671,7 @@ mod tests {
     fn an_unsupervised_daemon_receives_no_shell_pid() {
         let settings = TendSettings {
             appearance: Default::default(),
-            contexts_directory: "/contexts".into(),
+            stations_directory: "/stations".into(),
             heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
@@ -1685,7 +1685,7 @@ mod tests {
                 Path::new("/runtime/bun.gz"),
                 Path::new("/runtime/daemon.mjs"),
                 Path::new("/runtime/artifact.json"),
-                Path::new("/runtime/tend-context-sources/native"),
+                Path::new("/runtime/tend-station-sources/native"),
                 None,
             )
             .contains(&"--supervising-pid".to_owned())

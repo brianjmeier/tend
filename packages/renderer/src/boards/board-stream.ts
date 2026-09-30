@@ -2,7 +2,7 @@
  * The board stream, decoded (§7): hello, status, then snapshots.
  *
  * Decoding is strict on the envelope — every named key accepted, everything
- * else refused — and exactly the opaque values are exempt: a context's
+ * else refused — and exactly the opaque values are exempt: a station's
  * `draw` and both card slots travel untouched, because Tend carries them
  * and never reads them. Refusal is loud: a failing line surfaces a labeled
  * decode error naming the path, never a silent skip.
@@ -17,7 +17,7 @@ import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_B
 import { decodeBoards } from "../../../boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../boards/src/board-hands"
 import {
-  CONTEXT_AGENT_FACE_KEYS,
+  STATION_AGENT_FACE_KEYS,
   CONVERSATION_PROGRAM_FACE_KEYS,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -36,7 +36,7 @@ import type {
   TendBoardMachinePin,
   TendBoardSession,
   TendBoardSnapshot,
-  TendContextAction,
+  TendStationAction,
 } from "../../../protocol/src/client"
 
 const PROTOCOL_VERSION = 1
@@ -219,7 +219,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
   const card = record.card
-  expectExactKeys(card, ["context", "agent"], `${where}.card`)
+  expectExactKeys(card, ["station", "agent"], `${where}.card`)
   if (!isRecord(record.mail)) refuse(`${where}.mail must be an object`)
   const mail = record.mail
   expectExactKeys(mail, ["revision", "count"], `${where}.mail`)
@@ -236,7 +236,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
       revision: expectRevision(mail.revision, `${where}.mail.revision`),
       count: expectRevision(mail.count, `${where}.mail.count`),
     },
-    card: { context: card.context, agent: card.agent },
+    card: { station: card.station, agent: card.agent },
     ...(Object.hasOwn(record, "conversation")
       ? {
           conversation: decodeConversation(
@@ -261,9 +261,9 @@ const expectStamp = (value: unknown, where: string): string => {
   return stamp
 }
 
-const decodeContextActions = (value: unknown, where: string): readonly TendContextAction[] => {
+const decodeStationActions = (value: unknown, where: string): readonly TendStationAction[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
-  return value.map((entry: unknown, index: number): TendContextAction => {
+  return value.map((entry: unknown, index: number): TendStationAction => {
     const at = `${where}[${index}]`
     if (!isRecord(entry)) refuse(`${at} must be an object`)
     expectKeys(entry, ["name", "title", "takesInput"], ["primary"], at)
@@ -277,7 +277,7 @@ const decodeContextActions = (value: unknown, where: string): readonly TendConte
   })
 }
 
-const decodeContext = (value: unknown, where: string): TendBoardStation => {
+const decodeStation = (value: unknown, where: string): TendBoardStation => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectKeys(
@@ -292,7 +292,7 @@ const decodeContext = (value: unknown, where: string): TendBoardStation => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards", "icon", "actions", "agent", ...CONTEXT_AGENT_FACE_KEYS, "ownerSessionId", "requests"],
+    ["defaults", "boards", "icon", "actions", "agent", ...STATION_AGENT_FACE_KEYS, "ownerSessionId", "requests"],
     where,
   )
   let defaults: TendBoardStation["defaults"]
@@ -383,7 +383,7 @@ const decodeContext = (value: unknown, where: string): TendBoardStation => {
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon, `${where}.icon`) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) } : {}),
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, `${where}.requests`, refuse) } : {}),
-    ...(Object.hasOwn(record, "actions") ? { actions: decodeContextActions(record.actions, `${where}.actions`) } : {}),
+    ...(Object.hasOwn(record, "actions") ? { actions: decodeStationActions(record.actions, `${where}.actions`) } : {}),
     ...decodeDeclaredAgent(record, where, refuse),
   }
 }
@@ -394,9 +394,9 @@ const decodeMachinePin = (
 ): TendBoardMachinePin => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(record, ["contextId", "pinned", "declared"], where)
+  expectExactKeys(record, ["stationId", "pinned", "declared"], where)
   return {
-    contextId: expectString(record.contextId, `${where}.contextId`),
+    stationId: expectString(record.stationId, `${where}.stationId`),
     pinned: expectString(record.pinned, `${where}.pinned`),
     declared:
       record.declared === null
@@ -414,7 +414,7 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   /* The pin list is the reading daemon's own fact, so it is optional on the
      envelope rather than on the board: a daemon that keeps no ledger sends
      no key, and the board it draws simply carries no pins. */
-  expectKeys(record, ["revision", "contexts"], ["machinePins", "composer"], "the snapshot")
+  expectKeys(record, ["revision", "stations"], ["machinePins", "composer"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
     !Number.isSafeInteger(record.revision) ||
@@ -422,8 +422,8 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   ) {
     refuse("the snapshot revision must be a non-negative integer")
   }
-  if (!Array.isArray(record.contexts)) {
-    refuse("the snapshot contexts must be an array")
+  if (!Array.isArray(record.stations)) {
+    refuse("the snapshot stations must be an array")
   }
   if (
     record.machinePins !== undefined &&
@@ -433,8 +433,8 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   }
   return {
     revision: record.revision,
-    contexts: record.contexts.map((context: unknown, index: number) =>
-      decodeContext(context, `contexts[${index}]`),
+    stations: record.stations.map((station: unknown, index: number) =>
+      decodeStation(station, `stations[${index}]`),
     ),
     machinePins: (record.machinePins ?? []).map(
       (pin: unknown, index: number) =>

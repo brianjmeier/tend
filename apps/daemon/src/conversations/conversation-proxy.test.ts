@@ -60,7 +60,7 @@ const hostingWorld = async (): Promise<{
   cleanups.push({ label: "hosting writer", run: () => writer.close() })
   await writer.write((document: StateDocument) => ({
     ...document,
-    contexts: [
+    stations: [
       {
         id: "workers",
         title: "Workers",

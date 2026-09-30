@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Press } from "../../../packages/kit/src/index"
 import { createFakeTendClient, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
-import { presentFixtureContext } from "./presentation-fixtures"
+import { presentFixtureStation } from "./presentation-fixtures"
 
 /** An entirely local timing fixture. No live socket, agent, or credentials.
  * The controls let a reviewer deliver draft echoes, transcript confirmation,
@@ -43,13 +43,13 @@ function scenario(changed: () => void) {
   }
   const session: TendBoardSession = {
     id: "send-fixture", displayName: "Message delivery", alive: true, machine: "local", terminal: "pi",
-    mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+    mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
   }
-  const context = presentFixtureContext({ id: "send-fixture", title: "Send feedback", updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null, sessions: [session] })
-  const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context] } }, { chat })
+  const station = presentFixtureStation({ id: "send-fixture", title: "Send feedback", updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null, sessions: [session] })
+  const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat })
   return {
-    client, session, context, prompts, drafts,
+    client, session, station, prompts, drafts,
     echoDraft() {
       const draft = drafts.shift()
       if (draft === undefined) return
@@ -89,7 +89,7 @@ export function ChatSendFixture() {
         <Press kind="ghost" size="sm" onClick={() => held.respond(false)}>Acknowledge request</Press>
         <Press kind="ghost" size="sm" onClick={() => held.respond(true)}>Lose response</Press>
       </div>
-      <SessionSurface client={held.client} session={held.session} context={held.context} sessions={new Map([[held.session.id, held.session]])} />
+      <SessionSurface client={held.client} session={held.session} station={held.station} sessions={new Map([[held.session.id, held.session]])} />
     </div>
   )
 }

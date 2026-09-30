@@ -13,7 +13,7 @@ const existing = (): BoardReadBoard => ({ revision: 12, shapes: [
   { id: "personal-note", kind: "text", x: -500, y: 20, text: "Do not replace" },
 ] })
 const options = () => ({
-  destination: { context: "design", board: "architecture" }, board: existing(),
+  destination: { station: "design", board: "architecture" }, board: existing(),
   namespace: "review1", origin: { x: 100, y: 200 },
 })
 const diagram = `flowchart TD
@@ -28,7 +28,7 @@ test("converts labeled branches and a cycle to editable native nodes and bound a
   const before = structuredClone(input)
   const plan = mermaidFlowchart(diagram, input)
   expect(plan.basedOnRevision).toBe(12)
-  expect(plan.patch.context).toBe("design")
+  expect(plan.patch.station).toBe("design")
   expect(plan.patch.board).toBe("architecture")
   expect(plan.patch.ops).toHaveLength(8)
   const shapes = plan.patch.ops.map(op => {
@@ -516,7 +516,7 @@ const ARCHITECTURE_TD = `flowchart TD
   ui[desktop app] --> daemon[tend daemon]
   phone[iPad Safari] --> daemon
   daemon --> reg[registry]
-  daemon --> ctx[context code]
+  daemon --> ctx[station code]
   daemon --> boards[session boards]
   ctx --> zellij[zellij sessions]
   ctx --> gh[GitHub]

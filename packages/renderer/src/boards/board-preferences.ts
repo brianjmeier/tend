@@ -2,9 +2,9 @@
  * The board as this person left it.
  *
  * Three facts belong to whoever is looking, not to the state document: which
- * contexts they closed into their title bar, what order they dragged a
+ * stations they closed into their title bar, what order they dragged a
  * region's cards into, and the width their hand pinned a column to. None of
- * it is anything the daemon should know — a closed context still receives
+ * it is anything the daemon should know — a closed station still receives
  * every snapshot, and an order or a width is a preference about drawing,
  * not about the work — so all of it lives in the renderer's own storage,
  * and nothing about it ever rides the wire.
@@ -38,15 +38,15 @@ import {
 const BOARD_KEY = "tend.board"
 
 /* The document's key from the canvas era. Read once when the board key holds
-   nothing, so a rename does not cost anyone their collapsed contexts or card
+   nothing, so a rename does not cost anyone their collapsed stations or card
    orders; the next write lands under the board key and the old document is
    left behind. */
 const LEGACY_CANVAS_KEY = "tend.canvas"
 
 export type BoardPreferences = {
-  /** Contexts closed into their title bar. */
-  readonly collapsedContextIds: ReadonlySet<string>
-  /** Per context: the card keys in the order the user dragged them into. */
+  /** Stations closed into their title bar. */
+  readonly collapsedStationIds: ReadonlySet<string>
+  /** Per station: the card keys in the order the user dragged them into. */
   readonly cardOrders: ReadonlyMap<string, readonly string[]>
   /** The appearance this board last stood in. The settings document is the
    *  source of truth; this is the renderer's memory of what it last showed,
@@ -72,7 +72,7 @@ export type BoardPreferences = {
    *  drawn 244. A drawing preference like a column's width, so it lives
    *  here and never rides the wire. */
   readonly sidebarWidth?: number
-  /** The order this person dragged their stations into — the context
+  /** The order this person dragged their stations into — the station
    *  ids, the ones it names first. Absent is the daemon's listing
    *  order. A drawing preference like a column's width, so it lives
    *  here and never rides the wire. */
@@ -86,10 +86,10 @@ export type BoardPreferences = {
    *  rest: the daemon never hears about views (docs/views.md). */
   readonly workspace?: WorkspacePreferences
   /** The one thing on the stage when the board was left: a session, or a
-   *  context's own desk. Absent is the Board whole. Restored only once a
+   *  station's own desk. Absent is the Board whole. Restored only once a
    *  snapshot says the place still exists. */
   readonly focus?: BoardFocus
-  /** The windows carried out of the main one — a context tab, a worker's
+  /** The windows carried out of the main one — a station tab, a worker's
    *  board — with where each stood. Reopened at boot once a snapshot says
    *  the subject still exists. Absent is none. */
   readonly detached?: readonly DetachedWindowMemory[]
@@ -105,21 +105,21 @@ export type DetachedWindowMemory = {
   readonly frame: WindowFrame
 }
 
-/** What stood on the stage: a session opened from a context, or a desk key
- *  a region opened on its own. Both name the context; only one a session. */
+/** What stood on the stage: a session opened from a station, or a desk key
+ *  a region opened on its own. Both name the station; only one a session. */
 export type BoardFocus =
-  | { readonly contextId: string; readonly sessionId: string; readonly desk?: undefined }
-  | { readonly contextId: string; readonly desk: string; readonly sessionId?: undefined }
+  | { readonly stationId: string; readonly sessionId: string; readonly desk?: undefined }
+  | { readonly stationId: string; readonly desk: string; readonly sessionId?: undefined }
 
-/** The workspace slice: the split tree, and which context stands current. */
+/** The workspace slice: the split tree, and which station stands current. */
 export type WorkspacePreferences = {
   /** The split tree (`workspace-layout`). Absent is the empty workspace:
-   *  no tiles yet, every context waiting in the picker. */
+   *  no tiles yet, every station waiting in the picker. */
   readonly tree?: WorkspaceTree
   /** The saved Home (ledger 51 b): the tree the Home item restores, set by
    *  ⌘K 'Save layout as Home'. Absent is none — Home is one empty pane. */
   readonly home?: WorkspaceTree
-  /** The context that stands current across the whole workspace — the
+  /** The station that stands current across the whole workspace — the
    *  active tile is whichever tile holds it. Null until a choice lands. */
   readonly active: string | null
 }
@@ -130,7 +130,7 @@ export const DEFAULT_WORKSPACE: WorkspacePreferences = {
 }
 
 const EMPTY: BoardPreferences = {
-  collapsedContextIds: new Set(),
+  collapsedStationIds: new Set(),
   cardOrders: new Map(),
   closedBoardSessionIds: new Set(),
 }
@@ -202,7 +202,7 @@ const stringsIn = (value: unknown): readonly string[] =>
    active tab, and a pinned grid. Read once, written back as a tree with
    the next write — and the old keys are gone from the document from then
    on. What v1 never persisted (tabs mode's full tab list, a grid's
-   unpinned contexts) cannot be rebuilt here — the renderer's coverage law
+   unpinned stations) cannot be rebuilt here — the renderer's coverage law
    admits whatever the tree lacks, which lands the same shapes: tabs mode
    gathers everything into its one tile, a migrated grid's row of pinned
    tiles takes the rest as tabs of the first. */
@@ -278,20 +278,30 @@ const workspaceIn = (value: unknown): WorkspacePreferences | undefined => {
 const workspaceIsDefault = (workspace: WorkspacePreferences): boolean =>
   workspace.tree === undefined && workspace.active === null && workspace.home === undefined
 
+/* A browser that stored its board before the station rename wrote
+   `contextId` and the window kind "context"; both still read as the station
+   they name, and the next write stores the station spellings. */
+const LEGACY_STATION_KIND = "context"
+const stationIdIn = (value: object): string | undefined => {
+  const { stationId, contextId } = value as { readonly stationId?: unknown; readonly contextId?: unknown }
+  const id = stationId ?? contextId
+  return typeof id === "string" && id !== "" ? id : undefined
+}
+
 /* The stage as it was left, read the same way: a session or a desk, on a
-   named context, or nothing at all. */
+   named station, or nothing at all. */
 const focusIn = (value: unknown): BoardFocus | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { contextId, sessionId, desk } = value as {
-    readonly contextId?: unknown
+  const { sessionId, desk } = value as {
     readonly sessionId?: unknown
     readonly desk?: unknown
   }
-  if (typeof contextId !== "string" || contextId === "") return undefined
+  const stationId = stationIdIn(value)
+  if (stationId === undefined) return undefined
   if (typeof sessionId === "string" && sessionId !== "") {
-    return { contextId, sessionId }
+    return { stationId, sessionId }
   }
-  if (typeof desk === "string" && desk !== "") return { contextId, desk }
+  if (typeof desk === "string" && desk !== "") return { stationId, desk }
   return undefined
 }
 
@@ -333,9 +343,10 @@ const boardRefsIn = (value: unknown): readonly BoardRef[] =>
 
 const detachedSubjectIn = (value: unknown): DetachedSubject | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { kind, contextId, sessionId, boardId, id, boards } = value as Record<string, unknown>
-  if (kind === "context" && typeof contextId === "string" && contextId !== "") {
-    return { kind: "context", contextId }
+  const { kind, sessionId, boardId, id, boards } = value as Record<string, unknown>
+  const stationId = stationIdIn(value)
+  if ((kind === "station" || kind === LEGACY_STATION_KIND) && stationId !== undefined) {
+    return { kind: "station", stationId }
   }
   if (kind === "boards" && typeof id === "string" && id !== "") {
     const refs = boardRefsIn(boards)
@@ -418,15 +429,15 @@ const load = (): BoardPreferences => {
   ])
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
-    for (const [contextId, value] of Object.entries(orders)) {
+    for (const [stationId, value] of Object.entries(orders)) {
       const keys = stringsIn(value)
-      if (keys.length > 0) cardOrders.set(contextId, keys)
+      if (keys.length > 0) cardOrders.set(stationId, keys)
     }
   }
   const workspaceSlice = workspaceIn(workspace)
   const stationOrderIds = stringsIn(stationOrder)
   return {
-    collapsedContextIds: new Set(stringsIn(collapsed)),
+    collapsedStationIds: new Set(stringsIn(collapsed)),
     cardOrders,
     ...(stationOrderIds.length === 0 ? {} : { stationOrder: stationOrderIds }),
     ...(appearance === "light" || appearance === "dark" ? { appearance } : {}),
@@ -452,7 +463,7 @@ const serialize = (preferences: BoardPreferences): string =>
     ...(preferences.appearance === undefined
       ? {}
       : { appearance: preferences.appearance }),
-    collapsed: [...preferences.collapsedContextIds],
+    collapsed: [...preferences.collapsedStationIds],
     orders: Object.fromEntries(preferences.cardOrders),
     ...(preferences.stationOrder === undefined
       ? {}
@@ -480,8 +491,8 @@ const serialize = (preferences: BoardPreferences): string =>
       : {
           focus:
             preferences.focus.sessionId === undefined
-              ? { contextId: preferences.focus.contextId, desk: preferences.focus.desk }
-              : { contextId: preferences.focus.contextId, sessionId: preferences.focus.sessionId },
+              ? { stationId: preferences.focus.stationId, desk: preferences.focus.desk }
+              : { stationId: preferences.focus.stationId, sessionId: preferences.focus.sessionId },
         }),
     ...(preferences.detached === undefined || preferences.detached.length === 0
       ? {}
@@ -537,7 +548,7 @@ const commit = (
 /* Whether a remembered order already stands the way this one asks for, key
    for key. An empty order means "no order at all", so it matches only a
    document that remembered none — the same rule for a region's cards and for
-   the contexts themselves. */
+   the stations themselves. */
 const orderStands = (
   standing: readonly string[] | undefined,
   keys: readonly string[],
@@ -548,27 +559,27 @@ const orderStands = (
       standing.length === keys.length &&
       standing.every((key, index) => key === keys[index])
 
-export const setContextCollapsed = (
-  contextId: string,
+export const setStationCollapsed = (
+  stationId: string,
   collapsed: boolean,
 ): void =>
   commit((current) => {
-    if (current.collapsedContextIds.has(contextId) === collapsed) return current
-    const collapsedContextIds = new Set(current.collapsedContextIds)
-    if (collapsed) collapsedContextIds.add(contextId)
-    else collapsedContextIds.delete(contextId)
-    return { ...current, collapsedContextIds }
+    if (current.collapsedStationIds.has(stationId) === collapsed) return current
+    const collapsedStationIds = new Set(current.collapsedStationIds)
+    if (collapsed) collapsedStationIds.add(stationId)
+    else collapsedStationIds.delete(stationId)
+    return { ...current, collapsedStationIds }
   })
 
-export const setContextCardOrder = (
-  contextId: string,
+export const setStationCardOrder = (
+  stationId: string,
   keys: readonly string[],
 ): void =>
   commit((current) => {
-    if (orderStands(current.cardOrders.get(contextId), keys)) return current
+    if (orderStands(current.cardOrders.get(stationId), keys)) return current
     const cardOrders = new Map(current.cardOrders)
-    if (keys.length === 0) cardOrders.delete(contextId)
-    else cardOrders.set(contextId, [...keys])
+    if (keys.length === 0) cardOrders.delete(stationId)
+    else cardOrders.set(stationId, [...keys])
     return { ...current, cardOrders }
   })
 
@@ -729,11 +740,11 @@ export const setWorkspaceTree = (tree: WorkspaceTree | null): void =>
     return current.tree === tree ? current : { ...current, tree }
   })
 
-/** The context that stands current across the workspace; null forgets the
+/** The station that stands current across the workspace; null forgets the
  *  choice. */
-export const setWorkspaceActiveContext = (contextId: string | null): void =>
+export const setWorkspaceActiveStation = (stationId: string | null): void =>
   commitWorkspace((current) =>
-    current.active === contextId ? current : { ...current, active: contextId },
+    current.active === stationId ? current : { ...current, active: stationId },
   )
 
 const focusStands = (
@@ -743,7 +754,7 @@ const focusStands = (
   next === null
     ? standing === undefined
     : standing !== undefined &&
-      standing.contextId === next.contextId &&
+      standing.stationId === next.stationId &&
       standing.sessionId === next.sessionId &&
       standing.desk === next.desk
 
@@ -759,8 +770,8 @@ export const setBoardFocus = (focus: BoardFocus | null): void =>
       ...current,
       focus:
         focus.sessionId === undefined
-          ? { contextId: focus.contextId, desk: focus.desk }
-          : { contextId: focus.contextId, sessionId: focus.sessionId },
+          ? { stationId: focus.stationId, desk: focus.desk }
+          : { stationId: focus.stationId, sessionId: focus.sessionId },
     }
   })
 
@@ -824,23 +835,23 @@ const sessionIdsIn = (tree: WorkspaceTree | undefined, id: string): readonly str
   )
 
 /**
- * Forgets the contexts that are no longer on the board. A preference is
- * about something the person is looking at; a context they deleted last
+ * Forgets the stations that are no longer on the board. A preference is
+ * about something the person is looking at; a station they deleted last
  * month should not keep a slot in the document forever.
  */
 export const pruneBoardPreferences = (
-  liveContextIds: readonly string[],
+  liveStationIds: readonly string[],
   liveSessionIds?: readonly string[],
 ): void =>
   commit((current) => {
-    const live = new Set(liveContextIds)
+    const live = new Set(liveStationIds)
     const liveSessions =
       liveSessionIds === undefined ? undefined : new Set(liveSessionIds)
     const focus =
-      current.focus !== undefined && live.has(current.focus.contextId)
+      current.focus !== undefined && live.has(current.focus.stationId)
         ? current.focus
         : undefined
-    const collapsed = [...current.collapsedContextIds].filter((id) =>
+    const collapsed = [...current.collapsedStationIds].filter((id) =>
       live.has(id),
     )
     const orders = [...current.cardOrders].filter(([id]) => live.has(id))
@@ -856,11 +867,11 @@ export const pruneBoardPreferences = (
             ),
           )
     /* A tab stays while the board holds what it names (shell/tab-id):
-       a session or a context; the fixed pages always. Sessions are pruned
+       a session or a station; the fixed pages always. Sessions are pruned
        only once the caller has named the live ones. */
     const tabLive = (id: string): boolean =>
       tabIsLive(id, {
-        contextIds: live,
+        stationIds: live,
         sessionIds: liveSessions ?? new Set(sessionIdsIn(current.workspace?.tree, id)),
       })
     const workspace = current.workspace
@@ -878,7 +889,7 @@ export const pruneBoardPreferences = (
       workspace === undefined ||
       (workspaceTree === workspace.tree && active === workspace.active)
     if (
-      collapsed.length === current.collapsedContextIds.size &&
+      collapsed.length === current.collapsedStationIds.size &&
       orders.length === current.cardOrders.size &&
       stationOrder.length === standingStations.length &&
       closedBoardSessionIds.size === current.closedBoardSessionIds.size &&
@@ -891,7 +902,7 @@ export const pruneBoardPreferences = (
     return {
       ...kept,
       ...(focus === undefined ? {} : { focus }),
-      collapsedContextIds: new Set(collapsed),
+      collapsedStationIds: new Set(collapsed),
       cardOrders: new Map(orders),
       ...(stationOrder.length === 0 ? {} : { stationOrder }),
       closedBoardSessionIds,

@@ -1,5 +1,5 @@
 import { PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
-import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
+import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 /**
  * The session surface, driven the way a hand drives it (h12 flow 4): Enter
  * sends, ⇧Enter breaks the line, Tab queues only while a run is live, an
@@ -39,11 +39,11 @@ const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSess
   machine,
   terminal: "pi",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
 })
 
-const context = (draw: unknown = null): TendBoardStation => presentFixtureContext({
+const boardStation = (draw: unknown = null): TendBoardStation => presentFixtureStation({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,
@@ -179,15 +179,15 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
   const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }) } }
-  const station: TendBoardStation = { ...context(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }) }
+  const station: TendBoardStation = { ...boardStation(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }) }
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [station] } },
+    { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
   )
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
   const surface = (
-    <SessionSurface presentation={options.presentation} client={client} session={home} context={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
+    <SessionSurface presentation={options.presentation} client={client} session={home} station={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
   const view = render(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
@@ -491,7 +491,7 @@ describe("the composer", () => {
       <SessionSurface
         client={first.client}
         session={session("s1")}
-        context={context()}
+        station={boardStation()}
         sessions={new Map([["s1", session("s1")]])}
         now={() => Date.parse("2026-09-03T12:00:00Z")}
       />,
@@ -881,7 +881,7 @@ describe("a questions ask answers each question separately", () => {
     ] } }]))
   })
 
-  test("a group's own top-level context prints before its questions, and a distinct leaf keeps its name", async () => {
+  test("a group's own top-level station prints before its questions, and a distinct leaf keeps its name", async () => {
     const contexted = {
       requestId: "g3",
       kind: "questions" as const,
@@ -915,7 +915,7 @@ describe("a questions ask answers each question separately", () => {
     expect(view.getByText(/Pick where the work lands\./)).toBeDefined()
   })
 
-  test("a projected single multiselect prints its context once, keeping the question as its own name", async () => {
+  test("a projected single multiselect prints its station once, keeping the question as its own name", async () => {
     const multi = { requestId: "m2", kind: "select" as const, title: "Lanes", message: "Choose every lane.", multiple: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] }
     const { view } = mount({ status: "idle", items: [], pendingRequests: [multi] })
     await waitFor(() => expect(view.getByRole("group", { name: "Answer" })).toBeDefined())
@@ -1894,8 +1894,8 @@ describe("authored conversation parts", () => {
     const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
     const port = chatPort({ revision: 1, status: "running", items: [say("Standing transcript")], draft: "Unsent words", pendingRequests: [{ requestId: "ask-composition", kind: "text", title: "Your answer" }] }, spoken)
     let subscriptions = 0
-    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } }, { chat: { ...port, subscribe: (...args) => { subscriptions++; return port.subscribe(...args) } } })
-    const props = { client, session: session("composition"), context: context(), sessions: new Map<string, TendBoardSession>() }
+    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } }, { chat: { ...port, subscribe: (...args) => { subscriptions++; return port.subscribe(...args) } } })
+    const props = { client, session: session("composition"), station: boardStation(), sessions: new Map<string, TendBoardSession>() }
     let seen: ConversationFooterProps | undefined
     const CustomFooter = (facts: ConversationFooterProps) => { seen = facts; return <div>Authored footer<DefaultConversationFooter {...facts} /></div> }
     const parts: ConversationPresentation = { ToolBody: ({ tool }) => <p>Selected tool {tool.toolName}</p>, Footer: CustomFooter, Activity: ({ status, word }) => <p>Authored {word ?? status}</p> }
@@ -1931,8 +1931,8 @@ describe("authored conversation parts", () => {
 
   test("initial loading remains until the first snapshot, and widgets surround the same editable composer", async () => {
     let handlers: StreamHandlers | undefined
-    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } }, { chat: { ...chatPort({}, { prompts: [], responses: [], forks: [], aborts: 0 }), subscribe: (_id, next) => { handlers = next; queueMicrotask(() => next.onLine({ kind: "hello", epoch: 1 })); return () => {} } } })
-    const view = render(<SessionSurface client={client} session={session("first-page")} context={context()} sessions={new Map()} presentation={{ InitialLoading: () => <p role="status">Authored first page</p> }} />)
+    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } }, { chat: { ...chatPort({}, { prompts: [], responses: [], forks: [], aborts: 0 }), subscribe: (_id, next) => { handlers = next; queueMicrotask(() => next.onLine({ kind: "hello", epoch: 1 })); return () => {} } } })
+    const view = render(<SessionSurface client={client} session={session("first-page")} station={boardStation()} sessions={new Map()} presentation={{ InitialLoading: () => <p role="status">Authored first page</p> }} />)
     await waitFor(() => expect(view.getByText("Authored first page")).toBeDefined())
     const editor = field(view)
     act(() => handlers!.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", items: [], program: KIMI, widgets: [{ key: "", placement: "aboveEditor", lines: ["Upper opaque widget"] }, { key: "lower", placement: "belowEditor", lines: ["Lower opaque widget"] }] } }))
@@ -2039,7 +2039,7 @@ test("pending notes cannot transfer into another session", async () => {
   const { view, client } = reviewMount(reviewDiff, { byId: { s2: { ...reviewDiff, draft: "Other draft" } } })
   await ready(view)
   addReviewNote(view, "Only s1")
-  const surface = (id: string) => <SessionSurface presentation={{ ToolBody: PiConversationToolBody }} client={client} session={session(id)} context={context()} sessions={new Map([[id, session(id)]])} />
+  const surface = (id: string) => <SessionSurface presentation={{ ToolBody: PiConversationToolBody }} client={client} session={session(id)} station={boardStation()} sessions={new Map([[id, session(id)]])} />
   view.rerender(surface("s2"))
   await waitFor(() => expect(field(view).value).toBe("Other draft"))
   expect(view.queryByRole("button", { name: "Add notes to draft" })).toBeNull()
@@ -2066,14 +2066,14 @@ test("deferred draft keeps pending notes until the full draft is available", asy
 })
 
 test("review transfer preserves an attachment through ordinary explicit prompt delivery", async () => {
-  const attachment = { type: "file" as const, machine: "dev-brian", id: "attached", name: "context.txt", mimeType: "text/plain", sizeBytes: 3 }
+  const attachment = { type: "file" as const, machine: "dev-brian", id: "attached", name: "station.txt", mimeType: "text/plain", sizeBytes: 3 }
   const { view, spoken } = reviewMount(reviewDiff, { machineFiles: { upload: async () => attachment, discard: async () => {} } })
   await ready(view)
-  fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [new File(["abc"], "context.txt", { type: "text/plain" })] } })
-  await view.findByText("context.txt · 1kb")
-  addReviewNote(view, "Read with attached context")
+  fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [new File(["abc"], "station.txt", { type: "text/plain" })] } })
+  await view.findByText("station.txt · 1kb")
+  addReviewNote(view, "Read with attached station")
   fireEvent.click(view.getByRole("button", { name: "Add notes to draft" }))
-  expect(view.getByText("context.txt · 1kb")).toBeDefined()
+  expect(view.getByText("station.txt · 1kb")).toBeDefined()
   const words = field(view).value
   act(() => pushSnapshot("s1", { ...reviewDiff, status: "idle", revision: 2 }))
   await waitFor(() => expect(view.queryByRole("button", { name: "Stop" })).toBeNull())
@@ -2382,15 +2382,15 @@ test("an OpenCode session in a Pi station cannot set the station's Pi default mo
   fireEvent.click(await view.findByRole("button", { name: /Provider and model: opencode/ }))
   const menu = await view.findByRole("dialog", { name: "Provider and model" })
   expect(await within(menu).findByRole("menuitemradio", { name: /GPT 5.6 Luna/ })).toBeDefined()
-  expect(within(menu).queryByRole("button", { name: /context's default/ })).toBeNull()
+  expect(within(menu).queryByRole("button", { name: /station's default/ })).toBeNull()
 })
 
-test("a Pi session in its Pi station retains the context-default star", async () => {
+test("a Pi session in its Pi station retains the station-default star", async () => {
   const { view } = mount({ status: "idle", items: [] }, { agent: "pi" })
   fireEvent.click(await view.findByRole("button", { name: /Provider and model: pi/ }))
   const menu = await view.findByRole("dialog", { name: "Provider and model" })
   expect(await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })).toBeDefined()
-  expect(within(menu).getByRole("button", { name: /Make Kimi K3 .*context's default/ })).toBeDefined()
+  expect(within(menu).getByRole("button", { name: /Make Kimi K3 .*station's default/ })).toBeDefined()
 })
 
 test("a refused model and program switch shows the controller's exact reason", async () => {
@@ -2484,10 +2484,10 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     let reads = 0
     const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" })
     const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
       { chat: { ...chatPort({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } }, { prompts: [], responses: [], forks: [], aborts: 0 }), programs: async () => { reads += 1; return { currentProgram: "claude-code", programs: [] } } }, sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
-    const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
     await line(view)
     expect(reads).toBe(0)
   })
@@ -2497,10 +2497,10 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     try {
       const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" })
       const client = createFakeTendClient(
-        { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+        { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
         { chat: chatPort({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
       )
-      const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+      const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
       await line(view)
       expect(view.container.querySelector("[data-phone-composer] [data-print-line] [data-provider-control]")).not.toBeNull()
     } finally {
@@ -2512,10 +2512,10 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     const d = "M12 2 22 22H2z"
     const home = glance({ program: "acme", programLabel: "Acme agent", programIcon: d })
     const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
       { chat: chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
-    const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
     const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Acme agent/ }))
     expect(trigger.querySelector("path")?.getAttribute("d")).toBe(d)
   })
@@ -2528,10 +2528,10 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       chips: [],
     }
     const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
       { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
-    const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
     await line(view)
     /* The stream's description arrived (the picker lists the program's
        models) and the line still reads the glance's facts. */
@@ -2553,10 +2553,10 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       chips: [],
     }
     const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
       { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
-    const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
     /* The stream's description arrived: the program's effort, over the
        glance's, beside the model — read, not pressed. */
     const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Claude Code/ }))
@@ -2590,7 +2590,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       const home = glance({ model: "moonshot/Kimi K2", thinkingLevel: "high" })
       const port = chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 })
       const client = createFakeTendClient(
-        { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+        { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
         {
           chat: {
             ...port,
@@ -2605,7 +2605,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
           sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} },
         },
       )
-      const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+      const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
       const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: pi/ }))
       const toolbar = trigger.closest("[data-composer]") as HTMLElement
       expect(within(toolbar).getByRole("button", { name: /Provider and model: .*Kimi K2/ })).toBeDefined()

@@ -19,9 +19,9 @@ import {
   setStationOrder,
   setRailFolded,
   setWorkersFolded,
-  setContextCardOrder,
-  setContextCollapsed,
-  setWorkspaceActiveContext,
+  setStationCardOrder,
+  setStationCollapsed,
+  setWorkspaceActiveStation,
   setWorkspaceTree,
   subscribeBoardPreferences,
 } from "./board-preferences"
@@ -126,27 +126,27 @@ describe("what the board remembers about how it was left", () => {
     expect(readBoardPreferences().workersFolded).toBeUndefined()
   })
 
-  test("a closed context stands in the one document, and is read back", () => {
-    setContextCollapsed("workers", true)
+  test("a closed station stands in the one document, and is read back", () => {
+    setStationCollapsed("workers", true)
     expect(stored().collapsed).toEqual(["workers"])
-    expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(true)
+    expect(readBoardPreferences().collapsedStationIds.has("workers")).toBe(true)
 
-    setContextCollapsed("workers", false)
+    setStationCollapsed("workers", false)
     expect(stored().collapsed).toEqual([])
-    expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(
+    expect(readBoardPreferences().collapsedStationIds.has("workers")).toBe(
       false,
     )
   })
 
-  test("a card order stands in the same document, under its context's id", () => {
-    setContextCardOrder("workers", ["sess-b", "sess-a"])
+  test("a card order stands in the same document, under its station's id", () => {
+    setStationCardOrder("workers", ["sess-b", "sess-a"])
     expect(stored().orders).toEqual({ workers: ["sess-b", "sess-a"] })
     expect(readBoardPreferences().cardOrders.get("workers")).toEqual([
       "sess-b",
       "sess-a",
     ])
 
-    setContextCardOrder("workers", [])
+    setStationCardOrder("workers", [])
     expect(stored().orders).toEqual({})
     expect(readBoardPreferences().cardOrders.has("workers")).toBe(false)
   })
@@ -196,8 +196,8 @@ describe("what the board remembers about how it was left", () => {
   })
 
   test("one write does not disturb what the others wrote", () => {
-    setContextCollapsed("workers", true)
-    setContextCardOrder("reviewers", ["two", "one"])
+    setStationCollapsed("workers", true)
+    setStationCardOrder("reviewers", ["two", "one"])
     rememberAppearance("light")
 
     expect(stored()).toEqual({
@@ -214,7 +214,7 @@ describe("what the board remembers about how it was left", () => {
     })
 
     const preferences = readBoardPreferences()
-    expect(preferences.collapsedContextIds.has("reviewers")).toBe(true)
+    expect(preferences.collapsedStationIds.has("reviewers")).toBe(true)
     expect(preferences.cardOrders.get("reviewers")).toEqual(["two", "one"])
   })
 
@@ -226,7 +226,7 @@ describe("what the board remembers about how it was left", () => {
     writeDocument({ collapsed: "maybe", orders: { reviewers: "sometime" } })
     const preferences = readBoardPreferences()
     expect(preferences.cardOrders.has("reviewers")).toBe(false)
-    expect(preferences.collapsedContextIds.size).toBe(0)
+    expect(preferences.collapsedStationIds.size).toBe(0)
   })
 
   test("the snapshot is one value until a write lands, and subscribers hear it", () => {
@@ -237,16 +237,16 @@ describe("what the board remembers about how it was left", () => {
     const unsubscribe = subscribeBoardPreferences(() => {
       heard += 1
     })
-    setContextCollapsed("workers", true)
+    setStationCollapsed("workers", true)
     expect(heard).toBe(1)
     expect(readBoardPreferences()).not.toBe(first)
 
     /* A write that writes nothing new is not a write. */
-    setContextCollapsed("workers", true)
+    setStationCollapsed("workers", true)
     expect(heard).toBe(1)
 
     unsubscribe()
-    setContextCollapsed("workers", false)
+    setStationCollapsed("workers", false)
     expect(heard).toBe(1)
   })
 
@@ -272,8 +272,8 @@ describe("what the board remembers about how it was left", () => {
     })
     try {
       reloadBoardPreferences()
-      setContextCollapsed("workers", true)
-      expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(
+      setStationCollapsed("workers", true)
+      expect(readBoardPreferences().collapsedStationIds.has("workers")).toBe(
         true,
       )
     } finally {
@@ -282,23 +282,23 @@ describe("what the board remembers about how it was left", () => {
     /* And genuinely forgotten by the next launch — the run kept it, storage
        never did. */
     reloadBoardPreferences()
-    expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(
+    expect(readBoardPreferences().collapsedStationIds.has("workers")).toBe(
       false,
     )
   })
 })
 
-describe("forgetting the contexts that left the board", () => {
-  test("drops what was remembered about a context that is gone", () => {
-    setContextCollapsed("workers", true)
-    setContextCollapsed("retired", true)
-    setContextCardOrder("workers", ["sess-b", "sess-a"])
-    setContextCardOrder("retired", ["sess-x"])
+describe("forgetting the stations that left the board", () => {
+  test("drops what was remembered about a station that is gone", () => {
+    setStationCollapsed("workers", true)
+    setStationCollapsed("retired", true)
+    setStationCardOrder("workers", ["sess-b", "sess-a"])
+    setStationCardOrder("retired", ["sess-x"])
 
     pruneBoardPreferences(["workers"])
 
     const preferences = readBoardPreferences()
-    expect([...preferences.collapsedContextIds]).toEqual(["workers"])
+    expect([...preferences.collapsedStationIds]).toEqual(["workers"])
     expect([...preferences.cardOrders.keys()]).toEqual(["workers"])
     expect(stored()).toEqual({
       collapsed: ["workers"],
@@ -322,9 +322,9 @@ describe("forgetting the contexts that left the board", () => {
     expect(readBoardPreferences().stationOrder).toBeUndefined()
   })
 
-  test("keeps the appearance, which belongs to no context", () => {
+  test("keeps the appearance, which belongs to no station", () => {
     rememberAppearance("light")
-    setContextCollapsed("retired", true)
+    setStationCollapsed("retired", true)
 
     pruneBoardPreferences([])
 
@@ -344,7 +344,7 @@ describe("forgetting the contexts that left the board", () => {
   })
 
   test("a prune that drops nothing is not a write", () => {
-    setContextCollapsed("workers", true)
+    setStationCollapsed("workers", true)
     const standing = readBoardPreferences()
 
     pruneBoardPreferences(["workers", "reviewers"])
@@ -419,7 +419,7 @@ describe("the workspace the board was left in", () => {
     expect(readBoardPreferences().workspace).toBeUndefined()
   })
 
-  test("the split tree and current context stand in the one document", () => {
+  test("the split tree and current station stand in the one document", () => {
     const tree: WorkspaceTree = {
       kind: "split",
       direction: "row",
@@ -440,7 +440,7 @@ describe("the workspace the board was left in", () => {
     }
 
     setWorkspaceTree(tree)
-    setWorkspaceActiveContext("planner")
+    setWorkspaceActiveStation("planner")
 
     expect(stored().workspace).toEqual({ tree, active: "planner" })
     expect(readBoardPreferences().workspace).toEqual({
@@ -478,7 +478,7 @@ describe("the workspace the board was left in", () => {
       active: "planner",
     })
 
-    setWorkspaceActiveContext("workers")
+    setWorkspaceActiveStation("workers")
     expect(stored().workspace).toEqual({
       tree: {
         kind: "tile",
@@ -542,7 +542,7 @@ describe("the workspace the board was left in", () => {
         },
       ],
     })
-    setWorkspaceActiveContext("retired")
+    setWorkspaceActiveStation("retired")
 
     pruneBoardPreferences(["workers"])
 
@@ -562,7 +562,7 @@ describe("the workspace the board was left in", () => {
       tabs: ["workers"],
       active: "workers",
     })
-    setWorkspaceActiveContext("workers")
+    setWorkspaceActiveStation("workers")
     const standing = readBoardPreferences()
 
     pruneBoardPreferences(["workers"])
@@ -586,12 +586,12 @@ describe("where the document is kept", () => {
         writes.push(document)
       },
     })
-    expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(true)
+    expect(readBoardPreferences().collapsedStationIds.has("workers")).toBe(true)
     expect(readBoardPreferences().railFolded).toBe(true)
     /* The browser's key is not consulted while a store is installed. */
     expect(store().getItem("tend.board")).toBeNull()
 
-    setContextCollapsed("workers", false)
+    setStationCollapsed("workers", false)
     expect(writes).toHaveLength(1)
     expect(JSON.parse(writes[0]!).collapsed).toEqual([])
     expect(store().getItem("tend.board")).toBeNull()
@@ -608,7 +608,7 @@ describe("where the document is kept", () => {
 
     /* Cleared, the browser's storage speaks again. */
     installBoardStorePort()
-    expect(readBoardPreferences().collapsedContextIds.size).toBe(0)
+    expect(readBoardPreferences().collapsedStationIds.size).toBe(0)
   })
 
   test("the browser's document is read for a shell about to keep it elsewhere", () => {
@@ -621,19 +621,19 @@ describe("where the document is kept", () => {
 })
 
 describe("the stage as it was left", () => {
-  test("a session or a desk stands in the document under its context; null is the Board whole", () => {
-    setBoardFocus({ contextId: "workers", sessionId: "sess-w1" })
-    expect(stored().focus).toEqual({ contextId: "workers", sessionId: "sess-w1" })
+  test("a session or a desk stands in the document under its station; null is the Board whole", () => {
+    setBoardFocus({ stationId: "workers", sessionId: "sess-w1" })
+    expect(stored().focus).toEqual({ stationId: "workers", sessionId: "sess-w1" })
     expect(readBoardPreferences().focus).toEqual({
-      contextId: "workers",
+      stationId: "workers",
       sessionId: "sess-w1",
     })
     const standing = readBoardPreferences()
-    setBoardFocus({ contextId: "workers", sessionId: "sess-w1" })
+    setBoardFocus({ stationId: "workers", sessionId: "sess-w1" })
     expect(readBoardPreferences()).toBe(standing)
 
-    setBoardFocus({ contextId: "prs", desk: "#7" })
-    expect(stored().focus).toEqual({ contextId: "prs", desk: "#7" })
+    setBoardFocus({ stationId: "prs", desk: "#7" })
+    expect(stored().focus).toEqual({ stationId: "prs", desk: "#7" })
 
     setBoardFocus(null)
     expect("focus" in stored()).toBe(false)
@@ -643,23 +643,23 @@ describe("the stage as it was left", () => {
   test("a focus that names no place reads as none", () => {
     writeDocument({ collapsed: [], orders: {}, focus: { sessionId: "sess-w1" } })
     expect(readBoardPreferences().focus).toBeUndefined()
-    writeDocument({ collapsed: [], orders: {}, focus: { contextId: "workers" } })
+    writeDocument({ collapsed: [], orders: {}, focus: { stationId: "workers" } })
     expect(readBoardPreferences().focus).toBeUndefined()
     writeDocument({
       collapsed: [],
       orders: {},
-      focus: { contextId: "workers", desk: "#3" },
+      focus: { stationId: "workers", desk: "#3" },
     })
-    expect(readBoardPreferences().focus).toEqual({ contextId: "workers", desk: "#3" })
+    expect(readBoardPreferences().focus).toEqual({ stationId: "workers", desk: "#3" })
   })
 
-  test("a prune drops the stage with its departed context and keeps a live one", () => {
-    setBoardFocus({ contextId: "retired", sessionId: "sess-r1" })
+  test("a prune drops the stage with its departed station and keeps a live one", () => {
+    setBoardFocus({ stationId: "retired", sessionId: "sess-r1" })
     pruneBoardPreferences(["workers"])
     expect(readBoardPreferences().focus).toBeUndefined()
     expect("focus" in stored()).toBe(false)
 
-    setBoardFocus({ contextId: "workers", sessionId: "sess-w1" })
+    setBoardFocus({ stationId: "workers", sessionId: "sess-w1" })
     const standing = readBoardPreferences()
     pruneBoardPreferences(["workers"])
     expect(readBoardPreferences()).toBe(standing)

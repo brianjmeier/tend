@@ -24,7 +24,7 @@ import { installPhonePageViewport } from "../../../../packages/renderer/src/clie
 import { installScreenMark } from "../../../../packages/kit/src/screen"
 import { PairedRoot, pagePorts } from "./PairedRoot"
 
-/** The page's credential port: a keypair where the context is secure (the
+/** The page's credential port: a keypair where the station is secure (the
  *  tunnel's https), a secret where it is not (plain http on the LAN has no
  *  `crypto.subtle`). */
 const deviceCredential: DeviceCredentialPort = createDeviceCredentialPort({

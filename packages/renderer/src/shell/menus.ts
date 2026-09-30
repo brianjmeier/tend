@@ -1,7 +1,7 @@
 /**
- * The two ⋯ menus, built as data (h3 header, h5 context ⋯, h2 section ⋯):
+ * The two ⋯ menus, built as data (h3 header, h5 station ⋯, h2 section ⋯):
  * the session's verbs in four groups (R9) plus Revive / Open in a window in
- * their states, and the context's generic menu with Open page or Close tab
+ * their states, and the station's generic menu with Open page or Close tab
  * in the last slot. Pure — the shell wires the verbs.
  */
 
@@ -61,7 +61,7 @@ export type SessionVerb = {
   readonly label: string
   readonly kbd?: string
   readonly danger?: true
-  /** The verb opens a second list (Move to… names the other contexts): a
+  /** The verb opens a second list (Move to… names the other stations): a
    *  menu shows it; ⌘K, which has no submenu, leaves it out. */
   readonly submenu?: true
 }
@@ -189,7 +189,7 @@ export type ContextMenuVerbs = {
   readonly defaultModel: () => void
   readonly release: () => void
   readonly reload: () => void
-  /** The context's change log (WC-08): every in-place change, git-styled. */
+  /** The station's change log (WC-08): every in-place change, git-styled. */
   readonly history: () => void
   readonly archiveResting: () => void
   readonly openPage: () => void
@@ -220,7 +220,7 @@ export const contextMenuItems = (
         },
       ]),
   ...(facts.authored ?? []),
-  ...(facts.pending ? [{ label: "Reload context", fact: "outdated", onSelect: verbs.reload }] : []),
+  ...(facts.pending ? [{ label: "Reload station", fact: "outdated", onSelect: verbs.reload }] : []),
   /* The page has room for the list; the sidebar's menu is a column of verbs. */
   ...(facts.from === "page" ? [{ label: "History", onSelect: verbs.history }] : []),
   {

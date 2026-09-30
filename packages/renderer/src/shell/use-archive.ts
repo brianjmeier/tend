@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 
 export type ArchiveRow =
-  | { readonly kind: "session"; readonly key: string; readonly contextId: string; readonly id: string; readonly title: string; readonly subtitle?: string }
+  | { readonly kind: "session"; readonly key: string; readonly stationId: string; readonly id: string; readonly title: string; readonly subtitle?: string }
   | { readonly kind: "board"; readonly key: string; readonly sessionId: string; readonly boardId: string; readonly title: string; readonly owner: string }
 
 export type ArchiveSessionRow = Extract<ArchiveRow, { readonly kind: "session" }>
@@ -43,8 +43,8 @@ const failedBy = (error: unknown, fallback: string): ArchiveSurface => ({
 export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot | undefined) => {
   const [surface, setSurface] = useState<ArchiveSurface>({ phase: "loading" })
   const request = useRef(0)
-  const owners = (snapshot?.contexts ?? []).flatMap((context) =>
-    context.sessions
+  const owners = (snapshot?.stations ?? []).flatMap((station) =>
+    station.sessions
       .filter((session) => session.conversation !== undefined)
       .map((session) => ({
         id: session.id,
@@ -90,7 +90,7 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
           ...sessions.map((session) => ({
             kind: "session" as const,
             key: `session:${session.id}`,
-            contextId: session.contextId,
+            stationId: session.stationId,
             id: session.id,
             title: session.displayName.length > 0 ? session.displayName : session.id,
             ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),

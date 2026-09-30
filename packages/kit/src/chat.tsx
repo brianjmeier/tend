@@ -369,7 +369,7 @@ export function Composer({
   /** Optional when a surrounding header already owns the session state. */
   readonly state?: DotState
   readonly word?: string
-  /** The print line's session facts: context/cost … */
+  /** The print line's session facts: station/cost … */
   readonly facts?: readonly string[]
   /** Above the card: the sheet's selection chip. */
   readonly above?: ReactNode

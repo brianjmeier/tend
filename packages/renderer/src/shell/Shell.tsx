@@ -7,7 +7,7 @@
  * `board-preferences.ts` like today's, the focused pane being the pane
  * that holds `workspace.active`.
  *
- * What the app lends: how a context page, a desk and a session body are
+ * What the app lends: how a station page, a desk and a session body are
  * drawn (today's RegionView, DeskStage and Stage — slices 2–4 port them),
  * the reload and release verbs it already runs, and the window ports.
  */
@@ -32,17 +32,17 @@ import {
   closeBoardWorkspace,
   openBoardWorkspace,
   readBoardPreferences,
-  setContextCollapsed,
+  setStationCollapsed,
   setHomeLayout,
   setRailFolded,
-  setWorkspaceActiveContext,
+  setWorkspaceActiveStation,
   setWorkspaceTree,
   setSidebarWidth,
   setStationOrder,
   subscribeBoardPreferences,
 } from "../boards/board-preferences"
 import { startBoard } from "../boards/board-commands"
-import { useViewFailures } from "../contexts/view-failures"
+import { useViewFailures } from "../stations/view-failures"
 import type {
   TendBoardStation,
   TendBoardMachinePin,
@@ -110,13 +110,13 @@ import {
 import { ArchivePage } from "./ArchivePage"
 import { HomePage } from "./HomePage"
 import { CommandPalette } from "./CommandPalette"
-import { ContextCommandCenter } from "./ContextCommandCenter"
-import { ContextPage, restingSessionsOf } from "./ContextPage"
+import { StationCommandCenter } from "./StationCommandCenter"
+import { StationPage, restingSessionsOf } from "./StationPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { PEEK_DWELL_MS, PEEK_GRACE_MS, peekMoveAt, peekRestFor, type PeekRests } from "./rail-peek"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
 import { closingVerbs, contextMenuItems, runSessionVerb, sessionMenuItems, tabCloseVerbs, type SessionMenuFacts, type SessionMenuVerbs, type TabCloseFacts, type TabCloseVerbId } from "./menus"
-import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
+import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
@@ -128,7 +128,7 @@ import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
-import { PHONE_SIDEBAR_ROW_BUDGET, contextIcon, primaryActionOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
+import { PHONE_SIDEBAR_ROW_BUDGET, stationIcon, primaryActionOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
   decodeTab,
@@ -157,28 +157,28 @@ export type ShellProps = {
   readonly ref?: Ref<ShellHandle>
   readonly client: TendClientPort
   readonly state: TendClientState
-  /** The snapshot's contexts, in the board's order, cards in this person's order. */
-  readonly contexts: readonly TendBoardStation[]
+  /** The snapshot's stations, in the board's order, cards in this person's order. */
+  readonly stations: readonly TendBoardStation[]
   readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
   readonly directorySuggestions?: DirectorySuggestionsPort
-  /** Contexts whose reload is in flight. */
+  /** Stations whose reload is in flight. */
   readonly reloading: ReadonlySet<string>
-  readonly onReload: (contextIds: readonly string[]) => void
+  readonly onReload: (stationIds: readonly string[]) => void
   readonly releasing: ReadonlySet<string>
   /** Rejects with the daemon's refusal, which the shell toasts. */
-  readonly onRelease: (contextId: string) => Promise<void>
-  /** Today's context view, handed the header's action slot and its stage. */
-  readonly renderPage: (contextId: string, host: HTMLElement | null, stage: RegionStage) => ReactNode
-  /** Today's desk for a context's key.
+  readonly onRelease: (stationId: string) => Promise<void>
+  /** Today's station view, handed the header's action slot and its stage. */
+  readonly renderPage: (stationId: string, host: HTMLElement | null, stage: RegionStage) => ReactNode
+  /** Today's desk for a station's key.
    *
    *  `session` is the shell's own session surface for a key that names one
-   *  (DK-09) — the desk renders it where the context's view has no desk of
+   *  (DK-09) — the desk renders it where the station's view has no desk of
    *  its own, and nothing else may draw a session pane. `header` is the
    *  phone's bar with ‹ ›, which stands above a view's desk but not above
    *  that session surface: the session's own header already carries it, and
    *  the phone draws one bar (page 5 G4). */
   readonly renderDesk: (
-    contextId: string,
+    stationId: string,
     key: string,
     stage: RegionStage,
     active: boolean,
@@ -195,7 +195,7 @@ export type ShellProps = {
    *  sheet's facts (h4). */
   readonly renderSession: (
     session: TendBoardSession,
-    context: TendBoardStation,
+    station: TendBoardStation,
     facts: {
       /** This tab is the selected leaf in its pane. Split panes can both be active. */
       readonly active: boolean
@@ -210,7 +210,7 @@ export type ShellProps = {
     },
   ) => ReactNode
   /** A page tab let go past the window's edge: a window of its own. */
-  readonly onDetachContext?: (contextId: string, screen: { readonly x: number; readonly y: number }) => void
+  readonly onDetachStation?: (stationId: string, screen: { readonly x: number; readonly y: number }) => void
   /** A board carried into a window of its own. */
   readonly onCarryOutBoard?: (sessionId: string, boardId: string, screen: { readonly x: number; readonly y: number }) => void
   /** Sessions whose sheet is in a window of its own. */
@@ -248,7 +248,7 @@ const openOutside = (href: string): void => {
 
 const openDocs = (): void => openOutside(DOCS_HREF)
 
-/** The resting stage's 'Open a context ⌄' is a menu button — the kit's quiet
+/** The resting stage's 'Open a station ⌄' is a menu button — the kit's quiet
  *  press look (primitives: quiet · md / touch), on a button that carries
  *  what `Press` cannot: the popup semantics and the dismiss hook's trigger
  *  mark, so the press that opens it also closes it. */
@@ -292,19 +292,19 @@ const washStyle = (target: Extract<DropTarget, { readonly kind: "edge" }>) => {
 function ArchiveTab({
   client,
   state,
-  contexts,
+  stations,
   bar,
 }: {
   readonly client: TendClientPort
   readonly state: TendClientState
-  readonly contexts: readonly TendBoardStation[]
+  readonly stations: readonly TendBoardStation[]
   readonly bar: { readonly phone?: boolean; readonly nav?: PaneNav; readonly inset?: boolean }
 }) {
   const archive = useArchive(client, state.snapshot)
   return (
     <ArchivePage
       surface={archive.surface}
-      contexts={contexts}
+      stations={stations}
       onRestore={archive.restore}
       onRemove={archive.remove}
       onClear={archive.clear}
@@ -318,7 +318,7 @@ export function Shell({
   ref,
   client,
   state,
-  contexts,
+  stations,
   machinePins,
   directorySuggestions,
   reloading,
@@ -328,7 +328,7 @@ export function Shell({
   renderPage,
   renderDesk,
   renderSession,
-  onDetachContext,
+  onDetachStation,
   onCarryOutBoard,
   detachedSessionIds,
   onBringBack,
@@ -376,36 +376,36 @@ export function Shell({
   const [peeking, setPeeking] = useState(false)
 
   /* ————— the world ————— */
-  const contextsById = useMemo(() => new Map(contexts.map((context) => [context.id, context])), [contexts])
+  const stationsById = useMemo(() => new Map(stations.map((station) => [station.id, station])), [stations])
   const sessionsById = useMemo(
     () =>
       new Map(
-        contexts.flatMap((context) => context.sessions.map((session) => [session.id, { session, context }] as const)),
+        stations.flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const)),
       ),
-    [contexts],
+    [stations],
   )
   /* A request's other party, named off the board (SDK-08). */
   const requestNames = useMemo(
     () => ({
-      context: (id: string) => contextsById.get(id)?.title,
+      station: (id: string) => stationsById.get(id)?.title,
       session: (id: string) => sessionsById.get(id)?.session.displayName,
     }),
-    [contextsById, sessionsById],
+    [stationsById, sessionsById],
   )
   const live = {
-    contextIds: new Set(contextsById.keys()),
+    stationIds: new Set(stationsById.keys()),
     sessionIds: new Set(sessionsById.keys()),
   }
   /**
-   * A session's place (DK-09): the desk of the context that holds it, keyed
+   * A session's place (DK-09): the desk of the station that holds it, keyed
    * by the session. Every way in — a row, the sidebar, ⌘K, a subagent card,
    * a card carried in from a board window — asks this one
-   * question and lands on this one tab. Null for a session no context on
+   * question and lands on this one tab. Null for a session no station on
    * the board holds: there is nowhere to take anybody, so nothing opens.
    */
   const sessionPlace = (sessionId: string): string | null => {
     const found = sessionsById.get(sessionId)
-    return found === undefined ? null : sessionDeskTab(found.context.id, sessionId)
+    return found === undefined ? null : sessionDeskTab(found.station.id, sessionId)
   }
   /* The board as it stands now, for a callback a surface holds across an
      await — "Fork from here" asks to open the branch from the render its
@@ -475,7 +475,7 @@ export function Shell({
   )
   const focusTab = useCallback(
     (tabId: string | null) => {
-      if (fixed === undefined) setWorkspaceActiveContext(tabId)
+      if (fixed === undefined) setWorkspaceActiveStation(tabId)
       else setFixedActive(tabId)
     },
     [fixed],
@@ -537,7 +537,7 @@ export function Shell({
   } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const commandCenterOpening = useRef(0)
-  const contextCommandModes = useRef(new Map<string, () => CommandCenterMode>())
+  const stationCommandModes = useRef(new Map<string, () => CommandCenterMode>())
   /* `session`: the board row the ring was on as ⌘K opened (CK-04) — the
      input takes focus next, so the row is read at the keystroke, not at
      render. Absent, Verbs act on the focused pane's session. */
@@ -545,13 +545,13 @@ export function Shell({
     initial?.palette === undefined ? null : { query: initial.palette },
   )
   const [sectionMenu, setSectionMenu] = useState<{
-    readonly contextId: string
+    readonly stationId: string
     readonly at: { readonly x: number; readonly y: number }
   } | null>(null)
   const [rowMenu, setRowMenu] = useState<{
     readonly row: SidebarRowModel
     readonly at: { readonly x: number; readonly y: number }
-    /** Move to… opened: the menu lists the other contexts. */
+    /** Move to… opened: the menu lists the other stations. */
     readonly move?: boolean
   } | null>(null)
   /* The session row the keyboard is on (WK-03): a page's or a desk's row
@@ -570,14 +570,14 @@ export function Shell({
     readonly tabId: string
     readonly at: { readonly x: number; readonly y: number }
   } | null>(null)
-  /* The resting stage's 'Open a context ⌄' (TDA-04): the existing contexts. */
+  /* The resting stage's 'Open a station ⌄' (TDA-04): the existing stations. */
   const [openMenu, setOpenMenu] = useState(false)
   /* The section Settings opens on (the sidebar's machines press; ⌘K's
-     'Add a station…' lands on Contexts). */
+     'Add a station…' lands on Stations). */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   /* The stations the daemon lists: one read for Settings and every page's
      stage, refreshed on demand and after a verb — never polled. */
-  const [stations, setStations] = useState<readonly TendStation[]>([])
+  const [catalog, setCatalog] = useState<readonly TendStation[]>([])
   /* Why the last read failed (ST-27): kept for Settings to say, never
      dropped — a list that will not decode is otherwise an empty Shipped
      with the shipped station standing under Yours. Cleared by a read that
@@ -595,7 +595,7 @@ export function Shell({
     client.listStations().then(
       (rows) => {
         if (!reading) return
-        setStations(rows)
+        setCatalog(rows)
         setStationsRefusal(null)
       },
       (error: unknown) => {
@@ -641,11 +641,11 @@ export function Shell({
     })
   }, [sessionsById])
   /* ⌘K 'New worker…' and Delegate… from a shape open the page's intake
-     (ledger 33, h4): one standing request per context, which the view's
+     (ledger 33, h4): one standing request per station, which the view's
      RegionIntake consumes once it has opened (ledger 142). */
   const [intakeRequests, setIntakeRequests] = useState<Readonly<Record<string, IntakeRequest>>>({})
-  const requestIntake = useCallback((contextId: string, prefill?: IntakePrefill) => {
-    setIntakeRequests((current) => ({ ...current, [contextId]: { id: (current[contextId]?.id ?? 0) + 1, ...(prefill === undefined ? {} : { prefill }) } }))
+  const requestIntake = useCallback((stationId: string, prefill?: IntakePrefill) => {
+    setIntakeRequests((current) => ({ ...current, [stationId]: { id: (current[stationId]?.id ?? 0) + 1, ...(prefill === undefined ? {} : { prefill }) } }))
   }, [])
   /* Consumed by id: a request that arrived after the one the view saw
      stands (codex). */
@@ -657,27 +657,27 @@ export function Shell({
      interior's start intake — the provider picker alone — where the
      station declares an agent (AG-03), and runs bare where it declares
      none, as ⌘K runs any such verb. A refusal is always shown (CH-09). */
-  const startPrimary = (contextId: string): void => {
-    const context = contexts.find((candidate) => candidate.id === contextId)
-    const primary = context === undefined ? undefined : primaryActionOf(context)
-    if (context === undefined || primary === undefined || context.view !== null) {
-      requestIntake(contextId)
+  const startPrimary = (stationId: string): void => {
+    const station = stations.find((candidate) => candidate.id === stationId)
+    const primary = station === undefined ? undefined : primaryActionOf(station)
+    if (station === undefined || primary === undefined || station.view !== null) {
+      requestIntake(stationId)
       return
     }
     if (primary.takesInput) {
-      toast(`"${primary.title}" needs input, and ${context.title} has no view of its own to ask for it.`)
+      toast(`"${primary.title}" needs input, and ${station.title} has no view of its own to ask for it.`)
       return
     }
-    if (context.agent !== undefined) {
-      requestIntake(contextId)
+    if (station.agent !== undefined) {
+      requestIntake(stationId)
       return
     }
-    void client.dispatchAction(contextId, primary.name, {}).catch(refuse)
+    void client.dispatchAction(stationId, primary.name, {}).catch(refuse)
   }
-  const consumeIntake = useCallback((contextId: string, id: number) => {
+  const consumeIntake = useCallback((stationId: string, id: number) => {
     setIntakeRequests((current) => {
-      if (current[contextId]?.id !== id) return current
-      const { [contextId]: _consumed, ...rest } = current
+      if (current[stationId]?.id !== id) return current
+      const { [stationId]: _consumed, ...rest } = current
       return rest
     })
   }, [])
@@ -812,7 +812,7 @@ export function Shell({
     const found = sessionsById.get(wanted.id)
     if (found === undefined) return
     wantedOpen.current = null
-    openTab(sessionDeskTab(found.context.id, wanted.id), wanted.how, wanted.at)
+    openTab(sessionDeskTab(found.station.id, wanted.id), wanted.how, wanted.at)
   }, [sessionsById, openTab])
   /** A surface's ask to open a session, from whichever render it holds: the
    *  session's place on the board as it stands now — the snapshot may have
@@ -821,7 +821,7 @@ export function Shell({
   const openSessionNow = useCallback(
     (id: string, how: OpenHow, at: readonly number[] | undefined) => {
       const found = sessionsByIdRef.current.get(id)
-      if (found !== undefined) openTab(sessionDeskTab(found.context.id, id), how, at)
+      if (found !== undefined) openTab(sessionDeskTab(found.station.id, id), how, at)
       else wantedOpen.current = { id, how, at }
     },
     [openTab],
@@ -829,8 +829,8 @@ export function Shell({
   /** A repair answer can precede the board stream's new session. Show the
    *  station's page now, then open the session's actual desk once the board
    *  names its owner; a guessed session tab is pruned while it is absent. */
-  const openRepairSession = (sessionId: string, contextId: string, at?: readonly number[]) => {
-    if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(contextId), "replace", at)
+  const openRepairSession = (sessionId: string, stationId: string, at?: readonly number[]) => {
+    if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(stationId), "replace", at)
     openSessionNow(sessionId, "replace", at)
   }
   const closeTab = useCallback(
@@ -922,7 +922,7 @@ export function Shell({
     return () => window.removeEventListener("popstate", onPop)
   }, [phone])
   /* Home restores the SAVED layout (ledger 25 c / 51 b: never derived from
-     the contexts' order); with none saved, one empty pane. */
+     the stations' order); with none saved, one empty pane. */
   const homeSaved = preferences.workspace?.home !== undefined
   const goHome = () => {
     const saved = preferences.workspace?.home
@@ -932,7 +932,7 @@ export function Shell({
     focusTab(firstActive(tree))
   }
 
-  /* ————— verbs on sessions and contexts ————— */
+  /* ————— verbs on sessions and stations ————— */
   const sheetOpen = (session: TendBoardSession): boolean =>
     session.conversation !== undefined &&
     Object.keys(session.conversation.boards ?? {}).length > 0 &&
@@ -992,23 +992,23 @@ export function Shell({
     if (boardId === undefined || onCarryOutBoard === undefined) return
     onCarryOutBoard(session.id, boardId, { x: window.screenX + 120, y: window.screenY + 120 })
   }
-  const archiveResting = (context: TendBoardStation) => {
-    const resting = restingSessionsOf(context)
+  const archiveResting = (station: TendBoardStation) => {
+    const resting = restingSessionsOf(station)
     setConfirm({
-      title: `Archive ${resting.length} resting in ${context.title}?`,
+      title: `Archive ${resting.length} resting in ${station.title}?`,
       verb: "Archive",
       run: () => {
         for (const session of resting) void client.sessions.archive(session.id).catch(refuse)
       },
     })
   }
-  /* Delegate… from a box (h4/h5): the session's own context page opens
+  /* Delegate… from a box (h4/h5): the session's own station page opens
      beside the sheet's pane with its intake — Goal = the box's words, the
      shape linked at spawn. */
-  const delegateFromShape = (session: TendBoardSession, context: TendBoardStation, shape: BoardShape, boardId: string, at: readonly number[]) => {
-    openTab(pageTab(context.id), "beside", at)
-    const input = context.presentation?.boardIntake?.({ session: session.id, board: boardId, shape })
-    if (input !== undefined) requestIntake(context.id, input)
+  const delegateFromShape = (session: TendBoardSession, station: TendBoardStation, shape: BoardShape, boardId: string, at: readonly number[]) => {
+    openTab(pageTab(station.id), "beside", at)
+    const input = station.presentation?.boardIntake?.({ session: session.id, board: boardId, shape })
+    if (input !== undefined) requestIntake(station.id, input)
   }
   /* The header chip on a linked session jumps back to its shape (page 4):
      the owner's pane comes to the front — beside when it is not open —
@@ -1024,38 +1024,38 @@ export function Shell({
     if (detachedSessionIds.has(chip.owner)) onBringBack?.(chip.owner)
     void client.patchBoard({ session: chip.owner, board: chip.boardId, ops: [{ op: "select", ids: [chip.shape] }] }).catch(refuse)
   }
-  const contextVerbs = (context: TendBoardStation) => ({
-    defaultModel: () => openTab(pageTab(context.id)),
-    release: () => void onRelease(context.id).catch(refuse),
-    reload: () => onReload([context.id]),
-    history: () => openTab(pageTab(context.id)),
-    archiveResting: () => archiveResting(context),
-    openPage: () => openTab(pageTab(context.id)),
-    closeTab: () => closeTab(pageTab(context.id)),
+  const stationVerbs = (station: TendBoardStation) => ({
+    defaultModel: () => openTab(pageTab(station.id)),
+    release: () => void onRelease(station.id).catch(refuse),
+    reload: () => onReload([station.id]),
+    history: () => openTab(pageTab(station.id)),
+    archiveResting: () => archiveResting(station),
+    openPage: () => openTab(pageTab(station.id)),
+    closeTab: () => closeTab(pageTab(station.id)),
   })
-  const machineNames = machineRows(snapshot?.machinePins ?? [], contexts).map((machine) => machine.machine)
+  const machineNames = machineRows(snapshot?.machinePins ?? [], stations).map((machine) => machine.machine)
   /** The station behind a page, and the two hands its stage lends: save the
    *  file, or hand the refusal to an agent. Absent when the station declares
    *  nothing to configure. */
   /** Hand a station to an agent (ST-19): the repair conversation opens on
    *  the station's own page — the session may not be on the board yet when
-   *  the daemon answers, so the tab is named from the context in hand rather
+   *  the daemon answers, so the tab is named from the station in hand rather
    *  than resolved from the roster. Every station has one, running or not,
-   *  configurable or not; a context that is no station has none. */
-  const stationFixFor = (contextId: string): (() => Promise<void>) | undefined => {
-    const station = stationOf(stations, contextId)
+   *  configurable or not; a station that is no station has none. */
+  const stationFixFor = (stationId: string): (() => Promise<void>) | undefined => {
+    const station = stationOf(catalog, stationId)
     if (station === undefined) return undefined
     return () =>
       client
         .repairStation(station.name)
         .then(({ sessionId }) => {
-          openRepairSession(sessionId, contextId)
+          openRepairSession(sessionId, stationId)
         })
         .catch(refuse)
   }
-  const stageSettingsFor = (contextId: string): NonNullable<RegionStage["settings"]> | undefined => {
-    const station = stationOf(stations, contextId)
-    const fix = stationFixFor(contextId)
+  const stageSettingsFor = (stationId: string): NonNullable<RegionStage["settings"]> | undefined => {
+    const station = stationOf(catalog, stationId)
+    const fix = stationFixFor(stationId)
     if (station === undefined || station.settings === undefined || fix === undefined) return undefined
     return {
       schema: station.settings.schema,
@@ -1067,34 +1067,34 @@ export function Shell({
       fix,
     }
   }
-  const stageFor = (contextId: string): RegionStage => {
+  const stageFor = (stationId: string): RegionStage => {
     const standing = treeRef.current
     const desks = standing === null ? [] : treeTabs(standing).filter((id) => {
       const tabRef = decodeTab(id)
-      return tabRef.kind === "desk" && tabRef.contextId === contextId
+      return tabRef.kind === "desk" && tabRef.stationId === stationId
     })
     const focusedActive = focusedTile?.active ?? null
     const staged = desks.includes(focusedActive ?? "") ? focusedActive : (desks[0] ?? null)
     const tabRef = staged === null ? null : decodeTab(staged)
-    const settings = stageSettingsFor(contextId)
+    const settings = stageSettingsFor(stationId)
     return {
       key: tabRef !== null && tabRef.kind === "desk" ? tabRef.key : null,
-      open: (key, how) => openTab(deskTab(contextId, key), how),
+      open: (key, how) => openTab(deskTab(stationId, key), how),
       openCommandCenter: (mode) => {
         const opening = ++commandCenterOpening.current
         setPalette({ query: "", mode, opening })
         return () => setPalette((held) => held?.opening === opening ? null : held)
       },
       registerCommandCenter: (mode) => {
-        contextCommandModes.current.set(contextId, mode)
+        stationCommandModes.current.set(stationId, mode)
         return () => {
-          if (contextCommandModes.current.get(contextId) === mode) contextCommandModes.current.delete(contextId)
+          if (stationCommandModes.current.get(stationId) === mode) stationCommandModes.current.delete(stationId)
         }
       },
       close: () => {
         if (staged !== null) closeTab(staged)
       },
-      /* Take me to this session's place (DK-09): its own context's desk,
+      /* Take me to this session's place (DK-09): its own station's desk,
          in whichever placement was asked for. A PR's lane worker, a shell,
          a subagent card and the default interior's rows all land where the
          Workers row lands — the desk — and no row chooses any more. */
@@ -1102,7 +1102,7 @@ export function Shell({
         const place = sessionPlace(sessionId)
         if (place !== null) openTab(place, how)
       },
-      openDesk: (target, how = "replace") => openTab(deskTab(target.context, target.desk), how),
+      openDesk: (target, how = "replace") => openTab(deskTab(target.station, target.desk), how),
       ...(settings === undefined ? {} : { settings }),
       menuFor: rowMenu?.row.sessionId ?? null,
       focusRow: (sessionId) => {
@@ -1129,10 +1129,10 @@ export function Shell({
           at,
         })
       },
-      ...(intakeRequests[contextId] === undefined ? {} : { intakeRequest: intakeRequests[contextId] }),
+      ...(intakeRequests[stationId] === undefined ? {} : { intakeRequest: intakeRequests[stationId] }),
       consumeIntake: () => {
-        const standing = intakeRequests[contextId]
-        if (standing !== undefined) consumeIntake(contextId, standing.id)
+        const standing = intakeRequests[stationId]
+        if (standing !== undefined) consumeIntake(stationId, standing.id)
       },
     }
   }
@@ -1143,12 +1143,13 @@ export function Shell({
     setSettingsSection(section)
     openTab(phone ? settingsTab(section) : SETTINGS_TAB, "replace", at)
   }
-  /* The one 'New station…' affordance (CB-01): the shipped Context
+  /* The one 'New station…' affordance (CB-01): the shipped Station
      builder's page once it is discovered; else Settings › Stations, where
      installing it is offered. ⌘K's row, the empty stage's verb and the
      phone's empty Home all land here. */
-  const newContext = (at?: readonly number[]) => {
-    if (builderInstalled(contexts)) openTab(pageTab(BUILDER_CONTEXT_ID), "replace", at)
+  const newStation = (at?: readonly number[]) => {
+    const builder = builderStationIdOn(stations)
+    if (builder !== undefined) openTab(pageTab(builder), "replace", at)
     else openSettingsAt("stations", at)
   }
 
@@ -1156,7 +1157,7 @@ export function Shell({
   const panes = tree === null ? [] : tilePaths(tree).map((path) => ({ path, label: tabFacts(tileAtPath(tree, path)?.active ?? "").label }))
   const paletteAt = palette?.here ?? focusedPath
   const focusedIndex = paletteAt === null ? 0 : Math.max(0, panes.findIndex((pane) => isPath(pane.path, paletteAt)))
-  const pendingIds = contexts.filter((context) => context.pendingVersion !== null).map((context) => context.id)
+  const pendingIds = stations.filter((station) => station.pendingVersion !== null).map((station) => station.id)
   /* The facts a session's menu reads — the ⋯, the row's right-click and
      ⌘K's Verbs all read the same ones (CK-04). */
   const sessionMenuFacts = (session: TendBoardSession): SessionMenuFacts => ({
@@ -1187,18 +1188,18 @@ export function Shell({
         openTab(entry.run.tab, beside ? "beside" : "replace", here)
         return
       case "new-session": {
-        const contextId = entry.run.contextId
-        openTab(pageTab(contextId), beside ? "beside" : "replace", here)
-        startPrimary(contextId)
+        const stationId = entry.run.stationId
+        openTab(pageTab(stationId), beside ? "beside" : "replace", here)
+        startPrimary(stationId)
         return
       }
       case "action": {
         /* A bare verb runs — with the row's input when it is a row's press
            (CK-04); one that needs a form opens the page, where its intake
            is (ledger 177 — per-action forms are not built). */
-        const { contextId, action, bare, input } = entry.run
-        if (bare) void client.dispatchAction(contextId, action, input ?? {}).catch(refuse)
-        else openTab(pageTab(contextId), beside ? "beside" : "replace", here)
+        const { stationId, action, bare, input } = entry.run
+        if (bare) void client.dispatchAction(stationId, action, input ?? {}).catch(refuse)
+        else openTab(pageTab(stationId), beside ? "beside" : "replace", here)
         return
       }
       case "session-verb": {
@@ -1216,10 +1217,10 @@ export function Shell({
         if (tile !== null) runTabCloseVerb(tile.active, entry.run.verb)
         return
       }
-      case "add-context":
+      case "add-station":
         /* The builder's page, or where installing it is offered (TDA-04 /
            TDA-18, CB-01). */
-        newContext(here)
+        newStation(here)
         return
       case "docs":
         openDocs()
@@ -1259,12 +1260,12 @@ export function Shell({
       case "palette": {
         const active = focusedTile?.active
         const ref = active === undefined ? null : decodeTab(active)
-        const contextMode = ref?.kind === "page" ? contextCommandModes.current.get(ref.contextId) : undefined
-        if (contextMode !== undefined) {
+        const stationMode = ref?.kind === "page" ? stationCommandModes.current.get(ref.stationId) : undefined
+        if (stationMode !== undefined) {
           if (palette !== null) setPalette(null)
           else {
             try {
-              setPalette({ query: "", mode: contextMode(), opening: ++commandCenterOpening.current })
+              setPalette({ query: "", mode: stationMode(), opening: ++commandCenterOpening.current })
             } catch (error) {
               refuse(error)
             }
@@ -1322,7 +1323,7 @@ export function Shell({
         return
       case "reload":
         if (pendingIds.length > 0) onReload(pendingIds)
-        else toast("Every context is current")
+        else toast("Every station is current")
         return
     }
   }
@@ -1409,7 +1410,7 @@ export function Shell({
     if (onePane) return
     if (outside !== null) {
       const tabRef = decodeTab(tabId)
-      if (tabRef.kind === "page" && onDetachContext !== undefined) onDetachContext(tabRef.contextId, outside)
+      if (tabRef.kind === "page" && onDetachStation !== undefined) onDetachStation(tabRef.stationId, outside)
       return
     }
     if (target === null) return
@@ -1450,16 +1451,16 @@ export function Shell({
         }
       }
       case "page": {
-        const context = contextsById.get(tabRef.contextId)
+        const station = stationsById.get(tabRef.stationId)
         return {
-          label: context?.title ?? tabRef.contextId,
-          /* Contexts share one tab kind; their icon is declared. */
-          kind: "context",
+          label: station?.title ?? tabRef.stationId,
+          /* Stations share one tab kind; their icon is declared. */
+          kind: "station",
         }
       }
       case "desk": {
         /* Search-only destinations are not required to occupy the sidebar. */
-        const presentation = contextsById.get(tabRef.contextId)?.presentation
+        const presentation = stationsById.get(tabRef.stationId)?.presentation
         const row = [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find(
           (row) => "desk" in row.target && row.target.desk === tabRef.key,
         )
@@ -1474,12 +1475,12 @@ export function Shell({
            supplies metadata. The legacy bare-key name fallback above
            cannot turn an arbitrary authored desk into a session. */
         const canonicalId = sessionOfKey(tabRef.key)
-        const verifiedSession = canonicalId === null ? undefined : contextsById.get(tabRef.contextId)?.sessions.find((candidate) => candidate.id === canonicalId)
+        const verifiedSession = canonicalId === null ? undefined : stationsById.get(tabRef.stationId)?.sessions.find((candidate) => candidate.id === canonicalId)
         const sessionRow = verifiedSession === undefined ? undefined : [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find((candidate) => "session" in candidate.target && candidate.target.session === verifiedSession.id)
         const subtitle = row?.subtitle ?? sessionRow?.subtitle ?? verifiedSession?.subtitle
         const state = row?.state ?? (session === undefined ? undefined : lostTerminals.has(session.id) ? "lost" : sessionState(session))
         return {
-          label: row?.title ?? (session === undefined ? (presentation?.search === undefined ? undefined : contextsById.get(tabRef.contextId)?.title) ?? tabRef.key : session.displayName.length > 0 ? session.displayName : session.id),
+          label: row?.title ?? (session === undefined ? (presentation?.search === undefined ? undefined : stationsById.get(tabRef.stationId)?.title) ?? tabRef.key : session.displayName.length > 0 ? session.displayName : session.id),
           kind: "desk",
           ...(subtitle === undefined ? {} : { subtitle }),
           ...(state === undefined ? {} : { state }),
@@ -1509,7 +1510,7 @@ export function Shell({
   /**
    * A ref the session carries, as the chip in its header (L1): the id as
    * the text, the url as the tooltip, and the glyph of where a press goes —
-   * the target context's own icon when the ref names a desk on the board,
+   * the target station's own icon when the ref names a desk on the board,
    * the door out when only a url is carried. A press opens the desk (beside
    * on ⌘) or the url — a url ref is a link, so ⌘-click and copy-link work
    * too; a ref with neither is a chip that says its id.
@@ -1517,10 +1518,10 @@ export function Shell({
   const refChipOf = (ref: WireSessionRef, path: readonly number[]): RefChip => {
     const label = ref.id
     const title = ref.url === undefined ? {} : { title: ref.url }
-    const targetContext = ref.target === undefined ? undefined : contextsById.get(ref.target.context)
-    if (ref.target !== undefined && targetContext !== undefined) {
-      const { context, desk } = ref.target
-      return { label, ...title, icon: contextIcon(targetContext), onJump: (how) => openTab(deskTab(context, desk), how, path) }
+    const targetStation = ref.target === undefined ? undefined : stationsById.get(ref.target.station)
+    if (ref.target !== undefined && targetStation !== undefined) {
+      const { station, desk } = ref.target
+      return { label, ...title, icon: stationIcon(targetStation), onJump: (how) => openTab(deskTab(station, desk), how, path) }
     }
     if (ref.url !== undefined) {
       const url = ref.url
@@ -1531,30 +1532,30 @@ export function Shell({
   /**
    * A session, whole: the header with every verb over the chat, its sheet
    * and a shell's terminal. It is what a session tab holds, and — where a
-   * context's view has no desk of its own — what that session's desk holds
+   * station's view has no desk of its own — what that session's desk holds
    * too (DK-09), so nothing a session tab carried is lost by opening a desk
    * instead: the deletion is of the second destination, not of the surface.
    */
   const sessionBody = (
     session: TendBoardSession,
-    context: TendBoardStation,
+    station: TendBoardStation,
     path: readonly number[],
     active: boolean,
     nav: PaneNav,
   ): ReactNode => {
     const detached = detachedSessionIds.has(session.id)
-    const chip = linkChipOf(session.id, contexts)
+    const chip = linkChipOf(session.id, stations)
     /* A child's parent (G22b): the jump-back chip — the wire's tether,
        the roster for older sessions. */
-    const parentId = childrenIndexOf(context.presentation, context.sessions).get(session.id)?.parent
+    const parentId = childrenIndexOf(station.presentation, station.sessions).get(session.id)?.parent
     const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
     const refs = (session.refs ?? []).map((ref) => refChipOf(ref, path))
     return (
       <SessionPane
         key={session.id}
         session={session}
-        context={context}
-        contexts={contexts}
+        station={station}
+        stations={stations}
         detached={detached}
         lost={lostTerminals.has(session.id)}
         sheetOpen={sheetOpen(session)}
@@ -1569,7 +1570,7 @@ export function Shell({
           rename: (name) => void client.sessions.rename(session.id, { displayName: name }).catch(refuse),
           split: (edge) => split(edge, path),
           board: () => toggleSheet(session.id),
-          move: (contextId) => void client.sessions.move(session.id, contextId).catch(refuse),
+          move: (stationId) => void client.sessions.move(session.id, stationId).catch(refuse),
           copyId: () => copyId(session.id),
           archive: () => archiveSession(session),
           kill: () => killSession(session),
@@ -1578,7 +1579,7 @@ export function Shell({
         }}
       >
         <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>.stage]:h-auto! [&>.stage]:min-h-0 [&>.stage]:flex-1 [&>.stage]:gap-0 [&>.stage]:p-0!">
-          {renderSession(session, context, {
+          {renderSession(session, station, {
             active,
             boards: sheetOpen(session) && !detached,
             onOpenSession: (id, how) => openSessionNow(id, how, path),
@@ -1606,7 +1607,7 @@ export function Shell({
                 : {}),
               focused: isPath(focusedPath, path),
               openSessionIds,
-              ...(context.presentation?.boardIntake === undefined ? {} : { onDelegate: (shape: BoardShape, boardId: string) => delegateFromShape(session, context, shape, boardId, path) }),
+              ...(station.presentation?.boardIntake === undefined ? {} : { onDelegate: (shape: BoardShape, boardId: string) => delegateFromShape(session, station, shape, boardId, path) }),
               keys: hardwareKeys,
             },
           })}
@@ -1624,40 +1625,40 @@ export function Shell({
         if (found === undefined) {
           return <Banner tone="lost">This session left the board</Banner>
         }
-        return sessionBody(found.session, found.context, path, active, nav)
+        return sessionBody(found.session, found.station, path, active, nav)
       }
       case "page": {
-        const context = contextsById.get(tabRef.contextId)
-        if (context === undefined) return <Banner tone="lost">This context left the board</Banner>
-        const stage = stageFor(context.id)
-        const fix = stationFixFor(context.id)
+        const station = stationsById.get(tabRef.stationId)
+        if (station === undefined) return <Banner tone="lost">This station left the board</Banner>
+        const stage = stageFor(station.id)
+        const fix = stationFixFor(station.id)
         return (
-          <ContextPage
-            context={context}
-            pin={machinePins.get(context.id)}
+          <StationPage
+            station={station}
+            pin={machinePins.get(station.id)}
             client={client}
-            verbs={contextVerbs(context)}
+            verbs={stationVerbs(station)}
             onRefuse={refuse}
-            onRetry={() => sidebarHandlers.onRetryFrame(context.id)}
+            onRetry={() => sidebarHandlers.onRetryFrame(station.id)}
             names={requestNames}
             {...(fix === undefined ? {} : { onFix: () => void fix() })}
-            renderBody={(host) => renderPage(context.id, host, stage)}
+            renderBody={(host) => renderPage(station.id, host, stage)}
             {...barOf(nav)}
           />
         )
       }
       case "desk": {
-        if (!contextsById.has(tabRef.contextId)) return <Banner tone="lost">This context left the board</Banner>
+        if (!stationsById.has(tabRef.stationId)) return <Banner tone="lost">This station left the board</Banner>
         /* A desk key naming a session (DK-09) carries the session itself,
            for a view with no desk to put it on. The shell renders it — a
            desk is furniture, and this one is the session view. */
         const of = sessionOfKey(tabRef.key)
         const held = of === null ? undefined : sessionsById.get(of)
-        /* The desk's header is the view's own (the prs context); the phone's
+        /* The desk's header is the view's own (the prs station); the phone's
            bar with ‹ › stands above it (page 5 G4 draws one bar — ledger). */
-        return renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId), active, {
-          ...(phone ? { header: <PageHeader title={tabFacts(tabId).label} sub={contextsById.get(tabRef.contextId)?.title} {...barOf(nav)} /> } : {}),
-          ...(held === undefined ? {} : { session: () => sessionBody(held.session, held.context, path, active, nav) }),
+        return renderDesk(tabRef.stationId, tabRef.key, stageFor(tabRef.stationId), active, {
+          ...(phone ? { header: <PageHeader title={tabFacts(tabId).label} sub={stationsById.get(tabRef.stationId)?.title} {...barOf(nav)} /> } : {}),
+          ...(held === undefined ? {} : { session: () => sessionBody(held.session, held.station, path, active, nav) }),
           /* The shell's Open board for this session, for a view's own desk
              to answer (DK-09); the session surface above answers its own. */
           ...(of === null || boardRequests[of] === undefined ? {} : { boardRequest: boardRequests[of] }),
@@ -1678,7 +1679,7 @@ export function Shell({
           />
         )
       case "archive":
-        return <ArchiveTab client={client} state={state} contexts={contexts} bar={barOf(nav)} />
+        return <ArchiveTab client={client} state={state} stations={stations} bar={barOf(nav)} />
       case "settings": {
         /* The section the page opens on: the one a press chose, else the one
            the tab itself names (a desktop tab restored on a section, the
@@ -1693,17 +1694,17 @@ export function Shell({
             client={client}
             settings={state.settings}
             {...(state.initialSources === undefined ? {} : { initialSources: state.initialSources })}
-            contexts={contexts}
-            stations={stations}
+            boardStations={stations}
+            stations={catalog}
             {...(stationsRefusal === null ? {} : { stationsRefusal })}
             pins={snapshot?.machinePins ?? []}
             reloading={reloading}
             releasing={releasing}
-            onReload={(contextId) => onReload([contextId])}
-            onRelease={(contextId) => void onRelease(contextId).catch(refuse)}
-            onOpenContext={(contextId) => openTab(pageTab(contextId), "replace", path)}
-            onOpenSession={(sessionId, contextId) => {
-              openRepairSession(sessionId, contextId, path)
+            onReload={(stationId) => onReload([stationId])}
+            onRelease={(stationId) => void onRelease(stationId).catch(refuse)}
+            onOpenStation={(stationId) => openTab(pageTab(stationId), "replace", path)}
+            onOpenSession={(sessionId, stationId) => {
+              openRepairSession(sessionId, stationId, path)
             }}
             onRefreshStations={refreshStations}
             {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
@@ -1776,16 +1777,16 @@ export function Shell({
         },
         {
           label: "Move to new window",
-          disabled: activeRef?.kind !== "page" || onDetachContext === undefined,
+          disabled: activeRef?.kind !== "page" || onDetachStation === undefined,
           title:
-            onDetachContext === undefined
+            onDetachStation === undefined
               ? "No window shell here"
               : activeRef?.kind === "page"
                 ? undefined
-                : "Only a context page can move yet",
+                : "Only a station page can move yet",
           onSelect: closing(() => {
-            if (activeRef?.kind === "page" && onDetachContext !== undefined) {
-              onDetachContext(activeRef.contextId, { x: window.screenX + 80, y: window.screenY + 80 })
+            if (activeRef?.kind === "page" && onDetachStation !== undefined) {
+              onDetachStation(activeRef.stationId, { x: window.screenX + 80, y: window.screenY + 80 })
             }
           }),
         },
@@ -1824,9 +1825,9 @@ export function Shell({
      cue — the dot beside its count — never a word shouting from the rail. */
   const viewFailures = useViewFailures()
   const sections = sidebarSections({
-    contexts,
+    stations,
     machinePins,
-    folded: preferences.collapsedContextIds,
+    folded: preferences.collapsedStationIds,
     expanded,
     detachedSessionIds,
     /* The rows' ages move on an idle board (ledger 210 #11): one tick a
@@ -1854,7 +1855,7 @@ export function Shell({
     },
     onMachines: () => openSettingsAt("machines"),
     /* The phone's empty Home (TDA-04, CB-01): the one New station… hand. */
-    onAddContext: () => newContext(),
+    onAddStation: () => newStation(),
     onRow: openRow,
     onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
       event.preventDefault()
@@ -1868,60 +1869,60 @@ export function Shell({
       closeMenus()
       setRowMenu({ row, at: { x: event.clientX, y: event.clientY } })
     },
-    onToggleSection: (contextId: string) =>
-      setContextCollapsed(contextId, !preferences.collapsedContextIds.has(contextId)),
-    onExpandSection: (contextId: string, open: boolean) =>
+    onToggleSection: (stationId: string) =>
+      setStationCollapsed(stationId, !preferences.collapsedStationIds.has(stationId)),
+    onExpandSection: (stationId: string, open: boolean) =>
       setExpanded((current) => {
         const next = new Set(current)
-        if (open) next.add(contextId)
-        else next.delete(contextId)
+        if (open) next.add(stationId)
+        else next.delete(stationId)
         return next
       }),
-    /* The section's + says 'Add to <context>' (ledger 177): the page opens
+    /* The section's + says 'Add to <station>' (ledger 177): the page opens
        WITH its intake, the same road ⌘K's primary action takes — a press
        that only opened the page said add and did open (TDA-04's family). */
-    onAdd: (contextId: string) => {
-      openTab(pageTab(contextId))
-      startPrimary(contextId)
+    onAdd: (stationId: string) => {
+      openTab(pageTab(stationId))
+      startPrimary(stationId)
     },
-    onOpenPage: (contextId: string) => openTab(pageTab(contextId)),
-    onSectionMore: (contextId: string, anchor: HTMLElement) => {
-      const opening = sectionMenu?.contextId !== contextId
+    onOpenPage: (stationId: string) => openTab(pageTab(stationId)),
+    onSectionMore: (stationId: string, anchor: HTMLElement) => {
+      const opening = sectionMenu?.stationId !== stationId
       closeMenus()
       if (!opening) return
       const rect = anchor.getBoundingClientRect()
-      setSectionMenu({ contextId, at: { x: rect.left, y: rect.bottom + 2 } })
+      setSectionMenu({ stationId, at: { x: rect.left, y: rect.bottom + 2 } })
     },
-    onSectionMenu: (contextId: string, event: MouseEvent<HTMLElement>) => {
+    onSectionMenu: (stationId: string, event: MouseEvent<HTMLElement>) => {
       event.preventDefault()
       closeMenus()
-      setSectionMenu({ contextId, at: { x: event.clientX, y: event.clientY } })
+      setSectionMenu({ stationId, at: { x: event.clientX, y: event.clientY } })
     },
-    onRetryFrame: (contextId: string) => {
-      const context = contextsById.get(contextId)
-      if (context !== undefined && context.pendingVersion !== null) onReload([contextId])
+    onRetryFrame: (stationId: string) => {
+      const station = stationsById.get(stationId)
+      if (station !== undefined && station.pendingVersion !== null) onReload([stationId])
       else void client.retry().catch(refuse)
     },
   }
 
   /* ————— menus as data ————— */
-  const sectionMenuItems = (contextId: string): readonly MenuItem[] => {
-    const context = contextsById.get(contextId)
-    if (context === undefined) return []
-    const pin = machinePins.get(contextId)
+  const sectionMenuItems = (stationId: string): readonly MenuItem[] => {
+    const station = stationsById.get(stationId)
+    if (station === undefined) return []
+    const pin = machinePins.get(stationId)
     const adrift = pin !== undefined && pin.declared !== null && pin.declared !== pin.pinned
     return contextMenuItems(
       {
         from: "sidebar",
-        ...(context.defaults?.model === undefined ? {} : { defaultModel: context.defaults.model.modelId }),
+        ...(station.defaults?.model === undefined ? {} : { defaultModel: station.defaults.model.modelId }),
         ...(pin === undefined ? {} : { machine: pin.pinned }),
         ...(adrift
-          ? { adrift: { declared: pin.declared!, liveSessions: context.sessions.filter((session) => session.alive).length } }
+          ? { adrift: { declared: pin.declared!, liveSessions: station.sessions.filter((session) => session.alive).length } }
           : {}),
-        pending: context.pendingVersion !== null && !reloading.has(contextId),
-        resting: restingSessionsOf(context).length,
+        pending: station.pendingVersion !== null && !reloading.has(stationId),
+        resting: restingSessionsOf(station).length,
       },
-      closingVerbs(contextVerbs(context), closeMenus),
+      closingVerbs(stationVerbs(station), closeMenus),
     )
   }
   /* A session's verbs from outside its pane — the row's right-click, the
@@ -1932,7 +1933,7 @@ export function Shell({
     const found = sessionsById.get(sessionId)
     if (found === undefined) return null
     const { session } = found
-    const tabId = sessionDeskTab(found.context.id, sessionId)
+    const tabId = sessionDeskTab(found.station.id, sessionId)
     const openSplit = (edge: SplitEdge) => {
       const standing = treeRef.current
       const path = focusedPathRef.current
@@ -1978,10 +1979,10 @@ export function Shell({
     return sessionMenuItems(sessionMenuFacts(found.session), { ...closingVerbs(verbs, closeMenus), move: verbs.move })
   }
   const moveMenuItems = (sessionId: string): readonly MenuItem[] => {
-    const own = sessionsById.get(sessionId)?.context.id
-    const others = contexts.filter((candidate) => candidate.id !== own)
+    const own = sessionsById.get(sessionId)?.station.id
+    const others = stations.filter((candidate) => candidate.id !== own)
     return others.length === 0
-      ? [{ label: "No other context", disabled: true }]
+      ? [{ label: "No other station", disabled: true }]
       : others.map((candidate) => ({
           label: candidate.title,
           onSelect: closing(() => void client.sessions.move(sessionId, candidate.id).catch(refuse)),
@@ -2041,11 +2042,11 @@ export function Shell({
        then the close block (DK-09 had left the desk tab with no menu). */
     if (of !== null) return [...sessionRowMenuItems(of), ...tabCloseItems(tabId)]
     if (tabRef.kind === "page") {
-      const context = contextsById.get(tabRef.contextId)
+      const station = stationsById.get(tabRef.stationId)
       /* The sidebar's last slot is Open page; a tab's is the close block —
-         the drawn menu (S2ContextsMenu) plus Brian's verbs; 'Move to new
+         the drawn menu (S2StationsMenu) plus Brian's verbs; 'Move to new
          window' is the pane's ⋯ alone (ledger 50). */
-      return [...(context === undefined ? [] : sectionMenuItems(tabRef.contextId).slice(0, -1)), ...tabCloseItems(tabId)]
+      return [...(station === undefined ? [] : sectionMenuItems(tabRef.stationId).slice(0, -1)), ...tabCloseItems(tabId)]
     }
     /* Home · Archive · Settings · a terminal · a desk that is no
        session's: the close block alone. */
@@ -2060,7 +2061,7 @@ export function Shell({
   const paletteSessionId = palette?.session ?? (focusedTile === null ? null : sessionOfTab(focusedTile.active))
   const paletteSession = paletteSessionId === null ? undefined : sessionsById.get(paletteSessionId)?.session
   const paletteWorld = {
-    contexts,
+    stations,
     panes,
     focused: focusedIndex,
     pending: pendingIds.length,
@@ -2101,13 +2102,13 @@ export function Shell({
      A PR row has no session behind it, so it offers Open alone. */
   function floatingMenuOf(): ReactNode {
     if (sectionMenu !== null) {
-      const context = contextsById.get(sectionMenu.contextId)
-      const pin = machinePins.get(sectionMenu.contextId)
+      const station = stationsById.get(sectionMenu.stationId)
+      const pin = machinePins.get(sectionMenu.stationId)
       return (
         <Menu
-          items={sectionMenuItems(sectionMenu.contextId)}
+          items={sectionMenuItems(sectionMenu.stationId)}
           width={236}
-          {...(context === undefined ? {} : { title: { icon: sidebarSections({ contexts: [context], machinePins, folded: new Set(), expanded: new Set() })[0]!.icon, label: context.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) } })}
+          {...(station === undefined ? {} : { title: { icon: sidebarSections({ stations: [station], machinePins, folded: new Set(), expanded: new Set() })[0]!.icon, label: station.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) } })}
         />
       )
     }
@@ -2183,7 +2184,7 @@ export function Shell({
              it (Loaders row 02), never an empty Home and never a second bar. */
           opening={phoneOpening}
           machines={machines}
-          openMenu={sectionMenu?.contextId ?? null}
+          openMenu={sectionMenu?.stationId ?? null}
           /* The column's width is this person's hand (folders, decided):
              kept beside the other widths, never on the wire. The phone's
              Home and a slide-over drawer have no edge to pull. */
@@ -2220,19 +2221,19 @@ export function Shell({
           opening ? <Opening /> : <div className="flex-1" />
         ) : tree === null ? (
           /* The resting stage (TDA-04, FixEmptyStage): verbs that are true.
-             No contexts: nothing here opens, so the one press is New
-             context… (CB-01) — Settings › Stations, where installing the
+             No stations: nothing here opens, so the one press is New
+             station… (CB-01) — Settings › Stations, where installing the
              shipped builder is offered; the press itself adds nothing.
              Otherwise 'Home layout' restores the saved panes and 'Open …'
-             opens an existing context — the one directly, many from a menu.
+             opens an existing station — the one directly, many from a menu.
              One mono line: the ⌘K hint, or that no Home is saved yet. The
              docs left for Settings and ⌘K, so nothing is underlined at rest. */
-          contexts.length === 0 ? (
+          stations.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center" data-resting-stage="empty">
               <EmptyState
                 icon="leaf"
                 verb={
-                  <Press kind="primary" size={pressSize} icon="plus" onClick={() => newContext()}>
+                  <Press kind="primary" size={pressSize} icon="plus" onClick={() => newStation()}>
                     New station…
                   </Press>
                 }
@@ -2249,9 +2250,9 @@ export function Shell({
                 {/* The open press is the menu's anchor: the list hangs from its
                     bottom-left edge, the way a section's ⋯ menu does. */}
                 <div className="relative flex">
-                  {contexts.length === 1 ? (
-                    <Press kind="quiet" size={pressSize} onClick={() => openTab(pageTab(contexts[0]!.id))}>
-                      Open {contexts[0]!.title}
+                  {stations.length === 1 ? (
+                    <Press kind="quiet" size={pressSize} onClick={() => openTab(pageTab(stations[0]!.id))}>
+                      Open {stations[0]!.title}
                     </Press>
                   ) : (
                     <button
@@ -2269,18 +2270,18 @@ export function Shell({
                         }
                       }}
                     >
-                      Open a context
+                      Open a station
                       <Icon name="chevron_d" size={12} />
                     </button>
                   )}
                   {openMenu ? (
                     <div ref={floating} className="absolute left-0 top-full z-[var(--z-menu)] mt-0.5" onKeyDown={stepMenuFocus}>
                       <Menu
-                        label="Open a context"
-                        items={contexts.map((context) => ({
-                          label: context.title,
-                          fact: String(context.sessions.length),
-                          onSelect: closing(() => openTab(pageTab(context.id))),
+                        label="Open a station"
+                        items={stations.map((station) => ({
+                          label: station.title,
+                          fact: String(station.sessions.length),
+                          onSelect: closing(() => openTab(pageTab(station.id))),
                         }))}
                       />
                     </div>
@@ -2353,7 +2354,7 @@ export function Shell({
         </div>
       ) : null}
       {palette === null ? null : palette.mode !== undefined ? (
-        <ContextCommandCenter key={palette.opening} initial={palette.mode} onClose={() => setPalette(null)} onError={refuse} />
+        <StationCommandCenter key={palette.opening} initial={palette.mode} onClose={() => setPalette(null)} onError={refuse} />
       ) : (
         <CommandPalette
           query={palette.query}

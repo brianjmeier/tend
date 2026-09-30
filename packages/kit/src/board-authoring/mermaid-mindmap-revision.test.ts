@@ -3,7 +3,7 @@ import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-bo
 import { mermaidMindmap } from "./mermaid-mindmap"
 import { mindmapSource, reviseMindmap } from "./mermaid-mindmap-revision"
 
-const destination = { context: "design", board: "map" }
+const destination = { station: "design", board: "map" }
 const source = "mindmap\n  root[Root]\n    First\n      One\n    Second\n      Two"
 const insert = (text = source) => {
   const patch = mermaidMindmap(text, { destination, board: { revision: 0, shapes: [] }, namespace: "idea", origin: { x: 0, y: 0 } }).patch

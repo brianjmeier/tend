@@ -6,7 +6,7 @@ native/tend-shell/binaries/tend-*-apple-darwin
 native/tend-shell/binaries/tend-*-unknown-linux-gnu
 native/tend-shell/binaries/tend-bun-*.gz
 native/tend-shell/binaries/tend-linux-*.artifact.json
-native/tend-shell/binaries/tend-context-sources/
+native/tend-shell/binaries/tend-station-sources/
 .*.bun-build
 *.log
 # A ticket's evidence carries the run logs it cites.
@@ -18,7 +18,7 @@ apps/site/.vercel/
 native/tend-shell/resources/tend-daemon-*
 apps/mobile/web/dist/
 
-# The harness builds the contexts' views here (tooling/visual/fixture-views.ts); throwaway.
+# The harness builds the stations' views here (tooling/visual/fixture-views.ts); throwaway.
 packages/renderer/public/fixture-views/
 
 # Generated artifacts never participate in source/test discovery.

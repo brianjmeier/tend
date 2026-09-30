@@ -11,7 +11,7 @@ afterEach(cleanup)
 type Session = TendBoardStation["sessions"][number]
 const session = (id: string, parentId?: string, alive = true): Session => ({
   id, displayName: id, alive, machine: "local", terminal: "zellij",
-  mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
   ...(parentId === undefined ? {} : { parentId }),
 })
 
@@ -19,13 +19,13 @@ for (const precomputed of [false, true]) {
   describe(`session rows with ${precomputed ? "precomputed" : "local"} nesting`, () => {
     const mount = (sessions: readonly Session[]) => {
       const opened: string[] = []
-      const context: TendBoardStation = {
+      const station: TendBoardStation = {
         id: "demo", title: "Demo", updatedRevision: 0, draw: null,
         view: null, pendingVersion: null, frame: null, sessions,
       }
       const nested = nestLive(sessions)
       const view = render(
-        <TendViewProvider runtime={{ context, titleId: "demo-title" }}>
+        <TendViewProvider runtime={{ station, titleId: "demo-title" }}>
           <SessionRows
             sessions={precomputed ? nested.top : sessions}
             {...(precomputed ? { inside: nested.inside } : {})}

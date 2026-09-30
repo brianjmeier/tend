@@ -11,7 +11,7 @@
  * accepts (`session-proof-outdated`, LD-10a) stands on the outdated screen
  * with the device and its key kept: only updating the app helps. What the
  * world contains is never a verdict on the credential: a ready snapshot
- * with no contexts and no machines is an authenticated, empty home (UX-04),
+ * with no stations and no machines is an authenticated, empty home (UX-04),
  * not a lost pairing.
  *
  * Order at boot: a `#pair=` code in the URL wins (a QR scan or a fresh

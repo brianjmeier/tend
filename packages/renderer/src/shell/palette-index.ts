@@ -3,7 +3,7 @@
  * / Stations, a section only when it has matches; a typed verb shows
  * Actions alone; a typed word ranks the sections by their best match
  * (CK-01) — Needs you stays first while it has rows: what needs the
- * person across every context, each row drawn there alone. Verbs
+ * person across every station, each row drawn there alone. Verbs
  * (CK-04) are what the focused thing can do right now — the session under
  * the ring or in front of the pane, the authored row the pane holds, the
  * pane's own tabs — off the same lists the ⋯ menus draw from.
@@ -12,13 +12,13 @@
 
 import { STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import type { ContextSearchPreview, ContextSearchRow } from "../../../protocol/src/presentation"
+import type { StationSearchPreview, StationSearchRow } from "../../../protocol/src/presentation"
 import { searchScorer } from "./search-match"
 import { ageOf } from "../sessions/subagents"
-import { isOwnedContext, ownerOf } from "../contexts/owned-context"
+import { isOwnedStation, ownerOf } from "../stations/owned-station"
 import type { SplitEdge } from "../boards/workspace-layout"
 import { sessionVerbs, tabCloseVerbs, type SessionMenuFacts, type SessionVerbId, type TabCloseFacts, type TabCloseVerbId } from "./menus"
-import { addVerbOf, contextIcon, primaryActionOf, sessionState } from "./sidebar-model"
+import { addVerbOf, stationIcon, primaryActionOf, sessionState } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
   deskTab,
@@ -31,11 +31,11 @@ export type PaletteRun =
   | { readonly kind: "split"; readonly edge: SplitEdge }
   | { readonly kind: "move-to-pane"; readonly path: readonly number[] }
   | { readonly kind: "open"; readonly tab: string }
-  | { readonly kind: "new-session"; readonly contextId: string }
-  /** A context's own verb, off its declared actions (ledger 177): bare
+  | { readonly kind: "new-session"; readonly stationId: string }
+  /** A station's own verb, off its declared actions (ledger 177): bare
    *  when the schema needs nothing, else the page (its intake). A row's
    *  verb (CK-04) is bare with the row's own `input`. */
-  | { readonly kind: "action"; readonly contextId: string; readonly action: string; readonly bare: boolean; readonly input?: object }
+  | { readonly kind: "action"; readonly stationId: string; readonly action: string; readonly bare: boolean; readonly input?: object }
   /** One of the session's menu verbs, on the session ⌘K was opened over
    *  (CK-04): the shell runs it through the functions the ⋯ menu runs. */
   | { readonly kind: "session-verb"; readonly sessionId: string; readonly verb: SessionVerbId }
@@ -43,10 +43,10 @@ export type PaletteRun =
    *  tab menu's item of the same name does. */
   | { readonly kind: "tab-verb"; readonly verb: TabCloseVerbId }
   /** The one 'New station…' affordance (CB-01, TDA-04 / TDA-18): the
-   *  shipped Context builder's page once it is discovered, else Settings ›
-   *  Contexts, where installing it is offered — the row names where it
+   *  shipped Station builder's page once it is discovered, else Settings ›
+   *  Stations, where installing it is offered — the row names where it
    *  goes, never a result. */
-  | { readonly kind: "add-context" }
+  | { readonly kind: "add-station" }
   | { readonly kind: "reload" }
   /** Keep the tree as it stands as Home (ledger 51 b). */
   | { readonly kind: "save-home" }
@@ -65,7 +65,7 @@ export type PaletteEntry = {
   readonly state?: LifeState
   /** Words the row also answers to (page 1: 'split' lists Move to pane). */
   readonly keywords?: readonly string[]
-  readonly preview?: ContextSearchPreview
+  readonly preview?: StationSearchPreview
   /** A verb with nothing to do right now stays printed, dimmed, its sub the
    *  reason (ledger 249) — never a row that comes and goes. */
   readonly disabled?: boolean
@@ -82,7 +82,7 @@ export type PaletteSectionModel = {
 }
 
 export type PaletteWorld = {
-  readonly contexts: readonly TendBoardStation[]
+  readonly stations: readonly TendBoardStation[]
   /** Every pane in reading order, named by its active tab. */
   readonly panes: readonly { readonly path: readonly number[]; readonly label: string }[]
   /** The focused pane's index in `panes`. */
@@ -96,7 +96,7 @@ export type PaletteWorld = {
   readonly session?: { readonly id: string; readonly menu: SessionMenuFacts } | null
   readonly tab?: string | null
   readonly tabClose?: TabCloseFacts | null
-  /** Contexts with a version waiting to load. */
+  /** Stations with a version waiting to load. */
   readonly pending: number
   /** A Home layout is saved (ledger 51 b): the row says what it restores.
    *  Absent reads as none saved. */
@@ -111,18 +111,25 @@ const ROWS_PER_SECTION = 12
  *  repository's `docs/` (the repository is private — signed-in readers). */
 export const DOCS_HREF = "https://github.com/brianjmeier/tend/tree/main/docs"
 
-/** The shipped Context builder template's declared context id
- *  (examples/contexts/context-builder): discovered under that id, it is
+/** The shipped Station builder template's declared station id
+ *  (examples/stations/station-builder): discovered under that id, it is
  *  where 'New station…' goes. */
-export const BUILDER_CONTEXT_ID = "context-builder"
+export const BUILDER_STATION_ID = "station-builder"
+/** The id a copy installed before the station rename still declares: the
+ *  copy is its person's source, so Tend finds it rather than renaming it. */
+const PRE_RENAME_BUILDER_STATION_ID = "context-builder"
+
+/** The shipped builder standing on the board, under either id. */
+export const builderStationIdOn = (stations: readonly Pick<TendBoardStation, "id">[]): string | undefined =>
+  [BUILDER_STATION_ID, PRE_RENAME_BUILDER_STATION_ID].find((id) => stations.some((station) => station.id === id))
 
 /** Whether the shipped builder stands on the board. */
-export const builderInstalled = (contexts: readonly Pick<TendBoardStation, "id">[]): boolean =>
-  contexts.some((context) => context.id === BUILDER_CONTEXT_ID)
+export const builderInstalled = (stations: readonly Pick<TendBoardStation, "id">[]): boolean =>
+  builderStationIdOn(stations) !== undefined
 
 /** Where 'Add a station…' goes, said on its row. */
-export const addContextSub = (contexts: readonly Pick<TendBoardStation, "id">[]): string =>
-  builderInstalled(contexts) ? "the Station builder" : "Settings › Stations"
+export const addStationSub = (stations: readonly Pick<TendBoardStation, "id">[]): string =>
+  builderInstalled(stations) ? "the Station builder" : "Settings › Stations"
 
 /** What 'Home layout' does right now (ledger 25 c / 51 b): the saved panes,
  *  or — none saved — one empty pane. Printed, never implied. */
@@ -136,18 +143,18 @@ export { addVerbOf }
 
 /** A row's sub (CK-03), the one grammar for a session row and an authored
  *  one — `source · state word · age` — from what the row says: its subtitle
- *  (the context's title when it says none), its own `word` (else its
+ *  (the station's title when it says none), its own `word` (else its
  *  state's), its age. A row that says nothing but a subtitle prints exactly
  *  that. */
-export const authoredSub = (row: Pick<ContextSearchRow, "subtitle" | "word" | "age" | "state">, source: string): string =>
+export const authoredSub = (row: Pick<StationSearchRow, "subtitle" | "word" | "age" | "state">, source: string): string =>
   [row.subtitle ?? source, row.word ?? (row.state === undefined ? undefined : STATE_WORD[row.state]), row.age || undefined]
     .filter((part) => part !== undefined)
     .join(" · ")
 
 /** The session ⌘K's Verbs act on, wherever it lives. */
-const heldSession = (contexts: readonly TendBoardStation[], sessionId: string): TendBoardStation["sessions"][number] | undefined => {
-  for (const context of contexts) {
-    const session = context.sessions.find((candidate) => candidate.id === sessionId)
+const heldSession = (stations: readonly TendBoardStation[], sessionId: string): TendBoardStation["sessions"][number] | undefined => {
+  for (const station of stations) {
+    const session = station.sessions.find((candidate) => candidate.id === sessionId)
     if (session !== undefined) return session
   }
   return undefined
@@ -157,14 +164,14 @@ const heldSession = (contexts: readonly TendBoardStation[], sessionId: string): 
  *  whose target is that desk. Only search rows carry verbs; navigation
  *  rows are destinations alone. */
 const authoredRowOfTab = (
-  context: TendBoardStation,
+  station: TendBoardStation,
   tab: string,
-): ContextSearchRow | undefined => {
-  const search = context.presentation?.search
+): StationSearchRow | undefined => {
+  const search = station.presentation?.search
   if (search === undefined) return undefined
   for (const section of search) {
     for (const row of section.rows) {
-      const target = "session" in row.target ? sessionDeskTab(context.id, row.target.session) : deskTab(context.id, row.target.desk)
+      const target = "session" in row.target ? sessionDeskTab(station.id, row.target.session) : deskTab(station.id, row.target.desk)
       if (target === tab) return row
     }
   }
@@ -178,17 +185,17 @@ export const paletteSections = (
   const query = rawQuery.trim()
   const score = searchScorer(query)
   /* Navigation is authored explicitly; the draw remains opaque. */
-  const worlds = world.contexts.map((context) => ({ context, navigation: context.presentation?.navigation }))
+  const worlds = world.stations.map((station) => ({ station, navigation: station.presentation?.navigation }))
   /* Verbs (CK-04), the focused thing's: the session's menu list, the same
      data the ⋯ draws (menus.ts — a submenu verb has no row here); then the
      authored row the focused pane holds, its own presses ('Stop fixing'
-     over '#3467 …', decided by the context's view, never invented here);
+     over '#3467 …', decided by the station's view, never invented here);
      then the pane's tabs. Each row names its subject in the sub, so
      'Archive' is never a bare word. Built only once a word is typed: at
      rest the section is not drawn (see `ranked`). */
   const verbsOf = (): PaletteEntry[] => {
     const focusedSession = world.session ?? null
-    const held = focusedSession === null ? undefined : heldSession(world.contexts, focusedSession.id)
+    const held = focusedSession === null ? undefined : heldSession(world.stations, focusedSession.id)
     const sessionVerbRows: PaletteEntry[] = held === undefined || focusedSession === null ? [] : sessionVerbs(focusedSession.menu)
       .filter((verb) => verb.submenu !== true)
       .map((verb) => ({
@@ -202,17 +209,17 @@ export const paletteSections = (
         run: { kind: "session-verb" as const, sessionId: held.id, verb: verb.verb },
       }))
     const focusedTab = world.tab ?? null
-    const rowVerbRows: PaletteEntry[] = focusedTab === null ? [] : world.contexts.flatMap((context) => {
-      const row = authoredRowOfTab(context, focusedTab)
+    const rowVerbRows: PaletteEntry[] = focusedTab === null ? [] : world.stations.flatMap((station) => {
+      const row = authoredRowOfTab(station, focusedTab)
       if (row === undefined) return []
       return (row.verbs ?? []).map((verb) => ({
-        id: `verb-${context.id}-${row.id}-${verb.id}`,
-        icon: contextIcon(context),
+        id: `verb-${station.id}-${row.id}-${verb.id}`,
+        icon: stationIcon(station),
         label: verb.label,
         sub: row.title,
         ...(row.state === undefined ? {} : { state: row.state }),
         subjectSub: true as const,
-        run: { kind: "action" as const, contextId: context.id, action: verb.action, bare: true, input: verb.input ?? {} },
+        run: { kind: "action" as const, stationId: station.id, action: verb.action, bare: true, input: verb.input ?? {} },
       }))
     })
     /* The tab's close block, the menu's list verbatim (a verb it dims stays
@@ -250,22 +257,22 @@ export const paletteSections = (
             },
           ],
     ),
-    /* Every context's verbs come from its declared actions (ledger 177): the
+    /* Every station's verbs come from its declared actions (ledger 177): the
        primary one is the + (an intake); a titled action whose schema needs
-       nothing runs bare; one that needs a form opens the page. A context
+       nothing runs bare; one that needs a form opens the page. A station
        that declares no actions contributes no invented verbs. */
-    ...world.contexts.flatMap((context) => {
-      if (context.actions === undefined) return []
-      const primary = primaryActionOf(context)
-      return context.actions.map((action) =>
+    ...world.stations.flatMap((station) => {
+      if (station.actions === undefined) return []
+      const primary = primaryActionOf(station)
+      return station.actions.map((action) =>
         action === primary
-          ? { id: `new-${context.id}`, icon: contextIcon(context), label: action.title, sub: context.title, run: { kind: "new-session" as const, contextId: context.id } }
+          ? { id: `new-${station.id}`, icon: stationIcon(station), label: action.title, sub: station.title, run: { kind: "new-session" as const, stationId: station.id } }
           : {
-              id: `action-${context.id}-${action.name}`,
-              icon: contextIcon(context),
+              id: `action-${station.id}-${action.name}`,
+              icon: stationIcon(station),
               label: action.title,
-              sub: context.title,
-              run: { kind: "action" as const, contextId: context.id, action: action.name, bare: !action.takesInput },
+              sub: station.title,
+              run: { kind: "action" as const, stationId: station.id, action: action.name, bare: !action.takesInput },
             },
       )
     }),
@@ -273,17 +280,17 @@ export const paletteSections = (
     { id: "home-layout", icon: "home", label: "Home layout", sub: homeLayoutSub(world.homeSaved === true), run: { kind: "home-layout" } },
     /* The ellipsis and the sub say the truth (TDA-04, CB-01): the row opens
        the builder's page or Settings › Stations; it adds nothing itself. */
-    { id: "add-context", icon: "plus", label: "Add a station…", sub: addContextSub(world.contexts), keywords: ["new context", "create", "builder"], run: { kind: "add-context" } },
+    { id: "add-station", icon: "plus", label: "Add a station…", sub: addStationSub(world.stations), keywords: ["new station", "create", "builder"], run: { kind: "add-station" } },
     world.pending > 0
-      ? { id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }
-      : { id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: "Every context is current", kbd: "⌘⇧R", disabled: true, run: { kind: "reload" as const } },
+      ? { id: "reload", icon: "refresh" as const, label: "Reload stations", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }
+      : { id: "reload", icon: "refresh" as const, label: "Reload stations", sub: "Every station is current", kbd: "⌘⇧R", disabled: true, run: { kind: "reload" as const } },
     { id: "archive", icon: "archive", label: "Restore from archive", run: { kind: "open", tab: ARCHIVE_TAB } },
     { id: "settings", icon: "settings", label: "Settings", kbd: "⌘,", run: { kind: "open", tab: SETTINGS_TAB } },
     { id: "docs", icon: "external", label: "Documentation", sub: "in the browser", keywords: ["help", "docs"], run: { kind: "docs" } },
   ]
-  const sessions: PaletteEntry[] = worlds.flatMap(({ context, navigation }) =>
-    navigation === undefined && context.presentation?.search === undefined
-      ? context.sessions.map((session) => {
+  const sessions: PaletteEntry[] = worlds.flatMap(({ station, navigation }) =>
+    navigation === undefined && station.presentation?.search === undefined
+      ? station.sessions.map((session) => {
           /* The literal display name labels the session; M6's sub is
              'Workers · needs you · 41m' (ledger 254). */
           const state = sessionState(session)
@@ -292,39 +299,39 @@ export const paletteSections = (
             id: `session-${session.id}`,
             icon: "leaf" as const,
             label: session.displayName.length > 0 ? session.displayName : session.id,
-            sub: authoredSub({ subtitle: session.subtitle, state, age }, contextLabel(context, world.contexts) ?? context.title),
+            sub: authoredSub({ subtitle: session.subtitle, state, age }, stationLabel(station, world.stations) ?? station.title),
             state,
             /* One way in (DK-09): ⌘K lands on the session's desk, the same
                tab its row and its sidebar entry open. */
-            run: { kind: "open" as const, tab: sessionDeskTab(context.id, session.id) },
+            run: { kind: "open" as const, tab: sessionDeskTab(station.id, session.id) },
           }
         })
       : [],
   )
-  const authored = worlds.flatMap(({ context, navigation }) =>
-    (context.presentation?.search ?? (navigation === undefined ? [] : [navigation])).map((section) => ({
+  const authored = worlds.flatMap(({ station, navigation }) =>
+    (station.presentation?.search ?? (navigation === undefined ? [] : [navigation])).map((section) => ({
       label: section.label,
       rows: section.rows.map((row): PaletteEntry => {
         const targetSessionId = "session" in row.target ? row.target.session : undefined
         const targetSession = targetSessionId === undefined
           ? undefined
-          : context.sessions.find((session) => session.id === targetSessionId)
+          : station.sessions.find((session) => session.id === targetSessionId)
         const subtitle = "subtitle" in row && typeof row.subtitle === "string"
           ? row.subtitle
           : targetSession?.subtitle
         return ({
-        id: `item-${context.id}-${row.id}`, icon: contextIcon(context), label: row.title,
+        id: `item-${station.id}-${row.id}`, icon: stationIcon(station), label: row.title,
         /* The row's sub says its state and age (CK-03), as a session row's does. */
-        sub: authoredSub({ ...row, ...(subtitle === undefined ? {} : { subtitle }) }, context.title),
+        sub: authoredSub({ ...row, ...(subtitle === undefined ? {} : { subtitle }) }, station.title),
         ...("keywords" in row ? { keywords: row.keywords } : {}),
         ...("preview" in row ? { preview: row.preview } : {}),
         ...(row.state === undefined ? {} : { state: row.state }),
-        run: { kind: "open", tab: "session" in row.target ? sessionDeskTab(context.id, row.target.session) : deskTab(context.id, row.target.desk) },
+        run: { kind: "open", tab: "session" in row.target ? sessionDeskTab(station.id, row.target.session) : deskTab(station.id, row.target.desk) },
         })
       }),
     })))
-  /* Needs you (L1), across contexts: the author's rows that say `needs`
-     wherever a context publishes rows, and the sessions the core reads as
+  /* Needs you (L1), across stations: the author's rows that say `needs`
+     wherever a station publishes rows, and the sessions the core reads as
      needs where it publishes none. A row here leaves its home section, so
      it is drawn once. */
   const needsYou: PaletteEntry[] = [
@@ -333,21 +340,21 @@ export const paletteSections = (
   ]
   const drawnAsNeedsYou = new Set(needsYou.map((row) => row.id))
   const isDrawnAtHome = (row: PaletteEntry): boolean => !drawnAsNeedsYou.has(row.id)
-  /* A context a session owns is listed under its owner's name — `Extract ›
-     Review` — never as a context of its own; with its owner gone from the
+  /* A station a session owns is listed under its owner's name — `Extract ›
+     Review` — never as a station of its own; with its owner gone from the
      snapshot it is not listed at all, as the sidebar draws nothing of it. */
-  const pages: PaletteEntry[] = world.contexts.flatMap((context) => {
-    const label = contextLabel(context, world.contexts)
+  const pages: PaletteEntry[] = world.stations.flatMap((station) => {
+    const label = stationLabel(station, world.stations)
     return label === undefined ? [] : [{
-      id: `page-${context.id}`,
-      icon: contextIcon(context),
+      id: `page-${station.id}`,
+      icon: stationIcon(station),
       label,
-      sub: sessionCount(context.sessions.length),
-      run: { kind: "open" as const, tab: pageTab(context.id) },
+      sub: sessionCount(station.sessions.length),
+      run: { kind: "open" as const, tab: pageTab(station.id) },
     }]
   })
   /* A section carries its best row's score (CK-01): with a word typed, the
-     sections rank by it, so a context or action whose title IS the query —
+     sections rank by it, so a station or action whose title IS the query —
      the scorer's exact tier, then its prefix tier, each above any contains
      or metadata match — sorts first; ties keep the authored order. Rows are
      scored exactly as before; only the sections move. */
@@ -380,11 +387,11 @@ export const paletteSections = (
 
 const isNeedsYou = (row: PaletteEntry): boolean => row.state === "needs"
 
-/** What ⌘K calls a context: its title; `<owner> › <title>` for one a
- *  session owns; nothing for an owned context whose owner has left. */
-export const contextLabel = (context: TendBoardStation, contexts: readonly TendBoardStation[]): string | undefined => {
-  if (!isOwnedContext(context)) return context.title
-  const owner = ownerOf(context, contexts)
+/** What ⌘K calls a station: its title; `<owner> › <title>` for one a
+ *  session owns; nothing for an owned station whose owner has left. */
+export const stationLabel = (station: TendBoardStation, stations: readonly TendBoardStation[]): string | undefined => {
+  if (!isOwnedStation(station)) return station.title
+  const owner = ownerOf(station, stations)
   if (owner === undefined) return undefined
-  return `${owner.displayName.length > 0 ? owner.displayName : owner.id} › ${context.title}`
+  return `${owner.displayName.length > 0 ? owner.displayName : owner.id} › ${station.title}`
 }

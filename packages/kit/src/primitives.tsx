@@ -31,7 +31,7 @@ export type { LifeState } from "../../protocol/src/presentation"
 
 /** Every dot: the lifecycle plus `unread`, which a tucked conversation's
  *  row wears for new activity (h1), and `idle`, which only a session-owned
- *  context's sidebar row wears while it holds no sessions. */
+ *  station's sidebar row wears while it holds no sessions. */
 export type DotState = LifeState | "unread" | "idle"
 
 /* h1, ledger 322: a dot says live, done and fine, yours next, needs you,
@@ -218,7 +218,7 @@ export const pressClass = (
   )
 
 /** A busy press's icon slot: the S leaf by the wait's phase (LoaderMotion's
- *  in-context card, Loaders rows 09/12/26/30 — a 20px box inside the 28px
+ *  in-station card, Loaders rows 09/12/26/30 — a 20px box inside the 28px
  *  press), the icon otherwise. The S box is 6px wider than the icon's 14px
  *  slot; it wears 3px of negative margin each side so the word never moves
  *  when the leaf takes the icon's place, and the held box wears the same

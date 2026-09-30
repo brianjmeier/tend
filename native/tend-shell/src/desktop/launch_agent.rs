@@ -596,7 +596,7 @@ mod tests {
         assert_eq!(
             agent.install_and_activate_with(
                 program,
-                &["--contexts-directory".into(), "/contexts/old".into()],
+                &["--stations-directory".into(), "/stations/old".into()],
                 Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
@@ -607,7 +607,7 @@ mod tests {
         assert_eq!(
             agent.install_and_activate_with(
                 program,
-                &["--contexts-directory".into(), "/contexts/new".into()],
+                &["--stations-directory".into(), "/stations/new".into()],
                 Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
@@ -619,7 +619,7 @@ mod tests {
         assert_eq!(
             agent.install_and_activate_with(
                 program,
-                &["--contexts-directory".into(), "/contexts/new".into()],
+                &["--stations-directory".into(), "/stations/new".into()],
                 Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
@@ -630,7 +630,7 @@ mod tests {
             launchd
                 .installed_document
                 .as_deref()
-                .is_some_and(|document| document.contains("/contexts/new")),
+                .is_some_and(|document| document.contains("/stations/new")),
         );
 
         std::fs::remove_dir_all(home).expect("remove launch-agent fixture directory");

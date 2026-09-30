@@ -304,7 +304,7 @@ const reviseAt = async (tend: Pick<Tend, "board">, input: InferActionInput<typeo
 
 export const boardActions = {
 	boardConvertLegacy: {
-		access: "context",
+		access: "station",
 		description: "Convert one existing Mermaid block to native editable shapes, only when its whole source is expressible without loss. Supply the exact board revision you read. One revision-guarded patch replaces the old block. If the source has comments or a whole-block link with no unambiguous native meaning, conversion refuses so the person can decide explicitly in the board UI.",
 		input: legacyConversionInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof legacyConversionInput>, ctx: ActionProps) => {
@@ -341,7 +341,7 @@ export const boardActions = {
 		},
 	},
 	boardPlace: {
-		access: "context",
+		access: "station",
 		description: "Add a box below or right of an existing box on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. Reads current geometry and keeps the gap from every shape, notes, file cards, ink and arrows included; when something is in the way it moves past it, or to the nearest clear side, and answers with the side it used. Never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
 		input: placementInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof placementInput>, ctx: ActionProps) => {
@@ -353,7 +353,7 @@ export const boardActions = {
 		},
 	},
 	boardFlowchart: {
-		access: "context",
+		access: "station",
 		description: "Insert a simple Mermaid flowchart as editable native boxes and arrows on your session board. Additions only; pick a fresh namespace and clear origin. Existing shape IDs refuse. Read the board after insertion to inspect layout.",
 		input: flowchartInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof flowchartInput>, ctx: ActionProps) => {
@@ -362,7 +362,7 @@ export const boardActions = {
 		},
 	},
 	boardMermaid: {
-		access: "context",
+		access: "station",
 		description: "Translate supported Mermaid flowchart, graph, erDiagram, classDiagram, stateDiagram-v2, stateDiagram or mindmap source into editable Board shapes. Mindmap nodes become boxes or text, with bound lines between parent and child. ER entities, classes and states become boxes; class relations retain both arrow ends and dashed strokes, while state transitions become bound arrows. Unsupported or mixed types and constructs refuse before any write. Pick a fresh namespace; use boardMermaidSource and boardMermaidRevise to read and revise the native drawing.",
 		input: mermaidInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof mermaidInput>, ctx: ActionProps) => {
@@ -381,19 +381,19 @@ export const boardActions = {
 		},
 	},
 	boardMermaidSource: {
-		access: "context",
+		access: "station",
 		description: "Read a native Mermaid namespace back as canonical flowchart, erDiagram, classDiagram, stateDiagram-v2 or mindmap source from its editable Board shapes. The answer names its type and lists hand changes the source cannot say. Unspellable shapes refuse and name board.patch.",
 		input: namespaceInput,
 		run: sourceAt,
 	},
 	boardMermaidRevise: {
-		access: "context",
+		access: "station",
 		description: "Revise a native flowchart, erDiagram, classDiagram, stateDiagram-v2 or mindmap namespace from its whole new source. Only differences are patched; existing shapes keep hand position, colour, links and routes. A mismatched type or unspellable hand edit refuses before writing.",
 		input: revisionInput,
 		run: reviseAt,
 	},
 	boardFlowchartSource: {
-		access: "context",
+		access: "station",
 		description: "Alias of boardMermaidSource for existing callers: read a native flowchart, erDiagram, classDiagram, stateDiagram-v2 or mindmap namespace from the shapes it holds now. Hand changes the source cannot say are listed beside it; unspellable shapes refuse.",
 		input: namespaceInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof namespaceInput>, ctx: ActionProps) => {
@@ -402,7 +402,7 @@ export const boardActions = {
 		},
 	},
 	boardFlowchartRevise: {
-		access: "context",
+		access: "station",
 		description: "Alias of boardMermaidRevise for existing callers: revise a native flowchart, erDiagram, classDiagram, stateDiagram-v2 or mindmap namespace from its whole new source. Only the difference is patched; hand position, colour, links and routes survive.",
 		input: revisionInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof revisionInput>, ctx: ActionProps) => {

@@ -6,7 +6,7 @@ import { materializeProgramAdapters, createProgramAdapterPathPolicy } from "../.
 import { piTransport } from "../../packages/tend/src/agents"
 import { spawnTransport } from "../../apps/daemon/src/conversations/transport-client"
 import type { ConversationEvent } from "../../packages/tend/src/index"
-import { collectContextTransferSnapshot } from "../../apps/daemon/src/contexts/context-discovery"
+import { collectStationTransferSnapshot } from "../../apps/daemon/src/stations/station-discovery"
 import { closeWorlds, openWorld } from "../../tests/acceptance/world"
 
 const isolatedArgs = ["--offline", "--no-context-files", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-tools", "--provider", "openai", "--model", "gpt-5.5"]
@@ -18,20 +18,20 @@ export const verifyLivePiGuidance = async (executable: string) => {
   const world = await openWorld()
   let primary: unknown
   try {
-    const context = join(world.contextsRoot, "guidance")
-    await mkdir(context)
+    const station = join(world.stationsRoot, "guidance")
+    await mkdir(station)
     const custom = "---\nname: authored-pairing\ndescription: Private custom pairing preferences.\n---\nDiscuss alternatives before drawing.\n"
-    const authored = join(context, "guidance.ts")
+    const authored = join(station, "guidance.ts")
     await writeFile(authored, `export default ${JSON.stringify(custom)}\n`)
-    await writeFile(join(context, "tend.context.ts"), `
-import { defineContext, local } from 'tend'
+    await writeFile(join(station, "tend.station.ts"), `
+import { defineStation, local } from 'tend'
 import { pi } from 'tend/agents'
 import guidance from './guidance'
 const terminal = {id:'fixture',spawn:()=>({result:Promise.resolve('fixture'),retire:async()=>{}}),alive:async()=>false,kill:async()=>{},attach:()=>({argv:['fixture']})}
-export default defineContext({id:'guidance',title:'Guidance',machine:local({terminal,agent:pi({guidance:{source:guidance}})})})
+export default defineStation({id:'guidance',title:'Guidance',machine:local({terminal,agent:pi({guidance:{source:guidance}})})})
 `)
     await world.host.tick()
-    const transfer = await collectContextTransferSnapshot(context, world.runtime)
+    const transfer = await collectStationTransferSnapshot(station, world.runtime)
     const transferred = transfer.files.find(file => file.path === "guidance.ts")
     assert.ok(transferred)
     assert.equal(Buffer.from(transferred.contents, "base64").toString("utf8"), `export default ${JSON.stringify(custom)}\n`)

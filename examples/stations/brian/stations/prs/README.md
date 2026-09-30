@@ -1,0 +1,380 @@
+# Pull Requests
+
+One store over one GitHub query. GitHub is the memory: what a PR needs is
+read off its facts every tick, never off a ledger of what Tend did. Tend
+remembers only what GitHub cannot tell — the session on a PR, a worker's
+question, Brian's words, a drafted review, one head stamp, a mute, a press,
+and the worker's own word on whether its work landed or held, and why.
+
+## The files, in one direction
+
+```
+facts ← memory ← rules ← briefs ← lanes ← view ← store ← mailbox ← report ← io ← station
+```
+
+Each file imports only from the ones to its left. `memory`, `rules`, `lanes`
+and `store` are the PR-shaped face of [`lib/lanes`](../../lib/lanes/README.md),
+the store the Backlog station shares: what is GitHub's stays here — the query,
+the gates, the stack tree, the claims, the budget, Post and Auto merge.
+
+- **facts.ts** — GitHub's answer, reshaped. The open-PR GraphQL query (`PULLS_QUERY`)
+  returns every open PR with what the rules need: CI, conflicts, the change
+  requests split by head (`changesRequestedAtHeadBy` · `changesRequestedAtOlderHeadBy`,
+  read off each reviewer's latest review and the commit it was made on;
+  `hasChangesRequested` is true only at this head), who is asked, the review threads (who opened them, in which
+  review, with what severity badge, who had the last word), the last commit's
+  author and age, the merge queue's entry and its last drop, Brian's and the
+  review bot's last reviewed heads (and how Brian's stood), whether Brian
+  already nudged the bot at this head, and any agent's standing review claim
+  (below). A point read confirms a watched stack parent merged before its
+  child is promoted. If the label page is incomplete, ADR approval rules apply
+  conservatively so an unseen `adr` label cannot permit an ordinary push.
+- **memory.ts** — `Memory` (a session and a handled head per lane · question ·
+  instruction · draft · `acted` per lane · actedAt · `landing` ·
+  `refusal` · mutedAt · pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
+  and `presses` for Brian's. `landing` is the worker's last word on its
+  work — `{by, stamp, land, why}` — kept so the row says the reason and
+  never a setting. `Report` is `pushed {head, summary, why}` · `ready
+  {summary, why}` (a fix committed and held, not pushed) · `reviewed {…,
+  land, why, simplification?}` (the last field is required for a self-review
+  and delivered to the author) · `question` · `nothing` · `failed`. `prs.json`
+  holds lane memory, version 4; `prs.json.stacks.json` keeps second-position
+  draft stack watches across restarts. `prs.json.push-approvals.json` keeps a
+  person's ADR Push approval bound to the PR, held head, base and fixer session;
+  a worker's unapproved `pushed` report asks for manual review and cannot
+  undraft a promoted child. A version 3 file's `ask` and `auto` switches
+  read as `on`, and its `watch` and `wants` are dropped with the features; a
+  version 2 file's one session and head are folded in on load, its
+  `nudgedAt` under the nudge lane (the store's `wokenWhicheverLane` handoff
+  keeps a PR's one session woken by Fix or Review alike).
+- **rules.ts** — every reason a PR is or is not picked, as a named question
+  that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
+  owed", …). A row's headline under Later is its leading refusal. A rule
+  made with `wait` (`isParentNotOwingFix` → "waiting for its parent",
+  `isCiGreenToReview` → "CI not green") refuses
+  in a way time lifts: a press it alone refuses stands pending behind it —
+  `Pending fix · waiting for its parent`, Stop lets it go — and the tick starts
+  the worker once it holds; every other refusal fails the press by name.
+
+  **The snapshot lags Tend's own acts.** The loop ticks every 30 seconds;
+  GitHub is read every one to four minutes, and not at all for the rest of
+  the hour once the budget is spent. A tick between two reads decides on the
+  snapshot the last tick acted on — and that is how the bot was asked eight
+  times on one PR, and how a worker was sent back to the head it had just
+  pushed. So every change Tend makes on GitHub is stamped at the `io.github`
+  boundary in the store (the lib's `acted`; a push a worker reports counts
+  too, as a `handled` outcome that `acted`), each read carries when it began
+  (`readAt`), and `isCaughtUp` — a `wait`, first in every lane — refuses a PR
+  until a read that began after its last act: `Pending fix · GitHub has not
+  caught up`. No lane stamps anything itself; a new act is covered by the
+  boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
+  durable half: a read shows only the last ten comments, and a chatty bot can
+  push our ask out of them.
+- **briefs.ts** — what a worker is told: `fixBrief`, `reviewBrief`,
+  `rereviewBrief` (a draft of a head that moved), `selfReviewBrief`, and
+  `reviewForAuthor` — a self-review as its author reads it, held or landed. Every brief
+  carries the landing judgment (`lib/landing-judgment.ts`, one prompt for
+  every lane of both stations) in place of a leash, and the worker decides
+  whether its work lands or holds for Brian's eyes, filing `land` and one
+  specific sentence `why`. `fixBrief` says landing is pushing and holding
+  is a commit not pushed (`ready`, until `Push it.`); `reviewBrief` and
+  `rereviewBrief` say landing is the review posted as filed and holding is
+  `land: false` — a held review of someone else's PR also leaves a plain
+  comment (never a review) telling the author a person reads it first, with
+  the worker's `why`, marked `<!-- tend:held head=… -->`; an author's ask to
+  re-review after the last marked comment is answered at once by the
+  `held-reply` lane (no worker), itself marked. New commits under a held
+  review re-review the diff since (`rereviewBrief`, the one Post gives a
+  moved head), and a second hold's comment says it read the new commits;
+  no brief carries a name — it says "a person", and Brian's
+  words ride at the end as `@<settings.me> says:`.
+- **lanes.ts** — a lane is a name, a switch, rules and one way to work. The
+  rail is `off` (nothing starts by itself) · `on` (the lane starts on its
+  own); a press is `on` for that one PR. **The switch says whether a lane
+  starts, never what its worker may finish**: the brief carries the
+  judgment (above). `settle` reads no switch: a `pushed` is landed and an
+  act on GitHub; a `ready` is a fix committed and held — handled at this
+  head so nothing restarts — until **Push** tells the worker `Push it.` and
+  it files `pushed`; a `reviewed` settles by its **review route**
+  (`lanes.ts`): someone else's PR hears it on GitHub (`onGitHub` — a claim
+  before the start, a `land` posted as filed, a hold waiting as a draft for
+  Post, a give-up closing the claim); a draft of mine hears it inside Tend
+  alone (`inTend` — no claim or review posted: a `land` at the current head
+  marks the draft ready and stays on the desk as `kept`; a hold stands on
+  the desk with no Post). A self-review never waits for a click: once it
+  settles (`afterSettle`), a hold goes to the authoring worker — or, with
+  none, starts a fixer briefed with it (`fixBrief(pr, me, review)`), the
+  PR's author from then on — and a land goes to the authoring worker where
+  there is one. **Send to worker** (`send-review`, open to agents too) does
+  the same by hand, starting a fixer when no worker wrote the PR. Every landing and hold goes to the
+  ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
+  retrospective to read a week later.
+  - **fix** (Fixing): caught up · mine · open, or a watched draft one position
+    behind a main-based parent that has merged and whose base is now main · unclaimed · owes a fix (a conflict, red
+    CI, a change request at this head, a queue drop, a thread awaiting the author — a
+    change request made at an older head owes nothing: the author pushed past it,
+    and it waits for its reviewer) · not handled at
+    this head (or CI turned red at the head the fixer pushed — a fix is owed
+    there once more, until the fixer's next word at that head) · parent owes
+    nothing · not given up at this head · pressed or switch on → a worker with
+    `fixBrief`, in the PR's existing session when there is one.
+    An ADR fix is a local proposal: the worker commits without pushing,
+    files `ready`, and the desk asks Brian to inspect the diff before Push.
+    Agent Fix requests cannot instruct an ADR worker or release a held fix;
+    only the person can authorize Push, and the report must match GitHub.
+    A promoted draft is rebased onto main; only a pushed report triggers the
+    station's undraft. Other drafts stay outside Fixing.
+  - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me (a
+    review request, or the author's `@me re-review` since my last review),
+    short of an approval or standing on my change request (GitHub's decision
+    stays CHANGES_REQUESTED, short of no approval, until I look again) · not
+    claimed by another agent · not reviewed at this head · not given up at this
+    head · pressed or switch on → a claim comment on the PR, then a worker with
+    `reviewBrief`.
+  - **self-review** (Self-reviewing): caught up · mine · a draft · handed over
+    or pressed (a session stands on it — the babysit adoption is the arming;
+    a draft Brian writes by hand has no worker and waits on Your drafts until
+    he presses Review, which also runs it again past a give-up) · not muted ·
+    nobody on it · no open question · no held review at this head · not
+    self-reviewed at this head (the author's push is the fix lane's stamp and
+    never counts) · not given up → no claim — the self-review itself stays
+    inside Tend even when the reviewer pushes code, and a reviewer that never
+    saw the author's reasoning (its own session, never a handoff; the route is
+    the `selfReview` setting) with `selfReviewBrief`. The reviewer commits its
+    work and checks that its clone is clean — the PRs action refuses a dirty
+    checkout and serves only PRs-owned isolated reviewers, not an authoring
+    Worker handed over from Workers — then invokes `actions.prs.claudeCode`
+    for one `/simplify` pass over the PR's changed files. The action currently
+    returns `skipped` before starting Claude because Team usage has not been
+    explicitly enabled for this station. When enabled after the active billing
+    route is verified, Claude Code receives file editing tools only, with
+    `.git` writes denied; the reviewer inspects the diff, keeps or discards
+    changes, tests, commits what remains and pushes without force. A Team
+    usage-limit refusal also skips simplification. The review summary tells
+    the author which simplifications stayed, were discarded, or were skipped.
+    A held review's draft at
+    an older head rides back in as `rereviewBrief`. Only its `land: true` at
+    the freshly point-read current head marks the PR ready (no review posted);
+    a second read after undrafting returns it to draft if the head moved
+    meanwhile. A newer head keeps the draft and is reviewed when the GitHub feed catches
+    up. A hold mails the author the findings (the row reads `fixing`), the author's
+    pushed head restarts the review there (`self-review` while it runs), and
+    Brian reads each review on the PR's desk like any other.
+    An ADR is never reviewed by the switch (`ADR gated`): asked, it stands
+    under Needs you for a Review press; unasked, under Later. A pressed
+    review of one gives its verdict like any other.
+    A verdict is APPROVE or REQUEST_CHANGES; a review is never a COMMENT.
+  - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
+    pushed 30+ minutes ago · not nudged at this head → one comment asking it
+    to review (or rereview).
+  - **cleanup**: merged with a session → retire it: the worker is cleaned up — archived, and its clone deleted, local work included; the work is on GitHub. The loop also sweeps every clone a retired worker of this station left behind, on each tick, so none waits for a person.
+
+  **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent
+  about to review a PR leaves an issue comment carrying a marker; a claim
+  names one head and is dead after 24 hours, so a crashed agent never holds
+  a PR. The claimer's review landing at that head closes it — ours carries
+  the close marker in its own body, so a review costs one comment, not two —
+  and a close comment withdraws a claim no review followed:
+
+  ```
+  <!-- tend:claim head=<40-hex sha> -->    ← issue comment, before the worker starts
+  🤖 Automated review by Tend (running as @brian) started at head 1234567 — …
+
+  <!-- tend:close head=<40-hex sha> -->    ← first line of the posted review
+  ```
+
+  `<agent>` is any `[a-z0-9_-]+` (`prra` for pr-review-agent). Tend reads the
+  last ten comments and each reviewer's latest review: a claim at this head
+  by another login, younger than a day, not closed by its agent and with no
+  review of that login's at this head since the claim, keeps the review lane off the PR — a
+  volunteer row waits under Later as `@login's agent is reviewing`; an ask
+  of Brian stays under Needs you with the agent named after it. Our own
+  standing claim is not repeated; a start the daemon refuses withdraws it by
+  a close comment, best-effort — the claim decays. And a review that gives
+  up — the fourth failure at the head, or the first one waking the worker
+  cannot fix — closes its own claim on the PR with the count and the last
+  reason, so a bricked review never holds a PR for the day the marker
+  would decay in. Brian's press outranks a claim.
+
+  **Re-review asks**: the author's comment mentioning `@me` with `re-review`,
+  `rereview`, `another round` or `review again` (the words pr-review-agent
+  answers), posted after my last review, asks me like GitHub's re-request
+  button does; a review of mine after it answers it. Like the button, it
+  does not reopen a head I already reviewed — Review does.
+  A worker that fails, quits without a report, or leaves the board without
+  a word — archived from outside — is a failure at the head it was on, the
+  reason kept with it. A failure waking can fix is retried three times: the
+  quit on its own session, the stall on a fresh worker. An error waking
+  cannot fix — the provider's budget cap or broken credentials, read off
+  the dead worker's transcript (`lib/worker-diagnostics.ts`) — is never
+  retried, and pauses new review claims for an hour rather than lock PR
+  after PR behind a cap. The fourth failure — or the first unretriable one
+  — gives the PR back to Brian (`failed N times at this head · why`), and
+  his press re-arms one try.
+  A start asks the daemon for the session, never memory alone
+  (`lib/find-or-create-session.ts`): the remembered one when it is still on
+  the board, the same one restored when it is in the archive, and a new one
+  only when the daemon has neither — a start always has a session to go on.
+- **view.ts** — a PR's situation, read top-down from `SITUATIONS`: the first
+  that holds gives the plate, the press standing on the row and the headline.
+  `NEXT` is the first failing gate as the action; the four gates carry their
+  tone and a fact each.
+- **page.ts** — the rows filed onto the eight plates, stacks nested under their
+  root and filed under the most urgent member, Needs you ordered pending reviews and questions first, then others-first
+  and longest wait.
+- **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster
+  when due (60 s → 120 s → 240 s while nothing changes; a press quickens),
+  settle the workers' reports, count a session that stopped with no report as
+  a failure (one that had reported was saying its last words: its stop is a
+  rest, never a failure that wipes its question) — and one the roster no
+  longer lists at all as the same failure: archived from outside is a quit
+  nobody heard — reap stalled sessions (20
+  minutes silent or 2 hours old), then run every lane in order within
+  capacity.
+- **mailbox.ts** — the workers' reports on disk (`prs.reports.json` beside
+  the state) until the tick settles and acknowledges a self-review, so a
+  refused current-head check can be retried after a reload. Public reviews
+  still take once to avoid reposting a review after a crash.
+- **report.ts** — a worker's report as the `report` action reads it
+  (`reportInput`, `reportOf`): born in the shape the lane settles, or
+  refused (`ReportRefused`) in its own sentence. A report in a shape the
+  action cannot read — `needsBrian` for `land`, no `why` — is refused to
+  the worker *and* written onto the PR's memory (`refusal`, `reportOnto`),
+  so the row says `report refused · needs \`land\`` under Needs you: the
+  worker's next move (it writes its word in chat and quits; the quit is
+  woken once) must not hide the cause.
+- **io.ts** — `Io` from Tend's seams: `gh` under the shared budget, the
+  worker delegation and the sessions API, the mailbox and the ledger. The
+  store is built once, but every activation brings a fresh `ctx`, so the Io
+  reads the latest through `current`, never the one it was built with.
+- **station.ts** — the station: the store's one activation, the loop, the
+  actions (`pressing` acts on the store and draws again), and the reports'
+  way in. A report is accepted only for a session some PR remembers, or one
+  wearing the `pr` ref every worker gets at spawn (the PR is then adopted
+  under the fix lane); any other is refused with the reason, never silently
+  taken.
+
+The view stands on the row alone: `presentation.ts` (the sidebar, ⌘K, the
+subtitle), `region.tsx` (the page: plates, folds, the rails, the stack
+suggestion), `line.tsx` (one PR on one 40px line), `desk.tsx` (a PR's desk)
+and `verbs.tsx` (the verbs a row offers and the press that runs one).
+
+## What a row means
+
+| Situation | Plate | Press | Headline |
+|---|---|---|---|
+| the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wakes and the give-up that follow; a report that reads or Brian's press takes it off, a moved head does not |
+| the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
+| a worker is on it | Working | Stop | `fixing` / `reviewing` / `self-review` |
+| the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
+| the reviewer held its review | Needs you | Post | `Review ready · Approved · held: first time reviewing this author` / `Review ready · Changes requested · held: it blocks a reviewer` |
+| the worker failed repeatedly at this head | Needs you | Fix / Review | `failed 4 times at this head · quit without reporting` |
+| mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
+| mine, a draft | Your drafts | Ready for review | `draft` |
+| mine, owes a fix, nobody on it | Needs you | Fix | the Next |
+| mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
+| mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` (until CI turns red there: the fixer is woken once more, and its `nothing` takes the word off the row) |
+| mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
+| mine, its self-review landed at this head (the PR was marked ready) | Landed | — | `Ready · Approved · clean and small` (until it can be armed or the head moves) |
+| mine, otherwise | Yours | — | the Next |
+| theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
+| theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
+| theirs, asked me | Needs you | Review | `asked you` |
+| theirs, I reviewed an older head and it is short of an approval | Needs you | Review | `re-review due · you approved at abc1234 · head moved` / `you commented at abc1234` where that review was a comment |
+| theirs, I requested changes at an older head and the author pushed | Needs you | Review | `re-review due · you requested changes at abc1234 · head moved` |
+| theirs, I reviewed an older head and it is approved anyway | Later | — | `approved without you` |
+| theirs, CI green and wanting an approval, never reviewed by me | Volunteers | — | nothing |
+| theirs, otherwise | Later | — | why not: `CI not green`, `not asked`, `draft`; my review at this head says its verdict — `approved at this head`, `requested changes at this head`, `commented at this head` — and a head the reviewer found nothing to post at stays `reviewed at this head` |
+
+A row that says a review happened says its verdict too (Brian, 2026-09-18):
+a capitalized state word where it stands as a state (`Reviewed · Approved`,
+`Review ready · Changes requested`), lowercase inside a sentence (`you
+approved at abc1234`). Tend's own verdict rides on the landing
+(`landing.verdict`) so the Landed row says it after the draft is gone; a
+verdict of mine GitHub knows is read off the verdict review itself
+(`myLastVerdict`: its head and its state), outranking a comment past it —
+`you approved at abc1234` even where I commented at a later head,
+`requested changes at this head` even where GitHub's latest review per user
+is the comment I answered with — else a comment at its head.
+
+What a review thread asks of the author: a human's thread is owed while the
+reviewer had the last word; a thread opened inside an approval is a note; a
+bot's thread is owed when its review requested changes (CodeRabbit) or the
+finding is P1/P2 (Codex, which only comments).
+
+The headline's first fact wears its source's tone (`headlineTone`, R15): a
+gate's Next in the gate's tone — a conflict, red CI, a change request red;
+a reviewer's re-review waited on and waiting for approval amber — an obligation on Brian (`asked you`,
+`re-review due`, `asks you`, a draft to post) amber, a worker that gave up
+red, a live lane green, the rest muted; trailing facts are muted. A
+conflicted stack child says the PR it rebases onto — `rebase onto #3394 —
+conflict` — where the base is its parent on the page; the branch pair stays
+the desk's Rebase gate's (R16).
+
+Brian's rows carry the landing bar — CI · Review · Rebase · Land, one dash
+per gate in its tone, each dash titled by its gate (`Rebase · needs work`);
+a plate whose rows carry bars prints the legend once, in the bar column of
+the lines' own grid laid over the plate's head — the line's columns are
+`dot 14 · #id 42 · title · Next 260 · bar 169 · age 44 · acts 212`, 10px
+apart, the dot centred in its track as the Backlog's, the title the one
+growing track and Next fixed to its widest phrase (`Merge · auto merge on`;
+the bar beside it draws the gates; a Next that names no gate starts with
+its fact) with the whole
+text in its tooltip — and bar and legend hide under 1100px where line one starves
+(R14). A stack's root wears `N stacked` — the PRs under it, never its lane
+row; worker status appears on the PR itself. Fix and Review stand
+under the pointer only where the lane would take the press (`whyNot` names
+what would still refuse after one); Mute is not offered where Stop stands.
+
+## Actions
+
+`fix` · `review` (with optional words; words to a PR with a worker reach that
+worker, resting or not) · `send` · `answer` · `stop` · `mute` · `unmute` ·
+`push` (the fixer that held its commit is told to push) ·
+`post` (a draft of a head that moved is not posted: the reviewer is woken to
+review the diff since, and the draft waits for its replacement) · `discard` ·
+`set-draft` · `auto-merge` · `fixing` / `reviewing` (`mode`: off / on) · `refresh` ·
+`report` (a worker's: `pushed` / `ready` / `reviewed` / `question` / `nothing` /
+`failed`; `pushed`, `ready` and `reviewed` carry `why`, `reviewed` carries `land`; one missing a field is refused and said on the row) · `babysit` (a Worker hands its session over after opening a PR — a
+`babysit` request to this station, `tend.requests` through `lib/babysit`;
+Workers compacts and moves the session, the tick here binds the watch and
+records it as a standing `babysitting` request to itself, settled when the
+session leaves; a PR keeps one babysitter and a session one PR, read live off
+both kinds in commit order. Only the daemon's stamp counts: a handoff is
+worked only when the station that opened it is the source it names, a watch
+only when this station opened it, and the tick refuses every other one — an
+agent's, another station's, one that will not decode, or a later ask that
+would give a PR or a session a second claim. The daemon mints every id, so
+no sender can take a PR's key first. A session that leaves for good before it
+is watched lets go of its PR: its lifecycle owner's remove hook withdraws
+the handoff — a `babysit-withdrawn` word from the source, or a refusal here —
+and a PRs-born session no longer on this board is refused on the next tick).
+The tick refuses any request of a kind it does not read.
+
+## Settings
+
+`PRS_DEV_LOGIN`, `PRS_REPOSITORY` (owner/name), `PRS_WORKSPACE_REPO`,
+`PRS_REVIEW_BOT` (default `coderabbitai`), `PRS_CAPACITY` (workers at once,
+default 30), `PRS_SELF_REVIEW_MODEL` and `PRS_SELF_REVIEW_THINKING_LEVEL` (the
+self-reviewer's route on a draft handed over for babysitting; unset is the
+profile's own main model and default thinking). The two switches live in
+`prs.json`, set from the page's header:
+two rails, each named by the lane's glyph and its word in the eyebrow voice
+(the Review eye, the Fix bolt — `REVIEW` · `FIX`, no pill, no wash), then
+off · on as one choice (R11).
+
+## Tests
+
+The tests speak a world (`testing/world.ts`): what GitHub says about a PR,
+what Tend remembers, what Brian sees, what happened out in the world. Two
+adapters know the implementation — `testing/board.ts` (world → rows) and
+`testing/tend.ts` (world → a running store with fake seams). `page.test.ts`
+is the situation table, `presses.test.ts` what a press does, `ticks.test.ts`
+what the station does on its own, `briefs.test.ts` what a worker is told,
+`report.test.ts` what a report must carry, `tend.view.test.tsx` the page and
+the desk.
+
+Cmd K searches all PRs on the current board (`presentation.ts`,
+`pr-filters.ts`): each PR is listed once, rows match on their own words —
+author, repository, title, headline — never on category words, and
+**Filters** combines authors and plates.

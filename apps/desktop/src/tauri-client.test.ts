@@ -30,7 +30,7 @@ import {
 
 const settings: TendSettings = {
   appearance: "light",
-  contextsDirectory: "/Users/sample/.config/tend/contexts",
+  stationsDirectory: "/Users/sample/.config/tend/stations",
 }
 
 const bootstrapPayload = (overrides: Record<string, unknown> = {}) => ({
@@ -46,8 +46,8 @@ const initialSources = {
   available: [],
   outcome: { status: "complete" as const },
   preparation: {
-    script: "/Applications/Tend.app/Contents/Resources/context-sources/prepare-source.ts",
-    sourceDirectory: "/Applications/Tend.app/Contents/Resources/context-sources",
+    script: "/Applications/Tend.app/Contents/Resources/station-sources/prepare-source.ts",
+    sourceDirectory: "/Applications/Tend.app/Contents/Resources/station-sources",
   },
 }
 
@@ -76,7 +76,7 @@ const snapshotLine = (snapshot: unknown, sequence = 2, streamId = "s-1") => ({
   snapshot,
 })
 
-const wireContext = (overrides: Record<string, unknown> = {}) => ({
+const wireStation = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
   updatedRevision: 1,
@@ -91,16 +91,16 @@ const wireContext = (overrides: Record<string, unknown> = {}) => ({
       machine: "local",
       terminal: "zellij",
       mail: { revision: 0, count: 0 },
-      card: { context: { title: "PR #15" }, agent: null },
+      card: { station: { title: "PR #15" }, agent: null },
     },
   ],
   frame: null,
   ...overrides,
 })
 
-const board = (revision: number, contexts: unknown[] = [wireContext()]) => ({
+const board = (revision: number, stations: unknown[] = [wireStation()]) => ({
   revision,
-  contexts,
+  stations,
 })
 
 const transportBytes = (bytes: Iterable<number>) => ({
@@ -332,7 +332,7 @@ describe("createTauriTendClient", () => {
     const payload = `${[
       helloLine(),
       statusLine(),
-      snapshotLine(board(3, [wireContext({ title })])),
+      snapshotLine(board(3, [wireStation({ title })])),
     ]
       .map((line) => JSON.stringify(line))
       .join("\n")}\n`
@@ -346,7 +346,7 @@ describe("createTauriTendClient", () => {
       transportBytes(bytes.slice(codePointStart + 2)),
     )
 
-    expect(world.client.getState().snapshot?.contexts[0].title).toBe(title)
+    expect(world.client.getState().snapshot?.stations[0].title).toBe(title)
   })
 
   test("an interrupted final NDJSON record closes as a transient disconnect", async () => {
@@ -470,8 +470,8 @@ describe("createTauriTendClient", () => {
     const state = world.client.getState()
     expect(state.status).toBe("ready")
     expect(state.snapshot?.revision).toBe(3)
-    expect(state.snapshot?.contexts[0].title).toBe("PR Babysitters")
-    expect(state.snapshot?.contexts[0].draw).toEqual({ anything: ["opaque"] })
+    expect(state.snapshot?.stations[0].title).toBe("PR Babysitters")
+    expect(state.snapshot?.stations[0].draw).toEqual({ anything: ["opaque"] })
     expect(settingsOf(state)).toEqual(settings)
     expect(world.statuses()).toEqual(["connecting", "ready"])
   })
@@ -753,7 +753,7 @@ describe("createTauriTendClient", () => {
   test("a refused line mid-stream names the detail and keeps the last board", async () => {
     const world = await started()
     world.streams[0].emit(
-      snapshotLine(board(4, [wireContext({ surprise: true })]), 3),
+      snapshotLine(board(4, [wireStation({ surprise: true })]), 3),
     )
 
     const state = world.client.getState()
@@ -831,9 +831,9 @@ describe("createTauriTendClient", () => {
     expect(settingsOf(world.client.getState()).appearance).toBe("dark")
   })
 
-  test("a legacy context order key from the shell is tolerated and dropped", async () => {
+  test("a legacy station order key from the shell is tolerated and dropped", async () => {
     const world = await started({
-      settingsUpdate: () => ({ ...settings, contextOrder: "directory" }),
+      settingsUpdate: () => ({ ...settings, stationOrder: "directory" }),
     })
 
     await world.client.updateSettings(settings)
@@ -1091,7 +1091,7 @@ describe("the view bundle read", () => {
 })
 
 describe("the action dispatcher", () => {
-  test("dispatch rides the context's own action route and answers the JSON", async () => {
+  test("dispatch rides the station's own action route and answers the JSON", async () => {
     const world = createHarness({
       daemonRequest: () => ({ status: 200, body: { sessionId: "sess-9" } }),
     })
@@ -1231,7 +1231,7 @@ describe("explicit reload", () => {
       },
     })
     const controller = new AbortController()
-    const reloading = world.client.reloadContext(
+    const reloading = world.client.reloadStation(
       "pr-babysitters",
       "ready456",
       controller.signal,
@@ -1265,7 +1265,7 @@ describe("explicit reload", () => {
       },
     })
 
-    const reloading = world.client.reloadContext(
+    const reloading = world.client.reloadStation(
       "pr-babysitters",
       "ready-replayed",
     )
@@ -1284,12 +1284,12 @@ describe("explicit reload", () => {
     })
     expect(bodies).toHaveLength(3)
     expect(bodies[0]).toEqual(bodies[1])
-    expect(bodies[0]?.contextId).toBe("pr-babysitters")
+    expect(bodies[0]?.stationId).toBe("pr-babysitters")
     expect(bodies[0]?.expectedFingerprint).toBe("ready-replayed")
     expect(bodies[0]?.retainAnswer).toBe(true)
     expect(typeof bodies[0]?.invocationId).toBe("string")
     expect(bodies[2]).toEqual({
-      contextId: "pr-babysitters",
+      stationId: "pr-babysitters",
       expectedFingerprint: "ready-replayed",
       invocationId: bodies[0]?.invocationId,
       acknowledgeAnswer: true,
@@ -1309,7 +1309,7 @@ describe("explicit reload", () => {
       },
     })
     const controller = new AbortController()
-    const reloading = world.client.reloadContext(
+    const reloading = world.client.reloadStation(
       "pr-babysitters",
       "ready456",
       controller.signal,
@@ -1345,12 +1345,12 @@ describe("explicit reload", () => {
     })
 
     await expect(
-      world.client.reloadContext("pr-babysitters", "ready456"),
+      world.client.reloadStation("pr-babysitters", "ready456"),
     ).rejects.toThrow("There is no passing version ready.")
     await settle()
     expect(bodies).toHaveLength(2)
     expect(bodies[1]).toEqual({
-      contextId: "pr-babysitters",
+      stationId: "pr-babysitters",
       expectedFingerprint: "ready456",
       invocationId: bodies[0]?.invocationId,
       acknowledgeAnswer: true,
@@ -1373,8 +1373,8 @@ describe("explicit reload", () => {
       },
     })
 
-    await world.client.reloadContext("pr-babysitters", "ready-current")
-    await world.client.reloadContext("pr-babysitters", "ready-current")
+    await world.client.reloadStation("pr-babysitters", "ready-current")
+    await world.client.reloadStation("pr-babysitters", "ready-current")
     await settle()
 
     expect(ids).toHaveLength(4)
@@ -1391,7 +1391,7 @@ describe("explicit reload", () => {
       }),
     })
     await expect(
-      world.client.reloadContext("pr-babysitters", "ready-reconnect"),
+      world.client.reloadStation("pr-babysitters", "ready-reconnect"),
     ).resolves.toEqual({
       fingerprint: "ready-reconnect",
       revision: 5,
@@ -1422,13 +1422,13 @@ describe("explicit reload", () => {
     world.streams[0].emit(
       snapshotLine(
         board(3, [
-          wireContext({ pendingVersion: { fingerprint: "ready456" } }),
+          wireStation({ pendingVersion: { fingerprint: "ready456" } }),
         ]),
       ),
     )
 
     let receipt: unknown
-    const reloading = world.client.reloadContext(
+    const reloading = world.client.reloadStation(
       "pr-babysitters",
       "ready456",
     )
@@ -1450,7 +1450,7 @@ describe("explicit reload", () => {
         new TextDecoder().decode(Uint8Array.from(requests[0]!.request.body)),
       ),
     ).toEqual({
-      contextId: "pr-babysitters",
+      stationId: "pr-babysitters",
       expectedFingerprint: "ready456",
       invocationId: expect.any(String),
       retainAnswer: true,
@@ -1460,7 +1460,7 @@ describe("explicit reload", () => {
         new TextDecoder().decode(Uint8Array.from(requests[1]!.request.body)),
       ),
     ).toEqual({
-      contextId: "pr-babysitters",
+      stationId: "pr-babysitters",
       expectedFingerprint: "ready456",
       invocationId: expect.any(String),
       acknowledgeAnswer: true,
@@ -1667,7 +1667,7 @@ describe("the explicit diagnostic carrier", () => {
     await callProcedure(world.invoke, "sessions.rename", body, parentOf(PARENT_A))
     await callProcedure(world.invoke, "sessions.rename", body)
     await world.client.sessions.send("sess-15", "use the 3px ring")
-    await world.client.reloadContext("pr-babysitters", "ready456")
+    await world.client.reloadStation("pr-babysitters", "ready456")
     await settle()
 
     const requests = bridgeRequests(world)

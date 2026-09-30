@@ -7,7 +7,7 @@ import { useOverlayFocus } from "./use-dismiss"
 
 /** The shared, presentational rail for a provider/model catalog. The caller
  * owns catalog reads and every write; changing tabs or search only changes
- * what is shown. A context view can supply its own model rows as `models`. */
+ * what is shown. A station view can supply its own model rows as `models`. */
 export function ProviderModelMenu({ programs, selectedId, currentId, showModels, onTab, search, onSearch, models, other, status }: {
   readonly programs: readonly (Pick<ConversationProgram, "id" | "label" | "icon"> & { readonly available?: boolean; readonly reason?: string })[]
   readonly selectedId: string

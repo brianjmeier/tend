@@ -11,12 +11,12 @@ const session = (id: string, boards?: Readonly<Record<string, BoardRecord>>): Te
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   ...(boards === undefined
     ? {}
     : { conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards } }),
 })
-const context = (id: string, sessions: readonly TendBoardSession[]): TendBoardStation => ({
+const station = (id: string, sessions: readonly TendBoardSession[]): TendBoardStation => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -35,8 +35,8 @@ describe("opening a linked session", () => {
   })
 
   test("the header chip names the board and the box that stand for the session", () => {
-    const contexts = [
-      context("workers", [
+    const stations = [
+      station("workers", [
         session("w-extract", {
           proof: {
             name: "diagram-proof",
@@ -51,8 +51,8 @@ describe("opening a linked session", () => {
         session("c-rank"),
       ]),
     ]
-    expect(linkChipOf("c-rank", contexts)).toEqual({ owner: "w-extract", boardId: "proof", board: "diagram-proof", shape: "s2", box: "rank by project", words: "rank by project" })
-    expect(linkChipOf("c-spike", contexts)?.box).toBe("s3")
-    expect(linkChipOf("w-extract", contexts)).toBeUndefined()
+    expect(linkChipOf("c-rank", stations)).toEqual({ owner: "w-extract", boardId: "proof", board: "diagram-proof", shape: "s2", box: "rank by project", words: "rank by project" })
+    expect(linkChipOf("c-spike", stations)?.box).toBe("s3")
+    expect(linkChipOf("w-extract", stations)).toBeUndefined()
   })
 })

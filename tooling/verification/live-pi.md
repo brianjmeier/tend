@@ -8,7 +8,7 @@ bun run tooling/verification/live-pi.ts --pi /usr/local/bin/pi
 
 The companion command verifies the real tool registry before/after loading
 Tend's extension, then moves the same Pi-backed fixture session between two
-contexts. Pass an already built Tend CLI matching the checkout and host:
+stations. Pass an already built Tend CLI matching the checkout and host:
 
 ```sh
 bun run tooling/verification/live-pi-scope.ts --pi /usr/local/bin/pi --cli /absolute/path/to/tend
@@ -28,8 +28,8 @@ It asserts the model and thinking level survive and the execution epoch advances
 It prints a small JSON summary only after the daemon and child have drained.
 The executable path is explicit; nothing is downloaded or installed.
 
-The acceptance world supplies a private socket, state and contexts. Pi receives
-a fresh private configuration directory and working directory. Context files,
+The acceptance world supplies a private socket, state and stations. Pi receives
+a fresh private configuration directory and working directory. Station files,
 extensions, skills, themes, tools and prompt templates are disabled. No prompt is
 sent, no credential files are copied, and no provider transcript is printed.
 Child processes inherit provider environment variables if present, but neither

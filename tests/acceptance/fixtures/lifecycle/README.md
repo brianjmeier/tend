@@ -1,11 +1,11 @@
 # Lifecycle workload fixture checkpoint
 
-This is repository-owned authored context code, exercised through the public
-SDK and a real local daemon. It is not an installed-context copy or a live-model
+This is repository-owned authored station code, exercised through the public
+SDK and a real local daemon. It is not an installed-station copy or a live-model
 acceptance claim. The shared acceptance world now uses this fixture; see
 `../../README.md` for the complete preserved case map and migration evidence.
 
-- `context.ts`: durable admission, child/sibling ancestry, inspection, mail/rest
+- `station.ts`: durable admission, child/sibling ancestry, inspection, mail/rest
   reconciliation, lifecycle cleanup, stopTree, dismissal, and arrival draws.
 - `store.ts`: serialized atomic JSON replacement; its `update` and `read` API is
   also used by `admitPending`, which seeds an interrupted admission through the
@@ -19,9 +19,9 @@ acceptance claim. The shared acceptance world now uses this fixture; see
 - `terminal.ts`: direct process transport implementing the public Terminal API.
 
 The caller supplies `workspaces(tend)` so Git uses the repository's existing
-`createCommandRunner(tend)` and participates in context retirement. The daemon
+`createCommandRunner(tend)` and participates in station retirement. The daemon
 proof installs only these owned files and that existing command helper into a
-temporary context directory. It mutates no process globals or PATH entries.
+temporary station directory. It mutates no process globals or PATH entries.
 
 Verification: `bun test tests/acceptance/fixtures/lifecycle`; focused TypeScript
 configuration extending the repository tsconfig and including this directory.

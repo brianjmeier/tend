@@ -5,18 +5,18 @@ Codex is the third agent program Tend hosts on the conversation surface
 the terminal:
 
 ```ts
-import { defineContext, local } from "tend"
+import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"
 import { codex } from "tend/agents"
 
-export default defineContext({
+export default defineStation({
   id: "reviews",
   title: "Reviews",
   machine: local({ terminal: zellij(), agent: codex() }),
 })
 ```
 
-Every conversation the context spawns is then a `codex app-server` thread
+Every conversation the station spawns is then a `codex app-server` thread
 under Tend's custody: the card streams its words, reasoning and tool calls,
 its approvals are requests answered from the desktop or the phone, and
 Tend's own tools are one shell command away inside it. The integration is
@@ -37,7 +37,7 @@ names what only that can settle.
 ## Setup
 
 1. **Install Codex** — `codex` on the `PATH` of the machine that runs the
-   context's sessions, recent enough to ship `codex app-server` with the v2
+   station's sessions, recent enough to ship `codex app-server` with the v2
    thread/turn/item API (`thread/start`, `turn/start`,
    `item/commandExecution/requestApproval`, `model/list`; 0.60 and later).
 2. **Sign in** — in your own home, as you do in a terminal: the
@@ -45,7 +45,7 @@ names what only that can settle.
    program's own home (`CODEX_HOME`, else `$HOME/.codex`) is the one it
    reads, and a `codex login` there is seen on every platform. An
    `OPENAI_API_KEY` in the daemon's environment works too.
-3. **Declare it**: `agent: codex()` on the context's machine. Options:
+3. **Declare it**: `agent: codex()` on the station's machine. Options:
 
 | Option | What it does |
 | --- | --- |

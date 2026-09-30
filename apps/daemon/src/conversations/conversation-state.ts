@@ -92,7 +92,7 @@ export type ConversationState = {
   pendingRequests: readonly ConversationAskRequest[]
   /** The agent's hand line — the one sanctioned sentence on its card. */
   statusLine: string | null
-  /** The program's chips, replace-whole: a model, an effort, a context
+  /** The program's chips, replace-whole: a model, an effort, a station
    *  percentage, an extension's status — whatever it chose to show. */
   chips: readonly ConversationChip[]
   /** Program lines around the editor. Keys are opaque and global across
@@ -331,7 +331,7 @@ const wireStatus = (state: ConversationState): ConversationStatus => {
   return "idle"
 }
 
-/** The context chip, as the glance's percentage. A chip's label is the
+/** The station chip, as the glance's percentage. A chip's label is the
  *  program's own words and is never matched on; this reads the chip the
  *  program gave the reserved id `context` (`RESERVED_CHIPS`), taking the
  *  percentage from anywhere in its value ("4%", "41.2k / 1m (4%)"), until

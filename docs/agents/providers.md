@@ -14,10 +14,10 @@ says how Tend uses your pi.
 
 ## Where a conversation starts, and the Provider menu
 
-A new conversation starts on the program its context's `machine` names
+A new conversation starts on the program its station's `machine` names
 (`agent: pi()` by default, or `claudeCode()`, `codex()`, `opencode()`, or
 your own). From then on the conversation's **Provider** menu moves it to any
-program the context offers. It needs no context edit and no separate
+program the station offers. It needs no station edit and no separate
 credentials: each program runs on your own home and your own login.
 
 The menu is on a settled conversation and on a resting one. On a resting
@@ -34,7 +34,7 @@ board, and the phone's intake screen. The intake's first field,
 station's declared `agent` until you pick another, with the program's full
 name in the tooltip and the accessible name only (`Provider: Claude
 Code`). On the phone the whole row is the press, and its rows open as a
-bottom sheet, as the screen's other choice rows do. Opening it reads `contexts.programs` — the context's catalog judged
+bottom sheet, as the screen's other choice rows do. Opening it reads `stations.programs` — the station's catalog judged
 for a session that does not exist yet, exactly as `sessions.programs`
 judges it for a conversation — so each row carries the same states as the
 table below, and a program you cannot start on is dimmed with its reason.
@@ -44,7 +44,7 @@ picker: its + opens an intake holding the picker alone, when its
 new-session action needs no other input.
 
 A pick rides the start: the intake's submit runs the station's own action
-through `contexts.start` instead of `actions.<context>.<action>`, and a
+through `stations.start` instead of `actions.<station>.<action>`, and a
 conversation that action spawns without naming a program starts on the one
 you picked. The pick is tied to that submit from its call until the answer
 it returns settles: a submit written with `await` keeps it across its
@@ -52,13 +52,13 @@ awaits, so a view needs no hand of its own for it; a submit that throws
 leaves untied as it does, and the next intake starts untied. While a start
 is pending, a dispatch the same station makes beside it wears the same
 pick, since the region cannot tell the submit's continuation from a press
-beside it. A spawn that names no model starts on the context's default
+beside it. A spawn that names no model starts on the station's default
 model only when it starts on the declared agent — the default names a
 provider and a model, not a program — and on its own default otherwise. A spawn
 that names its own `program` keeps its word, and a terminal launch is
-untouched; a program the context does not offer is refused before the
+untouched; a program the station does not offer is refused before the
 action runs. A station that declares no `agent` gets no picker, since it
-offers nothing to pick. The board snapshot carries each context's declared
+offers nothing to pick. The board snapshot carries each station's declared
 agent as `agent` with its name and, for an adapter that brought one, its
 mark (`agentLabel`, `agentIcon`, the same face a conversation's glance
 carries), which is how the picker is right from the first paint.
@@ -75,7 +75,7 @@ program) has its mark in Tend's icon set, found by the program's catalog
 id. An adapter of your own may bring its own mark as `icon`: the SVG path
 data of one `<path>` in a 24×24 box, filled with the text color, path
 commands and numbers only, at most 4096 characters (anything else is
-refused where the context is loaded). Without one it wears a neutral glyph
+refused where the station is loaded). Without one it wears a neutral glyph
 with its name's initial.
 
 The board snapshot carries each conversation's program catalog id, its name
@@ -92,10 +92,10 @@ a name the glance's own readers refuse.
 the Provider menu's rows by an exact list of keys, and this build adds keys
 to all three: every conversation's glance now carries `programLabel` (and
 `programIcon` when there is one), a switch note carries `switched`, and a
-program row carries `icon`, and a context that declares an agent carries
+program row carries `icon`, and a station that declares an agent carries
 `agent` with `agentLabel` (and `agentIcon`). So an older desktop that joins
 a machine whose daemon runs this build refuses that machine's snapshot as
-soon as it holds one conversation or one such context, and refuses its
+soon as it holds one conversation or one such station, and refuses its
 transcript pages and Provider menu the same way. Builds compare by order (CS-04): the older desktop joins the newer
 daemon as it stands rather than downgrading it, and the undecodable snapshot
 is a refusal: the machine shows its `reconnecting` frame and the daemon log
@@ -103,7 +103,7 @@ carries CS-04's skew sentence naming both versions. The skew is shown, not
 silently broken, and CS-04 accepts it. Update that desktop (or write the
 remote's downgrade choice, as CS-04 says) to see the machine again.
 
-## Moving a conversation to another context
+## Moving a conversation to another station
 
 A conversation moves as it is: it keeps the program it runs, its model,
 effort and history. The destination's `agent` is only the program *new*
@@ -111,9 +111,9 @@ conversations there start on (Brian's ruling, 2026-09-23). Everything after
 the move, revive, a relaunch after a restart and the program's guidance
 files, follows the conversation's own program, found by its id in the
 destination machine's catalogue. The move is refused only where the
-conversation could not run: a context on another machine, or one whose
+conversation could not run: a station on another machine, or one whose
 machine offers no program by that id (a custom program declared only in
-the context it came from). The refusal says so and suggests switching the
+the station it came from). The refusal says so and suggests switching the
 program first.
 
 ## What each row says
@@ -159,7 +159,7 @@ sentence the row shows:
 
 The same holds for a shipped terminal (zellij, tmux) a terminal session
 needs. Nothing else in Tend changes: there is no global warning and no
-error on the context for an agent program.
+error on the station for an agent program.
 
 ## Switching programs
 
@@ -168,7 +168,7 @@ lineage stay, and its history goes with it.
 
 - **The history is carried once.** Nothing is sent when you switch. Your
   next message carries the earlier history to the new program, marked as
-  context rather than as instructions, together with your own words. No
+  station rather than as instructions, together with your own words. No
   tool is re-run and no turn starts by itself.
 - **Tend says what it did.** A note in Tend's voice ends the carried
   history: *Switched from A to B. B gets this conversation's earlier
@@ -244,7 +244,7 @@ plus Brian's description; it was not run here.
 
 | Area | Tend | T3 Code |
 | --- | --- | --- |
-| Choosing a program | The Provider menu on any settled or resting conversation. A new conversation starts on the context's `agent`. | Chosen when a thread starts. |
+| Choosing a program | The Provider menu on any settled or resting conversation. A new conversation starts on the station's `agent`. | Chosen when a thread starts. |
 | Changing it mid-conversation | Yes, with the history carried and a note on the transcript. | No: the provider is locked once the thread starts. **Deliberate difference:** Tend has no new-thread lock. |
 | Availability | ready, installed, not signed in, not installed, unavailable, each with its reason as visible text. | Distinguishes a missing CLI from a missing login. |
 | Setup and sign-in feedback | The row says how to install or sign in, in the program's own commands. A spawn that cannot run says the same sentence. | README asks you to install and sign into at least one provider, with each one's login command. |

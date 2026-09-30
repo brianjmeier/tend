@@ -15,7 +15,7 @@ describe("remote daemon plan", () => {
         path: "/tmp/tend-daemon-1000/tend.sock",
         lockPath: "/tmp/tend-daemon-1000/tend.sock.lock",
       },
-      contextsPath: "/tmp/tend-daemon-1000/contexts",
+      stationsPath: "/tmp/tend-daemon-1000/hosted-stations",
       machineEndpoint: {
         credentialPath:
           "/tmp/tend-daemon-1000/machine-endpoint-v1.json",
@@ -39,8 +39,8 @@ describe("remote daemon plan", () => {
           "/tmp/tend-daemon-1000/active/daemon.mjs",
           "--socket-path",
           "/tmp/tend-daemon-1000/tend.sock",
-          "--contexts-directory",
-          "/tmp/tend-daemon-1000/contexts",
+          "--stations-directory",
+          "/tmp/tend-daemon-1000/hosted-stations",
           "--machine-id",
           "brian@dev.internal",
           "--artifact-manifest-path",
@@ -55,8 +55,8 @@ describe("remote daemon plan", () => {
           "/tmp/tend-daemon-1000/active/daemon.mjs",
           "--socket-path",
           "/tmp/tend-daemon-1000/tend.sock",
-          "--contexts-directory",
-          "/tmp/tend-daemon-1000/contexts",
+          "--stations-directory",
+          "/tmp/tend-daemon-1000/hosted-stations",
           "--machine-id",
           "brian@dev.internal",
           "--artifact-manifest-path",
@@ -93,15 +93,15 @@ describe("remote daemon plan", () => {
       state: plan.stateDirectory,
       runtime: plan.runtimeDirectory,
       socket: plan.socket.path,
-      contexts: plan.contextsPath,
+      stations: plan.stationsPath,
       credential: plan.machineEndpoint.credentialPath,
     }).toEqual({
       installation: "/home/brian/.local/share/dev.michiadas.tend",
       state: "/home/brian/.local/share/dev.michiadas.tend/state",
       runtime: "/tmp/tend-daemon-1000",
       socket: "/tmp/tend-daemon-1000/tend.sock",
-      contexts:
-        "/home/brian/.local/share/dev.michiadas.tend/state/contexts",
+      stations:
+        "/home/brian/.local/share/dev.michiadas.tend/state/hosted-stations",
       credential:
         "/home/brian/.local/share/dev.michiadas.tend/state/machine-endpoint-v1.json",
     })
@@ -112,8 +112,8 @@ describe("remote daemon plan", () => {
       "/tmp/tend-daemon-1000/tend.sock",
       "--state-directory",
       "/home/brian/.local/share/dev.michiadas.tend/state",
-      "--contexts-directory",
-      "/home/brian/.local/share/dev.michiadas.tend/state/contexts",
+      "--stations-directory",
+      "/home/brian/.local/share/dev.michiadas.tend/state/hosted-stations",
       "--machine-id",
       "brian@dev.internal",
       "--artifact-manifest-path",

@@ -1,0 +1,141 @@
+// io.ts — Io from Tend's seams: `gh` under the shared budget, the worker delegation, the sessions API, the mailbox and the ledger. Every activation brings a fresh `ctx`, so the Io reads the latest through `current`, never the one it was built with. Imports lanes, view, mailbox, store.
+
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+
+import type { StationProps, Tend } from "tend";
+
+import { appendLedger, ledgerPath } from "./lib/ledger";
+import type { Mailbox } from "./lib/lanes/mailbox";
+import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
+import { findOrCreateSession } from "./lib/find-or-create-session";
+import { continueSession, sessionOfProvided } from "./lib/lane-session";
+import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
+import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
+import type { Io, Settings } from "./lanes";
+import type { Report } from "./memory";
+import { GitHubRateLimited } from "./store";
+import type { PrsDraw } from "./view";
+
+export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
+/** The activation the Io reads through: the daemon's `tend` and the sessions as of now. */
+export type Activation = { tend: PrsTend; ctx: StationProps };
+
+const runners = new WeakMap<object, ManagedCommandRunner>();
+export const githubRunnerOf = (tend: PrsTend): ManagedCommandRunner => {
+	const runner = runners.get(tend) ?? budgetedRunner(createManagedCommandRunner(tend));
+	runners.set(tend, runner);
+	return runner;
+};
+
+const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
+const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
+
+/** Both PR state files replace complete private snapshots; an interrupted write leaves the old one readable. */
+export const writePrsFile = async (path: string, text: string): Promise<void> => {
+	const dir = dirname(path);
+	await mkdir(dir, { recursive: true });
+	const staged = join(dir, `.${basename(path)}.${randomUUID()}.tmp`);
+	let handle: Awaited<ReturnType<typeof open>> | null = null;
+	let published = false;
+	try {
+		handle = await open(staged, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
+		await handle.writeFile(text, "utf8");
+		await handle.sync();
+		await handle.close();
+		handle = null;
+		await rename(staged, path);
+		published = true;
+		const directory = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY);
+		try { await directory.sync(); } finally { await directory.close(); }
+	} finally {
+		if (handle !== null) await handle.close();
+		if (!published) {
+			try { await unlink(staged); }
+			catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+		}
+	}
+};
+
+export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation): Io => {
+	const repository = `${settings.owner}/${settings.repo}`;
+	const gh = (tend: PrsTend, args: string[]) => {
+		return runChecked(githubRunnerOf(tend), ["gh", ...args], { source: "prs" });
+	};
+	return {
+		settings,
+		now: () => Date.now(),
+		file: {
+			read: async (path) => {
+				try { return await readFile(path, "utf8"); } catch { return null; }
+			},
+			write: writePrsFile,
+		},
+		github: {
+			graphql: async (query, variables) => {
+				const args = Object.entries(variables).flatMap(([key, value]) => ["-F", `${key}=${value ?? ""}`]);
+				try {
+					return (JSON.parse(await gh(current().tend, ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
+				} catch (error) {
+					const resting = sharedRateLimitGate().restingUntil();
+					if (resting !== undefined) throw new GitHubRateLimited(resting);
+					throw error;
+				}
+			},
+			head: async (number) => {
+				const result = JSON.parse(await gh(current().tend, ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft,baseRefName"])) as { headRefOid?: unknown; isDraft?: unknown; baseRefName?: unknown };
+				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);
+				return { head: result.headRefOid, isDraft: result.isDraft, baseRef: result.baseRefName };
+			},
+			post: async (number, review, at, verdict) => {
+				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
+				await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
+			},
+			// No merge-method flag: with a merge queue the queue decides, and `--rebase --auto` is refused.
+			setDraft: async (number, draft) => { await gh(current().tend, ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
+			autoMerge: async (number, on) => { await gh(current().tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
+			comment: async (number, body) => { await gh(current().tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
+		},
+		roster: async () => {
+			const { tend, ctx } = current();
+			const projection = await delegation.reconcile(tend, ctx);
+			const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]));
+			return projection.workers.flatMap((worker) => {
+				if (worker.sessionId === null || isGone(worker.state)) return [];
+				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
+				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
+				return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(worker.lastError === undefined ? {} : { error: worker.lastError }) }];
+			});
+		},
+		workers: {
+			findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel }) => {
+				const { tend, ctx } = current();
+				const delegate = async () => {
+					const worker = await delegation.delegate(tend, ctx, {
+						role: "background",
+						goal,
+						origin: { kind: "station", stationId: "prs", goal: goal.split("\n")[0] ?? goal },
+						workspace: { mode: "isolated", repository: settings.workspaceRepo, branch },
+						...(refs.length === 0 ? {} : { refs }),
+						...(model === undefined ? {} : { model }),
+						...(thinkingLevel === undefined ? {} : { thinkingLevel }),
+					});
+					return { id: worker.sessionId };
+				};
+				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate);
+				return sessionOfProvided(provided, remembered, Date.now());
+			},
+			send: (session, body) => continueSession(current().tend.sessions, session, body),
+			stop: (session) => current().tend.sessions.archive(session.id),
+			/* A merged PR's worker leaves with its clone: the work is on GitHub, and a clone nobody can reach is only weight. */
+			retire: async (session) => {
+				const { tend, ctx } = current();
+				await delegation.cleanUp(tend, ctx, { sessionId: session.id });
+			},
+		},
+		reports: { take: (session) => mailbox.take(session.id), acknowledge: (lane) => lane === "self-review", peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
+		ledger: { append: (record) => appendLedger(ledgerPath(process.env, "prs"), record) },
+	};
+};

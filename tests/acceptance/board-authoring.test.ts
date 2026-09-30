@@ -11,20 +11,20 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
   test("the kit's board helpers work through authored actions and preserve editable geometry", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "drawing")
+    const directory = join(world.stationsRoot, "drawing")
     await mkdir(directory)
     const { import: terminalImport, terminal } = await installTerminal(world, directory)
-    await writeFile(join(directory, "tend.context.ts"), `
-import { defineContext, local } from 'tend'
+    await writeFile(join(directory, "tend.station.ts"), `
+import { defineStation, local } from 'tend'
 ${terminalImport}import { boardActions, relativePlacement, mermaidFlowchart } from 'tend/kit'
 const terminal = ${terminal}
 const boardId = 'design'
-async function read(tend, context) {
-  const answer = await tend.board.read({ context, board: boardId })
+async function read(tend, station) {
+  const answer = await tend.board.read({ station, board: boardId })
   if (!('boards' in answer) || !answer.boards[boardId]) throw new Error('Missing drawing')
   return answer.boards[boardId]
 }
-export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({terminal}), actions: {
+export default defineStation({ id: 'drawing', title: 'Drawing', machine: local({terminal}), actions: {
   ...boardActions,
   place: {
     description: 'Place one box beside an existing box.',
@@ -33,7 +33,7 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
       const { basedOnRevision, ...geometry } = relativePlacement(await read(tend, ctx.id), {
         anchor: input.anchor, relation: input.relation, gap: input.gap, alignment: input.alignment, size: { w: 160, h: 80 },
       })
-      await tend.board.patch({ context: ctx.id, board: boardId, ops: [{op: 'add', shape: {id: input.newId, kind: 'rect', ...geometry, text: 'Work'}}] })
+      await tend.board.patch({ station: ctx.id, board: boardId, ops: [{op: 'add', shape: {id: input.newId, kind: 'rect', ...geometry, text: 'Work'}}] })
       return { basedOnRevision }
     },
   },
@@ -42,7 +42,7 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
     input: { source: 'string', namespace: 'string' },
     async run(tend, input, ctx) {
       const plan = mermaidFlowchart(input.source, {
-        destination: {context: ctx.id, board: boardId}, board: await read(tend, ctx.id),
+        destination: {station: ctx.id, board: boardId}, board: await read(tend, ctx.id),
         namespace: input.namespace, origin: {x: 600, y: 100},
       })
       await tend.board.patch(plan.patch)
@@ -67,7 +67,7 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
     expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]))
     const boardTools = names.filter((name) => name.startsWith("actions.drawing.board"))
     expect(new Set(boardTools)).toEqual(new Set(named.map((action) => `actions.drawing.${action}`)))
-    const target = { context: "drawing", board: "design" }
+    const target = { station: "drawing", board: "design" }
     await expectOk(world, "board.patch", { ...target, create: true, ops: [
       { op: "add", shape: { id: "plan", kind: "rect", x: 100, y: 50, w: 200, h: 100, text: "Plan" } },
       { op: "add", shape: { id: "note", kind: "text", x: -200, y: -100, text: "Keep this note" } },

@@ -1,6 +1,6 @@
 # Tend Agent Contract
 
-Tend is a UI for the workflows its user writes: contexts hold the sessions they
+Tend is a UI for the workflows its user writes: stations hold the sessions they
 control, sessions move between them, and the work stays visible and takeable. It
 is also the surface where the agents in those sessions and the person watching
 them see each other. Tend renders the workflow; it never defines one — so no
@@ -29,7 +29,7 @@ cross-feature scenarios. The implementation ledger is
 
 ## Architecture
 
-- One long-lived per-user TypeScript daemon owns the registry, trusted context
+- One long-lived per-user TypeScript daemon owns the registry, trusted station
   code, streams, and real resource lifecycles.
 - Effect lives inside the daemon, where concurrency, typed failure, resources,
   schedules, or streams are real. Ordinary TypeScript for plain data and pure
@@ -42,8 +42,8 @@ cross-feature scenarios. The implementation ledger is
   `packages/kit/src/design-system.css`; presentational kit components compose
   utilities. Shared fonts live in `packages/renderer/public/fonts/`. Keep the
   design-system and contrast tests green; see `docs/design-system.md`.
-  Context views receive a content-fingerprinted sheet from
-  `apps/daemon/src/contexts/context-view-styles.ts` using these same tokens.
+  Station views receive a content-fingerprinted sheet from
+  `apps/daemon/src/stations/station-view-styles.ts` using these same tokens.
 - Authored draws remain opaque. View `present(ctx)` supplies renderer-local
   navigation and actions.
   Core must not infer PR, worker, or ticket semantics from arbitrary JSON.
@@ -54,7 +54,7 @@ cross-feature scenarios. The implementation ledger is
   directory descriptors while traversing native outputs.
 - Tauri is limited to window, attachment, settings, and daemon lifecycle.
 - Zellij is the first session transport.
-- Context-specific behavior belongs in trusted context code, never Tend core.
+- Station-specific behavior belongs in trusted station code, never Tend core.
 - Do not spawn a Node/Bun process per SDK call.
 - Behavior-first TDD. The suite runs as plain `bun test`, never
   `--pass-with-no-tests`: an accidentally missing suite must not pass.
@@ -84,5 +84,5 @@ Default canonical five (`needs-triage`, `needs-info`, `ready-for-agent`,
 
 ### Domain docs
 
-Single-context: `docs/rebuild-plan.md` is both the glossary and the product
+Single-station: `docs/rebuild-plan.md` is both the glossary and the product
 contract. See `docs/agents/domain.md`.

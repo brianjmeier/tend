@@ -43,8 +43,8 @@ describe("the advertised states", () => {
       expect(light.settings?.appearance).toBe("light")
       expect(dark.settings?.appearance).toBe("dark")
       expect(dark.status).toBe(light.status)
-      expect(dark.snapshot?.contexts ?? []).toEqual(
-        light.snapshot?.contexts ?? [],
+      expect(dark.snapshot?.stations ?? []).toEqual(
+        light.snapshot?.stations ?? [],
       )
     }
   })
@@ -54,8 +54,8 @@ describe("the states themselves", () => {
   test("archived holds a restorable closed board for a live conversation", async () => {
     const state = getVisualState("archived")
     const options = getVisualClientOptions("archived")
-    const owner = state.snapshot?.contexts
-      .flatMap((context) => context.sessions)
+    const owner = state.snapshot?.stations
+      .flatMap((station) => station.sessions)
       .find((session) => session.id === "sess-plan")
 
     expect(owner?.conversation).toBeDefined()
@@ -73,12 +73,12 @@ describe("the states themselves", () => {
     expect(await options?.boardArchive?.archived("sess-plan")).toEqual([])
   })
 
-  test("populated is a ready board of three contexts", () => {
+  test("populated is a ready board of three stations", () => {
     const state = getVisualState("populated")
 
     expect(state.status).toBe("ready")
-    expect(state.snapshot?.contexts).toHaveLength(3)
-    expect(state.snapshot?.contexts.map((context) => context.title)).toEqual([
+    expect(state.snapshot?.stations).toHaveLength(3)
+    expect(state.snapshot?.stations.map((station) => station.title)).toEqual([
       "PR Babysitters",
       "Workers",
       "Planner",
@@ -89,17 +89,17 @@ describe("the states themselves", () => {
     const state = getVisualState("empty")
 
     expect(state.status).toBe("ready")
-    expect(state.snapshot?.contexts).toEqual([])
+    expect(state.snapshot?.stations).toEqual([])
   })
 
   test("frames puts a frame Tend can speak on every region", () => {
-    const contexts = getVisualState("frames").snapshot?.contexts ?? []
+    const stations = getVisualState("frames").snapshot?.stations ?? []
 
-    expect(contexts.length).toBeGreaterThan(0)
-    for (const context of contexts) {
-      expect(context.frame).not.toBeNull()
-      expect(FRAME_KINDS).toContain(context.frame!.kind)
-      expect(context.frame!.detail.length).toBeGreaterThan(0)
+    expect(stations.length).toBeGreaterThan(0)
+    for (const station of stations) {
+      expect(station.frame).not.toBeNull()
+      expect(FRAME_KINDS).toContain(station.frame!.kind)
+      expect(station.frame!.detail.length).toBeGreaterThan(0)
     }
   })
 
@@ -124,31 +124,31 @@ describe("the states themselves", () => {
     const state = getVisualState("stale")
 
     expect(state.status).toBe("unavailable")
-    expect(state.snapshot?.contexts).toEqual(
-      getVisualState("populated").snapshot?.contexts ?? [],
+    expect(state.snapshot?.stations).toEqual(
+      getVisualState("populated").snapshot?.stations ?? [],
     )
   })
 
   test("cards exercises both slots: print, the hand, a dead card, a foreign shape", () => {
-    const contexts = getVisualState("cards").snapshot?.contexts ?? []
-    const sessions = contexts.flatMap((context) => context.sessions)
+    const stations = getVisualState("cards").snapshot?.stations ?? []
+    const sessions = stations.flatMap((station) => station.sessions)
 
-    const drawnContextSlots = sessions.filter(
+    const drawnStationSlots = sessions.filter(
       (session) =>
-        typeof session.card.context === "object" &&
-        session.card.context !== null,
+        typeof session.card.station === "object" &&
+        session.card.station !== null,
     )
     const drawnAgentSlots = sessions.filter(
       (session) =>
         typeof session.card.agent === "object" && session.card.agent !== null,
     )
-    expect(drawnContextSlots.length).toBeGreaterThan(0)
+    expect(drawnStationSlots.length).toBeGreaterThan(0)
     expect(drawnAgentSlots.length).toBeGreaterThan(0)
 
     /* One slot must carry a shape the default card does not speak. */
     expect(
       sessions.some((session) => {
-        const slot = session.card.context as Record<string, unknown> | null
+        const slot = session.card.station as Record<string, unknown> | null
         return slot !== null && typeof slot === "object" && "headline" in slot
       }),
     ).toBe(true)
@@ -158,13 +158,13 @@ describe("the states themselves", () => {
   })
 
   test("machines stages every reach: held, adrift, out of reach, and a stub", () => {
-    const contexts = getVisualState("machines").snapshot?.contexts ?? []
+    const stations = getVisualState("machines").snapshot?.stations ?? []
     const pins = getVisualState("machines").snapshot?.machinePins ?? []
-    const byId = new Map(contexts.map((entry) => [entry.id, entry]))
+    const byId = new Map(stations.map((entry) => [entry.id, entry]))
 
-    /* Every context on the board wears a pin, so no state is unlabelled. */
-    expect(new Set(pins.map((pin) => pin.contextId))).toEqual(
-      new Set(contexts.map((entry) => entry.id)),
+    /* Every station on the board wears a pin, so no state is unlabelled. */
+    expect(new Set(pins.map((pin) => pin.stationId))).toEqual(
+      new Set(stations.map((entry) => entry.id)),
     )
     expect(pins.some((pin) => pin.declared !== pin.pinned)).toBe(true)
 
@@ -175,7 +175,7 @@ describe("the states themselves", () => {
 
     /* Out of reach with nothing running: the stubs. More than one, because
        the finding was five columns printing one sentence. */
-    const stubs = contexts.filter(
+    const stubs = stations.filter(
       (entry) =>
         entry.frame?.kind === "reconnecting" &&
         !entry.sessions.some((session) => session.alive),
@@ -188,20 +188,20 @@ describe("the states themselves", () => {
   })
 
   test("dense stands wide columns beside resting ones", () => {
-    const contexts = getVisualState("dense").snapshot?.contexts ?? []
-    const alive = (entry: (typeof contexts)[number]) =>
+    const stations = getVisualState("dense").snapshot?.stations ?? []
+    const alive = (entry: (typeof stations)[number]) =>
       entry.sessions.some((session) => session.alive)
 
-    expect(contexts.some(alive)).toBe(true)
-    /* And every context still holds cards — the difference is liveness,
+    expect(stations.some(alive)).toBe(true)
+    /* And every station still holds cards — the difference is liveness,
        not emptiness, which is the whole point of the comparison. */
-    expect(contexts.filter((entry) => !alive(entry)).length).toBeGreaterThan(0)
-    expect(contexts.every((entry) => entry.sessions.length > 0)).toBe(true)
+    expect(stations.filter((entry) => !alive(entry)).length).toBeGreaterThan(0)
+    expect(stations.every((entry) => entry.sessions.length > 0)).toBe(true)
   })
 
   test("mail stages an unread card, a quiet one, and a mailbox never spoken to", () => {
-    const sessions = (getVisualState("mail").snapshot?.contexts ?? []).flatMap(
-      (context) => context.sessions,
+    const sessions = (getVisualState("mail").snapshot?.stations ?? []).flatMap(
+      (station) => station.sessions,
     )
 
     expect(sessions.map((session) => session.mail)).toEqual([
@@ -213,18 +213,18 @@ describe("the states themselves", () => {
 
   test("desk-workers stages Brian's Workers view over the roster draw with the Extract Worker's files entry and cue, its sessions on the pinned devbox", () => {
     const state = getVisualState("desk-workers")
-    const contexts = state.snapshot?.contexts ?? []
-    const workers = contexts.find((entry) => entry.id === "workers")
+    const stations = state.snapshot?.stations ?? []
+    const workers = stations.find((entry) => entry.id === "workers")
 
-    /* The Stage 2 world, the Workers context wearing Brian's own view and
+    /* The Stage 2 world, the Workers station wearing Brian's own view and
        pinned to the devbox. The view scopes by the example's profile
        selection — Work since the live sync — which hides every `local`
        session; the desk only stands while no session is on `local`. */
-    expect(contexts.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
-    expect(state.snapshot?.machinePins?.find((pin) => pin.contextId === "workers")).toEqual({ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" })
+    expect(stations.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
+    expect(state.snapshot?.machinePins?.find((pin) => pin.stationId === "workers")).toEqual({ stationId: "workers", pinned: "dev-brian", declared: "dev-brian" })
     expect(workers?.view?.href).toBe("/fixture-views/brian-workers.js")
     for (const name of ["desk-workers", "desk-workers-remembered", "desk-workers-dropped", "workers-mixed"]) {
-      const sessions = getVisualState(name).snapshot?.contexts.find((entry) => entry.id === "workers")?.sessions ?? []
+      const sessions = getVisualState(name).snapshot?.stations.find((entry) => entry.id === "workers")?.sessions ?? []
       expect(sessions.length).toBeGreaterThan(0)
       expect(new Set(sessions.map((session) => session.machine))).toEqual(new Set(["dev-brian"]))
     }
@@ -244,7 +244,7 @@ describe("the states themselves", () => {
   test("prs-desk lays the redesign's facts over Brian's #3075 — the Next and its then clause, a tone on every mark, the visible Fix and the kept report — and the board's other rows carry their plate, Next, tones and press (build brief 17)", () => {
     const state = getVisualState("prs-desk")
     type Row = { pr: number; plate?: string; laterGroup?: string | null; next?: string | null; nextThen?: string[]; landing?: { kind: string }; glance: { word: string; verb?: { label: string } | null; verbVisible?: boolean }; steps: { id: string; state: string; tone?: string; facts: { text: string; tone?: string }[]; hand: string | null }[]; fixReport?: { verdict: string; fold: string; questions: string[]; verified: boolean; sha: string } | null; size?: unknown }
-    const board = state.snapshot?.contexts.find((entry) => entry.id === "prs")?.draw as { yours: Row[]; fixing: Row[]; market: Row[]; draftPrs: Row[] }
+    const board = state.snapshot?.stations.find((entry) => entry.id === "prs")?.draw as { yours: Row[]; fixing: Row[]; market: Row[]; draftPrs: Row[] }
     const desk = board.yours.find((row) => row.pr === 3075)!
     /* Rulings 2, 7, 18: Needs you, the Next as the word, the rest as the then clause, Fix at rest. */
     expect(desk.plate).toBe("needsYou")
@@ -278,13 +278,13 @@ describe("the states themselves", () => {
     expect(board.market.find((row) => row.pr === 3303)?.glance.word).toBe("CI + CodeRabbit at head")
     expect(board.draftPrs.map((row) => [row.pr, row.plate, row.laterGroup])).toEqual([[3312, "later", "drafts"], [3311, "later", "drafts"], [3310, "later", "drafts"]])
     /* The world around the desk is the Stage 2 shell's, its Workers on their devbox. */
-    expect(state.snapshot?.contexts.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
+    expect(state.snapshot?.stations.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
     expect(getVisualClientOptions("prs-desk")?.fetchViewBundle).toBeDefined()
   })
 
   test("prs-desk-3473 is the market PR's desk (ruling 22): asked, a read-only ledger, the size as if read", () => {
     const state = getVisualState("prs-desk-3473")
-    const board = state.snapshot?.contexts.find((entry) => entry.id === "prs")?.draw as { market: { pr: number; plate: string; group: string; size?: { files: number; additions: number; deletions: number; commits: number } | null; steps: { id: string; tone?: string }[]; glance: { verbVisible?: boolean } }[] }
+    const board = state.snapshot?.stations.find((entry) => entry.id === "prs")?.draw as { market: { pr: number; plate: string; group: string; size?: { files: number; additions: number; deletions: number; commits: number } | null; steps: { id: string; tone?: string }[]; glance: { verbVisible?: boolean } }[] }
     const desk = board.market.find((row) => row.pr === 3473)!
     expect(desk).toMatchObject({ plate: "needsYou", group: "asked", size: { files: 14, additions: 412, deletions: 88, commits: 3 }, glance: { verbVisible: true } })
     expect(desk.steps.map((step) => step.tone)).toEqual(["ok", "warn", "none", "none"])
@@ -296,10 +296,10 @@ describe("the states themselves", () => {
 describe("the Day scenes", () => {
   const dayOf = (name: string) => {
     const state = getVisualState(name)
-    const context = state.snapshot?.contexts.find((entry) => entry.id === "day")
-    expect(context?.view?.href).toBe("/fixture-views/brian-day.js")
+    const station = state.snapshot?.stations.find((entry) => entry.id === "day")
+    expect(station?.view?.href).toBe("/fixture-views/brian-day.js")
     expect(getVisualClientOptions(name)?.fetchViewBundle).toBeDefined()
-    return context!.draw as { day: { nowLabel: string; label: string; hours: string[] }; norths: { scope: { name: string }; line: string; agreedLabel: string }[]; blocks: { id: string }[]; workers: { id: string; standing: string; needsYou: boolean; children: { needsYou: boolean }[] }[]; doubled: { title: string; span: { start: number; end: number } | null } }
+    return station!.draw as { day: { nowLabel: string; label: string; hours: string[] }; norths: { scope: { name: string }; line: string; agreedLabel: string }[]; blocks: { id: string }[]; workers: { id: string; standing: string; needsYou: boolean; children: { needsYou: boolean }[] }[]; doubled: { title: string; span: { start: number; end: number } | null } }
   }
 
   test("day is the morning at 10:12 in Buenos Aires: two blocks of Brian's, two blocks of workers and two beside the plan on a 09:00 – 17:00 rail", () => {
@@ -318,7 +318,7 @@ describe("the Day scenes", () => {
     const positioned = draw.workers.filter((row) => row.standing === "working")
     expect(positioned).toHaveLength(3)
     expect(positioned.reduce((sum, row) => sum + row.children.length, 0) + (draw.workers.length - positioned.length)).toBe(11)
-    const sessions = getVisualState("day-crowded").snapshot?.contexts.find((context) => context.id === "workers")?.sessions ?? []
+    const sessions = getVisualState("day-crowded").snapshot?.stations.find((station) => station.id === "workers")?.sessions ?? []
     expect(sessions.map((session) => session.id)).toContain("day-THE-4402")
   })
 
@@ -540,10 +540,10 @@ describe("the client options", () => {
       expect(options.configureStation).toBeDefined()
       expect(options.repairStation).toBeDefined()
     }
-    expect(getVisualState("workers-setup").snapshot?.contexts.find((context) => context.id === "workers")).toBeDefined()
+    expect(getVisualState("workers-setup").snapshot?.stations.find((station) => station.id === "workers")).toBeDefined()
   })
 
-  test("the desk-workers states answer the Workers context's file actions from the drawn tree under the Extract Worker's own root, and nothing else", async () => {
+  test("the desk-workers states answer the Workers station's file actions from the drawn tree under the Extract Worker's own root, and nothing else", async () => {
     for (const name of ["desk-workers", "desk-workers-dark"]) {
       const options = getVisualClientOptions(name)
       expect(options?.chat).toBeDefined()
@@ -554,15 +554,15 @@ describe("the client options", () => {
       expect(root.entries.map((entry) => entry.name)).toEqual(["apps", "test", "pred-eng", "src"])
       const read = (await dispatch("workers", "filesRead", { sessionId: "w-extract", machine: "local", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/focus.ts" })) as { text: string }
       expect(read.text.split("\n")[129]).toBe("  if (surface.isFetching(scope)) return false")
-      /* A root that is not this Worker's, and another context, are both refused. */
+      /* A root that is not this Worker's, and another station, are both refused. */
       await expect(dispatch("workers", "filesList", { sessionId: "w-extract", root: "project", path: "" })).rejects.toThrow('The file root "project" is not configured.')
-      await expect(dispatch("files", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "" })).rejects.toThrow("workers context's actions only")
+      await expect(dispatch("files", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "" })).rejects.toThrow("workers station's actions only")
     }
   })
 
   test("desk-cards-arrival: the tree moves under the desk on git's first answer a beat after a read of gc-case.ts has failed, and only then is it on disk (DK-12)", async () => {
     const state = getVisualState("desk-cards-arrival")
-    const extract = state.snapshot!.contexts.find((context) => context.id === "workers")!.sessions.find((session) => session.id === "w-extract")!
+    const extract = state.snapshot!.stations.find((station) => station.id === "workers")!.sessions.find((session) => session.id === "w-extract")!
     const cards = extract.conversation!.boards!.proof!.shapes.filter((shape) => shape.kind === "file").map((shape) => `${shape.id}:${shape.source.machine}`)
     expect(cards).toEqual(["here1:dev-brian", "here2:dev-brian", "gone1:dev-brian"])
     expect(extract.machine).toBe("dev-brian")
@@ -573,7 +573,7 @@ describe("the client options", () => {
 
     /* The same dispatcher on a clock the test holds. */
     let at = 1_000
-    const dispatch = arrivingFilesDispatcher({ contextId: "workers", root: { name: "worker:s-extract", label: "monorepo · main" } }, () => at)
+    const dispatch = arrivingFilesDispatcher({ stationId: "workers", root: { name: "worker:s-extract", label: "monorepo · main" } }, () => at)
     const status = () => dispatch("workers", "filesStatus", { sessionId: "w-extract", root: "worker:s-extract" }) as Promise<{ branch: string; fingerprint: string }>
     /* As first listed, and however long the desk polls: the card names
        something that is not there. */
@@ -629,7 +629,7 @@ describe("the client options", () => {
        harness serves no language server. */
     expect(await dispatch("workers", "filesComplete", { ...file, version: 7, position: { line: 1, column: 0 } })).toEqual({ version: 7, items: [] })
 
-    /* The cue is the context's own action, not the harness's. */
+    /* The cue is the station's own action, not the harness's. */
     await expect(dispatch("workers", "filesReveal", { sessionId: "w-extract", root: "worker:s-extract", path: "test/focus.test.ts" })).rejects.toThrow(
       'not "filesReveal"',
     )
@@ -642,7 +642,7 @@ describe("the client options", () => {
       const entries = await options!.sessions!.archived()
       expect(entries.length).toBeGreaterThan(0)
       for (const entry of entries) {
-        expect(typeof entry.contextId).toBe("string")
+        expect(typeof entry.stationId).toBe("string")
         expect(typeof entry.id).toBe("string")
         expect(typeof entry.displayName).toBe("string")
       }
@@ -661,7 +661,7 @@ describe("the client options", () => {
       /* All three author kinds, so both themes can be eyeballed at once. */
       expect(
         new Set(whole.messages.map((message) => message.from.kind)),
-      ).toEqual(new Set(["user", "agent", "context"]))
+      ).toEqual(new Set(["user", "agent", "station"]))
       expect(whole.nextRevision).toBe(4)
 
       const rest = await verbs!.messages("sess-w1", whole.nextRevision)
@@ -679,7 +679,7 @@ describe("the client options", () => {
      built bundle the usual way. */
   test("the failed-view states answer the Workers bundle with the failure they name", async () => {
     const workersView = (name: string) =>
-      getVisualState(name).snapshot?.contexts.find((context) => context.id === "workers")?.view
+      getVisualState(name).snapshot?.stations.find((station) => station.id === "workers")?.view
     const bundle = (name: string) => getVisualClientOptions(name)!.fetchViewBundle!
 
     for (const name of ["view-fetch-failed", "view-fetch-failed-dark"]) {
@@ -690,7 +690,7 @@ describe("the client options", () => {
     for (const name of ["view-invalid", "view-invalid-dark"]) {
       await expect(bundle(name)(workersView(name)!.href)).resolves.toBe("export default 42")
       /* A reload the person can watch: held, never answered. */
-      expect(getVisualClientOptions(name)?.reloadContext).toBeDefined()
+      expect(getVisualClientOptions(name)?.reloadStation).toBeDefined()
     }
     for (const name of ["view-crashed", "view-crashed-dark"]) {
       await expect(bundle(name)(workersView(name)!.href)).resolves.toContain("props.draw.stacks.length")
@@ -703,7 +703,7 @@ describe("the client options", () => {
   /* UX-09-4: the recovery states stage the five cases the header slot
      promises, each pressed through by the harness (`ui=press:<verb>`). */
   test("the recovery states stage a failure the person's verb really recovers from", async () => {
-    const workersOf = (name: string) => getVisualState(name).snapshot?.contexts.find((context) => context.id === "workers")
+    const workersOf = (name: string) => getVisualState(name).snapshot?.stations.find((station) => station.id === "workers")
     const bundle = (name: string) => getVisualClientOptions(name)!.fetchViewBundle!
 
     /* (1) The fetch refuses once; the Retry's fetch is answered another way. */
@@ -725,7 +725,7 @@ describe("the client options", () => {
     for (const name of ["view-reload-fixed", "view-reload-fixed-dark"]) {
       await expect(bundle(name)(workersOf(name)!.view!.href)).resolves.toBe("export default 42")
       expect(workersOf(name)!.pendingVersion).toEqual({ fingerprint: "fixture-workers" })
-      expect(getVisualClientOptions(name)?.reloadContext).toBeDefined()
+      expect(getVisualClientOptions(name)?.reloadStation).toBeDefined()
     }
     /* (5) The daemon went away behind the crashed view: the same board,
        the same failing bundle, the outage the shell says once. */
@@ -748,7 +748,7 @@ describe("the client options", () => {
      region keeps the last-good view whole for as long as the replacement
      is crossing. */
   test("the last-good state reloads into a version whose bundle never crosses, over a built view", async () => {
-    const workersOf = (name: string) => getVisualState(name).snapshot?.contexts.find((context) => context.id === "workers")
+    const workersOf = (name: string) => getVisualState(name).snapshot?.stations.find((station) => station.id === "workers")
     for (const name of ["view-last-good", "view-last-good-dark"]) {
       const before = workersOf(name)!
       expect(before.view).toEqual({ href: "/fixture-views/workers.js", fingerprint: "fixture-workers" })
@@ -757,9 +757,9 @@ describe("the client options", () => {
       const options = getVisualClientOptions(name)!
       const client = createVisualTendClient(getVisualState(name), options)
       wireVisualWhiteboard(client)
-      const receipt = await options.reloadContext!("workers", HELD_WORKERS_VIEW.fingerprint)
+      const receipt = await options.reloadStation!("workers", HELD_WORKERS_VIEW.fingerprint)
       const after = client.getState()
-      const workers = after.status === "ready" ? after.snapshot?.contexts.find((context) => context.id === "workers") : undefined
+      const workers = after.status === "ready" ? after.snapshot?.stations.find((station) => station.id === "workers") : undefined
       expect(workers?.view).toEqual(HELD_WORKERS_VIEW)
       expect(workers?.pendingVersion).toBeNull()
       expect(receipt.fingerprint).toBe(HELD_WORKERS_VIEW.fingerprint)

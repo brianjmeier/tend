@@ -1,5 +1,5 @@
 /**
- * What a context earns of the row, and when it stops earning a column at
+ * What a station earns of the row, and when it stops earning a column at
  * all. The rule is only as honest as the signals it reads, so every test
  * here names the signal it is standing on.
  */
@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   columnWidthOf,
-  isStubContext,
+  isStubStation,
   isUnreachable,
   liveSessionsOf,
 } from "./board-sizing"
@@ -21,10 +21,10 @@ const aSession = (id: string, alive: boolean): TendBoardSession => ({
   machine: "dev-brian",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 
-const aContext = (
+const aStation = (
   sessions: readonly TendBoardSession[] = [],
   frame: TendBoardStation["frame"] = null,
 ): TendBoardStation => ({
@@ -47,70 +47,70 @@ describe("the signals", () => {
   test("counts only the sessions that are running", () => {
     expect(
       liveSessionsOf(
-        aContext([aSession("a", true), aSession("b", false), aSession("c", true)]),
+        aStation([aSession("a", true), aSession("b", false), aSession("c", true)]),
       ),
     ).toBe(2)
   })
 
   test("reads the reconnecting frame as the machine being out of reach", () => {
-    expect(isUnreachable(aContext([], unreachable))).toBe(true)
+    expect(isUnreachable(aStation([], unreachable))).toBe(true)
   })
 
   test("reads no other frame that way", () => {
     for (const kind of [
       "provisioning",
       "loop-failing",
-      "context-unavailable",
+      "station-unavailable",
       "reload-failing",
     ] as const) {
-      expect(isUnreachable(aContext([], { kind, detail: "…" }))).toBe(false)
+      expect(isUnreachable(aStation([], { kind, detail: "…" }))).toBe(false)
     }
-    expect(isUnreachable(aContext())).toBe(false)
+    expect(isUnreachable(aStation())).toBe(false)
   })
 })
 
-describe("what a context earns of the row", () => {
+describe("what a station earns of the row", () => {
   test("live work buys the wider column", () => {
-    expect(columnWidthOf(aContext([aSession("a", true)]))).toBe("wide")
+    expect(columnWidthOf(aStation([aSession("a", true)]))).toBe("wide")
   })
 
   test("a resting history buys nothing — it is the past, not the work", () => {
     expect(
       columnWidthOf(
-        aContext([aSession("a", false), aSession("b", false), aSession("c", false)]),
+        aStation([aSession("a", false), aSession("b", false), aSession("c", false)]),
       ),
     ).toBe("standard")
   })
 
-  test("an empty context stands at the ordinary width", () => {
-    expect(columnWidthOf(aContext())).toBe("standard")
+  test("an empty station stands at the ordinary width", () => {
+    expect(columnWidthOf(aStation())).toBe("standard")
   })
 })
 
 describe("a stub", () => {
-  test("is a context out of reach with nothing running", () => {
-    const context = aContext([aSession("a", false)], unreachable)
+  test("is a station out of reach with nothing running", () => {
+    const station = aStation([aSession("a", false)], unreachable)
 
-    expect(isStubContext(context)).toBe(true)
-    expect(columnWidthOf(context)).toBe("stub")
+    expect(isStubStation(station)).toBe(true)
+    expect(columnWidthOf(station)).toBe("stub")
   })
 
   test("is not one while a session is still alive on it", () => {
     /* Losing sight of a machine must never hide the work standing on it. */
-    const context = aContext(
+    const station = aStation(
       [aSession("a", true), aSession("b", false)],
       unreachable,
     )
 
-    expect(isStubContext(context)).toBe(false)
-    expect(columnWidthOf(context)).toBe("wide")
+    expect(isStubStation(station)).toBe(false)
+    expect(columnWidthOf(station)).toBe("wide")
   })
 
   test("is not one merely for being empty, or for any other frame", () => {
-    expect(isStubContext(aContext())).toBe(false)
+    expect(isStubStation(aStation())).toBe(false)
     expect(
-      isStubContext(
-        aContext([], { kind: "loop-failing", detail: "poll: gh timeout" }),
+      isStubStation(
+        aStation([], { kind: "loop-failing", detail: "poll: gh timeout" }),
       ),
     ).toBe(false)
   })

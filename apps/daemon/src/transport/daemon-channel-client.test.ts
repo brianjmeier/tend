@@ -340,7 +340,7 @@ test("RPC and immutable views ride the one tunneled Unix socket", async () => {
   })
 
   await expect(
-    client.rpc("host.sync", { contextId: "workers" }),
+    client.rpc("host.sync", { stationId: "workers" }),
   ).resolves.toEqual({ fingerprint: "fp-1", activeFingerprint: null })
   await expect(client.view("workers", "fp-1")).resolves.toBe(
     "export default 42",
@@ -349,7 +349,7 @@ test("RPC and immutable views ride the one tunneled Unix socket", async () => {
     "/tmp/tend-ssh-501/remote.sock",
     "/tmp/tend-ssh-501/remote.sock",
   ])
-  expect(calls[0]?.init.body).toBe(JSON.stringify({ contextId: "workers" }))
+  expect(calls[0]?.init.body).toBe(JSON.stringify({ stationId: "workers" }))
 })
 
 test("a speakable remote RPC refusal crosses intact while transport and malformed faults are sanitized", async () => {
@@ -383,14 +383,14 @@ test("a speakable remote RPC refusal crosses intact while transport and malforme
         )
       }
       return Response.json(
-        { error: { message: "The requested context fingerprint has not been synced." } },
+        { error: { message: "The requested station fingerprint has not been synced." } },
         { status: 400 },
       )
     },
   })
 
   await expect(client.rpc("host.activate", {})).rejects.toThrow(
-    "The requested context fingerprint has not been synced.",
+    "The requested station fingerprint has not been synced.",
   )
   response = "transport"
   await expect(client.rpc("host.activate", {})).rejects.toThrow(
@@ -697,15 +697,15 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, {
           type: "snapshot",
-          snapshot: { revision: 7, contexts: [] },
+          snapshot: { revision: 7, stations: [] },
         }),
         envelope(3, {
           type: "snapshot",
-          snapshot: { revision: 7, contexts: [] },
+          snapshot: { revision: 7, stations: [] },
         }),
         envelope(4, {
           type: "snapshot",
-          snapshot: { revision: 8, contexts: [] },
+          snapshot: { revision: 8, stations: [] },
         }),
       ]),
   })
@@ -739,16 +739,16 @@ test("an older remote daemon's retired Inbox feed is dropped unread, never a ref
           type: "snapshot",
           /* What a daemon built before the feed was removed still sends —
              any shape, since nothing reads it any more. */
-          snapshot: { revision: 3, contexts: [], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
+          snapshot: { revision: 3, stations: [], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
         }),
       ]),
   })
   await client.readSnapshots({ onOpen: () => {}, onSnapshot: (snapshot) => { seen.push(snapshot) }, onClosed: () => {} })
-  expect(seen).toEqual([{ revision: 3, contexts: [] }])
+  expect(seen).toEqual([{ revision: 3, stations: [] }])
 })
 
-test("a context's defaults ride the wire exactly, and a stray key inside them refuses the stream", async () => {
-  const context = (defaults: unknown) => ({
+test("a station's defaults ride the wire exactly, and a stray key inside them refuses the stream", async () => {
+  const station = (defaults: unknown) => ({
     id: "workers",
     title: "Workers",
     updatedRevision: 1,
@@ -762,7 +762,7 @@ test("a context's defaults ride the wire exactly, and a stray key inside them re
   const stream = (defaults: unknown) => [
     envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
     envelope(1, { type: "status", status: "ready" }),
-    envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(defaults)] } }),
+    envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station(defaults)] } }),
   ]
   const read = async (defaults: unknown) => {
     const seen: unknown[] = []
@@ -774,7 +774,7 @@ test("a context's defaults ride the wire exactly, and a stray key inside them re
     await client.readSnapshots({
       onOpen: () => {},
       onSnapshot: (snapshot) => {
-        seen.push(snapshot.contexts[0]?.defaults)
+        seen.push(snapshot.stations[0]?.defaults)
       },
       onClosed: () => {},
     })
@@ -788,8 +788,8 @@ test("a context's defaults ride the wire exactly, and a stray key inside them re
   await expect(read({ thinking: "high" })).rejects.toThrow(/unreachable/)
 })
 
-test("a remote context's declared agent rides the wire as a program id with its face beside it, and refuses as anything else (AG-03)", async () => {
-  const context = (declared: Record<string, unknown>) => ({
+test("a remote station's declared agent rides the wire as a program id with its face beside it, and refuses as anything else (AG-03)", async () => {
+  const station = (declared: Record<string, unknown>) => ({
     id: "chats",
     title: "Chats",
     updatedRevision: 1,
@@ -808,14 +808,14 @@ test("a remote context's declared agent rides the wire as a program id with its 
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
-        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(declared)] } }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station(declared)] } }),
       ]),
     })
     await client.readSnapshots({
       onOpen: () => {},
       onSnapshot: (snapshot) => {
-        const { agent, agentLabel, agentIcon } = snapshot.contexts[0] ?? {}
-        seen.push("agent" in (snapshot.contexts[0] ?? {}) ? { agent, agentLabel, agentIcon } : "absent")
+        const { agent, agentLabel, agentIcon } = snapshot.stations[0] ?? {}
+        seen.push("agent" in (snapshot.stations[0] ?? {}) ? { agent, agentLabel, agentIcon } : "absent")
       },
       onClosed: () => {},
     })
@@ -833,8 +833,8 @@ test("a remote context's declared agent rides the wire as a program id with its 
   await expect(read({ agent: "acme-agent", agentIcon: "<svg/>" })).rejects.toThrow()
 })
 
-test("a remote context's owner session rides the wire as a string and refuses as anything else", async () => {
-  const context = (ownerSessionId: unknown) => ({
+test("a remote station's owner session rides the wire as a string and refuses as anything else", async () => {
+  const station = (ownerSessionId: unknown) => ({
     id: "wf-review",
     title: "Review",
     updatedRevision: 1,
@@ -853,13 +853,13 @@ test("a remote context's owner session rides the wire as a string and refuses as
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
-        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(ownerSessionId)] } }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station(ownerSessionId)] } }),
       ]),
     })
     await client.readSnapshots({
       onOpen: () => {},
       onSnapshot: (snapshot) => {
-        seen.push(snapshot.contexts[0]?.ownerSessionId)
+        seen.push(snapshot.stations[0]?.ownerSessionId)
       },
       onClosed: () => {},
     })
@@ -878,15 +878,15 @@ test("a remote session carries its input revision through the board stream", asy
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
-        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [{
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
-          sessions: [{ id: "worker-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, inputRevision }],
+          sessions: [{ id: "worker-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, inputRevision }],
         }] } }),
       ]),
     })
     await client.readSnapshots({
       onOpen: () => {},
-      onSnapshot: snapshot => { seen.push(snapshot.contexts[0]?.sessions[0]?.inputRevision) },
+      onSnapshot: snapshot => { seen.push(snapshot.stations[0]?.sessions[0]?.inputRevision) },
       onClosed: () => {},
     })
     return seen
@@ -895,7 +895,7 @@ test("a remote session carries its input revision through the board stream", asy
   await expect(read(-1)).rejects.toThrow(/unreachable/)
 })
 
-test("a remote context's request counts ride the wire as two counts and refuse as anything else", async () => {
+test("a remote station's request counts ride the wire as two counts and refuse as anything else", async () => {
   const read = async (requests: unknown) => {
     const seen: unknown[] = []
     const client = createDaemonChannelClient({
@@ -904,14 +904,14 @@ test("a remote context's request counts ride the wire as two counts and refuse a
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
-        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [{
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [], frame: null, requests,
         }] } }),
       ]),
     })
     await client.readSnapshots({
       onOpen: () => {},
-      onSnapshot: (snapshot) => { seen.push(snapshot.contexts[0]?.requests) },
+      onSnapshot: (snapshot) => { seen.push(snapshot.stations[0]?.requests) },
       onClosed: () => {},
     })
     return seen
@@ -929,10 +929,10 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
     machine: "brian@dev.internal",
     terminal: "zellij",
     mail: { revision: 0, count: 0 },
-    card: { context: null, agent: null },
+    card: { station: null, agent: null },
     conversation,
   })
-  const context = (conversation: unknown) => ({
+  const station = (conversation: unknown) => ({
     id: "planner",
     title: "Planner",
     updatedRevision: 1,
@@ -959,13 +959,13 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
         ndjson([
           envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
           envelope(1, { type: "status", status: "ready" }),
-          envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(conversation)] } }),
+          envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station(conversation)] } }),
         ]),
     })
     await client.readSnapshots({
       onOpen: () => {},
       onSnapshot: (snapshot) => {
-        seen.push(snapshot.contexts[0]?.sessions[0]?.conversation)
+        seen.push(snapshot.stations[0]?.sessions[0]?.conversation)
       },
       onClosed: () => {},
     })
@@ -999,17 +999,17 @@ test("a remote conversation's reboot interruption crosses the board stream and m
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
-        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [{
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
           sessions: [{ id: "sess-1", displayName: "Worker", alive: false, machine: "brian@dev.internal", terminal: "zellij",
-            mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+            mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
             conversation: { ...summary, ...(present ? { interruptedTurn } : {}) } }],
         }] } }),
       ]),
     })
     await client.readSnapshots({
       onOpen: () => {},
-      onSnapshot: (snapshot) => { seen.push(snapshot.contexts[0]?.sessions[0]?.conversation) },
+      onSnapshot: (snapshot) => { seen.push(snapshot.stations[0]?.sessions[0]?.conversation) },
       onClosed: () => {},
     })
     return seen
@@ -1036,16 +1036,16 @@ test("a hosting daemon's glance names its conversation's program by id and name,
         ndjson([
           envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
           envelope(1, { type: "status", status: "ready" }),
-          envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [{
+          envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
             id: "planner", title: "Planner", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
             sessions: [{ id: "sess-plan", displayName: "Planner", alive: true, machine: "brian@dev.internal", terminal: "zellij",
-              mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, conversation }],
+              mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation }],
           }] } }),
         ]),
     })
     await client.readSnapshots({
       onOpen: () => {},
-      onSnapshot: (snapshot) => { seen.push(snapshot.contexts[0]?.sessions[0]?.conversation) },
+      onSnapshot: (snapshot) => { seen.push(snapshot.stations[0]?.sessions[0]?.conversation) },
       onClosed: () => {},
     })
     return seen
@@ -1063,18 +1063,18 @@ test("a remote snapshot carries an optional string subtitle and refuses null or 
     let seen: unknown
     const session = {
       id: "sess-1", displayName: "Name", ...(present ? { subtitle } : {}), alive: true,
-      machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+      machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
-    const context = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
+    const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
     const client = createDaemonChannelClient({
       socketPath: "/tmp/remote.sock", machineId: "remote",
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
-        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context] } }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station] } }),
       ]),
     })
-    await client.readSnapshots({ onOpen: () => {}, onSnapshot: (snapshot) => { seen = snapshot.contexts[0]?.sessions[0] }, onClosed: () => {} })
+    await client.readSnapshots({ onOpen: () => {}, onSnapshot: (snapshot) => { seen = snapshot.stations[0]?.sessions[0] }, onClosed: () => {} })
     return seen
   }
   await expect(read("Second line")).resolves.toMatchObject({ subtitle: "Second line" })
@@ -1088,27 +1088,27 @@ test("a remote session carrying refs is accepted whole; a ref it cannot read mak
     let seen: unknown
     const session = {
       id: "sess-1", displayName: "Name", ...(present ? { refs } : {}), alive: true,
-      machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+      machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
-    const context = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
+    const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
     const client = createDaemonChannelClient({
       socketPath: "/tmp/remote.sock", machineId: "remote",
       fetch: async () => ndjson([
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
-        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context] } }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station] } }),
       ]),
     })
-    await client.readSnapshots({ onOpen: () => {}, onSnapshot: (snapshot) => { seen = snapshot.contexts[0]?.sessions[0] }, onClosed: () => {} })
+    await client.readSnapshots({ onOpen: () => {}, onSnapshot: (snapshot) => { seen = snapshot.stations[0]?.sessions[0] }, onClosed: () => {} })
     return seen
   }
-  const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+  const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { station: "backlog", desk: "TEN-12" } }
   await expect(read([onTicket, { kind: "pr", id: "41" }])).resolves.toMatchObject({ refs: [onTicket, { kind: "pr", id: "41" }] })
   await expect(read([])).resolves.toMatchObject({ refs: [] })
   await expect(read(undefined, false)).resolves.not.toHaveProperty("refs")
   await expect(read(null)).rejects.toThrow(/unreachable/)
   await expect(read([{ kind: "pr" }])).rejects.toThrow(/unreachable/)
-  await expect(read([{ kind: "pr", id: "41", target: { context: "prs" } }])).rejects.toThrow(/unreachable/)
+  await expect(read([{ kind: "pr", id: "41", target: { station: "prs" } }])).rejects.toThrow(/unreachable/)
 })
 
 test("the remote hello rejects a malformed artifact generation while retaining legacy absence", async () => {
@@ -1203,7 +1203,7 @@ test("caller abort preserves an independent cancellation AbortError as cleanup f
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",
-            snapshot: { revision: 1, contexts: [] },
+            snapshot: { revision: 1, stations: [] },
           }),
         ]),
       )
@@ -1243,7 +1243,7 @@ test("a newer remote build is accepted on hello; the wire shape still decides", 
       ndjson([
         envelope(0, { type: "hello", buildId: "9.9.9" }),
         envelope(1, { type: "status", status: "ready" }),
-        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [] } }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [] } }),
       ]),
   })
   const snapshots: number[] = []
@@ -1277,7 +1277,7 @@ test("sequence, build, and snapshot shape violations fail closed without hostile
       envelope(1, { type: "status", status: "ready" }),
       envelope(2, {
         type: "snapshot",
-        snapshot: { revision: 1, contexts: [], secret: "/remote/path" },
+        snapshot: { revision: 1, stations: [], secret: "/remote/path" },
       }),
     ],
     [
@@ -1287,7 +1287,7 @@ test("sequence, build, and snapshot shape violations fail closed without hostile
         type: "snapshot",
         snapshot: {
           revision: 1,
-          contexts: [
+          stations: [
             {
               id: "workers",
               title: "Workers",
@@ -1411,7 +1411,7 @@ test("response cancellation failure cannot mask the primary stream failure", asy
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",
-            snapshot: { revision: 1, contexts: [] },
+            snapshot: { revision: 1, stations: [] },
           }),
         ]),
       )
@@ -1455,7 +1455,7 @@ test("caller abort does not hide failure to cancel an accepted response body", a
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",
-            snapshot: { revision: 1, contexts: [] },
+            snapshot: { revision: 1, stations: [] },
           }),
         ]),
       )
@@ -1488,8 +1488,8 @@ test("caller abort does not hide failure to cancel an accepted response body", a
   expect(cancelCalls).toBe(1)
 })
 
-test("a context's own boards ride the wire exactly, and a stray key inside them refuses the stream", async () => {
-  const context = (extra: Record<string, unknown>) => ({
+test("a station's own boards ride the wire exactly, and a stray key inside them refuses the stream", async () => {
+  const station = (extra: Record<string, unknown>) => ({
     id: "prs",
     title: "Pull requests",
     updatedRevision: 1,
@@ -1504,7 +1504,7 @@ test("a context's own boards ride the wire exactly, and a stray key inside them 
     revision: 3,
     shapes: [{ id: "registry", kind: "rect", x: 0, y: 0, w: 160, h: 56, text: "registry" }],
     selection: ["registry"],
-    selectedBy: { context: "prs" },
+    selectedBy: { station: "prs" },
   }
   const read = async (extra: Record<string, unknown>) => {
     const seen: unknown[] = []
@@ -1515,13 +1515,13 @@ test("a context's own boards ride the wire exactly, and a stray key inside them 
         ndjson([
           envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
           envelope(1, { type: "status", status: "ready" }),
-          envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(extra)] } }),
+          envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station(extra)] } }),
         ]),
     })
     await client.readSnapshots({
       onOpen: () => {},
       onSnapshot: (snapshot) => {
-        seen.push(snapshot.contexts[0]?.boards)
+        seen.push(snapshot.stations[0]?.boards)
       },
       onClosed: () => {},
     })
@@ -1593,7 +1593,7 @@ test("a unary deadline cancels and unlocks an accepted body that ignores the fet
 
 test("remote board decodes a compressed opaque revision beyond the old 4 MiB line bound", async () => {
   const { encodeStreamObject, platformGzip, STREAM_BOARD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
-  const snapshot = { revision: 1, contexts: [{ id: "opaque", title: "Opaque", updatedRevision: 1, draw: { arbitrary: ["🦋".repeat(1_400_000)] }, view: null, pendingVersion: null, sessions: [], frame: null }] }
+  const snapshot = { revision: 1, stations: [{ id: "opaque", title: "Opaque", updatedRevision: 1, draw: { arbitrary: ["🦋".repeat(1_400_000)] }, view: null, pendingVersion: null, sessions: [], frame: null }] }
   const values = [envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), envelope(2, { type: "snapshot", snapshot })]
   async function* encoded() { for (const value of values) yield* encodeStreamObject(value, { gzip: platformGzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES }) }
   const iterator = encoded(); const source = new ReadableStream<Uint8Array>({ async pull(c) { const next = await iterator.next(); if (next.done) c.close(); else c.enqueue(next.value) } })
@@ -1667,8 +1667,8 @@ test("local decode-budget contention on a remote board stream also reports backp
     envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
     envelope(1, { type: "status", status: "ready" }),
   ])]
-  const context = { id: "work", title: "Work", updatedRevision: 1, draw: { text: "x".repeat(4400) }, view: null, pendingVersion: null, sessions: [], frame: null }
-  for await (const piece of encodeStreamObject(envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context] } }))) pieces.push(piece)
+  const station = { id: "work", title: "Work", updatedRevision: 1, draw: { text: "x".repeat(4400) }, view: null, pendingVersion: null, sessions: [], frame: null }
+  for await (const piece of encodeStreamObject(envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station] } }))) pieces.push(piece)
   const closes: Array<string | undefined> = []
   const client = createDaemonChannelClient({ socketPath: "/tmp/busy-local.sock", machineId: "remote",
     streamObjectBudget: budget,

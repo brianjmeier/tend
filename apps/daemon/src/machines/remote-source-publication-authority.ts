@@ -4,9 +4,10 @@ import { constants } from "node:fs"
 import { join } from "node:path"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
-import { openContextSourceFilesystem } from "../contexts/context-source-filesystem"
+import { openStationSourceFilesystem } from "../stations/station-source-filesystem"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
+import { fromPreRenameSpelling, toPreRenameSpelling } from "../state/pre-rename-spelling"
 import {
   decodePublicationAuthorityProof, decodePublicationAuthorityReconciliation, decodePublicationGrant, decodePublicationProvision,
   decodePublicationRequest, decodePublicationOwnerRegistration, publicationDigest, publicationHash, type PublicationAuthorityProof, type PublicationAuthorityReconciliation,
@@ -159,8 +160,8 @@ const provisionFromTuple = (value: unknown, ownerId: string, credential: string,
   const offset = includesOwner ? 1 : 0, ordinal = value[0]
   if (!Number.isSafeInteger(ordinal) || (ordinal as number) < 0) return refused("a provision ordinal is invalid")
   const actualOwner = includesOwner ? ownerIdentifier(value[2]) : ownerId
-  const grant = decodePublicationGrant({ ownerId: actualOwner, grantId: value[1], peerMachineId: value[2 + offset], contextId: value[3 + offset],
-    generation: value[4 + offset], sourceRoot: value[5 + offset], destinationScope: { kind: "contexts-root-children" }, operations: operationsFor(value[6 + offset]) })
+  const grant = decodePublicationGrant({ ownerId: actualOwner, grantId: value[1], peerMachineId: value[2 + offset], stationId: value[3 + offset],
+    generation: value[4 + offset], sourceRoot: value[5 + offset], destinationScope: { kind: "stations-root-children" }, operations: operationsFor(value[6 + offset]) })
   return decodePublicationProvision((ordinal as number) === 0 ? { grant, credential } : { version: 2, issuanceOrdinal: ordinal, grant, credential })
 }
 const decodeLegacy = (value: Record<string, unknown>): RecordV2 => {
@@ -170,7 +171,7 @@ const decodeLegacy = (value: Record<string, unknown>): RecordV2 => {
   if (issued.length > maximumGrants || received.length > maximumGrants || issued.some(item => item.grant.ownerId !== ownerId || item.credential !== credential) ||
       [...issued, ...received].some(item => item.version !== undefined || item.issuanceOrdinal !== undefined) ||
       new Set(issued.map(item => item.grant.grantId)).size !== issued.length ||
-      new Set(received.map(item => `${item.grant.contextId}\0${item.grant.generation}`)).size !== received.length) return refused("the legacy authority record's grants are inconsistent")
+      new Set(received.map(item => `${item.grant.stationId}\0${item.grant.generation}`)).size !== received.length) return refused("the legacy authority record's grants are inconsistent")
   const peerMap = new Map<string, Peer>()
   for (const item of [...issued, ...received]) {
     const peerKey = `${item.grant.ownerId}\0${item.grant.peerMachineId}\0${item.credential}`
@@ -200,7 +201,7 @@ const decode = (value: unknown, recoveringPeerKey?: string): RecordV2 => {
       raw.issued.length > maximumGrants || raw.received.length > maximumGrants || raw.peers.length > maximumPeers) return refused("the authority record has an unexpected shape")
   const ownerId = publicationDigest(raw.ownerId), credential = publicationDigest(raw.credential), issued = raw.issued.map(decodeProvisionOnce), received = raw.received.map(decodeProvisionOnce)
   if (issued.some(item => item.grant.ownerId !== ownerId || item.credential !== credential) || new Set(issued.map(item => item.grant.grantId)).size !== issued.length ||
-      new Set(received.map(item => `${item.grant.contextId}:${item.grant.generation}`)).size !== received.length ||
+      new Set(received.map(item => `${item.grant.stationId}:${item.grant.generation}`)).size !== received.length ||
       issued.some(item => item.issuanceOrdinal !== undefined && item.issuanceOrdinal >= (raw.nextOrdinal as number))) return refused("the authority record's grants are inconsistent")
   const peers = raw.peers.map((item): Peer => {
     if (decodedPeers.has(item)) return item as Peer
@@ -284,7 +285,7 @@ const encodeGrantV3 = (record: RecordV2): string => {
     const key = peerKeyFor({ ownerId: provision.grant.ownerId, machineId: provision.grant.peerMachineId, credential: provision.credential })
     const peerIndex = index.get(key)
     if (peerIndex === undefined) return refused("a grant names a peer the record does not hold")
-    return [provision.issuanceOrdinal ?? 0, provision.grant.grantId, peerIndex, provision.grant.contextId, provision.grant.generation,
+    return [provision.issuanceOrdinal ?? 0, provision.grant.grantId, peerIndex, provision.grant.stationId, provision.grant.generation,
       provision.grant.sourceRoot, operationCode(provision.grant.operations)]
   }
   const text = JSON.stringify({ version: 3, ownerId: record.ownerId, credential: record.credential, nextOrdinal: record.nextOrdinal,
@@ -319,7 +320,7 @@ const decodeGrantV3 = (raw: unknown, peers: readonly Peer[], roleMachineId: stri
       (roleMachineId === "local" ? peers.some(peer => peer.ownerId !== ownerId || peer.credential !== credential) : peers.some(peer => peer.machineId !== roleMachineId)) ||
       (roleMachineId === "local" ? received.length !== 0 : issued.length !== 0 || received.some(item => item.grant.peerMachineId !== roleMachineId)) ||
       new Set(issued.map(item => item.grant.grantId)).size !== issued.length ||
-      new Set(received.map(item => `${item.grant.contextId}\0${item.grant.generation}`)).size !== received.length ||
+      new Set(received.map(item => `${item.grant.stationId}\0${item.grant.generation}`)).size !== received.length ||
       issued.some(item => item.issuanceOrdinal !== undefined && item.issuanceOrdinal >= (value.nextOrdinal as number))) return refused("the v3 authority record's grants are inconsistent")
   const normalized: RecordV2 = { version: 2, ownerId, credential, nextOrdinal: value.nextOrdinal as number, issued, received, peers }
   return decode(normalized, recoveringPeerKey)
@@ -329,7 +330,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
   const limit = options.limits?.grants ?? maximumGrants
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > maximumGrants) throw new Error("Invalid publication authority capacity.")
   const path = join(options.stateDirectory, "source-publication-authority.json"), peerDirectory = join(options.stateDirectory, "source-publication-authority-peers"),
-    pendingPath = join(options.stateDirectory, "source-publication-authority.pending.json"), filesystem = openContextSourceFilesystem()
+    pendingPath = join(options.stateDirectory, "source-publication-authority.pending.json"), filesystem = openStationSourceFilesystem()
   const ownerScope = options.runtime.scope("services")
   let fenced = false, rootKey: string | undefined, peerRootKey: string | undefined, active: Promise<unknown> | undefined, stopping: Promise<void> | undefined, record!: RecordV2
   const started = Promise.withResolvers<void>(); void started.promise.catch(() => {})
@@ -385,8 +386,8 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       await guard()
       if (!transition && normalized.transaction && record && encodeGrantV3(record) === text) {
         const { machineId, ...request } = normalized.transaction
-        const pending = JSON.stringify({ version: 1, kind: "prepared", authorityOwnerId: normalized.ownerId,
-          peerKey: peerKeyFor({ ownerId: normalized.ownerId, machineId, credential: normalized.credential }), machineId, request })
+        const pending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "prepared", authorityOwnerId: normalized.ownerId,
+          peerKey: peerKeyFor({ ownerId: normalized.ownerId, machineId, credential: normalized.credential }), machineId, request }))
         if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the pending intent exceeds its size bound")
         await durableWrite(pendingPath, pending, 0o600)
         await guard(); record = normalized; return
@@ -401,10 +402,10 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         const beforePeerHash = beforePeer ? bytesHash(encodePeer(normalized.ownerId, beforePeer)) : null
         const beforeGrantHash = record ? grantHashOf(record) : grantHashOf(normalized)
         const transitionPayload = "provision" in transition ? { provision: transition.provision } : "request" in transition ? { request: transition.request } : { registration: transition.registration }
-        const pending = JSON.stringify({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
+        const pending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
           beforeGrantHash, afterGrantHash: grantHashOf(normalized), peerKey: afterImage.key, machineId: transition.peer.machineId,
           ...transitionPayload,
-          nextPeer: JSON.parse(afterImage.text), beforePeer: beforePeer ? JSON.parse(encodePeer(normalized.ownerId, beforePeer)) : null, beforePeerHash, afterPeerHash: afterImage.hash })
+          nextPeer: JSON.parse(afterImage.text), beforePeer: beforePeer ? JSON.parse(encodePeer(normalized.ownerId, beforePeer)) : null, beforePeerHash, afterPeerHash: afterImage.hash }))
         if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the pending intent exceeds its size bound")
         await durableWrite(pendingPath, pending, 0o600)
       }
@@ -421,16 +422,16 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         const afterImage = images.find(image => image.key === peerKeyFor(transition.peer))!
         const beforePeer = record?.peers?.find(peer => peerKeyFor(peer) === afterImage.key)
         const transitionPayload = "provision" in transition ? { provision: transition.provision } : "request" in transition ? { request: transition.request } : { registration: transition.registration }
-        const expectedPending = JSON.stringify({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
+        const expectedPending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
           beforeGrantHash: record ? grantHashOf(record) : grantHashOf(normalized), afterGrantHash: grantHashOf(normalized), peerKey: afterImage.key,
           machineId: transition.peer.machineId, ...transitionPayload, nextPeer: JSON.parse(afterImage.text),
           beforePeer: beforePeer ? JSON.parse(encodePeer(normalized.ownerId, beforePeer)) : null,
-          beforePeerHash: beforePeer ? bytesHash(encodePeer(normalized.ownerId, beforePeer)) : null, afterPeerHash: afterImage.hash })
+          beforePeerHash: beforePeer ? bytesHash(encodePeer(normalized.ownerId, beforePeer)) : null, afterPeerHash: afterImage.hash }))
         await clearPending(expectedPending)
       }
       else if (normalized.transaction) {
         const { machineId, ...request } = normalized.transaction
-        const pending = JSON.stringify({ version: 1, kind: "prepared", authorityOwnerId: normalized.ownerId, peerKey: peerKeyFor({ ownerId: normalized.ownerId, machineId, credential: normalized.credential }), machineId, request })
+        const pending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "prepared", authorityOwnerId: normalized.ownerId, peerKey: peerKeyFor({ ownerId: normalized.ownerId, machineId, credential: normalized.credential }), machineId, request }))
         if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the pending intent exceeds its size bound")
         await durableWrite(pendingPath, pending, 0o600)
       }
@@ -443,8 +444,8 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
   const serialize = <T>(run: () => Promise<T>): Promise<T> => { try { assertOpen() } catch (error) { return Promise.reject(error) }; if (active) return Promise.reject(new Error("Publication authority is busy; retry.")); const result = (async () => { await guard(); assertOpen(); return run() })(); active = result; void result.then(() => { active = undefined }, () => { active = undefined }); return result }
   const migrateLegacy = async (legacyText: string, next: RecordV2) => {
     const images = peerImages(next), afterText = encodeGrantV3(next)
-    const pending = JSON.stringify({ version: 1, kind: "applying", authorityOwnerId: next.ownerId, operation: "migrate",
-      beforeGrantHash: bytesHash(legacyText), afterGrantHash: bytesHash(afterText) })
+    const pending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "applying", authorityOwnerId: next.ownerId, operation: "migrate",
+      beforeGrantHash: bytesHash(legacyText), afterGrantHash: bytesHash(afterText) }))
     if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the migration intent exceeds its size bound")
     await mkdir(peerDirectory, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error })
     await guardPeer()
@@ -491,7 +492,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
     let legacy = false, legacyText: string | undefined
     if (exists) {
       const bytes = await readStableRegularFile({ path, maximumSize: maximumBytes, accepts: stat => stat.uid === process.getuid!() && (stat.mode & 0o777) === 0o600 && stat.nlink === 1, refused: () => new Error("The source publication authority file is invalid.") })
-      const rawText = new TextDecoder("utf-8", { fatal: true }).decode(bytes), raw = JSON.parse(rawText)
+      const rawText = new TextDecoder("utf-8", { fatal: true }).decode(bytes), raw = fromPreRenameSpelling(JSON.parse(rawText)) as Record<string, any>
       legacy = raw?.version === 1
       if (legacy) legacyText = rawText
       if (raw?.version === 2) return refused("a version 2 authority file cannot be opened")
@@ -502,8 +503,9 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
           accepts: stat => stat.uid === process.getuid!() && (stat.mode & 0o777) === 0o600 && stat.nlink === 1,
           refused: () => new Error("The source publication pending authority file is invalid.") })
         pendingText = new TextDecoder("utf-8", { fatal: true }).decode(pendingBytes)
-        pendingRaw = JSON.parse(pendingText) as Record<string, unknown>
-        if (JSON.stringify(pendingRaw) !== pendingText) return refused("the pending intent is not canonical JSON")
+        const parsedPending = JSON.parse(pendingText) as Record<string, unknown>
+        if (JSON.stringify(parsedPending) !== pendingText) return refused("the pending intent is not canonical JSON")
+        pendingRaw = fromPreRenameSpelling(parsedPending) as Record<string, unknown>
       }
       if (peerTempNames.length === 1) {
         const name = peerTempNames[0]!, match = /^([0-9a-f]{64})\.json\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/.exec(name)
@@ -731,9 +733,9 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       await persist({ ...record, peers: [...record.peers, peer] }, false, { operation: "register-owner", peer, registration })
       return Object.freeze({ version: 1 as const, ownerId: registration.ownerId, machineId: registration.machineId })
     }),
-    issue: (peerMachineId: string, contextId: string, generation: string) => serialize(async () => {
+    issue: (peerMachineId: string, stationId: string, generation: string) => serialize(async () => {
       if (options.machineId !== "local" || peerMachineId === "local") return refused("only the configuration owner issues, and never to itself")
-      const prior = record.issued.find(item => item.grant.peerMachineId === peerMachineId && item.grant.contextId === contextId && item.grant.generation === generation)
+      const prior = record.issued.find(item => item.grant.peerMachineId === peerMachineId && item.grant.stationId === stationId && item.grant.generation === generation)
       if (prior) {
         const pending = record.transaction
         if (pending?.machineId === peerMachineId && (prior.issuanceOrdinal ?? 0) <= pending.issuanceCutoff && !pending.protectedGrantIds.includes(prior.grant.grantId)) {
@@ -745,7 +747,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         retirementSignals.set(peerMachineId, (retirementSignals.get(peerMachineId) ?? 0) + 1)
         throw new Error(`Publication permissions are full while recovery waits for ${peerMachineId}. Reconnect that machine and retry.`)
       }
-      const issuanceOrdinal = record.nextOrdinal, binding = { ownerId: record.ownerId, peerMachineId, contextId, generation, sourceRoot: "/", destinationScope: { kind: "contexts-root-children" }, operations: ["create", "replace"] }
+      const issuanceOrdinal = record.nextOrdinal, binding = { ownerId: record.ownerId, peerMachineId, stationId, generation, sourceRoot: "/", destinationScope: { kind: "stations-root-children" }, operations: ["create", "replace"] }
       const grant = decodePublicationGrant({ ...binding, grantId: publicationHash({ ...binding, issuanceOrdinal }) })
       const provision = decodePublicationProvision({ version: 2, issuanceOrdinal, grant, credential: record.credential })
       const existingPeer = peerFor(record.ownerId, peerMachineId, record.credential)
@@ -756,9 +758,9 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       await persist({ ...record, nextOrdinal: issuanceOrdinal + 1, issued: [...record.issued, provision], peers }, true,
         existingPeer ? undefined : { operation: "issue", peer: peers[peers.length - 1]!, provision }); return provision
     }),
-    accept: (raw: unknown, expected: { machineId: string; contextId: string; fingerprint: string }) => serialize(async () => {
+    accept: (raw: unknown, expected: { machineId: string; stationId: string; fingerprint: string }) => serialize(async () => {
       const provision = decodePublicationProvision(raw), { grant } = provision
-      if (options.machineId === "local" || expected.machineId !== options.machineId || grant.peerMachineId !== options.machineId || grant.contextId !== expected.contextId || grant.generation !== expected.fingerprint) return refused(`the provision does not bind ${expected.contextId}@${expected.fingerprint} on ${options.machineId}`)
+      if (options.machineId === "local" || expected.machineId !== options.machineId || grant.peerMachineId !== options.machineId || grant.stationId !== expected.stationId || grant.generation !== expected.fingerprint) return refused(`the provision does not bind ${expected.stationId}@${expected.fingerprint} on ${options.machineId}`)
       const prior = record.received.find(item => item.grant.grantId === grant.grantId && item.grant.ownerId === grant.ownerId &&
         item.grant.peerMachineId === grant.peerMachineId && item.credential === provision.credential)
       if (prior) { if (publicationHash(prior) !== publicationHash(provision)) return refused("the grant was already accepted with other contents"); return }
@@ -766,8 +768,8 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       const belowFloor = (provision.issuanceOrdinal ?? 0) <= peer?.retirementFloor!
       if (peer && !(provision.issuanceOrdinal === undefined && peer.revision === 0) && belowFloor && !peer.retained.some(item => item.grantId === grant.grantId && item.provisionDigest === publicationHash(provision))) return refused("the provision is below its peer's retirement floor and not retained")
       if (peer && (peer.machineId !== grant.peerMachineId || peer.credential !== provision.credential)) return refused("the provision's peer differs from the registered one")
-      if (record.received.some(item => item.grant.contextId === grant.contextId && item.grant.ownerId !== grant.ownerId) ||
-          record.received.some(item => item.grant.contextId === grant.contextId && item.grant.generation === grant.generation && publicationHash(item) !== publicationHash(provision))) return refused(`${grant.contextId} is already granted by another owner, or ${grant.generation} under other contents`)
+      if (record.received.some(item => item.grant.stationId === grant.stationId && item.grant.ownerId !== grant.ownerId) ||
+          record.received.some(item => item.grant.stationId === grant.stationId && item.grant.generation === grant.generation && publicationHash(item) !== publicationHash(provision))) return refused(`${grant.stationId} is already granted by another owner, or ${grant.generation} under other contents`)
       if (record.received.length >= limit) throw new Error("Publication authority capacity exhausted while required work is retained.")
       const peers = peer ? record.peers : [...record.peers, { machineId: grant.peerMachineId, ownerId: grant.ownerId, credential: provision.credential, retirementFloor: 0, retained: [], revision: 0 }]
       await persist({ ...record, received: [...record.received, provision], peers }, true,
@@ -833,23 +835,23 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       const { machineId, ...request } = record.transaction
       return Object.freeze({ machineId, ...decodePublicationAuthorityReconciliation(request) })
     },
-    referencedGrantIds: (authenticated: { ownerId: string; peerMachineId: string }, references: readonly { contextId: string; generation: string }[]) => {
+    referencedGrantIds: (authenticated: { ownerId: string; peerMachineId: string }, references: readonly { stationId: string; generation: string }[]) => {
       assertOpen()
       if (authenticated.peerMachineId !== options.machineId) return refused("the references name another machine")
       return Object.freeze([...new Set(references.map(reference => {
         const provision = record.received.find(item => item.grant.ownerId === authenticated.ownerId && item.grant.peerMachineId === authenticated.peerMachineId &&
-          item.grant.contextId === reference.contextId && item.grant.generation === reference.generation)
-        return provision?.grant.grantId ?? refused(`no received grant for ${reference.contextId}@${reference.generation}`)
+          item.grant.stationId === reference.stationId && item.grant.generation === reference.generation)
+        return provision?.grant.grantId ?? refused(`no received grant for ${reference.stationId}@${reference.generation}`)
       }))])
     },
     receivedGrantIdsForReferences: (authenticated: { ownerId: string; peerMachineId: string }, credential: unknown,
-      references: readonly { contextId: string; generation: string }[]) => {
+      references: readonly { stationId: string; generation: string }[]) => {
       assertOpen()
       if (authenticated.peerMachineId !== options.machineId) return refused("the references name another machine")
       const exactCredential = publicationDigest(credential)
       return Object.freeze([...new Set(references.flatMap(reference => {
-        const matches = record.received.filter(item => item.grant.contextId === reference.contextId && item.grant.generation === reference.generation)
-        if (matches.length === 0) return refused(`no received grant for ${reference.contextId}@${reference.generation}`)
+        const matches = record.received.filter(item => item.grant.stationId === reference.stationId && item.grant.generation === reference.generation)
+        if (matches.length === 0) return refused(`no received grant for ${reference.stationId}@${reference.generation}`)
         return matches.filter(item => item.grant.ownerId === authenticated.ownerId && item.grant.peerMachineId === authenticated.peerMachineId && item.credential === exactCredential)
           .map(item => item.grant.grantId)
       }))])
@@ -863,12 +865,12 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       return Object.freeze(record.received.filter(item => item.grant.ownerId === authenticated.ownerId && item.grant.peerMachineId === authenticated.peerMachineId &&
         item.credential === exactCredential && candidates.has(publicationHash(item.grant))).map(item => item.grant.grantId))
     },
-    issuedGrantIds: (machineId: string, references: readonly { contextId: string; generation: string }[]) => {
+    issuedGrantIds: (machineId: string, references: readonly { stationId: string; generation: string }[]) => {
       assertOpen()
       if (options.machineId !== "local") return refused("only the configuration owner holds issued grants")
       return Object.freeze([...new Set(references.map(reference => {
-        const provision = record.issued.find(item => item.grant.peerMachineId === machineId && item.grant.contextId === reference.contextId && item.grant.generation === reference.generation)
-        return provision?.grant.grantId ?? refused(`no issued grant for ${reference.contextId}@${reference.generation}`)
+        const provision = record.issued.find(item => item.grant.peerMachineId === machineId && item.grant.stationId === reference.stationId && item.grant.generation === reference.generation)
+        return provision?.grant.grantId ?? refused(`no issued grant for ${reference.stationId}@${reference.generation}`)
       }))])
     },
     issuedGrantIdsFor: (machineId: string, grantIds: readonly string[]) => {
@@ -883,7 +885,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       const issued = record.issued.filter(item => item.grant.peerMachineId === machineId).map(publicationProvisionDescriptor)
       return publicationHash({ issued, protectedGrantIds: [...protectedGrantIds].sort() })
     },
-    received: (contextId: string, generation: string) => { assertOpen(); return record.received.find(item => item.grant.contextId === contextId && item.grant.generation === generation) ?? refused(`no received grant for ${contextId}@${generation}`) },
+    received: (stationId: string, generation: string) => { assertOpen(); return record.received.find(item => item.grant.stationId === stationId && item.grant.generation === generation) ?? refused(`no received grant for ${stationId}@${generation}`) },
     verify: (peerMachineId: string, raw: unknown): PublicationRequest => {
       assertOpen()
       const request = decodePublicationRequest(raw)

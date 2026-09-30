@@ -1,0 +1,471 @@
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { startLoopHost, type LoopHost } from "./loop-host"
+import type { StationRecord, StateDocument } from "../state/state-document"
+import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { makeTendHandle } from "../sessions/tend-handle"
+import type { StationProps, Tend } from "../../../../packages/tend/src/index"
+
+let runtime: DaemonRuntime
+const temporaryDirectories: string[] = []
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterEach(async () => {
+  try {
+    await runtime.dispose()
+  } finally {
+    await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+  }
+})
+
+const bareStation = (id: string): StationRecord => ({
+  id,
+  title: id,
+  updatedRevision: 0,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  conditions: [],
+  sessions: [],
+})
+
+type Scheduled = { callback: () => void; delayMs: number; cleared: boolean }
+
+const fakeTimers = () => {
+  const scheduled: Scheduled[] = []
+  return {
+    scheduled,
+    timers: {
+      setTimeout: (callback: () => void, delayMs: number) => {
+        const entry: Scheduled = { callback, delayMs, cleared: false }
+        scheduled.push(entry)
+        return entry
+      },
+      clearTimeout: (handle: unknown) => {
+        if (handle) (handle as Scheduled).cleared = true
+      },
+    },
+  }
+}
+
+const openLoopWorld = async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-loop-"))
+  temporaryDirectories.push(directory)
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  await writer.write((document) => ({
+    ...document,
+    stations: [bareStation("c")],
+  }))
+  const handle = makeTendHandle({ stationId: "c", writer })
+  const props = (): StationProps => ({ machine: "local", id: "c", title: "c", sessions: [], requests: [], asked: [] })
+  return { writer, handle, props }
+}
+
+const conditionsOf = (writer: StateWriter) =>
+  writer.current().stations[0]?.conditions ?? []
+
+/** Fire the next uncleaned scheduled timer and let its run settle. */
+const fireNext = async (
+  scheduled: Scheduled[],
+  host: LoopHost,
+  from: number,
+): Promise<number> => {
+  const index = scheduled.findIndex(
+    (entry, at) => at >= from && !entry.cleared,
+  )
+  if (index === -1) throw new Error("nothing scheduled to fire")
+  scheduled[index].callback()
+  await host.settled()
+  return index + 1
+}
+
+describe("startLoopHost", () => {
+  test("a deferred first turn is inert when root shutdown has already closed admission", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let release!: () => void
+    runtime.own(() => new Promise<void>(resolve => { release = resolve }))
+    let runs = 0
+    const host = startLoopHost({ scope: runtime.scope("hosting"), stationId: "c", everyMs: 100,
+      run: () => { runs++ }, handle, writer, stationProps: props, deferFirstRun: true,
+    })
+    const disposal = runtime.dispose()
+    expect(() => host.start()).not.toThrow()
+    await host.settled()
+    expect(runs).toBe(0)
+    release()
+    await disposal
+    await writer.close()
+  })
+  test("a deferred host schedules its first turn only when publication releases it", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let runs = 0
+    const { timers, scheduled } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async () => {
+        runs += 1
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers,
+      deferFirstRun: true,
+    })
+
+    expect(runs).toBe(0)
+    expect(scheduled).toEqual([])
+    host.start()
+    expect(scheduled.map((entry) => entry.delayMs)).toEqual([0])
+    await fireNext(scheduled, host, 0)
+    expect(runs).toBe(1)
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a deferred scheduler throw is narrated and retried without escaping start", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const { timers: backingTimers, scheduled } = fakeTimers()
+    let scheduleAttempts = 0
+    let runs = 0
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 1,
+      run: async () => {
+        runs += 1
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers: {
+        ...backingTimers,
+        setTimeout: (callback, delayMs) => {
+          scheduleAttempts += 1
+          if (scheduleAttempts <= 2) throw new Error("timer schedule failed")
+          return backingTimers.setTimeout(callback, delayMs)
+        },
+      },
+      deferFirstRun: true,
+    })
+
+    expect(() => host.start()).not.toThrow()
+    await host.settled()
+    expect(conditionsOf(writer)).toEqual([
+      { kind: "loop-failing", detail: "timer schedule failed" },
+    ])
+    for (let attempt = 0; attempt < 50 && scheduled.length === 0; attempt += 1) {
+      await Bun.sleep(2)
+    }
+    expect(scheduleAttempts).toBe(3)
+    expect(scheduled.map((entry) => entry.delayMs)).toEqual([0])
+
+    scheduled[0]!.callback()
+    await host.settled()
+    expect(runs).toBe(1)
+    expect(conditionsOf(writer)).toEqual([])
+    await host.stop()
+    await writer.close()
+  })
+
+  test("stop cancels scheduler recovery without a retry spin", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let scheduleAttempts = 0
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 1,
+      run: async () => {},
+      handle,
+      writer,
+      stationProps: props,
+      timers: {
+        setTimeout: () => {
+          scheduleAttempts += 1
+          throw new Error("timer schedule failed")
+        },
+        clearTimeout: () => {},
+      },
+      deferFirstRun: true,
+    })
+
+    host.start()
+    await host.settled()
+    expect(scheduleAttempts).toBe(1)
+    await host.stop()
+    await Bun.sleep(10)
+    expect(scheduleAttempts).toBe(1)
+    await writer.close()
+  })
+
+  test("the first run fires at activation", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let runs = 0
+    const { timers } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async (tend: Tend) => {
+        runs += 1
+        await tend.draw({ pass: runs })
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers,
+    })
+    await host.settled()
+    expect(runs).toBe(1)
+    expect(writer.current().stations[0].draw).toEqual({ pass: 1 })
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a completed run schedules the next one `every` later — never before completion", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let runs = 0
+    const { timers, scheduled } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async () => {
+        runs += 1
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers,
+    })
+    expect(scheduled.length).toBe(0)
+    await host.settled()
+    expect(scheduled.length).toBe(1)
+    expect(scheduled[0].delayMs).toBe(30_000)
+    await fireNext(scheduled, host, 0)
+    expect(runs).toBe(2)
+    expect(scheduled.length).toBe(2)
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a failure wears the frame and doubles the wait; success clears and resets", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let shouldFail = true
+    const { timers, scheduled } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async () => {
+        if (shouldFail) throw new Error("poll: gh timeout\nlong stack trace")
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers,
+    })
+    await host.settled()
+    expect(conditionsOf(writer)).toEqual([
+      { kind: "loop-failing", detail: "poll: gh timeout" },
+    ])
+    expect(scheduled[0].delayMs).toBe(60_000)
+
+    let cursor = await fireNext(scheduled, host, 0)
+    expect(scheduled[cursor].delayMs).toBe(120_000)
+    cursor = await fireNext(scheduled, host, cursor)
+    expect(scheduled[cursor].delayMs).toBe(240_000)
+    cursor = await fireNext(scheduled, host, cursor)
+    // 480s would pass the cap: five minutes or every, whichever is larger.
+    expect(scheduled[cursor].delayMs).toBe(300_000)
+
+    shouldFail = false
+    cursor = await fireNext(scheduled, host, cursor)
+    expect(conditionsOf(writer)).toEqual([])
+    expect(scheduled[cursor].delayMs).toBe(30_000)
+    await host.stop()
+    await writer.close()
+  })
+
+  test("an every above the five-minute cap is its own cap", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const { timers, scheduled } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 600_000,
+      run: async () => {
+        throw new Error("no")
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers,
+    })
+    await host.settled()
+    expect(scheduled[0].delayMs).toBe(600_000)
+    await host.stop()
+    await writer.close()
+  })
+
+  test("stop cancels the pending run and an in-flight completion schedules nothing", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let release: (() => void) | undefined
+    const { timers, scheduled } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+      handle,
+      writer,
+      stationProps: props,
+      timers,
+    })
+    const drained = host.stop()
+    release?.()
+    await drained
+    expect(scheduled.length).toBe(0)
+    await writer.close()
+  })
+
+  test("other conditions on the station survive the loop's narration", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    await writer.write((document) => ({
+      ...document,
+      stations: [
+        {
+          ...document.stations[0],
+          conditions: [{ kind: "duplicate-id", detail: "a and b" }],
+        },
+      ],
+    }))
+    let shouldFail = true
+    const { timers, scheduled } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async () => {
+        if (shouldFail) throw new Error("no")
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers,
+    })
+    await host.settled()
+    expect(conditionsOf(writer)).toEqual([
+      { kind: "duplicate-id", detail: "a and b" },
+      { kind: "loop-failing", detail: "no" },
+    ])
+    shouldFail = false
+    await fireNext(scheduled, host, 0)
+    expect(conditionsOf(writer)).toEqual([
+      { kind: "duplicate-id", detail: "a and b" },
+    ])
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a healthy pass writes no snapshot churn — the revision stands still", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const { timers, scheduled } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async () => {},
+      handle,
+      writer,
+      stationProps: props,
+      timers,
+    })
+    await host.settled()
+    const after = writer.current().revision
+    await fireNext(scheduled, host, 0)
+    expect(writer.current().revision).toBe(after)
+    await host.stop()
+    await writer.close()
+  })
+
+  test.each(["run", "scheduler"])("stop joins queued %s failure narration and fences its commit", async (failureAt) => {
+    const { writer, handle, props } = await openLoopWorld()
+    let releaseWrite!: () => void
+    let narrationEntered!: () => void
+    const entered = new Promise<void>((resolve) => {
+      narrationEntered = resolve
+    })
+    const block = (
+      commit: () => Promise<StateDocument>,
+    ): Promise<StateDocument> => {
+      narrationEntered()
+      return new Promise((resolve, reject) => {
+        releaseWrite = () => {
+          commit().then(resolve, reject)
+        }
+      })
+    }
+    const blockedWriter: StateWriter = {
+      ...writer,
+      write: (update) => block(() => writer.write(update)),
+      writeIfChanged: (update) =>
+        block(() => writer.writeIfChanged(update)),
+    }
+    const { timers } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async () => {
+        if (failureAt === "run") throw new Error("obsolete failure")
+      },
+      handle,
+      writer: blockedWriter,
+      stationProps: props,
+      timers: failureAt === "run" ? timers : { ...timers, setTimeout: () => { throw new Error("scheduler failed") } },
+    })
+
+    await entered
+    let stopped = false
+    const stopping = host.stop().then(() => { stopped = true })
+    await Bun.sleep(0)
+    expect(stopped).toBe(false)
+    releaseWrite()
+    await stopping
+
+    expect(conditionsOf(writer)).toEqual([])
+    await writer.close()
+  })
+
+  test("the run receives the handle and fresh props", async () => {
+    const { writer, handle } = await openLoopWorld()
+    let seen: StationProps | undefined
+    const { timers } = fakeTimers()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async (_tend: Tend, ctx: StationProps) => {
+        seen = ctx
+      },
+      handle,
+      writer,
+      stationProps: () => ({
+        machine: "local",
+        id: "c",
+        title: "C",
+        sessions: [{ machine: "local", id: "s", displayName: "S", alive: true }],
+        requests: [],
+        asked: [],
+      }),
+      timers,
+    })
+    await host.settled()
+    expect(seen).toEqual({
+      machine: "local",
+      id: "c",
+      title: "C",
+      sessions: [{ machine: "local", id: "s", displayName: "S", alive: true }],
+      requests: [],
+      asked: [],
+    })
+    await host.stop()
+    await writer.close()
+  })
+})

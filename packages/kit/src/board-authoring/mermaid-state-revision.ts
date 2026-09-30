@@ -172,7 +172,7 @@ export function stateSource(board: BoardReadBoard, namespace: string): { source:
     blocks.push(source)
     // Relative to a fresh canonical layout, a common translation is the
     // placement origin. Outliers and hand sizing are the facts source omits.
-    const fresh = mermaidState(source, { destination: { context: "source", board: "source" }, board: { revision: 0, shapes: [] }, namespace,
+    const fresh = mermaidState(source, { destination: { station: "source", board: "source" }, board: { revision: 0, shapes: [] }, namespace,
       origin: { x: 0, y: 0 } }).patch.ops.flatMap(op => op.op === "add" && (op.shape.kind === "rect" || op.shape.kind === "ellipse" || op.shape.kind === "diamond") ? [op.shape] : [])
     const byId = new Map(fresh.map(box => [box.id, box]))
     const shifts = [...drawn.nodes.values()].flatMap(box => {
@@ -236,9 +236,9 @@ export function reviseState(source: string, input: StateRevisionInput): {
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(board.revision) || board.revision < 0) refuse("invalid board revision.")
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
-  const owner = "context" in destination ? destination.context : destination.session
-  if ((destination.context !== undefined) === (destination.session !== undefined) || !owner || !destination.board)
-    refuse("select exactly one context or session and a board ID.")
+  const owner = "station" in destination ? destination.station : destination.session
+  if ((destination.station !== undefined) === (destination.session !== undefined) || !owner || !destination.board)
+    refuse("select exactly one station or session and a board ID.")
   const current = drawingOf(board, namespace)
   const read = stateSource(board, namespace)
   const parsed = readStateDiagram(source)

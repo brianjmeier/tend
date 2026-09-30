@@ -113,7 +113,7 @@ export const ICONS = {
   moon: Moon,
 } as const
 
-/** The vocabulary a context declares from (ledger 177): the wire's list,
+/** The vocabulary a station declares from (ledger 177): the wire's list,
  *  pinned to this record in both directions by kit.test. */
 export { ICON_NAMES, type IconName } from "../../protocol/src/wire-vocabulary"
 /* The ask a row answers (R10): the wire's shape, through the kit so a view

@@ -143,11 +143,11 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
     reason: "Outside the daemon runtime by the ADR (runs in the Pi host): `refresh(current, false)` catches its own failure and schedules the retry; only `reportFailure` calls surface it.",
   },
   {
-    file: "apps/daemon/src/contexts/context-hosting.ts", pattern: "unowned void", count: 1,
+    file: "apps/daemon/src/stations/station-hosting.ts", pattern: "unowned void", count: 1,
     reason: "Pending hosting owner (EFF-03/04): `settled` maps both arms of the poll pass before the fiber is resumed, so the void-ed then cannot reject; the adapter moves to foreignPromise with the hosting pass.",
   },
   {
-    file: "apps/daemon/src/contexts/managed-work.ts", pattern: "unowned void", count: 1,
+    file: "apps/daemon/src/stations/managed-work.ts", pattern: "unowned void", count: 1,
     reason: "Managed-work teardown diagnostic: `diagnose` is authored-facing and must never replace or delay the primary outcome, so its rejection is deliberately dropped after the primary error is preserved (rebuild plan §5, managed work).",
   },
   {
@@ -176,19 +176,19 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
   },
   // Rule C — hand-written foreign boundaries, one row per pending checklist row.
   {
-    file: "apps/daemon/src/contexts/context-discovery-worker-client.ts", pattern: "Effect.promise", count: 2,
+    file: "apps/daemon/src/stations/station-discovery-worker-client.ts", pattern: "Effect.promise", count: 2,
     reason: "Pending discovery owner (checklist row): the worker's reader adapters move to foreignPromise with the discovery pass.",
   },
   {
-    file: "apps/daemon/src/contexts/context-hosting.ts", pattern: "Effect.promise", count: 1,
+    file: "apps/daemon/src/stations/station-hosting.ts", pattern: "Effect.promise", count: 1,
     reason: "Pending hosting owner (checklist row): the source poll's settlement adapter moves to foreignPromise with the hosting pass.",
   },
   {
-    file: "apps/daemon/src/contexts/context-hosting.ts", pattern: "Effect.async", count: 2,
+    file: "apps/daemon/src/stations/station-hosting.ts", pattern: "Effect.async", count: 2,
     reason: "Pending hosting owner (checklist row): the poll observer and the raw timer wait move to foreignPromise/foreignCallback with the hosting pass.",
   },
   {
-    file: "apps/daemon/src/contexts/managed-work.ts", pattern: "Effect.promise", count: 1,
+    file: "apps/daemon/src/stations/managed-work.ts", pattern: "Effect.promise", count: 1,
     reason: "Managed-work teardown driver (checklist: done): the interruptible wait on an authored cleanup promise is raced against the injected-timer bound and cannot be cancelled further; nothing to join.",
   },
   {
@@ -204,7 +204,7 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
     reason: "Pending SSH/provisioner owner (EFF-04): master exit and run adapters move to foreignCallback once the pool takes a DaemonScope.",
   },
   {
-    file: "apps/daemon/src/machines/remote-contexts.ts", pattern: "Effect.promise", count: 2,
+    file: "apps/daemon/src/machines/remote-stations.ts", pattern: "Effect.promise", count: 2,
     reason: "Pending remote owner (EFF-04 remote pass): the coordinator's serialized request adapters move to foreignPromise.",
   },
   {

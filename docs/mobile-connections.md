@@ -13,7 +13,7 @@ does not prove the others.
 names this pairing authority. `/i/<installation>/m/<machine>/pipe` addresses one
 machine route; it is
 not an obsolete spelling of `/h/`. Changing between them changes which daemon
-serves the phone and therefore which contexts it sees. Relay page URLs return
+serves the phone and therefore which stations it sees. Relay page URLs return
 installation guidance only; they cannot carry plaintext app or API requests.
 A machine route without a seal key refuses a pipe rather than falling back to
 plaintext. Direct LAN pages and the bundled launcher remain separate paths.
@@ -29,18 +29,18 @@ On a native phone selecting a sealed machine line, the local door now serves
 the mobile shell and its static assets from the native build. The mobile
 release builds those assets before packaging Android and iOS; a native build
 without them refuses the page. Only plain `/v1/` API paths go to the selected
-machine. An exact `/v1/views/<context>/<fingerprint>` response is retyped as
+machine. An exact `/v1/views/<station>/<fingerprint>` response is retyped as
 inert text at the native door and imported only in a sandboxed, opaque-origin
 frame. The trusted frame carries its own React, kit runtime and design-system
 sheet. It imports a bundle once per href and updates draw/session props without
 remounting the component. Its only parent message is a bounded action on that
-same context. Direct browser access to the maintenance machine remains the
+same station. Direct browser access to the maintenance machine remains the
 D037 exception described above. This native
 shell step does not lift D038's automatic multi-machine gate.
 
-The bridge boundary is in `packages/renderer/src/contexts/isolated-view-bridge.ts`:
+The bridge boundary is in `packages/renderer/src/stations/isolated-view-bridge.ts`:
 an iframe with exactly `sandbox="allow-scripts"` gets a private `MessagePort`
-whose parent accepts only bounded actions for the current context. A browser
+whose parent accepts only bounded actions for the current station. A browser
 proof (`TEND_LD10_BROWSER_PROOF=1 bun test
 tooling/verification/ld10-opaque-view.browser.test.ts`) shows that such a
 frame has an opaque origin and cannot open the phone's IndexedDB key or reach

@@ -13,7 +13,7 @@ import type { BoardRecord } from "../../../../packages/boards/src/board-geometry
 import { TEND_BOARD_COMMENTS_HEADER } from "../../../../packages/tend/src/agent-guidance"
 import { withoutDraftCommentsInSnapshot } from "../boards/draft-privacy"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { projectSnapshot, type ContextRecord, type SessionRecord, type StateDocument } from "../state/state-document"
+import { projectSnapshot, type StationRecord, type SessionRecord, type StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { commentBatchMessage, createBoardComments, PERSON_ONLY_COMMENT_MESSAGE, type BoardComments } from "./board-comments"
 import { createSessionBoards, type SessionBoards } from "./session-boards"
@@ -39,7 +39,7 @@ const session = (id: string, run: SessionRecord["run"]): SessionRecord => ({
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "sh" },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   ...(run === undefined ? {} : { run }),
 })
 
@@ -51,7 +51,7 @@ const conversation = (id: string): SessionRecord =>
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
   })
 
-const planner = (): ContextRecord => ({
+const planner = (): StationRecord => ({
   id: "planner",
   title: "Planner",
   updatedRevision: 0,
@@ -62,13 +62,13 @@ const planner = (): ContextRecord => ({
   sessions: [conversation("sess-plan"), conversation("sess-worker"), session("sess-shell", { kind: "terminal" })],
 })
 
-const elsewhere = (): ContextRecord => ({ ...planner(), id: "elsewhere", title: "Elsewhere", sessions: [conversation("sess-away")] })
+const elsewhere = (): StationRecord => ({ ...planner(), id: "elsewhere", title: "Elsewhere", sessions: [conversation("sess-away")] })
 
 const person = { kind: "user" } as const
 const phone = { kind: "device", deviceId: "ipad-1", name: "Brian's iPad" } as const
 const own = { kind: "agent", sessionId: "sess-plan" } as const
 const worker = { kind: "agent", sessionId: "sess-worker" } as const
-const plannerCode = { kind: "context", contextId: "planner" } as const
+const plannerCode = { kind: "station", stationId: "planner" } as const
 
 const page = { id: "page", kind: "html" as const, x: 200, y: 100, w: 640, h: 480, html: '<h1 id="title">First</h1><p>Body</p>' }
 const note = { id: "note", kind: "rect" as const, x: 0, y: 0, w: 120, h: 40, text: "note" }
@@ -102,14 +102,14 @@ const openWorld = async (directory?: string): Promise<World> => {
   if (fresh) {
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: [planner(), elsewhere()],
-      archived: [{ contextId: "planner", session: conversation("sess-old") }],
+      stations: [planner(), elsewhere()],
+      archived: [{ stationId: "planner", session: conversation("sess-old") }],
     }))
     await boards.patch({ session: "sess-plan", board: "review", create: true, ops: [
       { op: "add", shape: note }, { op: "add", shape: page }, { op: "add", shape: pointer },
     ] }, own)
   }
-  const find = (id: string) => writer.current().contexts.flatMap((context) => context.sessions).find((candidate) => candidate.id === id)
+  const find = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === id)
   return {
     directory: home,
     writer,
@@ -133,9 +133,9 @@ const review = { session: "sess-plan", board: "review" }
 const fillMailbox = (world: World, id: string) =>
   world.writer.write((document: StateDocument) => ({
     ...document,
-    contexts: document.contexts.map((context) => ({
-      ...context,
-      sessions: context.sessions.map((candidate) => candidate.id !== id ? candidate : {
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((candidate) => candidate.id !== id ? candidate : {
         ...candidate,
         mail: {
           revision: MAIL_MAX_MESSAGES,
@@ -176,7 +176,7 @@ describe("the person's drafts", () => {
     expect(world.board().revision).toBe(revision)
     /* The snapshot every device streams carries it — the iPad's draft is on the desk. */
     const snapshot = projectSnapshot(world.writer.current())
-    const streamed = snapshot.contexts[0]!.sessions[0]!.conversation!.boards!.review!
+    const streamed = snapshot.stations[0]!.sessions[0]!.conversation!.boards!.review!
     expect(streamed.comments).toEqual([draft])
     await world.writer.close()
     const reopened = await openWorld(world.directory)
@@ -242,7 +242,7 @@ describe("the person's drafts", () => {
     await world.writer.close()
   })
 
-  test("only the person drafts, sends and deletes — an agent and a context code are refused", async () => {
+  test("only the person drafts, sends and deletes — an agent and a station code are refused", async () => {
     const world = await openWorld()
     for (const hand of [own, plannerCode]) {
       expect(await refusal(world.comments.draft({ ...review, target: onNote, body: "mine" }, hand))).toBe(PERSON_ONLY_COMMENT_MESSAGE)
@@ -255,7 +255,7 @@ describe("the person's drafts", () => {
 })
 
 describe("a draft is the person's alone", () => {
-  test("no read an agent or a context can reach shows a draft: board.read, comments.list, a credentialed snapshot, an id", async () => {
+  test("no read an agent or a station can reach shows a draft: board.read, comments.list, a credentialed snapshot, an id", async () => {
     const world = await openWorld()
     await world.comments.draft({ ...review, target: onTitle, body: "sent one" }, person)
     await world.comments.send({ ...review, to: "sess-plan" }, person)
@@ -385,10 +385,10 @@ describe("the thread", () => {
     expect(world.board().comments?.[0]?.replies).toEqual([
       { author: { session: "sess-plan" }, body: "Done at revision 3.", at: "2026-09-23T10:01:00.000Z" },
       { author: "user", body: "Better.", at: "2026-09-23T10:01:00.000Z" },
-      { author: { context: "planner" }, body: "Logged.", at: "2026-09-23T10:01:00.000Z" },
+      { author: { station: "planner" }, body: "Logged.", at: "2026-09-23T10:01:00.000Z" },
     ])
     /* The stream carries the thread as it lands. */
-    const streamed = projectSnapshot(world.writer.current()).contexts[0]!.sessions[0]!.conversation!.boards!.review!
+    const streamed = projectSnapshot(world.writer.current()).stations[0]!.sessions[0]!.conversation!.boards!.review!
     expect(streamed.comments?.[0]?.replies).toHaveLength(3)
     await world.writer.close()
   })
@@ -421,19 +421,19 @@ describe("the thread", () => {
     await fillMailbox(world, "sess-plan")
     expect(await refusal(world.comments.reply({ ...review, comment: "bc-1", body: "Any news?" }, person))).toContain("is full")
     expect(world.board().comments?.[0]).not.toHaveProperty("replies")
-    /* A context board's comment sent to a session since archived: the
+    /* A station board's comment sent to a session since archived: the
        thread is the person's still, and there is nobody to tell. */
-    const notes = { context: "planner", board: "notes" }
+    const notes = { station: "planner", board: "notes" }
     await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
     await world.comments.send({ ...notes, to: "sess-worker" }, person)
     await world.writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({ ...context, sessions: context.sessions.filter((held) => held.id !== "sess-worker") })),
-      archived: [...document.archived, { contextId: "planner", session: conversation("sess-worker") }],
+      stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((held) => held.id !== "sess-worker") })),
+      archived: [...document.archived, { stationId: "planner", session: conversation("sess-worker") }],
     }))
     await world.comments.reply({ ...notes, comment: "bc-2", body: "Never mind." }, person)
-    const held = world.writer.current().contexts.find((context) => context.id === "planner")!.boards!.notes!
+    const held = world.writer.current().stations.find((station) => station.id === "planner")!.boards!.notes!
     expect(held.comments?.[0]?.replies?.map((reply) => reply.body)).toEqual(["Never mind."])
     await world.writer.close()
   })
@@ -505,16 +505,16 @@ describe("who reads the comments", () => {
     await world.writer.close()
   })
 
-  test("a context's board: the person comments, a session hosted there receives and resolves; one hosted elsewhere is not a recipient", async () => {
+  test("a station's board: the person comments, a session hosted there receives and resolves; one hosted elsewhere is not a recipient", async () => {
     const world = await openWorld()
-    const notes = { context: "planner", board: "notes" }
+    const notes = { station: "planner", board: "notes" }
     await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
     expect(await refusal(world.comments.send({ ...notes, to: "sess-away" }, person))).toContain('"sess-away" is none of those')
     expect(await world.comments.send({ ...notes, to: "sess-worker" }, person)).toEqual({ sent: ["bc-1"] })
-    expect(world.mail("sess-worker")[0]?.body).toContain('{"context":"planner","board":"notes","comment":"<id>"}')
+    expect(world.mail("sess-worker")[0]?.body).toContain('{"station":"planner","board":"notes","comment":"<id>"}')
     await world.comments.resolve({ ...notes, comment: "bc-1" }, worker)
-    const held = world.writer.current().contexts.find((context) => context.id === "planner")!.boards!.notes!
+    const held = world.writer.current().stations.find((station) => station.id === "planner")!.boards!.notes!
     expect(held.comments?.[0]).toMatchObject({ state: "resolved", resolvedBy: { session: "sess-worker" } })
     await world.writer.close()
   })
@@ -541,10 +541,10 @@ describe("closing a board the person is commenting on", () => {
     await world.writer.close()
   })
 
-  test("a context board keeps no history: a hosted session closes it only once every comment on it is resolved", async () => {
+  test("a station board keeps no history: a hosted session closes it only once every comment on it is resolved", async () => {
     const world = await openWorld()
-    const notes = { context: "planner", board: "notes" }
-    const standing = () => world.writer.current().contexts.find((context) => context.id === "planner")!.boards?.notes
+    const notes = { station: "planner", board: "notes" }
+    const standing = () => world.writer.current().stations.find((station) => station.id === "planner")!.boards?.notes
     await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
     for (const hand of [worker, plannerCode]) {
@@ -552,7 +552,7 @@ describe("closing a board the person is commenting on", () => {
     }
     await world.comments.send({ ...notes, to: "sess-worker" }, person)
     expect(await refusal(world.boards.patch({ ...notes, ops: [{ op: "drop" }] }, worker))).toBe(
-      'The board "notes" holds 1 open comment of the person\'s, and a context board keeps no history; resolve it before closing the board.',
+      'The board "notes" holds 1 open comment of the person\'s, and a station board keeps no history; resolve it before closing the board.',
     )
     expect(standing()?.comments).toHaveLength(1)
     await world.comments.resolve({ ...notes, comment: "bc-1" }, worker)
@@ -567,9 +567,9 @@ describe("the bounds", () => {
     const world = await openWorld()
     await world.writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((candidate) => {
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((candidate) => {
           if (candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation") return candidate
           const board = candidate.run.boards!.review!
           const comments = Array.from({ length: BOARD_MAX_COMMENTS }, (_, index): BoardComment => ({

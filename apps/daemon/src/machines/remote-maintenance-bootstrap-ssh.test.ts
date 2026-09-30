@@ -9,7 +9,7 @@ const binding = { version: 1 as const, machineId: "brian@dev.internal", installa
 const baseUrl = `https://relay.test/i/${binding.installationId}/m/${binding.machineRouteId}/`
 const generation = "a".repeat(64)
 
-test("a context-heavy restart retries the pinned sealed route and proves device refusal", async () => {
+test("a station-heavy restart retries the pinned sealed route and proves device refusal", async () => {
   let elapsed = 0, closes = 0
   const requests: string[] = []
   await probePhoneEndpoint({ baseUrl, expectedGeneration: generation, binding,

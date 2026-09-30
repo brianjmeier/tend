@@ -1,4 +1,4 @@
-/** Private reading-daemon custody for contexts activated on SSH machines. */
+/** Private reading-daemon custody for stations activated on SSH machines. */
 
 import { randomUUID } from "node:crypto"
 import {
@@ -15,15 +15,15 @@ import { join } from "node:path"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { isRemoteMachineId } from "./machine-id"
 
-const OWNERSHIP_FILENAME = "remote-context-ownership-v1.json"
+const OWNERSHIP_FILENAME = "remote-station-ownership-v1.json"
 const MAXIMUM_LEDGER_BYTES = 512 * 1024
 const MAXIMUM_OWNERSHIPS = 1_024
 const MAXIMUM_INTERRUPTED_WRITES = 64
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
-const TEMPORARY = /^\.remote-context-ownership-[0-9]+-[0-9a-f-]{36}\.tmp$/
+const TEMPORARY = /^\.remote-station-ownership-[0-9]+-[0-9a-f-]{36}\.tmp$/
 
-export type RemoteContextOwnership = {
-  readonly contextId: string
+export type RemoteStationOwnership = {
+  readonly stationId: string
   readonly machineId: string
   readonly host: string
   readonly sourceDirectory: string
@@ -40,14 +40,14 @@ export type RemoteContextOwnership = {
 }
 
 const invalidLedger = (): never => {
-  throw new Error("The remote context ownership ledger is invalid.")
+  throw new Error("The remote station ownership ledger is invalid.")
 }
 
-const decodeEntry = (value: unknown): RemoteContextOwnership => {
+const decodeEntry = (value: unknown): RemoteStationOwnership => {
   if (!isRecord(value)) invalidLedger()
   const entry = value as Record<string, unknown>
   const keys = [
-      "contextId",
+      "stationId",
       "machineId",
       "host",
       "sourceDirectory",
@@ -60,8 +60,8 @@ const decodeEntry = (value: unknown): RemoteContextOwnership => {
     ]
   if (
     !hasExactKeys(entry, keys) ||
-    typeof entry.contextId !== "string" ||
-    !NAME.test(entry.contextId) ||
+    typeof entry.stationId !== "string" ||
+    !NAME.test(entry.stationId) ||
     !isRemoteMachineId(entry.machineId) ||
     typeof entry.host !== "string" ||
     entry.host.length === 0 ||
@@ -91,10 +91,10 @@ const decodeEntry = (value: unknown): RemoteContextOwnership => {
   ) {
     invalidLedger()
   }
-  return entry as unknown as RemoteContextOwnership
+  return entry as unknown as RemoteStationOwnership
 }
 
-const decodeLedger = (source: string): RemoteContextOwnership[] => {
+const decodeLedger = (source: string): RemoteStationOwnership[] => {
   let value: unknown
   try {
     value = JSON.parse(source)
@@ -104,19 +104,19 @@ const decodeLedger = (source: string): RemoteContextOwnership[] => {
   if (!isRecord(value)) invalidLedger()
   const document = value as Record<string, unknown>
   if (
-    !hasExactKeys(document, ["version", "contexts"]) ||
+    !hasExactKeys(document, ["version", "stations"]) ||
     document.version !== 1 ||
-    !Array.isArray(document.contexts) ||
-    document.contexts.length > MAXIMUM_OWNERSHIPS
+    !Array.isArray(document.stations) ||
+    document.stations.length > MAXIMUM_OWNERSHIPS
   ) invalidLedger()
-  const contexts = (document.contexts as unknown[]).map(decodeEntry)
+  const stations = (document.stations as unknown[]).map(decodeEntry)
   if (
-    new Set(contexts.map(({ contextId }) => contextId)).size !== contexts.length ||
-    new Set(contexts.map(({ sourceName }) => sourceName)).size !== contexts.length
+    new Set(stations.map(({ stationId }) => stationId)).size !== stations.length ||
+    new Set(stations.map(({ sourceName }) => sourceName)).size !== stations.length
   ) {
     invalidLedger()
   }
-  return contexts
+  return stations
 }
 
 /** The one filesystem call the ledger's custody rests on — every open of
@@ -199,8 +199,8 @@ const readLedgerFile = async (
 }
 
 export type RemoteOwnershipLedger = {
-  readonly entries: readonly RemoteContextOwnership[]
-  replace(entries: readonly RemoteContextOwnership[]): Promise<void>
+  readonly entries: readonly RemoteStationOwnership[]
+  replace(entries: readonly RemoteStationOwnership[]): Promise<void>
 }
 
 export const openRemoteOwnershipLedger = async (options: {
@@ -216,7 +216,7 @@ export const openRemoteOwnershipLedger = async (options: {
     (directoryStats.mode & 0o077) !== 0 ||
     (uid !== undefined && directoryStats.uid !== uid)
   ) {
-    throw new Error("The remote context ownership directory is not private.")
+    throw new Error("The remote station ownership directory is not private.")
   }
   const syncDirectory = async (): Promise<void> => {
     const directory = await files.open(options.stateDirectory, "r")
@@ -236,7 +236,7 @@ export const openRemoteOwnershipLedger = async (options: {
     interrupted.map((name) => removeIfPresent(join(options.stateDirectory, name))),
   )
   const path = join(options.stateDirectory, OWNERSHIP_FILENAME)
-  let entries: RemoteContextOwnership[] = []
+  let entries: RemoteStationOwnership[] = []
   let ledgerPresent = true
   try {
     entries = decodeLedger(await readLedgerFile(files, path, uid))
@@ -251,15 +251,15 @@ export const openRemoteOwnershipLedger = async (options: {
       const previousEntries = entries
       const previousLedgerPresent = ledgerPresent
       const ordered = decodeLedger(
-        JSON.stringify({ version: 1, contexts: nextEntries }),
+        JSON.stringify({ version: 1, stations: nextEntries }),
       ).sort((left, right) =>
-        left.contextId.localeCompare(right.contextId),
+        left.stationId.localeCompare(right.stationId),
       )
-      const payload = `${JSON.stringify({ version: 1, contexts: ordered })}\n`
+      const payload = `${JSON.stringify({ version: 1, stations: ordered })}\n`
       if (Buffer.byteLength(payload) > MAXIMUM_LEDGER_BYTES) invalidLedger()
       const temporary = join(
         options.stateDirectory,
-        `.remote-context-ownership-${process.pid}-${randomUUID()}.tmp`,
+        `.remote-station-ownership-${process.pid}-${randomUUID()}.tmp`,
       )
       let installed = false
       try {
@@ -282,11 +282,11 @@ export const openRemoteOwnershipLedger = async (options: {
             } else {
               const rollbackPayload = `${JSON.stringify({
                 version: 1,
-                contexts: previousEntries,
+                stations: previousEntries,
               })}\n`
               const rollbackTemporary = join(
                 options.stateDirectory,
-                `.remote-context-ownership-${process.pid}-${randomUUID()}.tmp`,
+                `.remote-station-ownership-${process.pid}-${randomUUID()}.tmp`,
               )
               let rollbackInstalled = false
               try {
@@ -309,7 +309,7 @@ export const openRemoteOwnershipLedger = async (options: {
           } catch (rollbackError) {
             throw new AggregateError(
               [error, rollbackError],
-              "The remote context ownership ledger could not restore its prior generation.",
+              "The remote station ownership ledger could not restore its prior generation.",
             )
           }
           throw error

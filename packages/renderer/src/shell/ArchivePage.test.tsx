@@ -17,7 +17,7 @@ afterEach(cleanup)
 const session = (id: string, title: string): ArchiveSessionRow => ({
   kind: "session",
   key: `session:${id}`,
-  contextId: "toolwrights",
+  stationId: "toolwrights",
   id,
   title,
 })
@@ -53,7 +53,7 @@ const renderPage = (
   const view = render(
     <ArchivePage
       surface={surface}
-      contexts={[]}
+      stations={[]}
       onRestore={(row) => restored.push(row)}
       onRemove={(row) => removed.push(row)}
       onClear={() => cleared++}

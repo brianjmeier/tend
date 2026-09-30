@@ -31,7 +31,7 @@ export type MenuItem = {
   readonly label: string
   readonly kbd?: string
   /** A value beside the label as a mono fact (the context menu's 'Kimi K3',
-   *  'dev-brian', 'outdated', '1', '⌘W' — gen_s2.py contexts menu). */
+   *  'dev-brian', 'outdated', '1', '⌘W' — gen_s2.py stations menu). */
   readonly fact?: string
   readonly danger?: boolean
   readonly disabled?: boolean
@@ -184,7 +184,7 @@ function Submenu({
 
 /** G20's choice row: label · the current word · chevron, and its submenu
  *  beside the row — to the right, or to the LEFT when the menu sits at the
- *  window's right edge (the context ⋯ does) and the submenu would leave it. */
+ *  window's right edge (the station ⋯ does) and the submenu would leave it. */
 function ChoiceRow({
   item,
   choice,
@@ -303,7 +303,7 @@ export function SheetFrame({ label, autoFocus, children }: { readonly label?: st
 }
 
 /** The same menu as a bottom SHEET on the phone (page 5 G5; h7 'the
- *  context ⋯ becomes a sheet-style menu'): the frame above, an optional
+ *  station ⋯ becomes a sheet-style menu'): the frame above, an optional
  *  header (icon · title · fact), 48px rows; a choice row opens its options
  *  in place. */
 export function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonly MenuEntry[]; readonly title?: MenuTitle; readonly label?: string; readonly autoFocus: boolean }) {
@@ -574,7 +574,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked
 }
 
 export type PaletteSection = {
-  /** Actions / Sessions / Pull requests / Plans / Contexts — shown only
+  /** Actions / Sessions / Pull requests / Plans / Stations — shown only
    *  when the section has matches. */
   readonly label?: string
   readonly rows: readonly PaletteRowProps[]

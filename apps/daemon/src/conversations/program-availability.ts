@@ -27,7 +27,7 @@ import {
   type ProgramStatusResult,
 } from "../../../../packages/tend/src/index"
 import { isProgramIcon } from "../../../../packages/protocol/src/wire-vocabulary"
-import { executableAt } from "../contexts/program-preflight"
+import { executableAt } from "../stations/program-preflight"
 import { launchFileManifest, launchFilePaths } from "./launch-files"
 
 const REASON_MAX = 200

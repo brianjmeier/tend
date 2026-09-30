@@ -12,7 +12,7 @@ import {
   rememberDetachedWindow,
   setRailFolded,
   setSheetShare,
-  setWorkspaceActiveContext,
+  setWorkspaceActiveStation,
   setWorkspaceTree,
 } from "../../../packages/renderer/src/boards/board-preferences"
 import { installDetachedWindowPort, type DetachedWindowPort } from "../../../packages/renderer/src/boards/own-window"
@@ -94,9 +94,9 @@ wireVisualWhiteboard(client)
 
 /* Deterministic workspace screenshots: single gathers everything into one
    tile's tabs; nested is a stable hand-authored split with the remaining
-   contexts tabbed into its first tile. */
+   stations tabbed into its first tile. */
 const layoutParam = params.get("layout")
-const contextIds = state.snapshot?.contexts.map((context) => context.id) ?? []
+const stationIds = state.snapshot?.stations.map((station) => station.id) ?? []
 const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
   if (ids.length === 0) return null
   if (ids.length === 1 || ids.length === 2) {
@@ -136,10 +136,10 @@ const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
   }
 }
 /* The Stage 2 drawings' layouts (page 1): Main = two sessions side by side,
-   Contexts = Workers | Pull requests. */
+   Stations = Workers | Pull requests. */
 const s2Tile = (tabs: readonly string[]) => ({ kind: "tile" as const, tabs: [...tabs], active: tabs[0]! })
 /* Extract has a board (the sidebar glyph) but its sheet is closed, as drawn. */
-if (layoutParam === "s2main" || layoutParam === "s2contexts" || layoutParam === "s2subagents") closeBoardWorkspace("w-extract")
+if (layoutParam === "s2main" || layoutParam === "s2stations" || layoutParam === "s2subagents") closeBoardWorkspace("w-extract")
 /* The board layouts (page 1 Board rows, page 4 L2): the sheet open beside
    the chat at the artboard's 1:1 camera; wide = the divider dragged to a
    300px chat; stack = Main with the sheet open (a 595px pane stacks);
@@ -174,7 +174,7 @@ if (layoutParam === "s2boarddetached" || layoutParam === "s2window") {
 }
 if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam === "s2boarddetached") {
   setWorkspaceTree(s2Tile(["s:w-extract", "workers"]))
-  setWorkspaceActiveContext("s:w-extract")
+  setWorkspaceActiveStation("s:w-extract")
   if (layoutParam === "s2boardwide") setSheetShare(1 - 300 / (1196 - 8))
 } else if (layoutParam === "s2boardstack") {
   setWorkspaceTree({
@@ -185,7 +185,7 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
       { node: s2Tile(["s:w-assess", "d:prs/3268"]), ratio: 1 },
     ],
   })
-  setWorkspaceActiveContext("s:w-extract")
+  setWorkspaceActiveStation("s:w-extract")
 } else if (layoutParam === "s2links") {
   setWorkspaceTree({
     kind: "split",
@@ -195,70 +195,70 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
       { node: s2Tile(["s:c-rank"]), ratio: 1 },
     ],
   })
-  setWorkspaceActiveContext("s:c-rank")
+  setWorkspaceActiveStation("s:c-rank")
 } else if (layoutParam === "s2term") {
   /* Page 5 G7/G8: the shell's terminal pane (state=shell-terminal / -lost). */
   setWorkspaceTree(s2Tile(["s:sh-zsh", "shells"]))
-  setWorkspaceActiveContext("s:sh-zsh")
+  setWorkspaceActiveStation("s:sh-zsh")
 } else if (layoutParam === "requests") {
   /* SDK-08: the Workers page (state=requests), where two requests wait. */
   setWorkspaceTree({ ...s2Tile(["workers"]), history: { entries: ["workers"], at: 0 } })
-  setWorkspaceActiveContext("workers")
+  setWorkspaceActiveStation("workers")
 } else if (layoutParam === "m2home") {
   /* Page 3 M2: the phone's Home (the sidebar as a screen) — nothing open. */
   setWorkspaceTree(null)
-  setWorkspaceActiveContext(null)
+  setWorkspaceActiveStation(null)
 } else if (layoutParam === "m3prs" || layoutParam === "g5menu") {
   /* Page 3 M3 / page 5 G5: the Pull requests page on the phone (+ its ⋯). */
   setWorkspaceTree({ ...s2Tile(["prs"]), history: { entries: ["prs"], at: 0 } })
-  setWorkspaceActiveContext("prs")
+  setWorkspaceActiveStation("prs")
 } else if (layoutParam === "m4session" || layoutParam === "m5sheet" || layoutParam === "t1session" || layoutParam === "t3portrait") {
   /* Page 3 M4 (session) / M5 (the sheet open, the chat a drawer) / T1 (the
      tablet's session pane: the rail, sheet + 340 chat) / T3 (portrait: the
      sheet above the chat, the sidebar a slide-over). */
   setWorkspaceTree({ ...s2Tile(["s:w-extract", "workers"]), history: { entries: ["workers", "s:w-extract"], at: 1 } })
-  setWorkspaceActiveContext("s:w-extract")
+  setWorkspaceActiveStation("s:w-extract")
   if (layoutParam === "m4session") closeBoardWorkspace("w-extract")
 } else if (layoutParam === "g19home") {
   /* Page 5 G19-C: Home as a page — the palette laid out. */
   setWorkspaceTree({ ...s2Tile(["p:home"]), history: { entries: ["p:home"], at: 0 } })
-  setWorkspaceActiveContext("p:home")
+  setWorkspaceActiveStation("p:home")
 } else if (layoutParam === "g2archive") {
   setWorkspaceTree({ ...s2Tile(["p:archive"]), history: { entries: ["p:archive"], at: 0 } })
-  setWorkspaceActiveContext("p:archive")
+  setWorkspaceActiveStation("p:archive")
 } else if (layoutParam === "g3stations") {
-  /* Page 5 G3: the settings tab open on Contexts, where the Shipped plate
+  /* Page 5 G3: the settings tab open on Stations, where the Shipped plate
      (state=stations) lists the two natives. */
-  setWorkspaceTree({ ...s2Tile([settingsTab("stations")]), history: { entries: [settingsTab("contexts")], at: 0 } })
-  setWorkspaceActiveContext(settingsTab("stations"))
+  setWorkspaceTree({ ...s2Tile([settingsTab("stations")]), history: { entries: [settingsTab("stations")], at: 0 } })
+  setWorkspaceActiveStation(settingsTab("stations"))
 } else if (layoutParam === "g3configure") {
   /* S3: the same Stations section with the Configure sheet open under the
      shipped `workers` row (state=stations; the press happens below). */
-  setWorkspaceTree({ ...s2Tile([settingsTab("stations")]), history: { entries: [settingsTab("contexts")], at: 0 } })
-  setWorkspaceActiveContext(settingsTab("stations"))
+  setWorkspaceTree({ ...s2Tile([settingsTab("stations")]), history: { entries: [settingsTab("stations")], at: 0 } })
+  setWorkspaceActiveStation(settingsTab("stations"))
 } else if (layoutParam === "g3settings") {
   setWorkspaceTree({ ...s2Tile(["p:settings"]), history: { entries: ["p:settings"], at: 0 } })
-  setWorkspaceActiveContext("p:settings")
+  setWorkspaceActiveStation("p:settings")
 } else if (layoutParam === "g4desk") {
   setWorkspaceTree({ ...s2Tile(["d:prs/3075"]), history: { entries: ["prs", "d:prs/3075"], at: 1 } })
-  setWorkspaceActiveContext("d:prs/3075")
+  setWorkspaceActiveStation("d:prs/3075")
 } else if (layoutParam === "g4desk5172") {
   /* The desk of a fix the fixer held (state=prs-lanes; land or hold). */
   setWorkspaceTree({ ...s2Tile(["d:prs/5172"]), history: { entries: ["prs", "d:prs/5172"], at: 1 } })
-  setWorkspaceActiveContext("d:prs/5172")
+  setWorkspaceActiveStation("d:prs/5172")
 } else if (layoutParam === "g4desk5212") {
   /* The desk of a PR whose self-review landed and marked it ready (state=prs-ready; WC-05). */
   setWorkspaceTree({ ...s2Tile(["d:prs/5212"]), history: { entries: ["prs", "d:prs/5212"], at: 1 } })
-  setWorkspaceActiveContext("d:prs/5212")
+  setWorkspaceActiveStation("d:prs/5212")
 } else if (layoutParam === "g4desk3473") {
   /* A market PR's desk (state=prs-desk-3473; ruling 22). */
   setWorkspaceTree({ ...s2Tile(["d:prs/3473"]), history: { entries: ["prs", "d:prs/3473"], at: 1 } })
-  setWorkspaceActiveContext("d:prs/3473")
+  setWorkspaceActiveStation("d:prs/3473")
 } else if (layoutParam === "x1workers") {
   /* The Worker desk: the Extract Worker's (state=desk-workers), reached from
      Brian's Workers page by pressing its row. */
   setWorkspaceTree({ ...s2Tile(["d:workers/w-extract"]), history: { entries: ["workers", "d:workers/w-extract"], at: 1 } })
-  setWorkspaceActiveContext("d:workers/w-extract")
+  setWorkspaceActiveStation("d:workers/w-extract")
 } else if (layoutParam === "x2workersplit") {
   /* The SAME Worker desk as `x1workers`, in half a window (DK-11): the
      desktop's own Split View. Nothing about the screen changed — only the
@@ -272,12 +272,12 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
       { node: s2Tile(["workers"]), ratio: 1 },
     ],
   })
-  setWorkspaceActiveContext("d:workers/w-extract")
+  setWorkspaceActiveStation("d:workers/w-extract")
 } else if (layoutParam === "w1workflow") {
   /* The Extract Worker's desk with its board beside the conversation
      (state=workflow-*): the nodes' boxes and the workflow strip in one frame. */
   setWorkspaceTree({ ...s2Tile(["d:workers/w-extract"]), history: { entries: ["workers", "d:workers/w-extract"], at: 1 } })
-  setWorkspaceActiveContext("d:workers/w-extract")
+  setWorkspaceActiveStation("d:workers/w-extract")
 } else if (layoutParam === "w2node") {
   /* The Build node's panel beside that desk (state=workflow-promote). */
   setWorkspaceTree({
@@ -288,25 +288,25 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
       { node: s2Tile(["d:workers/w-extract"]), ratio: 1 },
     ],
   })
-  setWorkspaceActiveContext(`d:workers/${WORKFLOW_NODE_DESK}`)
+  setWorkspaceActiveStation(`d:workers/${WORKFLOW_NODE_DESK}`)
 } else if (layoutParam === "b1backlog") {
   /* Brian's Backlog page (state=backlog). */
   setWorkspaceTree({ ...s2Tile(["backlog"]), history: { entries: ["backlog"], at: 0 } })
-  setWorkspaceActiveContext("backlog")
+  setWorkspaceActiveStation("backlog")
 } else if (layoutParam === "d1day") {
   /* Brian's Day page (state=day and its scenes). */
   setWorkspaceTree({ ...s2Tile(["day"]), history: { entries: ["day"], at: 0 } })
-  setWorkspaceActiveContext("day")
+  setWorkspaceActiveStation("day")
 } else if (layoutParam === "b2ticket") {
   /* The ticket desk of THE-4335 (state=backlog), reached from the page by pressing its row. */
   setWorkspaceTree({ ...s2Tile(["d:backlog/THE-4335"]), history: { entries: ["backlog", "d:backlog/THE-4335"], at: 1 } })
-  setWorkspaceActiveContext("d:backlog/THE-4335")
+  setWorkspaceActiveStation("d:backlog/THE-4335")
 } else if (layoutParam === "g6intake") {
   setWorkspaceTree({ ...s2Tile(["workers"]), history: { entries: ["workers"], at: 0 } })
-  setWorkspaceActiveContext("workers")
+  setWorkspaceActiveStation("workers")
 } else if (layoutParam === "s2subagents") {
   setWorkspaceTree(s2Tile(["s:w-extract", "workers"]))
-  setWorkspaceActiveContext("s:w-extract")
+  setWorkspaceActiveStation("s:w-extract")
 } else if (layoutParam === "s2main") {
   setWorkspaceTree({
     kind: "split",
@@ -316,8 +316,8 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
       { node: s2Tile(["s:w-assess", "d:prs/3268"]), ratio: 1 },
     ],
   })
-  setWorkspaceActiveContext("s:w-extract")
-} else if (layoutParam === "s2contexts") {
+  setWorkspaceActiveStation("s:w-extract")
+} else if (layoutParam === "s2stations") {
   setWorkspaceTree({
     kind: "split",
     direction: "row",
@@ -326,24 +326,24 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
       { node: s2Tile(["prs", "d:prs/3075"]), ratio: 1 },
     ],
   })
-  setWorkspaceActiveContext("workers")
+  setWorkspaceActiveStation("workers")
 } else if (layoutParam === "home") {
   setWorkspaceTree(null)
-  setWorkspaceActiveContext(null)
+  setWorkspaceActiveStation(null)
 } else if (layoutParam === "single") {
   setWorkspaceTree(
-    contextIds.length === 0
+    stationIds.length === 0
       ? null
-      : { kind: "tile", tabs: [...contextIds], active: contextIds[0]! },
+      : { kind: "tile", tabs: [...stationIds], active: stationIds[0]! },
   )
-  setWorkspaceActiveContext(contextIds[0] ?? null)
+  setWorkspaceActiveStation(stationIds[0] ?? null)
 } else if (layoutParam === "nested") {
-  setWorkspaceTree(nestedTree(contextIds))
-  setWorkspaceActiveContext(contextIds[0] ?? null)
+  setWorkspaceTree(nestedTree(stationIds))
+  setWorkspaceActiveStation(stationIds[0] ?? null)
 }
 
 const visualDirectories = [
-  "/Users/brian/.config/tend/contexts",
+  "/Users/brian/.config/tend/stations",
   "/Users/brian/Documents",
   "/Users/brian/dev",
   "/Users/brian/dev/project",
@@ -367,8 +367,8 @@ if (ui === "dock-tip") {
   }
   window.setTimeout(() => hover(0), 200)
 }
-/* `ui=context-menu` opens the focused page's ⋯ (page 1 S2ContextsMenu);
-   `ui=intake` presses the page's + (S2NewWorker); `ui=new-context` presses
+/* `ui=context-menu` opens the focused page's ⋯ (page 1 S2StationsMenu);
+   `ui=intake` presses the page's + (S2NewWorker); `ui=new-station` presses
    the empty Home's New station… (CB-01) so Settings › Stations' offer
    shows; `ui=cut` presses the Day page's + (A3) so the draft's name field
    stands open; `ui=north` presses the + at the foot of the norths (A2) so
@@ -391,7 +391,7 @@ const PRESSED_BY_UI: Readonly<Record<string, string | RegExp>> = {
   "context-menu": "Context menu",
   cut: "Cut a block",
   north: "Add a north",
-  "new-context": /^New station…$/,
+  "new-station": /^New station…$/,
   intake: /^(New worker|Open shell|Send a Toolwright|New plan)$/,
 }
 if (ui in PRESSED_BY_UI || ui.startsWith("press:")) {
@@ -546,7 +546,7 @@ if (ui === "requests-refuse" || ui === "requests-refused") {
   window.setTimeout(() => refuse(0), 400)
 }
 /* `ui=menu:<item>` opens the focused page's ⋯ and presses the item by its
-   label once the menu stands (UX-09-5: Reload context, whose replacement
+   label once the menu stands (UX-09-5: Reload station, whose replacement
    the fixture never serves, so the last-good view is what stands). */
 if (ui.startsWith("menu:")) {
   const item = ui.slice("menu:".length)

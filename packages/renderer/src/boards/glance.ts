@@ -53,14 +53,14 @@ export type Glance = {
   readonly word: string
   readonly hand?: string
   /** The eyebrow beside the dot: the word, then — when the session sits
-   *  in a context another session owns — that context's title. */
+   *  in a station another session owns — that station's title. */
   readonly eyebrow: string
   readonly gone: boolean
 }
 
 /** A session's glance — or, for a session the snapshot no longer holds,
  *  the last name seen for it (no name when never seen) and `gone`. `place`
- *  is the title of the session-owned context the session sits in, when it
+ *  is the title of the session-owned station the session sits in, when it
  *  sits in one: the eyebrow says where the session is — unless the shape
  *  it is linked to already says so (`within`, the shape's own text): a
  *  box titled Review does not print `working · Review` inside itself. */

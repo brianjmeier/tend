@@ -91,7 +91,7 @@ export const bootDaemonWithRollback = async <Value>(options: {
 
 /** How long the owner drain may hold the process after a signal. Long enough
  * for every well-behaved owner to settle its work; short enough that admitted
- * context code blocking forever cannot turn SIGTERM into a hang. */
+ * station code blocking forever cannot turn SIGTERM into a hang. */
 const OWNER_DRAIN_GRACE_MS = 5_000
 
 /** One signal owner shared by SIGTERM and SIGINT. Component ownership closes

@@ -1,8 +1,8 @@
 /** Private process runner for the credential redaction proof: a real daemon
  * whose log is bound to its state directory the way the sidecar binds it. */
 import { join } from "node:path"
-import { createContextChangeLog } from "../contexts/context-change-log"
-import { startContextHosting } from "../contexts/context-hosting"
+import { createStationChangeLog } from "../stations/station-change-log"
+import { startStationHosting } from "../stations/station-hosting"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost } from "../sessions/session-host"
@@ -19,17 +19,17 @@ try {
   const socketPath = join(root, "tend.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-  const changes = createContextChangeLog({ scope: runtime.scope("services"), stateDirectory })
-  const host = startContextHosting({ runtime, contextsRoot: join(root, "contexts"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
+  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
+  const host = startStationHosting({ runtime, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     scope: runtime.scope("services"), socketPath, writer,
     procedures: buildProcedures({
       sessions,
-      drawContext: (id, draw) => host.drawContext(id, draw),
+      drawStation: (id, draw) => host.drawStation(id, draw),
       actionTools: (audience) => host.actionTools(audience),
       releaseMachinePin: async () => {},
-      reloadContext: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
+      reloadStation: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
       credentials: {
         machine: "local",
         list: () => host.credentials(),

@@ -4,6 +4,10 @@ import { join } from "node:path"
 
 import { encodeStateDocumentFile, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "./state-document-version"
 
+/* The fixture main wrote before the station rename; what it reads as now. */
+const stationSpelled = (value: unknown): ReturnType<typeof JSON.parse> =>
+  JSON.parse(JSON.stringify(value).replaceAll('"kind":"context"', '"kind":"station"').replaceAll('"contextId":', '"stationId":'))
+
 describe("the provider migration from a main schema-v4 file", () => {
   test("preserves SDK-08 requests and their opaque bodies while advancing the provider rungs", async () => {
     const raw = JSON.parse(await readFile(join(import.meta.dir, "fixtures", "v4-before-providers.json"), "utf8"))
@@ -12,23 +16,23 @@ describe("the provider migration from a main schema-v4 file", () => {
       buildId: "0.0.1-alpha.46",
     })
 
-    expect(STATE_DOCUMENT_SCHEMA_VERSION).toBe(8)
+    expect(STATE_DOCUMENT_SCHEMA_VERSION).toBe(9)
     expect(restored.schemaVersion).toBe(4)
-    expect(restored.migrations.map((step) => step.from)).toEqual([4, 5, 6, 7])
-    expect(restored.document.requests).toEqual(raw.requests)
-    expect(restored.document.contexts[0]!.sessions[0]!.run).toMatchObject({
+    expect(restored.migrations.map((step) => step.from)).toEqual([4, 5, 6, 7, 8])
+    expect(restored.document.requests).toEqual(stationSpelled(raw.requests))
+    expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({
       kind: "conversation",
       program: "pi",
       sessionFile: "/state/conversations/conv-1/session.jsonl",
       summary: { status: "waiting", ask: { requestId: "ask-1", kind: "select" } },
     })
-    expect(restored.document.contexts[0]!.sessions[0]!.run?.kind === "conversation"
-      ? restored.document.contexts[0]!.sessions[0]!.run.summary.ask
+    expect(restored.document.stations[0]!.sessions[0]!.run?.kind === "conversation"
+      ? restored.document.stations[0]!.sessions[0]!.run.summary.ask
       : undefined).not.toHaveProperty("options")
 
     const written = JSON.parse(encodeStateDocumentFile(restored.document, "0.0.1-alpha.46"))
-    expect(written.schemaVersion).toBe(8)
-    expect(written.requests).toEqual(raw.requests)
+    expect(written.schemaVersion).toBe(9)
+    expect(written.requests).toEqual(stationSpelled(raw.requests))
     expect(restoreStateDocument(written, { now: Date.now(), buildId: "0.0.1-alpha.46" }).document)
       .toEqual(restored.document)
   })

@@ -47,7 +47,7 @@ test("local recovery gates serving while remote convergence remains background-o
   ])
 })
 
-test("only reading-daemon discovery owns a background context poll", () => {
+test("only reading-daemon discovery owns a background station poll", () => {
   expect(daemonHostingPollInterval("local")).toBeUndefined()
   expect(daemonHostingPollInterval("brian@dev.internal")).toBe(0)
 })

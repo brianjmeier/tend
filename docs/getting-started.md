@@ -1,9 +1,9 @@
 # Getting started on the desktop
 
 This page takes a person who has never seen a Tend machine from a release
-download to a first context and a first session. Tend is an alpha: a build
+download to a first station and a first session. Tend is an alpha: a build
 matches its daemon and SDK exactly, and the next alpha may ask you to edit a
-context you wrote against this one.
+station you wrote against this one.
 
 ## 1. Download
 
@@ -25,12 +25,12 @@ program it runs, on the machine that runs it:
 
 | Need | What | Why |
 | --- | --- | --- |
-| An agent program, optional | Any of the four Tend ships adapters for, on your `PATH`: `pi`, **Claude Code** (`claude` 2.1.273 or newer), **Codex** (`codex app-server`) or **OpenCode** (`opencode` 1.18 or newer). None is required to install or open Tend. A new conversation starts on the program its context's `machine` names (`agent`, pi by default), and the conversation's **Provider** menu moves it to any other one, carrying its history across. A program you have not installed, or not signed into, stays in that menu, disabled, with the reason and how to fix it written under its name. Its approvals and permission requests appear as requests on the card. Use a current release; the adapters carry no compatibility layer. See [Providers](agents/providers.md). | Every conversation and Worker is a session of some program; which one is yours to choose. |
-| A terminal multiplexer | `zellij` **0.44.1 or newer**, or `tmux`. A context names which one it uses; both adapters ship in the SDK, and you may write your own. | Session terminals live in a private multiplexer namespace so Tend never touches your own. |
+| An agent program, optional | Any of the four Tend ships adapters for, on your `PATH`: `pi`, **Claude Code** (`claude` 2.1.273 or newer), **Codex** (`codex app-server`) or **OpenCode** (`opencode` 1.18 or newer). None is required to install or open Tend. A new conversation starts on the program its station's `machine` names (`agent`, pi by default), and the conversation's **Provider** menu moves it to any other one, carrying its history across. A program you have not installed, or not signed into, stays in that menu, disabled, with the reason and how to fix it written under its name. Its approvals and permission requests appear as requests on the card. Use a current release; the adapters carry no compatibility layer. See [Providers](agents/providers.md). | Every conversation and Worker is a session of some program; which one is yours to choose. |
+| A terminal multiplexer | `zellij` **0.44.1 or newer**, or `tmux`. A station names which one it uses; both adapters ship in the SDK, and you may write your own. | Session terminals live in a private multiplexer namespace so Tend never touches your own. |
 | Bun, only when you build from a checkout | Bun 1.4.2 or newer to run the daemon from source or build the sidecar yourself. A packaged release carries the runtime, and installs the same runtime on a remote machine it provisions. | The remote daemon is the same build as the app. |
 
 Install the multiplexer on the machine that will run sessions: the desktop for a
-`local(...)` context, the remote machine for an `ssh(...)` one.
+`local(...)` station, the remote machine for an `ssh(...)` one.
 
 ## 3. First run
 
@@ -42,6 +42,12 @@ write; it does not prescribe one. Managed source updates with the app.
 the copy takes over, keeps your settings, and stops updating with Tend. There
 is no return-to-managed action yet; the proposed flow would keep your copy as a
 backup before switching back.
+
+Earlier builds called a station a *context*. If you used one, your stations
+directory may still be `~/.config/tend/contexts` and your files may still say
+`tend.context.ts` and `defineContext`: Tend keeps reading them for now, and
+moves its own state to the new names by itself. Write new stations as
+`tend.station.ts` with `defineStation`.
 
 1. Open Tend. The app starts one durable daemon for your user and shows Home.
    The connection state in the header names what it is waiting on; a daemon
@@ -115,12 +121,12 @@ program's page says exactly what its launch carries:
 
 ## 4. A first remote machine
 
-A context may run on a Linux machine you reach by SSH: `machine: ssh({ host,
+A station may run on a Linux machine you reach by SSH: `machine: ssh({ host,
 terminal })`. On first activation Tend provisions that host with the daemon
 build the app carries, installs a user service for it, and keeps it at the
 app's exact build afterwards. The host needs a login account with a user
 systemd manager (`loginctl enable-linger <user>` if sessions must survive
-logout), and the multiplexer the context named. Launch supports Linux x64
+logout), and the multiplexer the station named. Launch supports Linux x64
 hosts; ARM64 hosts are deferred.
 
 This is the least-tested path in the alpha. A new Tend version is meant to
@@ -136,6 +142,6 @@ LAN, and [Mobile connections](mobile-connections.md) to choose a relay.
 
 ## Where to go next
 
-- What a context is and what the SDK promises: [`docs/rebuild-plan.md`](rebuild-plan.md).
+- What a station is and what the SDK promises: [`docs/rebuild-plan.md`](rebuild-plan.md).
 - How the runtime is built: [`docs/architecture.md`](architecture.md).
 - Cutting a release: [`docs/releases.md`](releases.md).

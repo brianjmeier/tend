@@ -32,7 +32,7 @@ const session = (id: string, extra: Partial<RawLaunchSessionRecord> = {}): RawLa
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "pi" },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   ...extra,
 })
 
@@ -54,14 +54,36 @@ const configuredSession = (
 const documentOf = (sessions: SessionRecord[]): StateDocument => ({
   ...emptyStateDocument(),
   revision: 7,
-  contexts: [
+  stations: [
     { id: "workers", title: "Workers", updatedRevision: 3, draw: null, view: null, pendingVersion: null, conditions: [], sessions },
   ],
 })
 
+/** A document as every build before schema 9 spelled it: the station
+ *  rename's keys and values in their pre-rename spelling. */
+const preRename = (document: unknown): Record<string, unknown> =>
+  JSON.parse(
+    JSON.stringify(document)
+      .replaceAll('"stations":', '"contexts":')
+      .replaceAll('"stationId":', '"contextId":')
+      .replaceAll('"station":', '"context":')
+      .replaceAll('"kind":"station"', '"kind":"context"')
+      .replaceAll('"station-unavailable"', '"context-unavailable"'),
+  )
+
+/** The inverse, for a pre-rename file read back at the current schema. */
+const stationSpelled = (document: unknown): Record<string, unknown> =>
+  JSON.parse(
+    JSON.stringify(document)
+      .replaceAll('"contexts":', '"stations":')
+      .replaceAll('"contextId":', '"stationId":')
+      .replaceAll('"context":', '"station":')
+      .replaceAll('"kind":"context"', '"kind":"station"')
+      .replaceAll('"context-unavailable"', '"station-unavailable"'),
+  )
+
 /** The document as every build before versioning wrote it: no envelope. */
-const unversioned = (document: StateDocument): Record<string, unknown> =>
-  JSON.parse(JSON.stringify(document))
+const unversioned = (document: StateDocument): Record<string, unknown> => preRename(document)
 
 describe("the ladder", () => {
   test("has one rung per version, contiguous from zero, and ends at the version this build writes", () => {
@@ -78,7 +100,7 @@ describe("the ladder", () => {
     expect(restored.migrations).toEqual([])
     expect(restored.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
     expect(restored.writtenBy).toBe("0.0.1-alpha.15")
-    expect(restored.document.contexts[0]!.sessions[0]).not.toHaveProperty("subtitle")
+    expect(restored.document.stations[0]!.sessions[0]).not.toHaveProperty("subtitle")
   })
 
   test("the file carries the envelope first and the document after it", () => {
@@ -102,21 +124,21 @@ describe("version 0 → 1: the oldest supported document", () => {
   test("a record from before the clocks is stamped with its first sighting; a stamped one is left alone", () => {
     const stamped = session("new", { createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z" })
     const raw = unversioned(documentOf([session("old"), stamped]))
-    const [old, kept] = restore(raw).document.contexts[0]!.sessions
+    const [old, kept] = restore(raw).document.stations[0]!.sessions
     expect(old).toMatchObject({ createdAt: "2026-09-03T12:00:00.000Z", lastActiveAt: "2026-09-03T12:00:00.000Z" })
     expect(kept).toEqual(stamped)
   })
 
   test("a record with a creation but no activity takes its creation as its last move", () => {
     const raw = unversioned(documentOf([session("half", { createdAt: "2026-09-03T10:00:00.000Z" })]))
-    expect(restore(raw).document.contexts[0]!.sessions[0]).toMatchObject({
+    expect(restore(raw).document.stations[0]!.sessions[0]).toMatchObject({
       createdAt: "2026-09-03T10:00:00.000Z",
       lastActiveAt: "2026-09-03T10:00:00.000Z",
     })
   })
 
   test("the archive is stamped too, so a restored record prints an age", () => {
-    const raw = unversioned({ ...documentOf([]), archived: [{ contextId: "workers", session: session("shelved") }] })
+    const raw = unversioned({ ...documentOf([]), archived: [{ stationId: "workers", session: session("shelved") }] })
     expect(restore(raw).document.archived[0]!.session).toMatchObject({
       createdAt: "2026-09-03T12:00:00.000Z",
       lastActiveAt: "2026-09-03T12:00:00.000Z",
@@ -126,14 +148,14 @@ describe("version 0 → 1: the oldest supported document", () => {
   test("a context written before recency existed reads as revision zero", () => {
     const raw = unversioned(documentOf([]))
     delete (raw.contexts as Record<string, unknown>[])[0]!.updatedRevision
-    expect(restore(raw).document.contexts[0]!.updatedRevision).toBe(0)
+    expect(restore(raw).document.stations[0]!.updatedRevision).toBe(0)
   })
 
   test("a rung meets a shape it does not know without hiding it from the decoder", () => {
     const { archived: _absent, ...withoutArchive } = unversioned(documentOf([]))
     expect(() => restore(withoutArchive)).toThrow(/is missing "archived"/)
-    expect(() => restore({ ...unversioned(documentOf([])), contexts: "nope" })).toThrow(/contexts must be an array/)
-    expect(() => restore({ ...unversioned(documentOf([])), contexts: [7] })).toThrow(/contexts\[0\] must be an object/)
+    expect(() => restore({ ...unversioned(documentOf([])), contexts: "nope" })).toThrow(/stations must be an array/)
+    expect(() => restore({ ...unversioned(documentOf([])), contexts: [7] })).toThrow(/stations\[0\] must be an object/)
   })
 
   test("what a rung lifts encodes as a current file that restores as itself, with no rung to climb", () => {
@@ -183,7 +205,7 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
         ok: { outcome: "result", result: { sessionId: "s" } },
       }),
     )
-    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(restored.document.invocations).toEqual({
       [stamped]: { outcome: "error", message: "no" },
       ok: { outcome: "result", result: { sessionId: "s" } },
@@ -197,7 +219,7 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
   /* The document as a version-2 build wrote it while the feed existed: the
      one user's record and a context's projected rows. */
   const withFeed = (): Record<string, unknown> => {
-    const file = JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)) as Record<string, unknown>
+    const file = preRename(JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)))
     const [context] = file.contexts as Record<string, unknown>[]
     return {
       ...file,
@@ -213,14 +235,14 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
 
   test("the record and every context's rows are dropped; everything else restores exactly", () => {
     const restored = restore(withFeed())
-    expect(restored.migrations.map((step) => step.from)).toEqual([2, 3, 4, 5, 6, 7])
+    expect(restored.migrations.map((step) => step.from)).toEqual([2, 3, 4, 5, 6, 7, 8])
     expect(restored.document).not.toHaveProperty("inbox")
-    expect(restored.document.contexts[0]).not.toHaveProperty("inboxItems")
+    expect(restored.document.stations[0]).not.toHaveProperty("inboxItems")
     expect(restored.document).toEqual(documentOf([]))
   })
 
   test("a document that never carried the feed passes the rung unchanged", () => {
-    const raw = { ...JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)), schemaVersion: 2 }
+    const raw = { ...preRename(JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD))), schemaVersion: 2 }
     expect(restore(raw).document).toEqual(documentOf([]))
   })
 
@@ -232,14 +254,14 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
   })
 
   test("a current file that still carries the feed is refused for what it is, never silently dropped", () => {
-    expect(() => restore({ ...withFeed(), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/"inbox"/)
-    const { inbox: _inbox, ...rowsOnly } = withFeed()
+    expect(() => restore({ ...stationSpelled(withFeed()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/"inbox"/)
+    const { inbox: _inbox, ...rowsOnly } = stationSpelled(withFeed())
     expect(() => restore({ ...rowsOnly, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/"inboxItems"/)
   })
 
   test("a shape the rung does not know is left for the decoder", () => {
-    expect(() => restore({ ...withFeed(), contexts: "nope" })).toThrow(/contexts must be an array/)
-    expect(() => restore({ ...withFeed(), contexts: [7] })).toThrow(/contexts\[0\] must be an object/)
+    expect(() => restore({ ...withFeed(), contexts: "nope" })).toThrow(/stations must be an array/)
+    expect(() => restore({ ...withFeed(), contexts: [7] })).toThrow(/stations\[0\] must be an object/)
   })
 
   test("every failed-launch record goes: a replayable refusal keeps its outcome, message and code; one kept under a minted key goes whole", () => {
@@ -283,8 +305,8 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
       Array.from({ length: STATE_DOCUMENT_SCHEMA_VERSION }, (_, index) => index),
     )
     expect(restored.document).not.toHaveProperty("inbox")
-    expect(restored.document.contexts.map((context) => context.id)).toEqual((raw.contexts as Array<{ id: string }>).map((context) => context.id))
-    for (const context of restored.document.contexts) expect(context).not.toHaveProperty("inboxItems")
+    expect(restored.document.stations.map((context) => context.id)).toEqual((raw.contexts as Array<{ id: string }>).map((context) => context.id))
+    for (const context of restored.document.stations) expect(context).not.toHaveProperty("inboxItems")
   })
 })
 
@@ -295,10 +317,10 @@ describe("version 3 → 4: requests arrive, none standing", () => {
     expect(raw).not.toHaveProperty("requests")
     const restored = restore(raw)
     expect(restored.schemaVersion).toBe(3)
-    expect(restored.migrations.map((step) => step.from)).toEqual([3, 4, 5, 6, 7])
+    expect(restored.migrations.map((step) => step.from)).toEqual([3, 4, 5, 6, 7, 8])
     expect(restored.document.requests).toEqual([])
     const { schemaVersion: _version, buildId: _build, ...document } = raw
-    expect(restored.document).toEqual({ ...(document as unknown as StateDocument), requests: [] })
+    expect(restored.document).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
   })
 
   test("what the rung lifts writes as a current file that restores as itself", async () => {
@@ -316,7 +338,7 @@ describe("version 3 → 4: requests arrive, none standing", () => {
 
   const request = {
     id: "req-1",
-    from: { kind: "context", contextId: "backlog" },
+    from: { kind: "station", stationId: "backlog" },
     to: "workers",
     kind: "delegate",
     input: { goal: "ship it", refs: [] },
@@ -370,7 +392,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
       ...extra,
     })
   const atVersion4 = (document: StateDocument): Record<string, unknown> => ({
-    ...JSON.parse(encodeStateDocumentFile(document, "0.0.1-alpha.16")),
+    ...preRename(JSON.parse(encodeStateDocumentFile(document, "0.0.1-alpha.16"))),
     schemaVersion: 4,
   })
   const askOf = (record: SessionRecord | undefined): unknown => {
@@ -396,39 +418,39 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
     const terminal = session("plain")
     const restored = restore(atVersion4({
       ...documentOf([live, terminal]),
-      archived: [{ contextId: "workers", session: shelved }],
+      archived: [{ stationId: "workers", session: shelved }],
     }))
-    expect(restored.migrations.map((step) => step.from)).toEqual([4, 5, 6, 7])
+    expect(restored.migrations.map((step) => step.from)).toEqual([4, 5, 6, 7, 8])
     expect(restored.schemaVersion).toBe(4)
     const askWithoutLabels = { requestId: "r1", kind: "select" as const, allowFreeform: true }
-    expect(restored.document.contexts[0]!.sessions[0]!.run).toEqual({
+    expect(restored.document.stations[0]!.sessions[0]!.run).toEqual({
       kind: "conversation",
       program: "pi",
       stateDir: "/state/conversations/talk",
       summary: { ...summary, ask: askWithoutLabels },
       draft: "half a sentence",
     })
-    expect(restored.document.contexts[0]!.sessions[0]).toMatchObject({ parentId: "parent" })
+    expect(restored.document.stations[0]!.sessions[0]).toMatchObject({ parentId: "parent" })
     expect(restored.document.archived[0]!.session).toMatchObject({ id: "shelved", lastActiveAt: "2026-09-03T11:00:00.000Z" })
     expect(askOf(restored.document.archived[0]!.session)).toEqual(askWithoutLabels)
-    expect(restored.document.contexts[0]!.sessions[1]).toEqual(terminal)
-    expect(askOf(restored.document.contexts[0]!.sessions[1])).toBeUndefined()
+    expect(restored.document.stations[0]!.sessions[1]).toEqual(terminal)
+    expect(askOf(restored.document.stations[0]!.sessions[1])).toBeUndefined()
   })
 
   test("a label at the glance's old line is an old label and drops; one character more is corruption the strict decoder refuses, live and archived alike", () => {
     const old = { ...summary, ask: { ...labels, options: [atLimit, ""] } }
     const restored = restore(atVersion4({
       ...documentOf([talk(old)]),
-      archived: [{ contextId: "workers", session: talk(old, { id: "shelved" }) }],
+      archived: [{ stationId: "workers", session: talk(old, { id: "shelved" }) }],
     }))
     const askWithoutLabels = { requestId: "r1", kind: "select" as const, allowFreeform: true }
-    expect(askOf(restored.document.contexts[0]!.sessions[0])).toEqual(askWithoutLabels)
+    expect(askOf(restored.document.stations[0]!.sessions[0])).toEqual(askWithoutLabels)
     expect(askOf(restored.document.archived[0]!.session)).toEqual(askWithoutLabels)
     const over = { ...summary, ask: { ...labels, options: [`${atLimit}l`] } }
     expect(() => restore(atVersion4(documentOf([talk(over)])))).toThrow(/options\[0\]/)
     expect(() => restore(atVersion4({
       ...documentOf([]),
-      archived: [{ contextId: "workers", session: talk(over, { id: "shelved" }) }],
+      archived: [{ stationId: "workers", session: talk(over, { id: "shelved" }) }],
     }))).toThrow(/options\[0\]/)
   })
 
@@ -451,7 +473,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
       talk({ ...summary, ask: words }, { id: "c" }),
       talk(askless, { id: "d" }),
     ])))
-    const sessions = restored.document.contexts[0]!.sessions
+    const sessions = restored.document.stations[0]!.sessions
     expect(askOf(sessions[0])).toEqual(records)
     expect(askOf(sessions[1])).toEqual(empty)
     expect(askOf(sessions[2])).toEqual(words)
@@ -492,9 +514,9 @@ describe("version 5 → 6: conversations record only authored launch overrides",
 
   test("the rung rewrites nothing: a legacy record keeps its raw launch bytes and every other fact", () => {
     const restored = restore(atVersion5(documentOf([legacy])))
-    expect(restored.migrations.map((step) => step.from)).toEqual([5, 6, 7])
+    expect(restored.migrations.map((step) => step.from)).toEqual([5, 6, 7, 8])
     expect(restored.schemaVersion).toBe(5)
-    const record = restored.document.contexts[0]!.sessions[0]!
+    const record = restored.document.stations[0]!.sessions[0]!
     /* The launch is the same object bytes: no `kind` was manufactured and no
        recorded environment was reinterpreted or stripped. */
     expect(JSON.parse(JSON.stringify(record.launch))).toEqual({
@@ -512,15 +534,15 @@ describe("version 5 → 6: conversations record only authored launch overrides",
     })
     const file = JSON.parse(encodeStateDocumentFile({
       ...documentOf([configured]),
-      archived: [{ contextId: "workers", session: { ...configured, id: "shelved" } }],
+      archived: [{ stationId: "workers", session: { ...configured, id: "shelved" } }],
     }, BUILD))
     expect(file.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
     const again = restore(file)
     expect(again.migrations).toEqual([])
     /* The variant, the resume, the draft and the history facts all survive
        the durable document and the archive whole. */
-    expect(again.document.contexts[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
-    expect(again.document.contexts[0]!.sessions[0]!.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
+    expect(again.document.stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
+    expect(again.document.stations[0]!.sessions[0]!.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
     expect(again.document.archived[0]!.session.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
     expect(again.document.archived[0]!.session.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
   })
@@ -544,10 +566,10 @@ describe("version 6 → 7: conversations record the read roots captured at spawn
       schemaVersion: 6,
     }
     const restored = restore(raw)
-    expect(restored.migrations.map((step) => step.from)).toEqual([6, 7])
+    expect(restored.migrations.map((step) => step.from)).toEqual([6, 7, 8])
     expect(restored.schemaVersion).toBe(6)
-    expect(restored.document.contexts[0]!.sessions[0]!.run).not.toHaveProperty("transcriptAccess")
-    expect(restored.document.contexts[0]!.sessions[0]!.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
+    expect(restored.document.stations[0]!.sessions[0]!.run).not.toHaveProperty("transcriptAccess")
+    expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
   })
 
   test("a grant written at the current schema reopens whole with no rung to climb", () => {
@@ -571,7 +593,7 @@ describe("version 6 → 7: conversations record the read roots captured at spawn
     expect(file.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
     const again = restore(file)
     expect(again.migrations).toEqual([])
-    expect(again.document.contexts[0]!.sessions[0]!.run).toMatchObject({
+    expect(again.document.stations[0]!.sessions[0]!.run).toMatchObject({
       transcriptAccess: {
         epoch: 3,
         roots: [
@@ -585,7 +607,7 @@ describe("version 6 → 7: conversations record the read roots captured at spawn
 
 describe("a document a newer build wrote", () => {
   test("is refused with both schema versions and both builds named, as its own error", () => {
-    const raw = { ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.9" }
+    const raw = { ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.9" }
     let caught: unknown
     try {
       restore(raw)
@@ -606,11 +628,11 @@ describe("a document a newer build wrote", () => {
   test("is refused by build order at the current schema too: a newer build's document is never rewritten by an older one", () => {
     /* The schema is compared first; then the build, in SemVer order with
        prereleases (CS-04's rule, shared through packages/protocol). */
-    expect(() => restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.0" }))
+    expect(() => restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.0" }))
       .toThrow(StateDocumentNewerError)
     let caught: unknown
     try {
-      restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.17" })
+      restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.17" })
     } catch (error) {
       caught = error
     }
@@ -623,17 +645,17 @@ describe("a document a newer build wrote", () => {
     expect(refusal.message).toContain(`this build (${BUILD}) is older`)
     expect(refusal.message).toContain("not corrupt")
     /* A release outranks its prereleases; an older prerelease and the same build are fine. */
-    expect(() => restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1" }))
+    expect(() => restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1" }))
       .toThrow(StateDocumentNewerError)
-    expect(restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.15" }).document)
+    expect(restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.15" }).document)
       .toEqual(emptyStateDocument())
-    expect(restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD }).document)
+    expect(restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD }).document)
       .toEqual(emptyStateDocument())
   })
 
   test("a build id that is not a version orders nothing, so the document is read", () => {
-    expect(restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "dev" }).writtenBy).toBe("dev")
-    expect(restoreStateDocument({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.2" }, { now: NOW, buildId: "test" }).writtenBy).toBe("0.0.2")
+    expect(restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "dev" }).writtenBy).toBe("dev")
+    expect(restoreStateDocument({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.2" }, { now: NOW, buildId: "test" }).writtenBy).toBe("0.0.2")
   })
 })
 
@@ -655,11 +677,11 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     )
     expect(restored.document).not.toHaveProperty("writerBuild")
     expect(restored.document.revision).toBe(42)
-    expect(restored.document.contexts[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
+    expect(restored.document.stations[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
     /* Its empty Inbox record goes with the 2 → 3 rung; the rest is whole. */
     expect(raw).toHaveProperty("inbox")
     const { writerBuild: _stamp, inbox: _inbox, ...document } = raw
-    expect(restored.document).toEqual({ ...(document as unknown as StateDocument), requests: [] })
+    expect(restored.document).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
   })
 
   test("the reviewer's reproduction: a document of this shape is never an unknown key", async () => {
@@ -736,14 +758,14 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
   const DIGEST = "a".repeat(64)
   const fileRef = (fields: Record<string, unknown> = {}) => ({ file: "tend-handoff.json", sha256: DIGEST, rows: 2, bytes: 180, ...fields })
   const restoreSwitched = (handoff: unknown) =>
-    restore({ ...unversioned(documentOf([switched(handoff)])), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD })
+    restore({ ...stationSpelled(documentOf([switched(handoff)])), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD })
 
   test("the source program, envelope nonce, the carried rows' file reference and lifecycle survive encode and restore", () => {
     const handoff = { lifecycle: "pending" as const, from: "fake-a", nonce: NONCE, prefix: fileRef() }
     const document = documentOf([switched(handoff)])
     const encoded = encodeStateDocumentFile(document, BUILD)
     const restored = restore(JSON.parse(encoded))
-    const run = restored.document.contexts[0]!.sessions[0]!.run
+    const run = restored.document.stations[0]!.sessions[0]!.run
     expect(run).toMatchObject({ program: "fake-b", handoff })
     /* The rows never ride the document: only their file's name and pins do. */
     expect(encoded).not.toContain("first attempt")
@@ -769,17 +791,99 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
   })
 
   const withRetired = (retired: unknown) =>
-    restore({ ...unversioned(documentOf([configuredSession("s", {
+    restore({ ...stationSpelled(documentOf([configuredSession("s", {
       run: { kind: "conversation", program: "fake-b", stateDir: "/state/conversations/s-0123456789ab", summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 }, retired } as never,
     })])), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD })
 
   test("the directories earlier programs kept round-trip in order, bounded; an empty, overlong or non-path list is refused", () => {
     const retired = ["/state/conversations/s", "/state/conversations/s-aaaaaaaaaaaa"]
-    expect(withRetired(retired).document.contexts[0]!.sessions[0]!.run).toMatchObject({ retired })
+    expect(withRetired(retired).document.stations[0]!.sessions[0]!.run).toMatchObject({ retired })
     expect(() => withRetired(Array.from({ length: CONVERSATION_RETIRED_MAX }, (_, index) => `/state/conversations/s-${String(index)}`))).not.toThrow()
     expect(() => withRetired(Array.from({ length: CONVERSATION_RETIRED_MAX + 1 }, (_, index) => `/state/conversations/s-${String(index)}`))).toThrow(/retired must hold between 1 and 16 paths/)
     expect(() => withRetired([])).toThrow(/retired must hold/)
     expect(() => withRetired([""])).toThrow(/retired\[0\] must not be empty/)
     expect(() => withRetired([7])).toThrow(/retired\[0\]/)
+  })
+})
+
+describe("version 8 → 9: the station rename", () => {
+  /* What an alpha.57 daemon wrote, spelled as it spelled it — including
+     opaque draws whose authors happened to use the word. */
+  const opaque = { context: { kept: "as the author wrote it" }, contextId: "not Tend's" }
+  const hand = { context: "workers" }
+  const board = {
+    revision: 2, shapes: [{ id: "a", kind: "text", x: 0, y: 0, text: "context" }], selection: ["a"], selectedBy: hand,
+    comments: [{
+      id: "c1", target: { shape: "a", at: { x: 0, y: 0 } }, author: hand, body: "why", state: "resolved", revision: 2,
+      createdAt: "2026-09-29T10:00:00.000Z", sentAt: "2026-09-29T10:00:00.000Z", to: "sess-1", resolvedAt: "2026-09-29T10:01:00.000Z",
+      resolvedBy: hand, replies: [{ author: hand, body: "done", at: "2026-09-29T10:01:00.000Z" }],
+    }],
+  }
+  const v8Session = {
+    ...session("sess-1"),
+    card: { context: opaque, agent: null },
+    refs: [{ kind: "pr", id: "7", target: { context: "prs", desk: "7" } }],
+    lifecycleOwner: { contextId: "workers" },
+    mail: { revision: 1, bytes: 1, messages: [{ id: "m", revision: 1, from: { kind: "context", contextId: "prs" }, body: "hi", createdAt: "2026-09-29T10:00:00Z" }] },
+  }
+  const author = { kind: "context", contextId: "backlog" }
+  const agentKey = JSON.stringify(["agent", 3, "contexts.start", "inv-1"])
+  const replacementKey = JSON.stringify(["context-source-replacement", "req"])
+  const v8 = {
+    schemaVersion: 8,
+    buildId: "0.0.1-alpha.16",
+    revision: 9,
+    contexts: [{
+      id: "workers", title: "Workers", updatedRevision: 3, draw: opaque, view: null, pendingVersion: null,
+      conditions: [{ kind: "context-unavailable", detail: "the context directory is gone" }],
+      boards: { notes: board },
+      sessions: [v8Session],
+    }],
+    archived: [{ contextId: "workers", session: { ...v8Session, id: "sess-0" } }],
+    invocations: { [agentKey]: { outcome: "result", result: {} }, [replacementKey]: { outcome: "result", result: {} } },
+    retainedInvocations: [agentKey],
+    requests: [{
+      id: "req-1", from: author, to: "workers", kind: "delegate", input: opaque, openedAt: "2026-09-29T10:00:00.000Z", openedRevision: 5,
+      outcome: { state: "settled", result: opaque, at: "2026-09-29T10:01:00.000Z", by: author },
+    }],
+  }
+
+  test("every field naming the Tend unit takes the station spelling; draws, results and inputs keep every byte", () => {
+    const restored = restore(v8)
+    expect(restored.migrations.map((step) => step.from)).toEqual([8])
+    const [station] = restored.document.stations
+    expect(station!.draw).toEqual(opaque)
+    expect(station!.conditions).toEqual([{ kind: "station-unavailable", detail: "the context directory is gone" }])
+    expect(station!.boards!.notes).toMatchObject({
+      shapes: board.shapes, selectedBy: { station: "workers" },
+      comments: [{ author: { station: "workers" }, resolvedBy: { station: "workers" }, replies: [{ author: { station: "workers" } }] }],
+    })
+    for (const held of [station!.sessions[0]!, restored.document.archived[0]!.session]) {
+      expect(held.card).toEqual({ station: opaque, agent: null })
+      expect(held.refs).toEqual([{ kind: "pr", id: "7", target: { station: "prs", desk: "7" } }])
+      expect(held.lifecycleOwner).toEqual({ stationId: "workers" })
+      expect(held.mail!.messages[0]!.from).toEqual({ kind: "station", stationId: "prs" })
+    }
+    expect(restored.document.archived[0]!.stationId).toBe("workers")
+    expect(restored.document.requests[0]).toMatchObject({
+      from: { kind: "station", stationId: "backlog" }, input: opaque,
+      outcome: { result: opaque, by: { kind: "station", stationId: "backlog" } },
+    })
+    const stationAgentKey = JSON.stringify(["agent", 3, "stations.start", "inv-1"])
+    expect(Object.keys(restored.document.invocations).sort()).toEqual(
+      [stationAgentKey, JSON.stringify(["station-source-replacement", "req"])].sort(),
+    )
+    expect(restored.document.retainedInvocations).toEqual([stationAgentKey])
+  })
+
+  test("what the rung lifts writes as a current file that restores as itself", () => {
+    const once = restore(v8).document
+    const again = restore(JSON.parse(encodeStateDocumentFile(once, BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.document).toEqual(once)
+  })
+
+  test("a file carrying both spellings is refused by the decoder, never resolved by a silent winner", () => {
+    expect(() => restore({ ...v8, stations: [] })).toThrow(/unknown key "contexts"/)
   })
 })

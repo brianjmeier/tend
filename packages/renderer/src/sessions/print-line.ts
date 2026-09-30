@@ -20,7 +20,7 @@ const outputRate = (rate: number | null): string | undefined =>
  *  moment (after a compaction or an abort while the session lives on) keeps
  *  `previous` (the last facts the line printed) rather than print an empty
  *  line under a session that cost (ledger 76). The rate needs the chips'
- *  facts beside it: a bare pace with no context or cost is not a line. */
+ *  facts beside it: a bare pace with no station or cost is not a line. */
 export const printFactsOf = (model: ChatModel, previous: readonly string[] = []): readonly string[] => {
   const chips = model.chips
   if (chips.length === 0) return previous.length > 0 && model.status !== "exited" && model.synced ? previous : []

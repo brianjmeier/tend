@@ -1,18 +1,18 @@
 import { describe, expect, test } from "bun:test"
 
-import type { TendContextRequest } from "../../../protocol/src/client"
+import type { TendStationRequest } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 
 const NOW = Date.parse("2026-09-23T12:00:00.000Z")
 
 const names: RequestNames = {
-  context: (id) => ({ backlog: "Backlog", workers: "Workers" } as Record<string, string>)[id],
+  station: (id) => ({ backlog: "Backlog", workers: "Workers" } as Record<string, string>)[id],
   session: (id) => (id === "sess-1" ? "Planner" : undefined),
 }
 
-const request = (extra: Partial<TendContextRequest>): TendContextRequest => ({
+const request = (extra: Partial<TendStationRequest>): TendStationRequest => ({
   id: "req-1",
-  from: { kind: "context", contextId: "backlog" },
+  from: { kind: "station", stationId: "backlog" },
   to: "workers",
   kind: "delegate",
   input: { goal: "Ship" },
@@ -28,8 +28,8 @@ describe("a station's request rows", () => {
         request({}),
         request({ id: "req-2", from: { kind: "agent", sessionId: "sess-1" } }),
         request({ id: "req-3", from: { kind: "user" }, kind: "Anything-Goes?" }),
-        request({ id: "req-4", from: { kind: "context", contextId: "workers" }, to: "backlog", openedAt: "2026-09-21T12:00:00.000Z", outcome: { state: "settled", result: [1, 2], at: "2026-09-22T00:00:00.000Z", by: { kind: "agent", sessionId: "sess-1" } } }),
-        request({ id: "req-5", from: { kind: "context", contextId: "workers" }, to: "gone", outcome: { state: "refused", refusal: "Context gone is no longer on this daemon.", at: "2026-09-22T00:00:00.000Z" } }),
+        request({ id: "req-4", from: { kind: "station", stationId: "workers" }, to: "backlog", openedAt: "2026-09-21T12:00:00.000Z", outcome: { state: "settled", result: [1, 2], at: "2026-09-22T00:00:00.000Z", by: { kind: "agent", sessionId: "sess-1" } } }),
+        request({ id: "req-5", from: { kind: "station", stationId: "workers" }, to: "gone", outcome: { state: "refused", refusal: "Station gone is no longer on this daemon.", at: "2026-09-22T00:00:00.000Z" } }),
         request({ id: "req-6", from: { kind: "agent", sessionId: "sess-unknown" } }),
       ],
       "workers",
@@ -49,7 +49,7 @@ describe("a station's request rows", () => {
     expect(rows[3]!.answeredBy).toBe("Planner")
     expect(rows[4]).not.toHaveProperty("answeredBy")
     expect(rows[3]!.answer).toEqual({ result: [1, 2] })
-    expect(rows[4]!.answer).toEqual({ refusal: "Context gone is no longer on this daemon." })
+    expect(rows[4]!.answer).toEqual({ refusal: "Station gone is no longer on this daemon." })
     expect(rows[0]!.input).toEqual({ goal: "Ship" })
   })
 

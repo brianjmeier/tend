@@ -1,5 +1,5 @@
 /**
- * The palette a context reads through `sessions.agentInfo`: the program's
+ * The palette a station reads through `sessions.agentInfo`: the program's
  * commands, models and effort levels, built from its `ProgramDescription`
  * — or the program's own palette objects when it kept them in `detail`.
  * Nothing here matches on a program's word: the reserved setting ids are

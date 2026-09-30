@@ -4,9 +4,9 @@
  * The pane tree (`workspace-layout.ts`) addresses tabs by id and never
  * looks inside one. Slice 1 extends the tab kinds (h2: session · desk ·
  * terminal · page) by giving each kind a prefix; a bare id — no prefix —
- * is a context page, which is exactly what every tree persisted before
+ * is a station page, which is exactly what every tree persisted before
  * this slice held, so an old document reads as pages without migration.
- * Context ids are `[A-Za-z0-9][A-Za-z0-9_-]*` (no colon), so a prefix
+ * Station ids are `[A-Za-z0-9][A-Za-z0-9_-]*` (no colon), so a prefix
  * can never collide with one.
  */
 
@@ -15,8 +15,8 @@ import { sessionKey, sessionOfKey } from "../../../kit/src/session-key"
 export type TabRef =
   | { readonly kind: "session"; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly sessionId: string }
-  | { readonly kind: "page"; readonly contextId: string }
-  | { readonly kind: "desk"; readonly contextId: string; readonly key: string }
+  | { readonly kind: "page"; readonly stationId: string }
+  | { readonly kind: "desk"; readonly stationId: string; readonly key: string }
   /** Home: the palette as a page (rulings 4, G19-C). */
   | { readonly kind: "home" }
   | { readonly kind: "archive" }
@@ -32,19 +32,19 @@ export const SETTINGS_TAB = "p:settings"
 
 export const sessionTab = (sessionId: string): string => `s:${sessionId}`
 export const terminalTab = (sessionId: string): string => `t:${sessionId}`
-export const pageTab = (contextId: string): string => contextId
-export const deskTab = (contextId: string, key: string): string =>
-  `d:${contextId}/${key}`
+export const pageTab = (stationId: string): string => stationId
+export const deskTab = (stationId: string, key: string): string =>
+  `d:${stationId}/${key}`
 export const emptyTab = (nonce: string): string => `e:${nonce}`
 /**
- * Where a session's place is (DK-09): its own context's desk, keyed by the
+ * Where a session's place is (DK-09): its own station's desk, keyed by the
  * session. One verb — take me to this session — and one tab for it, whether
  * it was asked for from a row, the sidebar or ⌘K. `sessionTab` below stays
  * for the trees that were saved before this and for the detached window's
  * own port; nothing makes a new one.
  */
-export const sessionDeskTab = (contextId: string, sessionId: string): string =>
-  deskTab(contextId, sessionKey(sessionId))
+export const sessionDeskTab = (stationId: string, sessionId: string): string =>
+  deskTab(stationId, sessionKey(sessionId))
 export const settingsTab = (section: string): string => `${SETTINGS_TAB}/${section}`
 
 export const encodeTab = (ref: TabRef): string => {
@@ -54,9 +54,9 @@ export const encodeTab = (ref: TabRef): string => {
     case "terminal":
       return terminalTab(ref.sessionId)
     case "page":
-      return pageTab(ref.contextId)
+      return pageTab(ref.stationId)
     case "desk":
-      return deskTab(ref.contextId, ref.key)
+      return deskTab(ref.stationId, ref.key)
     case "home":
       return HOME_TAB
     case "archive":
@@ -70,7 +70,7 @@ export const encodeTab = (ref: TabRef): string => {
 
 export const decodeTab = (id: string): TabRef => {
   const colon = id.indexOf(":")
-  if (colon !== 1) return { kind: "page", contextId: id }
+  if (colon !== 1) return { kind: "page", stationId: id }
   const rest = id.slice(2)
   switch (id[0]) {
     case "s":
@@ -80,8 +80,8 @@ export const decodeTab = (id: string): TabRef => {
     case "d": {
       const slash = rest.indexOf("/")
       return slash <= 0
-        ? { kind: "page", contextId: rest }
-        : { kind: "desk", contextId: rest.slice(0, slash), key: rest.slice(slash + 1) }
+        ? { kind: "page", stationId: rest }
+        : { kind: "desk", stationId: rest.slice(0, slash), key: rest.slice(slash + 1) }
     }
     case "e":
       return { kind: "empty", nonce: rest }
@@ -90,9 +90,9 @@ export const decodeTab = (id: string): TabRef => {
       if (rest === "archive") return { kind: "archive" }
       if (rest === "settings") return { kind: "settings" }
       if (rest.startsWith("settings/") && rest.length > "settings/".length) return { kind: "settings", section: rest.slice("settings/".length) }
-      return { kind: "page", contextId: id }
+      return { kind: "page", stationId: id }
     default:
-      return { kind: "page", contextId: id }
+      return { kind: "page", stationId: id }
   }
 }
 
@@ -107,25 +107,25 @@ export const sessionOfTab = (id: string): string | null => {
   return ref.kind === "desk" ? sessionOfKey(ref.key) : null
 }
 
-/** The context a tab belongs to, when it belongs to one. */
-export const tabContextId = (ref: TabRef): string | null =>
-  ref.kind === "page" || ref.kind === "desk" ? ref.contextId : null
+/** The station a tab belongs to, when it belongs to one. */
+export const tabStationId = (ref: TabRef): string | null =>
+  ref.kind === "page" || ref.kind === "desk" ? ref.stationId : null
 
 /**
- * Whether a tab still names something on the board: a session or context
+ * Whether a tab still names something on the board: a session or station
  * the snapshot holds, a fixed page, an empty pane. A desk keyed by a
  * session is that session's own and leaves with it (DK-13); any other desk
- * follows its context — the key's own life is the view's to judge.
+ * follows its station — the key's own life is the view's to judge.
  */
 export const tabIsLive = (
   id: string,
   live: {
-    readonly contextIds: ReadonlySet<string>
+    readonly stationIds: ReadonlySet<string>
     readonly sessionIds: ReadonlySet<string>
   },
 ): boolean => {
   const session = sessionOfTab(id)
   if (session !== null) return live.sessionIds.has(session)
-  const contextId = tabContextId(decodeTab(id))
-  return contextId === null || live.contextIds.has(contextId)
+  const stationId = tabStationId(decodeTab(id))
+  return stationId === null || live.stationIds.has(stationId)
 }

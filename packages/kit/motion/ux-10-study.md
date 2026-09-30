@@ -1,7 +1,7 @@
 # UX-10 Blender moving studies
 
 Paused and deprioritized by Brian on 2026-09-14. These are earlier studies;
-the latest sketch-paper flight and complete resume context are indexed in
+the latest sketch-paper flight and complete resume station are indexed in
 [the progress handoff](../../../.scratch/leaf-animation/README.md).
 
 Review studies, not approved product assets. Brian's feedback gates final art.

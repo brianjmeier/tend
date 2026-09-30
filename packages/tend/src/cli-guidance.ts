@@ -36,11 +36,11 @@ sentence, which you should relay rather than work around.
 - \`tend tools\` — the catalogue: every operation you may call, with a one-line
   description. \`tend tools <name>\` prints one operation's input schema. Read
   the catalogue before your first call in a conversation; it is the source of
-  truth, and it differs from context to context.
+  truth, and it differs from station to station.
 - \`tend call <name> --input '<json>'\` — call any operation with a JSON
   input. The answer is JSON on stdout. Exit status 1 means the daemon refused
   and said why on stderr; 64 means the input was malformed.
-- \`tend board\` — one snapshot of the whole board (every context and
+- \`tend board\` — one snapshot of the whole board (every station and
   session), when you need to see what else is going on.
 - \`tend sessions\` — every session, flat, with its state.
 - \`tend send <session> <words…>\` — mail to another session. Mail is durable

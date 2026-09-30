@@ -18,7 +18,7 @@ import { PIN_PX } from "./board-comment-layout"
 
 afterEach(cleanup)
 
-const names = { session: (id: string) => (id === "sess-plan" ? "Design agent" : id), context: (id: string) => id }
+const names = { session: (id: string) => (id === "sess-plan" ? "Design agent" : id), station: (id: string) => id }
 const NOW = Date.parse("2026-09-23T12:00:00Z")
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
 
@@ -423,7 +423,7 @@ describe("the panel", () => {
     expect(it.held).toEqual([["bc-1", true], ["bc-1", false]])
   })
 
-  test("a context's board chooses its recipient among the sessions that may draw there; nothing sends until one is chosen; the refusal and the word both print", () => {
+  test("a station's board chooses its recipient among the sessions that may draw there; nothing sends until one is chosen; the refusal and the word both print", () => {
     const { it, props } = verbs()
     const options = [{ id: "s1", name: "Planner" }, { id: "s2", name: "Builder" }]
     const refusal = 'The session "s9" does not exist here; your drafts are kept.'

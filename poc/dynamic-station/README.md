@@ -1,6 +1,6 @@
 # A station whose rendering is decided, not written
 
-A Tend station (a context, today) is a list of rows drawn from some state. Today a hand-written `board.ts` and a pile of prompts decide what each row says. This proof of concept moves that decision behind a port: the station declares its verbs, its instructions and its questions, hands over the facts, and whoever answers — a model, a rules baseline, or one day Jev — comes back with a render that must pass a typed contract. A wrong answer is not a crash: the answerer gets the numbered list of what was wrong and two more tries.
+A Tend station (a station, today) is a list of rows drawn from some state. Today a hand-written `board.ts` and a pile of prompts decide what each row says. This proof of concept moves that decision behind a port: the station declares its verbs, its instructions and its questions, hands over the facts, and whoever answers — a model, a rules baseline, or one day Jev — comes back with a render that must pass a typed contract. A wrong answer is not a crash: the answerer gets the numbered list of what was wrong and two more tries.
 
 ## Run it
 

@@ -147,7 +147,7 @@ export const pi = (options?: {
     command: ({ stateDir, files: prepared, resume }: Parameters<AgentProgram["command"]>[0]) => {
       const sessionFile = piSessionFileOf(stateDir, resume)
       if (prepared === undefined) {
-        if (selection !== undefined) speakably("Custom Pi guidance needs prepared program files; launch through the context's agent program.")
+        if (selection !== undefined) speakably("Custom Pi guidance needs prepared program files; launch through the station's agent program.")
         return { executable, args: ["--mode", "rpc", "--session", sessionFile, ...extra] }
       }
       const skills = Object.keys(files).flatMap(name => {
@@ -279,7 +279,7 @@ export const claudeCode = (options?: {
     } : undefined,
     command: ({ files: prepared, resume, environment }: Parameters<AgentProgram["command"]>[0]) => {
       const guidance = prepared?.["tend-claude-code.md"]
-      if (guidance === undefined) speakably("claudeCode() needs its prepared guidance file; launch it through the context's agent program.")
+      if (guidance === undefined) speakably("claudeCode() needs its prepared guidance file; launch it through the station's agent program.")
       const captured = capturedHomeEnvironment(environment)
       const named = claudeResumeOf(resume)
       const recordedHome = named === undefined ? undefined : named.configDir
@@ -512,7 +512,7 @@ export const opencode = (options?: {
     } : undefined,
     command: ({ files: prepared, environment }: Parameters<AgentProgram["command"]>[0]) => {
       const guidance = prepared?.["tend-opencode.md"]
-      if (guidance === undefined) speakably("opencode() needs its prepared guidance file; launch it through the context's agent program.")
+      if (guidance === undefined) speakably("opencode() needs its prepared guidance file; launch it through the station's agent program.")
       return {
         executable,
         args: ["acp", ...extra],

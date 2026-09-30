@@ -15,7 +15,7 @@
  *
  * Pure WebCrypto and a browser-shaped socket: the same file runs under Bun
  * (the tests, a script) and in a page or service worker on a secure
- * context; it is also the reference for the launcher's native port.
+ * station; it is also the reference for the launcher's native port.
  */
 
 import { encodeBase64, parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"

@@ -2,7 +2,7 @@
 
 Run `TEND_ACCEPTANCE=1 bun test tests/acceptance` with permission to bind local
 Unix sockets. The conversation suite (`conversation.gate.ts`) is the gate's:
-`bun run test:gate` runs it on every pull request, and it needs no variable. The suite starts real daemons, compiles installed context source,
+`bun run test:gate` runs it on every pull request, and it needs no variable. The suite starts real daemons, compiles installed station source,
 persists real state, launches real processes, and uses real local Git repositories.
 It does not require the installed Tend configuration, a private setup repository,
 provider credentials, Pi, GitHub, or Linear.
@@ -19,7 +19,7 @@ spawn have separate event records.
 
 PR Reviewers and Planner install byte-identical shipped sources. Their wrapper
 uses public action/loop functions with explicit service, workspace and launch
-dependencies. Worker scenarios use the owned lifecycle context and a separately
+dependencies. Worker scenarios use the owned lifecycle station and a separately
 declared JSONL protocol program. Typed nested scenarios travel as an explicit
 action input and per-launch environment; goals contain only the work description.
 The conversation suite retains its dedicated protocol peer and its existing
@@ -45,12 +45,12 @@ The migrated world-backed cases and the separately integrated board-helper proof
 | `collaboration.test.ts` | **4:** agent/user inspect equality; mailbox authorization and bidirectional exchange with a real timed park; report/rest/supervisor dismissal retains mail and removes clone; coordinator synthesizes two visible shared lanes without a hidden child. |
 | `rest-notification.test.ts` | **3:** unreported background rest notifies once; report suppresses notice and revive resets its watermark; frontline rest never notifies. |
 | `discovery.test.ts` | **4:** two discovery turns draw without starting sessions/clones; point-read precedes real clone and spawn, repeat reuses; closed PR refuses without clone; installed public sources remain byte-identical. Wrapper-source assertions now describe explicit dependency wiring. |
-| `conversation.gate.ts` (in the gate) | **12:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; context glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; pi session import by copying a v3 JSONL over an archived conversation's file (resting read, revive, follow-up chained off the imported leaf — `docs/import-pi-session.md`); agent credential restrictions; the Provider menu's read decoded as the client decodes it, and a switch over `sessions.configure` (C1, C8); the whole surface once per shipped program. |
+| `conversation.gate.ts` (in the gate) | **12:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; station glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; pi session import by copying a v3 JSONL over an archived conversation's file (resting read, revive, follow-up chained off the imported leaf — `docs/import-pi-session.md`); agent credential restrictions; the Provider menu's read decoded as the client decodes it, and a switch over `sessions.configure` (C1, C8); the whole surface once per shipped program. |
 | `board-authoring.test.ts` | **1:** the kit's board helpers, imported from `tend/kit` by a station's own code, act through authored actions and preserve editable geometry; the station's catalogue lists the spread `boardActions`. |
 | `spawn-from-shape.test.ts` | **1 (WB-01):** the shell's Delegate… prefill, driven through the lifecycle fixture's delegate action, spawns a session whose card stands on the shape in the spawn's own accept; the link survives a daemon restart; a link to a missing shape, board or session — or a taken shape — is refused speakably with nothing admitted or spawned and the drawing untouched. |
 | `world.test.ts` | **2:** injected server-start failure preserves outer process state and removes temporary root; cleanup still drains/removes state when an acquired owner fails. |
-| `requests.test.ts` | **1 (SDK-08):** two installed contexts speak only through a request: the asker's action opens it, `requests.list` over the socket answers it whole with its sender stamped, the daemon restarts on the same state, the request still stands, the answerer's ordinary loop settles it from `ctx.requests`, the asker's loop reads the outcome from `ctx.asked`, and a request to a context the daemon does not hold is refused speakably. |
-| `files-actions-remote.test.ts` | **1:** the shipped `files` context's sources, declaring `ssh({ host })`, activate on a second owned sidecar daemon the world reads through its Unix socket (`openWorld({ peer })`); that daemon lists, reads, saves and reports the exact external conflict for its own configured root, refuses the local machine literal, an unconfigured root, a path outside the root and a forged session; the reading daemon hosts nothing for the desk and its action router (the sidecar's `createRemoteProcedureRouter`, wired by the world with a peer) forwards the same read and refusal to the owning daemon so the local socket answers with the peer's bytes; and the agent's reveal cue lands in the merged region draw the local renderer reads with the session's machine id carried honestly. This proves remote-daemon file custody, **not** SSH transport: no SSH host, tunnel or login is involved. |
+| `requests.test.ts` | **1 (SDK-08):** two installed stations speak only through a request: the asker's action opens it, `requests.list` over the socket answers it whole with its sender stamped, the daemon restarts on the same state, the request still stands, the answerer's ordinary loop settles it from `ctx.requests`, the asker's loop reads the outcome from `ctx.asked`, and a request to a station the daemon does not hold is refused speakably. |
+| `files-actions-remote.test.ts` | **1:** the shipped `files` station's sources, declaring `ssh({ host })`, activate on a second owned sidecar daemon the world reads through its Unix socket (`openWorld({ peer })`); that daemon lists, reads, saves and reports the exact external conflict for its own configured root, refuses the local machine literal, an unconfigured root, a path outside the root and a forged session; the reading daemon hosts nothing for the desk and its action router (the sidecar's `createRemoteProcedureRouter`, wired by the world with a peer) forwards the same read and refusal to the owning daemon so the local socket answers with the peer's bytes; and the agent's reveal cue lands in the merged region draw the local renderer reads with the session's machine id carried honestly. This proves remote-daemon file custody, **not** SSH transport: no SSH host, tunnel or login is involved. |
 
 `profile.test.ts` replaces the private-filename existence assertion with one real
 Tend capability proof: authenticated catalogue, user-only action refusal, and
@@ -84,7 +84,7 @@ lifecycle fixture already existed as uncommitted reviewed work before migration.
 ## Single cleanup and coordinator verification
 
 One authorized Claude cleanup pass consolidated session types, process records,
-wait helpers, and context installation recipes. Independent delta review found
+wait helpers, and station installation recipes. Independent delta review found
 no weakened assertions or outcome changes. The coordinator reran the complete
 suite with packaged Bun **1.3.5: 38 pass, 0 fail, 292 assertions**, 73.35 seconds.
 Log: `/private/tmp/tend-acceptance-final-pin-root.log`.

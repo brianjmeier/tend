@@ -12,14 +12,14 @@ import { relateBuilds } from "../../../../packages/protocol/src/build-version"
 import { decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
 import {
-  decodeContextActions,
+  decodeStationActions,
   SESSION_DESK_MAX_BYTES,
-  type WireContext,
+  type WireStation,
   type WireSession,
   type WireSnapshot,
 } from "../state/state-document"
 import {
-  CONTEXT_AGENT_FACE_KEYS,
+  STATION_AGENT_FACE_KEYS,
   CONVERSATION_PROGRAM_FACE_KEYS,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -70,7 +70,7 @@ export type DaemonChannelClient = {
     },
   ): Promise<unknown>
   view(
-    contextId: string,
+    stationId: string,
     fingerprint: string,
     options?: { readonly signal?: AbortSignal },
   ): Promise<string>
@@ -201,7 +201,7 @@ const decodeSession = (value: unknown): WireSession => {
     Object.hasOwn(value, key),
   )
   const record = exact(value, [...SESSION_KEYS, ...optional])
-  const card = exact(record.card, ["context", "agent"])
+  const card = exact(record.card, ["station", "agent"])
   const mail = exact(record.mail, ["revision", "count"])
   return {
     id: expectString(record.id),
@@ -216,7 +216,7 @@ const decodeSession = (value: unknown): WireSession => {
       revision: expectRevision(mail.revision),
       count: expectRevision(mail.count),
     },
-    card: { context: card.context, agent: card.agent },
+    card: { station: card.station, agent: card.agent },
     ...(Object.hasOwn(record, "conversation")
       ? { conversation: decodeConversation(record.conversation) }
       : {}),
@@ -241,7 +241,7 @@ const expectStamp = (value: unknown): string => {
   return stamp
 }
 
-const decodeDefaults = (value: unknown): WireContext["defaults"] => {
+const decodeDefaults = (value: unknown): WireStation["defaults"] => {
   if (!isRecord(value)) refuse()
   for (const key of Object.keys(value)) {
     if (key !== "model") refuse()
@@ -256,7 +256,7 @@ const decodeDefaults = (value: unknown): WireContext["defaults"] => {
   }
 }
 
-const CONTEXT_REQUIRED_KEYS = [
+const STATION_REQUIRED_KEYS = [
   "id",
   "title",
   "updatedRevision",
@@ -267,28 +267,28 @@ const CONTEXT_REQUIRED_KEYS = [
   "frame",
 ] as const
 
-const decodeContext = (value: unknown): WireContext => {
+const decodeStation = (value: unknown): WireStation => {
   if (!isRecord(value)) refuse()
   const record = value
   for (const key of Object.keys(record)) {
     if (
-      !(CONTEXT_REQUIRED_KEYS as readonly string[]).includes(key) &&
+      !(STATION_REQUIRED_KEYS as readonly string[]).includes(key) &&
       key !== "defaults" &&
       key !== "boards" &&
       key !== "icon" &&
       key !== "actions" &&
       key !== "agent" &&
-      !(CONTEXT_AGENT_FACE_KEYS as readonly string[]).includes(key) &&
+      !(STATION_AGENT_FACE_KEYS as readonly string[]).includes(key) &&
       key !== "ownerSessionId" &&
       key !== "requests"
     ) {
       refuse()
     }
   }
-  for (const key of CONTEXT_REQUIRED_KEYS) {
+  for (const key of STATION_REQUIRED_KEYS) {
     if (!Object.hasOwn(record, key)) refuse()
   }
-  let view: WireContext["view"] = null
+  let view: WireStation["view"] = null
   if (record.view !== null) {
     const candidate = exact(record.view, ["href", "fingerprint"])
     view = {
@@ -296,12 +296,12 @@ const decodeContext = (value: unknown): WireContext => {
       fingerprint: expectString(candidate.fingerprint),
     }
   }
-  let pendingVersion: WireContext["pendingVersion"] = null
+  let pendingVersion: WireStation["pendingVersion"] = null
   if (record.pendingVersion !== null) {
     const candidate = exact(record.pendingVersion, ["fingerprint"])
     pendingVersion = { fingerprint: expectString(candidate.fingerprint) }
   }
-  let frame: WireContext["frame"] = null
+  let frame: WireStation["frame"] = null
   if (record.frame !== null) {
     const candidate = exact(record.frame, ["kind", "detail"])
     if (!isFrameKind(candidate.kind)) refuse()
@@ -316,13 +316,13 @@ const decodeContext = (value: unknown): WireContext => {
       ? { defaults: decodeDefaults(record.defaults) }
       : {}),
     ...(Object.hasOwn(record, "boards")
-      ? { boards: decodeBoards(record.boards, "context.boards", () => refuse()) }
+      ? { boards: decodeBoards(record.boards, "station.boards", () => refuse()) }
       : {}),
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),
-    ...decodeDeclaredAgent(record, "context", refuse),
+    ...decodeDeclaredAgent(record, "station", refuse),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId) } : {}),
-    ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, "context.requests", () => refuse()) } : {}),
+    ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, "station.requests", () => refuse()) } : {}),
     id: expectString(record.id),
     title: expectString(record.title),
     updatedRevision: expectRevision(record.updatedRevision),
@@ -336,9 +336,9 @@ const decodeContext = (value: unknown): WireContext => {
 
 /** The state document's own decoder throws a plain Error; between daemons
  *  every fault is the one protocol refusal. */
-const decodeActions = (value: unknown): WireContext["actions"] => {
+const decodeActions = (value: unknown): WireStation["actions"] => {
   try {
-    return decodeContextActions(value, "context.actions")
+    return decodeStationActions(value, "station.actions")
   } catch {
     refuse()
   }
@@ -351,17 +351,17 @@ const decodeSnapshot = (value: unknown): WireSnapshot => {
      was removed still sends its `inbox`; it is dropped unread rather than
      refusing that daemon's whole snapshot. */
   const { inbox: _retiredInbox, composer: _composer, ...envelope } = value
-  const record = exact(envelope, ["revision", "contexts"])
+  const record = exact(envelope, ["revision", "stations"])
   if (
     !Number.isSafeInteger(record.revision) ||
     (record.revision as number) < 0 ||
-    !Array.isArray(record.contexts)
+    !Array.isArray(record.stations)
   ) {
     refuse()
   }
   return {
     revision: record.revision as number,
-    contexts: record.contexts.map(decodeContext),
+    stations: record.stations.map(decodeStation),
   }
 }
 
@@ -682,13 +682,13 @@ export const createDaemonChannelClient = (options: {
         deadlineMs,
       )
     },
-    view: async (contextId, fingerprint, callOptions) => {
-      if (!STATION_ID.test(contextId) || !fingerprintPattern.test(fingerprint)) {
+    view: async (stationId, fingerprint, callOptions) => {
+      if (!STATION_ID.test(stationId) || !fingerprintPattern.test(fingerprint)) {
         throw unavailable()
       }
       const transportGeneration = options.transportFailure?.snapshot()
       return bounded(callOptions?.signal, async (signal) => {
-        const response = await request(`/v1/views/${contextId}/${fingerprint}`, {
+        const response = await request(`/v1/views/${stationId}/${fingerprint}`, {
           signal,
         }, transportGeneration)
         if (

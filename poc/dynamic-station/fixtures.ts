@@ -1,5 +1,5 @@
 /**
- * Eight worlds, in the shapes the PRs context's own tests speak (its
+ * Eight worlds, in the shapes the PRs station's own tests speak (its
  * `testing/world.ts` and `page.test.ts`), rewritten here as plain facts —
  * nothing in a fixture says where a row goes. What a person would expect
  * to see travels beside them, for the eval to score against.
@@ -59,7 +59,7 @@ const asked: PrFact = {
   waitingHours: 3,
   branch: "feat/tunnel-name",
   base: "main",
-  body: "Names the tunnel after the context that opened it. Tests added.",
+  body: "Names the tunnel after the station that opened it. Tests added.",
 }
 
 const heldFix: PrFact = {

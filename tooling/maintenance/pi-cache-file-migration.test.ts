@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 
 import { emptyStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
 import { encodeStateDocumentFile, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
-import { digestContextTransferBytes } from "../../apps/daemon/src/contexts/context-transfer"
+import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { applyOfflinePiCacheMigration, inspectOfflinePiCacheMigration, requireBoundedReceipt } from "./pi-cache-file-migration-offline"
 import { planPiCacheFileMigration, planPiCacheFileMigrationAtHash, type PiCacheFileMigrationIntent } from "./pi-cache-file-migration"
 import { proveNoOrphanPiChildren } from "./migrate-pi-cache-file"
@@ -19,19 +19,19 @@ const other = hash("worker guidance")
 const raw = (id: string, program: string, files?: Record<string, string>): SessionRecord => ({
   id, displayName: id, alive: false, machine: "brian_theoai_ai@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept", launch: { executable: "/bin/sh", args: ["-c", "old shell template", "tend-shell-pi", `/state/conversations/${id}.jsonl`], cwd: "/work", env: {} },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   run: { kind: "conversation", program, sessionFile: `/state/conversations/${id}.jsonl`, ...(files === undefined ? {} : { files }),
     summary: { status: "exited", revision: 3, epoch: 7, pendingRequests: 0 }, draft: "unsent" },
 })
 
 const fixture = (): StateDocument => ({
   ...emptyStateDocument(), revision: 11,
-  contexts: [
+  stations: [
     { id: "workers", title: "Workers", agent: "pi", updatedRevision: 11, draw: null, view: null, pendingVersion: null, conditions: [],
       sessions: [raw("sess-worker", "pi", { "litellm-models.js": hash(oldSource), "worker.md": other }), raw("sess-missing", "devbox-pi")] },
     { id: "prs", title: "PRs", agent: "pi", updatedRevision: 10, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] },
   ],
-  archived: [{ contextId: "prs", session: {
+  archived: [{ stationId: "prs", session: {
     ...raw("sess-archived", "pi", { "litellm-models.js": hash(oldSource) }),
     launch: { kind: "configured-agent", cwd: "/work" },
     run: { kind: "conversation", program: "pi", stateDir: "/state/conversations/sess-archived", files: { "litellm-models.js": hash(oldSource) },
@@ -42,11 +42,11 @@ const fixture = (): StateDocument => ({
 const intent: PiCacheFileMigrationIntent = {
   targetSource: newSource,
   expected: [
-    { place: "live", contextId: "workers", oldHash: hash(oldSource), count: 1 },
-    { place: "archived", contextId: "prs", oldHash: hash(oldSource), count: 1 },
+    { place: "live", stationId: "workers", oldHash: hash(oldSource), count: 1 },
+    { place: "archived", stationId: "prs", oldHash: hash(oldSource), count: 1 },
   ],
   rawScripts: [{ sha256: hash("old shell template"), count: 1 }],
-  skippedOldIds: [{ contextId: "workers", id: "sess-missing", program: "devbox-pi", epoch: 7 }],
+  skippedOldIds: [{ stationId: "workers", id: "sess-missing", program: "devbox-pi", epoch: 7 }],
 }
 const plan = (document: StateDocument, selected = intent) => planPiCacheFileMigrationAtHash(document, selected, hash(newSource), Buffer.byteLength(newSource), hash(oldSource))
 
@@ -56,15 +56,15 @@ test("cache-only staging plan changes only the pinned Pi source digest and keeps
   expect(planned.count).toBe(2)
   expect(planned.targetHash).toBe(hash(newSource))
   expect(planned.document.revision).toBe(12)
-  const worker = planned.document.contexts[0]!.sessions[0]!
-  expect(worker.launch).toMatchObject({ executable: "/dev/null/tend-pi-context-required", args: [], cwd: "/work", env: {} })
-  expect(planned.entries[0]!.oldLaunchSha256).toBe(hash(JSON.stringify(before.contexts[0]!.sessions[0]!.launch)))
+  const worker = planned.document.stations[0]!.sessions[0]!
+  expect(worker.launch).toMatchObject({ executable: "/dev/null/tend-pi-station-required", args: [], cwd: "/work", env: {} })
+  expect(planned.entries[0]!.oldLaunchSha256).toBe(hash(JSON.stringify(before.stations[0]!.sessions[0]!.launch)))
   expect(planned.entries[0]!.newLaunchSha256).toBe(hash(JSON.stringify(worker.launch)))
-  expect(planned.entries[0]!.oldLaunch).toEqual(before.contexts[0]!.sessions[0]!.launch)
+  expect(planned.entries[0]!.oldLaunch).toEqual(before.stations[0]!.sessions[0]!.launch)
   expect(planned.entries[0]!.newLaunch).toEqual(worker.launch)
   expect(worker.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-worker.jsonl", draft: "unsent",
     files: { "litellm-models.js": hash(newSource), "worker.md": other }, summary: { epoch: 7 } })
-  expect(planned.document.contexts[0]!.sessions[1]).toEqual(before.contexts[0]!.sessions[1])
+  expect(planned.document.stations[0]!.sessions[1]).toEqual(before.stations[0]!.sessions[1])
   expect(planned.document.archived[0]!.session.launch).toEqual(before.archived[0]!.session.launch)
   expect(planned.document.archived[0]!.session.run).toMatchObject({ files: { "litellm-models.js": hash(newSource) }, summary: { epoch: 4 } })
   expect(planned.entries.map((entry) => entry.id)).toEqual(["sess-worker", "sess-archived"])
@@ -74,14 +74,14 @@ test("cache migration refuses old digest/count drift, unknown raw launch and Day
   const before = fixture()
   expect(() => plan(before, { ...intent, expected: [] })).toThrow(/inventory/)
   expect(() => plan(before, { ...intent, rawScripts: [] })).toThrow(/raw launch/)
-  const day = { ...before, archived: [...before.archived, { contextId: "day", session: raw("sess-day", "pi", { "litellm-models.js": hash(oldSource) }) }] }
-  expect(() => plan(day, intent)).toThrow(/Day|unreviewed context/)
+  const day = { ...before, archived: [...before.archived, { stationId: "day", session: raw("sess-day", "pi", { "litellm-models.js": hash(oldSource) }) }] }
+  expect(() => plan(day, intent)).toThrow(/Day|unreviewed station/)
   const poisoned = fixture()
-  poisoned.contexts[0]!.sessions[1] = { ...poisoned.contexts[0]!.sessions[1]!,
+  poisoned.stations[0]!.sessions[1] = { ...poisoned.stations[0]!.sessions[1]!,
     launch: { executable: "/bin/sh", args: ["-c", "old shell template", "tend-shell-pi", "litellm-models.js"] } } as SessionRecord
   expect(() => plan(poisoned, intent)).toThrow(/skipped|old source/)
   const alreadyNew = fixture()
-  alreadyNew.contexts[0]!.sessions.push({ ...raw("sess-fresh", "pi", { "litellm-models.js": hash(newSource) }),
+  alreadyNew.stations[0]!.sessions.push({ ...raw("sess-fresh", "pi", { "litellm-models.js": hash(newSource) }),
     launch: { executable: "/bin/sh", args: ["-c", hash(oldSource), "tend-shell-pi"] } } as SessionRecord)
   expect(() => plan(alreadyNew, intent)).toThrow(/still names the old source/)
   expect(() => planPiCacheFileMigration(before, intent)).toThrow(/reviewed bytes/)
@@ -134,17 +134,17 @@ test("stopped cache migration backs up first, stages new immutable source, and l
   try {
     const stateDirectory = join(root, "state"), conversations = join(stateDirectory, "conversations")
     await mkdir(conversations, { recursive: true, mode: 0o700 })
-    await mkdir(join(stateDirectory, "contexts"), { mode: 0o700 })
+    await mkdir(join(stateDirectory, "hosted-stations"), { mode: 0o700 })
     const old = fixture()
     const workerTranscript = join(conversations, "2026-09-16T19-40-38-252Z_01a0abbc-47ec-77ec-8699-0e3f5753f803.jsonl")
-    ;(old.contexts[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = workerTranscript
+    ;(old.stations[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = workerTranscript
     const longScript = "x".repeat(1_100_000)
-    old.contexts[0]!.sessions[0] = { ...old.contexts[0]!.sessions[0]!,
+    old.stations[0]!.sessions[0] = { ...old.stations[0]!.sessions[0]!,
       launch: { executable: "/bin/sh", args: ["-c", longScript, "tend-shell-pi", workerTranscript], cwd: "/work", env: {} } } as SessionRecord
     const longIntent = { ...intent, rawScripts: [{ sha256: hash(longScript), count: 1 }] }
     const fresh = raw("sess-fresh", "pi", { "litellm-models.js": hash(newSource) })
     ;(fresh.run as { sessionFile: string }).sessionFile = join(conversations, "sess-fresh.jsonl")
-    old.contexts[0]!.sessions.push(fresh)
+    old.stations[0]!.sessions.push(fresh)
     ;(old.archived[0]!.session.run as { stateDir: string }).stateDir = join(conversations, "sess-archived")
     const transcript = "saved user row\nsaved agent row\n"
     await writeFile(workerTranscript, transcript, { mode: 0o600 })
@@ -158,27 +158,27 @@ test("stopped cache migration backs up first, stages new immutable source, and l
     }
     await writeFile(join(conversations, "sess-worker.launch-files", `${other}-worker.md`), "worker guidance", { mode: 0o600 })
     const sourceText = "cache-only authored source"
-    const transferDigest = digestContextTransferBytes([{ path: "lib/litellm-model-discovery.ts", bytes: Buffer.from(sourceText) }])
-    for (const contextId of ["workers", "prs", "retrospective"]) {
-      const directory = join(stateDirectory, "contexts", contextId)
+    const transferDigest = digestStationTransferBytes([{ path: "lib/litellm-model-discovery.ts", bytes: Buffer.from(sourceText) }])
+    for (const stationId of ["workers", "prs", "retrospective"]) {
+      const directory = join(stateDirectory, "hosted-stations", stationId)
       await mkdir(join(directory, "lib"), { recursive: true, mode: 0o700 })
       await writeFile(join(directory, "lib", "litellm-model-discovery.ts"), sourceText, { mode: 0o600 })
-      await writeFile(join(directory, ".tend-host.json"), JSON.stringify({ version: 1, machineId: "brian_theoai_ai@dev-brian", contextId,
+      await writeFile(join(directory, ".tend-host.json"), JSON.stringify({ version: 1, machineId: "brian_theoai_ai@dev-brian", stationId,
         fingerprint: "a".repeat(64), transferDigest, activatedRevision: 11,
-        ...(contextId === "workers" ? { sourceEntries: "x".repeat(30 * 1024) } : {}) }), { mode: 0o600 })
+        ...(stationId === "workers" ? { sourceEntries: "x".repeat(30 * 1024) } : {}) }), { mode: 0o600 })
     }
     const buildId = "0.0.1-alpha.48", encoded = encodeStateDocumentFile(old, buildId)
     await writeFile(join(stateDirectory, "state-document.json"), encoded, { mode: 0o600 })
     let stopped = 0
     const input = { stateDirectory, expectedBuildId: buildId, expectedStateSha256: hash(encoded), expectedMachineId: "brian_theoai_ai@dev-brian",
-      intent: longIntent, activeSources: Object.fromEntries(["workers", "prs", "retrospective"].map((contextId) => [contextId, { fingerprint: "a".repeat(64), transferDigest }])),
+      intent: longIntent, activeSources: Object.fromEntries(["workers", "prs", "retrospective"].map((stationId) => [stationId, { fingerprint: "a".repeat(64), transferDigest }])),
       proveStopped: async () => { stopped += 1 }, testHashes: { target: hash(newSource), bytes: Buffer.byteLength(newSource), old: hash(oldSource) },
       testActiveSource: { sha256: hash(sourceText), bytes: Buffer.byteLength(sourceText) } }
     await expect(inspectOfflinePiCacheMigration(input)).rejects.toThrow(/sess-fresh[.]jsonl/)
     await writeFile(join(conversations, "sess-fresh.jsonl"), transcript, { mode: 0o600 })
     await mkdir(join(conversations, "sess-fresh.launch-files"), { mode: 0o700 })
     await writeFile(join(conversations, "sess-fresh.launch-files", `${hash(newSource)}-litellm-models.js`), newSource, { mode: 0o600 })
-    const workerManifestPath = join(stateDirectory, "contexts", "workers", ".tend-host.json")
+    const workerManifestPath = join(stateDirectory, "hosted-stations", "workers", ".tend-host.json")
     const workerManifest = await readFile(workerManifestPath, "utf8")
     expect(Buffer.byteLength(workerManifest)).toBeGreaterThan(16 * 1024)
     await writeFile(workerManifestPath, JSON.stringify({ ...JSON.parse(workerManifest), sourceEntries: "x".repeat(64 * 1024) }))
@@ -219,8 +219,8 @@ test("stopped cache migration backs up first, stages new immutable source, and l
     expect((await lstat(join(conversations, "sess-worker.launch-files", `${hash(newSource)}-litellm-models.js`))).nlink).toBe(1)
     expect((await lstat(linkedFinal)).nlink).toBe(1)
     const updated = restoreStateDocument(JSON.parse(await readFile(join(stateDirectory, "state-document.json"), "utf8")), { buildId, now: Date.now() }).document
-    expect(updated.contexts[0]!.sessions[0]!.launch).toMatchObject({ executable: "/dev/null/tend-pi-context-required", args: [] })
-    expect(updated.contexts[0]!.sessions[0]!.run).toMatchObject({ files: { "litellm-models.js": hash(newSource), "worker.md": other } })
+    expect(updated.stations[0]!.sessions[0]!.launch).toMatchObject({ executable: "/dev/null/tend-pi-station-required", args: [] })
+    expect(updated.stations[0]!.sessions[0]!.run).toMatchObject({ files: { "litellm-models.js": hash(newSource), "worker.md": other } })
     expect((await applyOfflinePiCacheMigration({ ...input, backupDirectory })).status).toBe("already-migrated")
     expect(stopped).toBeGreaterThan(2)
   } finally {

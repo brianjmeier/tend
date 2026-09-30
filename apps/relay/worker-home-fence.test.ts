@@ -835,11 +835,11 @@ describe("Worker durable machine fences", () => {
     })
 
     const liveSockets: FakeWorkerHomeSocket[] = []
-    const context = {
+    const station = {
       storage,
       getWebSockets: () => liveSockets,
     }
-    const initial = createWorkerDoorState(context, {
+    const initial = createWorkerDoorState(station, {
       publicUrl: "https://relay.test",
       report: () => {},
     })
@@ -861,7 +861,7 @@ describe("Worker durable machine fences", () => {
 
     const restoredSocket = new FakeWorkerHomeSocket(liveSocket.attachment)
     liveSockets.push(restoredSocket)
-    const reconstructed = createWorkerDoorState(context, {
+    const reconstructed = createWorkerDoorState(station, {
       publicUrl: "https://relay.test",
       report: () => {},
     })

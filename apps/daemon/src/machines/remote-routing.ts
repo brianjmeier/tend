@@ -10,7 +10,7 @@ import {
   type ProcedureExecutionContext,
 } from "../transport/daemon-server"
 import {
-  duplicateContextMessage,
+  duplicateStationMessage,
   duplicateSessionMessage,
 } from "../runtime/product-copy"
 import { CONVERSATION_COMPACTION_TIMEOUT_MS, CONVERSATION_PROBE_TIMEOUT_MS, CONVERSATION_PROMPT_TIMEOUT_MS } from "../conversations/timeouts"
@@ -32,13 +32,13 @@ import { decodeCredentialListing, type CredentialListing } from "../../../../pac
 
 export type RemoteRoutingPort = {
   activate(
-    contextId: string,
+    stationId: string,
     expectedFingerprint: string,
     invocationId?: string,
   ): Promise<{ fingerprint: string; revision: number }>
-  clientForContext(contextId: string): DaemonChannelClient | undefined
+  clientForStation(stationId: string): DaemonChannelClient | undefined
   clientForMachine(machineId: string): DaemonChannelClient | undefined
-  terminalForContext(contextId: string): string | undefined
+  terminalForStation(stationId: string): string | undefined
   machineIds(): string[]
   wrapAttach(machineId: string, command: AttachCommand): AttachCommand
 }
@@ -93,9 +93,9 @@ const remoteInput = (
     : { ...body, invocationId }
 }
 
-const contextIdOf = (input: unknown): string | undefined =>
-  isRecord(input) && typeof input.contextId === "string"
-    ? input.contextId
+const stationIdOf = (input: unknown): string | undefined =>
+  isRecord(input) && typeof input.stationId === "string"
+    ? input.stationId
     : undefined
 
 const sessionIdOf = (input: unknown): string | undefined =>
@@ -128,7 +128,7 @@ const LIFECYCLE_FORWARD_DEADLINE_MS =
 const ACTION_FORWARD_DEADLINE_MS =
   CONVERSATION_PROBE_TIMEOUT_MS + CONVERSATION_PROMPT_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 /* Compaction is model work too. The request answers only after pi has
- * rewritten the context, so the five-second unary default would abandon a
+ * rewritten the station, so the five-second unary default would abandon a
  * healthy remote operation and misreport its machine as unreachable. */
 const COMPACTION_FORWARD_DEADLINE_MS =
   CONVERSATION_COMPACTION_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
@@ -138,7 +138,7 @@ const PROMPT_FORWARD_DEADLINE_MS =
 const CONVERSATION_START_FORWARD_DEADLINE_MS =
   CONVERSATION_PROBE_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 const CONVERSATION_START_VERBS = new Set(["sessions.spawn", "sessions.revive"])
-/** The deadline a forwarded context or session verb carries over the
+/** The deadline a forwarded station or session verb carries over the
  *  tunnel when the far side's work outlives the flat unary default. */
 const forwardDeadlineOf = (name: string, input: unknown): number | undefined => {
   if (LIFECYCLE_VERBS.has(name)) return LIFECYCLE_FORWARD_DEADLINE_MS
@@ -159,8 +159,8 @@ const awaitDeadlineOf = (input: unknown): number => {
   return bounded + AWAIT_FORWARD_MARGIN_MS
 }
 
-const ambiguousContext = (contextId: string): Error =>
-  new Error(duplicateContextMessage(contextId))
+const ambiguousStation = (stationId: string): Error =>
+  new Error(duplicateStationMessage(stationId))
 
 const ambiguousSession = (sessionId: string): Error =>
   new Error(duplicateSessionMessage(sessionId))
@@ -184,7 +184,7 @@ const archiveOwnerIdentity = (
 ): string =>
   JSON.stringify([
     machineId,
-    typeof session.contextId === "string" ? session.contextId : null,
+    typeof session.stationId === "string" ? session.stationId : null,
     typeof session.sourceName === "string" ? session.sourceName : null,
   ])
 
@@ -195,7 +195,7 @@ const archiveRepresentativeIdentity = (
   JSON.stringify([
     machineId === "local" ? 0 : 1,
     machineId,
-    typeof session.contextId === "string" ? session.contextId : null,
+    typeof session.stationId === "string" ? session.stationId : null,
     typeof session.sourceName === "string" ? session.sourceName : null,
     typeof session.displayName === "string" ? session.displayName : null,
     typeof session.subtitle === "string" ? session.subtitle : null,
@@ -332,7 +332,7 @@ export const createRemoteProcedureRouter = (options: {
   readonly view: InstallationView
   readonly remote: RemoteRoutingPort
   readonly localFacts: (
-    contextId: string,
+    stationId: string,
   ) => { machine: string; terminal: string } | undefined
 }): {
   procedures: Record<string, Procedure>
@@ -353,22 +353,22 @@ export const createRemoteProcedureRouter = (options: {
       ) => Promise<ArchiveListing>)
     | undefined
 
-  const remoteContext = (
+  const remoteStation = (
     input: unknown,
   ):
     | { machineId: string; client: DaemonChannelClient | undefined }
     | undefined => {
-    const contextId = contextIdOf(input)
-    if (contextId === undefined) return undefined
-    const owner = options.view.contextOwner(contextId)
+    const stationId = stationIdOf(input)
+    if (stationId === undefined) return undefined
+    const owner = options.view.stationOwner(stationId)
     if (owner.kind === "ambiguous") {
-      throw ambiguousContext(contextId)
+      throw ambiguousStation(stationId)
     }
     return owner.kind !== "machine" || owner.machineId === "local"
       ? undefined
       : {
           machineId: owner.machineId,
-          client: options.remote.clientForContext(contextId),
+          client: options.remote.clientForStation(stationId),
         }
   }
 
@@ -429,7 +429,7 @@ export const createRemoteProcedureRouter = (options: {
           ? {
               forwardedAgent: {
                 sessionId: execution.caller.sessionId,
-                contextId: execution.caller.contextId,
+                stationId: execution.caller.stationId,
                 ...(execution.caller.credentialEpoch === undefined
                   ? {}
                   : { credentialEpoch: execution.caller.credentialEpoch }),
@@ -470,10 +470,10 @@ export const createRemoteProcedureRouter = (options: {
             ),
         })
 
-  const forwardContext = (name: string, local: Procedure): Procedure =>
+  const forwardStation = (name: string, local: Procedure): Procedure =>
     async (input, execution) => {
       const target =
-        execution?.caller?.kind === "agent" ? undefined : remoteContext(input)
+        execution?.caller?.kind === "agent" ? undefined : remoteStation(input)
       const deadlineMs = forwardDeadlineOf(name, input)
       return machineForTarget(target).invoke({
         name,
@@ -532,41 +532,41 @@ export const createRemoteProcedureRouter = (options: {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardMachine(name, local)
   }
-  /* Context-addressed verbs go where the context is held: its draw,
+  /* Station-addressed verbs go where the station is held: its draw,
      spawns, user defaults, picked program start, and picker read. So do the read of a station's
      requests and the person's Refuse on one of its rows (SDK-08): a remote
      station's counts ride that machine's snapshot, its rows are that
      machine's list, and a settle naming the station is answered there — a
      request itself never crosses the link. */
-  for (const name of ["draw", "sessions.spawn", "contexts.configure", "requests.list", "requests.settle", "contexts.programs", "contexts.start", "stations.models"] as const) {
+  for (const name of ["draw", "sessions.spawn", "stations.configureDefaults", "requests.list", "requests.settle", "stations.programs", "stations.start", "stations.models"] as const) {
     const local = options.local[name]
-    if (local !== undefined) procedures[name] = forwardContext(name, local)
+    if (local !== undefined) procedures[name] = forwardStation(name, local)
   }
   /* A spawn's link names a shape on a board homed where its conversation
-     is; the spawn lands where its context is. One accept can only write one
+     is; the spawn lands where its station is. One accept can only write one
      document, so a link across machines refuses here (S0) rather than
      routing halfway. */
   const forwardedSpawn = procedures["sessions.spawn"]
   if (forwardedSpawn !== undefined) {
     procedures["sessions.spawn"] = async (input, execution) => {
       const link = isRecord(input) && isRecord(input.link) ? input.link : undefined
-      const contextId = contextIdOf(input)
-      if (link !== undefined && typeof link.session === "string" && contextId !== undefined) {
+      const stationId = stationIdOf(input)
+      if (link !== undefined && typeof link.session === "string" && stationId !== undefined) {
         const boardOwner = options.view.sessionOwner(link.session)
         if (boardOwner.kind === "ambiguous") {
           throw ambiguousSession(link.session)
         }
-        const contextOwner = options.view.contextOwner(contextId)
-        if (contextOwner.kind === "ambiguous") {
-          throw ambiguousContext(contextId)
+        const stationOwner = options.view.stationOwner(stationId)
+        if (stationOwner.kind === "ambiguous") {
+          throw ambiguousStation(stationId)
         }
         const boardMachine =
           boardOwner.kind === "machine" ? boardOwner.machineId : "local"
-        const contextMachine =
-          contextOwner.kind === "machine" ? contextOwner.machineId : "local"
-        if (boardMachine !== contextMachine) {
+        const stationMachine =
+          stationOwner.kind === "machine" ? stationOwner.machineId : "local"
+        if (boardMachine !== stationMachine) {
           throw new Error(
-            `The board's session "${link.session}" is held on ${boardMachine} and the context "${contextId}" on ${contextMachine}; a spawn links only across one machine.`,
+            `The board's session "${link.session}" is held on ${boardMachine} and the station "${stationId}" on ${stationMachine}; a spawn links only across one machine.`,
           )
         }
       }
@@ -685,13 +685,13 @@ export const createRemoteProcedureRouter = (options: {
     procedures["sessions.move"] = async (input, execution) => {
       if (execution?.caller?.kind === "agent") return localMove(input, execution)
       const source = await clientForSession(input)
-      const destinationId = contextIdOf(input)
+      const destinationId = stationIdOf(input)
       const destinationOwner =
         destinationId === undefined
           ? undefined
-          : options.view.contextOwner(destinationId)
+          : options.view.stationOwner(destinationId)
       if (destinationOwner?.kind === "ambiguous") {
-        throw ambiguousContext(destinationId!)
+        throw ambiguousStation(destinationId!)
       }
       const destinationMachine =
         destinationId === undefined
@@ -704,17 +704,17 @@ export const createRemoteProcedureRouter = (options: {
           const sessionId = sessionIdOf(input) ?? ""
           const session = options.view
             .current()
-            .contexts.flatMap((context) => context.sessions)
+            .stations.flatMap((station) => station.sessions)
             .find((candidate) => candidate.id === sessionId)
           const destinationTerminal =
             destinationId === undefined
               ? undefined
-              : options.remote.terminalForContext(destinationId)
+              : options.remote.terminalForStation(destinationId)
           if (session !== undefined && destinationTerminal !== undefined) {
             throw new Error(
               `The session "${sessionId}" lives on ${session.machine}/${session.terminal}; ` +
                 `"${destinationId}" declares ${destinationMachine}/${destinationTerminal} — ` +
-                "a move is legal only between contexts declaring the same machine and terminal.",
+                "a move is legal only between stations declaring the same machine and terminal.",
             )
           }
         }
@@ -724,17 +724,17 @@ export const createRemoteProcedureRouter = (options: {
         const sessionId = sessionIdOf(input) ?? ""
         const session = options.view
           .current()
-          .contexts.flatMap((context) => context.sessions)
+          .stations.flatMap((station) => station.sessions)
           .find((candidate) => candidate.id === sessionId)
         const destinationTerminal =
           destinationId === undefined
             ? undefined
             : options.localFacts(destinationId)?.terminal ??
-              options.remote.terminalForContext(destinationId)
+              options.remote.terminalForStation(destinationId)
         throw new Error(
           `The session "${sessionId}" lives on ${source.machineId}/${session?.terminal ?? "unknown"}; ` +
             `"${destinationId ?? ""}" declares ${destinationMachine ?? "unknown"}/${destinationTerminal ?? "unknown"} — ` +
-            "a move is legal only between contexts declaring the same machine and terminal.",
+            "a move is legal only between stations declaring the same machine and terminal.",
         )
       }
       return callRemote(source, "sessions.move", input, execution)
@@ -1027,24 +1027,24 @@ export const createRemoteProcedureRouter = (options: {
   const localReload = options.local["host.reload"]
   if (localReload !== undefined) {
     procedures["host.reload"] = async (input, execution) => {
-      const contextId = contextIdOf(input)
+      const stationId = stationIdOf(input)
       const fingerprint =
         isRecord(input) && typeof input.expectedFingerprint === "string"
           ? input.expectedFingerprint
           : undefined
       const owner =
-        contextId === undefined
+        stationId === undefined
           ? undefined
-          : options.view.contextOwner(contextId)
+          : options.view.stationOwner(stationId)
       if (owner?.kind === "ambiguous") {
-        throw ambiguousContext(contextId!)
+        throw ambiguousStation(stationId!)
       }
       const machineId =
         owner?.kind === "machine" && owner.machineId !== "local"
           ? owner.machineId
           : undefined
       if (
-        contextId === undefined ||
+        stationId === undefined ||
         fingerprint === undefined ||
         machineId === undefined
       ) {
@@ -1053,7 +1053,7 @@ export const createRemoteProcedureRouter = (options: {
       try {
         const invocationId = invocationIdOf(execution)
         return await options.remote.activate(
-          contextId,
+          stationId,
           fingerprint,
           invocationId,
         )
@@ -1076,17 +1076,17 @@ export const createRemoteProcedureRouter = (options: {
       if (segments.length !== 3 || segments[0] !== "actions") {
         return options.localAction(name)
       }
-      const contextId = segments[1]!
-      const owner = options.view.contextOwner(contextId)
+      const stationId = segments[1]!
+      const owner = options.view.stationOwner(stationId)
       if (owner.kind === "ambiguous") {
         return async () => {
-          throw ambiguousContext(contextId)
+          throw ambiguousStation(stationId)
         }
       }
       if (owner.kind !== "machine" || owner.machineId === "local") {
         return options.localAction(name)
       }
-      const client = options.remote.clientForContext(contextId)
+      const client = options.remote.clientForStation(stationId)
       if (client === undefined) {
         return async () => {
           throw new MachineUnavailable({ machineId: owner.machineId })

@@ -83,7 +83,7 @@ test("a corrupt state document is set aside, named in the log, and the daemon bo
   /* Not a boot failure: the file moves aside under a stamped name, the
      reason and both names go to the daemon log, and the writer commits an
      empty document so the next boot reads a current file. */
-  expect(writer.current()).toMatchObject({ revision: 1, contexts: [] })
+  expect(writer.current()).toMatchObject({ revision: 1, stations: [] })
   const rejected = (await readdir(directory)).filter((name) => name.startsWith(`${STATE_DOCUMENT_FILENAME}.rejected-`))
   expect(rejected).toHaveLength(1)
   expect(await readFile(join(directory, rejected[0]!), "utf8")).toBe("{ this is not json")
@@ -100,10 +100,10 @@ test("a corrupt state document is set aside, named in the log, and the daemon bo
      temp + fsync + rename), but a hand-edited file can be. It is set aside
      the same way and the daemon boots from the kept generation, then
      commits that as the current file again. */
-  await writeFile(path, '{"revision": 3, "contexts": [', { mode: 0o600 })
+  await writeFile(path, '{"revision": 3, "stations": [', { mode: 0o600 })
   const later = recordingLog()
   const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: later })
-  expect(reopened.current()).toMatchObject({ revision: 2, contexts: [] })
+  expect(reopened.current()).toMatchObject({ revision: 2, stations: [] })
   expect(later.lines.map((line) => line.level)).toEqual(["error", "warn"])
   expect(later.lines[0]?.detail).toBe(`The state document at ${path} is not valid JSON.`)
   expect(later.lines[1]?.message).toBe(
@@ -155,7 +155,7 @@ test("a state document written by a newer build refuses to boot, names both buil
   const unorderable = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "dev.a1b2c3d", ...emptyStateDocument(), revision: 7 })
   await writeFile(path, unorderable, { mode: 0o600 })
   const read = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })
-  expect(read.current()).toMatchObject({ revision: 7, contexts: [] })
+  expect(read.current()).toMatchObject({ revision: 7, stations: [] })
   expect((await readdir(directory)).filter((name) => name.includes(".rejected-"))).toEqual([])
   await read.close()
 })
@@ -171,7 +171,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
     terminalSessionId: null,
     token: "a".repeat(32),
     launch: { executable: "pi" },
-    card: { context: null, agent: null },
+    card: { station: null, agent: null },
     run: {
       kind: "conversation",
       program: "pi",
@@ -185,7 +185,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }],
+      stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }],
     }))
     await writer.close()
     await runtime.dispose()
@@ -193,7 +193,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
   }
   const runtime = runtimeOf()
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const restored = writer.current().contexts[0]?.sessions[0]
+  const restored = writer.current().stations[0]?.sessions[0]
   expect(restored?.run).toEqual(session.run)
   await writer.close()
 })

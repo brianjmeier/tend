@@ -53,10 +53,10 @@ const FAKE_AGENT_MODULE = join(HERE, "../../packages/tend/src/testing.ts")
 /** `pi()` itself, on the deterministic pi. */
 const piProgram: AgentProgramSpawn = pi({ executable: FAKE_PI_BIN })
 
-/** What a context declares as its agent, and how to install it beside the
- *  context. The fake agent's program lives in `tend/testing`, which a
- *  running context may not import — so the suite copies that module (its
- *  only imports are types) in beside the context under another name. */
+/** What a station declares as its agent, and how to install it beside the
+ *  station. The fake agent's program lives in `tend/testing`, which a
+ *  running station may not import — so the suite copies that module (its
+ *  only imports are types) in beside the station under another name. */
 type Declared = {
   readonly name: string
   readonly install: (directory: string) => Promise<void>
@@ -102,7 +102,7 @@ const declaredFake: Declared = {
     const source = await readFile(FAKE_AGENT_MODULE, "utf8")
     /* The authored fixture needs the fake agent, not the request test kit in
        the same source file. The latter imports private SDK modules that a
-       running context deliberately cannot resolve. */
+       running station deliberately cannot resolve. */
     const marker = "// The fake agent — the second program (SDK-03)."
     const start = source.indexOf(marker)
     if (start < 0) throw new Error("The fake agent source marker is missing.")
@@ -114,19 +114,19 @@ ${source.slice(start)}`)
   agent: `fakeAgent({ executable: ${JSON.stringify(process.execPath)} })`,
 }
 
-/** A context with no source tree behind it — a place to spawn into, its
+/** A station with no source tree behind it — a place to spawn into, its
  *  machine declaring both halves: the acceptance terminal and an agent
- *  program (chat-surface S6). `sections` adds optional context sections,
+ *  program (chat-surface S6). `sections` adds optional station sections,
  *  e.g. a loop, beside the machine. */
-const installBareContext = async (world: World, id: string, sections = "", declared: Declared = declaredPi): Promise<void> => {
-  const directory = join(world.contextsRoot, id)
+const installBareStation = async (world: World, id: string, sections = "", declared: Declared = declaredPi): Promise<void> => {
+  const directory = join(world.stationsRoot, id)
   const { import: terminalImport, terminal } = await installTerminal(world, directory)
   await declared.install(directory)
   await writeFile(
-    join(directory, "tend.context.ts"),
-    `import { defineContext, local } from "tend"
+    join(directory, "tend.station.ts"),
+    `import { defineStation, local } from "tend"
 ${declared.imports}${terminalImport}
-export default defineContext({
+export default defineStation({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(id)},
   machine: local({ terminal: ${terminal}, agent: ${typeof declared.agent === "string" ? declared.agent : declared.agent(world)} }),${sections}
@@ -455,13 +455,13 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
     "spawn, prompt in every declared mode, request and respond, configure accepted and refused, agentInfo, abort, await, history, revive, kill",
     async () => {
       const world = await openWorld()
-      await installBareContext(world, "chats", "", program.declared)
+      await installBareStation(world, "chats", "", program.declared)
 
-      /* spawn, by declaration: the agent program comes from the context's
+      /* spawn, by declaration: the agent program comes from the station's
          machine, the prompt is the first word, and the record has a state
          directory of its own. */
       const { id } = await expectOk(world, "sessions.spawn", {
-        contextId: "chats",
+        stationId: "chats",
         displayName: "Wire conversation",
         conversation: { prompt: "hello wire" },
       })
@@ -542,7 +542,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
                waiting, in the program's words, answerable where it stands. */
             const row = await until("the waiting session on the board stream", async () => {
               const snapshot = await boardSnapshot(world)
-              const drawn = snapshot.contexts.flatMap((context: { sessions: { id: string }[] }) => context.sessions)
+              const drawn = snapshot.stations.flatMap((station: { sessions: { id: string }[] }) => station.sessions)
                 .find((session: { id: string }) => session.id === id)
               return drawn?.conversation?.ask?.requestId === ask.requestId ? drawn : undefined
             })
@@ -732,10 +732,10 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
 
 describe("the conversation verbs on the wire", () => {
   test(
-    "a context's own loop reads the conversation glance on its sessions",
+    "a station's own loop reads the conversation glance on its sessions",
     async () => {
       const world = await openWorld()
-      await installBareContext(world, "glances", `
+      await installBareStation(world, "glances", `
 loop: {
   every: "30s",
   async run(tend, ctx) {
@@ -790,7 +790,7 @@ loop: {
     "the stream route greets, snapshots, and paints over the real socket",
     async () => {
       const world = await openWorld()
-      await installBareContext(world, "chats")
+      await installBareStation(world, "chats")
       const { id } = await world.conversations.spawnInto("chats", {
         displayName: "Streamed",
         program: piProgram,
@@ -865,15 +865,15 @@ loop: {
   )
 
   test(
-    "the spawn union: launch and conversation coexist in one context (S6)",
+    "the spawn union: launch and conversation coexist in one station (S6)",
     async () => {
       const world = await openWorld()
-      await installBareContext(world, "chats")
+      await installBareStation(world, "chats")
 
       /* A conversation, spawned by declaration: the agent program comes
-         from the context's machine, the prompt is the first word. */
+         from the station's machine, the prompt is the first word. */
       const conversation = await expectOk(world, "sessions.spawn", {
-        contextId: "chats",
+        stationId: "chats",
         displayName: "Declared conversation",
         conversation: { prompt: "hello union" },
       })
@@ -882,9 +882,9 @@ loop: {
       expect(record?.run?.kind).toBe("conversation")
       expect(record?.terminal).toBe("pi")
 
-      /* A terminal launch in the same context, coexisting. */
+      /* A terminal launch in the same station, coexisting. */
       const terminal = await expectOk(world, "sessions.spawn", {
-        contextId: "chats",
+        stationId: "chats",
         displayName: "Plain shell",
         launch: { executable: "sh", args: ["-c", "sleep 5"] },
       })
@@ -894,7 +894,7 @@ loop: {
 
       /* Exactly one of launch/conversation — both and neither refuse. */
       const both = await rpc(world, "sessions.spawn", {
-        contextId: "chats",
+        stationId: "chats",
         displayName: "Confused",
         launch: { executable: "sh" },
         conversation: {},
@@ -902,7 +902,7 @@ loop: {
       expect(both.status).toBe(400)
       expect(JSON.stringify(both.body)).toContain("exactly one")
       const neither = await rpc(world, "sessions.spawn", {
-        contextId: "chats",
+        stationId: "chats",
         displayName: "Empty-handed",
       })
       expect(neither.status).toBe(400)
@@ -914,7 +914,7 @@ loop: {
     "archive rests a running conversation; restore + revive resume it",
     async () => {
       const world = await openWorld()
-      await installBareContext(world, "chats")
+      await installBareStation(world, "chats")
       const { id } = await world.conversations.spawnInto("chats", {
         displayName: "Shelved",
         program: piProgram,
@@ -950,7 +950,7 @@ loop: {
          the imported tree. The synthetic file wears pi's real line shapes —
          an id-less header, a model_change, then id/parentId messages. */
       const world = await openWorld()
-      await installBareContext(world, "chats")
+      await installBareStation(world, "chats")
       const { id } = await world.conversations.spawnInto("chats", {
         displayName: "Imported",
         program: piProgram,
@@ -1013,7 +1013,7 @@ loop: {
       const world = await openWorld()
       /* A machine that offers every shipped program, each on its
          deterministic stand-in, pi its default. */
-      await installBareContext(world, "switchable", "", {
+      await installBareStation(world, "switchable", "", {
         name: "every program",
         install: async () => {},
         imports: `import { claudeCode, codex, opencode, pi } from "tend/agents"\n`,
@@ -1023,7 +1023,7 @@ loop: {
           `opencode({ executable: ${JSON.stringify(FAKE_OPENCODE_BIN)}, args: ["--home", ${JSON.stringify(join(declaring.stateDirectory, "fake-opencode"))}] })]`,
       })
       const { id } = await expectOk(world, "sessions.spawn", {
-        contextId: "switchable",
+        stationId: "switchable",
         displayName: "Switchable",
         conversation: { prompt: "hello pi" },
       })
@@ -1072,7 +1072,7 @@ loop: {
     "the agent credential gets none of the conversation verbs",
     async () => {
       const world = await openWorld()
-      await installBareContext(world, "chats")
+      await installBareStation(world, "chats")
       const { id } = await world.conversations.spawnInto("chats", {
         displayName: "Walled",
         program: piProgram,

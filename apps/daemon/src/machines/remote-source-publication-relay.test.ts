@@ -4,12 +4,12 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createPublicationRequest } from "./remote-source-publication-protocol"
-import { createContextSourceManifest } from "../contexts/context-source-snapshot"
-import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { createStationSourceManifest } from "../stations/station-source-snapshot"
+import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { openSourcePublicationAuthority, createSourcePublicationRelay, openSourcePublicationOrigin } from "./remote-source-publication-relay"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { writeFile } from "node:fs/promises"
-import { ContextLoadPendingError, ContextLoadRefusedError } from "../contexts/context-load"
+import { StationLoadPendingError, StationLoadRefusedError } from "../stations/station-load"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = [], refusals: string[] = []
@@ -20,9 +20,9 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true })
 })
 const peer = "brian@devbox", generation = "a".repeat(64)
-const sourceBytes = [{ path: "tend.context.ts", bytes: Buffer.from("export default {}") }]
+const sourceBytes = [{ path: "tend.station.ts", bytes: Buffer.from("export default {}") }]
 const files = sourceBytes.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
-const capture = { manifest: createContextSourceManifest(sourceBytes), files, sourceDigest: digestEncodedContextTransferFiles(files) }
+const capture = { manifest: createStationSourceManifest(sourceBytes), files, sourceDigest: digestEncodedStationTransferFiles(files) }
 const input = { requestId: "offline", source: { machine: peer, directory: "/new-authoring-directory", expectedManifest: capture.manifest },
   destinationName: "not-known-at-deployment", operation: { kind: "create" as const } }
 const registerPublicationOwner: NonNullable<DaemonChannelClient["registerPublicationOwner"]> = async value =>
@@ -41,20 +41,20 @@ const world = async () => {
 test("the managed relay settles durable origin custody after a lost acknowledgement without republishing", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
-  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "author", fingerprint: generation })
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
   origin.wireAuthorityGate(run => run([]))
   origin.wirePublishedGeneration(async () => generation)
   const directory = join(setup.root, "source"); await mkdir(directory)
-  await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
+  await writeFile(join(directory, "tend.station.ts"), sourceBytes[0]!.bytes)
   const loadInput = { ...input, source: { ...input.source, directory } }
   const concurrent = await Promise.allSettled([origin.load("author", loadInput, { assertLive() {} }), origin.load("author", loadInput, { assertLive() {} })])
   for (const result of concurrent) {
     expect(result.status).toBe("rejected")
-    if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ContextLoadPendingError)
+    if (result.status === "rejected") expect(result.reason).toBeInstanceOf(StationLoadPendingError)
   }
   let publications = 0, loseAcknowledgement = true
-  const receipt = { requestId: input.requestId, contextId: "child", sourceDigest: capture.sourceDigest, destinationName: input.destinationName,
+  const receipt = { requestId: input.requestId, stationId: "child", sourceDigest: capture.sourceDigest, destinationName: input.destinationName,
     activation: { machine: peer, fingerprint: "b".repeat(64), revision: 83 }, viewStatus: "failed" as const }
   const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (name, data, options) => {
     expect(options?.publicationCredential).toBe(provision.credential)
@@ -68,7 +68,7 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
     machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
     loads: { loadPublication: async (machine, raw, source) => {
       const request = mac.authority.verify(machine, raw)
-      if (request.input.requestId === "refused") throw new ContextLoadRefusedError("The expected context source changed.")
+      if (request.input.requestId === "refused") throw new StationLoadRefusedError("The expected station source changed.")
       expect(request.input).toEqual(loadInput); expect(source).toEqual(capture); publications++; return receipt
     }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
     pollIntervalMs: 0 })
@@ -76,19 +76,19 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
   await relay.pollOnce()
   expect(publications).toBe(1)
   const refused = { ...loadInput, requestId: "refused" }
-  await expect(origin.load("author", refused, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  await expect(origin.load("author", refused, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
   await relay.pollOnce()
   await rm(directory, { recursive: true })
   expect(refusals).toEqual([])
   expect(await origin.load("author", loadInput, { assertLive() {} })).toEqual(receipt)
-  await expect(origin.load("author", refused, { assertLive() {} })).rejects.toThrow("expected context source changed")
-  expect(refusals).toEqual([`[tend] a context load from the hosted context "author" was refused: Context load refused was refused: The expected context source changed.`])
+  await expect(origin.load("author", refused, { assertLive() {} })).rejects.toThrow("expected station source changed")
+  expect(refusals).toEqual([`[tend] a station load from the hosted station "author" was refused: Station load refused was refused: The expected station source changed.`])
 })
 
 test("an active load reaches remote sync before publication reconciliation can gate remote ownership", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
-  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "author", fingerprint: generation })
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
   origin.wireAuthorityGate(run => run([]))
   const client: DaemonChannelClient = { registerPublicationOwner,
@@ -107,7 +107,7 @@ test("an active load reaches remote sync before publication reconciliation can g
       withPublicationAuthorityGate: async run => {
         loadGateEntered.resolve()
         await syncFinished.promise
-        if (loadActive) throw new ContextLoadPendingError("Context loading is busy; publication recovery will retry.")
+        if (loadActive) throw new StationLoadPendingError("Station loading is busy; publication recovery will retry.")
         return run([])
       } }, pollIntervalMs: 0 })
   // The active load has reached its host sync just as the relay checks the
@@ -119,7 +119,7 @@ test("an active load reaches remote sync before publication reconciliation can g
   const [sync, poll] = await Promise.allSettled([activeSync, relay.pollOnce()])
   expect(sync.status).toBe("fulfilled")
   expect(poll.status).toBe("rejected")
-  if (poll.status === "rejected") expect(poll.reason).toBeInstanceOf(ContextLoadPendingError)
+  if (poll.status === "rejected") expect(poll.reason).toBeInstanceOf(StationLoadPendingError)
   expect(remoteGateCalls).toBe(0)
   loadActive = false
   await relay.pollOnce()
@@ -129,17 +129,17 @@ test("an active load reaches remote sync before publication reconciliation can g
 test("one publication the owner still has pending does not hold the rest of the peer's list: the later one settles in the same pass, and the pass still reports the pending one", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
-  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "author", fingerprint: generation })
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
   origin.wireAuthorityGate(run => run([]))
   origin.wirePublishedGeneration(async () => generation)
   const directory = join(setup.root, "source"); await mkdir(directory)
-  await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
+  await writeFile(join(directory, "tend.station.ts"), sourceBytes[0]!.bytes)
   const stuck = { ...input, requestId: "stuck", source: { ...input.source, directory } }
   const later = { ...input, requestId: "later", source: { ...input.source, directory } }
-  await expect(origin.load("author", stuck, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
-  await expect(origin.load("author", later, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
-  const receipt = { requestId: "later", contextId: "child", sourceDigest: capture.sourceDigest, destinationName: input.destinationName,
+  await expect(origin.load("author", stuck, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
+  await expect(origin.load("author", later, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
+  const receipt = { requestId: "later", stationId: "child", sourceDigest: capture.sourceDigest, destinationName: input.destinationName,
     activation: { machine: peer, fingerprint: "b".repeat(64), revision: 84 }, viewStatus: "built" as const }
   const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (name, data, options) =>
     origin.dispatch(name.slice("source-publications.".length) as "list" | "read" | "settle", options?.publicationCredential, data),
@@ -148,37 +148,37 @@ test("one publication the owner still has pending does not hold the rest of the 
     machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
     loads: { loadPublication: async (machine, raw) => {
       const request = mac.authority.verify(machine, raw)
-      if (request.input.requestId === "stuck") throw new ContextLoadPendingError("Context load stuck is pending: the owner is still building it. Retry the same request ID.")
+      if (request.input.requestId === "stuck") throw new StationLoadPendingError("Station load stuck is pending: the owner is still building it. Retry the same request ID.")
       return receipt
     }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
     pollIntervalMs: 0 })
-  await expect(relay.pollOnce()).rejects.toThrow("Context load stuck is pending")
+  await expect(relay.pollOnce()).rejects.toThrow("Station load stuck is pending")
   expect(await origin.load("author", later, { assertLive() {} })).toEqual(receipt)
-  await expect(origin.load("author", stuck, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  await expect(origin.load("author", stuck, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
   await rm(directory, { recursive: true })
 })
 
 test("a completed receipt carries its change entry whole while the settlement fits the wire's 16 KB cap; an entry too long to fit is dropped, and that receipt still settles, carrying none", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
-  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "author", fingerprint: generation })
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
   origin.wireAuthorityGate(run => run([]))
   origin.wirePublishedGeneration(async () => generation)
   const directory = join(setup.root, "source"); await mkdir(directory)
-  await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
+  await writeFile(join(directory, "tend.station.ts"), sourceBytes[0]!.bytes)
   const small = { ...input, requestId: "small", source: { ...input.source, directory } }
   const large = { ...input, requestId: "large", source: { ...input.source, directory } }
-  await expect(origin.load("author", small, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
-  await expect(origin.load("author", large, { assertLive() {} })).rejects.toBeInstanceOf(ContextLoadPendingError)
+  await expect(origin.load("author", small, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
+  await expect(origin.load("author", large, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
   // Every list at the log's own bound (128 paths) of long paths: a legal entry of about 58 KB, far past the settlement cap.
   const paths = (list: string) => Array.from({ length: 128 }, (_, index) => `${list}/${"deeply-nested-directory/".repeat(5)}file-${index}.ts`)
-  const changeOf = (requestId: string, files: { added: string[]; changed: string[]; removed: string[] }) => ({ at: "2026-09-19T01:35:00.000Z", requestId, contextId: "child",
+  const changeOf = (requestId: string, files: { added: string[]; changed: string[]; removed: string[] }) => ({ at: "2026-09-19T01:35:00.000Z", requestId, stationId: "child",
     from: "c".repeat(64), to: "b".repeat(64), files: { ...files, omitted: 0 }, author: { kind: "session" as const, id: "sess-worker", machine: peer },
     subject: "Document the change record", body: "What changed and why." })
-  const receiptOf = (requestId: string, revision: number, change: ReturnType<typeof changeOf>) => ({ requestId, contextId: "child", sourceDigest: capture.sourceDigest,
+  const receiptOf = (requestId: string, revision: number, change: ReturnType<typeof changeOf>) => ({ requestId, stationId: "child", sourceDigest: capture.sourceDigest,
     destinationName: input.destinationName, activation: { machine: peer, fingerprint: "b".repeat(64), revision }, viewStatus: "built" as const, change })
-  const smallReceipt = receiptOf("small", 85, changeOf("small", { added: ["notes.md"], changed: ["tend.context.ts"], removed: [] }))
+  const smallReceipt = receiptOf("small", 85, changeOf("small", { added: ["notes.md"], changed: ["tend.station.ts"], removed: [] }))
   const largeReceipt = receiptOf("large", 86, changeOf("large", { added: paths("added"), changed: paths("changed"), removed: paths("removed") }))
   expect(Buffer.byteLength(JSON.stringify(largeReceipt.change))).toBeGreaterThan(16 * 1024)
   const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (name, data, options) =>
@@ -296,7 +296,7 @@ test("relay shutdown aborts the managed request and joins its entered response b
   const closing = relay.stop().then(() => { stopped = true })
   await Promise.resolve()
   expect(signal.aborted).toBe(true); expect(stopped).toBe(false)
-  await expect(relay.pollOnce()).rejects.toBeInstanceOf(ContextLoadPendingError)
+  await expect(relay.pollOnce()).rejects.toBeInstanceOf(StationLoadPendingError)
   released.resolve(); await polling; await closing
   expect(stopped).toBe(true)
 })
@@ -304,7 +304,7 @@ test("relay shutdown aborts the managed request and joins its entered response b
 test("a managed hosting grant survives both daemon restarts and permits a previously unknown child name", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
-  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "author", fingerprint: generation })
   const request = createPublicationRequest(devbox.authority.received("author", generation).grant, input, capture)
   expect(mac.authority.verify(peer, request)).toEqual(request)
   await mac.runtime.dispose(); await devbox.runtime.dispose()
@@ -321,9 +321,9 @@ test("relay automatically retires a replaced generation before bounded issue cap
   const mac = await openSourcePublicationAuthority({ runtime: macRuntime, stateDirectory: setup.mac, machineId: "local", limits: { grants: 2 } })
   const dev = await openSourcePublicationAuthority({ runtime: peerRuntime, stateDirectory: setup.devbox, machineId: peer, limits: { grants: 2 } })
   const first = await mac.issue(peer, "author", generation), secondGeneration = "b".repeat(64), second = await mac.issue(peer, "author", secondGeneration)
-  await dev.accept(first, { machineId: peer, contextId: "author", fingerprint: generation }); await dev.accept(second, { machineId: peer, contextId: "author", fingerprint: secondGeneration })
+  await dev.accept(first, { machineId: peer, stationId: "author", fingerprint: generation }); await dev.accept(second, { machineId: peer, stationId: "author", fingerprint: secondGeneration })
   const origin = await openSourcePublicationOrigin({ runtime: peerRuntime, stateDirectory: setup.devbox, machineId: peer, authority: dev, report })
-  let localReferences = [{ contextId: "author", generation: secondGeneration }], remoteReferences = [...localReferences]
+  let localReferences = [{ stationId: "author", generation: secondGeneration }], remoteReferences = [...localReferences]
   origin.wireAuthorityGate(run => run(remoteReferences))
   let reconciliations = 0
   const client: DaemonChannelClient = { registerPublicationOwner, rpc: (name, data, options) => {
@@ -355,7 +355,7 @@ test("an unavailable authority peer does not starve a healthy peer reconciliatio
   const healthyAuthority = await openSourcePublicationAuthority({ runtime: healthyRuntime, stateDirectory: setup.devbox, machineId: healthy })
   await mac.issue(unavailable, "offline", generation)
   const provision = await mac.issue(healthy, "healthy", generation)
-  await healthyAuthority.accept(provision, { machineId: healthy, contextId: "healthy", fingerprint: generation })
+  await healthyAuthority.accept(provision, { machineId: healthy, stationId: "healthy", fingerprint: generation })
   const origin = await openSourcePublicationOrigin({ runtime: healthyRuntime, stateDirectory: setup.devbox, machineId: healthy, authority: healthyAuthority, report })
   origin.wireAuthorityGate(run => run([]))
   const healthyClient: DaemonChannelClient = { registerPublicationOwner,
@@ -380,10 +380,10 @@ test("a ledger-only peer no machine names is never dialed while a named peer sti
   const healthyAuthority = await openSourcePublicationAuthority({ runtime: healthyRuntime, stateDirectory: setup.devbox, machineId: healthy })
   await mac.issue(ghost, "retired", generation)
   const stale = await mac.issue(healthy, "healthy", generation), live = await mac.issue(healthy, "healthy", "b".repeat(64))
-  await healthyAuthority.accept(stale, { machineId: healthy, contextId: "healthy", fingerprint: generation })
-  await healthyAuthority.accept(live, { machineId: healthy, contextId: "healthy", fingerprint: "b".repeat(64) })
+  await healthyAuthority.accept(stale, { machineId: healthy, stationId: "healthy", fingerprint: generation })
+  await healthyAuthority.accept(live, { machineId: healthy, stationId: "healthy", fingerprint: "b".repeat(64) })
   const origin = await openSourcePublicationOrigin({ runtime: healthyRuntime, stateDirectory: setup.devbox, machineId: healthy, authority: healthyAuthority, report })
-  origin.wireAuthorityGate(run => run([{ contextId: "healthy", generation: "b".repeat(64) }]))
+  origin.wireAuthorityGate(run => run([{ stationId: "healthy", generation: "b".repeat(64) }]))
   const healthyClient: DaemonChannelClient = { registerPublicationOwner,
     rpc: (name, data, options) => origin.dispatch(name.slice("source-publications.".length) as never, options?.publicationCredential, data),
     view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
@@ -391,7 +391,7 @@ test("a ledger-only peer no machine names is never dialed while a named peer sti
   const relay = createSourcePublicationRelay({ runtime: macRuntime, authority: mac,
     machines: { machineIds: () => [healthy], clientForMachine: machine => machine === healthy ? healthyClient : undefined,
       connectForMachine: async machine => { dialed.push(machine); return machine === healthy ? healthyClient : undefined },
-      publicationAuthorityReferenceDigest: machine => machine, withPublicationAuthorityGate: (_machine, run) => run([{ contextId: "healthy", generation: "b".repeat(64) }]) },
+      publicationAuthorityReferenceDigest: machine => machine, withPublicationAuthorityGate: (_machine, run) => run([{ stationId: "healthy", generation: "b".repeat(64) }]) },
     loads: { loadPublication: async () => { throw new Error("unused") }, publicationAuthorityReferenceDigest: () => generation,
       withPublicationAuthorityGate: run => run([]) }, pollIntervalMs: 0 })
   await relay.pollOnce()
@@ -403,14 +403,14 @@ test("a ledger-only peer no machine names is never dialed while a named peer sti
 test("claimed owner identities and scope-swapped grants cannot cross the managed publication binding", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
-  await expect(devbox.authority.accept(provision, { machineId: peer, contextId: "foreign", fingerprint: generation })).rejects.toThrow()
-  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  await expect(devbox.authority.accept(provision, { machineId: peer, stationId: "foreign", fingerprint: generation })).rejects.toThrow()
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "author", fingerprint: generation })
   const request = createPublicationRequest(provision.grant, input, capture)
   expect(() => mac.authority.verify("another@peer", request)).toThrow()
   expect(() => mac.authority.verify(peer, createPublicationRequest({ ...provision.grant, ownerId: "claimed" }, input, capture))).toThrow()
   expect(() => mac.authority.verify(peer, createPublicationRequest({ ...provision.grant, sourceRoot: "/new-authoring-directory" }, input, capture))).toThrow()
   await expect(devbox.authority.authorizeOwner({ ownerId: provision.grant.ownerId })).rejects.toThrow()
-  await expect(devbox.authority.accept({ ...provision, credential: "f".repeat(64) }, { machineId: peer, contextId: "author", fingerprint: generation })).rejects.toThrow()
+  await expect(devbox.authority.accept({ ...provision, credential: "f".repeat(64) }, { machineId: peer, stationId: "author", fingerprint: generation })).rejects.toThrow()
   expect(() => devbox.authority.received("author", "b".repeat(64))).toThrow()
 })
 
@@ -419,9 +419,9 @@ test("offline origin load durably admits intended bytes and replays after source
   const { writeFile } = await import("node:fs/promises")
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
-  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "author", fingerprint: generation })
   const directory = join(setup.root, "authoring"); await mkdir(directory)
-  await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
+  await writeFile(join(directory, "tend.station.ts"), sourceBytes[0]!.bytes)
   const requestInput = { ...input, source: { ...input.source, directory } }
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
   origin.wirePublishedGeneration(async () => generation)
@@ -446,8 +446,8 @@ test("source changes against the intended manifest refuse before origin admissio
   const { writeFile, readdir } = await import("node:fs/promises")
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
-  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
-  const directory = join(setup.root, "changed"); await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), "different bytes")
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "author", fingerprint: generation })
+  const directory = join(setup.root, "changed"); await mkdir(directory); await writeFile(join(directory, "tend.station.ts"), "different bytes")
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
   origin.wirePublishedGeneration(async () => generation)
   await expect(origin.load("author", { ...input, source: { ...input.source, directory } }, { assertLive() {} })).rejects.toThrow()

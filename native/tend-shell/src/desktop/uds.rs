@@ -379,26 +379,26 @@ fn is_rpc_path(path: &str) -> bool {
         })
 }
 
-/// The §8 view bundles: `GET /v1/views/<contextId>/<fingerprint>`, the
-/// context's own React the renderer imports, immutable per fingerprint. The
-/// shape mirrors the daemon's route — a context id of 1-80 characters that
+/// The §8 view bundles: `GET /v1/views/<stationId>/<fingerprint>`, the
+/// station's own React the renderer imports, immutable per fingerprint. The
+/// shape mirrors the daemon's route — a station id of 1-80 characters that
 /// opens alphanumeric, then a fingerprint of plain alphanumerics — and the
 /// daemon stays the authority on which bundles were actually compiled.
 fn is_view_path(path: &str) -> bool {
     if path.len() > MAX_RPC_PATH_BYTES || path.contains(['?', '#']) {
         return false;
     }
-    let Some((context_id, fingerprint)) = path
+    let Some((station_id, fingerprint)) = path
         .strip_prefix("/v1/views/")
         .and_then(|rest| rest.split_once('/'))
     else {
         return false;
     };
-    let mut id_bytes = context_id.bytes();
+    let mut id_bytes = station_id.bytes();
     let Some(first) = id_bytes.next() else {
         return false;
     };
-    context_id.len() <= 80
+    station_id.len() <= 80
         && first.is_ascii_alphanumeric()
         && id_bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
         && !fingerprint.is_empty()
@@ -811,13 +811,13 @@ mod tests {
             ));
         }
     }
-    const CONTEXT_VIEW_SURFACE_SOURCE: &str = include_str!("../../../../packages/protocol/src/context-view-surface.ts");
+    const STATION_VIEW_SURFACE_SOURCE: &str = include_str!("../../../../packages/protocol/src/station-view-surface.ts");
 
     fn typescript_string_constant(name: &str) -> &str {
         let anchor = format!("export const {name} =");
-        let rest = CONTEXT_VIEW_SURFACE_SOURCE
+        let rest = STATION_VIEW_SURFACE_SOURCE
             .split_once(&anchor)
-            .unwrap_or_else(|| panic!("packages/protocol/src/context-view-surface.ts no longer declares {name}"))
+            .unwrap_or_else(|| panic!("packages/protocol/src/station-view-surface.ts no longer declares {name}"))
             .1
             .trim_start()
             .strip_prefix('"')
@@ -832,7 +832,7 @@ mod tests {
         let route_pattern = typescript_string_constant("STATION_VIEW_ROUTE_PATTERN");
         assert_eq!(
             route_pattern, "^/v1/views/([A-Za-z0-9][A-Za-z0-9_-]{0,79})/([A-Za-z0-9]+)$",
-            "is_view_path and packages/protocol/src/context-view-surface.ts disagree about the view route",
+            "is_view_path and packages/protocol/src/station-view-surface.ts disagree about the view route",
         );
 
         assert!(is_view_path("/v1/views/a/0"));
@@ -858,7 +858,7 @@ mod tests {
             (
                 DaemonMethod::Post,
                 "/v1/rpc/draw",
-                Some(br#"{"contextId":"workers","view":null}"#.as_slice()),
+                Some(br#"{"stationId":"workers","view":null}"#.as_slice()),
             ),
         ];
         for (method, path, body) in valid_requests {
@@ -871,15 +871,15 @@ mod tests {
         }
 
         let oversized_view_id = format!("/v1/views/{}/abc123", "a".repeat(81));
-        let oversized_view_path = format!("/v1/views/context/{}", "f".repeat(MAX_RPC_PATH_BYTES));
+        let oversized_view_path = format!("/v1/views/station/{}", "f".repeat(MAX_RPC_PATH_BYTES));
         let refused_requests = [
             // The stream rides its own channel, never this unary bridge.
             (DaemonMethod::Get, "/v1/board/stream", None),
             // The old world is gone with the wire that spoke it.
             (DaemonMethod::Get, "/v1/sessions", None),
             (DaemonMethod::Get, "/v1/sessions/agent-a/artifacts", None),
-            (DaemonMethod::Get, "/v1/contexts/workers/board", None),
-            (DaemonMethod::Get, "/v1/contexts/workers/view", None),
+            (DaemonMethod::Get, "/v1/stations/workers/board", None),
+            (DaemonMethod::Get, "/v1/stations/workers/view", None),
             (
                 DaemonMethod::Post,
                 "/v1/sessions/transfer",
@@ -887,7 +887,7 @@ mod tests {
             ),
             (
                 DaemonMethod::Post,
-                "/v1/context-builder/start",
+                "/v1/station-builder/start",
                 Some(b"".as_slice()),
             ),
             // A procedure call is a POST with a message; anything else is not
@@ -901,7 +901,7 @@ mod tests {
             ),
             (DaemonMethod::Post, "/v1/health", Some(br#"{}"#.as_slice())),
             // A view bundle is a bodiless GET at the daemon's own shape:
-            // one context id, one fingerprint, nothing else.
+            // one station id, one fingerprint, nothing else.
             (
                 DaemonMethod::Post,
                 "/v1/views/pr-babysitters/abc123",
@@ -961,7 +961,7 @@ mod tests {
         );
         assert!(validate_request(&oversized).is_err());
 
-        let accepted = operational(DaemonMethod::Post, "/v1/rpc/actions.a_context.do-thing", body);
+        let accepted = operational(DaemonMethod::Post, "/v1/rpc/actions.a_station.do-thing", body);
         assert_eq!(validate_request(&accepted), Ok(()));
     }
 
@@ -1183,7 +1183,7 @@ mod tests {
             let request = operational(
                 DaemonMethod::Post,
                 "/v1/rpc/host.reload",
-                Some(br#"{"contextId":"workers","invocationId":"reload-1"}"#),
+                Some(br#"{"stationId":"workers","invocationId":"reload-1"}"#),
             );
             let expected_request_bytes = encode_request(&request).expect("encode request").len();
             let (request_seen, seen) = mpsc::channel();

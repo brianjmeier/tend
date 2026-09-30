@@ -1,7 +1,7 @@
 /**
  * The board's one door out.
  *
- * A link a context draws points at GitHub, at Linear, at whatever the work
+ * A link a station draws points at GitHub, at Linear, at whatever the work
  * is really happening on — but a webview swallows a new-window navigation,
  * so `target="_blank"` is a click that does nothing. The shell opens it
  * instead, through a single narrow command that will hand the operating

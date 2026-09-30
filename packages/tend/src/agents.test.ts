@@ -165,5 +165,5 @@ test("the tend-board skill teaches the file card and says plainly how a change m
   /* Not a watcher: the desk hears on its own next ask, or on the agent's word. */
   expect(board).toContain("Tend watches no filesystem, so a change you make on disk is not seen until\nsomething next asks.")
   expect(board).toContain("not at all while nothing on the desk is looking at the tree")
-  expect(board).toContain("Where the context offers an action for saying you moved the tree, call it")
+  expect(board).toContain("Where the station offers an action for saying you moved the tree, call it")
 })

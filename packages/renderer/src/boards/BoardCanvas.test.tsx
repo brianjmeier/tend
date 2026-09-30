@@ -49,7 +49,7 @@ const session = (boards?: Record<string, BoardRecord>): TendBoardSession => ({
   machine: "local",
   terminal: "rpc",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: conversation(boards),
 })
 const worker: TendBoardSession = {
@@ -561,7 +561,7 @@ describe("the Board", () => {
     expect(sessionStateWord({ ...worker, conversation: undefined })).toBe("working")
   })
 
-  test("a card whose session sits in a context another session owns prints `word · <that context's title>` on its state line; its home context's title never (session-owned contexts)", () => {
+  test("a card whose session sits in a station another session owns prints `word · <that station's title>` on its state line; its home station's title never (session-owned stations)", () => {
     const it = world()
     const busy: TendBoardSession = { ...worker, conversation: conversation(undefined, "running") }
     const roomy: BoardRecord = { ...board, shapes: board.shapes.map((shape) => (shape.id === "w" && shape.kind === "rect" ? { ...shape, w: 200, h: 100 } : shape)) }
@@ -570,13 +570,13 @@ describe("the Board", () => {
       { id: "review", title: "Review", ownerSessionId: "w-extract", sessions: [busy] },
     ] as unknown as readonly TendBoardStation[]
     const view = render(
-      <BoardCanvas client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} contexts={owned} />,
+      <BoardCanvas client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} stations={owned} />,
     )
     const state = () => view.container.querySelector('[data-glance="w"] [data-card="state"] text')?.textContent
     expect(state()).toBe("working · Review")
-    /* The same session in a context nobody owns: the word alone. */
+    /* The same session in a station nobody owns: the word alone. */
     const plain = [{ id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }, busy] }] as unknown as readonly TendBoardStation[]
-    view.rerender(<BoardCanvas client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} contexts={plain} />)
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} stations={plain} />)
     expect(state()).toBe("working")
   })
 
@@ -590,7 +590,7 @@ describe("the Board", () => {
         client={it.client}
         session={session({ plan: board })}
         resolveSession={(id) => (id === "sess-gone" ? reviewer : it.resolveSession(id))}
-        contexts={with_([worker, reviewer])}
+        stations={with_([worker, reviewer])}
       />,
     )
     const lost = () => view.container.querySelector('[data-glance="lost"]')!
@@ -602,7 +602,7 @@ describe("the Board", () => {
         client={it.client}
         session={session({ plan: board })}
         resolveSession={it.resolveSession}
-        contexts={with_([worker])}
+        stations={with_([worker])}
       />,
     )
     expect(lost().getAttribute("data-tone")).toBe("gone")
@@ -630,24 +630,24 @@ describe("the Board", () => {
     expect(unseen.textContent).not.toContain("sess-gone")
   })
 
-  test("the island links one selected box through the picker — sessions by context, the owner left out — then relinks and unlinks it", async () => {
+  test("the island links one selected box through the picker — sessions by station, the owner left out — then relinks and unlinks it", async () => {
     const it = world()
     const idle: TendBoardSession = { ...worker, id: "sess-w2", displayName: "journal export", alive: false, conversation: undefined as never }
-    const contexts = [
+    const stations = [
       { id: "planner", title: "Planner", sessions: [session()] },
       { id: "workers", title: "Workers", sessions: [worker, idle] },
     ] as unknown as readonly TendBoardStation[]
     const view = render(
-      <BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} onDelegate={() => {}} />,
+      <BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} onDelegate={() => {}} />,
     )
     const island = () => view.getByRole("toolbar", { name: "Selection" })
     const verbs = () => [...island().querySelectorAll("button")].map((button) => button.textContent).filter((word) => /[A-Z]/.test(word?.[0] ?? "") && word !== "S" && word !== "M" && word !== "L" && word !== "B")
     /* `deliver` is the one selected box, unlinked and wordy: Delegate… · Link… · Duplicate · Delete —
        Delegate… only where a hand can take it (a window of its own offers none). */
     expect(verbs()).toEqual(["Delegate…", "Link…", "Duplicate", "Delete"])
-    view.rerender(<BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} />)
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} />)
     expect(verbs()).toEqual(["Link…", "Duplicate", "Delete"])
-    view.rerender(<BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} onDelegate={() => {}} />)
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} onDelegate={() => {}} />)
     fireEvent.click(view.getByRole("button", { name: "Link…" }))
     const menu = view.getByRole("menu", { name: "Link a session" })
     expect(within(menu).queryByRole("group", { name: "Planner" })).toBeNull()
@@ -865,8 +865,8 @@ describe("the Board", () => {
     expect(view.container.textContent).not.toMatch(/add a board|new board/i)
   })
 
-  /* A context's own board — a PR's drawing — reads from the snapshot's
-     context and patches with the context as owner, never a session. */
+  /* A station's own board — a PR's drawing — reads from the snapshot's
+     station and patches with the station as owner, never a session. */
   const prs: TendBoardStation = {
     id: "prs",
     title: "Pull requests",
@@ -879,21 +879,21 @@ describe("the Board", () => {
     boards: { "pr:3075": board },
   }
 
-  test("a context address draws the context's board and patches with the context as owner", async () => {
+  test("a station address draws the station's board and patches with the station as owner", async () => {
     const it = world()
-    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[prs]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[prs]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "rollout" })
     expect(svg.querySelector('[data-shape="intake"]')?.textContent).toBe("intake")
     fireEvent.click(view.getByRole("button", { name: "New board" }))
     await Promise.resolve()
-    expect(it.patches[0]).toMatchObject({ context: "prs", create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
+    expect(it.patches[0]).toMatchObject({ station: "prs", create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
     expect(it.patches[0]).not.toHaveProperty("session")
   })
 
   test("a board asked for by id before it exists stands empty until the first stroke creates it", async () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     /* The strip shows the wanted board, the sheet stands under its id. */
     expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")
     const svg = view.getByRole("img", { name: "pr:3075" })
@@ -903,7 +903,7 @@ describe("the Board", () => {
     fireEvent.pointerUp(svg, { clientX: 20, clientY: 10, pointerId: 1 })
     await Promise.resolve()
     expect(it.patches).toHaveLength(1)
-    expect(it.patches[0]).toMatchObject({ context: "prs", board: "pr:3075", create: true })
+    expect(it.patches[0]).toMatchObject({ station: "prs", board: "pr:3075", create: true })
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
     /* The stroke rides ahead of the snapshot on the empty sheet. */
     expect(svg.querySelector('[data-shape]')).not.toBeNull()
@@ -912,7 +912,7 @@ describe("the Board", () => {
   test("a wanted board named like an inherited object property can start", () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="__proto__" />)
+    const view = render(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="__proto__" />)
     const svg = view.getByRole("img", { name: "__proto__" })
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
     fireEvent.pointerDown(svg, { clientX: 120, clientY: 80, button: 0, pointerId: 1 })
@@ -936,12 +936,12 @@ describe("the Board", () => {
     const it = world((input) => {
       calls++
       if (calls === 1) return new Promise<void>((resolve) => { finishStart = resolve })
-      if (dropped && input.create !== true) return Promise.reject(new Error('The context "prs" holds no board "pr:3075".'))
+      if (dropped && input.create !== true) return Promise.reject(new Error('The station "prs" holds no board "pr:3075".'))
       if (input.create === true) dropped = false
       return Promise.resolve()
     })
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
     drawRect(view, svg)
@@ -954,7 +954,7 @@ describe("the Board", () => {
     /* The board was created, then dropped by another hand before this
        client saw it: its next snapshot still has no board under this id. */
     dropped = true
-    view.rerender(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
+    view.rerender(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
     const beforeRetry = it.patches.length
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     await settleBoardRequests()
@@ -967,10 +967,10 @@ describe("the Board", () => {
   test("an unrelated absent snapshot after a start answer does not start the board twice", async () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     await settleBoardRequests()
-    view.rerender(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
+    view.rerender(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
     expect(view.getByRole("img", { name: "pr:3075" }).querySelector("[data-shape]")).not.toBeNull()
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     await settleBoardRequests()
@@ -990,11 +990,11 @@ describe("the Board", () => {
         if (input.create === true) {
           return new Promise<void>((resolve) => { finishStart = () => { created = true; resolve() } })
         }
-        return created ? Promise.resolve() : Promise.reject(new Error('The context "prs" holds no board "pr:3075".'))
+        return created ? Promise.resolve() : Promise.reject(new Error('The station "prs" holds no board "pr:3075".'))
       },
     })
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas client={client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas client={client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
     drawRect(view, svg)
@@ -1008,7 +1008,7 @@ describe("the Board", () => {
   test("a wanted board dropped while the sheet stays up is started again by the next stroke, and its old strokes do not haunt the empty sheet", async () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
     /* A second stroke before the snapshot answers draws on the board the
@@ -1027,7 +1027,7 @@ describe("the Board", () => {
     const drawn = it.patches.flatMap((sent) => sent.ops).find((op) => op.op === "add")
     const rect = (drawn as Extract<BoardOp, { op: "add" }>).shape
     view.rerender(
-      <BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[{ ...prs, boards: { "pr:3075": { revision: 3, shapes: [rect] } } }]} initialBoardId="pr:3075" />,
+      <BoardCanvas client={it.client} address={{ station: "prs" }} stations={[{ ...prs, boards: { "pr:3075": { revision: 3, shapes: [rect] } } }]} initialBoardId="pr:3075" />,
     )
     expect(it.patches).toHaveLength(3)
     fireEvent.contextMenu(view.getByRole("tab", { name: "pr:3075" }))
@@ -1037,7 +1037,7 @@ describe("the Board", () => {
     expect(it.patches[3]).not.toHaveProperty("create")
     /* The snapshot lets the board go: the wanted sheet stands empty again,
        and nothing the hand sent before the drop is painted on it. */
-    view.rerender(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    view.rerender(<BoardCanvas client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")
     expect(view.getByRole("img", { name: "pr:3075" }).querySelector("[data-shape]")).toBeNull()
     /* The next stroke starts the board again. */
@@ -1057,12 +1057,12 @@ describe("the Board", () => {
       patchBoard: (input) => {
         raced.push(input)
         return input.create === true
-          ? Promise.reject(new Error('The context "prs" already holds a board "pr:3075"; leave out "create" to draw on it, or choose a new id.'))
+          ? Promise.reject(new Error('The station "prs" already holds a board "pr:3075"; leave out "create" to draw on it, or choose a new id.'))
           : Promise.resolve()
       },
     })
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas client={racedClient} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas client={racedClient} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
     await Promise.resolve()
@@ -1085,16 +1085,16 @@ describe("the Board", () => {
         return Promise.reject(
           new Error(
             input.create === true
-              ? 'The context "prs" already holds 8 boards; drop one before drawing a new one.'
-              : 'The context "prs" holds no board "pr:3075" and no boards yet; send "create": true to start one.',
+              ? 'The station "prs" already holds 8 boards; drop one before drawing a new one.'
+              : 'The station "prs" holds no board "pr:3075" and no boards yet; send "create": true to start one.',
           ),
         )
       },
     })
-    const again = render(<BoardCanvas client={fullClient} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const again = render(<BoardCanvas client={fullClient} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const sheet = again.getByRole("img", { name: "pr:3075" })
     drawRect(again, sheet)
-    expect((await again.findByRole("status")).textContent).toBe('The context "prs" already holds 8 boards; drop one before drawing a new one.')
+    expect((await again.findByRole("status")).textContent).toBe('The station "prs" already holds 8 boards; drop one before drawing a new one.')
     expect(full).toHaveLength(1)
     /* The refusal drops the pending paint. */
     expect(sheet.querySelector("[data-shape]")).toBeNull()
@@ -1108,7 +1108,7 @@ describe("the Board", () => {
         return Promise.reject(new Error("socket unavailable"))
       },
     })
-    const view = render(<BoardCanvas client={client} address={{ context: "prs" }} contexts={[{ ...prs, boards: {} }]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas client={client} address={{ station: "prs" }} stations={[{ ...prs, boards: {} }]} initialBoardId="pr:3075" />)
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     expect((await view.findByRole("status")).textContent).toBe("socket unavailable")
     expect(sent).toHaveLength(1)

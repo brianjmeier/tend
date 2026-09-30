@@ -20,7 +20,7 @@ const session = (
     machine: "local",
     terminal: "rpc",
     mail: { revision: 0, count: 0 },
-    card: { context: null, agent: null },
+    card: { station: null, agent: null },
     conversation: {
       program: "pi",
       status,
@@ -78,7 +78,7 @@ describe("the glance", () => {
     expect(JSON.stringify(unseen)).not.toContain("sess-r9")
   })
 
-  test("the eyebrow says where the session is: the word alone, or `word · <owned context title>` when its context is a session's own — the subtitle untouched", () => {
+  test("the eyebrow says where the session is: the word alone, or `word · <owned station title>` when its station is a session's own — the subtitle untouched", () => {
     const held = { ...session("running", "reviewing the diff"), subtitle: "Kimi K3 · xhigh" }
     const placed = glanceOf("sess-w1", held, undefined, "Review")
     expect(placed.eyebrow).toBe("working · Review")

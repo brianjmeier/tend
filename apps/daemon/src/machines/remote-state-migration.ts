@@ -231,9 +231,9 @@ export const rewriteRemoteStateDocumentV1 = (input: {
   const targetConversationRoot = `${input.persistentStateDirectory}/conversations`
   return {
     ...document,
-    contexts: document.contexts.map((context) => ({
-      ...context,
-      sessions: context.sessions.map((session) =>
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session) =>
         rewriteConversation(
           session,
           sourceConversationRoot,
@@ -553,8 +553,8 @@ const validateConversationFiles = async (input: {
     if (session.run.stateDir !== undefined) await validatePrivateTree(path, input.numericUid)
     else await validatePrivateFile(path, input.numericUid)
   }
-  for (const context of input.document.contexts) {
-    for (const session of context.sessions) await validate(session, false)
+  for (const station of input.document.stations) {
+    for (const session of station.sessions) await validate(session, false)
   }
   for (const archived of input.document.archived) {
     await validate(archived.session, true)

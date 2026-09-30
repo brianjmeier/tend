@@ -62,7 +62,7 @@ const session = (board: BoardRecord): TendBoardSession => ({
   machine: "local",
   terminal: "rpc",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status: "idle",
@@ -79,10 +79,10 @@ const nativeEr = erMode === "1" || erMode === "compare"
 const classMode = params.get("native-class")
 const nativeClass = classMode === "1" || classMode === "compare"
 const erPlan = nativeEr && source !== undefined
-  ? mermaidEr(source, { destination: { context: "design", board: "types" }, board: { revision: 0, shapes: [] }, namespace: "erproof", origin: { x: 40, y: 40 } })
+  ? mermaidEr(source, { destination: { station: "design", board: "types" }, board: { revision: 0, shapes: [] }, namespace: "erproof", origin: { x: 40, y: 40 } })
   : null
 const classPlan = nativeClass && source !== undefined
-  ? mermaidClass(source, { destination: { context: "design", board: "types" }, board: { revision: 0, shapes: [] }, namespace: "classproof", origin: { x: 40, y: 40 } })
+  ? mermaidClass(source, { destination: { station: "design", board: "types" }, board: { revision: 0, shapes: [] }, namespace: "classproof", origin: { x: 40, y: 40 } })
   : null
 const nativePlan = erPlan ?? classPlan
 const compare = erMode === "compare" || classMode === "compare"

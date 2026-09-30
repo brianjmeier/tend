@@ -1,7 +1,7 @@
 /**
  * Completion signaling is userland Workers behavior carried entirely by
  * Tend's ordinary session facts, actions, and mail. These tests drive the
- * real context through the wire: inspect reconciles a resting lane, the
+ * real station through the wire: inspect reconciles a resting lane, the
  * roster durably claims the transition, and only mailbox content proves what
  * the supervisor was told.
  */
@@ -13,7 +13,7 @@ import {
   closeWorlds,
   delegateWorker,
   expectOk,
-  installContext,
+  installStation,
   mailbox,
   openWorld,
   rosterEntries,
@@ -78,7 +78,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("background Worker completion signaling", () => {
     test("a lane that rests without reporting notifies its supervisor exactly once", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const { supervisor, lane } = await backgroundLane(world, {
         tag: "silent",
@@ -111,7 +111,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
     test("a report is the only success envelope; an unreported rest after revive adds one failure notice", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const { supervisor, lane } = await backgroundLane(world, {
         tag: "returning",
@@ -174,7 +174,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
     test("a frontline Worker coming to rest never notifies", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const worker = await delegateWorker(world, {
         role: "frontline",

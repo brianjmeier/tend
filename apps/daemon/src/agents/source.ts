@@ -14,7 +14,7 @@ import { TEND_BOARD_SKILL, TEND_BOARD_SKILL_NAME, TEND_PAIRING_SKILL } from "./t
 import { writeOwnerFile } from "../state/owner-file"
 
 import { cliLauncherScript } from "../../../cli/src/cli-launch"
-import { readRepositorySource } from "../contexts/read-source.macro" with { type: "macro" }
+import { readRepositorySource } from "../stations/read-source.macro" with { type: "macro" }
 
 const pi = Object.freeze(
   readRepositorySource("apps/daemon/src/agents/pi-extension.ts"),

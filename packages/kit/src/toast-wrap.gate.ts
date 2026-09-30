@@ -28,7 +28,7 @@ import { compile } from "tailwindcss"
 import themeCss from "tailwindcss/theme.css" with { type: "text" }
 import utilitiesCss from "tailwindcss/utilities.css" with { type: "text" }
 
-import { tailwindCandidatesFrom } from "../../../apps/daemon/src/contexts/context-view-styles"
+import { tailwindCandidatesFrom } from "../../../apps/daemon/src/stations/station-view-styles"
 import designSystemCss from "./design-system.css" with { type: "text" }
 import { Toast } from "./overlays"
 

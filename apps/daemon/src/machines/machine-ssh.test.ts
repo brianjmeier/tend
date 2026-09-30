@@ -2569,7 +2569,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     }
   })
 
-  test("all contexts on a machine share one Unix-socket forward", async () => {
+  test("all stations on a machine share one Unix-socket forward", async () => {
     const runtimeDirectory = await mkdtemp("/tmp/tend-forward-shared-")
     const calls: string[][] = []
     let finishMaster!: (exitCode: number) => void

@@ -1,0 +1,488 @@
+import { expect, test } from "bun:test"
+
+import { admissionPolicyOf } from "./profile-workers"
+import { workerBrief } from "./worker-brief"
+import { createWorkerDelegation, type WorkerTend } from "./worker-delegation"
+import { createWorkflowProfile } from "./workflow-profile"
+import type { WorkflowSettings } from "./workflow-settings"
+
+const EXAMPLE_WORKFLOW_SETTINGS: WorkflowSettings = {
+	machine: "dev-example",
+	login: "brianjmeier",
+	repositories: ["example-org/monorepo", "example-org/ai-sharing", "brianjmeier/michiadas", "brianjmeier/tend"],
+	namingModel: "litellm/openai/us/gpt-5.6-luna",
+	agentShell: "nix develop --command",
+	gcloudAuth: true,
+	tunnels: true,
+}
+
+test("automatic naming sends a name-only identity so the session subtitle is preserved", async () => {
+	let entries: any[] = [{
+		slot: "slot-1", sessionId: "sess-1", role: "frontline", origin: { kind: "user" },
+		supervisor: null, root: "slot-1", depth: 0, goal: "Keep the authored subtitle", state: "running",
+	}]
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => {
+			const next = change(entries); entries = next.entries; return next.result
+		},
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const renamed: unknown[] = []
+	const sessions = new Proxy({
+		rename: async (id: string, identity: unknown) => { renamed.push({ id, identity }) },
+		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Name this work" }] } }] }),
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		namerFor: () => ({ name: async () => "A literal name" }),
+		now: () => "2026-09-14T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	await delegation.reconcile(tend, { sessions: [{ id: "sess-1", displayName: "Old", subtitle: "Keep me", alive: true, conversation: { status: "idle", revision: 2, epoch: 1, pendingRequests: 0 } } as never] })
+	expect(renamed).toEqual([{ id: "sess-1", identity: { displayName: "A literal name" } }])
+})
+
+test("launch carries the authored goal as the session subtitle", async () => {
+	let entries: any[] = []
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const spawned: any[] = []
+	const sessions = new Proxy({
+		spawn: async (input: unknown) => { spawned.push(input); return { id: "sess-1" } },
+		draw: async () => {},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		createSlot: () => "slot-1",
+		now: () => "2026-09-14T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Keep the station workspace healthy", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/station" } })
+	expect(spawned[0]).toMatchObject({ subtitle: "Keep the station workspace healthy" })
+})
+
+test("a new shared checkout is refused before admission", async () => {
+	const { roster, read } = rosterOf([])
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const tend = { sessions: {} } as unknown as WorkerTend
+	await expect(delegation.delegate(tend, { sessions: [] }, {
+		role: "frontline", goal: "Use a shared checkout", origin: { kind: "user" },
+		workspace: { mode: "shared", branch: "main" },
+	})).rejects.toThrow("New Workers require a private isolated clone.")
+	expect(read()).toEqual([])
+})
+
+test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and replay leave one workspace and session", async () => {
+	let entries: any[] = []
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	let prepared = 0
+	const spawned: any[] = []
+	const tend = { sessions: {
+		agentInfo: async ({ id, program }: { id: string; program: string }) => {
+			expect(id).toBe("sess-pi")
+			return { status: "ok", sourceProgram: program, sourceSessionId: id, models: { models: [{ value: "litellm/pi-only", label: "Pi only", provider: "litellm", id: "pi-only" }] }, thinkingLevels: { levels: ["off"] } }
+		},
+		spawn: async (input: unknown) => { spawned.push(input); return { id: "sess-open" } },
+		draw: async () => {},
+	} } as unknown as WorkerTend
+	const policy = admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS))
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => ({
+			prepare: async ({ repository, branch }: { repository: string; branch: string }) => {
+				prepared++
+				return { checkout: "/clones/open", repository, branch, created: true }
+			},
+			remove: async () => {},
+		}) as never,
+		createSlot: () => "slot-open",
+		policy,
+	})
+	const ctx = { sessions: [{ id: "sess-pi", displayName: "Pi", alive: true, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }] } as never
+	const input = { role: "frontline" as const, goal: "A Go reply", origin: { kind: "user" as const }, program: "opencode", model: "opencode-go/gpt-5.6-luna", requestId: "one-start", workspace: { mode: "isolated" as const, repository: "tend" } }
+	await expect(delegation.delegate(tend, ctx, { ...input, program: "pi" })).rejects.toThrow("Unknown or disallowed configured model")
+	expect(entries).toEqual([])
+	expect(prepared).toBe(0)
+	expect(spawned).toEqual([])
+	const refusing = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
+		policy: { ...policy, resolveModel: (route) => route === "blocked/model" ? undefined : policy.resolveModel(route) },
+	})
+	await expect(refusing.delegate(tend, ctx, { ...input, model: "blocked/model" })).rejects.toThrow("The worker model is refused by policy")
+	expect(entries).toEqual([])
+	const first = await delegation.delegate(tend, ctx, input)
+	const replay = await delegation.delegate(tend, ctx, input)
+	expect(replay).toEqual(first)
+	expect(prepared).toBe(1)
+	expect(spawned).toHaveLength(1)
+	expect(spawned[0].conversation).toMatchObject({ program: "opencode", model: { provider: "opencode-go", modelId: "gpt-5.6-luna" } })
+	expect(entries).toHaveLength(1)
+	expect(entries[0].recipe).toMatchObject({ program: "opencode", model: input.model })
+	const defaulting = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		createSlot: () => "slot-default",
+		policy: { ...policy, resolveModel: requested => requested ?? "litellm/pi-only" },
+	})
+	await defaulting.delegate(tend, ctx, { role: "frontline", goal: "Use OpenCode's own default", origin: { kind: "user" }, program: "opencode", workspace: { mode: "attached", cwd: "/work/open" } })
+	expect(spawned[1].conversation.program).toBe("opencode")
+	expect(spawned[1].conversation).not.toHaveProperty("model")
+	expect(entries[1].recipe).not.toHaveProperty("model")
+	const aliases = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		createSlot: () => "slot-claude",
+		policy,
+	})
+	await expect(aliases.delegate(tend, ctx, { role: "frontline", goal: "Pi alias", origin: { kind: "user" }, program: "pi", model: "sonnet", workspace: { mode: "attached", cwd: "/work/pi" } })).rejects.toThrow("refused by policy")
+	await aliases.delegate(tend, ctx, { role: "frontline", goal: "Claude alias", origin: { kind: "user" }, program: "claude-code", model: "sonnet", workspace: { mode: "attached", cwd: "/work/claude" } })
+	expect(spawned[2].conversation).toMatchObject({ program: "claude-code", model: { provider: "", modelId: "sonnet" } })
+})
+
+test("a Worker delegated on a ticket wears the ref from spawn: it rides the durable launch recipe, is bounded like the daemon bounds it, and is absent when none was given", async () => {
+	let entries: any[] = []
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const spawned: any[] = []
+	const sessions = new Proxy({
+		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
+		draw: async () => {},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	let slots = 0
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		createSlot: () => `slot-${++slots}`,
+		now: () => "2026-09-14T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const ref = { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { station: "backlog", desk: "THE-1" } }
+	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Build ticket THE-1", origin: { kind: "station", stationId: "backlog", goal: "Build ticket THE-1" }, workspace: { mode: "attached", cwd: "/work/the-1" }, refs: [ref] })
+	expect(spawned[0]).toMatchObject({ refs: [ref] })
+	expect(entries[0].recipe ?? entries[0].launch).toMatchObject({ refs: [ref] })
+
+	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "No ticket", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/none" }, refs: [] })
+	expect("refs" in spawned[1]).toBe(false)
+
+	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Bad ref", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/bad" }, refs: [{ kind: "Ticket!", id: "x" }] })).rejects.toThrow("not a lowercase word")
+	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Too many", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/many" }, refs: Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `THE-${index}` })) })).rejects.toThrow("at most 8 refs")
+})
+
+/* ————— cleaning a Worker up (storage cleanup, 2026-09-17) ————— */
+
+import { WorkspacePreservedError } from "./managed-workspaces"
+
+const isolated = (slot: string) => ({ mode: "isolated" as const, cwd: `/clones/${slot}`, repository: "tend", branch: "main" })
+const rosterOf = (initial: any[]) => {
+	let entries = initial
+	return {
+		read: () => entries,
+		roster: {
+			entries: async () => entries,
+			mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+			patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+		},
+	}
+}
+/** Clones that the ordinary reclaim keeps (dirty) and a discard removes. */
+const clonesOf = (slots: string[]) => {
+	const onDisk = new Set(slots)
+	const discarded: string[] = []
+	return {
+		discarded,
+		workspaces: new Proxy({
+			list: async () => [...onDisk],
+			pruneSpares: async () => {},
+			inspectCleanup: async (slot: string) => ({ slot, checkout: `/clones/${slot}`, status: "clean", reason: "No local file changes or commits outside the recorded origin refs.", fragment: "clean" }),
+			remove: async (slot: string, options?: { discardLocalWork: true }) => {
+				if (options?.discardLocalWork !== true) throw new WorkspacePreservedError({ slot, checkout: `/clones/${slot}`, status: "preserved", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" })
+				onDisk.delete(slot); discarded.push(slot)
+			},
+		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }),
+	}
+}
+const glance = (id: string) => ({ id, displayName: id, alive: true, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } })
+const worker = (slot: string, sessionId: string, over: Record<string, unknown> = {}) => ({
+	slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `Do ${slot}`, workspace: isolated(slot), ...over,
+})
+
+const standing = (entries: any[], held: string[] = []) => {
+	const { roster, read } = rosterOf(entries)
+	const clones = clonesOf(entries.map((entry) => entry.slot))
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => clones.workspaces as never,
+		heldElsewhere: async () => new Set(held),
+		now: () => "2026-09-17T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const isOnBoard = (entry: { sessionId?: string; archived?: boolean }) => entry.sessionId !== undefined && entry.archived !== true
+	const ctx = { sessions: entries.filter(isOnBoard).map((entry) => glance(entry.sessionId)) as never[] }
+	/* The daemon's archive: it runs the owner's remove hook before it commits. */
+	const sessions = new Proxy({
+		archive: async (id: string) => { await delegation.remove(tend, { reason: "archive", session: { id, displayName: id, alive: false } }, ctx) },
+		messages: async () => ({ messages: [], revision: 0 }),
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	return { delegation, tend, ctx, read, discarded: clones.discarded }
+}
+
+test("cleaning a Worker up archives it and its background subworker through the lifecycle path, then deletes the clones the reclaim kept, local work and all", async () => {
+	const { delegation, tend, ctx, read, discarded } = standing([
+		worker("a", "sess-a"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+		worker("c", "sess-c"),
+	])
+	const outcome = await delegation.cleanUp(tend, ctx, { sessionId: "sess-a" })
+	expect(outcome).toMatchObject({ slot: "a", removed: ["a", "b"], retained: [] })
+	expect(discarded.sort()).toEqual(["a", "b"])
+	const after = read()
+	expect(after.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b"])
+	expect(after.every((entry) => entry.cloneRetention === undefined)).toBe(true)
+	expect(after.find((entry) => entry.slot === "c").archived).toBeUndefined()
+})
+
+test("a clone another station still works in is archived but kept, with the reason", async () => {
+	const { delegation, tend, ctx, read, discarded } = standing([worker("a", "sess-a")], ["/clones/a"])
+	const outcome = await delegation.cleanUp(tend, ctx, { sessionId: "sess-a" })
+	expect(outcome).toMatchObject({ slot: "a", removed: [], retained: [{ workerId: "a", reason: "A session in another station still works in this clone." }] })
+	expect(discarded).toEqual([])
+	expect(read()[0]).toMatchObject({ archived: true, cloneRetention: { fragment: "in use elsewhere" } })
+	expect(read()[0].discardClone).toBeUndefined()
+})
+
+test("the retired sweep deletes every clone an archived Worker left behind, and leaves one a session still works in", async () => {
+	const retained = { at: "2026-09-16T00:00:00.000Z", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" }
+	const { delegation, tend, ctx, read, discarded } = standing([
+		worker("old", "sess-old", { archived: true, cloneRetention: retained }),
+		worker("held", "sess-held", { archived: true, cloneRetention: retained }),
+		worker("live", "sess-live"),
+	], ["/clones/held"])
+	const outcome = await delegation.discardRetired(tend, ctx)
+	expect(outcome).toMatchObject({ removed: ["old"], retained: [{ workerId: "held" }] })
+	expect(discarded).toEqual(["old"])
+	expect(read().find((entry) => entry.slot === "old").cloneRetention).toBeUndefined()
+})
+
+test("the projection marks a retired Worker's clone as in use while another station holds it or a live Worker here shares it, and the inventory says `held` for it", async () => {
+	const { delegation, tend, ctx } = standing([
+		worker("handed", "sess-handed", { departed: true }),
+		worker("old", "sess-old", { archived: true, cloneRetention: { at: "2026-09-16T00:00:00.000Z", reason: "kept" } }),
+		worker("twin", "sess-twin", { workspace: isolated("old") }),
+		worker("alone", "sess-alone", { archived: true, cloneRetention: { at: "2026-09-16T00:00:00.000Z", reason: "kept" } }),
+	], ["/clones/handed"])
+	const visible = { sessions: ctx.sessions.filter((session: { id: string }) => session.id === "sess-twin") }
+	const projection = await delegation.reconcile(tend, visible)
+	const inUse = projection.workers.filter((each) => each.cloneInUse === true).map((each) => each.slot)
+	expect(inUse).toEqual(["handed", "old"])
+	const { clones } = await delegation.clones(tend, visible)
+	expect(clones.map((clone) => [clone.workerId, clone.status])).toEqual([["handed", "held"], ["old", "held"], ["twin", "preserved"], ["alone", "clean"]])
+	expect(clones[2]).toMatchObject({ fragment: "workspace not owned" })
+})
+
+test("onLanded is told once per fresh spawn, with the session and slot, once the roster holds the recipe and before delegate answers; a handler's failure is not the launch's; unsubscribing stops the telling", async () => {
+	let entries: any[] = []
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const spawned: any[] = []
+	const sessions = new Proxy({
+		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
+		draw: async () => {},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	let slots = 0
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		createSlot: () => `slot-${++slots}`,
+		now: () => "2026-09-17T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const told: { launched: unknown; adopted: boolean }[] = []
+	const stop = delegation.onLanded(async (_tend, _ctx, launched) => {
+		told.push({ launched, adopted: entries.some((entry) => entry.sessionId === launched.sessionId && entry.recipe?.node === "review") })
+	})
+	delegation.onLanded(async () => { throw new Error("the workflow could not enter it") })
+
+	const first = await delegation.delegate(tend, { sessions: [] }, { role: "background", goal: "Review it", origin: { kind: "session", sessionId: "sess-owner" }, workspace: { mode: "attached", cwd: "/work/review" }, node: "review" })
+	expect(first).toEqual({ sessionId: "sess-1", slot: "slot-1" })
+	expect(told).toEqual([{ launched: { sessionId: "sess-1", slot: "slot-1" }, adopted: true }])
+
+	stop()
+	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Plain", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/plain" } })
+	expect(told).toHaveLength(1)
+	expect(spawned).toHaveLength(2)
+})
+
+test("a supervised Worker's brief names the one message verb and the choice it must make — queue for its terminal report, steer only to redirect work in flight — and forbids sessions.send and sessions.prompt; an unsupervised brief carries neither", () => {
+	const supervised = workerBrief({ goal: "Fix the thing.", supervisor: "sess-boss" })
+	expect(supervised).toContain("Supervisor session: sess-boss.")
+	expect(supervised).toContain("actions.workers.message { to, body, delivery }")
+	expect(supervised).toContain("never sessions.send or sessions.prompt")
+	expect(supervised).toContain("there is no default")
+	expect(supervised).toContain('"queue" is mail read at the recipient\'s next turn boundary')
+	expect(supervised).toContain('"steer" interrupts its running turn after the current tool call and redirects it now — only to stop or redirect work in flight')
+	expect(supervised).toContain('A terminal report is "queue".')
+	expect(workerBrief({ goal: "Fix the thing." })).not.toContain("actions.workers.message")
+})
+
+/* The log regression over common rows: speech, notices, and failed tool markers
+   in order — notices included and redacted, never cut at the namer's line. */
+test("a Worker's log keeps speech, notices, and failed tool markers in order — notices included, redacted, and never cut at the namer's 400-char line", async () => {
+	let entries: any[] = [worker("a", "sess-a")]
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const long = "x".repeat(2_500)
+	const items = [
+		{ item: { role: "agent", parts: [
+			{ kind: "text", text: "Reading the test." },
+			{ kind: "tool", callId: "c1", name: "read", state: "failed" },
+			{ kind: "note", text: "503 provider unavailable", note: "system" },
+			{ kind: "thinking", text: "private" },
+		] } },
+		{ item: { role: "user", parts: [{ kind: "text", text: long }] } },
+		{ item: { role: "user", parts: [{ kind: "text", text: "authorization=Bearer sk-secret" }] } },
+	]
+	const sessions = new Proxy({
+		transcript: async () => ({ items, revision: 2, epoch: 1 }),
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		now: () => "2026-09-18T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const answer = await delegation.logs(tend, { sessions: [glance("sess-a")] } as never, { workerId: "a", limit: 10 }, { kind: "user" })
+	if (answer.status !== "ok") throw new Error(`expected an ok log, got ${answer.status}`)
+	expect(answer.items[0]).toMatchObject({ role: "agent", text: "Reading the test. [read failed] 503 provider unavailable" })
+	expect(answer.items[0]!.text).not.toContain("agent: ")
+	expect(answer.items[1]!.role).toBe("user")
+	expect(answer.items[1]!.text.length).toBe(2_000)
+	expect(answer.items[2]!.text).not.toContain("sk-secret")
+})
+
+/* ————— one request is one worker, across a restart (WC-13) ————— */
+
+test("a delegate request replayed after the process dropped between admission and its answer answers with the slot that request already started: one slot, one session (WC-13)", async () => {
+	const { roster, read } = rosterOf([])
+	const spawned: any[] = []
+	const sessions = new Proxy({
+		spawn: async (input: { displayName: string }) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
+		draw: async () => {},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const launches: Promise<unknown>[] = []
+	const tend = { sessions, manage: (work: () => { result: Promise<unknown> }) => { const launch = work().result; launches.push(launch); return launch } } as unknown as WorkerTend
+	let slots = 0
+	/* Each activation is a fresh controller over the same durable roster: nothing held in memory survives the drop. */
+	const activation = () => createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		createSlot: () => `slot-${++slots}`,
+		now: () => "2026-09-23T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const asked = { role: "frontline" as const, goal: "Work the block", origin: { kind: "station" as const, stationId: "day", goal: "Work the block" }, workspace: { mode: "attached" as const, cwd: "/work/day" }, requestId: "start-b-1-a" }
+	const first = await activation().enqueue(tend, { sessions: [] }, asked)
+	await Promise.all(launches)
+	const ctx = { sessions: read().filter((entry) => entry.sessionId !== undefined).map((entry) => glance(entry.sessionId)) as never[] }
+	const replayed = await activation().enqueue(tend, ctx, asked)
+	await Promise.all(launches)
+	expect(replayed.slot).toBe(first.slot)
+	expect(read().map((entry) => [entry.slot, entry.requestId, entry.sessionId])).toEqual([[first.slot, "start-b-1-a", "sess-1"]])
+	expect(spawned).toHaveLength(1)
+
+	/* Another request is another worker. */
+	const other = await activation().enqueue(tend, ctx, { ...asked, requestId: "start-b-2-a" })
+	expect(other.slot).not.toBe(first.slot)
+})
+
+test("a rostered Worker receives explicit scopes from one provider, including its stable linked board and only its own request", async () => {
+	const entry = {
+		slot: "slot-1", role: "background", origin: { kind: "session", sessionId: "supervisor" },
+		supervisor: "supervisor", root: "slot-1", goal: "Build it", workspace: { mode: "conversation" },
+		recipe: { workspace: { mode: "conversation" }, link: { session: "linked", board: "plan", shape: "box" } },
+	}
+	const delegation = createWorkerDelegation({
+		roster: { entries: async () => [entry] } as never,
+		cleanup: {} as never,
+		workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+		ownerStationId: "my-workers", workersStationId: "my-workers",
+		actionStationIds: { day: "my-day", backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
+	})
+	const grants = await delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Build it" }, {
+		asked: [
+			{ id: "mine", from: { kind: "agent", sessionId: "sess-1" } },
+			{ id: "other", from: { kind: "agent", sessionId: "sess-2" } },
+		],
+	})
+	expect(grants.find((grant) => grant.operations.includes("actions.my-workers.message"))?.resources).toEqual(["@action"])
+	expect(grants.find((grant) => grant.operations.includes("board.patch"))?.resources).toEqual(["@tool", "sess-1", "my-workers", "supervisor", "linked"])
+	expect(grants.find((grant) => grant.operations.includes("requests.open"))?.resources).toEqual(["my-workers"])
+	expect(grants.find((grant) => grant.operations.includes("requests.forget"))?.resources).toEqual(["mine"])
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("actions.my-prs.send-review")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("actions.my-retrospective.report")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("actions.my-backlog.report")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("actions.my-workers.report")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.send")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.prompt")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("requests.settle")
+	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger" })).toEqual([])
+	const occupied = createWorkerDelegation({
+		roster: { entries: async () => [{ ...entry, sessionId: "real-worker" }] } as never,
+		cleanup: {} as never, workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed" })).toEqual([])
+	const backlog = createWorkerDelegation({
+		roster: { entries: async () => [{ ...entry, origin: { kind: "station", stationId: "my-backlog", goal: "Spec" } }] } as never,
+		cleanup: {} as never, workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+		ownerStationId: "my-workers", workersStationId: "my-workers",
+		actionStationIds: { day: "my-day", backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
+	})
+	const backlogGrants = await backlog.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Spec" })
+	expect(backlogGrants.flatMap((grant) => grant.operations)).toContain("actions.my-backlog.report")
+	expect(backlogGrants.flatMap((grant) => grant.operations)).not.toContain("actions.my-prs.send-review")
+	expect(backlogGrants.find((grant) => grant.operations.includes("requests.open"))?.resources).toEqual(["my-workers", "my-backlog"])
+})

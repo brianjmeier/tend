@@ -4,7 +4,7 @@
  * Focus mode's right-hand side is the terminal and nothing else — the main
  * character of the fold, filling every pixel that is not the rail. The way
  * back lives on that rail; operating the session (rename, archive, kill,
- * mail) belongs to the context's cards. There is deliberately no toolbar
+ * mail) belongs to the station's cards. There is deliberately no toolbar
  * here to compete with the screen a TUI is drawing.
  *
  * The stage is the shell's furniture — it is not a kit export and no
@@ -61,9 +61,9 @@ export function Stage({
   client,
   appearance,
   session,
-  context,
+  station,
   resolveSession,
-  contexts,
+  stations,
   onOpenSession,
   onCarryOutBoard,
   boards: boardsWanted = true,
@@ -92,14 +92,14 @@ export function Stage({
   ) => void
   /** Absent when the focused session left the snapshot mid-focus. */
   readonly session: TendBoardSession | undefined
-  /** The session's context as the snapshot holds it — its defaults are the
+  /** The session's station as the snapshot holds it — its defaults are the
    *  chat's to show and set. Absent with the session. */
-  readonly context?: TendBoardStation
+  readonly station?: TendBoardStation
   /** Any session on the snapshot by id — a Board's linked shapes
    *  print their session's name and state from it. */
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
-  /** The snapshot's contexts — what a Board's link picker offers. */
-  readonly contexts?: readonly TendBoardStation[]
+  /** The snapshot's stations — what a Board's link picker offers. */
+  readonly stations?: readonly TendBoardStation[]
   /** Opens another session — a press on a linked shape: beside the sheet's
    *  pane, or as a tab with ⌘ (page 4 A). The phone ignores `how`. */
   readonly onOpenSession?: (id: string, how: SessionOpening) => void
@@ -189,7 +189,7 @@ export function Stage({
           {...(sheetFacts?.openSessionIds === undefined ? {} : { openSessionIds: sheetFacts.openSessionIds })}
           {...(sheetFacts?.onDelegate === undefined ? {} : { onDelegate: sheetFacts.onDelegate })}
           {...(resolveSession === undefined ? {} : { resolveSession })}
-          {...(contexts === undefined ? {} : { contexts })}
+          {...(stations === undefined ? {} : { stations })}
           {...(onOpenSession === undefined ? {} : { onOpenSession })}
           {...(onCarryOutBoard === undefined
             ? {}

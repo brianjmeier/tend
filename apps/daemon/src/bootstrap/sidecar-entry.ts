@@ -1,13 +1,13 @@
 import {
-  CONTEXT_DISCOVERY_WORKER_FLAG,
+  STATION_DISCOVERY_WORKER_FLAG,
   SIDECAR_ENTRY_SYMBOL_KEY,
-} from "../contexts/context-discovery-worker-protocol"
+} from "../stations/station-discovery-worker-protocol"
 import { CLI_MODE_FLAG } from "../../../cli/src/cli-launch"
 import { REMOTE_STATE_MIGRATION_MODE_FLAG } from "../machines/remote-state-migration-mode"
 
 Reflect.set(globalThis, Symbol.for(SIDECAR_ENTRY_SYMBOL_KEY), true)
 
-const workerFlag = Bun.argv.indexOf(CONTEXT_DISCOVERY_WORKER_FLAG)
+const workerFlag = Bun.argv.indexOf(STATION_DISCOVERY_WORKER_FLAG)
 const cliFlag = Bun.argv.indexOf(CLI_MODE_FLAG)
 const migrationFlag = Bun.argv.indexOf(REMOTE_STATE_MIGRATION_MODE_FLAG)
 if (migrationFlag >= 0) {
@@ -23,10 +23,10 @@ if (migrationFlag >= 0) {
   const { runTendCliInProcess } = await import("../../../cli/src/cli")
   process.exitCode = await runTendCliInProcess(Bun.argv.slice(cliFlag + 1))
 } else if (workerFlag >= 0) {
-  const { runContextDiscoveryWorker } = await import(
-    "../contexts/context-discovery-worker-entry"
+  const { runStationDiscoveryWorker } = await import(
+    "../stations/station-discovery-worker-entry"
   )
-  await runContextDiscoveryWorker(
+  await runStationDiscoveryWorker(
     Bun.argv[workerFlag + 1],
     Bun.argv[workerFlag + 2],
   )

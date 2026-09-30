@@ -18,12 +18,12 @@ const comment = (id: string, state: "draft" | "sent"): BoardComment => ({
 
 const snapshot = (revision: number, comments: BoardComment[]): WireSnapshot => ({
   revision,
-  contexts: [{
+  stations: [{
     id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null,
     boards: { notes: { revision: 1, shapes: [], comments } },
     sessions: [{
       id: "sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake",
-      mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+      mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
       conversation: {
         program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0,
         boards: { review: { revision: 3, shapes: [], comments } },
@@ -32,12 +32,12 @@ const snapshot = (revision: number, comments: BoardComment[]): WireSnapshot => (
   }],
 })
 
-test("a context's board and a conversation's board both lose their drafts, and nothing else", () => {
+test("a station's board and a conversation's board both lose their drafts, and nothing else", () => {
   const redacted = withoutDraftCommentsInSnapshot(snapshot(7, [comment("bc-1", "sent"), comment("bc-2", "draft")]))
-  expect(redacted.contexts[0]!.boards!.notes!.comments!.map(({ id }) => id)).toEqual(["bc-1"])
-  expect(redacted.contexts[0]!.sessions[0]!.conversation!.boards!.review!.comments!.map(({ id }) => id)).toEqual(["bc-1"])
+  expect(redacted.stations[0]!.boards!.notes!.comments!.map(({ id }) => id)).toEqual(["bc-1"])
+  expect(redacted.stations[0]!.sessions[0]!.conversation!.boards!.review!.comments!.map(({ id }) => id)).toEqual(["bc-1"])
   expect(redacted.revision).toBe(7)
-  expect(redacted.contexts[0]!.sessions[0]!.conversation!.boards!.review!.revision).toBe(3)
+  expect(redacted.stations[0]!.sessions[0]!.conversation!.boards!.review!.revision).toBe(3)
 })
 
 test("a snapshot holding no draft is handed on as it is; each upstream snapshot is projected once for every reader", () => {
@@ -64,5 +64,5 @@ test("a snapshot holding no draft is handed on as it is; each upstream snapshot 
   for (const listener of listeners) listener(current)
   expect(heard).toHaveLength(2)
   expect(heard[0]).toBe(heard[1]!)
-  expect(heard[0]!.contexts[0]!.boards!.notes!.comments!.map(({ id }) => id)).toEqual(["bc-4"])
+  expect(heard[0]!.stations[0]!.boards!.notes!.comments!.map(({ id }) => id)).toEqual(["bc-4"])
 })

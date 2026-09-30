@@ -7,20 +7,20 @@ afterEach(closeWorlds)
 
 test("real hosting frames a refused coordinator helper without aborting reconciliation", async () => {
   const world = await openWorld()
-  const directory = join(world.contextsRoot, "coordinator")
+  const directory = join(world.stationsRoot, "coordinator")
   const terminal = await installTerminal(world, directory)
-  await cp(join(import.meta.dir,"../../examples/contexts/delivery-workflow"),join(world.contextsRoot,"delivery-workflow"),{
+  await cp(join(import.meta.dir,"../../examples/stations/delivery-workflow"),join(world.stationsRoot,"delivery-workflow"),{
     recursive:true,filter:path=>!path.endsWith(".test.ts")&&!path.endsWith(".test.tsx"),
   })
-  await writeFile(join(directory,"tend.context.ts"),`import { deliveryContext } from '../delivery-workflow/context'
+  await writeFile(join(directory,"tend.station.ts"),`import { deliveryStation } from '../delivery-workflow/station'
 import { local } from 'tend'
 ${terminal.import}
-export default deliveryContext({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
+export default deliveryStation({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
 `)
   await world.host.tick()
-  expect(world.writer.current().contexts.find(context => context.id === "dir:coordinator")).toMatchObject({
+  expect(world.writer.current().stations.find(station => station.id === "dir:coordinator")).toMatchObject({
     title: "coordinator",
-    conditions: [{ kind: "reload-failing", detail: expect.stringContaining('imports "../delivery-workflow/context", which resolves outside that context') }],
+    conditions: [{ kind: "reload-failing", detail: expect.stringContaining('imports "../delivery-workflow/station", which resolves outside that station') }],
   })
   expect(world.host.declaredFacts("coordinator")).toBeUndefined()
 },30_000)
@@ -28,22 +28,22 @@ export default deliveryContext({id:'coordinator',stateDirectory:${JSON.stringify
 
 test("self-contained coordinator helpers survive real capture, activation and restart without external source", async () => {
   const world=await openWorld()
-  const directory=join(world.contextsRoot,"coordinator")
+  const directory=join(world.stationsRoot,"coordinator")
   const terminal=await installTerminal(world,directory)
-  const external=join(world.contextsRoot,"delivery-workflow")
-  await cp(join(import.meta.dir,"../../examples/contexts/delivery-workflow"),external,{recursive:true})
-  await cp(join(import.meta.dir,"../../examples/contexts/delivery-coordinator/lib"),join(directory,"lib"),{recursive:true})
-  await writeFile(join(directory,"tend.context.ts"),`import {deliveryContext} from './lib/delivery/context'
+  const external=join(world.stationsRoot,"delivery-workflow")
+  await cp(join(import.meta.dir,"../../examples/stations/delivery-workflow"),external,{recursive:true})
+  await cp(join(import.meta.dir,"../../examples/stations/delivery-coordinator/lib"),join(directory,"lib"),{recursive:true})
+  await writeFile(join(directory,"tend.station.ts"),`import {deliveryStation} from './lib/delivery/station'
 import {local} from 'tend'
 ${terminal.import}
-export default deliveryContext({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
+export default deliveryStation({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
 `)
   await world.host.tick()
-  expect(await expectOk(world,"actions.coordinator.inspect")).toMatchObject({contextId:"coordinator",admission:{mode:"running"}})
+  expect(await expectOk(world,"actions.coordinator.inspect")).toMatchObject({stationId:"coordinator",admission:{mode:"running"}})
   await expectOk(world,"actions.coordinator.pause")
   await rm(external,{recursive:true})
   await world.restart()
-  expect(await expectOk(world,"actions.coordinator.inspect")).toMatchObject({contextId:"coordinator",admission:{mode:"paused"}})
+  expect(await expectOk(world,"actions.coordinator.inspect")).toMatchObject({stationId:"coordinator",admission:{mode:"paused"}})
   expect(await expectOk(world,"actions.coordinator.resume")).toMatchObject({admission:{mode:"running"}})
 },30_000)
 
@@ -60,19 +60,19 @@ const coordinatorCapabilitySection = `sessionCapabilities: { forSession(session,
   ] }]
 } }`
 const installCoordinator = async (world:World, definitions=units) => {
-  const directory=join(world.contextsRoot,"coordinator"),terminal=await installTerminal(world,directory)
-  await cp(join(import.meta.dir,"../../examples/contexts/delivery-coordinator"),directory,{recursive:true,filter:path=>!path.endsWith(".test.ts")})
-  const entry=join(directory,"tend.context.ts")
-  await writeFile(entry,`import {coordinatorContext} from './context'
+  const directory=join(world.stationsRoot,"coordinator"),terminal=await installTerminal(world,directory)
+  await cp(join(import.meta.dir,"../../examples/stations/delivery-coordinator"),directory,{recursive:true,filter:path=>!path.endsWith(".test.ts")})
+  const entry=join(directory,"tend.station.ts")
+  await writeFile(entry,`import {coordinatorStation} from './station'
 import {defineStation,local} from 'tend'
 import {piSessionFileOf,piTransport} from 'tend/agents'
 ${terminal.import}
-const base = coordinatorContext({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/contexts/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
+const base = coordinatorStation({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/stations/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
 export default defineStation({...base, ${coordinatorCapabilitySection}})
 `)
   return entry
 }
-const worker= (world:World,displayName:string)=>expectOk(world,"sessions.spawn",{contextId:"coordinator",displayName,conversation:{}})
+const worker= (world:World,displayName:string)=>expectOk(world,"sessions.spawn",{stationId:"coordinator",displayName,conversation:{}})
 const drive=async(world:World,id:string,tag:string,steps:Array<{name:string;input?:Record<string,unknown>}>)=>{
   await expectOk(world,"sessions.prompt",{id,message:JSON.stringify({tag,steps})})
   return until(tag,async()=>{
@@ -146,8 +146,8 @@ test("exclusive paths and canonical claim identity survive restart and incompati
   const changed=definitions.map(unit=>unit.id==="WF-01.1"?{...unit,brief:"Changed canonical unit scope",paths:["different"]}:unit)
   await writeFile(entry,(await readFile(entry,"utf8")).replace(JSON.stringify(definitions),JSON.stringify(changed)))
   await world.host.tick()
-  const version=world.writer.current().contexts.find(context=>context.id==="coordinator")!.pendingVersion!.fingerprint
-  await expectOk(world,"host.reload",{contextId:"coordinator",expectedFingerprint:version})
+  const version=world.writer.current().stations.find(station=>station.id==="coordinator")!.pendingVersion!.fingerprint
+  await expectOk(world,"host.reload",{stationId:"coordinator",expectedFingerprint:version})
   const [refused]=await drive(world,first.id,"changed-definition",[{name:"actions.coordinator.claimUnit",input:{unitId:"WF-01.1"}}])
   expect(refused.status).not.toBe(200)
   expect(JSON.stringify(refused.body)).toContain("reconciliation")

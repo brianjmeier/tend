@@ -40,7 +40,7 @@ export type RequestListRow = {
   readonly age: string
   readonly state: "pending" | "settled" | "refused"
   /** Who answered, as the renderer names them: "you", a session, a
-   *  context. Absent while pending, and on Tend's own refusal. */
+   *  station. Absent while pending, and on Tend's own refusal. */
   readonly answeredBy?: string
   readonly input: unknown
   /** Present once the request is answered. */

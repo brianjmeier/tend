@@ -9,8 +9,8 @@ export const machineUnreachableMessage = (machineId: string): string =>
 export const unsupportedMachineMessage = (machineId: string): string =>
   `The machine "${machineId}" does not support Tend's Linux/x64 runtime.`
 
-export const duplicateContextMessage = (contextId: string): string =>
-  `The context "${contextId}" has duplicate declarations.`
+export const duplicateStationMessage = (stationId: string): string =>
+  `The station "${stationId}" has duplicate declarations.`
 
 export const duplicateSessionMessage = (sessionId: string): string =>
   `More than one machine claims the session "${sessionId}".`
@@ -18,7 +18,7 @@ export const duplicateSessionMessage = (sessionId: string): string =>
 export const unpinnedActivationMessage = (
   refusal: "missing" | "different-build" | "invalid",
 ): string =>
-  `This context was activated from its current files — the pinned version was ${
+  `This station was activated from its current files — the pinned version was ${
     refusal === "missing"
       ? "missing"
       : refusal === "different-build"

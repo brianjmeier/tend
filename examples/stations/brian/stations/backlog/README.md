@@ -1,0 +1,268 @@
+# Backlog
+
+One store over one ticket source, on [`lib/lanes`](../../lib/lanes/README.md).
+Linear is the memory of the ticket — its status, priority, text and comments;
+Tend remembers what Linear cannot: the spec session, whether the ticket is
+specced, a proposal held for Post, the builder Workers was asked for, the
+worker's own word on whether its work landed or held and why, a mute, a press.
+
+```
+sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← station
+                                                     page (view types + lib/lanes/tree)
+                            settings · report · filters · builders · asks · io · draw · action-inputs beside
+```
+
+- **sources/contract.ts** — `Ticket` (`status` is one fine word: `triage ·
+  backlog · prioritized · inProgress · inReview · done`; `priority` Linear's
+  five; `parent`; `cycle` a number; `comments` oldest first; `text` is what a
+  spec is written over — title, body and the comments), `Patch`, `Draft`,
+  the saved `Filter` (clauses OR-ed, each an AND of assignee · cycle · status
+  · project; `DEFAULT_FILTER` is mine or the current cycle, open either way),
+  `Facets`, and `TicketSource { list(filter) · read · search · facets ·
+  comment → id · create → id · update(id, patch) }`.
+- **sources/linear.ts** — Linear as the source, over the `linear` CLI.
+  `linear-filter.ts` turns the saved filter into Linear's filter object
+  (`and: [team, or: [and: facets…]]`); statuses are the team's own state ids,
+  read once an hour with the cycles, members and projects (`facets()`), and
+  every read remembers each ticket's UUID so a write is one request. The
+  decoder refuses a state type it has no word for; a blocker already closed
+  blocks nothing; `search` covers every state (a duplicate is usually Done).
+  Not Linear's to hold: a mute, `specced`, refs, asks, the band-then-age order.
+  Dropped on purpose: estimates, labels, sub-issue sort order, Triage-vs-Backlog
+  as anything but `later`. Fixtures under `sources/fixtures` are recorded from
+  THE and sanitized; `BACKLOG_SMOKE=1` runs the adapter read-only against THE,
+  `BACKLOG_SMOKE=write` verifies the mutations once on tickets it makes and
+  cancels.
+- **memory.ts** — `Spec` (the body with the worker's `land` and `why`: the
+  posted Spec card reads the comment), `Proposal = spec · comment · create ·
+  update` (each with its `why`, + `by`, the lane whose session proposed) —
+  the one write waiting for Brian on the desk, `Report = spec{body, land,
+  why} · done{summary, pr?, why} · ready{summary, branch, why} · nothing ·
+  failed · unclear` (a question for Brian goes through `lib/asks`, never a
+  report; `done` is a build landed, `ready` one held — the branch pushed,
+  the PR not opened), lanes `spec · start · cleanup`, switches `speccing ·
+  starting` (`off · on`). `backlog.json` is version 3: a version 2 file's
+  `ask` and `auto` read as `on`, and its `wants` is dropped with Go.
+- **settings.ts** — `BACKLOG_*` with defaults: `me`, capacity, the state
+  path (`backlog/backlog.json`), the builders' branch prefix and repository,
+  the team, `BACKLOG_PRODUCT_CHANNEL`.
+- **briefs.ts** — what a spec worker and a builder are told: the verbs by
+  name, `ask` before assuming (`to: you` · the ticket · the product channel,
+  posted through the worker's own Slack tool behind its per-message
+  permission and recorded as `to: {slack}`), the landing judgment
+  (`lib/landing-judgment.ts`) and what landing and holding is for the lane —
+  a spec commented on the ticket or held as a draft with `land: false`; a
+  build's pull request opened, or its branch pushed and `ready` filed until
+  `Open the pull request.` — `hold: <why>` on any write on the way, the
+  branch, `unclear` when the scope is not pinned, `babysit` + `done` when
+  the PR is open, `update {status: "done"}` on merge, the report as the
+  completion boundary. No brief carries a name: it says "a person".
+- **report.ts** — `reportInput` and `reportOf`: `spec{body, land, why} ·
+  done{summary, pr?, why} · ready{summary, branch, why} · nothing{reason} ·
+  failed{reason} · unclear{questions}`; a missing field is refused by name.
+- **rules.ts** — the stamp is `sha256(text)` (never import from a view
+  bundle). Specced is presence in `handled.spec`: a Spec press or a builder's
+  `unclear` takes it away; a new comment says `changed since spec` and nothing
+  more — but not the spec's own comment: the source appends every comment to
+  the text, so a spec landed or posted is handled at the stamp of the text it
+  makes (`stampWithComment`), and a read older than Tend's own act
+  (`isCaughtUp`) says nothing about change. Found live on alpha.31: the first
+  landed spec read `Changed since spec` at once. `hasNoBuilder` refuses a
+  second builder while one stands, press or not. The memory keeps no spec
+  body: `postedSpecOf` reads the posted spec back from the ticket's comments
+  as the comment the spec lane's stamp names — the worker's landed word
+  first (it outlives Spec stands), then `handled.spec` — no later than Tend's
+  own last act on the ticket; a comment later than that is a person's. Null
+  where neither stamp names a comment (nothing posted, or Spec stands after
+  a build landed): the desk says so rather than guess.
+- **lanes.ts** — Spec picks any listed, unmuted, unspecced ticket while its
+  switch is on, or pressed. Start requires Now, mine, unblocked and specced
+  (a press bypasses specced; a press on a Next or Later ticket writes
+  `inProgress` first) and asks Workers for a frontline builder with the
+  ticket's ref; the builder is Workers' — remembered under `sessions.start`
+  by its request handle until the roster names it, never stopped, reaped or
+  retired here. A parent with open sub-issues is startable like any ticket.
+  **The switch says whether a lane starts, never what its worker may
+  finish**: every brief carries the landing judgment
+  (`lib/landing-judgment.ts`), and `settle` reads no switch — a spec the
+  worker lands goes onto the ticket, one it holds waits as a draft for Post;
+  a build `done` is landed with its pull request, one `ready` is held (the
+  branch pushed, the PR not opened) and stands as started until **Open**
+  tells the builder `Open the pull request.` and it files `done`; `unclear`
+  un-specs, forgets the builder and carries the questions to the spec
+  session, which the next tick wakes while speccing is on. Every landing
+  and hold goes to the ledger (`lib/ledger.ts`, `ledger/backlog.jsonl`).
+- **store.ts** — `handoff: fresh` (every lane its own session — the one seam
+  to try continuity at); presses `spec · start · open · answer · post ·
+  discard · stop · notNow · unmute · update · create · propose · adopt ·
+  setSwitch`. `update` writes the patch, amends the row and quickens; `open`
+  tells the builder that held its branch to open the pull request; `propose`
+  files a session's held write as the ticket's one waiting proposal; `post` applies it
+  through a `kind → apply` table (a spec is posted and marks specced) and
+  `discard` drops it — either way a spec session of ours hears what became
+  of it. The read folds the open asks in (`withAsks`). The store's `io` is
+  the only one anyone writes through (the station builds one store, eagerly):
+  `comment` and `update` are wrapped once with the lib's `acting`, so every
+  write to a ticket — a lane's, a verb's, the asks' adapter's — stamps the
+  act and quickens the next read, and `isCaughtUp` (first in Spec and Start)
+  holds the lanes off the ticket until a read that began after it — which the
+  tick makes at once (`afterAct: "read"`, Linear prices nothing), so a spec
+  posted and the builder asked for are one tick. A press of Start stands
+  `Pending start · the source has not caught up` only until the read it
+  quickened.
+- **actions.ts** — the agents' verbs as pure functions over `{store, io,
+  caller}`, no Tend import: `read` (the ticket with comments, children,
+  blockers, and what Tend remembers), `search`, `comment`, `create`, `split`,
+  `update(id, patch)`. A write lands at once; a session of one of our own
+  lanes may `hold` one (its one-sentence why), and it waits on the caller's
+  ticket as its proposal; Brian, PRs' babysitter and a Workers session on
+  the ticket have no ticket of ours to hold on and write straight through.
+- **filters.ts** — the saved ⌘K selection in its own file beside the
+  memories (`backlog.filters.json`): the selection `io.tickets.list` reads,
+  and the default Brian saved (the contract's until he does); the page's
+  clause shape ↔ the contract's, and the source's facets as ⌘K's choices.
+- **builders.ts** — how a builder is asked of Workers: a `delegate` request
+  in Workers' inbox (`lib/delegate-requests`) carrying the brief, the ticket
+  ref with the Backlog's desk as its target, and a clone of the repository's
+  default branch — a workspace's `branch` is the remote branch it is cloned
+  from, and the ticket branch (`<prefix>/<ticket>`) does not exist until the
+  builder creates it, as the brief tells it to; the spec worker's clone is
+  the same. (Found live on alpha.31: the first Spec press failed with
+  `Remote branch brian/the-4853 not found`.) The session
+  stands by the request's handle until Workers launches it and its roster
+  names the session; Workers' `done` rests it and gives it the `#PR` ref;
+  a dismissed builder is forgotten; a refusal or a failed launch is the
+  builder's `failed` report, filed once.
+- **station.ts** — the declaration to Tend: one store built once from
+  `io.ts`'s Io, Brian's presses (`spec · start · open · post · keep ·
+  discard · stop · notNow · unmute · setSwitch · filters · saveFilters ·
+  resetFilters · refresh`), and every agent's verbs — `read · search ·
+  comment · create · split · update · report`, all `access: "all"`, since
+  the builder is a Workers session and the daemon lists a verb to an agent
+  of another station only at `all` — with `ask` and `answer` mounted from
+  `lib/asks` with the ticket adapter; every activation's `tend` and `ctx`
+  is the latest, so the Io reads the daemon's sessions as of now.
+- **io.ts** — the store's Io from Tend's seams: a managed `linear` runner on
+  the Mac (one source per activation's `tend`, a comment on an asked ticket
+  answering the ask on every read), `createProfileWorkers(profile,
+  {namespace: "backlog"})` for the spec sessions with `findOrCreateSession`
+  and the continuation helpers, the roster (our own spec sessions and the
+  builders off Workers'), a `mailbox` of reports by session id, the ledger.
+  The spec session is spawned wearing the ref its lane hands over —
+  `{kind: "ticket", id, url}` with this desk as `target` — so the sidebar
+  nests it under the row and an ask that names no `about` is about the
+  ticket.
+- **draw.ts** — `backlogDrawOf`: the store as `presentation.ts`'s
+  `BacklogDrawLike`; its rows carry the refs the ticket keeps and the
+  builder's session wears, each once, the open ask to Brian and a wait on
+  another party.
+- **action-inputs.ts** — what each press and verb takes, as the wire
+  declares it.
+- **view.ts** — `Row` and the situation table; state words capitalized where
+  they stand as a state (`No spec` · `Speccing` · `Spec ready · held: …` ·
+  `Specced · …` · `Changed since spec` · `Back to spec` · `Build ready ·
+  held: …` · `Built · #N · …` · `Building` · `In review` · `Blocked by` ·
+  `Failed 4 times` · `Not now`); `held:` is lowercase after the state word,
+  and the reason after a landing rides the row until the ticket's text
+  changes. `PLATE_OF_STATUS` files a status onto `now · next · later`.
+  `drawnRowOf(subject, me, now)` is the row with the desk's facts off the
+  ticket itself — `body`, `cycle`, the posted `spec` — the one projection
+  the store's `rows()` draws and the tests' board builds, so the two cannot
+  drift; `whyNot` reads the same under either switch, since a press runs the
+  lane past it.
+- **asks.ts** — the ticket adapter for `lib/asks` (docs/asks.md):
+  `ticketAdapter(post)` posts a session's question on the ticket as a comment
+  in its name; `answerFrom` / `ticketAnswers` read the next comment as the
+  answer, for the store to settle with `settleAndDeliver` on every read;
+  `askOnTicket` is the row's `Asks you`, `waitOnTicket` the crew strip's
+  `Asked on THE-1`; `withAsks` folds the open ask to Brian into
+  `memory.question`, so `hasNoOpenQuestion` and the `Asks you · …` situation
+  read the record. `Ticket.comments?: {id, body, at}[]` is the contract's seam
+  for it. A question for the reporter goes onto the ticket at once whatever
+  the lane's mode: its answer is read as the next comment after it.
+- **page.ts** — rows on their own status plate, ordered as ruled (inside Now:
+  In review first, then priority bands Urgent → None, then the longest
+  unchanged first; elsewhere bands then age), a sub-issue nested under its
+  parent only when both share a plate. `PLATE_OF_STATUS` lives here, not in
+  view.ts: the page is safe in a view bundle and view.ts (through rules.ts)
+  reaches node.
+
+The view (`tend.view.tsx` → `region.tsx`, with `line.tsx` · `verbs.tsx` ·
+`marks.tsx` · `sorting.ts` · `desk.tsx` beside it), over `presentation.ts`'s
+`BacklogDrawLike` — the store's `Row` with the desk's facts (`body`,
+`cycle`, the posted `spec`) plus what the daemon's draw adds (`refs` the
+builder's session wears, the open `ask` to Brian, a `wait` on another
+party), the two switches, the
+sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
+`cost`), the read's age:
+
+- **presentation.ts** — what the shell reads: the dot from `row.state`
+  (view.ts's situation table names it: `needs` only for an ask to Brian, a
+  proposal, a draft or a failure that gave up — never a wait on another
+  session), the sidebar's rows (`target: {desk: id}`, Now and Next in the
+  page's order — the shell ranks every station's rows needs you, then live,
+  then resting, a row with a session under it counting as live, so its
+  six-row budget shows what is live),
+  ⌘K's records with the row's verb and the one `Filter…` row, the subtitle
+  (`Linear · THE · 48 listed · 19 no spec · spec ask · start off · read 12m
+  ago`), the menu (Spec lane · Start lane · Refresh), `filterChipsOf` (the
+  clauses as chips with `or` between them, folded past four to `+N`, `✓
+  default` / `edited`, `947 listed · slow`), `leadWordOf` (`Open PR` on an
+  In review row with a PR), `RAIL` (each lane's label, word and glyph, for
+  the page's rails and ⌘K's Page rows).
+- **priority.ts** — `bandOfDrop` (the band of the row above the insertion
+  point, the top band at index 0, the row's own band and an empty plate →
+  null) and `stepOf`, shared by a drop and ⌘↑ ⌘↓.
+- **command-center.ts** — the Backlog's own ⌘K, opened by the Filters press,
+  `/` and the catalog's `Filter…` row: Needs you (while non-empty) · Filters,
+  one section per clause with `or` between them (a facet word opens its
+  values inline under each; cycle relative by default, a literal number after
+  with its dates) · This ticket (the highlighted row's verbs) · Page (the
+  lanes' modes, Refresh, the folds, Save as default / Reset) · Jump to. Every
+  filter choice narrows its one clause and dispatches `filters {clauses}`
+  with the others as they stood, so the daemon saves it and the next read is
+  narrower; the center stays open on the selection it dispatched, so the
+  next choice composes on it.
+- **region.tsx** — the page: Now · Next · Later · Not now (the last two
+  folded with `specced N · no spec M` inline), column headers on every open
+  plate, the rails SPEC · START (`setSwitch {name, mode}`), the chips
+  readout, Refresh; the keys — ↑↓ rove, ↵ / ⌘↵ open, 1 2 3 file, 0 mutes or
+  unmutes, ⌘↑ ⌘↓ step — no bare letters; the carry, whose drop is
+  `sorting.ts`'s; and `Desk`, the filters ⌘K on `filters`, else the ticket's.
+- **line.tsx** — one 40px line per ticket (`grip · dot · priority glyph ·
+  id↗ · title #PR · project · status · age · lead · ⋯` — the title the one
+  growing column with the #PR chip inside its cell so every row's grid is
+  the headers', the status fixed to its widest phrase with the whole text in
+  its tooltip), sub-issues indented inside the title cell under a root
+  wearing `N inside`; the phone draws two-line rows.
+- **marks.tsx** — the marks a row wears: the amber dot's halo on a row that
+  needs Brian, the priority glyph as one SVG as Linear draws it (Urgent an
+  amber square with a bang, the one priority with colour, High / Medium /
+  Low three grey bars with three, two and one filled, None three empty), the
+  #PR chip.
+- **verbs.tsx** — the row's verbs and how they are pressed: `leadOf` (the
+  press as the verb it dispatches), `hoverVerbsOf` (Spec · Spec stands ·
+  Start · Discard · Not now / Unmute · Stop), the ⋯ menu, `VerbPress` (the
+  press under its own control key, the words riding a Spec or Start as the
+  instruction), `dispatchOn`, and the hands that open a PR's desk, a url or
+  the clipboard.
+- **sorting.ts** — sorting is a write: `writesOfDrop` — a drop into another
+  plate is `update(id, {status})` (`notNow` into Not now, the band too when
+  one was landed in), inside a plate the band (`update(id, {priority})`) —
+  and `intentOf`, the ghost saying `Medium → Urgent · stays in Now`.
+- **desk.tsx** — the desk of one ticket: crumb · `Now · 1 of 4` · the state
+  word with its dot · #PR · Open beside · ⋯; title · facts · the Next card
+  (the dot in its eyebrow, an amber border only when Brian is needed,
+  `AskAnswer` on an ask, the drafted proposal with Post / Discard) ·
+  Sub-issues (Split) · Spec (the posted spec) · Ticket · the spec
+  conversation with the crew strip in its head (`spec` inline, `builder`
+  beside through `stage.openSession`, `reviewer` the PR's desk beside through
+  `stage.openDesk`), or the composer whose verb is Spec or Start. Spec
+  stands, under ⋯ on a row changed since its spec and on the desk's Spec
+  card, is Brian's word that the change is no change to the spec: the
+  ticket is handled at today's text, the write a Post makes — no worker, no
+  comment (`store.actions.keep`).
+- **testing/** — the world the view tests speak (`world.ts`) and its way onto
+  the page (`board.ts`: `drawOf` · `seen` · `page`).
+
+Tests: `cd examples && env -u CLAUDECODE bun test stations/brian/stations/backlog`.

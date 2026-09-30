@@ -4,12 +4,12 @@
  * · title · CI · the call to action — stacked under its base when one PR is
  * built on another; a pull request a session is already working wears that
  * session's state instead of the call to action. On the kit (slice 6): the
- * template keeps only the context's words.
+ * template keeps only the station's words.
  */
 
 import { useState } from "react"
 
-import { CiMark, cx, EmptyState, IconButton, Link, Press, PrRow, Refusal, useContextView, useControls, type LifeState, type PrFact, type RegionStage } from "tend/kit"
+import { CiMark, cx, EmptyState, IconButton, Link, Press, PrRow, Refusal, useStationView, useControls, type LifeState, type PrFact, type RegionStage } from "tend/kit"
 import { SessionRows } from "./session-rows"
 
 export type PullRequest = {
@@ -25,12 +25,12 @@ export type PullRequest = {
   }
 }
 
-type WireSession = ReturnType<typeof useContextView>["sessions"][number]
+type WireSession = ReturnType<typeof useStationView>["sessions"][number]
 
 /* The session working a pull request: the card's own `key` names the number
    once the loop drew it; before that, the number in the display name. */
 const numberOf = (session: WireSession): number | undefined => {
-  const key = (session.card.context as { readonly key?: unknown } | null)?.key
+  const key = (session.card.station as { readonly key?: unknown } | null)?.key
   if (typeof key === "string" && /^[1-9][0-9]*$/.test(key)) return Number(key)
   const match = session.displayName.match(/^#([1-9][0-9]*) · /)
   return match === null ? undefined : Number(match[1])
@@ -92,7 +92,7 @@ export function PullRequestStack({
   stage,
 }: {
   readonly pullRequests: readonly PullRequest[]
-  /** The context's action the call to action dispatches, with `{ number }`. */
+  /** The station's action the call to action dispatches, with `{ number }`. */
   readonly act: string
   readonly cta: string
   readonly empty: string
@@ -102,7 +102,7 @@ export function PullRequestStack({
 }) {
   const [query, setQuery] = useState("")
   const controls = useControls(dispatch)
-  const { sessions } = useContextView()
+  const { sessions } = useStationView()
   const sessionFor = (number: number) => sessions.find((session) => numberOf(session) === number)
   /* Sessions whose pull request the draw does not carry (gone, or never
      drawn) wash up as rows under the stack — never hidden. */

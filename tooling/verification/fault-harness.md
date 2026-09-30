@@ -84,8 +84,8 @@ nothing is answered — pings included).
 A real remote Tend daemon (the sidecar as a process, its durable state apart
 from its runtime socket, hosting nothing) behind a forwarded Unix socket,
 read by the desk's real client, supervisor and merger with the real redial
-schedule. The desk declares the context it expects on the machine, and the
-merger narrates the machine's state on it — exactly what a declared context
+schedule. The desk declares the station it expects on the machine, and the
+merger narrates the machine's state on it — exactly what a declared station
 shows while its machine has not answered. (A hub daemon's merged stream
 carries its own `machinePins`, which the strict channel client rightly
 refuses, so the daemon here is the remote kind.)

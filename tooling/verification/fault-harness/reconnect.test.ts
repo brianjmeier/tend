@@ -23,7 +23,7 @@ import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { createMockChannelTransport, type MockChannelTransport } from "./mock-channel-transport"
 
 const machineId = "brian@dev.internal"
-const empty: SnapshotSource = { current: () => ({ revision: 0, contexts: [] }), subscribe: () => () => {} }
+const empty: SnapshotSource = { current: () => ({ revision: 0, stations: [] }), subscribe: () => () => {} }
 
 let runtime: DaemonRuntime
 beforeEach(() => {
@@ -41,7 +41,7 @@ const until = async (condition: () => boolean, _what: string): Promise<void> => 
  *  agent's slot on a session card is the terminal's last lines. */
 const snapshot = (revision: number, output: string[]): WireSnapshot => ({
   revision,
-  contexts: [{
+  stations: [{
     id: "workers",
     title: "Workers",
     updatedRevision: revision,
@@ -55,7 +55,7 @@ const snapshot = (revision: number, output: string[]): WireSnapshot => ({
       machine: machineId,
       terminal: "zellij",
       mail: { revision: 2, count: 2 },
-      card: { context: { status: "reviewing" }, agent: { output } },
+      card: { station: { status: "reviewing" }, agent: { output } },
     }],
     frame: null,
   }],
@@ -77,13 +77,13 @@ const harness = (transport: MockChannelTransport, options: {
   const report: Report = (message) => { reports.push(message) }
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
-  snapshots.registerContext("workers", "Workers")
+  snapshots.registerStation("workers", "Workers")
   const states: ConnectionState[] = []
   const frames: string[] = []
   merger.subscribe((current) => {
     const state = snapshots.connectionState()
     if (JSON.stringify(states.at(-1)) !== JSON.stringify(state)) states.push(state)
-    const frame = current.contexts[0]?.frame
+    const frame = current.stations[0]?.frame
     const word = frame === undefined ? "absent" : frame === null ? "clear" : `${frame.kind}: ${frame.detail}`
     if (frames.at(-1) !== word) frames.push(word)
   })
@@ -139,8 +139,8 @@ const harness = (transport: MockChannelTransport, options: {
     reports,
     get deployments() { return deployments },
     get client() { return client },
-    frame: () => merger.current().contexts[0]?.frame ?? null,
-    context: () => merger.current().contexts[0],
+    frame: () => merger.current().stations[0]?.frame ?? null,
+    station: () => merger.current().stations[0],
     /** Reach the daemon and see its first snapshot published. */
     open: async (first: WireSnapshot) => {
       transport.publish(first)
@@ -159,15 +159,15 @@ test("a dropped socket narrates reconnecting, the last output stands under the f
   try {
     await h.open(snapshot(1, ["$ bun test", "12 pass"]))
     expect(h.states).toEqual([{ kind: "connected" }])
-    const before = h.context()
+    const before = h.station()
 
     transport.simulateDisconnect()
     await until(() => h.frame()?.kind === "reconnecting", "the reconnecting frame")
     /* The first frame names the drop; the next attempts count from it. */
     expect(h.frames[1]).toBe(`reconnecting: ${unreachable} Reconnecting (the connection dropped).`)
     /* What the person was reading is still there, under the frame. */
-    expect(h.context()).toEqual({ ...before, updatedRevision: h.merger.current().revision, frame: h.frame() })
-    expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["$ bun test", "12 pass"] })
+    expect(h.station()).toEqual({ ...before, updatedRevision: h.merger.current().revision, frame: h.frame() })
+    expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["$ bun test", "12 pass"] })
 
     /* Every retry against the dead socket counts, names its reason, and
        the redial climbs the real ladder. */
@@ -185,7 +185,7 @@ test("a dropped socket narrates reconnecting, the last output stands under the f
     transport.publish(snapshot(2, ["$ bun test", "12 pass", "$ "]))
     await until(() => h.frame() === null, "the frame to clear")
     expect(h.states.at(-1)).toEqual({ kind: "connected" })
-    expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["$ bun test", "12 pass", "$ "] })
+    expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["$ bun test", "12 pass", "$ "] })
     expect(h.frames[0]).toBe("clear")
     expect(h.frames.at(-1)).toBe("clear")
     expect(h.frames.slice(1, -1).every((frame) => frame.startsWith("reconnecting: "))).toBe(true)
@@ -292,7 +292,7 @@ test("a forward that moved is found at its new address on the next deployment, a
     expect(h.deployments).toBe(1)
     transport.changeAddress("/tmp/tend-fault-harness/forward-2.sock")
     await until(() => h.frame()?.kind === "reconnecting", "the reconnecting frame")
-    expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["$ tail -f build.log", "compiling…"] })
+    expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["$ tail -f build.log", "compiling…"] })
     /* Three opens against the old path fail, then the machine is
        re-deployed — the provisioner re-probes and re-forwards. */
     await until(() => h.deployments === 2, "a second deployment")
@@ -300,7 +300,7 @@ test("a forward that moved is found at its new address on the next deployment, a
     await until(() => h.frame() === null, "the frame to clear")
     expect(h.client).toBe(h.supervisor.currentClient())
     expect(h.states.at(-1)).toEqual({ kind: "connected" })
-    expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["$ tail -f build.log", "compiling…"] })
+    expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["$ tail -f build.log", "compiling…"] })
   } finally {
     await h.stop()
   }
@@ -318,7 +318,7 @@ test(`an older remote build (0.0.1-alpha.1 against ${TEND_BUILD_ID}) reads as sk
     expect(h.frame()?.detail).toContain("the daemon is another Tend build")
     /* The machine keeps reconnecting and the output stands; in production
        the provisioner upgrades an older daemon before a stream is opened. */
-    expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["ready"] })
+    expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["ready"] })
     transport.setBuildId(TEND_BUILD_ID)
     await until(() => h.frame() === null, "the frame to clear")
   } finally {
@@ -340,7 +340,7 @@ test(`a newer remote build (0.0.1-alpha.99 against ${TEND_BUILD_ID}) is adopted 
       "the reconnect to a newer build",
     )
     expect(h.states.some((state) => state.kind === "reconnect-failed" && state.reason === "skew")).toBe(false)
-    expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["ready"] })
+    expect(h.station()?.sessions[0]?.card.agent).toEqual({ output: ["ready"] })
   } finally {
     await h.stop()
   }

@@ -244,11 +244,11 @@ export const decodeProgramFace = (
   }
 }
 
-/** A context's declared agent (AG-03), the same in all three decoders:
+/** A station's declared agent (AG-03), the same in all three decoders:
  *  `agent`, its catalog id, one non-empty string; beside it its face
- *  (`CONTEXT_AGENT_FACE_KEYS`), read hostile the way `decodeProgramFace`
+ *  (`STATION_AGENT_FACE_KEYS`), read hostile the way `decodeProgramFace`
  *  reads a glance's — the name one bounded line, the mark path data only,
- *  and neither without the id they describe. Each is optional: a context
+ *  and neither without the id they describe. Each is optional: a station
  *  declaring no agent names none, an older daemon's snapshot no face. */
 export const decodeDeclaredAgent = (
   record: Record<string, unknown>,
@@ -322,7 +322,7 @@ export const decodeConversationAsk = (value: unknown, where: string, refuse: Ref
 }
 
 /** A session's refs, the same in all three decoders: a list of exact
- *  records — kind · id · a url · a target naming a context and a desk —
+ *  records — kind · id · a url · a target naming a station and a desk —
  *  every field a string. The bounds are the SDK's tool schema at the verb;
  *  a decoder refuses only a shape it cannot read. */
 export const decodeSessionRefs = (value: unknown, where: string, refuse: Refuse): WireSessionRef[] => {
@@ -341,14 +341,14 @@ export const decodeSessionRefs = (value: unknown, where: string, refuse: Refuse)
       id,
       ...url,
       target: {
-        context: expectNonEmptyString(target.context, `${at}.target.context`, refuse),
+        station: expectNonEmptyString(target.station, `${at}.target.station`, refuse),
         desk: expectNonEmptyString(target.desk, `${at}.target.desk`, refuse),
       },
     }
   })
 }
 
-/** A context's request counts, the same in both snapshot decoders: exactly
+/** A station's request counts, the same in both snapshot decoders: exactly
  *  `waiting` and `asked`, each a non-negative integer. */
 export const decodeRequestCounts = (value: unknown, where: string, refuse: Refuse): WireRequestCounts => {
   const record = expectExactRecord(value, ["waiting", "asked"], where, refuse)

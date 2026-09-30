@@ -549,7 +549,7 @@ describe("rows and tabs", () => {
     let closedOther = 0
     const view = render(
       <PaneTabs>
-        <PaneTab label="Workers" kind="context" active onSelect={() => selected++} onClose={() => closed++} />
+        <PaneTab label="Workers" kind="station" active onSelect={() => selected++} onClose={() => closed++} />
         <PaneTab label="#3075" kind="desk" state="needs" onSelect={() => selected++} onClose={() => closedOther++} />
         <PaneTab label="Pinned" kind="home" closable={false} />
       </PaneTabs>,
@@ -575,7 +575,7 @@ describe("rows and tabs", () => {
     let selected = 0
     const view = render(
       <PaneTabs>
-        <PaneTab label="Workers" kind="context" active />
+        <PaneTab label="Workers" kind="station" active />
         <PaneTab label="Extract Sprint — the long one" kind="desk" onSelect={() => selected++} onClose={() => closed++} />
       </PaneTabs>,
     )
@@ -1033,11 +1033,11 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
   test("a disabled palette row stays printed, dimmed, and a press does nothing (ledger 249)", () => {
     let ran = 0
     const view = render(
-      <Palette query="" sections={[{ label: "Actions", rows: [{ icon: "refresh", label: "Reload contexts", sub: "Every context is current", kbd: "⌘⇧R", disabled: true, onSelect: () => (ran += 1) }] }]} />,
+      <Palette query="" sections={[{ label: "Actions", rows: [{ icon: "refresh", label: "Reload stations", sub: "Every station is current", kbd: "⌘⇧R", disabled: true, onSelect: () => (ran += 1) }] }]} />,
     )
-    const row = view.getByRole("option", { name: /Reload contexts/ })
+    const row = view.getByRole("option", { name: /Reload stations/ })
     expect(row.getAttribute("aria-disabled")).toBe("true")
-    expect(row.textContent).toContain("Every context is current")
+    expect(row.textContent).toContain("Every station is current")
     fireEvent.click(row)
     expect(ran).toBe(0)
   })
@@ -1453,7 +1453,7 @@ describe("menus in the window and the phone's sheets (ledger 285 #25 #27–#29)"
     expect(document.querySelector("[data-menu-sheet]")).toBeNull()
   })
 
-  /** A shell's hanging of a Menu, as SessionPane and ContextPage hang it:
+  /** A shell's hanging of a Menu, as SessionPane and StationPage hang it:
    *  inside its own ref, with the dismiss over that ref. */
   function HungInRef({ onDismiss }: { readonly onDismiss: () => void }) {
     const ref = useRef<HTMLDivElement | null>(null)

@@ -69,7 +69,7 @@ const boardLines = () => [
   {
     ...envelope(2),
     type: "snapshot",
-    snapshot: { revision: 1, contexts: [], machinePins: [] },
+    snapshot: { revision: 1, stations: [], machinePins: [] },
   },
 ]
 
@@ -404,7 +404,7 @@ describe("a 401 from the network arm", () => {
       })
       expect(state.snapshot).toEqual({
         revision: 1,
-        contexts: [],
+        stations: [],
         machinePins: [],
       })
     }
@@ -738,7 +738,7 @@ describe("the page's first appearance", () => {
     expect(client.getState().status).toBe("ready")
     expect(client.getState().settings?.appearance).toBe("system")
     /* An explicit choice made through this client replaces the OS. */
-    await client.updateSettings({ appearance: "dark", contextsDirectory: "~/.config/tend/contexts" })
+    await client.updateSettings({ appearance: "dark", stationsDirectory: "~/.config/tend/stations" })
     expect(client.getState().settings?.appearance).toBe("dark")
   })
 })
@@ -767,7 +767,7 @@ test("a station held on another machine rejects with the host named", async () =
     ? new Response(JSON.stringify({ error: { code: "station-held-elsewhere", message: sentence } }), { status: 400 })
     : Response.json({}))
   const client = createPageTendClient({ fetch })
-  const refusal = await client.loadContext({
+  const refusal = await client.loadStation({
     requestId: "load-1",
     source: { machine: "local", directory: "/tmp/alpha" },
     destinationName: "alpha",

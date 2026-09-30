@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto"
 
 import { emptyStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
 import { encodeStateDocumentFile, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
-import { digestContextTransferBytes } from "../../apps/daemon/src/contexts/context-transfer"
+import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { applyOfflinePiMigration, inspectOfflinePiMigration } from "./pi-program-migration-offline"
 import { planPiProgramMigration, type PiMigrationIntent } from "./pi-program-migration"
@@ -29,106 +29,106 @@ test("the stopped-state operator plan accepts the canonical devbox machine id", 
 const session = (id: string, program: string, over: Partial<SessionRecord> = {}): SessionRecord => ({
   id, displayName: id, alive: false, machine: "brian@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept-token", launch: { executable: "/bin/sh", args: ["-c", "old shell", "/old/session.jsonl"] },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   run: { kind: "conversation", program, sessionFile: `/state/conversations/${id}.jsonl`, summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words" },
   ...over,
 } as SessionRecord)
 
 const fixture = (): StateDocument => ({
   ...emptyStateDocument(), revision: 9,
-  contexts: [
+  stations: [
     { id: "workers", title: "Workers", agent: "pi", updatedRevision: 8, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [
       session("sess-legacy", "devbox-pi", { run: { kind: "conversation", program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true, interruptedTurn: { kind: "shutdown", epoch: 7, observedAt: "2026-09-25T18:00:00.000Z" } } }),
       session("sess-current", "pi"),
     ] },
     { id: "prs", title: "PRs", agent: "pi", updatedRevision: 7, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] },
   ],
-  archived: [{ contextId: "prs", session: session("sess-archived", "shell-pi", { run: { kind: "conversation", program: "shell-pi", sessionFile: "/state/conversations/sess-archived.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true } }) }],
+  archived: [{ stationId: "prs", session: session("sess-archived", "shell-pi", { run: { kind: "conversation", program: "shell-pi", sessionFile: "/state/conversations/sess-archived.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true } }) }],
 })
 
 const intent: PiMigrationIntent = {
   expected: [
-    { place: "live", contextId: "workers", from: "devbox-pi", count: 1 },
-    { place: "archived", contextId: "prs", from: "shell-pi", count: 1 },
+    { place: "live", stationId: "workers", from: "devbox-pi", count: 1 },
+    { place: "archived", stationId: "prs", from: "shell-pi", count: 1 },
   ],
-  interrupted: [{ contextId: "workers", id: "sess-legacy", epoch: 7 }],
+  interrupted: [{ stationId: "workers", id: "sess-legacy", epoch: 7 }],
   targetFiles: { workers: { "worker.md": "new guidance" }, prs: { "litellm.js": "new discovery" } },
 }
 
 test("offline Pi migration rekeys live and archived records only after authored Pi source activation", () => {
   const before = fixture()
   const migrated = planPiProgramMigration(before, intent)
-  const live = migrated.document.contexts[0]!.sessions[0]!
+  const live = migrated.document.stations[0]!.sessions[0]!
   const archived = migrated.document.archived[0]!.session
   expect(migrated.count).toBe(2)
   expect(migrated.document.revision).toBe(10)
   expect(live.id).toBe("sess-legacy")
-  expect(live.launch).toEqual(before.contexts[0]!.sessions[0]!.launch)
+  expect(live.launch).toEqual(before.stations[0]!.sessions[0]!.launch)
   expect(live.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-legacy.jsonl", draft: "unsent words", interruptedTurn: { kind: "shutdown", epoch: 7 } })
   expect(live.run).not.toHaveProperty("restedByDaemon")
   expect(live.run?.kind === "conversation" ? live.run.files?.["worker.md"] : undefined).toMatch(/^[0-9a-f]{64}$/)
-  expect(migrated.deferredRevives).toEqual([{ contextId: "workers", id: "sess-legacy", epoch: 7, interruptedThisCutover: true }])
-  expect(migrated.document.contexts[0]!.sessions[1]).toEqual(before.contexts[0]!.sessions[1])
+  expect(migrated.deferredRevives).toEqual([{ stationId: "workers", id: "sess-legacy", epoch: 7, interruptedThisCutover: true }])
+  expect(migrated.document.stations[0]!.sessions[1]).toEqual(before.stations[0]!.sessions[1])
   expect(archived.id).toBe("sess-archived")
   expect(archived.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-archived.jsonl", draft: "unsent words" })
   expect(archived.run).toMatchObject({ restedByDaemon: true })
-  expect(migrated.document.archived[0]!.contextId).toBe("prs")
+  expect(migrated.document.archived[0]!.stationId).toBe("prs")
 })
 
 test("offline Pi migration refuses unexpected counts or live children, and retains older auto-revive intent in its receipt", () => {
   const before = fixture()
   expect(() => planPiProgramMigration(before, { ...intent, expected: [] })).toThrow(/inventory/)
-  const active = { ...before, contexts: before.contexts.map((context) => context.id === "workers" ? { ...context, sessions: context.sessions.map((entry) => entry.id === "sess-legacy" ? { ...entry, alive: true } : entry) } : context) }
+  const active = { ...before, stations: before.stations.map((station) => station.id === "workers" ? { ...station, sessions: station.sessions.map((entry) => entry.id === "sess-legacy" ? { ...entry, alive: true } : entry) } : station) }
   expect(() => planPiProgramMigration(active, intent)).toThrow(/alive/)
   expect(planPiProgramMigration(before, { ...intent, interrupted: [] }).deferredRevives).toEqual([
-    { contextId: "workers", id: "sess-legacy", epoch: 7, interruptedThisCutover: false },
+    { stationId: "workers", id: "sess-legacy", epoch: 7, interruptedThisCutover: false },
   ])
 })
 
-test("migration refuses a context that still declares the old program", () => {
+test("migration refuses a station that still declares the old program", () => {
   const before = fixture()
-  const old = { ...before, contexts: before.contexts.map((context) => context.id === "workers" ? { ...context, agent: "shell-pi" } : context) }
+  const old = { ...before, stations: before.stations.map((station) => station.id === "workers" ? { ...station, agent: "shell-pi" } : station) }
   expect(() => planPiProgramMigration(old, intent)).toThrow(/authored Pi source/)
 })
 
 test("the blocked legacy Worker keeps its exact transcript locator and prior revival intent", () => {
   const before = fixture()
-  const old = before.contexts[0]!.sessions[0]!
+  const old = before.stations[0]!.sessions[0]!
   const blocked: SessionRecord = {
     ...old, id: "sess-38d2dea1-7c3c", launch: { executable: "/bin/sh", args: ["-c", "old devbox-pi", "/state/conversations/sess-38d2dea1-7c3c.jsonl"] },
     run: { kind: "conversation", program: "devbox-pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl",
       files: { "brian-worker-boards.md": "a".repeat(64), "brian-worker-monitors.md": "b".repeat(64) },
       summary: { status: "exited", revision: 8, epoch: 23, pendingRequests: 0 }, restedByDaemon: true },
   }
-  before.contexts[0]!.sessions[0] = blocked
+  before.stations[0]!.sessions[0] = blocked
   const migrated = planPiProgramMigration(before, { ...intent, interrupted: [] })
-  const after = migrated.document.contexts[0]!.sessions[0]!
+  const after = migrated.document.stations[0]!.sessions[0]!
   expect(after.id).toBe(blocked.id)
   expect(after.launch).toEqual(blocked.launch)
   expect(after.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl", summary: { epoch: 23 } })
   expect(after.run).not.toHaveProperty("restedByDaemon")
-  expect(migrated.deferredRevives).toEqual([{ contextId: "workers", id: blocked.id, epoch: 23, interruptedThisCutover: false }])
+  expect(migrated.deferredRevives).toEqual([{ stationId: "workers", id: blocked.id, epoch: 23, interruptedThisCutover: false }])
 })
 
 test("a reviewed missing transcript is skipped whole and named in the receipt", () => {
   const before = fixture()
   const skipped = before.archived[0]!.session
   const result = planPiProgramMigration(before, { ...intent,
-    skipMissing: [{ place: "archived", contextId: "prs", id: skipped.id, from: "shell-pi", epoch: 7, reason: "transcript-missing" }] })
+    skipMissing: [{ place: "archived", stationId: "prs", id: skipped.id, from: "shell-pi", epoch: 7, reason: "transcript-missing" }] })
   expect(result.count).toBe(1)
   expect(result.document.archived[0]!.session).toEqual(skipped)
-  expect(result.skipped).toEqual([{ place: "archived", contextId: "prs", id: skipped.id, from: "shell-pi", epoch: 7, reason: "transcript-missing", hadRestedByDaemon: true, clearedRestedByDaemon: false }])
+  expect(result.skipped).toEqual([{ place: "archived", stationId: "prs", id: skipped.id, from: "shell-pi", epoch: 7, reason: "transcript-missing", hadRestedByDaemon: true, clearedRestedByDaemon: false }])
 })
 
 test("a missing live transcript keeps its old id and locator, but defers futile boot revival in the receipt", () => {
   const before = fixture()
-  const old = before.contexts[0]!.sessions[0]!
+  const old = before.stations[0]!.sessions[0]!
   const result = planPiProgramMigration(before, { ...intent, interrupted: [],
-    skipMissing: [{ place: "live", contextId: "workers", id: old.id, from: "devbox-pi", epoch: 7, reason: "transcript-missing" }] })
-  const after = result.document.contexts[0]!.sessions[0]!
+    skipMissing: [{ place: "live", stationId: "workers", id: old.id, from: "devbox-pi", epoch: 7, reason: "transcript-missing" }] })
+  const after = result.document.stations[0]!.sessions[0]!
   expect(after.run).toMatchObject({ program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl" })
   expect(after.run).not.toHaveProperty("restedByDaemon")
-  expect(result.skipped).toEqual([{ place: "live", contextId: "workers", id: old.id, from: "devbox-pi", epoch: 7, reason: "transcript-missing", hadRestedByDaemon: true, clearedRestedByDaemon: true }])
+  expect(result.skipped).toEqual([{ place: "live", stationId: "workers", id: old.id, from: "devbox-pi", epoch: 7, reason: "transcript-missing", hadRestedByDaemon: true, clearedRestedByDaemon: true }])
 })
 
 test("stopped migration dry-runs, backs up, stages sources, commits once and preserves transcript bytes", async () => {
@@ -140,25 +140,25 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     const stateDirectory = join(root, "state")
     const conversations = join(stateDirectory, "conversations")
     await mkdir(conversations, { recursive: true, mode: 0o700 })
-    await mkdir(join(stateDirectory, "contexts", "workers"), { recursive: true, mode: 0o700 })
-    await mkdir(join(stateDirectory, "contexts", "prs"), { recursive: true, mode: 0o700 })
+    await mkdir(join(stateDirectory, "hosted-stations", "workers"), { recursive: true, mode: 0o700 })
+    await mkdir(join(stateDirectory, "hosted-stations", "prs"), { recursive: true, mode: 0o700 })
     const shellAgent = "export const program = 'pi'\n"
     const shellAgentHash = createHash("sha256").update(shellAgent).digest("hex")
-    const sourceDigest = digestContextTransferBytes([{ path: "lib/shell-agent.ts", bytes: Buffer.from(shellAgent) }])
-    for (const contextId of ["workers", "prs"]) {
-      await mkdir(join(stateDirectory, "contexts", contextId, "lib"), { mode: 0o700 })
-      await writeFile(join(stateDirectory, "contexts", contextId, "lib", "shell-agent.ts"), shellAgent, { mode: 0o600 })
+    const sourceDigest = digestStationTransferBytes([{ path: "lib/shell-agent.ts", bytes: Buffer.from(shellAgent) }])
+    for (const stationId of ["workers", "prs"]) {
+      await mkdir(join(stateDirectory, "hosted-stations", stationId, "lib"), { mode: 0o700 })
+      await writeFile(join(stateDirectory, "hosted-stations", stationId, "lib", "shell-agent.ts"), shellAgent, { mode: 0o600 })
     }
     const original = fixture()
-    ;(original.contexts[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = join(conversations, "sess-legacy.jsonl")
+    ;(original.stations[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = join(conversations, "sess-legacy.jsonl")
     ;(original.archived[0]!.session.run as { sessionFile: string }).sessionFile = join(conversations, "sess-archived.jsonl")
     const absent = session("sess-missing", "devbox-pi")
     const missingHistoricalPath = join(conversations, "legacy", "sess-missing-old.jsonl")
     ;(absent.run as { sessionFile: string }).sessionFile = missingHistoricalPath
-    original.archived.push({ contextId: "prs", session: absent })
+    original.archived.push({ stationId: "prs", session: absent })
     const oldGuidance = "old guidance stays for backup and inspection"
     const oldHash = createHash("sha256").update(oldGuidance).digest("hex")
-    ;(original.contexts[0]!.sessions[0]!.run as { files: Record<string, string> }).files = { "brian-worker-boards.md": oldHash }
+    ;(original.stations[0]!.sessions[0]!.run as { files: Record<string, string> }).files = { "brian-worker-boards.md": oldHash }
     const oldSourceDirectory = join(conversations, "sess-legacy.launch-files")
     await mkdir(oldSourceDirectory, { mode: 0o700 })
     const oldSourcePath = join(oldSourceDirectory, `${oldHash}-brian-worker-boards.md`)
@@ -169,16 +169,16 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     const buildId = "0.0.1-alpha.48"
     const encoded = encodeStateDocumentFile(original, buildId)
     await writeFile(join(stateDirectory, "state-document.json"), encoded, { mode: 0o600 })
-    for (const contextId of ["workers", "prs"]) {
-      await writeFile(join(stateDirectory, "contexts", contextId, ".tend-host.json"), JSON.stringify({ version: 1, machineId: "brian@dev-brian", contextId, fingerprint: "a".repeat(64), transferDigest: sourceDigest, activatedRevision: 9 }), { mode: 0o600 })
+    for (const stationId of ["workers", "prs"]) {
+      await writeFile(join(stateDirectory, "hosted-stations", stationId, ".tend-host.json"), JSON.stringify({ version: 1, machineId: "brian@dev-brian", stationId, fingerprint: "a".repeat(64), transferDigest: sourceDigest, activatedRevision: 9 }), { mode: 0o600 })
     }
     let stoppedProofs = 0
     const input = {
       stateDirectory, expectedBuildId: buildId, expectedStateSha256: createHash("sha256").update(encoded).digest("hex"), expectedMachineId: "brian@dev-brian",
-      intent: { expected: [...intent.expected, { place: "archived" as const, contextId: "prs", from: "devbox-pi" as const, count: 1 }],
+      intent: { expected: [...intent.expected, { place: "archived" as const, stationId: "prs", from: "devbox-pi" as const, count: 1 }],
         interrupted: intent.interrupted,
-        skipMissing: [{ place: "archived" as const, contextId: "prs", id: "sess-missing", from: "devbox-pi" as const, epoch: 7, reason: "transcript-missing" as const }] },
-      programs: Object.fromEntries(Object.entries(intent.targetFiles).map(([contextId, files]) => [contextId, {
+        skipMissing: [{ place: "archived" as const, stationId: "prs", id: "sess-missing", from: "devbox-pi" as const, epoch: 7, reason: "transcript-missing" as const }] },
+      programs: Object.fromEntries(Object.entries(intent.targetFiles).map(([stationId, files]) => [stationId, {
         id: "pi", files, transport: {} as never,
         command: ({ stateDir }: { stateDir: string }) => ({ executable: "/bin/sh", args: ["-c", "exec nix develop --command pi --mode rpc --session", join(stateDir, "session.jsonl")] }),
       }])),
@@ -189,11 +189,11 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     await truncate(join(stateDirectory, "state-document.json"), 128 * 1024 * 1024 + 1)
     await expect(inspectOfflinePiMigration(input)).rejects.toThrow(/over the migration bound/)
     await writeFile(join(stateDirectory, "state-document.json"), encoded, { mode: 0o600 })
-    const shellPath = join(stateDirectory, "contexts", "workers", "lib", "shell-agent.ts")
+    const shellPath = join(stateDirectory, "hosted-stations", "workers", "lib", "shell-agent.ts")
     await writeFile(shellPath, "changed source")
     await expect(inspectOfflinePiMigration(input)).rejects.toThrow(/reviewed bytes/)
     await writeFile(shellPath, shellAgent, { mode: 0o600 })
-    const driftedSource = join(stateDirectory, "contexts", "workers", "worker-program.ts")
+    const driftedSource = join(stateDirectory, "hosted-stations", "workers", "worker-program.ts")
     await writeFile(driftedSource, "new unreviewed guidance", { mode: 0o600 })
     await expect(inspectOfflinePiMigration(input)).rejects.toThrow(/transferred bytes/)
     await unlink(driftedSource)
@@ -225,7 +225,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     const piNative = join(conversations, "2026-09-16T19-40-38-252Z_01a0abbc-47ec-77ec-8699-0e3f5753f803.jsonl")
     await writeFile(piNative, transcript, { mode: 0o644 })
     const timestamped = structuredClone(original)
-    ;(timestamped.contexts[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = piNative
+    ;(timestamped.stations[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = piNative
     const timestampedText = encodeStateDocumentFile(timestamped, buildId)
     await writeFile(join(stateDirectory, "state-document.json"), timestampedText, { mode: 0o600 })
     expect((await inspectOfflinePiMigration({ ...input, expectedStateSha256: createHash("sha256").update(timestampedText).digest("hex") })).plan.count).toBe(2)
@@ -235,7 +235,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     await writeFile(join(stateDirectory, "state-document.json"), sharedText, { mode: 0o600 })
     await expect(inspectOfflinePiMigration({ ...input, expectedStateSha256: createHash("sha256").update(sharedText).digest("hex") })).rejects.toThrow(/same transcript/)
     const sharedWithPi = structuredClone(timestamped)
-    ;(sharedWithPi.contexts[0]!.sessions[1]!.run as { sessionFile: string }).sessionFile = piNative
+    ;(sharedWithPi.stations[0]!.sessions[1]!.run as { sessionFile: string }).sessionFile = piNative
     const sharedPiText = encodeStateDocumentFile(sharedWithPi, buildId)
     await writeFile(join(stateDirectory, "state-document.json"), sharedPiText, { mode: 0o600 })
     await expect(inspectOfflinePiMigration({ ...input, expectedStateSha256: createHash("sha256").update(sharedPiText).digest("hex") })).rejects.toThrow(/same transcript/)
@@ -261,7 +261,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     expect(await readFile(join(conversations, "sess-legacy.jsonl"), "utf8")).toBe(transcript)
     expect(await readFile(oldSourcePath, "utf8")).toBe(oldGuidance)
     const next = restoreStateDocument(JSON.parse(await readFile(join(stateDirectory, "state-document.json"), "utf8")), { buildId, now: Date.now() }).document
-    expect(next.contexts[0]!.sessions[0]!.run).toMatchObject({ program: "pi", sessionFile: join(conversations, "sess-legacy.jsonl") })
+    expect(next.stations[0]!.sessions[0]!.run).toMatchObject({ program: "pi", sessionFile: join(conversations, "sess-legacy.jsonl") })
     expect(next.archived[0]!.session.run).toMatchObject({ program: "pi", sessionFile: join(conversations, "sess-archived.jsonl") })
     expect(next.archived[1]!.session.run).toMatchObject({ program: "devbox-pi", sessionFile: missingHistoricalPath })
     expect((await applyOfflinePiMigration({ ...input, backupDirectory })).status).toBe("already-migrated")

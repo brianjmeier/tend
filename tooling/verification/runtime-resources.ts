@@ -343,12 +343,12 @@ async function streamCycle(modules: Modules, directory: string, observe: Observe
   return { stopMs: performance.now() - stopping, nativeCloseEventAllowanceMs: 40 }
 }
 
-function contextRecord(cycle: number) {
+function stationRecord(cycle: number) {
   return {
-    id: "resource-context", title: "Resource context", updatedRevision: 0, draw: null, view: null,
+    id: "resource-station", title: "Resource station", updatedRevision: 0, draw: null, view: null,
     pendingVersion: null, conditions: [],
     sessions: [{ id: "resource-session", displayName: "Resource session", alive: true, machine: "local", terminal: "fixture", terminalSessionId: null,
-      token: "fixture-only", launch: { executable: "fixture" }, card: { context: null, agent: null },
+      token: "fixture-only", launch: { executable: "fixture" }, card: { station: null, agent: null },
       run: { kind: "conversation", program: "fixture", sessionFile: `/fixture/${cycle}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }, boards: { board: { revision: 1, shapes: [] } } },
     }],
   }
@@ -375,17 +375,17 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
   /* The board's own subscriber: every committed document is projected as the
      snapshot a renderer would read. */
   const snapshots = modules.projections.createStateSnapshotSource(trackedWriter)
-  let projected: { contexts: Array<{ id: string }> } | undefined
-  const stopSnapshots = snapshots.subscribe((snapshot: { contexts: Array<{ id: string }> }) => { projected = snapshot })
+  let projected: { stations: Array<{ id: string }> } | undefined
+  const stopSnapshots = snapshots.subscribe((snapshot: { stations: Array<{ id: string }> }) => { projected = snapshot })
   const presence = modules.presence.createBoardPresence({ scope: presenceScope, writer: trackedWriter, timers: observe.timers, hostname: "fixture" })
   const files = modules.files.createMachineFileStore({ scope: fileScope, machineId: "local", directory: join(directory, "files"), timers: observe.timers,
     availableBytes: async () => 2 ** 40, sessionIds: () => new Set(["resource-session"]) })
   try {
-    await trackedWriter.write((document: StateDocument) => ({ ...document, contexts: [contextRecord(cycle)] }))
+    await trackedWriter.write((document: StateDocument) => ({ ...document, stations: [stationRecord(cycle)] }))
     await files.start()
     await presence.present({ session: "resource-session", board: "board", viewer: { kind: "phone", name: "Fixture" } }, { kind: "user" })
     await trackedWriter.writeIfChanged(() => undefined)
-    invariant(projected?.contexts.some(context => context.id === "resource-context") === true, "The snapshot never projected the accepted context.")
+    invariant(projected?.stations.some(station => station.id === "resource-station") === true, "The snapshot never projected the accepted station.")
     const bytes = Buffer.alloc(1024, cycle % 251)
     const file = await files.upload({ machine: "local", name: "fixture.bin", mimeType: "application/octet-stream", sizeBytes: bytes.length, data: bytes.toString("base64") })
     const filePath = await files.claim("resource-session", file)

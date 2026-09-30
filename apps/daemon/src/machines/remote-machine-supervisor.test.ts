@@ -15,7 +15,7 @@ import {
   DaemonStreamCleanupError,
   type DaemonChannelClient,
 } from "../transport/daemon-channel-client"
-import type { RemoteMachineHandle } from "./remote-contexts"
+import type { RemoteMachineHandle } from "./remote-stations"
 import { createRemoteMachineSupervisor } from "./remote-machine-supervisor"
 import { createSnapshotMerger, type SnapshotSource } from "../state/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
@@ -26,7 +26,7 @@ const unavailable = (): Error =>
   new MachineUnavailable({ machineId })
 
 const empty: SnapshotSource = {
-  current: () => ({ revision: 0, contexts: [] }),
+  current: () => ({ revision: 0, stations: [] }),
   subscribe: () => () => {},
 }
 
@@ -60,7 +60,7 @@ const controlledWait = () => {
 
 const snapshot = (revision = 1): WireSnapshot => ({
   revision,
-  contexts: [
+  stations: [
     {
       id: "workers",
       title: "Workers",
@@ -110,7 +110,7 @@ test("first contact adopts one client but stays provisioning until its prepared 
   }
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machine.id, machine.label)
-  snapshots.registerContext("workers", "Workers")
+  snapshots.registerStation("workers", "Workers")
   const supervisor = createRemoteMachineSupervisor({ runtime,
     machine,
     snapshots,
@@ -123,14 +123,14 @@ test("first contact adopts one client but stays provisioning until its prepared 
   expect(deployments).toBe(1)
   expect(supervisor.currentClient()).toBe(client)
   await waitFor(() => handlers !== undefined)
-  expect(merger.current().contexts[0]?.frame?.kind).toBe("provisioning")
+  expect(merger.current().stations[0]?.frame?.kind).toBe("provisioning")
 
   handlers!.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
-  expect(merger.current().contexts[0]?.frame?.kind).toBe("provisioning")
+  expect(merger.current().stations[0]?.frame?.kind).toBe("provisioning")
   await handlers!.onSnapshot(snapshot())
 
   expect(preparation).toEqual(["prepared-1"])
-  expect(merger.current().contexts[0]?.frame).toBeNull()
+  expect(merger.current().stations[0]?.frame).toBeNull()
   await supervisor.stop()
 })
 
@@ -153,7 +153,7 @@ test("an unavailable first convergence returns promptly and heals in the backgro
   }
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
-  snapshots.registerContext("workers", "Workers")
+  snapshots.registerStation("workers", "Workers")
   const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
@@ -170,7 +170,7 @@ test("an unavailable first convergence returns promptly and heals in the backgro
 
   await expect(supervisor.connect()).resolves.toBeUndefined()
   expect(deployments).toBe(1)
-  expect(merger.current().contexts[0]?.frame?.kind).toBe("reconnecting")
+  expect(merger.current().stations[0]?.frame?.kind).toBe("reconnecting")
   await waitFor(() => waits.waits.length === 1)
   expect(waits.waits[0]?.milliseconds).toBe(100)
 
@@ -178,7 +178,7 @@ test("an unavailable first convergence returns promptly and heals in the backgro
   await waitFor(() => streamAttempts === 1)
   expect(deployments).toBe(2)
   expect(supervisor.currentClient()).toBe(client)
-  expect(merger.current().contexts[0]?.frame?.kind).toBe("reconnecting")
+  expect(merger.current().stations[0]?.frame?.kind).toBe("reconnecting")
   await supervisor.stop()
 })
 
@@ -627,7 +627,7 @@ test("a snapshot prepared after stop cannot publish or run its post-publication 
   })
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev")
-  snapshots.registerContext("workers", "Workers")
+  snapshots.registerStation("workers", "Workers")
   const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: { id: machineId, deployDaemon: async () => client },
     snapshots,
@@ -647,7 +647,7 @@ test("a snapshot prepared after stop cannot publish or run its post-publication 
   await preparingSnapshot
   await stopping
   expect(publishedAction).toBe(0)
-  expect(merger.current().contexts[0]?.draw).not.toEqual({ revision: 1 })
+  expect(merger.current().stations[0]?.draw).not.toEqual({ revision: 1 })
 })
 
 test("runtime disposal waits for an actual child process exit owned by the snapshot reader", async () => {
@@ -966,7 +966,7 @@ test("failed opens count the attempt, name the reason, exhaust past the grace wi
   }
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
-  snapshots.registerContext("workers", "Workers")
+  snapshots.registerStation("workers", "Workers")
   const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: { id: machineId, deployDaemon: async () => client },
     snapshots,
@@ -978,7 +978,7 @@ test("failed opens count the attempt, name the reason, exhaust past the grace wi
   await supervisor.connect()
   await waitFor(() => waits.waits.length === 1)
   expect(snapshots.connectionState()).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "skew" })
-  expect(merger.current().contexts[0]?.frame?.detail).toBe(
+  expect(merger.current().stations[0]?.frame?.detail).toBe(
     'The machine "brian@dev.internal" is unreachable. Reconnect attempt 1 failed: the daemon is another Tend build.',
   )
   waits.waits[0]!.release()
@@ -995,7 +995,7 @@ test("failed opens count the attempt, name the reason, exhaust past the grace wi
   supervisor.rearm()
   await waitFor(() => streamAttempts === 4)
   expect(snapshots.connectionState()).toEqual({ kind: "connected" })
-  expect(merger.current().contexts[0]?.frame).toBeNull()
+  expect(merger.current().stations[0]?.frame).toBeNull()
   await supervisor.stop()
 })
 
@@ -1073,7 +1073,7 @@ test("a busy stream is narrated as backpressure and does not redeploy a live mac
   })
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
-  snapshots.registerContext("workers", "Workers")
+  snapshots.registerStation("workers", "Workers")
   const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
     snapshots, prepareSnapshot: async () => {}, wait: waits.wait,
@@ -1081,8 +1081,8 @@ test("a busy stream is narrated as backpressure and does not redeploy a live mac
   await supervisor.connect()
   await waitFor(() => waits.waits.length === 1)
   expect(snapshots.connectionState()).toEqual({ kind: "reconnecting", attempt: 1, reason: "backpressure" })
-  expect(merger.current().contexts[0]?.frame?.detail).toContain("the stream is busy; retrying")
-  expect(merger.current().contexts[0]?.frame?.detail).not.toContain("the connection dropped")
+  expect(merger.current().stations[0]?.frame?.detail).toContain("the stream is busy; retrying")
+  expect(merger.current().stations[0]?.frame?.detail).not.toContain("the connection dropped")
   for (let attempt = 2; attempt <= 4; attempt += 1) {
     waits.waits.at(-1)!.release()
     await waitFor(() => waits.waits.length === attempt)

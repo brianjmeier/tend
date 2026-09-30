@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { CommandRunner, CommandOptions, CommandResult } from "../../../examples/contexts/pr-reviewers/command"
+import type { CommandRunner, CommandOptions, CommandResult } from "../../../examples/stations/pr-reviewers/command"
 import { recordEvent } from "./events"
 
 type PullRequest = { number: number; title: string; headRefName: string; state: string; checks: string }

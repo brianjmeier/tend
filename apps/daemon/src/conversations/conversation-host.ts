@@ -117,7 +117,7 @@ import {
 import { agentInfoOf, splitModelValue } from "./program-palette"
 import { activityStampAfter } from "./activity-stamp"
 import { createProgramStatusReader, missingProgramSentence, programAvailability, resolveExecutable, type ProgramStatusRun } from "./program-availability"
-import { createVersionProbeRunner } from "../contexts/program-preflight-runner"
+import { createVersionProbeRunner } from "../stations/program-preflight-runner"
 import { textOfItem } from "./conversation-state"
 import {
   HANDOFF_HISTORY_FILE,
@@ -897,7 +897,7 @@ export type ConversationSpawnInput = {
   /** The whiteboard shape this session stands for (Q13): linked in the
    *  record's own commit, unlinked if the child never stands. */
   link?: SpawnLink
-  /** The delegating session (same context), recorded as `parentId`. */
+  /** The delegating session (same station), recorded as `parentId`. */
   parent?: string
 }
 
@@ -1056,7 +1056,7 @@ export const answerOf = (ask: ConversationAskRequest, given: ConversationAnswer)
 }
 
 /** What a revive or a fork may be handed: the program the record was
- *  spawned on, live from its context, so the launch can be derived again
+ *  spawned on, live from its station, so the launch can be derived again
  *  with the program's `resume` — and an older record moved into a state
  *  directory. Without it the recorded launch is re-run verbatim. */
 export type ProgramAtHand = { program?: AgentProgram }
@@ -1069,7 +1069,7 @@ export type ConversationHost = {
   prepareForcedUpdate(signal: AbortSignal): Promise<{ lease: string; close(): boolean }>
   commitUpdate(lease: string): void
   spawnInto(
-    contextId: string,
+    stationId: string,
     input: ConversationSpawnInput,
   ): Promise<{ id: string }>
   /** Ends the child and removes the record. The state directory stays — a
@@ -1078,7 +1078,7 @@ export type ConversationHost = {
    *  ownership and lease recheck at the moment it matters. */
   kill(
     id: string,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
   /** Resumes the conversation under a fresh token and the next epoch.
    *  Reviving an alive conversation is a successful no-op (§5). */
@@ -1114,7 +1114,7 @@ export type ConversationHost = {
   configure(
     id: string,
     change: ConversationSettingChange,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
   /** Branch the conversation before one of its user messages — the
    *  program's `fork` action, its value the row's cursor — and return that
@@ -1122,14 +1122,14 @@ export type ConversationHost = {
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
   /** Move a settled or resting conversation onto another program: its
    *  canonical history is carried and the next explicit prompt hands it on
-   *  once. `source` is the program the record runs, when its context has it
+   *  once. `source` is the program the record runs, when its station has it
    *  at hand — what reads a resting history, revives a source whose history
    *  lives inside it, and tells a legacy launch's authored environment from
    *  its program's. */
   switchProgram(
     id: string,
     program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
   ): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   /** Every candidate the session's machine offers, each judged against the
@@ -1138,18 +1138,18 @@ export type ConversationHost = {
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
   /** The same judgement for a conversation not yet spawned (AG-03): each
    *  candidate against the launch a fresh session would run — no session
-   *  overrides, the daemon's own directory — with the context's declared
+   *  overrides, the daemon's own directory — with the station's declared
    *  agent as the current program. */
-  contextPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
+  stationPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
   /** The in-memory snapshot — defined only while a child is running; a
    *  resting session is served from its durable transcript. */
   transcript(id: string): ConversationState | undefined
   /** The durable transcript off the program's own file, shaped by its
    *  transport (SDK-03 design §3). The transport is the program's when its
-   *  context is running and declares the same program; without one the
+   *  station is running and declares the same program; without one the
    *  host answers through a transport it has seen for the record's program
    *  id, and a record whose program this daemon has never seen reads empty
-   *  until its context loads (design §9.19) — never a failure. */
+   *  until its station loads (design §9.19) — never a failure. */
   readRestingTranscript(source: TranscriptSource, transport: ConversationTransport | undefined): Promise<ConversationRow[]>
   subscribe(
     id: string,
@@ -1221,9 +1221,9 @@ const mapConversationRecord = (
   let changed = false
   const next = {
     ...document,
-    contexts: document.contexts.map((context) => ({
-      ...context,
-      sessions: context.sessions.map((session) => {
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session) => {
         if (session.id !== id) return session
         const mapped = map(session)
         if (mapped !== session) changed = true
@@ -1346,7 +1346,7 @@ export const createConversationHost = (options: {
     return { lease, close: () => closeUpdate(lease) }
   }
   /** The transports this daemon has seen, by program id — so a resting
-   *  read can shape a record whose context has since reloaded, and a
+   *  read can shape a record whose station has since reloaded, and a
    *  revive without its program at hand can still speak to the child. */
   const transportsById = new Map<string, ConversationTransport>()
   const remember = (program: AgentProgram | undefined): void => {
@@ -1572,14 +1572,14 @@ export const createConversationHost = (options: {
   const requireConversation = (
     id: string,
     document = writer.current(),
-  ): { contextId: string; session: SessionRecord } => {
-    for (const context of document.contexts) {
-      const session = context.sessions.find((candidate) => candidate.id === id)
+  ): { stationId: string; session: SessionRecord } => {
+    for (const station of document.stations) {
+      const session = station.sessions.find((candidate) => candidate.id === id)
       if (session !== undefined) {
         if (session.run?.kind !== "conversation") {
           speakably(`The session "${id}" is not a conversation.`)
         }
-        return { contextId: context.id, session }
+        return { stationId: station.id, session }
       }
     }
     return speakably(`The session "${id}" does not exist.`)
@@ -2172,7 +2172,7 @@ export const createConversationHost = (options: {
   const stateDirOf = (id: string): string => join(conversationsDirectory, id)
 
   const spawnInto = async (
-    contextId: string,
+    stationId: string,
     input: ConversationSpawnInput,
   ): Promise<{ id: string }> => {
     if (!scope.accepting) speakably("The daemon is stopping.")
@@ -2203,11 +2203,11 @@ export const createConversationHost = (options: {
     const parentCwd = daemonCwd()
     const authoredEnv = input.env === undefined ? undefined : Object.freeze({ ...input.env })
     const inherited = captureInherited()
-    const context = writer
+    const station = writer
       .current()
-      .contexts.find((candidate) => candidate.id === contextId)
-    if (context === undefined) {
-      speakably(`The context "${contextId}" is not on the board.`)
+      .stations.find((candidate) => candidate.id === stationId)
+    if (station === undefined) {
+      speakably(`The station "${stationId}" is not on the board.`)
     }
     const actualCwd = await canonicalLaunchCwd(parentCwd, cwd)
     await mkdir(conversationsDirectory, { recursive: true, mode: 0o700 })
@@ -2256,8 +2256,8 @@ export const createConversationHost = (options: {
            record, not when the verb began — a retired activation's spawn
            refuses here. */
         input.guard?.()
-        if (!document.contexts.some((candidate) => candidate.id === contextId)) {
-          speakably(`The context "${contextId}" is not on the board.`)
+        if (!document.stations.some((candidate) => candidate.id === stationId)) {
+          speakably(`The station "${stationId}" is not on the board.`)
         }
         /* One accept: the record and its link enter together. */
         const linked =
@@ -2267,8 +2267,8 @@ export const createConversationHost = (options: {
         const spawnedAt = new Date(now()).toISOString()
         return {
           ...linked,
-          contexts: linked.contexts.map((candidate) =>
-            candidate.id === contextId
+          stations: linked.stations.map((candidate) =>
+            candidate.id === stationId
               ? {
                   ...candidate,
                   sessions: [
@@ -2284,14 +2284,14 @@ export const createConversationHost = (options: {
                       terminalSessionId: null,
                       token,
                       launch: recordedLaunch,
-                      card: { context: null, agent: null },
+                      card: { station: null, agent: null },
                       ...(input.lifecycleOwner === undefined
                         ? {}
                         : { lifecycleOwner: input.lifecycleOwner }),
                       createdAt: spawnedAt,
                       lastActiveAt: spawnedAt,
                       /* Judged again at the commit: a parent that left the
-                         context meanwhile tethers nothing. */
+                         station meanwhile tethers nothing. */
                       ...(input.parent !== undefined && candidate.sessions.some((session) => session.id === input.parent)
                         ? { parentId: input.parent }
                         : {}),
@@ -2337,7 +2337,7 @@ export const createConversationHost = (options: {
             const unlinked = unlinkSessionInDocument(document, id)
             return {
               ...unlinked,
-              contexts: unlinked.contexts.map((candidate) => ({
+              stations: unlinked.stations.map((candidate) => ({
                 ...candidate,
                 sessions: candidate.sessions.filter(
                   (session) => session.id !== id,
@@ -2403,7 +2403,7 @@ export const createConversationHost = (options: {
       return { id }
       } catch (error) {
         // A failed durable removal keeps its source files with the retained record.
-        if (!(error instanceof OwnerFileCommitUncertainError) && !writer.current().contexts.some(context => context.sessions.some(session => session.id === id))) {
+        if (!(error instanceof OwnerFileCommitUncertainError) && !writer.current().stations.some(station => station.sessions.some(session => session.id === id))) {
           /* Every cleanup is attempted even when one fails: the primary
              failure stands, with each cleanup failure retained beside it. */
           const settled = await Promise.allSettled([
@@ -2435,7 +2435,7 @@ export const createConversationHost = (options: {
   const kill = async (
     id: string,
     options?: {
-      guard?: (record: SessionRecord, ownerContextId: string) => void
+      guard?: (record: SessionRecord, ownerStationId: string) => void
     },
   ): Promise<void> =>
     withGate(id, async () => {
@@ -2458,8 +2458,8 @@ export const createConversationHost = (options: {
       subscribers.delete(id)
       let retired: readonly string[] | undefined
       await writer.write((document: StateDocument) => {
-        for (const context of document.contexts) {
-          const current = context.sessions.find(
+        for (const station of document.stations) {
+          const current = station.sessions.find(
             (candidate) => candidate.id === id,
           )
           if (current === undefined) continue
@@ -2473,11 +2473,11 @@ export const createConversationHost = (options: {
           /* The caller's walls, re-judged against the record as it stands
              at commit — ownership after a concurrent move, a lease after a
              reload. */
-          options?.guard?.(current, context.id)
+          options?.guard?.(current, station.id)
         }
         return {
           ...document,
-          contexts: document.contexts.map((candidate) => ({
+          stations: document.stations.map((candidate) => ({
             ...candidate,
             sessions: candidate.sessions.filter(
               (session) => session.id !== id,
@@ -2592,7 +2592,7 @@ export const createConversationHost = (options: {
     const launch = session.launch
     if (isConfiguredAgentLaunch(launch)) {
       if (program === undefined || program.id !== run.program) {
-        speakably(`The program "${run.program}" for "${id}": configured program unavailable; restore its context/adapter to resume.`)
+        speakably(`The program "${run.program}" for "${id}": configured program unavailable; restore its station/adapter to resume.`)
       }
       const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
       const stateDir = run.stateDir
@@ -2774,7 +2774,7 @@ export const createConversationHost = (options: {
       if (ambientCwd.kind === "unavailable") throw ambientCwd.failure
       const actualCwd = await canonicalLaunchCwd(ambientCwd.cwd, found.session.launch.cwd)
       /* The recorded launch is the author's word: re-run verbatim, or
-         derived again through the program when its context is at hand. */
+         derived again through the program when its station is at hand. */
       await verifyLaunchFiles(conversationsDirectory, id, run.files)
       /* A history an earlier switch or fork carried in is read back whole
          before anything moves: a revive never stands a lane on a carried
@@ -2806,7 +2806,7 @@ export const createConversationHost = (options: {
       }
       const transport = derived.transport ?? transportsById.get(run.program)
       if (transport === undefined) {
-        speakably(`The agent program "${run.program}" that ran "${id}" is not loaded on this daemon; load its context to revive the conversation.`)
+        speakably(`The agent program "${run.program}" that ran "${id}" is not loaded on this daemon; load its station to revive the conversation.`)
       }
       await requireInstalled(options?.program ?? { id: run.program }, derived.runtime.executable, derived.runtime.lookupPath, derived.runtime.cwd)
       /* Publish the incarnation first — the credential law again. The gate
@@ -3123,8 +3123,8 @@ export const createConversationHost = (options: {
       broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     }
     if (outcome.kind === "accepted") {
-      const hasOldInterruption = writer.current().contexts.some(context =>
-        context.sessions.some(session =>
+      const hasOldInterruption = writer.current().stations.some(station =>
+        station.sessions.some(session =>
           session.id === entry.sessionId &&
           session.run?.kind === "conversation" &&
           session.run.summary.epoch === entry.epoch &&
@@ -3132,7 +3132,7 @@ export const createConversationHost = (options: {
         ),
       )
       if (hasOldInterruption) {
-        /* A fresh accepted turn is the person's or context's chosen next step.
+        /* A fresh accepted turn is the person's or station's chosen next step.
          * The old interruption no longer needs its notice. Failure to clear
          * the notice cannot turn an accepted prompt into a retryable refusal:
          * replaying the prompt could repeat a tool action. */
@@ -3302,7 +3302,7 @@ export const createConversationHost = (options: {
       const run = found.session.run
       const program = options?.program
       if (program === undefined) {
-        speakably(`The program "${run.program}" for "${id}" is not at hand; load its context/adapter to fork.`)
+        speakably(`The program "${run.program}" for "${id}" is not at hand; load its station/adapter to fork.`)
       }
       const entry = running.get(id)
       if (entry !== undefined && (entry.state.status === "running" || entry.state.busy !== null || entry.state.pendingRequests.length > 0)) {
@@ -3321,7 +3321,7 @@ export const createConversationHost = (options: {
         const current = requireConversation(id)
         const currentRun = current.session.run
         if (
-          current.contextId !== found.contextId ||
+          current.stationId !== found.stationId ||
           current.session.alive !== wasAlive ||
           currentRun?.kind !== "conversation" ||
           currentRun.summary.epoch !== sourceEpoch ||
@@ -3370,7 +3370,7 @@ export const createConversationHost = (options: {
       const branchImages = sourceImages.length === userImages(items)
         ? sourceImages.slice(0, userImages(items.slice(0, selectedIndex)))
         : sourceImages
-      const created = await spawnInto(found.contextId, {
+      const created = await spawnInto(found.stationId, {
         displayName: `${found.session.displayName} (fork)`,
         program,
         draft: text,
@@ -3438,7 +3438,7 @@ export const createConversationHost = (options: {
   const switchProgram = async (
     id: string,
     program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
   ): Promise<void> => {
     /* The environment and the daemon's own directory, captured before the
        gate's first await: the target's launch and a source revive both run
@@ -3710,8 +3710,8 @@ export const createConversationHost = (options: {
       try {
         await writer.write((document) => {
           const owner = requireConversation(id, document)
-          if (owner.contextId !== found.contextId) speakably(`The session "${id}" moved to another context mid-switch.`)
-          options?.guard?.(owner.session, owner.contextId)
+          if (owner.stationId !== found.stationId) speakably(`The session "${id}" moved to another station mid-switch.`)
+          options?.guard?.(owner.session, owner.stationId)
           const { document: next, changed } = mapRecord(document, id, (session) => {
             /* The record must be the one the switch was judged on: the same
                incarnation, standing or resting as it was, its launch byte
@@ -3814,7 +3814,7 @@ export const createConversationHost = (options: {
   const configure = async (
     id: string,
     change: ConversationSettingChange,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void> =>
     /* Model and effort are part of what the lane WEARS (the recorded
        configuration a revive replays) — so a resting conversation takes
@@ -3825,7 +3825,7 @@ export const createConversationHost = (options: {
     withGate(id, async () => {
     const guardCurrent = () => {
       const found = requireConversation(id)
-      options?.guard?.(found.session, found.contextId)
+      options?.guard?.(found.session, found.stationId)
     }
     guardCurrent()
     if (change.setting === RESERVED_SETTINGS.fork) {
@@ -3854,7 +3854,7 @@ export const createConversationHost = (options: {
     if (live.state.status !== "idle" || live.state.busy !== null || live.state.pendingRequests.length > 0) {
       speakably("Wait for the conversation to settle before compacting it.")
     }
-    /* The program answers only after its context rewrite; what it is doing
+    /* The program answers only after its station rewrite; what it is doing
        meanwhile is its own `busy` word on the run pill. Model work needs
        the long bound. */
     guardCurrent()
@@ -3866,12 +3866,12 @@ export const createConversationHost = (options: {
   const recordConfigured = async (
     id: string,
     worn: ConversationConfigured,
-    guard?: (record: SessionRecord, ownerContextId: string) => void,
+    guard?: (record: SessionRecord, ownerStationId: string) => void,
   ): Promise<void> => {
     await writer.writeIfChanged((document) => {
       if (guard !== undefined) {
         const found = requireConversation(id, document)
-        guard(found.session, found.contextId)
+        guard(found.session, found.stationId)
       }
       const { document: next, changed } = mapRecord(
         document,
@@ -3958,7 +3958,7 @@ export const createConversationHost = (options: {
      other) that no session wears — a real id is `sess-` and thirteen hex
      characters or dashes — and nothing is written there. */
   const UNSTARTED_SESSION_ID = "sess-unstarted"
-  const contextPrograms = (
+  const stationPrograms = (
     candidates: readonly AgentProgram[],
     defaultProgram: string,
   ): Promise<ConversationProgramsAnswer> =>
@@ -4007,7 +4007,7 @@ export const createConversationHost = (options: {
    *  board is not touched: a killed conversation keeps its state directory. */
   const sweepAbandonedSwitchTargets = async (document: StateDocument): Promise<void> => {
     const records = [
-      ...document.contexts.flatMap(context => context.sessions),
+      ...document.stations.flatMap(station => station.sessions),
       ...document.archived.map(candidate => candidate.session),
     ]
     const byId = new Map(records.map(session => [session.id, session]))
@@ -4036,9 +4036,9 @@ export const createConversationHost = (options: {
       let changed = false
       const next = {
         ...document,
-        contexts: document.contexts.map((context) => ({
-          ...context,
-          sessions: context.sessions.map((session) => {
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => {
             if (session.run?.kind !== "conversation") return session
             if (session.machine !== machineId) return session
             if (!session.alive && session.run.summary.status === "exited") {
@@ -4064,7 +4064,7 @@ export const createConversationHost = (options: {
     const document = writer.current()
     await reconcileLaunchFiles(conversationsDirectory, new Set([
       ...gates.keys(),
-      ...document.contexts.flatMap(context => context.sessions.map(session => session.id)),
+      ...document.stations.flatMap(station => station.sessions.map(session => session.id)),
       ...document.archived.map(candidate => candidate.session.id),
     ])).catch((error: unknown) => {
       diagnose("[tend] program source reconciliation failed; unreferenced sources retained for retry:", error)
@@ -4098,9 +4098,9 @@ export const createConversationHost = (options: {
       let changed = false
       const next = {
         ...document,
-        contexts: document.contexts.map(context => ({
-          ...context,
-          sessions: context.sessions.map(session => {
+        stations: document.stations.map(station => ({
+          ...station,
+          sessions: station.sessions.map(session => {
             const taken = takenAtShutdown.get(session.id)
             if (taken === undefined || session.machine !== machineId || session.run?.kind !== "conversation" || session.run.summary.epoch !== taken.epoch) return session
             if (!session.alive && session.run.summary.status === "exited" && session.run.restedByDaemon === true) return session
@@ -4150,7 +4150,7 @@ export const createConversationHost = (options: {
     configure: admittedStart(configure),
     agentInfo: admitted(agentInfo),
     programs: admitted(programs),
-    contextPrograms: admitted(contextPrograms),
+    stationPrograms: admitted(stationPrograms),
     transcript,
     subscribe,
     bootReconcile: admitted(bootReconcile),

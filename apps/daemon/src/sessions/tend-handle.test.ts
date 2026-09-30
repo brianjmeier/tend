@@ -15,10 +15,10 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runInNewContext } from "node:vm"
 
-import type { ContextRecord } from "../state/state-document"
+import type { StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
-import { createManagedWorkScope } from "../contexts/managed-work"
+import { createManagedWorkScope } from "../stations/managed-work"
 import {
   makeTendHandle,
   retiredActivationError,
@@ -71,7 +71,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
   }
 }
 
-const bareContext = (id: string): ContextRecord => ({
+const bareStation = (id: string): StationRecord => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -87,45 +87,45 @@ const openSeededWriter = async (): Promise<StateWriter> => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
-    contexts: [bareContext("pr-babysitters")],
+    stations: [bareStation("pr-babysitters")],
   }))
   return writer
 }
 
 describe("tend.draw", () => {
-  test("a draw lands in the context's region slot", async () => {
+  test("a draw lands in the station's region slot", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
     await tend.draw({ stacks: [["PR #15"]] })
-    expect(writer.current().contexts[0].draw).toEqual({ stacks: [["PR #15"]] })
+    expect(writer.current().stations[0].draw).toEqual({ stacks: [["PR #15"]] })
     await writer.close()
   })
 
   test("last write wins on the slot", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
     await tend.draw({ pass: 1 })
     await tend.draw({ pass: 2 })
-    expect(writer.current().contexts[0].draw).toEqual({ pass: 2 })
+    expect(writer.current().stations[0].draw).toEqual({ pass: 2 })
     await writer.close()
   })
 
   test("drawing null clears the slot", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
     await tend.draw({ pass: 1 })
     await tend.draw(null)
-    expect(writer.current().contexts[0].draw).toBeNull()
+    expect(writer.current().stations[0].draw).toBeNull()
     await writer.close()
   })
 
   test("the document keeps its own copy — the author's object stays the author's", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
     const mine = { count: 1 }
     await tend.draw(mine)
     mine.count = 2
-    expect(writer.current().contexts[0].draw).toEqual({ count: 1 })
+    expect(writer.current().stations[0].draw).toEqual({ count: 1 })
     // And the author's own object was not frozen by the writer.
     expect(Object.isFrozen(mine)).toBe(false)
     await writer.close()
@@ -133,7 +133,7 @@ describe("tend.draw", () => {
 
   test("a value JSON cannot carry is refused, naming the path", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
     await expect(
       tend.draw({ sessions: [{ onClick: () => {} }] }),
     ).rejects.toThrow(/sessions\[0\]\.onClick/)
@@ -142,7 +142,7 @@ describe("tend.draw", () => {
 
   test("a cycle is refused speakably, not with a stack overflow", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
     const cycle: Record<string, unknown> = {}
     cycle.self = cycle
     await expect(tend.draw(cycle)).rejects.toThrow(
@@ -153,7 +153,7 @@ describe("tend.draw", () => {
 
   test("draw keeps its established JSON.stringify preflight refusal", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
     const refusal = "draw cannot be carried as JSON — it contains a cycle."
 
     await expect(tend.draw({ value: 1n })).rejects.toThrow(refusal)
@@ -167,9 +167,9 @@ describe("tend.draw", () => {
     await writer.close()
   })
 
-  test("drawing to a context that is not on the board is a speakable error", async () => {
+  test("drawing to a station that is not on the board is a speakable error", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "gone", writer })
+    const tend = makeTendHandle({ stationId: "gone", writer })
     await expect(tend.draw({ any: "thing" })).rejects.toThrow(/gone/)
     await writer.close()
   })
@@ -178,7 +178,7 @@ describe("tend.draw", () => {
     const writer = await openSeededWriter()
     let revoked = false
     const tend = makeTendHandle({
-      contextId: "pr-babysitters",
+      stationId: "pr-babysitters",
       writer,
       revoked: () => revoked,
     })
@@ -187,7 +187,7 @@ describe("tend.draw", () => {
     revoked = true
 
     await expect(drawing).rejects.toThrow(/retired activation/)
-    expect(writer.current().contexts[0].draw).toBeNull()
+    expect(writer.current().stations[0].draw).toBeNull()
     await writer.close()
   })
 })
@@ -195,7 +195,7 @@ describe("tend.draw", () => {
 describe("tend.manage", () => {
   test("starts synchronously and tears fulfilled work down exactly once", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer, managedWork: managedScope() })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer, managedWork: managedScope() })
     let started = false
     let teardowns = 0
 
@@ -570,18 +570,18 @@ describe("the shared JSON carrying boundary", () => {
 })
 
 describe("session verbs before sessions land", () => {
-  test("a handle bound to a start (contexts.start, AG-03) puts the picked program on a conversation spawn that names none — never on a named one or a terminal launch", async () => {
+  test("a handle bound to a start (stations.start, AG-03) puts the picked program on a conversation spawn that names none — never on a named one or a terminal launch", async () => {
     const writer = await openSeededWriter()
     const calls: unknown[] = []
     const verbs: SessionVerbs = {
       ...sessionVerbsRefusing(),
       spawn: async (input) => { calls.push(input); return { id: "s" } },
     }
-    const bound = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope(), start: { program: "codex" } })
+    const bound = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope(), start: { program: "codex" } })
     await bound.sessions.spawn({ displayName: "Picked", conversation: { prompt: "go" } })
     await bound.sessions.spawn({ displayName: "Named", conversation: { program: "pi" } })
     await bound.sessions.spawn({ displayName: "Shell", launch: { executable: "sh" } })
-    const plain = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
+    const plain = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
     await plain.sessions.spawn({ displayName: "Unbound", conversation: {} })
     expect(calls).toEqual([
       { displayName: "Picked", conversation: { prompt: "go", program: "codex" } },
@@ -600,10 +600,10 @@ describe("session verbs before sessions land", () => {
       spawn: async (input) => { calls.push(input); return { id: "s" } },
       rename: async (id, identity) => { calls.push({ id, identity }) },
     }
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
     await tend.sessions.spawn({ displayName: "Name", subtitle: "Second line", launch: { executable: "sh" } })
     await tend.sessions.rename("s", { displayName: "Renamed", subtitle: null })
-    const onTicket = { kind: "ticket", id: "TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }
     await tend.sessions.spawn({ displayName: "Builder", refs: [onTicket], launch: { executable: "sh" } })
     await tend.sessions.rename("s", { displayName: "Builder", refs: [onTicket, { kind: "pr", id: "41" }] })
     await tend.sessions.rename("s", { displayName: "Builder", refs: null })
@@ -619,7 +619,7 @@ describe("session verbs before sessions land", () => {
 
   test("each answers honestly that it is not built", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer, managedWork: managedScope() })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer, managedWork: managedScope() })
     await expect(
       tend.sessions.spawn({ displayName: "PR #15", launch: { executable: "sh" } }),
     ).rejects.toThrow(/not built/)
@@ -665,7 +665,7 @@ describe("the mail reads on the handle", () => {
     const managedWork = managedScope()
     const { verbs, cancellations } = parkingVerbs()
     const tend = makeTendHandle({
-      contextId: "pr-babysitters",
+      stationId: "pr-babysitters",
       writer,
       sessionVerbs: verbs,
       managedWork,
@@ -690,7 +690,7 @@ describe("the mail reads on the handle", () => {
     let revoked = false
     const { verbs } = parkingVerbs()
     const tend = makeTendHandle({
-      contextId: "pr-babysitters",
+      stationId: "pr-babysitters",
       writer,
       sessionVerbs: verbs,
       revoked: () => revoked,
@@ -711,12 +711,12 @@ describe("the mail reads on the handle", () => {
 })
 
 describe("the request verbs on the handle", () => {
-  test("carry their input whole to the context's seam, and refuse from a retired activation before reaching it", async () => {
+  test("carry their input whole to the station's seam, and refuse from a retired activation before reaching it", async () => {
     const writer = await openSeededWriter()
     const reached: Array<[string, unknown]> = []
     let revoked = false
     const tend = makeTendHandle({
-      contextId: "pr-babysitters",
+      stationId: "pr-babysitters",
       writer,
       revoked: () => revoked,
       sessionVerbs: {
@@ -751,13 +751,13 @@ test("the station model read forwards its exact target through a live scoped han
   const writer = await openSeededWriter()
   const seen: unknown[] = []
   let revoked = false
-  const tend = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => revoked,
+  const tend = makeTendHandle({ stationId: "pr-babysitters", writer, revoked: () => revoked,
     sessionVerbs: { ...sessionVerbsRefusing(), models: async input => {
       seen.push(input)
       return { status: "ok", sourceProgram: input.program, commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null }
     } },
   })
-  const input = { contextId: "pr-babysitters", program: "codex" }
+  const input = { stationId: "pr-babysitters", program: "codex" }
   expect(await tend.stations.models(input)).toMatchObject({ status: "ok", sourceProgram: "codex" })
   expect(seen).toEqual([input])
   revoked = true
@@ -769,7 +769,7 @@ test("the station model read forwards its exact target through a live scoped han
  test("identical region draws do not rewrite the durable snapshot", async () => {
   const writer = await openSeededWriter()
   try {
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
     await tend.draw({ first: [1, null], second: { ok: true } })
     const committed = writer.current()
     await Promise.all(Array.from({ length: 12 }, () => tend.draw({ second: { ok: true }, first: [1, null] })))
@@ -783,7 +783,7 @@ test("the station model read forwards its exact target through a live scoped han
 test("a drawing-only handle refuses managed work without starting an unowned resource", async () => {
   const writer = await openSeededWriter()
   try {
-    const handle = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const handle = makeTendHandle({ stationId: "pr-babysitters", writer })
     let started = false
     await expect(handle.manage(() => { started = true; throw new Error("must not start") })).rejects.toThrow("no activation owner")
     expect(started).toBe(false)
@@ -792,13 +792,13 @@ test("a drawing-only handle refuses managed work without starting an unowned res
 })
 
 
-test("contexts.load hands admitted work to its daemon owner while retired handles cannot start another", async () => {
+test("stations.load hands admitted work to its daemon owner while retired handles cannot start another", async () => {
   const writer = await openSeededWriter(), release = Promise.withResolvers<import("../../../../packages/tend/src/index").StationLoadReceipt>()
   let retired = false, calls = 0
-  const tend = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
-    loadContext: async (_input, lease) => { lease.assertLive(); calls++; return release.promise } })
+  const tend = makeTendHandle({ stationId: "pr-babysitters", writer, revoked: () => retired,
+    loadStation: async (_input, lease) => { lease.assertLive(); calls++; return release.promise } })
   const input = { requestId: "one", source: { machine: "local", directory: "/tmp/source" }, destinationName: "new", operation: { kind: "create" as const } }
-  const receipt = { requestId: "one", contextId: "new", sourceDigest: "a".repeat(64), destinationName: "new", activation: { machine: "local", fingerprint: "version", revision: 1 }, viewStatus: "absent" as const }
+  const receipt = { requestId: "one", stationId: "new", sourceDigest: "a".repeat(64), destinationName: "new", activation: { machine: "local", fingerprint: "version", revision: 1 }, viewStatus: "absent" as const }
   try {
     const loading = tend.stations.load(input)
     retired = true; release.resolve(receipt)
@@ -815,9 +815,9 @@ test("only trusted station code can mint or revoke a session grant through its l
   const verbs = { ...sessionVerbsRefusing(), mintGrant: async (input: unknown) => { minted.push(input); return { id: "grant-one" } }, revokeGrant: async (input: unknown) => { revoked.push(input) } }
   const input = { sessionId: "double-one", for: "user" as const, resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
   let retired = false
-  const trusted = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, revoked: () => retired })
-  const agentAction = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, actor: { kind: "session", id: "double-one", machine: "local" } })
-  const owned = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, owned: true })
+  const trusted = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, revoked: () => retired })
+  const agentAction = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, actor: { kind: "session", id: "double-one", machine: "local" } })
+  const owned = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, owned: true })
   try {
     expect(await trusted.grants.mint(input)).toEqual({ id: "grant-one" })
     await trusted.grants.revoke({ id: "grant-one" })
@@ -831,32 +831,32 @@ test("only trusted station code can mint or revoke a session grant through its l
   } finally { await writer.close() }
 })
 
-test("contexts.host and contexts.release reach their daemon owner with the handle's lease, and a handle given neither refuses speakably", async () => {
+test("stations.host and stations.release reach their daemon owner with the handle's lease, and a handle given neither refuses speakably", async () => {
   const writer = await openSeededWriter()
-  const input = { directory: "/tmp/tree", owner: { session: "s-1", contextId: "pr-babysitters" }, expectedContextId: "wf-review" }
-  const receipt = { contextId: "wf-review", fingerprint: "version", revision: 2 }
+  const input = { directory: "/tmp/tree", owner: { session: "s-1", stationId: "pr-babysitters" }, expectedStationId: "wf-review" }
+  const receipt = { stationId: "wf-review", fingerprint: "version", revision: 2 }
   let retired = false
   const seen: unknown[] = []
   const released: unknown[] = []
-  const hosting = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
-    hostContext: async (given, lease) => { lease.assertLive(); seen.push(given); return receipt },
-    releaseContext: async (given, lease) => { lease.assertLive(); released.push(given) } })
-  const bare = makeTendHandle({ contextId: "wf-review", writer })
-  const owned = makeTendHandle({ contextId: "wf-review", writer, owned: true,
-    hostContext: async () => receipt, releaseContext: async () => {}, loadContext: async () => { throw new Error("never") }, readContextSource: async () => { throw new Error("never") } })
+  const hosting = makeTendHandle({ stationId: "pr-babysitters", writer, revoked: () => retired,
+    hostStation: async (given, lease) => { lease.assertLive(); seen.push(given); return receipt },
+    releaseStation: async (given, lease) => { lease.assertLive(); released.push(given) } })
+  const bare = makeTendHandle({ stationId: "wf-review", writer })
+  const owned = makeTendHandle({ stationId: "wf-review", writer, owned: true,
+    hostStation: async () => receipt, releaseStation: async () => {}, loadStation: async () => { throw new Error("never") }, readStationSource: async () => { throw new Error("never") } })
   try {
     expect(await hosting.stations.host(input)).toEqual(receipt)
     expect(seen).toEqual([input])
-    await hosting.stations.release({ contextId: "wf-review" })
-    expect(released).toEqual([{ contextId: "wf-review" }])
+    await hosting.stations.release({ stationId: "wf-review" })
+    expect(released).toEqual([{ stationId: "wf-review" }])
     retired = true
     await expect(hosting.stations.host(input)).rejects.toThrow("retired")
-    await expect(hosting.stations.release({ contextId: "wf-review" })).rejects.toThrow("retired")
-    await expect(bare.stations.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
-    await expect(bare.stations.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
-    /* An owned handle refuses every contexts.* verb with its reach, whatever it was wired with. */
-    for (const verb of [owned.stations.host(input), owned.stations.release({ contextId: "wf-review" }), owned.stations.load({} as never), owned.stations.source({} as never), owned.stations.models({} as never), owned.stations.history({} as never)]) {
-      await expect(verb).rejects.toThrow("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
+    await expect(hosting.stations.release({ stationId: "wf-review" })).rejects.toThrow("retired")
+    await expect(bare.stations.host(input)).rejects.toThrow("Station hosting is unavailable on this daemon.")
+    await expect(bare.stations.release({ stationId: "wf-review" })).rejects.toThrow("Station release is unavailable on this daemon.")
+    /* An owned handle refuses every stations.* verb with its reach, whatever it was wired with. */
+    for (const verb of [owned.stations.host(input), owned.stations.release({ stationId: "wf-review" }), owned.stations.load({} as never), owned.stations.source({} as never), owned.stations.models({} as never), owned.stations.history({} as never)]) {
+      await expect(verb).rejects.toThrow("A session-owned station has no stations.* verbs; its owner hosts, loads and releases for it.")
     }
   } finally { await writer.close() }
 })
@@ -869,9 +869,9 @@ test("tend.credentials reaches the station's own store while live; a bare, retir
     read: async (name: string) => `value of ${name}`,
     write: async (name: string, value: string) => { written.push([name, value]) },
   }
-  const station = makeTendHandle({ contextId: "day", writer, revoked: () => retired, credentials })
-  const bare = makeTendHandle({ contextId: "day", writer })
-  const owned = makeTendHandle({ contextId: "wf-review", writer, owned: true, credentials })
+  const station = makeTendHandle({ stationId: "day", writer, revoked: () => retired, credentials })
+  const bare = makeTendHandle({ stationId: "day", writer })
+  const owned = makeTendHandle({ stationId: "wf-review", writer, owned: true, credentials })
   try {
     expect(await station.credentials.read("TOKEN")).toBe("value of TOKEN")
     await station.credentials.write("TOKEN", "rotated")
@@ -883,7 +883,7 @@ test("tend.credentials reaches the station's own store while live; a bare, retir
     await expect(bare.credentials.read("TOKEN")).rejects.toThrow("Credentials are unavailable on this daemon.")
     await expect(bare.credentials.write("TOKEN", "x")).rejects.toThrow("Credentials are unavailable on this daemon.")
     for (const call of [owned.credentials.read("TOKEN"), owned.credentials.write("TOKEN", "x")]) {
-      await expect(call).rejects.toThrow("A session-owned context holds no credentials; its owner reads them.")
+      await expect(call).rejects.toThrow("A session-owned station holds no credentials; its owner reads them.")
     }
   } finally { await writer.close() }
 })

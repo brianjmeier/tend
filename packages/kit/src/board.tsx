@@ -28,7 +28,7 @@ export function Island({
   /** The island's height follows what it holds — keys sized for a finger,
    *  or a row wrapped onto two — instead of the one 32px row. A prop, not a
    *  class laid over `h-8`: which of two height utilities wins is the order
-   *  of the sheets on the page, and a context view's sheet can come later. */
+   *  of the sheets on the page, and a station view's sheet can come later. */
   readonly tall?: boolean
 }) {
   return (

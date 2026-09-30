@@ -1,7 +1,7 @@
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
 import { encodeBase64 } from "../../../packages/protocol/src/frames"
 import type { ConversationPage, ConversationRead } from "../../../packages/protocol/src/conversation-pages"
-import { presentFixtureContext } from "./presentation-fixtures"
+import { presentFixtureStation } from "./presentation-fixtures"
 
 /** Entirely synthetic. No route, filesystem, installed daemon or provider is
  * consulted; only the real renderer and its ordinary port contract are used. */
@@ -9,10 +9,10 @@ export const createConversationPagesFixture = () => {
   const session: TendBoardSession = {
     id: "synthetic-paged-session", displayName: "Synthetic paged conversation", alive: true,
     machine: "local", terminal: "pi", mail: { revision: 0, count: 0 },
-    card: { context: null, agent: null },
+    card: { station: null, agent: null },
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
   }
-  const context: TendBoardStation = presentFixtureContext({
+  const station: TendBoardStation = presentFixtureStation({
     id: "synthetic-pages", title: "Synthetic pages", updatedRevision: 1,
     draw: null, view: null, pendingVersion: null, frame: null, sessions: [session],
   })
@@ -29,7 +29,7 @@ export const createConversationPagesFixture = () => {
      clause to the trace's single-line summary. */
   const boardNames = ["planning", "release checklist", "harness rework", "relay topology", "desk sketches", "ticket triage"]
   const boardWords = boardNames.map((name, index) =>
-    `board ${name} @${index + 1}\n${"shape rect 0,0 100×100 long board context for a single very long summary line\n".repeat(3)}`).join("")
+    `board ${name} @${index + 1}\n${"shape rect 0,0 100×100 long board station for a single very long summary line\n".repeat(3)}`).join("")
   /* A pasted path with nothing to break on, and a board summary beside it:
      the two shapes that pushed the bubble out of the pane. */
   const pasted = `/Users/brian/Library/Application Support/dev.michiadas.tend/${"conversation-transcript-segment-".repeat(12)}0001.jsonl`
@@ -130,11 +130,11 @@ export const createConversationPagesFixture = () => {
     respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const client = createFakeTendClient({
-    status: "ready", settings: { appearance: "light", contextsDirectory: "/synthetic/contexts" },
-    snapshot: { revision: 1, contexts: [context] },
+    status: "ready", settings: { appearance: "light", stationsDirectory: "/synthetic/stations" },
+    snapshot: { revision: 1, stations: [station] },
   }, { chat })
   return {
-    client, chat, session, context, append,
+    client, chat, session, station, append,
     replace: () => { generation++; revision++; total = 260; draft = "New synthetic timeline."; publish() },
     interrupt: () => {
       revision++

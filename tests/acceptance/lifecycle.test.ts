@@ -23,7 +23,7 @@ import {
   events,
   exists,
   expectOk,
-  installContext,
+  installStation,
   liveSessions,
   mailbox,
   openWorld,
@@ -79,7 +79,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A12 — archiving the supervisor cascades and reclaims", () => {
     test("every supervised descendant is archived deepest-first, every isolated clone is gone, and a frontline peer elsewhere is untouched", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const peer = await delegateWorker(world, {
         role: "frontline",
@@ -139,7 +139,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A13 — stopTree stops background work and spares frontline peers", () => {
     test("the background subtree stops deepest-first and the frontline head keeps running", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
       const coordinator = await threeDeepTree(world)
 
       const stopped = await expectOk(world, "actions.workers.stopTree", {
@@ -167,7 +167,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
     test("a reclamation that cannot finish refuses the archive, queues the intent, and succeeds on retry", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const worker = await delegateWorker(world, {
         role: "frontline",
@@ -209,7 +209,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A14 — daemon restart reconciles the graph", () => {
     test("a new daemon preserves the Worker graph, resumes owed supervisors, and leaves a lost intent pending", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const coordinator = await threeDeepTree(world)
       const returned = await delegateWorker(world, {
@@ -225,7 +225,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       /* The crash a lost delegation leaves behind: an intent written, its
          clone prepared, and the spawn never reached. It is admitted through
-         the context's own action, exactly as the delegation that died would
+         the station's own action, exactly as the delegation that died would
          have left it. */
       const lostSlot = "019ff1f5-1410-72b1-8b46-f7a9b3fe5aaa"
       const lostCheckout = workspacePath(world, lostSlot, "checkout")
@@ -295,29 +295,29 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A15 — move and revive", () => {
     test("a moved Worker keeps its owner and its clone, detaches its subtree, and re-adopts its identity on return", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
-      await installContext(world, "shells")
+      await installStation(world, "workers")
+      await installStation(world, "shells")
       const coordinator = await threeDeepTree(world)
 
       const owner = sessionById(world, coordinator.sessionId).lifecycleOwner
-      expect(owner).toMatchObject({ contextId: "workers" })
+      expect(owner).toMatchObject({ stationId: "workers" })
 
       expect(
         await expectOk(world, "sessions.move", {
           id: coordinator.sessionId,
-          contextId: "shells",
+          stationId: "shells",
         }),
       ).toEqual({})
       const moved = sessionById(world, coordinator.sessionId)
-      expect(moved.contextId).toBe("shells")
+      expect(moved.stationId).toBe("shells")
       expect(moved.alive).toBe(true)
       /* The clone and the lifecycle owner travel with the session: only the
-         owning context may reclaim what it gave. */
-      expect(moved.lifecycleOwner).toMatchObject({ contextId: "workers" })
+         owning station may reclaim what it gave. */
+      expect(moved.lifecycleOwner).toMatchObject({ stationId: "workers" })
       expect(exists(workspacePath(world, coordinator.slot, "checkout"))).toBe(true)
 
       /* Supervision is a live link: the subtree detaches rather than hanging
-         from a session this context can no longer see. */
+         from a session this station can no longer see. */
       const detached = await expectOk(world, "actions.workers.inspect", {})
       const middle = detached.workers.find(
         (worker: any) => worker.slot !== coordinator.slot && worker.depth === 0,
@@ -330,16 +330,16 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(
         await expectOk(world, "sessions.move", {
           id: coordinator.sessionId,
-          contextId: "workers",
+          stationId: "workers",
         }),
       ).toEqual({})
       /* Arrival redraws it as the Worker its `worker:<slot>` name says it is,
          not as a stranger in the ungrouped lane. */
       const home = await until("the arrival to redraw the card", () => {
         const card = sessionById(world, coordinator.sessionId).card as any
-        return card.context?.title === "frontline worker" ? card : undefined
+        return card.station?.title === "frontline worker" ? card : undefined
       })
-      expect(home.context.tone).toBe("active")
+      expect(home.station.tone).toBe("active")
       const readopted = await expectOk(world, "actions.workers.inspect", {})
       expect(
         readopted.workers.find((worker: any) => worker.slot === coordinator.slot),
@@ -349,7 +349,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
     test("revive re-runs the recorded launch — model route and all — under the same session id", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const worker = await delegateWorker(world, {
         role: "frontline",

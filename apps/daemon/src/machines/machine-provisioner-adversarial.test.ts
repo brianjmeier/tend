@@ -1037,7 +1037,7 @@ describe("remote provision transaction invariants", () => {
       const runtime = "/tmp/tend-daemon-1000/active/runtime"
       const bundle = "/tmp/tend-daemon-1000/active/daemon.mjs"
       const socket = "/tmp/tend-daemon-1000/tend.sock"
-      const contexts = "/tmp/tend-daemon-1000/contexts"
+      const stations = "/tmp/tend-daemon-1000/hosted-stations"
       const machine = "brian@dev.internal"
       const decoyCmdline = join(directory, "decoy-cmdline")
       await mkdir(pidDirectory, { recursive: true })
@@ -1330,7 +1330,7 @@ ${signalBehavior}
     const bundle = join(active, "daemon.mjs")
     const manifest = join(active, "manifest")
     const socket = join(directory, "tend.sock")
-    const contexts = join(directory, "contexts")
+    const stations = join(directory, "stations")
     const daemonLock = join(directory, "tend.sock.lock")
     const procRoot = join(directory, "proc")
     const pidDirectory = join(procRoot, "4242")
@@ -1342,8 +1342,8 @@ ${signalBehavior}
       bundle,
       "--socket-path",
       socket,
-      "--contexts-directory",
-      contexts,
+      "--stations-directory",
+      stations,
       "--machine-id",
       "brian@dev.internal",
       "--artifact-manifest-path",

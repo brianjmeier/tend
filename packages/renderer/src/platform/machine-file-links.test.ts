@@ -1,5 +1,5 @@
 /**
- * The machine-file port's two facts: which machine a context's file links
+ * The machine-file port's two facts: which machine a station's file links
  * open on (ledger 298/299 — the holder, not the declaration), and what a
  * refused open says (ledger 297 — the shell's own words, never silence).
  */
@@ -14,7 +14,7 @@ import {
 } from "./machine-file-links"
 
 const pin = (pinned: string, declared: string | null): TendBoardMachinePin => ({
-  contextId: "workers",
+  stationId: "workers",
   pinned,
   declared,
 })
@@ -26,14 +26,14 @@ afterEach(() => {
 /** The rejection's catch runs off the microtask queue. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-describe("the machine a context's file links open on", () => {
+describe("the machine a station's file links open on", () => {
   test("mid-migration the holder wins over the declaration", () => {
     expect(
       fileLinkHostOf(pin("dev-brian", "local")),
     ).toBe("dev-brian")
   })
 
-  test("a context two machines claim declares nothing and still routes", () => {
+  test("a station two machines claim declares nothing and still routes", () => {
     expect(
       fileLinkHostOf(pin("dev-brian", null)),
     ).toBe("dev-brian")

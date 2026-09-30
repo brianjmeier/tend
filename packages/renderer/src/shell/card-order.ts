@@ -3,8 +3,8 @@
  *
  * One rule, read twice: a region's whole session list, where every row is a
  * card the order may move, and a drawn section, where only the rows standing
- * for a session may move — an object row the context drew keeps the place
- * the context gave it. Both are the same permutation over the slots the
+ * for a session may move — an object row the station drew keeps the place
+ * the station gave it. Both are the same permutation over the slots the
  * order is allowed to touch, so both are this one function.
  *
  * Pure: no storage, no DOM, no clock. Where the order is remembered is
@@ -14,7 +14,7 @@
  * `rememberedCardOrder`.
  *
  * `orderSessionRows` in `tend-ui.tsx` is the same rule spelled a second time,
- * deliberately: the kit is copied whole into a context that owns it (§9), so
+ * deliberately: the kit is copied whole into a station that owns it (§9), so
  * it may only reach for public `tend/ui` exports. The two are pinned to each
  * other by the tests, not by an import.
  */

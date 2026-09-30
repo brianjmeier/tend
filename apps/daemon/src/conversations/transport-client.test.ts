@@ -333,9 +333,9 @@ describe("the transport driver against the fake agent", () => {
     const reports: string[] = []
     await expect(spawnTransport({ executable: process.execPath, args: ["-e", describedThenLog()] }, { scope: owner, report: message => { reports.push(message) }, transport: {
       ...describeThenHistory,
-      encode: (request, context) => {
+      encode: (request, station) => {
         if (request.kind === "probe" && request.probe.kind === "history") throw new Error("no history here")
-        return base.encode(request, context)
+        return base.encode(request, station)
       },
     } }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: The agent program's transport could not encode "history": no history here\)\.$/)
@@ -706,7 +706,7 @@ describe("the transport driver's own laws", () => {
 
   test("encode is handed the fold's memo as decode last left it, and the record's resume as the launch was — read, never written", async () => {
     const launch = launchOf()
-    const contexts: { commandId: string; memo?: unknown; resume?: unknown }[] = []
+    const stations: { commandId: string; memo?: unknown; resume?: unknown }[] = []
     const base = fakeAgentTransport()
     const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), resume: { session: "kept" }, transport: wrapped({
       memo0: { frames: 0 },
@@ -714,32 +714,32 @@ describe("the transport driver's own laws", () => {
         const folded = base.decode(frame, undefined)
         return { ...folded, memo: { frames: ((memo as { frames: number }).frames) + 1 } }
       },
-      encode: (request, context) => {
-        contexts.push({ ...context })
-        return base.encode(request, { commandId: context.commandId })
+      encode: (request, station) => {
+        stations.push({ ...station })
+        return base.encode(request, { commandId: station.commandId })
       },
     }) })
     clients.push(client)
     /* The probe encodes on the fresh memo; a later request on the memo the
        frames since have folded, and both carry the same resume. */
-    expect(contexts[0]).toEqual({ commandId: "tend-cmd-1", memo: { frames: 0 }, resume: { session: "kept" } })
+    expect(stations[0]).toEqual({ commandId: "tend-cmd-1", memo: { frames: 0 }, resume: { session: "kept" } })
     await client.send({ kind: "describe" })
-    const later = contexts.at(-1)!
+    const later = stations.at(-1)!
     expect(later.resume).toEqual({ session: "kept" })
     expect((later.memo as { frames: number }).frames).toBeGreaterThan(0)
     /* Without a resume on the record, none is handed over. */
     const bare = launchOf()
-    const bareContexts: { commandId: string; memo?: unknown; resume?: unknown }[] = []
+    const bareStations: { commandId: string; memo?: unknown; resume?: unknown }[] = []
     const bareClient = await spawnTransport(bare.spawn, { scope: runtime.scope("services"), transport: wrapped({
-      encode: (request, context) => { bareContexts.push({ ...context }); return base.encode(request, context) },
+      encode: (request, station) => { bareStations.push({ ...station }); return base.encode(request, station) },
     }) })
     clients.push(bareClient)
-    expect(Object.keys(bareContexts[0]!)).toEqual(["commandId", "memo"])
+    expect(Object.keys(bareStations[0]!)).toEqual(["commandId", "memo"])
   })
 
   test("a decoded resume event advances the memo and leaves the record's launch resume untouched", async () => {
     const launch = launchOf()
-    const contexts: { commandId: string; memo?: unknown; resume?: unknown }[] = []
+    const stations: { commandId: string; memo?: unknown; resume?: unknown }[] = []
     const base = fakeAgentTransport()
     const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), resume: { session: "launched" }, transport: wrapped({
       memo0: { frames: 0 },
@@ -748,14 +748,14 @@ describe("the transport driver's own laws", () => {
         const frames = (memo as { frames: number }).frames + 1
         return { ...folded, events: [...folded.events, { kind: "resume" as const, resume: { session: `named-${String(frames)}` } }], memo: { frames } }
       },
-      encode: (request, context) => { contexts.push({ ...context }); return base.encode(request, { commandId: context.commandId }) },
+      encode: (request, station) => { stations.push({ ...station }); return base.encode(request, { commandId: station.commandId }) },
     }) })
     clients.push(client)
     /* The program named a new session on the frames since launch, yet every
        encode still carries the record's resume exactly as launched. */
-    expect(contexts[0]).toEqual({ commandId: "tend-cmd-1", memo: { frames: 0 }, resume: { session: "launched" } })
+    expect(stations[0]).toEqual({ commandId: "tend-cmd-1", memo: { frames: 0 }, resume: { session: "launched" } })
     await client.send({ kind: "describe" })
-    const later = contexts.at(-1)!
+    const later = stations.at(-1)!
     expect(later.resume).toEqual({ session: "launched" })
     expect((later.memo as { frames: number }).frames).toBeGreaterThan(0)
   })
@@ -765,10 +765,10 @@ describe("the transport driver's own laws", () => {
     const { reports, report } = reportsOf()
     const base = fakeAgentTransport()
     const client = await spawnTransport(launch.spawn, { scope: runtime.scope("services"), report, transport: wrapped({
-      encode: (request, context) => {
+      encode: (request, station) => {
         if (request.kind === "abort") throw new Error("no abort here")
         if (request.kind === "history") return []
-        return base.encode(request, context)
+        return base.encode(request, station)
       },
     }) })
     clients.push(client)

@@ -40,3 +40,5 @@ remains readable through an intentional migration boundary.
 
 2026-09-26 — This is the last ticket by design. Its gate keeps the initial
 compatibility promise from becoming a permanent duplicate vocabulary.
+
+2026-09-30 — Every alias to retire is listed in `packages/tend/src/aliases.test.ts` and the ADR. Still blocked by ST-32.

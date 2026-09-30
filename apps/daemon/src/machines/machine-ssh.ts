@@ -1,6 +1,6 @@
 /** SSH machine transport (§10).
  *
- * The public context surface carries an alias. This module asks OpenSSH for
+ * The public station surface carries an alias. This module asks OpenSSH for
  * the effective configuration and reduces it to the only identity Tend owns:
  * canonical `user@hostname`. No SSH configuration parser is duplicated here.
  */
@@ -498,7 +498,7 @@ export const remoteUserCommand = (
 ]
 
 /** One process-owning connection object per canonical identity. Aliases are
- * resolved before this map is consulted, so contexts spelling the same host
+ * resolved before this map is consulted, so stations spelling the same host
  * differently converge on one ControlMaster and one later daemon tunnel. */
 export const createSshConnectionPool = (options: {
   scope: DaemonScope

@@ -6,7 +6,7 @@
  * exists wherever a daemon does — no checkout, no second artifact.
  */
 
-import { SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY } from "../../daemon/src/contexts/context-discovery-worker-protocol"
+import { SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY } from "../../daemon/src/stations/station-discovery-worker-protocol"
 
 export const CLI_MODE_FLAG = "--cli"
 

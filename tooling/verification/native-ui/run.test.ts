@@ -516,13 +516,13 @@ test("bootstrap flavor is loopback-only, exact and bound before launch", async (
 
 test("source snapshot binds an in-tree directory alias without following it", () => {
   const f = fixture(), candidate = join(f.root, "candidate")
-  f.write("candidate/examples/contexts/brian/lib/shared.ts", "shared source")
-  mkdirSync(join(candidate, "examples/contexts/brian/contexts/backlog"), { recursive: true })
-  symlinkSync("../../lib", join(candidate, "examples/contexts/brian/contexts/backlog/lib"))
+  f.write("candidate/examples/stations/brian/lib/shared.ts", "shared source")
+  mkdirSync(join(candidate, "examples/stations/brian/stations/backlog"), { recursive: true })
+  symlinkSync("../../lib", join(candidate, "examples/stations/brian/stations/backlog/lib"))
   const hashes = sourceHashes(candidate)
-  expect(hashes["examples/contexts/brian/lib/shared.ts"]).toBe(digest(join(candidate, "examples/contexts/brian/lib/shared.ts")))
-  expect(hashes["examples/contexts/brian/contexts/backlog/lib"]).toMatch(/^[0-9a-f]{64}$/)
-  expect(hashes["examples/contexts/brian/contexts/backlog/lib/shared.ts"]).toBeUndefined()
+  expect(hashes["examples/stations/brian/lib/shared.ts"]).toBe(digest(join(candidate, "examples/stations/brian/lib/shared.ts")))
+  expect(hashes["examples/stations/brian/stations/backlog/lib"]).toMatch(/^[0-9a-f]{64}$/)
+  expect(hashes["examples/stations/brian/stations/backlog/lib/shared.ts"]).toBeUndefined()
   expect(() => treeHashes(candidate)).toThrow("Unbound directory symlink")
 })
 

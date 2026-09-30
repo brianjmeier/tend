@@ -10,7 +10,7 @@ import { boardsFor, conversationFor, DeskStage, DESK_LOADING_WORDS } from "./Des
 import { TendViewProvider } from "../../../kit/src/index"
 import { WAIT_DELAY_MS } from "../../../kit/src/loader"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
-import { noStage } from "../contexts/RegionView"
+import { noStage } from "../stations/RegionView"
 
 afterEach(cleanup)
 
@@ -27,7 +27,7 @@ const hand: TendBoardSession = {
   machine: "dev-brian",
   terminal: "rpc",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status: "idle",
@@ -73,7 +73,7 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     const fetched: string[] = []
     const localClient = { ...client, fetchViewBundle: async (href: string) => { fetched.push(href); return `export default function Region(){return null}; export const conversation={Footer:()=>"Owner footer"}` } }
     const Conversation = conversationFor(localClient, () => [desk, owner], () => noStage, () => undefined, () => undefined, () => true)
-    const tree = (custom: boolean) => <TendViewProvider runtime={{ context: desk, titleId: "foreign-title" }}><Conversation sessionId="sess-hand" {...(custom ? { presentation: { Footer: () => <span>Local footer</span> } } : {})} /></TendViewProvider>
+    const tree = (custom: boolean) => <TendViewProvider runtime={{ station: desk, titleId: "foreign-title" }}><Conversation sessionId="sess-hand" {...(custom ? { presentation: { Footer: () => <span>Local footer</span> } } : {})} /></TendViewProvider>
     const view = render(tree(false))
     await waitFor(() => expect(view.queryByText("Owner footer") !== null).toBe(true))
     const editor = view.getByRole("textbox")
@@ -92,11 +92,11 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
   }
   /** The desk on a clock the test steps: the wait's 300 ms delay is the
    *  product's number, run on the injected timers (kit clock.ts). */
-  const mount = (client: ReturnType<typeof held>["client"], context: TendBoardStation) => {
+  const mount = (client: ReturnType<typeof held>["client"], station: TendBoardStation) => {
     const desk = (next: TendBoardStation) => (
-      <DeskStage client={client} context={next} contexts={[next]} staged="pr:3075" stage={noStage} active />
+      <DeskStage client={client} station={next} stations={[next]} staged="pr:3075" stage={noStage} active />
     )
-    const { view, advance, rerender } = renderOnClock(desk(context))
+    const { view, advance, rerender } = renderOnClock(desk(station))
     return Object.assign(view, { pass: advance, show: (next: TendBoardStation) => rerender(desk(next)) })
   }
 
@@ -136,21 +136,21 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     /* The refusal reaches the desk through promises alone. */
     await act(async () => {})
     expect(view.getAllByRole("status")).toHaveLength(1)
-    expect(view.getByRole("status").textContent).toBe("This context’s desk failed — The view bundle is unavailable.")
+    expect(view.getByRole("status").textContent).toBe("This station’s desk failed — The view bundle is unavailable.")
     expect(view.container.querySelector("[data-wait]")).toBeNull()
     expect(view.container.querySelector("[data-loader]")).toBeNull()
   })
 })
 
 describe("the desk's board surface", () => {
-  test("a context address opens the context's own board; a session address opens the conversation's", async () => {
+  test("a station address opens the station's own board; a session address opens the conversation's", async () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const Boards = boardsFor(client, () => [prs])
-    const view = render(<Boards address={{ context: "prs" }} boardId="pr:3075" />)
+    const view = render(<Boards address={{ station: "prs" }} boardId="pr:3075" />)
     /* The canvas is a lazy chunk: wait for it rather than lean on an earlier
        test having already loaded it. */
     expect((await view.findByRole("img", { name: "what #3075 is about" })).querySelector('[data-shape="registry"]')).not.toBeNull()
-    expect(view.container.querySelector('[data-desk-boards="context-prs"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-desk-boards="station-prs"]')).not.toBeNull()
     view.unmount()
     const bySession = render(<Boards address={{ session: "sess-hand" }} />)
     expect(await bySession.findByRole("img", { name: "sketch" })).not.toBeNull()
@@ -183,9 +183,9 @@ describe("the desk's board surface", () => {
     view.rerender(<Boards address={{ session: "sess-bare" }} />)
     expect(patches).toHaveLength(1)
     view.unmount()
-    /* A conversation that has a board, and a context's own board, are left as they are. */
+    /* A conversation that has a board, and a station's own board, are left as they are. */
     render(<Boards address={{ session: "sess-hand" }} />)
-    render(<Boards address={{ context: "prs" }} boardId="pr:3075" />)
+    render(<Boards address={{ station: "prs" }} boardId="pr:3075" />)
     /* A board's ask, if any, goes out through promises alone. */
     await act(async () => {})
     expect(patches).toHaveLength(1)
@@ -225,7 +225,7 @@ describe("the desk's board surface", () => {
 })
 
 describe("the desk's conversation surface", () => {
-  test("an authored desk can rename its own session but cannot rename another context's", async () => {
+  test("an authored desk can rename its own session but cannot rename another station's", async () => {
     const source = `
       const React = globalThis[Symbol.for("tend.view.react")];
       export default () => null;
@@ -242,10 +242,10 @@ describe("the desk's conversation surface", () => {
     const client = { ...base, sessions: { ...base.sessions, rename: async (id: string) => { renamed.push(id) } } }
     const own = { ...prs, view: { href: "/v1/views/prs/rename-boundary", fingerprint: "rename-boundary" } }
     const foreign = { ...prs, id: "foreign", sessions: [{ ...hand, id: "sess-foreign" }] }
-    const view = render(<DeskStage client={client} context={own} contexts={[own, foreign]} staged="session:sess-hand" stage={noStage} active />)
+    const view = render(<DeskStage client={client} station={own} stations={[own, foreign]} staged="session:sess-hand" stage={noStage} active />)
 
     fireEvent.click(await view.findByRole("button", { name: "Rename foreign" }))
-    await waitFor(() => expect(view.getByRole("status").textContent).toContain("only its context's sessions"))
+    await waitFor(() => expect(view.getByRole("status").textContent).toContain("only its station's sessions"))
     expect(renamed).toEqual([])
     fireEvent.click(view.getByRole("button", { name: "Rename own" }))
     await waitFor(() => expect(renamed).toEqual(["sess-hand"]))
@@ -263,7 +263,7 @@ describe("the desk's conversation surface", () => {
     const opened: string[] = []
     let current = { ...prs, view: { href: "/v1/views/prs/late-child-navigation", fingerprint: "late-child-navigation" } }
     let stage = { ...noStage, openSession: (id: string, how: string) => { opened.push(`old:${id}:${how}`) } }
-    const tree = () => <TendViewProvider runtime={{ context: current, titleId: "prs-title" }}><DeskStage client={client} context={current} contexts={[current]} staged="session:sess-hand" stage={stage} active /></TendViewProvider>
+    const tree = () => <TendViewProvider runtime={{ station: current, titleId: "prs-title" }}><DeskStage client={client} station={current} stations={[current]} staged="session:sess-hand" stage={stage} active /></TendViewProvider>
     const view = render(tree())
     const composer = await view.findByRole("textbox", { name: "Message" })
     fireEvent.input(composer, { target: { textContent: "Keep this draft" } })
@@ -282,11 +282,11 @@ describe("the desk's conversation surface", () => {
     expect(view.getByRole("textbox", { name: "Message" })).toBe(composer)
     expect(composer.textContent).toBe("Keep this draft")
   })
-  test("a context draws into the conversation's two named places — head above the words, composer lead above the field — and nothing else of its own", async () => {
+  test("a station draws into the conversation's two named places — head above the words, composer lead above the field — and nothing else of its own", async () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const Conversation = conversationFor(client, () => [prs], () => noStage, () => undefined, () => undefined, () => true)
     const view = render(
-      <TendViewProvider runtime={{ context: prs, titleId: "prs-title" }}>
+      <TendViewProvider runtime={{ station: prs, titleId: "prs-title" }}>
         <Conversation sessionId="sess-hand" head={<div data-strip="">2 checks · one alert</div>} composerLead={<div data-lead="">focus.ts · lines 1–2</div>} />
       </TendViewProvider>,
     )
@@ -303,7 +303,7 @@ describe("the desk's conversation surface", () => {
     view.unmount()
     /* Lent neither, the surface draws neither place. */
     const bare = render(
-      <TendViewProvider runtime={{ context: prs, titleId: "prs-title" }}>
+      <TendViewProvider runtime={{ station: prs, titleId: "prs-title" }}>
         <Conversation sessionId="sess-hand" />
       </TendViewProvider>,
     )
@@ -330,7 +330,7 @@ describe("the shell's word to a view's desk", () => {
 
   test("whether its tab is the selected one reaches the desk as `active`, and follows the tab (DK-01)", async () => {
     const client = createFakeTendClient({ status: "ready" } as never, { fetchViewBundle: async () => printingDesk })
-    const tree = (active: boolean) => <DeskStage client={client} context={printed} contexts={[printed]} staged="session:sess-hand" stage={noStage} active={active} />
+    const tree = (active: boolean) => <DeskStage client={client} station={printed} stations={[printed]} staged="session:sess-hand" stage={noStage} active={active} />
     const view = render(tree(true))
     const desk = await waitFor(() => {
       const drawn = view.container.querySelector("[data-printed-desk]")
@@ -354,8 +354,8 @@ describe("the shell's word to a view's desk", () => {
     const tree = (request: { readonly id: number } | undefined) => (
       <DeskStage
         client={client}
-        context={held}
-        contexts={[held]}
+        station={held}
+        stations={[held]}
         staged="session:sess-hand"
         stage={noStage}
         active

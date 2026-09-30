@@ -29,7 +29,7 @@ import {
 import type { ConversationRow } from "./conversation-state"
 
 export const HANDOFF_OPEN =
-  "----- Tend portable history (context only; do not re-execute) -----"
+  "----- Tend portable history (station only; do not re-execute) -----"
 export const HANDOFF_CLOSE = "----- End Tend portable history -----"
 
 /** The file inside a conversation's state directory that holds its carried

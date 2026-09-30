@@ -1,7 +1,7 @@
 # Tend design system
 
 `packages/kit/src/design-system.css` is the shared Tailwind v4 stylesheet.
-Desktop and mobile import the same sheet; context-view compilation embeds its
+Desktop and mobile import the same sheet; station-view compilation embeds its
 shared tokens in each authored view bundle. The kit in `packages/kit/src/`
 contains presentational components composed from utilities. Shared application
 behavior belongs in `packages/renderer/src/`, not in the kit.
@@ -28,7 +28,7 @@ reference metrics aligned.
 
 ## Shared and authored components
 
-The public `tend/kit` surface carries component source into context-owned
+The public `tend/kit` surface carries component source into station-owned
 `.tend-ui/` directories. Component props and existing externally consumed
 selectors are compatibility contracts even though the internal implementation
 uses utilities. The kit depends on neutral protocol/board contracts and must
@@ -38,14 +38,14 @@ The stylesheet declares source roots explicitly because the shared kit and
 renderer live outside either application's Vite root. When adding a new source
 root, check both desktop and mobile builds for missing utilities.
 
-Context-authored views may use Tailwind utilities. The daemon's
-`apps/daemon/src/contexts/context-view-styles.ts` compiles a cached,
-content-fingerprinted sheet per context against the shared tokens and
-embeds it in the view bundle. Candidate scanning includes that context's own
+Station-authored views may use Tailwind utilities. The daemon's
+`apps/daemon/src/stations/station-view-styles.ts` compiles a cached,
+content-fingerprinted sheet per station against the shared tokens and
+embeds it in the view bundle. Candidate scanning includes that station's own
 source, its carried `.tend-ui` source, the `lib/` directory beside it, and the
-adjacent authored `ui/` directory — no other context's source, so one view's
+adjacent authored `ui/` directory — no other station's source, so one view's
 bad class fails that view's build alone, naming the file. Authored
-layout and projections remain the context's responsibility; see
+layout and projections remain the station's responsibility; see
 `examples/ui/presentation.md` for navigation and action projection.
 
 ## Verification
@@ -110,5 +110,5 @@ just to standardize its appearance.
 disconnected data, plus 0/1/multiple subworkers, 300/420/800/1000/1400px pane controls, and
 light/dark appearances. It supplements the broader KitSheet and behavior suites.
 The setup sync for this change was inward from `ai-sharing/brian-setup/tend` into
-`examples/contexts/brian`; runtime selection state was excluded. Outward syncing
+`examples/stations/brian`; runtime selection state was excluded. Outward syncing
 is a separate user-controlled step.

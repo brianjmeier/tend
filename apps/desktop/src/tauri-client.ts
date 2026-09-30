@@ -431,11 +431,11 @@ const createNativeBoardTransportDecoder = (
 }
 
 const decodeNativeSettings = (value: unknown): TendSettings => {
-  const keys = ["appearance", "contextsDirectory"]
+  const keys = ["appearance", "stationsDirectory"]
   /* The retired ordering policy, tolerated and dropped the same way: the
      Board is deterministic and dragging owns the order now. */
-  if (isRecord(value) && Object.hasOwn(value, "contextOrder")) {
-    keys.push("contextOrder")
+  if (isRecord(value) && Object.hasOwn(value, "stationOrder")) {
+    keys.push("stationOrder")
   }
   /* The connection heartbeat a person set by hand (CS-03): the shell keeps
      it and the daemon reads it; the form does not carry it. */
@@ -446,7 +446,7 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||
     (value.appearance !== "light" && value.appearance !== "dark" && value.appearance !== "system") ||
-    !isUnambiguousAbsolutePath(value.contextsDirectory)
+    !isUnambiguousAbsolutePath(value.stationsDirectory)
   ) {
     throw new Error(
       "Tend received an invalid response from its native settings service.",
@@ -454,7 +454,7 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   }
   return {
     appearance: value.appearance,
-    contextsDirectory: value.contextsDirectory,
+    stationsDirectory: value.stationsDirectory,
   }
 }
 
@@ -1049,14 +1049,14 @@ export const createTauriTendClient = (
     },
     start,
     retry,
-    reloadContext: async (contextId, expectedFingerprint, signal) => {
+    reloadStation: async (stationId, expectedFingerprint, signal) => {
       const invocationId = crypto.randomUUID()
       let retryNumber = 0
       const acknowledgeAnswer = (): void => {
         /* Losing this release is safe: the durable answer remains retained.
            It must not hold the accepted pair's publication fence open. */
         void callProcedure(invoke, "host.reload", {
-          contextId,
+          stationId,
           expectedFingerprint,
           invocationId,
           acknowledgeAnswer: true,
@@ -1068,7 +1068,7 @@ export const createTauriTendClient = (
           const receipt = decodeReloadReceipt(
             await waitWithAbort(
               callProcedure(invoke, "host.reload", {
-                contextId,
+                stationId,
                 expectedFingerprint,
                 invocationId,
                 retainAnswer: true,
@@ -1102,18 +1102,18 @@ export const createTauriTendClient = (
     /* One shot, no invocation id: the pin is a durable fact the next
        snapshot reports, so an answer lost in flight is read off the board
        rather than replayed from a receipt. */
-    releaseStation: ports.releaseContext,
+    releaseStation: ports.releaseStation,
     listStations: ports.listStations,
     customizeStation: ports.customizeStation,
     configureStation: ports.configureStation,
     repairStation: ports.repairStation,
     listCredentials: ports.listCredentials,
     enterCredential: ports.enterCredential,
-    loadContext: ports.loadContext,
+    loadStation: ports.loadStation,
     stationHistory: ports.stationHistory,
     listRequests: ports.listRequests,
     refuseRequest: ports.refuseRequest,
-    configureContext: ports.configureContext,
+    configureStationDefaults: ports.configureStationDefaults,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,
     boardComments: ports.boardComments,
@@ -1199,7 +1199,7 @@ export const createTauriTendClient = (
     },
     fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
     dispatchAction: ports.dispatchAction,
-    contextPrograms: ports.contextPrograms,
+    stationPrograms: ports.stationPrograms,
     gateway: ports.gateway,
     composer: ports.composer,
     refreshSettings,

@@ -27,7 +27,7 @@ import {
   createBoardStreamConsumer,
 } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
-import type { ContextHost } from "../contexts/context-hosting"
+import type { StationHost } from "../stations/station-hosting"
 import type { DaemonServer } from "../transport/daemon-server"
 import {
   createTendPiExtension,
@@ -42,36 +42,31 @@ import { testClock, type TestClock } from "../../../../packages/protocol/src/tes
 import { bootTestHosting, serveTestDaemon } from "./test-daemon"
 
 /**
- * The walking skeleton, proven end to end: a context file on disk, the real
+ * The walking skeleton, proven end to end: a station file on disk, the real
  * daemon (writer + hosting + wire), a unix socket, and the renderer's own
  * decoder on the other side. What this asserts is the §13 acceptance —
- * "one context file on disk renders on the board" — with no fakes between
+ * "one station file on disk renders on the board" — with no fakes between
  * the file and the pixels' input.
  */
 
-/** §5's direct reach, in catalogue order: draw and archive itself, speak to any
- *  session, answer the person's board comments, read its own inbox, wait,
- *  read its own station's cached models, and open, settle, forget and read
- *  requests between contexts. */
+/** An agent's base reach before its station grants it anything (ADR
+ *  2026-09-27 generic session grants), in catalogue order: draw and archive
+ *  itself, read its own inbox, and wait. Every other tool — models, requests,
+ *  mail to others — is served only under a current grant. */
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
   "sessions.archive",
   "sessions.messages",
   "sessions.await",
-  "stations.models",
-  "requests.open",
-  "requests.settle",
-  "requests.forget",
-  "requests.list",
 ] as const
 
 type World = {
   /** Hosting's clock: a loop's turns run only when a test advances it, so
    *  no authored draw can land between a test's own steps unasked. */
   clock: TestClock
-  contextsRoot: string
+  stationsRoot: string
   writer: StateWriter
-  host: ContextHost
+  host: StationHost
   sessions: SessionHost
   server: DaemonServer
   socketPath: string
@@ -228,21 +223,21 @@ const abandonRawRpc = async (
 
 const openWorld = async (): Promise<World> => {
   const root = await mkdtemp(join(tmpdir(), "tend-skeleton-"))
-  const contextsRoot = join(root, "contexts")
+  const stationsRoot = join(root, "stations")
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
-  await mkdir(contextsRoot, { recursive: true })
+  await mkdir(stationsRoot, { recursive: true })
   const clock = testClock()
-  const hosting = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath, hosting: { timers: clock.timers } })
+  const hosting = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath, hosting: { timers: clock.timers } })
   const { writer, sessions, host } = hosting
   const server = await serveTestDaemon(runtime, hosting, socketPath)
-  const world = { clock, contextsRoot, writer, host, sessions, server, socketPath }
+  const world = { clock, stationsRoot, writer, host, sessions, server, socketPath }
   running.push(world)
   return world
 }
 
-const contextSource = (id: string, title: string, mark: string, mail = false) => `
-import { defineContext, local, type Terminal } from "tend"
+const stationSource = (id: string, title: string, mark: string, mail = false) => `
+import { defineStation, local, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
   spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -250,7 +245,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineContext({
+export default defineStation({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -266,17 +261,17 @@ export default defineContext({
 })
 `
 
-const installContext = async (
+const installStation = async (
   world: World,
   id = "workers",
   title = "Workers",
   mail = false,
 ) => {
-  const directory = join(world.contextsRoot, id)
+  const directory = join(world.stationsRoot, id)
   await mkdir(directory, { recursive: true })
   await writeFile(
-    join(directory, "tend.context.ts"),
-    contextSource(id, title, "ready", mail),
+    join(directory, "tend.station.ts"),
+    stationSource(id, title, "ready", mail),
   )
   await world.host.tick()
 }
@@ -286,12 +281,12 @@ const installMovePair = async (world: World) => {
     ["workers", "work"],
     ["reviewers", "review"],
   ] as const) {
-    const directory = join(world.contextsRoot, id)
+    const directory = join(world.stationsRoot, id)
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("terminal-session"), retire: async () => {} }),
@@ -299,7 +294,7 @@ const installMovePair = async (world: World) => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: ${JSON.stringify(id)},
         title: ${JSON.stringify(id)},
         machine: local({ terminal }),
@@ -309,7 +304,7 @@ const installMovePair = async (world: World) => {
             description: ${JSON.stringify(`${action} here.`)},
             input: { note: "string" },
             async run(_tend, input: { note: string }, ctx) {
-              return { contextId: ctx.id, note: input.note }
+              return { stationId: ctx.id, note: input.note }
             },
           },
         },
@@ -323,22 +318,22 @@ const installMovePair = async (world: World) => {
 const spawnAgent = async (
   world: World,
   displayName: string,
-  contextId = "workers",
+  stationId = "workers",
 ): Promise<{ id: string; token: string }> => {
   const response = await fetch("http://tend.local/v1/rpc/sessions.spawn", {
     method: "POST",
     unix: world.socketPath,
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      contextId,
+      stationId,
       displayName,
       launch: { executable: "pi" },
     }),
   })
   expect(response.status).toBe(200)
   const { id } = (await response.json()) as { id: string }
-  const token = world.writer.current().contexts
-    .flatMap((context) => context.sessions)
+  const token = world.writer.current().stations
+    .flatMap((station) => station.sessions)
     .find((session) => session.id === id)!.token
   return { id, token }
 }
@@ -388,14 +383,14 @@ const decodeUntil = async (
 }
 
 describe("an action over the wire — §7's complete integration", () => {
-  test("POST /v1/rpc/actions.<contextId>.<action> answers the JSON result", async () => {
+  test("POST /v1/rpc/actions.<stationId>.<action> answers the JSON result", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "workers")
+    const directory = join(world.stationsRoot, "workers")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -403,7 +398,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -459,12 +454,12 @@ describe("an action over the wire — §7's complete integration", () => {
 
   test("a real hosted action carries key-sensitive toJSON results exactly", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "workers")
+    const directory = join(world.stationsRoot, "workers")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -472,7 +467,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -539,12 +534,12 @@ describe("an action over the wire — §7's complete integration", () => {
 
   test("a real UDS action carries boxed primitives without array hooks", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "workers")
+    const directory = join(world.stationsRoot, "workers")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -552,7 +547,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -619,14 +614,14 @@ describe("an action over the wire — §7's complete integration", () => {
     })
   })
 
-  test("tools serves the verbs, the reads, and each active context action from its declared input", async () => {
+  test("tools serves the verbs, the reads, and each active station action from its declared input", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "workers")
+    const directory = join(world.stationsRoot, "workers")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -634,7 +629,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -756,7 +751,7 @@ describe("an action over the wire — §7's complete integration", () => {
       method: "POST",
       unix: world.socketPath,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, contextId: "reviewers" }),
+      body: JSON.stringify({ id, stationId: "reviewers" }),
     })
     expect(moved.status).toBe(200)
     expect((await readTools()).tools.map(({ name }) => name)).toEqual([
@@ -767,8 +762,8 @@ describe("an action over the wire — §7's complete integration", () => {
 
   test("an authenticated session invokes one exported action through the same wire as the UI", async () => {
     const world = await openWorld()
-    const actionContext = (id: string, actions: string) => `
-      import { defineContext, local, type Terminal } from "tend"
+    const actionStation = (id: string, actions: string) => `
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("terminal-session"), retire: async () => {} }),
@@ -776,7 +771,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: ${JSON.stringify(id)},
         title: ${JSON.stringify(id)},
         machine: local({ terminal }),
@@ -806,7 +801,7 @@ describe("an action over the wire — §7's complete integration", () => {
                 launch: { executable: "pi" },
               })
               return {
-                contextId: ctx.id,
+                stationId: ctx.id,
                 caller: ctx.caller,
                 pr: input.pr,
                 sessionId: session.id,
@@ -820,11 +815,11 @@ describe("an action over the wire — §7's complete integration", () => {
           }`,
       ],
     ] as const) {
-      const directory = join(world.contextsRoot, id)
+      const directory = join(world.stationsRoot, id)
       await mkdir(directory, { recursive: true })
       await writeFile(
-        join(directory, "tend.context.ts"),
-        actionContext(id, actions),
+        join(directory, "tend.station.ts"),
+        actionStation(id, actions),
       )
     }
     await world.host.tick()
@@ -844,21 +839,21 @@ describe("an action over the wire — §7's complete integration", () => {
     )
     expect(watched.status).toBe(200)
     const watchedBody = watched.body as {
-      contextId: string
+      stationId: string
       caller: { kind: "agent"; sessionId: string }
       pr: number
       sessionId: string
     }
     expect(watchedBody).toMatchObject({
-      contextId: "reviewers",
+      stationId: "reviewers",
       caller: { kind: "agent", sessionId: source.id },
       pr: 3129,
     })
     const watchedSession = world.writer
       .current()
-      .contexts.find(({ id }) => id === "reviewers")!
+      .stations.find(({ id }) => id === "reviewers")!
       .sessions.find(({ id }) => id === watchedBody.sessionId)!
-    expect(watchedSession.lifecycleOwner).toEqual({ contextId: "reviewers" })
+    expect(watchedSession.lifecycleOwner).toEqual({ stationId: "reviewers" })
     const privateAction = await rawRpc(
       world.socketPath,
       source.token,
@@ -875,7 +870,7 @@ describe("an action over the wire — §7's complete integration", () => {
 
   test("raw credential bytes draw the agent slot and the default card wears the hand", async () => {
     const world = await openWorld()
-    await installContext(world)
+    await installStation(world)
     const { id, token } = await spawnAgent(world, "Agent")
 
     const tools = await rawRpc(world.socketPath, token, "tools", {})
@@ -893,26 +888,26 @@ describe("an action over the wire — §7's complete integration", () => {
     const snapshot = await decodeUntil(
       world,
       (candidate) =>
-        candidate.contexts[0]?.sessions[0]?.card.agent !== null,
+        candidate.stations[0]?.sessions[0]?.card.agent !== null,
     )
-    const session = snapshot.contexts[0]!.sessions[0]!
+    const session = snapshot.stations[0]!.sessions[0]!
     expect(session.id).toBe(id)
-    expect(session.card.context).toBeNull()
+    expect(session.card.station).toBeNull()
     expect(session.card.agent).toEqual({
       title: "agent wrote",
       chips: ["authenticated"],
     })
-    const context = snapshot.contexts[0]!
+    const station = snapshot.stations[0]!
     /* This core integration is a .ts file, while the shipped default face is
        TSX under the renderer's own typecheck. A computed import lets Bun load
        the real component without asking core tsc to compile the UI project. */
     const kit = await import(`../../../../packages/kit/src/${"index"}.ts`)
-    const { DefaultContextView } = await import(`../../../../packages/renderer/src/shell/${"DefaultContextView"}.tsx`)
+    const { DefaultStationView } = await import(`../../../../packages/renderer/src/shell/${"DefaultStationView"}.tsx`)
     const view = render(
       createElement(
         kit.TendViewProvider,
-        { runtime: { context: { ...context, sessions: [session] }, titleId: "workers-title" } },
-        createElement(DefaultContextView, {}),
+        { runtime: { station: { ...station, sessions: [session] }, titleId: "workers-title" } },
+        createElement(DefaultStationView, {}),
       ),
     )
     /* The kit's row (slice 6): the agent's slot title is the row's hand line,
@@ -925,16 +920,16 @@ describe("an action over the wire — §7's complete integration", () => {
 
   test("credential framing fails closed while an absent header remains the user", async () => {
     const world = await openWorld()
-    await installContext(world)
+    await installStation(world)
 
     const userDraw = await fetch("http://tend.local/v1/rpc/draw", {
       method: "POST",
       unix: world.socketPath,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ contextId: "workers", view: { from: "user" } }),
+      body: JSON.stringify({ stationId: "workers", view: { from: "user" } }),
     })
     expect(userDraw.status).toBe(200)
-    expect(world.writer.current().contexts[0]!.draw).toEqual({ from: "user" })
+    expect(world.writer.current().stations[0]!.draw).toEqual({ from: "user" })
 
     const invalidHeaders = [
       "Bearer",
@@ -962,7 +957,7 @@ describe("an action over the wire — §7's complete integration", () => {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ contextId: "workers", view: { stolen: true } }),
+      body: JSON.stringify({ stationId: "workers", view: { stolen: true } }),
     })
     expect(outsideReach.status).toBe(400)
     const refusal = JSON.stringify(await outsideReach.json())
@@ -1039,7 +1034,7 @@ describe("an action over the wire — §7's complete integration", () => {
         body: {
           sessions: [
             {
-              contextId: "workers",
+              stationId: "workers",
               id: archived.id,
               displayName: "Archived",
             },
@@ -1087,7 +1082,7 @@ describe("an action over the wire — §7's complete integration", () => {
         ["actions.workers.work", { note: "refused" }],
         [
           "host.reload",
-          { contextId: "workers", expectedFingerprint: "refused" },
+          { stationId: "workers", expectedFingerprint: "refused" },
         ],
       ] as const) {
         expect(await post(name, input, authorization)).toEqual({
@@ -1110,7 +1105,7 @@ describe("an action over the wire — §7's complete integration", () => {
 
   test("revive isolates credential epochs while preserving exact old replay", async () => {
     const world = await openWorld()
-    await installContext(world)
+    await installStation(world)
     const { id, token: oldToken } = await spawnAgent(world, "Agent")
     const drawAs = (
       token: string,
@@ -1130,9 +1125,9 @@ describe("an action over the wire — §7's complete integration", () => {
     expect((await drawAs(oldToken, "old epoch")).status).toBe(200)
     await world.writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
           session.id === id ? { ...session, alive: false } : session,
         ),
       })),
@@ -1144,21 +1139,21 @@ describe("an action over the wire — §7's complete integration", () => {
       body: JSON.stringify({ id }),
     })
     expect(revive.status).toBe(200)
-    const newToken = world.writer.current().contexts[0]!.sessions[0]!.token
+    const newToken = world.writer.current().stations[0]!.sessions[0]!.token
     expect(newToken).not.toBe(oldToken)
 
     const staleReplay = await drawAs(oldToken, "stale replay")
     expect(staleReplay.status).toBe(200)
     expect(await staleReplay.json()).toEqual({})
     expect(
-      world.writer.current().contexts[0]!.sessions[0]!.card.agent,
+      world.writer.current().stations[0]!.sessions[0]!.card.agent,
     ).toEqual({ title: "old epoch" })
     const staleNewWork = await drawAs(oldToken, "must not run", "new-call")
     expect(staleNewWork.status).toBe(400)
     expect(JSON.stringify(await staleNewWork.json())).not.toContain(oldToken)
     expect((await drawAs(newToken, "new epoch")).status).toBe(200)
     expect(
-      world.writer.current().contexts[0]!.sessions[0]!.card.agent,
+      world.writer.current().stations[0]!.sessions[0]!.card.agent,
     ).toEqual({ title: "new epoch" })
     const invocationKeys = Object.keys(world.writer.current().invocations)
     expect(invocationKeys).toHaveLength(2)
@@ -1171,7 +1166,7 @@ describe("an action over the wire — §7's complete integration", () => {
 
   test("an authenticated sessions.archive preserves only its own session off-board", async () => {
     const world = await openWorld()
-    await installContext(world)
+    await installStation(world)
     const own = await spawnAgent(world, "Own")
     const other = await spawnAgent(world, "Other")
     const token = own.token
@@ -1209,11 +1204,11 @@ describe("an action over the wire — §7's complete integration", () => {
       },
     })
     expect(
-      world.writer.current().contexts[0]!.sessions.map(({ id }) => id),
+      world.writer.current().stations[0]!.sessions.map(({ id }) => id),
     ).toEqual([own.id, other.id])
     expect((await callArchive({})).status).toBe(200)
     expect(
-      world.writer.current().contexts[0]!.sessions.map(({ id }) => id),
+      world.writer.current().stations[0]!.sessions.map(({ id }) => id),
     ).toEqual([other.id])
     expect(
       world.writer.current().archived.map(({ session }) => session.id),
@@ -1222,7 +1217,7 @@ describe("an action over the wire — §7's complete integration", () => {
 
   test("a lost authenticated self-archive response replays exactly without reviving stale authority", async () => {
     const world = await openWorld()
-    await installContext(world)
+    await installStation(world)
     const { id, token } = await spawnAgent(world, "Ephemeral")
     const invocationId = "lost-self-archive"
 
@@ -1233,14 +1228,14 @@ describe("an action over the wire — §7's complete integration", () => {
       { invocationId },
     )
     while (
-      world.writer.current().contexts[0]!.sessions.some(
+      world.writer.current().stations[0]!.sessions.some(
         (session) => session.id === id,
       )
     ) {
       await Bun.sleep(5)
     }
     expect(
-      world.writer.current().contexts[0]!.sessions.some(
+      world.writer.current().stations[0]!.sessions.some(
         (session) => session.id === id,
       ),
     ).toBe(false)
@@ -1311,12 +1306,12 @@ describe("an action over the wire — §7's complete integration", () => {
       await (
         await action("actions.workers.work", "first", "same-call")
       ).json(),
-    ).toEqual({ contextId: "workers", note: "first" })
+    ).toEqual({ stationId: "workers", note: "first" })
     await fetch("http://tend.local/v1/rpc/sessions.move", {
       method: "POST",
       unix: world.socketPath,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, contextId: "reviewers" }),
+      body: JSON.stringify({ id, stationId: "reviewers" }),
     })
     /* Simulate a request whose identity was workers before the move but whose
        action reaches hosting after it. Execution re-resolves the token. */
@@ -1330,17 +1325,17 @@ describe("an action over the wire — §7's complete integration", () => {
       await (
         await action("actions.reviewers.review", "second", "same-call")
       ).json(),
-    ).toEqual({ contextId: "reviewers", note: "second" })
+    ).toEqual({ stationId: "reviewers", note: "second" })
   })
 
   test("a user-only action is served to the user alone and refuses a session credential", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "workers")
+    const directory = join(world.stationsRoot, "workers")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -1348,7 +1343,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -1463,7 +1458,7 @@ describe("an action over the wire — §7's complete integration", () => {
       method: "POST",
       unix: world.socketPath,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, contextId: "reviewers" }),
+      body: JSON.stringify({ id, stationId: "reviewers" }),
     })
     expect(moved.status).toBe(200)
     const commands = () => commandsOf(registered.get(TEND_TOOL_NAME)!)
@@ -1488,25 +1483,25 @@ describe("an action over the wire — §7's complete integration", () => {
       content: [
         {
           type: "text",
-          text: JSON.stringify({ contextId: "reviewers", note: "looked" }),
+          text: JSON.stringify({ stationId: "reviewers", note: "looked" }),
         },
       ],
-      details: { contextId: "reviewers", note: "looked" },
+      details: { stationId: "reviewers", note: "looked" },
     })
     await stop?.()
   })
 })
 
 describe("views over the wire — §8", () => {
-  test("a context's view bundles per fingerprint and a view-only edit waits for explicit reload", async () => {
+  test("a station's view bundles per fingerprint and a view-only edit waits for explicit reload", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "workers")
+    const directory = join(world.stationsRoot, "workers")
     await mkdir(directory, { recursive: true })
     const activationKey = `tend-activations-${crypto.randomUUID()}`
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const bag = globalThis as Record<string, unknown>
       bag[${JSON.stringify("KEY")}] = ((bag[${JSON.stringify("KEY")}] as number) ?? 0) + 1
       const terminal: Terminal = {
@@ -1516,7 +1511,7 @@ describe("views over the wire — §8", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -1526,10 +1521,10 @@ describe("views over the wire — §8", () => {
     await writeFile(
       join(directory, "tend.view.tsx"),
       `
-      import { useContextView } from "tend/kit"
+      import { useStationView } from "tend/kit"
       export default function WorkersView() {
-        const context = useContextView()
-        return <h3>hand-rolled {context.title}</h3>
+        const station = useStationView()
+        return <h3>hand-rolled {station.title}</h3>
       }
       `,
     )
@@ -1539,9 +1534,9 @@ describe("views over the wire — §8", () => {
     expect(bag[activationKey]).toBe(1)
     const snapshot = await decodeUntil(
       world,
-      (candidate) => candidate.contexts[0]?.view !== null,
+      (candidate) => candidate.stations[0]?.view !== null,
     )
-    const view = snapshot.contexts[0].view!
+    const view = snapshot.stations[0].view!
     expect(view.href).toBe(`/v1/views/workers/${view.fingerprint}`)
 
     const served = await fetch(`http://tend.local${view.href}`, {
@@ -1567,11 +1562,11 @@ describe("views over the wire — §8", () => {
     const ready = await decodeUntil(
       world,
       (candidate) =>
-        candidate.contexts[0]?.pendingVersion !== null,
+        candidate.stations[0]?.pendingVersion !== null,
     )
     expect(bag[activationKey]).toBe(1)
-    expect(ready.contexts[0].view).toEqual(view)
-    const pendingFingerprint = ready.contexts[0].pendingVersion!.fingerprint
+    expect(ready.stations[0].view).toEqual(view)
+    const pendingFingerprint = ready.stations[0].pendingVersion!.fingerprint
     const rebuilt = await fetch(
       `http://tend.local/v1/views/workers/${pendingFingerprint}`,
       { unix: world.socketPath },
@@ -1583,7 +1578,7 @@ describe("views over the wire — §8", () => {
       unix: world.socketPath,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        contextId: "workers",
+        stationId: "workers",
         expectedFingerprint: pendingFingerprint,
       }),
     })
@@ -1591,20 +1586,20 @@ describe("views over the wire — §8", () => {
     const after = await decodeUntil(
       world,
       (candidate) =>
-        candidate.contexts[0]?.view?.fingerprint === pendingFingerprint &&
-        candidate.contexts[0]?.pendingVersion === null,
+        candidate.stations[0]?.view?.fingerprint === pendingFingerprint &&
+        candidate.stations[0]?.pendingVersion === null,
     )
-    expect(after.contexts[0].view?.fingerprint).toBe(pendingFingerprint)
+    expect(after.stations[0].view?.fingerprint).toBe(pendingFingerprint)
     expect(bag[activationKey]).toBe(1)
   })
 
-  test("a broken view narrates reload-failing while the context keeps running", async () => {
+  test("a broken view narrates reload-failing while the station keeps running", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "workers")
+    const directory = join(world.stationsRoot, "workers")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
-      contextSource("workers", "Workers", "v1"),
+      join(directory, "tend.station.ts"),
+      stationSource("workers", "Workers", "v1"),
     )
     await writeFile(
       join(directory, "tend.view.tsx"),
@@ -1615,23 +1610,23 @@ export default nothing(`,
     const snapshot = await decodeUntil(
       world,
       (candidate) =>
-        candidate.contexts[0]?.frame?.kind === "reload-failing",
+        candidate.stations[0]?.frame?.kind === "reload-failing",
     )
-    expect(snapshot.contexts[0].frame?.kind).toBe("reload-failing")
-    expect(snapshot.contexts[0].title).toBe("Workers")
-    expect(snapshot.contexts[0].view).toBeNull()
+    expect(snapshot.stations[0].frame?.kind).toBe("reload-failing")
+    expect(snapshot.stations[0].title).toBe("Workers")
+    expect(snapshot.stations[0].view).toBeNull()
   })
 })
 
 describe("cards over the wire — §9's slots", () => {
-  test("a loop's card draw lands in the context slot on the snapshot", async () => {
+  test("a loop's card draw lands in the station slot on the snapshot", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "workers")
+    const directory = join(world.stationsRoot, "workers")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -1639,7 +1634,7 @@ describe("cards over the wire — §9's slots", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -1669,25 +1664,25 @@ describe("cards over the wire — §9's slots", () => {
     const snapshot = await decodeUntil(
       world,
       (candidate) =>
-        (candidate.contexts[0]?.sessions[0]?.card.context ?? null) !== null,
+        (candidate.stations[0]?.sessions[0]?.card.station ?? null) !== null,
     )
-    expect(snapshot.contexts[0].sessions[0].card.context).toEqual({
+    expect(snapshot.stations[0].sessions[0].card.station).toEqual({
       title: "TICKET-114",
       chips: ["ready"],
       tone: "active",
     })
-    expect(snapshot.contexts[0].sessions[0].card.agent).toBeNull()
+    expect(snapshot.stations[0].sessions[0].card.agent).toBeNull()
   })
 })
 
 describe("the walking skeleton, end to end", () => {
-  test("a context file on disk reaches the renderer's decoder with its draw", async () => {
+  test("a station file on disk reaches the renderer's decoder with its draw", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "babysitters")
+    const directory = join(world.stationsRoot, "babysitters")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
-      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+      join(directory, "tend.station.ts"),
+      stationSource("pr-babysitters", "PR Babysitters", "v1"),
     )
     await world.host.tick()
     /* The loop's first turn is due at activation; run it. */
@@ -1697,50 +1692,50 @@ describe("the walking skeleton, end to end", () => {
     const snapshot = await decodeUntil(
       world,
       (candidate) =>
-        candidate.contexts.length === 1 && candidate.contexts[0].draw !== null,
+        candidate.stations.length === 1 && candidate.stations[0].draw !== null,
     )
-    expect(snapshot.contexts[0].id).toBe("pr-babysitters")
-    expect(snapshot.contexts[0].title).toBe("PR Babysitters")
-    expect(snapshot.contexts[0].draw).toEqual({ mark: "v1" })
-    expect(snapshot.contexts[0].frame).toBeNull()
+    expect(snapshot.stations[0].id).toBe("pr-babysitters")
+    expect(snapshot.stations[0].title).toBe("PR Babysitters")
+    expect(snapshot.stations[0].draw).toEqual({ mark: "v1" })
+    expect(snapshot.stations[0].frame).toBeNull()
   })
 
   test("a broken edit reaches the renderer as a reload-failing frame on the running region", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "babysitters")
+    const directory = join(world.stationsRoot, "babysitters")
     await mkdir(directory, { recursive: true })
     await writeFile(
-      join(directory, "tend.context.ts"),
-      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+      join(directory, "tend.station.ts"),
+      stationSource("pr-babysitters", "PR Babysitters", "v1"),
     )
     await world.host.tick()
     await writeFile(
-      join(directory, "tend.context.ts"),
+      join(directory, "tend.station.ts"),
       `throw new Error("busted edit")\nexport default {}`,
     )
     await world.host.tick()
 
     const snapshot = await decodeUntil(
       world,
-      (candidate) => candidate.contexts[0]?.frame !== null,
+      (candidate) => candidate.stations[0]?.frame !== null,
     )
-    expect(snapshot.contexts[0].title).toBe("PR Babysitters")
-    expect(snapshot.contexts[0].frame?.kind).toBe("reload-failing")
-    expect(snapshot.contexts[0].frame?.detail).toContain("busted edit")
+    expect(snapshot.stations[0].title).toBe("PR Babysitters")
+    expect(snapshot.stations[0].frame?.kind).toBe("reload-failing")
+    expect(snapshot.stations[0].frame?.detail).toContain("busted edit")
   })
 })
 
 describe("mail over the wire — two agents, one socket (§5)", () => {
   test("a send revives a resting recipient after delivery commits", async () => {
     const world = await openWorld()
-    await installContext(world, "workers", "Workers", true)
+    await installStation(world, "workers", "Workers", true)
     const speaker = await spawnAgent(world, "Speaker")
     const listener = await spawnAgent(world, "Listener")
     await world.writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
           session.id === listener.id ? { ...session, alive: false } : session,
         ),
       })),
@@ -1755,7 +1750,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     /* The send ends at the commit; standing the listener back up is the
        daemon's own errand behind it (mail-delivery.ts). */
     await world.sessions.mailDelivery.settled()
-    const revived = world.writer.current().contexts[0]!.sessions.find(
+    const revived = world.writer.current().stations[0]!.sessions.find(
       (session) => session.id === listener.id,
     )!
     expect(revived.alive).toBe(true)
@@ -1767,7 +1762,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 
   test("one session speaks to another, reads only its own inbox, and wakes on the next word", async () => {
     const world = await openWorld()
-    await installContext(world, "workers", "Workers", true)
+    await installStation(world, "workers", "Workers", true)
     const speaker = await spawnAgent(world, "Speaker")
     const listener = await spawnAgent(world, "Listener")
 
@@ -1840,16 +1835,16 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     const snapshot = await decodeUntil(
       world,
       (candidate) =>
-        candidate.contexts[0]?.sessions.some(
+        candidate.stations[0]?.sessions.some(
           (session) => session.id === listener.id && session.mail.count === 3,
         ) === true,
     )
-    const carried = snapshot.contexts[0]!.sessions.find(
+    const carried = snapshot.stations[0]!.sessions.find(
       (session) => session.id === listener.id,
     )!
     expect(carried.mail).toEqual({ revision: 3, count: 3 })
     expect(
-      snapshot.contexts[0]!.sessions.find(
+      snapshot.stations[0]!.sessions.find(
         (session) => session.id === speaker.id,
       )!.mail,
     ).toEqual({ revision: 0, count: 0 })
@@ -1857,10 +1852,10 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 })
 
 describe("session lifecycle hooks over the wire — §6's one dispatch", () => {
-  /** A context that keeps something outside Tend for each of its sessions,
+  /** A station that keeps something outside Tend for each of its sessions,
    *  and writes down every hook it is asked to run. */
   const keepersSource = (log: string) => `
-import { defineContext, local, type Terminal } from "tend"
+import { defineStation, local, type Terminal } from "tend"
 import { appendFile } from "node:fs/promises"
 const terminal: Terminal = {
   id: "fake",
@@ -1870,14 +1865,14 @@ const terminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 const note = (line: string) => appendFile(${JSON.stringify(log)}, line + "\\n")
-export default defineContext({
+export default defineStation({
   id: "keepers",
   title: "Keepers",
   machine: local({ terminal }),
   sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.keepers.retire"] }] } },
   actions: {
     retire: {
-      description: "Archive one of this context's sessions.",
+      description: "Archive one of this station's sessions.",
       input: { id: "string" },
       async run(tend, input: { id: string }, ctx) {
         await tend.sessions.archive(input.id)
@@ -1897,9 +1892,9 @@ export default defineContext({
 `
 
   const installKeepers = async (world: World, log: string) => {
-    const directory = join(world.contextsRoot, "keepers")
+    const directory = join(world.stationsRoot, "keepers")
     await mkdir(directory, { recursive: true })
-    await writeFile(join(directory, "tend.context.ts"), keepersSource(log))
+    await writeFile(join(directory, "tend.station.ts"), keepersSource(log))
     await world.host.tick()
   }
 
@@ -1927,7 +1922,7 @@ export default defineContext({
     return { status: response.status, body: await response.json() }
   }
 
-  test("one remove hook answers the user's wire call, the context's own closure, and an agent's action alike", async () => {
+  test("one remove hook answers the user's wire call, the station's own closure, and an agent's action alike", async () => {
     const world = await openWorld()
     const log = join(await mkdtemp(join(tmpdir(), "tend-lifecycle-")), "hooks")
     await installKeepers(world, log)
@@ -1940,8 +1935,8 @@ export default defineContext({
     expect(
       world.writer
         .current()
-        .contexts.flatMap((context) => context.sessions)
-        .map((session) => session.lifecycleOwner?.contextId),
+        .stations.flatMap((station) => station.sessions)
+        .map((session) => session.lifecycleOwner?.stationId),
     ).toEqual(["keepers", "keepers", "keepers", "keepers"])
 
     /* (a) the user, straight at the verb. */
@@ -1949,7 +1944,7 @@ export default defineContext({
       status: 200,
       body: {},
     })
-    /* (b) the context's own closure, through an action the user invokes. */
+    /* (b) the station's own closure, through an action the user invokes. */
     expect(
       await post(world, "actions.keepers.retire", { id: beta.id }),
     ).toEqual({ status: 200, body: { retired: beta.id, by: "user" } })
@@ -1981,7 +1976,7 @@ export default defineContext({
     expect(
       world.writer
         .current()
-        .contexts.flatMap((context) => context.sessions)
+        .stations.flatMap((station) => station.sessions)
         .map((session) => session.displayName)
         .sort(),
     ).toEqual(["Alpha", "Gamma"])

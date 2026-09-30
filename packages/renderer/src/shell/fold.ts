@@ -14,7 +14,7 @@
  * no clock anywhere: the observer speaks only when layout does.
  *
  * `CardStack` in `tend-ui.tsx` folds on this same grammar and spells it
- * again rather than calling this: the kit is copied whole into a context
+ * again rather than calling this: the kit is copied whole into a station
  * that owns it (§9), so it may only reach for public `tend/ui` exports, and
  * a measuring hook is not one. The stylesheet is where the two are really
  * held together — one `--fold-duration`, one slot grammar.

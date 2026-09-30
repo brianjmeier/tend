@@ -1,7 +1,7 @@
 /** Snapshot projections at one daemon boundary.
  *
  * The configuration daemon may federate remote snapshots, but its relay arm
- * speaks only for contexts it owns. A remote daemon has one local projection
+ * speaks only for stations it owns. A remote daemon has one local projection
  * on both arms.
  */
 
@@ -76,22 +76,22 @@ export const createDaemonSnapshotProjections = (options: {
      machine is the one owner. A configuration host asks its installation
      ledger — a remote or ambiguous claim takes no pin — and carries the
      ledger's declaration once it has published one. Before that first
-     publication, and on a daemon without a ledger, an owned context is pinned
+     publication, and on a daemon without a ledger, an owned station is pinned
      to this machine's own id with nothing declared. */
-  const ownsContext = (contextId: string): boolean => {
+  const ownsStation = (stationId: string): boolean => {
     if (mergedSnapshots === undefined) return true
-    const owner = mergedSnapshots.contextOwner(contextId)
+    const owner = mergedSnapshots.stationOwner(stationId)
     return owner.kind === "machine" && owner.machineId === options.machineId
   }
   const phoneUpdates: SnapshotSource = mergedSnapshots ?? local
   const phone = deriveSnapshotSource(phoneUpdates, (authority) => {
     const snapshot = local.current()
-    const machinePins = snapshot.contexts
-      .filter((context) => ownsContext(context.id))
+    const machinePins = snapshot.stations
+      .filter((station) => ownsStation(station.id))
       .map(
-        (context) =>
-          authority.machinePins?.find((pin) => pin.contextId === context.id) ?? {
-            contextId: context.id,
+        (station) =>
+          authority.machinePins?.find((pin) => pin.stationId === station.id) ?? {
+            stationId: station.id,
             pinned: options.machineId,
             declared: null,
           },

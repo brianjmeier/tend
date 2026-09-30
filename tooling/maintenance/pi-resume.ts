@@ -12,8 +12,8 @@ export type ResumeReview = {
   readonly refused: readonly ResumeRefusal[]
 }
 
-const find = (document: StateDocument, contextId: string, id: string): SessionRecord | undefined =>
-  document.contexts.find((context) => context.id === contextId)?.sessions.find((session) => session.id === id)
+const find = (document: StateDocument, stationId: string, id: string): SessionRecord | undefined =>
+  document.stations.find((station) => station.id === stationId)?.sessions.find((session) => session.id === id)
 
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
 const homeOf = (session: SessionRecord): string | undefined =>
@@ -26,12 +26,12 @@ const reviewOne = (
   current: StateDocument,
   backup: StateDocument,
 ): "ready" | "already" | "held" | string => {
-  if (entry === undefined || entry.place !== "live" || entry.contextId !== item.contextId || entry.epoch !== item.epoch ||
+  if (entry === undefined || entry.place !== "live" || entry.stationId !== item.stationId || entry.epoch !== item.epoch ||
     receipt.skipped.some((skip) => skip.id === item.id)) return "The migration receipt does not name one eligible live conversation."
-  const context = current.contexts.find((candidate) => candidate.id === item.contextId)
-  if (context?.agent !== "pi") return "Its active context no longer declares Pi."
-  const session = find(current, item.contextId, item.id)
-  const prior = find(backup, item.contextId, item.id)
+  const station = current.stations.find((candidate) => candidate.id === item.stationId)
+  if (station?.agent !== "pi") return "Its active station no longer declares Pi."
+  const session = find(current, item.stationId, item.id)
+  const prior = find(backup, item.stationId, item.id)
   if (session === undefined || prior === undefined || prior.run?.kind !== "conversation" || prior.run.program !== entry.from ||
     prior.run.summary.epoch !== item.epoch || homeOf(prior) !== entry.transcript || session.run?.kind !== "conversation" ||
     session.run.program !== "pi" || session.machine !== prior.machine) return "Its program, owner or saved identity changed."
@@ -44,7 +44,7 @@ const reviewOne = (
   if (item.interruptedThisCutover || run.interruptedTurn !== undefined || prior.run.interruptedTurn !== undefined) return "held"
   if (run.summary.epoch !== item.epoch || run.summary.status !== "exited" || run.summary.pendingRequests !== 0 ||
     run.restedByDaemon === true || homeOf(session) !== entry.transcript ||
-    !same(run.files ?? {}, receipt.manifests[item.contextId] ?? {}) ||
+    !same(run.files ?? {}, receipt.manifests[item.stationId] ?? {}) ||
     !same(session.mail, prior.mail) || !same(session.launch, prior.launch) || session.token !== prior.token ||
     !same(run.resume, prior.run.resume) || !same(run.transcriptAccess, prior.run.transcriptAccess) ||
     !same(run.handoff, prior.run.handoff) || !same(run.configured, prior.run.configured) ||

@@ -122,10 +122,10 @@ final class PairingSmoke: XCTestCase {
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         var rgba = [UInt8](repeating: 0, count: 4)
         let rendered = rgba.withUnsafeMutableBytes { bytes -> Bool in
-            guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1,
+            guard let station = CGContext(data: bytes.baseAddress, width: 1, height: 1,
                                           bitsPerComponent: 8, bytesPerRow: 4, space: space,
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
-            context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            station.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
             return true
         }
         return rendered ? rgba : nil

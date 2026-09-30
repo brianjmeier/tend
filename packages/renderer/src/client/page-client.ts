@@ -21,7 +21,7 @@ import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response
  * by the daemon; the page only renders its output and forwards input.
  */
 
-import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/context-view-surface"
+import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/station-view-surface"
 import {
   DEVICE_UNPAIRED_CODE,
   SESSION_EXPIRED_CODE,
@@ -153,7 +153,7 @@ export const createPageTendClient = (
      a choice is made through this client (`updateSettings` below). */
   let settings: TendSettings = {
     appearance: "system",
-    contextsDirectory: "~/.config/tend/contexts",
+    stationsDirectory: "~/.config/tend/stations",
   }
   let state: TendClientState = { status: "connecting", settings }
   const listeners = new Set<() => void>()
@@ -631,23 +631,23 @@ export const createPageTendClient = (
       settings = next
       if (state.status === "ready") setState({ ...state, settings })
     },
-    reloadContext: async (contextId, expectedFingerprint) =>
+    reloadStation: async (stationId, expectedFingerprint) =>
       (await rpc("host.reload", {
-        contextId,
+        stationId,
         expectedFingerprint,
       })) as TendReloadReceipt,
-    releaseStation: ports.releaseContext,
+    releaseStation: ports.releaseStation,
     listStations: ports.listStations,
     customizeStation: ports.customizeStation,
     configureStation: ports.configureStation,
     repairStation: ports.repairStation,
     listCredentials: ports.listCredentials,
     enterCredential: ports.enterCredential,
-    loadContext: ports.loadContext,
+    loadStation: ports.loadStation,
     stationHistory: ports.stationHistory,
     listRequests: ports.listRequests,
     refuseRequest: ports.refuseRequest,
-    configureContext: ports.configureContext,
+    configureStationDefaults: ports.configureStationDefaults,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,
     boardComments: ports.boardComments,
@@ -661,7 +661,7 @@ export const createPageTendClient = (
       : fetchViewBundleRaw(href),
     ...(options.isolateMachineViews ? { isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: (href: string) => fetchViewBundleRaw(href) } } : {}),
     dispatchAction: ports.dispatchAction,
-    contextPrograms: ports.contextPrograms,
+    stationPrograms: ports.stationPrograms,
     gateway: ports.gateway,
     composer: ports.composer,
   }

@@ -22,7 +22,7 @@ import {
   delegateWorker,
   exists,
   expectOk,
-  installContext,
+  installStation,
   liveSessions,
   mailbox,
   openWorld,
@@ -44,7 +44,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A8 — peer inspect answers identity, state and working directory", () => {
     test("a Worker's own inspect and the user's agree, field for field", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const peer = await delegateWorker(world, {
         role: "frontline",
@@ -89,7 +89,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A9 — bidirectional mail, and a wait that parks instead of polling", () => {
     test("two Workers speak to each other, each reads only its own inbox, and a park sleeps until the wire wakes it", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const alpha = await delegateWorker(world, {
         role: "frontline",
@@ -168,7 +168,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A10 — a mailed report, then rest, then an explicit dismiss", () => {
     test("the lane reports and comes to rest visible, and dismiss archives it, reclaims its clone and keeps its mail", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const plan: CoordinatorPlan = {
         lanes: [{ scenario: { tag: "lane", kind: "reporter" }, goal: "One bounded lane" }],
@@ -240,7 +240,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("A11 — the review choreography, mechanically", () => {
     test("one coordinator drives two shared-workspace lanes to reports and a dry-run draft, with no hidden child anywhere", async () => {
       const world = await openWorld()
-      await installContext(world, "workers")
+      await installStation(world, "workers")
 
       const plan: CoordinatorPlan = {
         lanes: [

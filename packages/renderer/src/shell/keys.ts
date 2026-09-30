@@ -22,7 +22,7 @@ export type ShellCommand =
   | { readonly kind: "rename" }
   /** ⌘, — the Settings page (macOS's convention; Brian, ledger 5d8c85d5). */
   | { readonly kind: "settings" }
-  /** ⌘⇧R — Reload contexts (the ⌘K verb's key). */
+  /** ⌘⇧R — Reload stations (the ⌘K verb's key). */
   | { readonly kind: "reload" }
   /** ⌘[ / ⌘] — the focused pane's trail (page 5 G21). */
   | { readonly kind: "history"; readonly delta: -1 | 1 }

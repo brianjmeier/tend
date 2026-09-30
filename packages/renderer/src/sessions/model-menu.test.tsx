@@ -32,7 +32,7 @@ test("a model menu without a default action renders no star", () => {
   const row: ModelChoice = { value: "anthropic/claude-sonnet-5", provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }
   const view = render(<ModelMenu rows={[row]} current={null} defaultKey={null} onChoose={() => {}} />)
   expect(view.getByRole("menuitemradio", { name: /Sonnet 5/ })).toBeDefined()
-  expect(view.queryByRole("button", { name: /context's default/ })).toBeNull()
+  expect(view.queryByRole("button", { name: /station's default/ })).toBeNull()
 })
 
 test("legacy rows are collapsed until opened, and select with one click", () => {
@@ -63,5 +63,5 @@ test("a starred legacy default is visible when the menu opens", () => {
   const row: ModelChoice = { value: "opus-old", provider: "", id: "opus-old", name: "Opus Old", legacy: true }
   const view = render(<ModelMenu rows={[row]} current={null} defaultKey={row.value} onChoose={() => {}} onDefault={() => {}} />)
   expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true")
-  expect(view.getByRole("button", { name: /Opus Old.*is the context's default/ })).toBeDefined()
+  expect(view.getByRole("button", { name: /Opus Old.*is the station's default/ })).toBeDefined()
 })

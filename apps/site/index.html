@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tend — a UI for the workflows you write</title>
-<meta name="description" content="Tend is a macOS app that gives the workflows you write a place on screen: contexts hold your agent sessions, sessions move between them, and the agents inside write back.">
+<meta name="description" content="Tend is a macOS app that gives the workflows you write a place on screen: stations hold your agent sessions, sessions move between them, and the agents inside write back.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&display=swap" rel="stylesheet">
@@ -17,7 +17,7 @@
 :root {
   color-scheme: dark;
   --paper: #191712;      /* ground */
-  --region: #211e18;     /* a context's surface */
+  --region: #211e18;     /* a station's surface */
   --card: #2b2720;       /* a session card */
   --ink: #f4ead9;
   --muted: #b7ac9a;
@@ -299,7 +299,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 @keyframes caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .typing::after { animation: none; } }
 
-/* ——— session hand-off — one session leaves a context, travels, arrives in another ———
+/* ——— session hand-off — one session leaves a station, travels, arrives in another ———
    Rest state is the honest still: the card sits in Workers, the arrival slot is closed.
    Everything below only moves when the cycle is allowed to run (see the script). */
 .ho-slot { display: grid; grid-template-rows: 1fr; }
@@ -570,7 +570,7 @@ footer {
   <section class="hero">
     <div class="plabel rise">Tend · for macOS</div>
     <h1 class="rise rise-1">You write the workflow.<br>Tend gives it a screen.</h1>
-    <p class="lede rise rise-2">Write your workflow as TypeScript — contexts that hold sessions,
+    <p class="lede rise rise-2">Write your workflow as TypeScript — stations that hold sessions,
     sessions that move between them — and Tend lays the whole thing out: visible, takeable,
     still running when you come back. Tend renders your workflow; it never defines one.</p>
     <div class="cta-row rise rise-3" id="get">
@@ -583,7 +583,7 @@ footer {
 
 <!-- —————————————————— the canvas —————————————————— -->
 <div class="wrap stage rise rise-4">
-  <div class="window" role="img" aria-label="The Tend canvas: contexts holding live agent sessions and a floating terminal window open on one session. Each session card carries its agent's own handwritten line about what it is doing; one agent that needs you is calling for attention with a Needs-you stamp and a red note, and a chain of pull requests sits pressed flat as a closed stack under its plate.">
+  <div class="window" role="img" aria-label="The Tend canvas: stations holding live agent sessions and a floating terminal window open on one session. Each session card carries its agent's own handwritten line about what it is doing; one agent that needs you is calling for attention with a Needs-you stamp and a red note, and a chain of pull requests sits pressed flat as a closed stack under its plate.">
     <div class="titlebar">
       <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="tb-brand" aria-hidden="true">
@@ -724,8 +724,8 @@ footer {
   <div class="trio">
     <div class="feat">
       <div class="f-num">01</div>
-      <h3>Contexts hold the sessions</h3>
-      <p>A context is one piece of your workflow — trusted TypeScript you wrote — and the
+      <h3>Stations hold the sessions</h3>
+      <p>A station is one piece of your workflow — trusted TypeScript you wrote — and the
       sessions it controls sit inside it, in the open, with their state showing. Workers,
       babysitters, reviewers: your names, your rules.</p>
       <div class="artifact">
@@ -740,7 +740,7 @@ footer {
     <div class="feat">
       <div class="f-num">02</div>
       <h3>Sessions move between them</h3>
-      <p>Work doesn't stop at the edge of a context. A session moves on to the next one —
+      <p>Work doesn't stop at the edge of a station. A session moves on to the next one —
       same terminal, same agent, new rules — and that move is how work travels through the
       workflow you wrote. You can make it, your code can make it, the agent can make it.</p>
       <div class="artifact">
@@ -756,7 +756,7 @@ footer {
     <div class="feat">
       <div class="f-num">03</div>
       <h3>It outlives your laptop</h3>
-      <p>Contexts and sessions belong to a daemon, not a window. Quit the app, restart,
+      <p>Stations and sessions belong to a daemon, not a window. Quit the app, restart,
       close the lid — nothing you set in motion dies with the window that started it. And
       nothing runs where you can't see it: whatever happened while you were gone is on the
       canvas when you get back.</p>
@@ -774,8 +774,8 @@ footer {
 <!-- —————————————————— how it works —————————————————— -->
 <div class="wrap section" id="how">
   <div class="plabel">02 · How it works</div>
-  <h2>Contexts are code.</h2>
-  <p class="sub">A context is a plain TypeScript file: your workflow, your rules. The Tend
+  <h2>Stations are code.</h2>
+  <p class="sub">A station is a plain TypeScript file: your workflow, your rules. The Tend
   daemon runs it, notices when you save, and keeps it alive. A session runs the program you
   choose — today Tend drives sessions through Zellij, and the agents that write back run
   Pi.</p>
@@ -784,11 +784,11 @@ footer {
     <div class="feat">
       <div class="f-num">01</div>
       <h3>One file per workflow</h3>
-      <p>The toolkit gives a context actions, watchers, and sessions — on your machine
+      <p>The toolkit gives a station actions, watchers, and sessions — on your machine
       or over SSH on a devbox you already trust. OpenSSH keeps owning identity and
       auth; Tend never copies a credential anywhere.</p>
       <div class="artifact code">
-<pre><span class="kw">export default</span> defineContext({
+<pre><span class="kw">export default</span> defineStation({
   id: <span class="str">"workers"</span>,
   title: <span class="str">"Workers"</span>,
   machine: ssh({
@@ -920,7 +920,7 @@ footer {
 
   // session hand-off — the card leaves Workers, crosses the canvas, arrives in PR Babysitters:
   // the work is built, its PR is up, and babysitting takes it from here. Stacked columns turn
-  // the crossing into a long vertical leap past a whole context, so the cycle only runs on the
+  // the crossing into a long vertical leap past a whole station, so the cycle only runs on the
   // side-by-side layout; narrow and reduced-motion keep the rest state.
   (function handoff() {
     var canvas = document.querySelector(".canvas");
@@ -1009,7 +1009,7 @@ footer {
           mover.classList.add("ho-flying");
           place(end, true);
           // the trail bows perpendicular to the travel — out into the canvas —
-          // so it reads as an arc whichever way the two contexts face each other
+          // so it reads as an arc whichever way the two stations face each other
           var x0 = start.x + start.w / 2, y0 = start.y + start.h / 2;
           var x1 = end.x + end.w / 2, y1 = end.y + end.h / 2;
           var dx = x1 - x0, dy = y1 - y0;
@@ -1023,7 +1023,7 @@ footer {
           trail.classList.add("ho-showing", "ho-drawn");
 
           at(880, function () {
-            // arrive: the same session, in a new context, still running
+            // arrive: the same session, in a new station, still running
             var landed = to.firstElementChild;
             landed.classList.remove("ho-empty");
             landed.classList.add("ho-landed");

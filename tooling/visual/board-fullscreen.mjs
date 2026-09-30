@@ -16,8 +16,8 @@ try {
       ['tablet-portrait', 834, 1194, 't3portrait', true],
       ['phone', 390, 844, 'm5sheet', true],
     ]) {
-      const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
-      const page = await context.newPage()
+      const station = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
+      const page = await station.newPage()
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
       await page.goto(`${base}/visual.html?state=shell${appearance === 'dark' ? '-dark' : ''}&layout=${layout}`, { waitUntil: 'networkidle' })
@@ -39,7 +39,7 @@ try {
       const endX = horizontal ? x : bounds.x + bounds.width - 2
       const endY = device === 'phone' ? Math.min(height - 2, y + 70) : horizontal ? bounds.y + bounds.height - 2 : y
       if (touch) {
-        const cdp = await context.newCDPSession(page)
+        const cdp = await station.newCDPSession(page)
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
         for (let step = 1; step <= 12; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (endX - x) * step / 12, y: y + (endY - y) * step / 12 }] })
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -86,7 +86,7 @@ try {
       }
       assert.deepEqual(errors, [])
       console.log(`${device} ${appearance}: drag, full pane, retained chat, restore${device === 'phone' ? '' : ', keyboard'} OK`)
-      await context.close()
+      await station.close()
     }
   }
 } finally {

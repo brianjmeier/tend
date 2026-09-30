@@ -196,5 +196,5 @@ export const ageWord = (iso: string, now: number): string => {
 /** A comment's or a reply's author in the sheet's voice. */
 export const authorWord = (
   author: BoardCommentAuthor,
-  names: { session: (id: string) => string; context: (id: string) => string },
-): string => (author === "user" ? "you" : "session" in author ? names.session(author.session) : names.context(author.context))
+  names: { session: (id: string) => string; station: (id: string) => string },
+): string => (author === "user" ? "you" : "session" in author ? names.session(author.session) : names.station(author.station))

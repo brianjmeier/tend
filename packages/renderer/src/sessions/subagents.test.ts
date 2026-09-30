@@ -14,7 +14,7 @@ const session = (id: string, displayName: string, status: "running" | "waiting" 
   machine: "dev-brian",
   terminal: "pi",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status,

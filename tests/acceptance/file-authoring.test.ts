@@ -24,7 +24,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
   test("copied file helpers preserve exact excerpts through authored actions", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "files")
+    const directory = join(world.stationsRoot, "files")
     const sourceRoot = join(world.root, "file-sources")
     const storage = join(world.root, "excerpts")
     await Promise.all([directory, sourceRoot, storage].map(path => mkdir(path)))
@@ -35,15 +35,15 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const { import: terminalImport, terminal } = await installTerminal(world, directory)
     await Promise.all(["rooted-read.ts", "file-reference.ts", "excerpt-store.ts"].map(helper =>
       cp(join(import.meta.dir, "../../examples/file-authoring", helper), join(directory, helper))))
-    await writeFile(join(directory, "tend.context.ts"), `
-import { defineContext, local } from 'tend'
+    await writeFile(join(directory, "tend.station.ts"), `
+import { defineStation, local } from 'tend'
 ${terminalImport}import { openRoots } from './rooted-read'
 import { readReference } from './file-reference'
 import { openExcerptStore } from './excerpt-store'
 const terminal = ${terminal}
 const configured = { project: ${JSON.stringify(sourceRoot)} }
 const storage = ${JSON.stringify(storage)}
-export default defineContext({ id: 'files', title: 'Files', machine: local({ terminal }), actions: {
+export default defineStation({ id: 'files', title: 'Files', machine: local({ terminal }), actions: {
   read: {
     description: 'Read an explicitly configured file.',
     input: { root: 'string', path: 'string' },
@@ -103,7 +103,7 @@ export default defineContext({ id: 'files', title: 'Files', machine: local({ ter
 
   completionTest("real TS and TSX completions become revision-checked saved excerpts", async () => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, "editing")
+    const directory = join(world.stationsRoot, "editing")
     const sourceRoot = join(world.root, "editable-files"); const storage = join(world.root, "saved-excerpts")
     await Promise.all([directory, sourceRoot, storage].map(path => mkdir(path)))
     const node = Bun.which("node"); const server = Bun.which("typescript-language-server")
@@ -111,8 +111,8 @@ export default defineContext({ id: 'files', title: 'Files', machine: local({ ter
     const config = { roots: { project: sourceRoot }, root: "project", executable: await realpath(node), args: [await realpath(server), "--stdio"], tsserverPath: await realpath(join(import.meta.dir, "../../node_modules/typescript/lib/tsserver.js")) }
     const { import: terminalImport, terminal } = await installTerminal(world, directory)
     await Promise.all(["rooted-read.ts", "file-reference.ts", "excerpt-store.ts", "typescript-completion.ts"].map(helper => cp(join(import.meta.dir, "../../examples/file-authoring", helper), join(directory, helper))))
-    await writeFile(join(directory, "tend.context.ts"), `
-import { defineContext, local } from 'tend'
+    await writeFile(join(directory, "tend.station.ts"), `
+import { defineStation, local } from 'tend'
 ${terminalImport}import { openRoots } from './rooted-read'
 import { readReference } from './file-reference'
 import { openExcerptStore } from './excerpt-store'
@@ -121,7 +121,7 @@ const terminal = ${terminal}
 const config = ${JSON.stringify(config)}
 const owners = new WeakMap()
 const owner = tend => { let value = owners.get(tend); if (!value) { value = createTypeScriptCompletion(tend, config); owners.set(tend, value) } return value }
-export default defineContext({ id: 'editing', title: 'Editing', machine: local({terminal}), actions: {
+export default defineStation({ id: 'editing', title: 'Editing', machine: local({terminal}), actions: {
   read: { description: 'Read the saved file.', input: {path:'string'}, run(tend,input) { const roots=openRoots(config.roots); try {return readReference(roots,{root:'project',path:input.path})} finally {roots.close()} } },
   complete: { description: 'Complete this exact draft.', input: {path:'string',text:'string',version:'number',line:'number',column:'number'}, async run(tend,input) { return owner(tend).complete({reference:{root:'project',path:input.path},text:input.text,version:input.version},{line:input.line,column:input.column}) } },
   save: { description: 'Save an explicitly accepted draft.', access:'user', input: {path:'string',text:'string',version:'number',previousVersion:'number',revision:'string'}, run(tend,input) { const draft={reference:{root:'project',path:input.path},text:input.text,version:input.version};owner(tend).acceptDraft(input.previousVersion,draft);const roots=openRoots(config.roots);try{return roots.save(draft.reference,input.revision,input.text)}finally{roots.close()} } },

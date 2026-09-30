@@ -27,16 +27,16 @@ describe("tab ids", () => {
     expect(decodeTab("p:settings/appearance")).toEqual({ kind: "settings", section: "appearance" })
     expect(encodeTab({ kind: "settings", section: "machines" })).toBe("p:settings/machines")
     expect(decodeTab(SETTINGS_TAB)).toEqual({ kind: "settings" })
-    expect(tabIsLive("p:settings/phone", { contextIds: new Set(), sessionIds: new Set() })).toBe(true)
+    expect(tabIsLive("p:settings/phone", { stationIds: new Set(), sessionIds: new Set() })).toBe(true)
   })
 
   test("every kind round-trips through its string", () => {
     const refs: readonly TabRef[] = [
       { kind: "session", sessionId: "sess-1" },
       { kind: "terminal", sessionId: "sess-2" },
-      { kind: "page", contextId: "workers" },
-      { kind: "desk", contextId: "prs", key: "#3075" },
-      { kind: "desk", contextId: "prs", key: "a/b/c" },
+      { kind: "page", stationId: "workers" },
+      { kind: "desk", stationId: "prs", key: "#3075" },
+      { kind: "desk", stationId: "prs", key: "a/b/c" },
       { kind: "home" },
       { kind: "archive" },
       { kind: "settings" },
@@ -45,24 +45,24 @@ describe("tab ids", () => {
     for (const ref of refs) expect(decodeTab(encodeTab(ref))).toEqual(ref)
   })
 
-  test("a bare id is a context page — what every older tree holds", () => {
-    expect(decodeTab("workers")).toEqual({ kind: "page", contextId: "workers" })
+  test("a bare id is a station page — what every older tree holds", () => {
+    expect(decodeTab("workers")).toEqual({ kind: "page", stationId: "workers" })
     expect(pageTab("workers")).toBe("workers")
-    expect(decodeTab("dir:fresh-typo")).toEqual({ kind: "page", contextId: "dir:fresh-typo" })
+    expect(decodeTab("dir:fresh-typo")).toEqual({ kind: "page", stationId: "dir:fresh-typo" })
   })
 
   test("the helpers spell the same strings encode does", () => {
     expect(sessionTab("a")).toBe(encodeTab({ kind: "session", sessionId: "a" }))
     expect(terminalTab("a")).toBe(encodeTab({ kind: "terminal", sessionId: "a" }))
-    expect(deskTab("prs", "7")).toBe(encodeTab({ kind: "desk", contextId: "prs", key: "7" }))
+    expect(deskTab("prs", "7")).toBe(encodeTab({ kind: "desk", stationId: "prs", key: "7" }))
     expect(emptyTab("n")).toBe(encodeTab({ kind: "empty", nonce: "n" }))
     expect([HOME_TAB, ARCHIVE_TAB, SETTINGS_TAB]).toEqual(["p:home", "p:archive", "p:settings"])
   })
 
-  /* DK-09: one way in — a session's place is its own context's desk. */
-  test("a session's place is its context's desk, keyed by the session", () => {
+  /* DK-09: one way in — a session's place is its own station's desk. */
+  test("a session's place is its station's desk, keyed by the session", () => {
     expect(sessionDeskTab("workers", "w1")).toBe("d:workers/session:w1")
-    expect(decodeTab(sessionDeskTab("workers", "w1"))).toEqual({ kind: "desk", contextId: "workers", key: "session:w1" })
+    expect(decodeTab(sessionDeskTab("workers", "w1"))).toEqual({ kind: "desk", stationId: "workers", key: "session:w1" })
     expect(sessionOfKey(sessionKey("w1"))).toBe("w1")
     /* A key of the view's own is not a session, whatever it spells. */
     expect(sessionOfKey("3075")).toBeNull()
@@ -107,7 +107,7 @@ describe("tab ids", () => {
   })
 
   test("a tab is live while the board holds what it names; fixed pages always are", () => {
-    const live = { contextIds: new Set(["workers"]), sessionIds: new Set(["sess-1"]) }
+    const live = { stationIds: new Set(["workers"]), sessionIds: new Set(["sess-1"]) }
     expect(tabIsLive("workers", live)).toBe(true)
     expect(tabIsLive("gone", live)).toBe(false)
     expect(tabIsLive(sessionTab("sess-1"), live)).toBe(true)
@@ -115,7 +115,7 @@ describe("tab ids", () => {
     expect(tabIsLive(deskTab("workers", "k"), live)).toBe(true)
     expect(tabIsLive(deskTab("gone", "k"), live)).toBe(false)
     /* A session's own desk leaves with the session (DK-13); a tree saved
-       with the bare id keeps the context rule. */
+       with the bare id keeps the station rule. */
     expect(tabIsLive(sessionDeskTab("workers", "sess-1"), live)).toBe(true)
     expect(tabIsLive(sessionDeskTab("workers", "sess-9"), live)).toBe(false)
     expect(tabIsLive(deskTab("workers", "sess-9"), live)).toBe(true)

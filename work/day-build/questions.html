@@ -279,7 +279,7 @@
       const show=value=>{
         const data=available[value];
         controls.forEach(([key,button])=>button.setAttribute('aria-pressed',String(key===value)));
-        if(!data){const surface=el('div'); surface.append(el('div','diagram-title','Your alternative'),flowOf(['Write your note','Review the flow','See a revised preview']),el('p','diagram-caption','The flow depends on the change you describe.')); const architecture=el('div'); architecture.append(el('div','diagram-title','Architecture'),flowOf(['Clarify decision','Map affected owners','Implement']),el('p','diagram-caption','I will identify the affected context and data boundary from your note.')); content.replaceChildren(surface,architecture); return;}
+        if(!data){const surface=el('div'); surface.append(el('div','diagram-title','Your alternative'),flowOf(['Write your note','Review the flow','See a revised preview']),el('p','diagram-caption','The flow depends on the change you describe.')); const architecture=el('div'); architecture.append(el('div','diagram-title','Architecture'),flowOf(['Clarify decision','Map affected owners','Implement']),el('p','diagram-caption','I will identify the affected station and data boundary from your note.')); content.replaceChildren(surface,architecture); return;}
         const surface=el('div'); surface.append(el('div','diagram-title','Interface and user flow'));
         if(data.clock){const clock=el('div','mock-clock'); for(const [at,label,kind] of data.clock){clock.append(el('span','mock-hour',at),el('span','mock-bar '+kind,label));} surface.append(clock);}
         else surface.append(flowOf(data.ui));

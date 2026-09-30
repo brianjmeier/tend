@@ -8,8 +8,8 @@ import { createFakeTendClient, type TendClientState } from "../../../protocol/sr
 afterEach(() => { cleanup(); window.localStorage.clear(); reloadBoardPreferences() })
 
 test("a view opens an arbitrary mode, old disposal cannot close a newer opening, and Cmd K stays global", async () => {
-  const context = { id: "documents", title: "Documents", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/v1/views/documents/command-center", fingerprint: "command-center" } }
-  const state: TendClientState = { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp/contexts" }, snapshot: { revision: 1, contexts: [context], machinePins: [] } }
+  const station = { id: "documents", title: "Documents", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/v1/views/documents/command-center", fingerprint: "command-center" } }
+  const state: TendClientState = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp/stations" }, snapshot: { revision: 1, stations: [station], machinePins: [] } }
   const client = createFakeTendClient(state, { fetchViewBundle: async () => `
     const React = globalThis[Symbol.for("tend.view.react")];
     export default function View({stage}) {
@@ -37,13 +37,13 @@ test("a view opens an arbitrary mode, old disposal cannot close a newer opening,
   expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
   fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "Escape" })
   fireEvent.click(open)
-  await act(async () => client.publish({ ...state, snapshot: { revision: 2, contexts: [], machinePins: [] } }))
+  await act(async () => client.publish({ ...state, snapshot: { revision: 2, stations: [], machinePins: [] } }))
   await waitFor(() => expect(view.queryByRole("combobox", { name: "Document tools" })).toBeNull())
 })
 
 test("Cmd K uses the focused page's registered command mode and returns to global after it leaves", async () => {
-  const context = { id: "day", title: "Day", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/v1/views/day/command-center", fingerprint: "command-center" } }
-  const state: TendClientState = { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp/contexts" }, snapshot: { revision: 1, contexts: [context], machinePins: [] } }
+  const station = { id: "day", title: "Day", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/v1/views/day/command-center", fingerprint: "command-center" } }
+  const state: TendClientState = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp/stations" }, snapshot: { revision: 1, stations: [station], machinePins: [] } }
   const client = createFakeTendClient(state, { fetchViewBundle: async () => `
     const React = globalThis[Symbol.for("tend.view.react")];
     export default function View({stage}) {
@@ -58,7 +58,7 @@ test("Cmd K uses the focused page's registered command mode and returns to globa
   fireEvent.keyDown(window, { key: "k", metaKey: true })
   expect(view.getByRole("combobox", { name: "Day commands" })).toBeDefined()
   fireEvent.keyDown(view.getByRole("combobox", { name: "Day commands" }), { key: "Escape" })
-  await act(async () => client.publish({ ...state, snapshot: { revision: 2, contexts: [], machinePins: [] } }))
+  await act(async () => client.publish({ ...state, snapshot: { revision: 2, stations: [], machinePins: [] } }))
   fireEvent.keyDown(window, { key: "k", metaKey: true })
   expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
 })

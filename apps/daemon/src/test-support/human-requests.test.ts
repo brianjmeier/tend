@@ -13,7 +13,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 type DrawnRequest = { id: string; requesterId: string; question: string; response?: string }
 /** The fixture station's own draw, as the board stream carries it. */
 const requestsOn = (board: TendBoardSnapshot): DrawnRequest[] => {
-  const draw = board.contexts.find((context) => context.id === "human-requests")?.draw as { requests?: DrawnRequest[] } | undefined
+  const draw = board.stations.find((station) => station.id === "human-requests")?.draw as { requests?: DrawnRequest[] } | undefined
   if (draw?.requests === undefined) throw new Error("The request station drew no requests.")
   return draw.requests
 }
@@ -37,16 +37,16 @@ async function openProof() {
       await rm(root, { recursive: true, force: true })
     }
   })
-  const contextsRoot = join(root, "contexts")
-  const directory = join(contextsRoot, "human-requests")
+  const stationsRoot = join(root, "stations")
+  const directory = join(stationsRoot, "human-requests")
   await mkdir(directory, { recursive: true })
   await copyFile(
-    new URL("../../../../tests/acceptance/fixtures/human-requests/tend.context.ts", import.meta.url),
-    join(directory, "tend.context.ts"),
+    new URL("../../../../tests/acceptance/fixtures/human-requests/tend.station.ts", import.meta.url),
+    join(directory, "tend.station.ts"),
   )
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
-  const world = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath })
+  const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath })
   const { writer, sessions, host } = world
   await serveTestDaemon(runtime, world, socketPath)
   await host.tick()
@@ -61,11 +61,11 @@ async function openProof() {
   }
   const spawn = async () => {
     const result = await rpc("sessions.spawn", {
-      contextId: "human-requests", displayName: "Requesting agent", launch: { executable: "fixture" },
+      stationId: "human-requests", displayName: "Requesting agent", launch: { executable: "fixture" },
     })
     expect(result.status).toBe(200)
     const { id } = result.body as { id: string }
-    const record = writer.current().contexts.flatMap((context) => context.sessions).find((session) => session.id === id)!
+    const record = writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!
     return { id, token: record.token }
   }
   const snapshot = async (): Promise<TendBoardSnapshot> => {
@@ -103,7 +103,7 @@ async function openProof() {
 describe("authored human request composition", () => {
   for (const scenario of [
     { action: "request-choice", question: "Which release should the fixture inspect?", options: ["stable", "preview"], answer: "preview" },
-    { action: "request-context", question: "What constraint should the fixture use?", answer: "Keep the output local." },
+    { action: "request-station", question: "What constraint should the fixture use?", answer: "Keep the output local." },
   ]) {
     test(`${scenario.action}: an agent requests, the user replies, and the agent retrieves the correlated result`, async () => {
       const world = await openProof()

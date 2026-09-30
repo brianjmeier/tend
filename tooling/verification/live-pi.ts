@@ -12,16 +12,16 @@ export const verifyLivePi = async (pi: string) => {
   const world = await openWorld()
   let primaryFailure: unknown
   try {
-    const directory = join(world.contextsRoot, "live-pi")
+    const directory = join(world.stationsRoot, "live-pi")
     await mkdir(directory)
-    await writeFile(join(directory, "tend.context.ts"), `
-import { defineContext, local, type Terminal } from 'tend'
+    await writeFile(join(directory, "tend.station.ts"), `
+import { defineStation, local, type Terminal } from 'tend'
 const terminal: Terminal = {
   id: 'unused',
   spawn: () => ({ result: Promise.resolve('unused'), retire: async () => {} }),
   alive: async () => false, kill: async () => {}, attach: () => ({ argv: ['unused'] }),
 }
-export default defineContext({ id: 'live-pi', title: 'Live Pi verification', machine: local({ terminal }) })
+export default defineStation({ id: 'live-pi', title: 'Live Pi verification', machine: local({ terminal }) })
 `)
     await world.host.tick()
     const agentDirectory = join(world.root, "pi-agent")

@@ -73,11 +73,11 @@ cleanup; retry with the exact intent. Assert wrong build/generation/unit/PID,
 extra or symlinked files, state change, live socket, and lost SSH refuse before
 mutation or retain custody. Test a candidate that writes schema-8 state before
 health failure; alpha.47 must never be restarted onto it. Test candidate
-success against preserved context/session identities.
+success against preserved station/session identities.
 
 The disposable signed alpha.47 state seen in review is schema 2. The prepared
 alpha.48 daemon writes schema 8, and its pure migration of that fixture kept
-one context and one session. This does not prove live-state continuity. It
+one station and one session. This does not prove live-state continuity. It
 does prove that blindly swapping alpha.47 binaries back after candidate boot
 is unsafe.
 

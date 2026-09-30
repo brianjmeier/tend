@@ -110,10 +110,10 @@ export function ConfigurableChatFixture() {
       ] }),
     }
     const faceRef = { current: FIRST_FACE }
-    const session: TendBoardSession = { id: "configurable-fixture", displayName: "Configurable conversation", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, conversation: { ...FACES[FIRST_FACE]!, status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
-    const context: TendBoardStation = { id: "fixture-owner", title: "Fixture owner", updatedRevision: 1, view: null, pendingVersion: null, draw: null, frame: null, sessions: [session] }
-    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context] } }, { chat })
-    return { client, session, context, faceRef, subscriptions: () => subscriptions, responses: () => responses.length,
+    const session: TendBoardSession = { id: "configurable-fixture", displayName: "Configurable conversation", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { ...FACES[FIRST_FACE]!, status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
+    const station: TendBoardStation = { id: "fixture-owner", title: "Fixture owner", updatedRevision: 1, view: null, pendingVersion: null, draw: null, frame: null, sessions: [session] }
+    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat })
+    return { client, session, station, faceRef, subscriptions: () => subscriptions, responses: () => responses.length,
       connect() { ready = true; publish() },
       run() { ready = true; status = "running"; items.push({ item: { role: "agent", parts: [{ kind: "text", text: "The same conversation keeps its draft while its presentation changes." }] } }); publish() },
       freeform() { ready = true; pendingRequests = [{ requestId: `choice-${revision}`, kind: "select", title: "Choose scope", options: [{ value: "one", label: "One file" }], allowFreeform: true }]; publish() },
@@ -194,7 +194,7 @@ export function ConfigurableChatFixture() {
      the snapshot wears the next one, so a card shows the mark too. */
   const session: TendBoardSession = { ...held.session, conversation: { ...held.session.conversation!, ...face } }
   const next = FACES[(faceIndex + 1) % FACES.length]!
-  const child: TendBoardSession = { id: "w-linkage-session", displayName: "Linkage seam — org-mismatch rejection", subtitle: "Ranked separately", alive: true, machine: "local", terminal: "pi", parentId: session.id, createdAt: new Date(Date.now() - 14 * 60_000).toISOString(), mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, conversation: { ...next, status: "running", revision: 1, epoch: 1, pendingRequests: 0, statusLine: "ranking by project now" } }
+  const child: TendBoardSession = { id: "w-linkage-session", displayName: "Linkage seam — org-mismatch rejection", subtitle: "Ranked separately", alive: true, machine: "local", terminal: "pi", parentId: session.id, createdAt: new Date(Date.now() - 14 * 60_000).toISOString(), mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { ...next, status: "running", revision: 1, epoch: 1, pendingRequests: 0, statusLine: "ranking by project now" } }
   return <main className="mx-auto flex h-dvh max-w-[960px] flex-col bg-paper text-ink">
     <div className="flex flex-wrap gap-2 border-b border-line p-3 text-meta">
       <span className="w-full">Composition QA · subscriptions {held.subscriptions()} · responses {held.responses()}</span>
@@ -218,6 +218,6 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={held.epoch}>New epoch</Press>
       <Press size="sm" onClick={() => { const index = (faceIndex + 1) % FACES.length; setFaceIndex(index); held.choose(index) }}>Next program</Press>
     </div>
-    <SessionSurface client={held.client} session={session} context={workers ? { ...held.context, presentation: { ...held.context.presentation, relatedSessions: WORKERS } } : held.context} sessions={new Map([[session.id, session], [child.id, child]])} presentation={authored ? custom : {}} />
+    <SessionSurface client={held.client} session={session} station={workers ? { ...held.station, presentation: { ...held.station.presentation, relatedSessions: WORKERS } } : held.station} sessions={new Map([[session.id, session], [child.id, child]])} presentation={authored ? custom : {}} />
   </main>
 }

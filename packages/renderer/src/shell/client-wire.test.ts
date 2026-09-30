@@ -35,7 +35,7 @@ const verbCalls: readonly {
   {
     name: "move",
     path: "/v1/rpc/sessions.move",
-    keys: ["id", "contextId"],
+    keys: ["id", "stationId"],
     invoke: (sessions) => sessions.move("sess-1", "workers"),
   },
   {
@@ -124,16 +124,16 @@ describe("board.patch rides both clients whole", () => {
 describe("the wire bodies both clients send", () => {
   test("the client archive decoder preserves optional string subtitles and refuses null", async () => {
     const answers: unknown[] = [
-      { sessions: [{ contextId: "work", id: "one", displayName: "One", subtitle: "Second line" }, { contextId: "work", id: "two", displayName: "Two" }], unreachable: [] },
-      { sessions: [{ contextId: "work", id: "bad", displayName: "Bad", subtitle: null }], unreachable: [] },
+      { sessions: [{ stationId: "work", id: "one", displayName: "One", subtitle: "Second line" }, { stationId: "work", id: "two", displayName: "Two" }], unreachable: [] },
+      { sessions: [{ stationId: "work", id: "bad", displayName: "Bad", subtitle: null }], unreachable: [] },
     ]
     const standingFetch = globalThis.fetch
     globalThis.fetch = (async () => new Response(JSON.stringify(answers.shift()), { status: 200 })) as never
     try {
       const client = createPageTendClient()
       await expect(client.sessions.archived()).resolves.toEqual([
-        { contextId: "work", id: "one", displayName: "One", subtitle: "Second line" },
-        { contextId: "work", id: "two", displayName: "Two" },
+        { stationId: "work", id: "one", displayName: "One", subtitle: "Second line" },
+        { stationId: "work", id: "two", displayName: "Two" },
       ])
       await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
     } finally {
@@ -142,18 +142,18 @@ describe("the wire bodies both clients send", () => {
   })
 
   test("the client archive decoder keeps a session's refs and refuses a ref it cannot read", async () => {
-    const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { context: "prs", desk: "41" } }
+    const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { station: "prs", desk: "41" } }
     const answers: unknown[] = [
-      { sessions: [{ contextId: "work", id: "one", displayName: "One", refs: [onPr] }, { contextId: "work", id: "two", displayName: "Two" }], unreachable: [] },
-      { sessions: [{ contextId: "work", id: "bad", displayName: "Bad", refs: [{ kind: "pr" }] }], unreachable: [] },
+      { sessions: [{ stationId: "work", id: "one", displayName: "One", refs: [onPr] }, { stationId: "work", id: "two", displayName: "Two" }], unreachable: [] },
+      { sessions: [{ stationId: "work", id: "bad", displayName: "Bad", refs: [{ kind: "pr" }] }], unreachable: [] },
     ]
     const standingFetch = globalThis.fetch
     globalThis.fetch = (async () => new Response(JSON.stringify(answers.shift()), { status: 200 })) as never
     try {
       const client = createPageTendClient()
       await expect(client.sessions.archived()).resolves.toEqual([
-        { contextId: "work", id: "one", displayName: "One", refs: [onPr] },
-        { contextId: "work", id: "two", displayName: "Two" },
+        { stationId: "work", id: "one", displayName: "One", refs: [onPr] },
+        { stationId: "work", id: "two", displayName: "Two" },
       ])
       await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
     } finally {
@@ -162,7 +162,7 @@ describe("the wire bodies both clients send", () => {
   })
 
   test("both clients send rename's refs exactly: omitted, a list, and null", async () => {
-    const onPr = { kind: "pr", id: "41", target: { context: "prs", desk: "41" } }
+    const onPr = { kind: "pr", id: "41", target: { station: "prs", desk: "41" } }
     const expected = [
       { id: "sess-1", displayName: "Keep" },
       { id: "sess-1", displayName: "On it", refs: [onPr] },

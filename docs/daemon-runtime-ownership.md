@@ -4,7 +4,7 @@ The internal authoring rule for lifecycle owners inside `apps/daemon/src/`.
 It follows the [runtime decision](adr/2026-09-05-daemon-effect-runtime.md)
 and the [resource ownership decision](adr/2026-09-04-runtime-ownership.md);
 `docs/architecture.md` §6 describes the shutdown order this rule implements.
-Authored contexts, the SDK, the renderer, native Rust and the Pi extension are
+Authored stations, the SDK, the renderer, native Rust and the Pi extension are
 outside it: they keep plain `async`/`await` and never see Effect.
 
 **The rule in one line:** one daemon runtime is created at bootstrap; every
@@ -255,15 +255,15 @@ either is stale.
 | `bootstrap/daemon-sidecar-lifecycle` | pending | Takes the runtime; signal admission and the bounded unclean-exit timer are raw `setTimeout`/`process` boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-supervisor`, `bootstrap/boot-revive` | pending | Scoped; parent watcher and revive timers are raw boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-boot`, `bootstrap/daemon-lock` | done | Pure recovery barrier and synchronous lock/PID checks; nothing to own. |
-| `contexts/context-discovery-worker-client` | pending | Scoped and bracketed through `useBoundedSubprocess`; its own `Effect.async`/`Effect.promise` reader adapters move to `foreignPromise`. |
-| `contexts/context-discovery`, `contexts/context-build` | pending | Scoped; the build deadline timer in `context-build` is a raw `Timers` boundary — adopt `foreignCallback`. |
-| `contexts/context-activation` | done | Child scope per activation; `trackRetirement` seam retired (EFF-03.R4) — the parent scope joins the drain. |
-| `contexts/managed-work` | done | Bounded teardown driver; injected-timer bound through `foreignCallback` (this pass). |
-| `contexts/loop-host` | done | Authored runs and narration through `foreignPromise(…, "settled")`, timers through `foreignCallback` (this pass). |
-| `contexts/context-hosting` | pending | Scoped; the source poll timer and reload hand-off are raw boundaries — adopt `foreignCallback`. |
-| `contexts/context-pin` | done | Pure receipt. |
+| `stations/station-discovery-worker-client` | pending | Scoped and bracketed through `useBoundedSubprocess`; its own `Effect.async`/`Effect.promise` reader adapters move to `foreignPromise`. |
+| `stations/station-discovery`, `stations/station-build` | pending | Scoped; the build deadline timer in `station-build` is a raw `Timers` boundary — adopt `foreignCallback`. |
+| `stations/station-activation` | done | Child scope per activation; `trackRetirement` seam retired (EFF-03.R4) — the parent scope joins the drain. |
+| `stations/managed-work` | done | Bounded teardown driver; injected-timer bound through `foreignCallback` (this pass). |
+| `stations/loop-host` | done | Authored runs and narration through `foreignPromise(…, "settled")`, timers through `foreignCallback` (this pass). |
+| `stations/station-hosting` | pending | Scoped; the source poll timer and reload hand-off are raw boundaries — adopt `foreignCallback`. |
+| `stations/station-pin` | done | Pure receipt. |
 | `machines/remote-machine-supervisor` | pending | Scoped, joined finalization; its `Effect.async` connection/stream adapters move to `foreignPromise`/`foreignCallback`. |
-| `machines/remote-contexts`, `machines/remote-context-ownership`, `machines/remote-hosting` | pending | Scoped; `remote-context-ownership` and `remote-hosting` serialize through `runtime/serial-worker.ts`; `remote-contexts`' own `Effect.promise` request adapters remain (EFF-04 remote pass) and it keeps a `stopped` boolean beside `scope.accepting` — retire it. |
+| `machines/remote-stations`, `machines/remote-station-ownership`, `machines/remote-hosting` | pending | Scoped; `remote-station-ownership` and `remote-hosting` serialize through `runtime/serial-worker.ts`; `remote-stations`' own `Effect.promise` request adapters remain (EFF-04 remote pass) and it keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `machines/remote-ownership`, `machines/remote-routing` | done | Pure custody and routing decisions. |
 | `machines/machine-ssh` | pending | Captures the fiber runtime to derive executors for the SSH pool (allowlisted); replace with a `DaemonScope` and route process/tunnel boundaries through the adapter (EFF-04 provisioner/SSH pass). |
 | `machines/machine-provisioner` | pending | Scoped; a lifetime `AbortController` and `Effect.promise` deployment steps stand beside the scope — adopt `foreignPromise` with the signal as the cancel. |

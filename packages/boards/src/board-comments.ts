@@ -29,7 +29,7 @@ import type { BoardPoint, BoardRecord, BoardSelector } from "./board-geometry"
 export const BOARD_COMMENT_STATES = Object.freeze(["draft", "sent", "resolved"] as const)
 export type BoardCommentState = (typeof BOARD_COMMENT_STATES)[number]
 
-/** Who wrote a comment or a reply: the person, a conversation, or a context
+/** Who wrote a comment or a reply: the person, a conversation, or a station
  *  — the same three hands a board's selection names. */
 export type BoardCommentAuthor = BoardSelector
 
@@ -136,10 +136,10 @@ const expectInstant = (value: unknown, where: string, refuse: Refuse): string =>
 
 export const decodeBoardCommentAuthor = (value: unknown, where: string, refuse: Refuse): BoardCommentAuthor => {
   if (value === "user") return "user"
-  if (!isRecord(value)) refuse(`${where} must be "user", {session} or {context}`)
-  if (Object.hasOwn(value, "context")) {
-    expectKeys(value, ["context"], [], where, refuse)
-    return { context: expectId(value.context, `${where}.context`, refuse) }
+  if (!isRecord(value)) refuse(`${where} must be "user", {session} or {station}`)
+  if (Object.hasOwn(value, "station")) {
+    expectKeys(value, ["station"], [], where, refuse)
+    return { station: expectId(value.station, `${where}.station`, refuse) }
   }
   expectKeys(value, ["session"], [], where, refuse)
   return { session: expectId(value.session, `${where}.session`, refuse) }
@@ -265,7 +265,7 @@ export const decodeBoardComments = (value: unknown, where: string, refuse: Refus
 }
 
 const cloneAuthor = (author: BoardCommentAuthor): BoardCommentAuthor =>
-  author === "user" ? "user" : "context" in author ? { context: author.context } : { session: author.session }
+  author === "user" ? "user" : "station" in author ? { station: author.station } : { session: author.session }
 
 export const cloneBoardComment = (comment: BoardComment): BoardComment => ({
   ...comment,

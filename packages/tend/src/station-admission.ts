@@ -3,7 +3,7 @@
  * once before a config may activate, and the two readings the daemon takes
  * off an admitted one. A config refused here fails the file's activation,
  * and the error — a plain `Error` whose speakable message names the field —
- * lands on the frame. Every key is documented once, in `context-config.ts`;
+ * lands on the frame. Every key is documented once, in `station-config.ts`;
  * the key lists below are checked against those types, so a key added
  * there without its admission here fails to compile.
  */
@@ -18,7 +18,7 @@ import type {
   SessionLifecycleSection,
   SessionCapabilitiesSection,
   StationConfig,
-} from "./context-config"
+} from "./station-config"
 import { isMachineDeclaration, type MachineDeclaration } from "./machines"
 import { expectCredentialDeclarations } from "./credentials"
 import {
@@ -205,7 +205,7 @@ export const admitStation = (config: unknown): void => {
      hears what its section became, not the generic unknown-key refusal. */
   if (Object.hasOwn(config, "commands")) {
     speakably(
-      'defineStation does not know the key "commands" anymore — context commands became actions; rename the section to "actions".',
+      'defineStation does not know the key "commands" anymore — station commands became actions; rename the section to "actions".',
     )
   }
   /* The Inbox is gone, and its projector with it: a station that still

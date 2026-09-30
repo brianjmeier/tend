@@ -34,7 +34,7 @@ const session = (): TendBoardSession => ({
   machine: "local",
   terminal: "pi",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status: "idle",
@@ -385,7 +385,7 @@ describe("the board pills under a finger", () => {
         client={it.client}
         session={session()}
         resolveSession={() => undefined}
-        contexts={[]}
+        stations={[]}
       />,
     )
     const row = desktop.getByRole("tab", { name: "rollout" })

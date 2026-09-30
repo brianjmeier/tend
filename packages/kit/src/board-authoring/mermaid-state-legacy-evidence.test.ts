@@ -12,7 +12,7 @@ test("static restored legacy BoardRecord decodes and carries exactly the native 
   const board = decodeBoard(restored, "legacy restored fixture", refuse)
   expect(board.shapes).toHaveLength(1)
   expect(board.shapes[0]).toMatchObject({ id: "legacy-restored-state", kind: "mermaid", source })
-  const native = mermaidState(source, { destination: { context: "design", board: "machine" },
+  const native = mermaidState(source, { destination: { station: "design", board: "machine" },
     board: { revision: 0, shapes: [] }, namespace: "stateproof", origin: { x: 40, y: 40 } })
   expect(native.patch.ops.every(op => op.op === "add" && op.shape.kind !== "mermaid")).toBe(true)
 })

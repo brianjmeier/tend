@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path"
 
-import { SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY } from "../../apps/daemon/src/contexts/context-discovery-worker-protocol"
+import { SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY } from "../../apps/daemon/src/stations/station-discovery-worker-protocol"
 
 const bundlePath = Bun.argv[2]
 if (bundlePath === undefined || !isAbsolute(bundlePath)) {

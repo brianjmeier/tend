@@ -124,26 +124,26 @@ export const verifyLivePiScope = async (pi: string, cli: string) => {
     assert.deepEqual([...unbound.all].sort(), [...plain.all].sort())
     await probe.stop(); probe = undefined
     for (const id of ["alpha", "beta"]) {
-      const directory = join(world.contextsRoot, id)
+      const directory = join(world.stationsRoot, id)
       await mkdir(directory)
-      await writeFile(join(directory, "tend.context.ts"), `
-import { defineContext, local, type Terminal } from 'tend'
+      await writeFile(join(directory, "tend.station.ts"), `
+import { defineStation, local, type Terminal } from 'tend'
 const terminal: Terminal = { id: 'fixture', spawn: () => ({result: Promise.resolve('fixture-terminal'), retire: async () => {}}), alive: async () => true, kill: async () => {}, attach: () => ({argv: ['fixture']}) }
-export default defineContext({id: '${id}', title: '${id}', machine: local({terminal}), actions: {${id}: {description: 'Fixture ${id} action.', input: {}, async run() {return {source: '${id}'}}}}})
+export default defineStation({id: '${id}', title: '${id}', machine: local({terminal}), actions: {${id}: {description: 'Fixture ${id} action.', input: {}, async run() {return {source: '${id}'}}}}})
 `)
     }
     await world.host.tick()
-    const { id } = await expectOk(world, "sessions.spawn", { contextId: "alpha", displayName: "Pi scope fixture", launch: { executable: "fixture" } })
-    const token = world.writer.current().contexts.flatMap(context => context.sessions).find(session => session.id === id)!.token
+    const { id } = await expectOk(world, "sessions.spawn", { stationId: "alpha", displayName: "Pi scope fixture", launch: { executable: "fixture" } })
+    const token = world.writer.current().stations.flatMap(station => station.sessions).find(session => session.id === id)!.token
     probe = await launchProbe(pi, join(world.root, "bound"), adapter, { socket: world.socketPath, token })
     const before = await probe.surface(value => value.description.includes("actions.alpha.alpha"))
     const beforeState = await probe.state("before")
     assert.equal(typeof beforeState.sessionId, "string")
-    await expectOk(world, "sessions.move", { id, contextId: "beta" })
+    await expectOk(world, "sessions.move", { id, stationId: "beta" })
     const after = await probe.surface(value => value.description.includes("actions.beta.beta") && !value.description.includes("actions.alpha.alpha"))
     const afterState = await probe.state("after")
     assert.equal(afterState.sessionId, beforeState.sessionId)
-    assert.equal(world.writer.current().contexts.find(context => context.id === "beta")?.sessions.some(session => session.id === id), true)
+    assert.equal(world.writer.current().stations.find(station => station.id === "beta")?.sessions.some(session => session.id === id), true)
     assert.deepEqual([...after.active].sort(), [...plain.active, "tend"].sort())
     assert.deepEqual([...before.active].sort(), [...after.active].sort())
     const accepted = await rpc(world, "actions.beta.beta", { invocationId: "pi-scope-beta" }, token)

@@ -48,7 +48,7 @@ rename the exact active pair to `active.previous-*`, promote the staged pair,
 and attempt to start the same unit. It retains both the backup and previous
 generation. The command streams phase progress and has a 30-minute SSH bound
 for the private copy. The post-start proof checks exact service/process/manifest/health
-build and artifact generation, then compares the old and new context and
+build and artifact generation, then compares the old and new station and
 session identities and requires schema 8. Inspect the sessions in the Mac app
 and phone after installing the alpha.48 Mac build.
 

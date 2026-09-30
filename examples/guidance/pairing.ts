@@ -1,4 +1,4 @@
-/** Copy this source into a context directory and edit it as your own. */
+/** Copy this source into a station directory and edit it as your own. */
 export default `---
 name: my-pairing
 description: My preferences for engineering discussion and every visual request in Tend; draw visuals on the board.

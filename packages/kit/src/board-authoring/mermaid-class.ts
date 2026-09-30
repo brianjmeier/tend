@@ -121,10 +121,10 @@ export function mermaidClass(source: string, input: FlowchartInput): {
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(board.revision) || board.revision < 0) return refuse("invalid board revision.")
   const { destination, namespace, origin } = input
-  const owner = "context" in destination ? destination.context : destination.session
-  if ((destination.context !== undefined) === (destination.session !== undefined) || typeof owner !== "string" || owner.length === 0 ||
+  const owner = "station" in destination ? destination.station : destination.session
+  if ((destination.station !== undefined) === (destination.session !== undefined) || typeof owner !== "string" || owner.length === 0 ||
     typeof destination.board !== "string" || destination.board.length === 0 || destination.board.length > BOARD_MAX_ID_CHARS) {
-    refuse(`select exactly one context or session and a board ID of 1–${BOARD_MAX_ID_CHARS} characters.`)
+    refuse(`select exactly one station or session and a board ID of 1–${BOARD_MAX_ID_CHARS} characters.`)
   }
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
   if (!finite(origin.x, origin.y)) refuse("origin must be finite.")

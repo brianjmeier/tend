@@ -22,8 +22,8 @@ test("the amended law admits the 2026-08-12 collaboration contract", async () =>
     new URL("../../../../docs/rebuild-plan.md", import.meta.url),
   ).text()
 
-  // actions replace context commands publicly — no alias survives.
-  expect(plan).toContain("`actions.<contextId>.<action>`")
+  // actions replace station commands publicly — no alias survives.
+  expect(plan).toContain("`actions.<stationId>.<action>`")
   expect(plan).toMatch(/pre-amendment `commands:` key receives one\s+targeted load error/)
   // authenticated action caller and user-only actions.
   expect(plan).toContain('access: "user"')
@@ -32,7 +32,7 @@ test("the amended law admits the 2026-08-12 collaboration contract", async () =>
   expect(plan).toContain("sessions.messages")
   expect(plan).toContain("sessions.await")
   expect(plan).toContain("mail: { revision, count }")
-  // generic context-owned session lifecycle dispatch.
+  // generic station-owned session lifecycle dispatch.
   expect(plan).toContain("SessionLifecycleOwner")
   expect(plan).toContain("sessionLifecycle")
   // one implementation behind every projection.

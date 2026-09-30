@@ -1,7 +1,7 @@
 /**
  * The Board: a conversation's boards, drawn — and drawn on.
  *
- * (Not Home — `board-*` in this tree is the app's main canvas of context
+ * (Not Home — `board-*` in this tree is the app's main canvas of station
  * regions, the workspace. This is the drawing board a conversation and its
  * person share, held on the session's `conversation.boards`.)
  *
@@ -142,7 +142,7 @@ import { PenProbe, type ProbeFrames } from "./PenProbe"
 import { animationFrame, frameRouter, liveBoardOf, type ArrowRouter, type FrameRequest } from "./live-edit"
 import { routeArrow as routeArrowAmong } from "../../../boards/src/board-route"
 import { type BoardCompanion } from "../../../kit/src/screen"
-import { ownerSessionIdOf } from "../contexts/owned-context"
+import { ownerSessionIdOf } from "../stations/owned-station"
 import { fitLine, glanceOf, sessionStateWord, type Glance } from "./glance"
 import { LinkPicker } from "./LinkPicker"
 import { DiagramCache } from "./diagram-cache"
@@ -1607,7 +1607,7 @@ export function BoardCanvas({
   session,
   address: addressed,
   resolveSession,
-  contexts = [],
+  stations = [],
   onOpenSession,
   onDelegate,
   openSessionIds = NO_SESSIONS,
@@ -1693,18 +1693,18 @@ export function BoardCanvas({
     boardId: string,
   ) => void
   /** The staged conversation; its `conversation.boards` is the drawing.
-   *  Absent when the canvas is addressed to a context's board instead. */
+   *  Absent when the canvas is addressed to a station's board instead. */
   readonly session?: TendBoardSession
-  /** Whose boards these are when not the session's: a context's own
-   *  (`{ context }`, read from `contexts`), or a session named by id. Absent
+  /** Whose boards these are when not the session's: a station's own
+   *  (`{ station }`, read from `stations`), or a session named by id. Absent
    *  is the session prop's. */
   readonly address?: BoardAddress
   /** A linked shape's session, live from the snapshot — undefined when it
    *  has left the board. */
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
-  /** The snapshot's contexts: what the link picker offers, and where the
+  /** The snapshot's stations: what the link picker offers, and where the
    *  canvas learns the names it prints for sessions that later leave. */
-  readonly contexts?: readonly TendBoardStation[]
+  readonly stations?: readonly TendBoardStation[]
   /** Opens a linked session — beside the sheet's pane, or as a tab with ⌘
    *  (page 4 A). */
   readonly onOpenSession?: (id: string, how: SessionOpening) => void
@@ -1731,13 +1731,13 @@ export function BoardCanvas({
   readonly toolStripBottom?: number
   readonly companion?: BoardCompanion
 }) {
-  /* The holder: a conversation's boards, or a context's. Both read from the
+  /* The holder: a conversation's boards, or a station's. Both read from the
      same snapshot; the patch carries the matching owner. */
   const address: BoardAddress =
     addressed ?? (session === undefined ? { session: "" } : { session: session.id })
   const selector = selectorOf(address)
   const holder =
-    "session" in address ? session?.conversation : contexts.find((candidate) => candidate.id === address.context)
+    "session" in address ? session?.conversation : stations.find((candidate) => candidate.id === address.station)
   const boards: Readonly<Record<string, BoardRecord>> = holder?.boards ?? NO_BOARDS
   /* A board the caller asked for by id that is not drawn yet (a desk's own
      `pr:3075`) stands in the strip and on the sheet, empty, until the first
@@ -1803,7 +1803,7 @@ export function BoardCanvas({
     composerStood.current = standing
   }, [composer])
   const stored = activeId === undefined ? undefined : (boardFrom(boards, activeId) ?? (activeId === wanted ? EMPTY_BOARD : undefined))
-  /* Presence is a conversation's: a context board announces no hand yet. */
+  /* Presence is a conversation's: a station board announces no hand yet. */
   const ownFace = useBoardPresence({
     presence: client.presence,
     session: "session" in address ? address.session : "",
@@ -2528,21 +2528,21 @@ export function BoardCanvas({
     if (seen.subtitle === undefined) subtitles.current.delete(seen.id)
     else subtitles.current.set(seen.id, seen.subtitle)
   }
-  for (const context of contexts) {
-    for (const seen of context.sessions) {
+  for (const station of stations) {
+    for (const seen of station.sessions) {
       remember(seen)
     }
   }
-  /* The session-owned context a session sits in, when it sits in one: the
-     eyebrow prints where the session is. One map per contexts snapshot. */
+  /* The session-owned station a session sits in, when it sits in one: the
+     eyebrow prints where the session is. One map per stations snapshot. */
   const ownedPlaces = useMemo(() => {
     const places = new Map<string, string>()
-    for (const context of contexts) {
-      if (ownerSessionIdOf(context) === undefined) continue
-      for (const held of context.sessions) places.set(held.id, context.title)
+    for (const station of stations) {
+      if (ownerSessionIdOf(station) === undefined) continue
+      for (const held of station.sessions) places.set(held.id, station.title)
     }
     return places
-  }, [contexts])
+  }, [stations])
   const ownedPlaceOf = (sessionId: string): string | undefined => ownedPlaces.get(sessionId)
   const { same: sameGlance, held: glancesHeld } = useSameById<Glance>()
   const glanceFor = (shape: BoardShape): Glance | undefined => {
@@ -3286,11 +3286,11 @@ export function BoardCanvas({
   const sessionName = (id: string): string =>
     resolveSession?.(id)?.displayName ??
     names.current.get(id) ??
-    contexts.flatMap((context) => context.sessions).find((held) => held.id === id)?.displayName ??
+    stations.flatMap((station) => station.sessions).find((held) => held.id === id)?.displayName ??
     id
   const commentNames: CommentNames = {
     session: sessionName,
-    context: (id) => contexts.find((context) => context.id === id)?.title ?? id,
+    station: (id) => stations.find((station) => station.id === id)?.title ?? id,
   }
   /* The svg's offset inside the sheet: the pins and the composer are laid
      over the sheet, the camera speaks for the svg. Read once a render,
@@ -3343,11 +3343,11 @@ export function BoardCanvas({
     return { number: about.number, label: targetLabel(about.target, place.now), detail: targetDetail(about.target, place.now), anchor: { left: pin?.left ?? place.left, top: pin?.top ?? place.top }, avoid: composerAvoid(about.target), key: about.key }
   })()
   /* Who the batch goes to: a session's board goes to that session; a
-     context's board to a session hosted there or linked on it — the
+     station's board to a session hosted there or linked on it — the
      daemon refuses anyone else, so nobody else is offered. */
   const recipientOptions: readonly { id: string; name: string }[] = (() => {
     if ("session" in address) return [{ id: address.session, name: sessionName(address.session) }]
-    const hosted = contexts.find((context) => context.id === address.context)?.sessions.filter((held) => held.conversation !== undefined) ?? []
+    const hosted = stations.find((station) => station.id === address.station)?.sessions.filter((held) => held.conversation !== undefined) ?? []
     const linked = shapes.flatMap((shape) => (shape.link === undefined ? [] : [shape.link.session]))
     return [...new Set([...hosted.map((held) => held.id), ...linked])].map((id) => ({ id, name: sessionName(id) }))
   })()
@@ -3833,7 +3833,7 @@ export function BoardCanvas({
             {linkPicker && linkBox !== undefined ? (
               <div ref={floatingRef} className="absolute left-0 top-[36px] z-[6]">
                 <LinkPicker
-                  contexts={contexts}
+                  stations={stations}
                   owner={"session" in address ? address.session : ""}
                   {...(linkBox.link === undefined ? {} : { current: linkBox.link.session })}
                   onChoose={relink}

@@ -8,7 +8,7 @@
  * required, at every depth. `enum` fits strings and numbers.
  *
  * One declaration drives every consumer: `validateInputSchema` gates a
- * context at activation, `expandToJsonSchema` produces the exact schema
+ * station at activation, `expandToJsonSchema` produces the exact schema
  * adapters receive, and `validateActionInput` enforces it before `run`.
  * `InferActionInput` derives the TypeScript shape the same declaration
  * promises; `decodeToolInput` executes the built-in tool schemas.

@@ -1,16 +1,16 @@
 /**
  * `tend` — the authoring surface, whole (§4–§6).
  *
- * A context file imports this module (the daemon's build resolves the bare
+ * A station file imports this module (the daemon's build resolves the bare
  * specifier here — no install step) and default-exports one value built by
- * one call: `defineContext({...})`. The parameter type below is the entire
+ * one call: `defineStation({...})`. The parameter type below is the entire
  * contract — there are no magic export names and no implicit anything.
  * Authors write plain `async`/`await`; nothing from the daemon's insides
  * leaks through this module.
  *
  * Everything is explicit. `id`, `title`, `machine` are required; `loop`,
  * `actions`, `arrival` are the optional sections, and absence means the
- * context does not have one — never a silent default choice. `machine` is
+ * station does not have one — never a silent default choice. `machine` is
  * always written whole: `local({ terminal })` or `ssh({ host, terminal })`,
  * both parts named every time, because a default machine is a decision Tend
  * refuses to make for you.
@@ -54,7 +54,7 @@ export * from "./handle"
 export * from "./canonical-json"
 export * from "./catalogue"
 export * from "./machines"
-export * from "./context-config"
+export * from "./station-config"
 export { parseEvery, resolveStationMachine, stationActionFacts } from "./station-admission"
 export {
   credentialDeclarationsOf,

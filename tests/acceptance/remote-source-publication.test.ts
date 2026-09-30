@@ -19,30 +19,30 @@ const DEFAULT_TEST_GRANTS = 4
 const publicationRoundTripBudgetMs = process.env.TEND_TEST_PUBLICATION_GENERATIONS === undefined ? 360_000 : 900_000
 const peer = "brian@dev.internal"
 const terminal = 'const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};'
-const childSource = `import {defineContext,ssh} from "tend"; ${terminal} let calls=0;
-export default defineContext({id:"published-child",title:"Published Child",machine:ssh({host:"dev-brian",terminal}),actions:{version:{description:"Read active generation",input:{},async run(){return {version:"captured-before-offline",calls:++calls}}}}})`
-const authorSource = (directory: string) => `import {defineContext,ssh} from "tend";
+const childSource = `import {defineStation,ssh} from "tend"; ${terminal} let calls=0;
+export default defineStation({id:"published-child",title:"Published Child",machine:ssh({host:"dev-brian",terminal}),actions:{version:{description:"Read active generation",input:{},async run(){return {version:"captured-before-offline",calls:++calls}}}}})`
+const authorSource = (directory: string) => `import {defineStation,ssh} from "tend";
 import {mkdir,writeFile} from "node:fs/promises"; import {join} from "node:path"; import {createHash} from "node:crypto";
 ${terminal}
 const directory=${JSON.stringify(directory)}, originalSource=${JSON.stringify(childSource)};
-export default defineContext({id:"author",title:"Author",machine:ssh({host:"dev-brian",terminal}),actions:{publish:{description:"Publish authored source",input:{requestId:{type:"string"},write:{type:"boolean"},destinationName:{type:"string"},version:{type:"string",optional:true},local:{type:"boolean",optional:true},replacement:{type:"object",optional:true,properties:{expectedContextId:{type:"string"},expectedSourceDigest:{type:"string"}}}},async run(tend,input){
+export default defineStation({id:"author",title:"Author",machine:ssh({host:"dev-brian",terminal}),actions:{publish:{description:"Publish authored source",input:{requestId:{type:"string"},write:{type:"boolean"},destinationName:{type:"string"},version:{type:"string",optional:true},local:{type:"boolean",optional:true},replacement:{type:"object",optional:true,properties:{expectedStationId:{type:"string"},expectedSourceDigest:{type:"string"}}}},async run(tend,input){
 let source=originalSource.replace("captured-before-offline",input.version??"captured-before-offline");
-if(input.local)source=source.replace("defineContext,ssh","defineContext,local").replace('ssh({host:"dev-brian",terminal})','local({terminal})');
-const expectedManifest={version:1,files:[{path:"tend.context.ts",byteLength:Buffer.byteLength(source),sha256:createHash("sha256").update(source).digest("hex")}]};
-if(input.write){await mkdir(directory,{recursive:true});await writeFile(join(directory,"tend.context.ts"),source)}
+if(input.local)source=source.replace("defineStation,ssh","defineStation,local").replace('ssh({host:"dev-brian",terminal})','local({terminal})');
+const expectedManifest={version:1,files:[{path:"tend.station.ts",byteLength:Buffer.byteLength(source),sha256:createHash("sha256").update(source).digest("hex")}]};
+if(input.write){await mkdir(directory,{recursive:true});await writeFile(join(directory,"tend.station.ts"),source)}
 return tend.stations.load({requestId:input.requestId,source:{machine:${JSON.stringify(peer)},directory,expectedManifest},destinationName:input.destinationName,operation:input.replacement?{kind:"replace",...input.replacement}:{kind:"create"},...(input.replacement?{change:{subject:"Replace the published child in place",body:"Acceptance: the authored replacement carries its change message."}}:{})})
 }}}})`
 
-const configurationDaemonSource = (paths: { state: string; contexts: string; socket: string; remoteSocket: string; loseAck: string; lostAck: string; interruptRetirement: string; retired: string; holdRelay: string; relayHeld: string }) => {
+const configurationDaemonSource = (paths: { state: string; stations: string; socket: string; remoteSocket: string; loseAck: string; lostAck: string; interruptRetirement: string; retired: string; holdRelay: string; relayHeld: string }) => {
   const module = (path: string) => JSON.stringify(join(daemonSource, path))
   return `import {existsSync} from "node:fs"; import {mkdir,writeFile,unlink} from "node:fs/promises"; import {join} from "node:path";
 import {createDaemonRuntime} from ${module("runtime/daemon-runtime.ts")};
 import {openStateWriter} from ${module("state/state-writer.ts")};
 import {createSessionHost} from ${module("sessions/session-host.ts")};
-import {startContextHosting} from ${module("contexts/context-hosting.ts")};
-import {createContextLoadService} from ${module("contexts/context-load.ts")};
-import {collectContextTransferSnapshot} from ${module("contexts/context-discovery.ts")};
-import {createRemoteContextCoordinator} from ${module("machines/remote-contexts.ts")};
+import {startStationHosting} from ${module("stations/station-hosting.ts")};
+import {createStationLoadService} from ${module("stations/station-load.ts")};
+import {collectStationTransferSnapshot} from ${module("stations/station-discovery.ts")};
+import {createRemoteStationCoordinator} from ${module("machines/remote-stations.ts")};
 import {openSourcePublicationAuthority,createSourcePublicationRelay} from ${module("machines/remote-source-publication-relay.ts")};
 import {createSnapshotMerger} from ${module("state/snapshot-merge.ts")};
 import {createDaemonChannelClient} from ${module("transport/daemon-channel-client.ts")};
@@ -59,27 +59,27 @@ const client=createDaemonChannelClient({socketPath:paths.remoteSocket,machineId:
 const response=await fetch(url,init);
 if(String(url).endsWith("/source-publications.settle")&&existsSync(paths.loseAck)){await response.arrayBuffer();await unlink(paths.loseAck);await writeFile(paths.lostAck,"settled");throw new Error("injected lost settlement acknowledgement")}
 return response}});
-let generationSnapshot;const remote=createRemoteContextCoordinator({runtime,stateDirectory:paths.state,merger,issuePublication:authority.issue,collectSnapshot:directory=>generationSnapshot?.directory===directory?generationSnapshot.snapshot:collectContextTransferSnapshot(directory,runtime),
+let generationSnapshot;const remote=createRemoteStationCoordinator({runtime,stateDirectory:paths.state,merger,issuePublication:authority.issue,collectSnapshot:directory=>generationSnapshot?.directory===directory?generationSnapshot.snapshot:collectStationTransferSnapshot(directory,runtime),
 gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaemon:async()=>client,wrapAttach:command=>command}),stop:async()=>{}}});
 const retirePublication=remote.retirePublication;
-remote.retirePublication=async contextId=>{await retirePublication(contextId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
+remote.retirePublication=async stationId=>{await retirePublication(stationId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
 let loads;
-const hosting=startContextHosting({runtime,writer,stateDirectory:paths.state,contextsRoot:paths.contexts,sessions,remoteContexts:remote,pollIntervalMs:0,
-loadContext:(contextId,input,lease)=>loads.load({kind:"context",contextId},input,lease)});
+const hosting=startStationHosting({runtime,writer,stateDirectory:paths.state,stationsRoot:paths.stations,sessions,remoteStations:remote,pollIntervalMs:0,
+loadStation:(stationId,input,lease)=>loads.load({kind:"station",stationId},input,lease)});
 runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
-loads=createContextLoadService({runtime,stateDirectory:paths.state,contextsRoot:paths.contexts,hosting,remoteExecution:true,verifyPublication:authority.verify});
+loads=createStationLoadService({runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify});
 const pauseFor=(ms,signal)=>new Promise((resolve,reject)=>{if(signal.aborted)return reject(signal.reason);const abort=()=>{clearTimeout(timer);reject(signal.reason)},timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve()},ms);signal.addEventListener("abort",abort,{once:true})});
 const relayWait=async(ms,signal)=>{await pauseFor(ms,signal);if(!existsSync(paths.holdRelay))return;await writeFile(paths.relayHeld,"between-passes");try{while(existsSync(paths.holdRelay))await pauseFor(5,signal)}finally{await unlink(paths.relayHeld).catch(()=>{})}};
 const relay=createSourcePublicationRelay({runtime,authority,machines:remote,loads,pollIntervalMs:50,wait:relayWait});
 await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosting:undefined,sessions});await hosting.tick();
-const procedures={...buildProcedures({sessions,loadContext:input=>loads.load({kind:"user"},input),drawContext:hosting.drawContext,actionTools:hosting.actionTools,reloadContext:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
+const procedures={...buildProcedures({sessions,loadStation:input=>loads.load({kind:"user"},input),drawStation:hosting.drawStation,actionTools:hosting.actionTools,reloadStation:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
 "test.publication-generations":async input=>{const count=input.count,startOrdinal=input.startOrdinal,directory=join(paths.state,"generation-source"),started=Date.now();await mkdir(directory,{recursive:true});
-for(let ordinal=startOrdinal;ordinal<startOrdinal+count;ordinal++){const source=${JSON.stringify(childSource.replace("published-child", "generation-cycle"))}.replace("captured-before-offline","generation-"+ordinal);await writeFile(join(directory,"tend.context.ts"),source);await Bun.sleep(2);
+for(let ordinal=startOrdinal;ordinal<startOrdinal+count;ordinal++){const source=${JSON.stringify(childSource.replace("published-child", "generation-cycle"))}.replace("captured-before-offline","generation-"+ordinal);await writeFile(join(directory,"tend.station.ts"),source);await Bun.sleep(2);
 /* A channel deadline can leave a committed activation with its answer retained.
    Repeat the same invocation ID; sync may itself return after a channel loss,
    in which case publicationReceipt reports that no update is ready yet. */
-const snapshot=await collectContextTransferSnapshot(directory,runtime);generationSnapshot={directory,snapshot};const transient=error=>error instanceof Error&&(error.message.startsWith("Publication permissions are full")||error.message.includes("Publication authority reconciliation is busy")||error.message==='The context "generation-cycle" has no update ready to reload.'||isMachineUnavailable(error,${JSON.stringify(peer)}));
-await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"started"}));let activated;while(!activated){try{await remote.syncContext({directoryName:"generation-cycle",directory,contextId:"generation-cycle",title:"Generation cycle",host:"dev-brian",terminalId:"fake",fingerprint:snapshot.fingerprint.whole});activated=await remote.publicationReceipt("generation-cycle",snapshot.fingerprint.whole,"generation-"+ordinal)}catch(error){if(!transient(error))throw new Error('generation '+ordinal+' activation: '+(error instanceof Error?error.message:String(error)));await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"retrying",reason:error.message,connectionReason:error.reason}));await Bun.sleep(20)}}
+const snapshot=await collectStationTransferSnapshot(directory,runtime);generationSnapshot={directory,snapshot};const transient=error=>error instanceof Error&&(error.message.startsWith("Publication permissions are full")||error.message.includes("Publication authority reconciliation is busy")||error.message==='The station "generation-cycle" has no update ready to reload.'||isMachineUnavailable(error,${JSON.stringify(peer)}));
+await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"started"}));let activated;while(!activated){try{await remote.syncStation({directoryName:"generation-cycle",directory,stationId:"generation-cycle",title:"Generation cycle",host:"dev-brian",terminalId:"fake",fingerprint:snapshot.fingerprint.whole});activated=await remote.publicationReceipt("generation-cycle",snapshot.fingerprint.whole,"generation-"+ordinal)}catch(error){if(!transient(error))throw new Error('generation '+ordinal+' activation: '+(error instanceof Error?error.message:String(error)));await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"retrying",reason:error.message,connectionReason:error.reason}));await Bun.sleep(20)}}
 if(activated.fingerprint!==snapshot.fingerprint.whole)throw new Error('generation '+ordinal+' activated another fingerprint');await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"activated",elapsedMs:Date.now()-started}));}
 return {...authority.inspect(),activations:count,elapsedMs:Date.now()-started}}};
 await relay.pollOnce().catch(()=>{});
@@ -94,15 +94,15 @@ test("offline authored publication survives two daemon restarts and a lost ackno
      diagnostics, without giving any individual publication phase a new limit. */
   const diagnosticDeadline = Date.now() + publicationRoundTripBudgetMs - 20_000
   const root = await mkdtemp(join(await realpath(tmpdir()), "tend-round-trip-"))
-  const macState = join(root, "mac-state"), macContexts = join(root, "mac-contexts"), remoteState = join(root, "dev-state"), remoteContexts = join(root, "dev-contexts")
+  const macState = join(root, "mac-state"), macStations = join(root, "mac-stations"), remoteState = join(root, "dev-state"), remoteStations = join(root, "dev-stations")
   const macSocket = join(root, "mac.sock"), remoteSocket = join(root, "dev.sock"), authoring = join(root, "dev-authoring")
   const loseAck = join(root, "lose-ack"), lostAck = join(root, "lost-ack"), worker = join(root, "configuration-daemon.ts")
   const interruptRetirement = join(root, "interrupt-retirement"), retired = join(root, "retired")
   const holdRelay = join(root, "hold-relay"), relayHeld = join(root, "relay-held")
-  for (const path of [macState, macContexts, remoteState, remoteContexts, join(macContexts, "author"), join(macContexts, "session-holder")]) await mkdir(path, { mode: 0o700 })
-  await writeFile(join(macContexts, "author", "tend.context.ts"), authorSource(authoring))
-  await writeFile(join(macContexts, "session-holder", "tend.context.ts"), `import {defineContext,local} from "tend"; ${terminal} export default defineContext({id:"session-holder",title:"Session Holder",machine:local({terminal})})`)
-  await writeFile(worker, configurationDaemonSource({ state: macState, contexts: macContexts, socket: macSocket, remoteSocket, loseAck, lostAck, interruptRetirement, retired, holdRelay, relayHeld }))
+  for (const path of [macState, macStations, remoteState, remoteStations, join(macStations, "author"), join(macStations, "session-holder")]) await mkdir(path, { mode: 0o700 })
+  await writeFile(join(macStations, "author", "tend.station.ts"), authorSource(authoring))
+  await writeFile(join(macStations, "session-holder", "tend.station.ts"), `import {defineStation,local} from "tend"; ${terminal} export default defineStation({id:"session-holder",title:"Session Holder",machine:local({terminal})})`)
+  await writeFile(worker, configurationDaemonSource({ state: macState, stations: macStations, socket: macSocket, remoteSocket, loseAck, lostAck, interruptRetirement, retired, holdRelay, relayHeld }))
   const manifest = join(root, "artifact-manifest"); await writeFile(manifest, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
   type Owned = { name: string; child: ReturnType<typeof Bun.spawn>; output: Promise<string>; errors: Promise<string>; stop(): Promise<void> }
   const owned = new Set<Owned>()
@@ -133,7 +133,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     throw new Error(`${argv[0]!.split("/").at(-1)} did not become ready within 60 s:\n${(await errors).slice(-2000)}`)
   }
   const startRemote = () => start([join(daemonSource, "bootstrap/daemon-sidecar.ts"), "--socket-path", remoteSocket, "--state-directory", remoteState,
-    "--contexts-directory", remoteContexts, "--machine-id", peer, "--artifact-manifest-path", manifest], remoteSocket)
+    "--stations-directory", remoteStations, "--machine-id", peer, "--artifact-manifest-path", manifest], remoteSocket)
   const startMac = () => start([worker], macSocket)
   /* A daemon that never answers is a failure with a name, not a 15-minute
      wait: every call is bounded well above the slowest honest answer (a
@@ -230,10 +230,10 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const completed = await awaitPublication({ ...publication, write: false }, attempt => `receipt-${attempt}`, 50)
     expect(completed.status, completed.text).toBe(200)
     const receipt = completed.value as StationLoadReceipt
-    expect(receipt).toMatchObject({ requestId: publication.requestId, contextId: "published-child", destinationName: publication.destinationName,
+    expect(receipt).toMatchObject({ requestId: publication.requestId, stationId: "published-child", destinationName: publication.destinationName,
       activation: { machine: peer }, viewStatus: "absent" })
-    expect(await readFile(join(macContexts, publication.destinationName, "tend.context.ts"), "utf8")).toBe(childSource)
-    const activated = JSON.parse(await readFile(join(remoteContexts, "published-child", ".tend-host.json"), "utf8"))
+    expect(await readFile(join(macStations, publication.destinationName, "tend.station.ts"), "utf8")).toBe(childSource)
+    const activated = JSON.parse(await readFile(join(remoteStations, "published-child", ".tend-host.json"), "utf8"))
     expect(receipt.activation).toEqual({ machine: peer, fingerprint: activated.fingerprint, revision: activated.activatedRevision })
     expect(await readFile(lostAck, "utf8")).toBe("settled")
     expect((await rpc("actions.published-child.version", {})).value).toEqual({ version: "captured-before-offline", calls: 1 })
@@ -247,12 +247,12 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect(bothRestarted.value).toEqual(receipt)
     const changed = await answered({ ...publication, write: false, destinationName: "different" }, "changed-input")
     expect(changed.status, changed.text).toBe(400); expect(changed.text).toContain("different input")
-    await mkdir(authoring); await writeFile(join(authoring, "tend.context.ts"), childSource.replace("captured-before-offline", "changed-after-intent"))
+    await mkdir(authoring); await writeFile(join(authoring, "tend.station.ts"), childSource.replace("captured-before-offline", "changed-after-intent"))
     const changedBytes = await answered({ ...publication, requestId: "new-changed-source", write: false }, "changed-source")
     expect(changedBytes.status, changedBytes.text).toBe(400); expect(changedBytes.text).toContain("expected")
     expect((await readdir(join(remoteState, "source-publications"))).filter(name => name.startsWith("request-"))).toHaveLength(1)
     const replace = async (previous: StationLoadReceipt, requestId: string, version: string, local = false) => {
-      const replacement = { ...publication, requestId, version, local, replacement: { expectedContextId: previous.contextId, expectedSourceDigest: previous.sourceDigest } }
+      const replacement = { ...publication, requestId, version, local, replacement: { expectedStationId: previous.stationId, expectedSourceDigest: previous.sourceDigest } }
       if (local) await writeFile(interruptRetirement, "armed")
       let answer = await whileDaemonsAlive(rpc("actions.author.publish", { ...replacement, invocationId: `${requestId}-start` }))
       if (local) {
@@ -290,7 +290,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect((await rpc("actions.published-child.version", {})).value).toEqual({ version: "returned-remote", calls: 1 })
     expect((await rpc("actions.published-child.version", {}, {}, macSocket)).status).toBe(400)
     const stale = { ...returnedRemote.input, requestId: "stale-expectation", write: false,
-      replacement: { expectedContextId: receipt.contextId, expectedSourceDigest: receipt.sourceDigest } }
+      replacement: { expectedStationId: receipt.stationId, expectedSourceDigest: receipt.sourceDigest } }
     const refusal = await awaitPublication(stale, attempt => attempt === 0 ? "stale-start" : `stale-${attempt - 1}`, 25)
     expect(refusal.status).toBe(400); expect(refusal.text).toContain("expected-source")
     await mac.stop(); await devbox.stop(); devbox = await startRemote(); mac = await startMac()
@@ -302,7 +302,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const historicalRefusal = await awaitPublication(stale, attempt => attempt === 0 ? "historical-refusal" : `historical-refusal-${attempt - 1}`, 25)
     expect(historicalRefusal.status, historicalRefusal.text).toBe(400)
     expect(historicalRefusal.value).toEqual(refusal.value)
-    /* Every generation is a real activation on the sidecar — a context build —
+    /* Every generation is a real activation on the sidecar — a station build —
        so the round trip crosses the authority's grant limit at a small limit
        by default (4 grants, 6 generations): more grants are issued over the
        run than the limit holds at once, so each generation's grant comes
@@ -333,9 +333,9 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       expect(JSON.parse(await readFile(join(macState, "generation-progress"), "utf8"))).toMatchObject({ ordinal: startOrdinal + batchCount - 1, stage: "activated" })
       activations += generations.value.activations
       if (startOrdinal === 1) {
-        liveSession = await rpc("sessions.spawn", { contextId: "session-holder", displayName: "Live through generations", launch: { executable: "/bin/true", args: [] } }, {}, macSocket)
+        liveSession = await rpc("sessions.spawn", { stationId: "session-holder", displayName: "Live through generations", launch: { executable: "/bin/true", args: [] } }, {}, macSocket)
         expect(liveSession.status, liveSession.text).toBe(200)
-        archivedSession = await rpc("sessions.spawn", { contextId: "session-holder", displayName: "Archived through generations", launch: { executable: "/bin/true", args: [] } }, {}, macSocket)
+        archivedSession = await rpc("sessions.spawn", { stationId: "session-holder", displayName: "Archived through generations", launch: { executable: "/bin/true", args: [] } }, {}, macSocket)
         expect(archivedSession.status, archivedSession.text).toBe(200)
         expect((await rpc("sessions.archive", { id: archivedSession.value.id }, {}, macSocket)).status).toBe(200)
         expect((await rpc("sessions.attach", { id: liveSession.value.id }, {}, macSocket)).status).toBe(200)
@@ -370,7 +370,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const finding = error instanceof ConvergenceTimeout
       ? new ConvergenceTimeout(`${error.message}; daemon stderr=${JSON.stringify(await Promise.all(survivors.map(async process => ({
           name: process.name,
-          lines: (await process.errors).split("\n").filter(line => /source publication|relay pass failed|context load|error:/i.test(line)).slice(-8).map(safeDetail),
+          lines: (await process.errors).split("\n").filter(line => /source publication|relay pass failed|station load|error:/i.test(line)).slice(-8).map(safeDetail),
         }))))}`)
       : error
     throw cleanup.length ? new AggregateError([finding, ...cleanup], "The round trip failed and a daemon did not stop cleanly.") : finding
@@ -393,7 +393,7 @@ import {createDaemonRuntime} from ${runtimeModule};import {openSourcePublication
 const runtime=createDaemonRuntime(),authority=await openSourcePublicationAuthority({runtime,stateDirectory:process.argv[2],machineId:process.argv[3]});
 for await(const line of createInterface({input:process.stdin})){const message=JSON.parse(line);try{let result;
 if(message.method==="owner")result=authority.owner();else if(message.method==="register")result=await authority.registerOwner(message.input);
-else if(message.method==="issue")result=await authority.issue(message.peer,message.contextId,message.generation);
+else if(message.method==="issue")result=await authority.issue(message.peer,message.stationId,message.generation);
 else if(message.method==="accept")result=await authority.accept(message.input,message.expected);
 else if(message.method==="prepare")result=await authority.prepare(message.peer,message.protectedIds);
 else if(message.method==="prove")result=await authority.prove(message.input,message.protectedIds,message.authenticated,message.credential);
@@ -428,8 +428,8 @@ await runtime.dispose();`)
     await remote.call("register", { input: { version: 1, ownerId: owner.ownerId, machineId: peer, credential: owner.credential } })
     for (let ordinal = 1; ordinal <= 300; ordinal++) {
       const generation = ordinal.toString(16).padStart(64, "0")
-      const provision = await local.call("issue", { peer, contextId: "author", generation })
-      await remote.call("accept", { input: provision, expected: { machineId: peer, contextId: "author", fingerprint: generation } })
+      const provision = await local.call("issue", { peer, stationId: "author", generation })
+      await remote.call("accept", { input: provision, expected: { machineId: peer, stationId: "author", fingerprint: generation } })
       const request = await local.call("prepare", { peer, protectedIds: [] })
       const proof = await remote.call("prove", { input: request, protectedIds: [], authenticated: { ownerId: owner.ownerId, peerMachineId: peer }, credential: owner.credential })
       await local.call("commit", { input: proof })

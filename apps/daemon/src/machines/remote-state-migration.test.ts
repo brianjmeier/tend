@@ -30,8 +30,8 @@ import {
 } from "./remote-state-migration"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { gatewayDocumentAt, type GatewayDocument } from "../phone/phone-gateway"
-import type { ContextHost } from "../contexts/context-hosting"
-import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import type { StationHost } from "../stations/station-hosting"
+import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { startRemoteHostingController } from "./remote-hosting"
 import type { ConfiguredAgentLaunchRecord, LaunchRecord, RawLaunchSessionRecord, SessionRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../state/state-writer"
@@ -68,7 +68,7 @@ const conversation = (id: string): RawLaunchSessionRecord => {
       env: { OPAQUE_PATH: `${sourceRoot}/opaque-env` },
     },
     card: {
-      context: { opaque: `${sourceRoot}/opaque-card` },
+      station: { opaque: `${sourceRoot}/opaque-card` },
       agent: null,
     },
     run: {
@@ -86,9 +86,17 @@ const conversation = (id: string): RawLaunchSessionRecord => {
   }
 }
 
+/* A legacy remote's document is spelled as the builds before the station
+   rename wrote it; the test builds it in today's spelling and turns it. */
+const respelled = (value: unknown, pairs: readonly (readonly [string, string])[]): any =>
+  JSON.parse(pairs.reduce((text, [from, to]) => text.replaceAll(from, to), JSON.stringify(value)))
+const PRE_RENAME = [['"stations":', '"contexts":'], ['"stationId":', '"contextId":'], ['"station":', '"context":']] as const
+const preRename = (value: unknown) => respelled(value, PRE_RENAME)
+const stationSpelled = (value: unknown) => respelled(value, PRE_RENAME.map(([to, from]) => [from, to] as const))
+
 const document = (): StateDocument => ({
   revision: 19,
-  contexts: [
+  stations: [
     {
       id: "workers",
       title: "Workers",
@@ -101,7 +109,7 @@ const document = (): StateDocument => ({
     },
   ],
   archived: [
-    { contextId: "workers", session: conversation("archived") },
+    { stationId: "workers", session: conversation("archived") },
   ],
   invocations: {
     "inv-1": {
@@ -136,14 +144,14 @@ const hostingRecoveryStub = {
   declaredFacts: () => undefined,
   tick: async () => {},
   reload: async () => {
-    throw new Error("The staging-only fixture must not reload a context.")
+    throw new Error("The staging-only fixture must not reload a station.")
   },
-} as unknown as ContextHost
+} as unknown as StationHost
 
 const hostedSyncInput = () => {
   const files = [
     {
-      path: "tend.context.ts",
+      path: "tend.station.ts",
       contents: Buffer.from("export default { id: 'workers' }\n").toString(
         "base64",
       ),
@@ -151,19 +159,19 @@ const hostedSyncInput = () => {
   ]
   return {
     machineId: "brian@dev.internal",
-    contextId: "workers",
+    stationId: "workers",
     fingerprint: "hosted-fingerprint-v1",
-    transferDigest: digestEncodedContextTransferFiles(files),
+    transferDigest: digestEncodedStationTransferFiles(files),
     files,
   }
 }
 
 const createRecoverableHostedStage = async (input: {
   stateDirectory: string
-  contextsRoot: string
+  stationsRoot: string
 }): Promise<ReturnType<typeof hostedSyncInput>> => {
-  await rm(input.contextsRoot, { recursive: true, force: true })
-  await mkdir(input.contextsRoot, { mode: 0o700 })
+  await rm(input.stationsRoot, { recursive: true, force: true })
+  await mkdir(input.stationsRoot, { mode: 0o700 })
   await rm(join(input.stateDirectory, "hosted-staging"), {
     recursive: true,
     force: true,
@@ -171,7 +179,7 @@ const createRecoverableHostedStage = async (input: {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
   const controller = startRemoteHostingController({ runtime,
     stateDirectory: input.stateDirectory,
-    contextsRoot: input.contextsRoot,
+    stationsRoot: input.stationsRoot,
     machineId: "brian@dev.internal",
     hosting: hostingRecoveryStub,
     writer,
@@ -208,13 +216,13 @@ const filesystemDocument = (legacy: string): StateDocument => {
   }
   return {
     ...document(),
-    contexts: [
+    stations: [
       {
-        ...document().contexts[0]!,
+        ...document().stations[0]!,
         sessions: [rebase(active)],
       },
     ],
-    archived: [{ contextId: "workers", session: rebase(archived) }],
+    archived: [{ stationId: "workers", session: rebase(archived) }],
   }
 }
 
@@ -279,7 +287,7 @@ const createFilesystemWorld = async () => {
   await mkdir(join(legacy, "active"), { mode: 0o700 })
   await privateFile(
     join(legacy, STATE_DOCUMENT_FILENAME),
-    `${JSON.stringify(filesystemDocument(legacy), null, 2)}\n`,
+    `${JSON.stringify(preRename(filesystemDocument(legacy)), null, 2)}\n`,
   )
   await privateFile(join(legacy, "conversations/active.jsonl"), "active\n")
   await privateFile(join(legacy, "conversations/archived.jsonl"), "archived\n")
@@ -321,7 +329,7 @@ describe("remote durable-state migration", () => {
       document: source,
     })
 
-    const active = migrated.contexts[0]!.sessions[0]!
+    const active = migrated.stations[0]!.sessions[0]!
     const archived = migrated.archived[0]!.session
     expect(active.run?.kind === "conversation" && active.run.sessionFile).toBe(
       `${targetState}/conversations/active.jsonl`,
@@ -343,7 +351,7 @@ describe("remote durable-state migration", () => {
       cwd: rawLaunchOf(active).cwd,
       env: rawLaunchOf(active).env,
       card: active.card,
-      draw: migrated.contexts[0]!.draw,
+      draw: migrated.stations[0]!.draw,
       invocations: migrated.invocations,
       revision: migrated.revision,
       token: active.token,
@@ -351,7 +359,7 @@ describe("remote durable-state migration", () => {
       cwd: `${sourceRoot}/opaque-cwd`,
       env: { OPAQUE_PATH: `${sourceRoot}/opaque-env` },
       card: {
-        context: { opaque: `${sourceRoot}/opaque-card` },
+        station: { opaque: `${sourceRoot}/opaque-card` },
         agent: null,
       },
       draw: { opaque: `${sourceRoot}/opaque-draw` },
@@ -373,11 +381,11 @@ describe("remote durable-state migration", () => {
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
-      document: JSON.parse(JSON.stringify(document())),
+      document: preRename(document()),
       now,
     })
     const stamp = new Date(now).toISOString()
-    expect(migrated.contexts[0]!.sessions[0]).toMatchObject({ createdAt: stamp, lastActiveAt: stamp })
+    expect(migrated.stations[0]!.sessions[0]).toMatchObject({ createdAt: stamp, lastActiveAt: stamp })
     expect(migrated.archived[0]!.session).toMatchObject({ createdAt: stamp, lastActiveAt: stamp })
   })
 
@@ -421,7 +429,7 @@ describe("remote durable-state migration", () => {
         summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 },
       },
     }
-    source.contexts[0]!.sessions.push(branchy)
+    source.stations[0]!.sessions.push(branchy)
 
     const migrated = rewriteRemoteStateDocumentV1({
       remoteUid: "1000",
@@ -429,7 +437,7 @@ describe("remote durable-state migration", () => {
       persistentStateDirectory: targetState,
       document: source,
     })
-    const moved = migrated.contexts[0]!.sessions[1]!
+    const moved = migrated.stations[0]!.sessions[1]!
     const targetDir = `${targetState}/conversations/branchy`
     if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
     expect(moved.run.stateDir).toBe(targetDir)
@@ -448,7 +456,7 @@ describe("remote durable-state migration", () => {
     const summary = { status: "exited" as const, revision: 3, epoch: 2, pendingRequests: 0 }
     const configured = (launch: ConfiguredAgentLaunchRecord): StateDocument => {
       const source = document()
-      source.contexts[0]!.sessions.push({
+      source.stations[0]!.sessions.push({
         ...conversation("branchy"),
         launch,
         run: { kind: "conversation", program: "pi", stateDir: sourceDir, summary },
@@ -465,7 +473,7 @@ describe("remote durable-state migration", () => {
         env: { PROGRAM_HOME: `${sourceDir}/home`, CALLER_HOME: "/home/brian" },
       }),
     })
-    const moved = migrated.contexts[0]!.sessions[1]!
+    const moved = migrated.stations[0]!.sessions[1]!
     const targetDir = `${targetState}/conversations/branchy`
     if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
     expect(moved.run.stateDir).toBe(targetDir)
@@ -492,7 +500,7 @@ describe("remote durable-state migration", () => {
     const summary = { status: "exited" as const, revision: 3, epoch: 3, pendingRequests: 0 }
     const switched = (retired: readonly string[]): StateDocument => {
       const source = document()
-      source.contexts[0]!.sessions.push({
+      source.stations[0]!.sessions.push({
         ...conversation("branchy"),
         launch: { kind: "configured-agent" },
         run: { kind: "conversation", program: "fake-b", stateDir: sourceDir, summary, retired },
@@ -505,7 +513,7 @@ describe("remote durable-state migration", () => {
       persistentStateDirectory: targetState,
       document: switched([`${sourceRoot}/conversations/branchy`, `${sourceRoot}/conversations/branchy-a`]),
     })
-    const moved = migrated.contexts[0]!.sessions[1]!
+    const moved = migrated.stations[0]!.sessions[1]!
     if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
     expect(moved.run.stateDir).toBe(`${targetState}/conversations/branchy-b`)
     /* Every place an earlier program kept is under the new store, by its
@@ -525,7 +533,7 @@ describe("remote durable-state migration", () => {
     const sourceDir = `${sourceRoot}/conversations/branchy`
     const summary = { status: "exited" as const, revision: 3, epoch: 2, pendingRequests: 0 }
     const source = document()
-    source.contexts[0]!.sessions.push({
+    source.stations[0]!.sessions.push({
       ...conversation("branchy"),
       launch: { kind: "configured-agent" },
       run: {
@@ -548,7 +556,7 @@ describe("remote durable-state migration", () => {
       persistentStateDirectory: targetState,
       document: source,
     })
-    const moved = migrated.contexts[0]!.sessions[1]!
+    const moved = migrated.stations[0]!.sessions[1]!
     if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
     expect(moved.run.stateDir).toBe(`${targetState}/conversations/branchy`)
     /* The owned root is a relative descendant and follows the state
@@ -566,7 +574,7 @@ describe("remote durable-state migration", () => {
     const sourceDir = `${sourceRoot}/conversations/branchy`
     const stateDirRecord = (launch: LaunchRecord): StateDocument => {
       const source = document()
-      source.contexts[0]!.sessions.push({
+      source.stations[0]!.sessions.push({
         ...conversation("branchy"),
         launch,
         run: { kind: "conversation", program: "pi", stateDir: sourceDir, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
@@ -589,20 +597,20 @@ describe("remote durable-state migration", () => {
     /* A launch that names nothing under the root has nothing to rebase and is not refused. */
     const elsewhere = stateDirRecord({ executable: "/usr/bin/pi", args: ["--resume", "abc"] })
     expect(rawLaunchOf(rewriteRemoteStateDocumentV1({ remoteUid: "1000", legacyStateDirectory: sourceRoot, persistentStateDirectory: targetState, document: elsewhere })
-      .contexts[0]!.sessions[1]!).args).toEqual(["--resume", "abc"])
+      .stations[0]!.sessions[1]!).args).toEqual(["--resume", "abc"])
   })
 
   test("missing, duplicate, or out-of-root transcript bindings are refused", () => {
     const missing = document()
-    rawLaunchOf(missing.contexts[0]!.sessions[0]!).args = ["--session"]
+    rawLaunchOf(missing.stations[0]!.sessions[0]!).args = ["--session"]
     const duplicate = document()
-    const duplicateSession = duplicate.contexts[0]!.sessions[0]!
+    const duplicateSession = duplicate.stations[0]!.sessions[0]!
     rawLaunchOf(duplicateSession).args!.push(
       (duplicateSession.run as { sessionFile: string }).sessionFile,
     )
     const outside = document()
     ;(
-      outside.contexts[0]!.sessions[0]!.run as { sessionFile: string }
+      outside.stations[0]!.sessions[0]!.run as { sessionFile: string }
     ).sessionFile = "/home/brian/other.jsonl"
 
     for (const refused of [missing, duplicate, outside]) {
@@ -623,7 +631,7 @@ describe("remote durable-state migration", () => {
     const retiredLegacy = `${world.legacy}.retired`
     const hostedSync = await createRecoverableHostedStage({
       stateDirectory: world.legacy,
-      contextsRoot: join(world.legacy, "contexts"),
+      stationsRoot: join(world.legacy, "contexts"),
     })
     try {
       await expect(
@@ -699,7 +707,7 @@ describe("remote durable-state migration", () => {
       expect(published).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: TEND_BUILD_ID })
       const restored = restoreStateDocument(published, { now: Date.now(), buildId: TEND_BUILD_ID })
       expect(restored.migrations).toEqual([])
-      expect(restored.document.contexts[0]!.sessions[0]!.createdAt).toBeDefined()
+      expect(restored.document.stations[0]!.sessions[0]!.createdAt).toBeDefined()
       expect((await lstat(join(target, "gateway.json"))).mode & 0o777).toBe(
         0o600,
       )
@@ -711,7 +719,7 @@ describe("remote durable-state migration", () => {
       const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: target })
       const hosted = startRemoteHostingController({ runtime,
         stateDirectory: target,
-        contextsRoot: join(target, "contexts"),
+        stationsRoot: join(target, "contexts"),
         machineId: "brian@dev.internal",
         hosting: hostingRecoveryStub,
         writer,
@@ -729,7 +737,7 @@ describe("remote durable-state migration", () => {
         expect(await directorySnapshot(join(target, "hosted-staging"))).toEqual(
           stagedBefore,
         )
-        const active = writer.current().contexts[0]!.sessions[0]!
+        const active = writer.current().stations[0]!.sessions[0]!
         const archived = writer.current().archived[0]!.session
         expect(active.run?.kind === "conversation" && active.run.sessionFile).toBe(
           join(target, "conversations/active.jsonl"),
@@ -764,13 +772,13 @@ describe("remote durable-state migration", () => {
       await writeFile(join(home, "session.jsonl"), "first\n", { mode: 0o644 })
       await writeFile(join(home, "session-fork-1.jsonl"), "branch\n", { mode: 0o600 })
       await writeFile(join(home, "home/settings.json"), "{}\n", { mode: 0o600 })
-      const standing = JSON.parse(await readFile(join(world.legacy, STATE_DOCUMENT_FILENAME), "utf8")) as StateDocument
-      standing.contexts[0]!.sessions.push({
+      const standing = stationSpelled(JSON.parse(await readFile(join(world.legacy, STATE_DOCUMENT_FILENAME), "utf8"))) as StateDocument
+      standing.stations[0]!.sessions.push({
         ...conversation("branchy"),
         launch: { executable: "/usr/bin/pi", args: ["--mode", "rpc", "--session", join(home, "session-fork-1.jsonl")], env: { PROGRAM_HOME: join(home, "home") } },
         run: { kind: "conversation", program: "pi", stateDir: home, resume: { sessionFile: join(home, "session-fork-1.jsonl") }, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
       })
-      await writeFile(join(world.legacy, STATE_DOCUMENT_FILENAME), `${JSON.stringify(standing, null, 2)}\n`)
+      await writeFile(join(world.legacy, STATE_DOCUMENT_FILENAME), `${JSON.stringify(preRename(standing), null, 2)}\n`)
 
       /* A link inside the directory is not a file of the store's own: refused before anything moves. */
       await symlink(join(world.legacy, "relay.url"), join(home, "elsewhere"))
@@ -806,7 +814,7 @@ describe("remote durable-state migration", () => {
       expect((await lstat(join(movedHome, "session.jsonl"))).mode & 0o777).toBe(0o600)
       expect((await lstat(join(movedHome, "home"))).mode & 0o777).toBe(0o700)
       const moved = JSON.parse(await readFile(join(target, STATE_DOCUMENT_FILENAME), "utf8")) as StateDocument
-      const branchy = moved.contexts[0]!.sessions.find((session) => session.id === "branchy")
+      const branchy = moved.stations[0]!.sessions.find((session) => session.id === "branchy")
       if (branchy?.run?.kind !== "conversation") throw new Error("the record lost its run")
       expect(branchy.run.stateDir).toBe(movedHome)
       expect(rawLaunchOf(branchy).args).toContain(join(movedHome, "session-fork-1.jsonl"))
@@ -1028,8 +1036,8 @@ describe("remote durable-state migration", () => {
       const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: target })
       await writer.write((standing) => ({
         ...standing,
-        contexts: standing.contexts.map((context) => ({
-          ...context,
+        stations: standing.stations.map((station) => ({
+          ...station,
           title: "persistent mutation after retirement interruption",
         })),
       }))
@@ -1048,7 +1056,7 @@ describe("remote durable-state migration", () => {
       ).resolves.toEqual({ kind: "adopted" })
 
       const adopted = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: target })
-      expect(adopted.current().contexts[0]!.title).toBe(
+      expect(adopted.current().stations[0]!.title).toBe(
         "persistent mutation after retirement interruption",
       )
       await adopted.close()
@@ -1118,7 +1126,7 @@ describe("remote durable-state migration", () => {
     }
   })
 
-  test("still refuses a live context session whose transcript is absent", async () => {
+  test("still refuses a live station session whose transcript is absent", async () => {
     const world = await createFilesystemWorld()
     const target = world.service.daemon.stateDirectory
     try {
@@ -1175,8 +1183,8 @@ describe("remote durable-state migration", () => {
       const publishedWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: target })
       await publishedWriter.write((standing) => ({
         ...standing,
-        contexts: standing.contexts.map((context) => ({
-          ...context,
+        stations: standing.stations.map((station) => ({
+          ...station,
           title: "written after publication",
         })),
       }))
@@ -1217,7 +1225,7 @@ describe("remote durable-state migration", () => {
         world.service.service.migrationReceipt.text,
       )
       const adoptedWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: target })
-      expect(adoptedWriter.current().contexts[0]!.title).toBe(
+      expect(adoptedWriter.current().stations[0]!.title).toBe(
         "written after publication",
       )
       await adoptedWriter.close()
@@ -1258,7 +1266,7 @@ describe("remote durable-state migration", () => {
       try {
         expect(writer.current()).toEqual({
           revision: 0,
-          contexts: [],
+          stations: [],
           archived: [],
           invocations: {},
           retainedInvocations: [],

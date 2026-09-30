@@ -12,6 +12,6 @@ export function ConversationPagesFixture() {
       <button className="underline" type="button" onClick={fixture.replace}>Replace timeline</button>
       <button className="underline" type="button" onClick={fixture.interrupt}>Interrupt paint</button>
     </header>
-    <SessionSurface client={fixture.client} session={fixture.session} context={fixture.context} sessions={new Map([[fixture.session.id, fixture.session]])} now={() => Date.now()} />
+    <SessionSurface client={fixture.client} session={fixture.session} station={fixture.station} sessions={new Map([[fixture.session.id, fixture.session]])} now={() => Date.now()} />
   </main>
 }

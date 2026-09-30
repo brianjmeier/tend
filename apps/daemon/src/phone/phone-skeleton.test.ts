@@ -39,7 +39,7 @@ import {
 } from "../../../../packages/renderer/src/client/page-client"
 import { reloadBoardPreferences } from "../../../../packages/renderer/src/boards/board-preferences"
 import { installScreenMark } from "../../../../packages/kit/src/screen"
-import type { ContextHost } from "../contexts/context-hosting"
+import type { StationHost } from "../stations/station-hosting"
 import type { DaemonServer } from "../transport/daemon-server"
 import { createPhoneGateway, gatewayDocumentAt, type PhoneGateway } from "./phone-gateway"
 import type { SessionHost } from "../sessions/session-host"
@@ -48,7 +48,7 @@ import { bootTestHosting, serveTestDaemon, testProcedures } from "../test-suppor
 
 /**
  * The phone's walking skeleton — the M2 gate the mobile plan names (§4):
- * the REAL network arm, the REAL page client, rendered React. A context
+ * the REAL network arm, the REAL page client, rendered React. A station
  * file on disk, the daemon with its phone gateway on 127.0.0.1, a phone
  * that pairs through the front door and rides a session cookie, and
  * `<TendApp>` drawing Home from what came over that wire — then one verb
@@ -61,7 +61,7 @@ type World = {
   root: string
   writer: StateWriter
   sessions: SessionHost
-  host: ContextHost
+  host: StationHost
   server: DaemonServer
   gateway: PhoneGateway
   socketPath: string
@@ -102,8 +102,8 @@ afterEach(async () => {
   }
 })
 
-const contextSource = (id: string, title: string) => `
-import { defineContext, local, type Terminal } from "tend"
+const stationSource = (id: string, title: string) => `
+import { defineStation, local, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
   spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -111,7 +111,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineContext({
+export default defineStation({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -120,14 +120,14 @@ export default defineContext({
 
 const openWorld = async (): Promise<World> => {
   const root = await mkdtemp(join(tmpdir(), "tend-phone-skeleton-"))
-  const contextsRoot = join(root, "contexts")
+  const stationsRoot = join(root, "stations")
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
-  await mkdir(join(contextsRoot, "workers"), { recursive: true })
-  await writeFile(join(contextsRoot, "workers", "tend.context.ts"), contextSource("workers", "Workers"))
+  await mkdir(join(stationsRoot, "workers"), { recursive: true })
+  await writeFile(join(stationsRoot, "workers", "tend.station.ts"), stationSource("workers", "Workers"))
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 })
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
-  const hosting = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath })
+  const hosting = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath })
   const { writer, sessions, host } = hosting
   const gateway = await createPhoneGateway({
     scope: runtime.scope("services"),
@@ -241,7 +241,7 @@ const postsTo = (
   calls.filter((call) => call.method === "POST" && call.path === path)
 
 describe("the phone's walking skeleton", () => {
-  test("a context on disk renders on a paired phone through the real arm, a verb round-trips, a revoke lands on the pairing sentence", async () => {
+  test("a station on disk renders on a paired phone through the real arm, a verb round-trips, a revoke lands on the pairing sentence", async () => {
     const world = await openWorld()
     const { client, deviceId } = await openPairedPhone(world)
     /* The phone entry's two marks: the shell, and the screen read stamped
@@ -253,7 +253,7 @@ describe("the phone's walking skeleton", () => {
     screenStops.push(installScreenMark())
     render(createElement(TendApp, { client }))
 
-    /* Home, drawn from the arm's own stream: the context's row. */
+    /* Home, drawn from the arm's own stream: the station's row. */
     await waitFor(
       () => expect(document.body.textContent ?? "").toContain("Workers"),
       { timeout: 10_000 },
@@ -263,15 +263,15 @@ describe("the phone's walking skeleton", () => {
     /* One verb round-trips through the page client: a session spawned on
        the socket is renamed from the phone, and the snapshot says so. */
     const spawned = await socketRpc(world, "sessions.spawn", {
-      contextId: "workers",
+      stationId: "workers",
       displayName: "worker one",
       launch: { executable: "pi" },
     })
     await client.sessions.rename(spawned.id as string, { displayName: "renamed from the phone" })
     await waitFor(() => {
       const state = client.getState()
-      const session = state.snapshot?.contexts
-        .flatMap((context) => context.sessions)
+      const session = state.snapshot?.stations
+        .flatMap((station) => station.sessions)
         .find((candidate) => candidate.id === spawned.id)
       expect(session?.displayName).toBe("renamed from the phone")
     }, { timeout: 10_000 })
@@ -286,10 +286,10 @@ describe("the phone's walking skeleton", () => {
     }, { timeout: 10_000 })
   }, 40_000)
 
-  test("keeps the phone's last context visible and inert through an outage, then restores its actions after reconnect", async () => {
+  test("keeps the phone's last station visible and inert through an outage, then restores its actions after reconnect", async () => {
     const world = await openWorld()
     await socketRpc(world, "sessions.spawn", {
-      contextId: "workers",
+      stationId: "workers",
       displayName: "worker one",
       launch: { executable: "pi" },
     })
@@ -304,7 +304,7 @@ describe("the phone's walking skeleton", () => {
     screenStops.push(installScreenMark())
     const view = render(createElement(TendApp, { client }))
     /* The phone's Home is the sidebar (page 3 M2, one code path): the
-       context's title press opens its page. */
+       station's title press opens its page. */
     await waitFor(() => expect(view.getByRole("button", { name: "Workers" })).toBeDefined(), { timeout: 10_000 })
     fireEvent.click(view.getByRole("button", { name: "Workers" }))
     const main = view.getByRole("main")
@@ -382,7 +382,7 @@ describe("the phone's walking skeleton", () => {
     })
     await waitFor(() => expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore + 1), { timeout: 10_000 })
     await waitFor(() => {
-      const sessions = client.getState().snapshot?.contexts.flatMap((context) => context.sessions) ?? []
+      const sessions = client.getState().snapshot?.stations.flatMap((station) => station.sessions) ?? []
       expect(sessions.some((candidate) => candidate.displayName === "worker one" && candidate.alive)).toBe(false)
     }, { timeout: 10_000 })
     expect(postsTo(network.calls, "/v1/pair")).toHaveLength(1)

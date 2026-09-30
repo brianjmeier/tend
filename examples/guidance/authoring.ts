@@ -1,11 +1,11 @@
-/** Copy this source into a context directory and edit it as your own. */
+/** Copy this source into a station directory and edit it as your own. */
 export default `---
 name: my-authoring
-description: My preferences when a context, view or example is written or changed in Tend.
+description: My preferences when a station, view or example is written or changed in Tend.
 ---
 
 Start from a shipped example and keep my copy small; do not fork Tend. Read the
-existing context and its tests before proposing a change. Ask what I want to
+existing station and its tests before proposing a change. Ask what I want to
 achieve, which tools and accounts are available, where it runs, which terminal
 and agent or model I prefer, and what (if anything) should be automated.
 
@@ -21,7 +21,7 @@ commit before editing. In a dirty repository, agree a scoped backup or baseline
 that does not treat status output as a backup. After review, offer a scoped
 commit containing only the files I own.
 
-Prefer plain async/await and ordinary React in authored code. Tend contexts are
+Prefer plain async/await and ordinary React in authored code. Tend stations are
 trusted executable source owned by their author; Tend hosts and renders them but
 does not invent their workflow. Report compilation, activation, runtime behavior,
 and view behavior as distinct facts, naming checks actually run and anything

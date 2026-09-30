@@ -198,7 +198,7 @@ describe("the phone's credential at boot", () => {
     expect(held.held()).toBeNull()
   })
 
-  test("a ready phone world with no contexts and no machines is still paired: an empty home is not a lost credential", async () => {
+  test("a ready phone world with no stations and no machines is still paired: an empty home is not a lost credential", async () => {
     const held = store(remembered)
     const client = createFakeTendClient({ status: "connecting" })
     const { result, rerender } = renderHook(() =>
@@ -218,8 +218,8 @@ describe("the phone's credential at boot", () => {
     act(() => {
       client.publish({
         status: "ready",
-        settings: { appearance: "dark", contextsDirectory: "/contexts" },
-        snapshot: { revision: 1, contexts: [], machinePins: [] },
+        settings: { appearance: "dark", stationsDirectory: "/stations" },
+        snapshot: { revision: 1, stations: [], machinePins: [] },
       })
       rerender()
     })
@@ -230,12 +230,12 @@ describe("the phone's credential at boot", () => {
     expect(result.current.state.phase).toBe("paired")
     expect(held.held()).toEqual(remembered)
 
-    /* The last context leaving keeps the pairing too. */
+    /* The last station leaving keeps the pairing too. */
     act(() => {
       client.publish({
         status: "ready",
-        settings: { appearance: "dark", contextsDirectory: "/contexts" },
-        snapshot: { revision: 2, contexts: [], machinePins: [] },
+        settings: { appearance: "dark", stationsDirectory: "/stations" },
+        snapshot: { revision: 2, stations: [], machinePins: [] },
       })
       rerender()
     })

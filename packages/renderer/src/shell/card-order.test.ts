@@ -43,7 +43,7 @@ describe("the order, as a sort", () => {
 })
 
 describe("the same sort inside a drawn section", () => {
-  /* A row the order may not move answers no key: the context placed it, and
+  /* A row the order may not move answers no key: the station placed it, and
      a person dragging their session cards does not get to move it. */
   type Row = { readonly session?: string; readonly object?: string }
   const keyOf = (row: Row) => row.session

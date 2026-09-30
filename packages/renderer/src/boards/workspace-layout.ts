@@ -1,17 +1,17 @@
 /**
  * The workspace is one Ghostty-shaped split tree.
  *
- * Each tile holds one or more context tabs; splits divide space between
+ * Each tile holds one or more station tabs; splits divide space between
  * children in a direction with ratios. Placement is explicit: a fresh
- * renderer holds no tree at all, and a context joins the workspace when
+ * renderer holds no tree at all, and a station joins the workspace when
  * the hand adds it from the picker or drops it there. The daemon never
  * hears about views (docs/views.md), so everything here is plain data
  * in, plain data out.
  *
  * The laws:
  *
- *   - Coverage: a placed context stands in exactly one tile. Contexts
- *     the board gained are unplaced until taken; contexts it lost are
+ *   - Coverage: a placed station stands in exactly one tile. Stations
+ *     the board gained are unplaced until taken; stations it lost are
  *     pruned, and a tile that loses its last tab dissolves, its siblings
  *     absorbing the space.
  *   - The floor: a split is refused when either child would land under a
@@ -25,7 +25,7 @@ import { EMPTY_HISTORY, parseHistory, visit, type TabHistory } from "../shell/hi
 
 export type WorkspaceTile = {
   readonly kind: "tile"
-  /** The context ids this tile holds, bar order. Never empty. */
+  /** The station ids this tile holds, bar order. Never empty. */
   readonly tabs: readonly string[]
   /** The tab standing in front. Always one of `tabs`. */
   readonly active: string
@@ -72,10 +72,10 @@ export const treeTabs = (tree: WorkspaceTree): readonly string[] =>
     : tree.children.flatMap((child) => treeTabs(child.node))
 
 /**
- * Coverage, the picker's reading: the live contexts the tree holds nowhere.
+ * Coverage, the picker's reading: the live stations the tree holds nowhere.
  * Order follows the live ids, so the menu speaks the board's own order.
  */
-export const unplacedContextIds = (
+export const unplacedStationIds = (
   liveIds: readonly string[],
   tree: WorkspaceTree | null,
 ): readonly string[] => {
@@ -186,8 +186,8 @@ export const splitTileAt = (
  * The hand puts a tab in a tile's bar: dropped over the middle from
  * anywhere, or taken from the picker. `beforeTabId` places it in the bar;
  * the same call aimed at the tile it already lives in is the bar's
- * reorder. A context held elsewhere leaves that tile, which dissolves if
- * it kept nothing; a context held nowhere simply joins.
+ * reorder. A station held elsewhere leaves that tile, which dissolves if
+ * it kept nothing; a station held nowhere simply joins.
  */
 export const placeTab = (
   tree: WorkspaceTree,
@@ -231,7 +231,7 @@ export const placeTab = (
 }
 
 /**
- * The hand closes a tab: the context leaves the workspace and waits,
+ * The hand closes a tab: the station leaves the workspace and waits,
  * unplaced, for the picker or a search to bring it back. The tile it
  * empties dissolves; a tree that kept nothing is no tree at all.
  */
@@ -315,7 +315,7 @@ export const adjustDivider = (
 }
 
 /**
- * Coverage, the other way: contexts the board lost leave the tree. A tile
+ * Coverage, the other way: stations the board lost leave the tree. A tile
  * that kept nothing dissolves and its siblings absorb the space; a tree
  * that kept nothing is no tree at all.
  */

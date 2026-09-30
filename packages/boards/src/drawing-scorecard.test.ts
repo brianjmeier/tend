@@ -72,7 +72,7 @@ describe("the scorer counts each defect once", () => {
   })
 
   test("two arrows on one slanted line share it as an axis-aligned pair does", () => {
-    /* Fixture 05's context code ↔ GitHub: two opposed arrows drawn port to
+    /* Fixture 05's station code ↔ GitHub: two opposed arrows drawn port to
        port on one diagonal read as one shaft with a head at each end. */
     const score = scoreDrawing(board([
       arrow("go", { x: 0, y: 0 }, { x: 100, y: 100 }),

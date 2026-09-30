@@ -42,7 +42,7 @@ import { useDismiss } from "../../../kit/src/use-dismiss"
 import { Switch } from "../../../kit/src/view"
 import { ageWord, authorWord, PIN_PX, placeBeside } from "./board-comment-layout"
 
-export type CommentNames = { session: (id: string) => string; context: (id: string) => string }
+export type CommentNames = { session: (id: string) => string; station: (id: string) => string }
 
 /** A pin as the canvas placed it, in the sheet's own pixels. */
 export type PinView = {

@@ -530,19 +530,19 @@ export type BoardRecord = {
   comments?: BoardComment[]
 }
 
-/** The hand behind a selection. Context code selects as the user. */
-/** Whose hand: the user's, a conversation's, or a context's — the same
+/** The hand behind a selection. Station code selects as the user. */
+/** Whose hand: the user's, a conversation's, or a station's — the same
  *  three owners a board can have. */
-export type BoardSelector = "user" | { session: string } | { context: string }
+export type BoardSelector = "user" | { session: string } | { station: string }
 
 export type BoardsRecord = Record<string, BoardRecord>
 
 /* The bounds. A board is a drawing someone reads, not a log: over any of
    these the patch refuses speakably rather than dropping a stroke. */
 export const BOARDS_MAX_PER_SESSION = 8
-/** A context's boards are keyed by what the context draws about (a workspace
+/** A station's boards are keyed by what the station draws about (a workspace
  *  may keep a notes board), so the shelf is wider than a conversation's. */
-export const BOARDS_MAX_PER_CONTEXT = 64
+export const BOARDS_MAX_PER_STATION = 64
 export const BOARD_MAX_SHAPES = 500
 export const BOARD_MAX_PATH_POINTS = 2_000
 export const BOARD_MAX_HTML_CHARS = 131_072
@@ -629,10 +629,10 @@ export const expectOneOf = <T extends string>(
 
 const decodeSelector = (value: unknown, where: string, refuse: Refuse): BoardSelector => {
   if (value === "user") return "user"
-  if (!isRecord(value)) refuse(`${where} must be "user", {session} or {context}`)
-  if (Object.hasOwn(value, "context")) {
-    expectKeys(value, ["context"], [], where, refuse)
-    return { context: expectId(value.context, `${where}.context`, refuse) }
+  if (!isRecord(value)) refuse(`${where} must be "user", {session} or {station}`)
+  if (Object.hasOwn(value, "station")) {
+    expectKeys(value, ["station"], [], where, refuse)
+    return { station: expectId(value.station, `${where}.station`, refuse) }
   }
   expectKeys(value, ["session"], [], where, refuse)
   return { session: expectId(value.session, `${where}.session`, refuse) }
@@ -1056,8 +1056,8 @@ export const cloneBoard = (board: BoardRecord): BoardRecord => ({
         selectedBy:
           board.selectedBy === "user"
             ? "user"
-            : "context" in board.selectedBy
-              ? { context: board.selectedBy.context }
+            : "station" in board.selectedBy
+              ? { station: board.selectedBy.station }
               : { session: board.selectedBy.session },
       }),
   ...(board.comments === undefined ? {} : { comments: board.comments.map(cloneBoardComment) }),

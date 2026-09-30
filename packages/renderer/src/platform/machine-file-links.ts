@@ -51,10 +51,10 @@ export const openMachineFileLink = (
   return true
 }
 
-/** Which machine a context's file links open on: the machine that HOLDS the
- *  context, not the one its definition declares. Mid-migration the holder
+/** Which machine a station's file links open on: the machine that HOLDS the
+ *  station, not the one its definition declares. Mid-migration the holder
  *  has already moved while the declaration still names the old machine, and
- *  a context two machines claim declares nothing at all — routing by the
+ *  a station two machines claim declares nothing at all — routing by the
  *  declaration opened the wrong machine, or refused (ledger 298/299). */
 export const fileLinkHostOf = (
   pin:

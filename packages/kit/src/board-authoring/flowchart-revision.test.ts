@@ -5,7 +5,7 @@ import { boardDrawingBounds } from "../../../boards/src/board-fit"
 import { flowchartSource, reviseFlowchart } from "./flowchart-revision"
 import { mermaidFlowchart } from "./mermaid-flowchart"
 
-const destination = { context: "ctx", board: "design" } as const
+const destination = { station: "ctx", board: "design" } as const
 const source = `flowchart TD
   A[Receive request] --> B{Valid?}
   B -->|yes| C[Publish]

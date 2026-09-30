@@ -1,7 +1,7 @@
 # ST-29 — Station names for authored source and its roots
 
 ID: ST-29
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-26
 Spec: [Stations](../spec.md)
@@ -45,3 +45,5 @@ loads through an explicit, testable transition.
 2026-09-26 — `tend.station.ts` is already accepted in discovery. This ticket
 finishes custody of source files and directories; it does not mutate Brian's
 installed tree on its own.
+
+2026-09-30 — Entry `tend.station.ts` (legacy `tend.context.ts` still read; both in one directory refuses), settings key `stationsDirectory` (`contextsDirectory` read as an alias; both refuse), default root `~/.config/tend/stations` unless only a `contexts` root exists, examples under `examples/stations/`, builder `station-builder` (the old `context-builder` copy is still found). Tend never moves an existing root; Brian's is ST-32.

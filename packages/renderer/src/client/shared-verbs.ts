@@ -17,8 +17,8 @@ import type {
   TendBoardViewerFace,
   TendArchiveListing,
   TendStationChange,
-  TendContextLoadReceipt,
-  TendContextRequest,
+  TendStationLoadReceipt,
+  TendStationRequest,
   TendRequestOutcome,
   TendArchivedSession,
   TendArchivedBoard,
@@ -91,11 +91,11 @@ const decodeArchiveListing = (value: unknown): TendArchiveListing => ({
   unreachable: isObject(value) ? decodeUnreachable(value.unreachable) : [],
 })
 
-const decodeContextLoadReceipt = (value: unknown): TendContextLoadReceipt => {
+const decodeStationLoadReceipt = (value: unknown): TendStationLoadReceipt => {
   if (
     !isObject(value) ||
     typeof value.requestId !== "string" ||
-    typeof value.contextId !== "string" ||
+    typeof value.stationId !== "string" ||
     typeof value.destinationName !== "string" ||
     !isObject(value.activation) ||
     typeof value.activation.machine !== "string" ||
@@ -103,11 +103,11 @@ const decodeContextLoadReceipt = (value: unknown): TendContextLoadReceipt => {
     typeof value.activation.revision !== "number" ||
     (value.viewStatus !== "absent" && value.viewStatus !== "built" && value.viewStatus !== "failed")
   ) {
-    throw new Error("The daemon answered a malformed context load receipt.")
+    throw new Error("The daemon answered a malformed station load receipt.")
   }
   return {
     requestId: value.requestId,
-    contextId: value.contextId,
+    stationId: value.stationId,
     destinationName: value.destinationName,
     activation: { machine: value.activation.machine, fingerprint: value.activation.fingerprint, revision: value.activation.revision },
     viewStatus: value.viewStatus,
@@ -116,13 +116,13 @@ const decodeContextLoadReceipt = (value: unknown): TendContextLoadReceipt => {
 
 const isStringList = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((item) => typeof item === "string")
 const isChangeAuthor = (value: unknown): value is TendStationChange["author"] =>
-  isObject(value) && ((value.kind === "user") || (value.kind === "session" && typeof value.id === "string" && typeof value.machine === "string") || (value.kind === "context" && typeof value.id === "string"))
-const decodeContextChange = (value: unknown): TendStationChange => {
+  isObject(value) && ((value.kind === "user") || (value.kind === "session" && typeof value.id === "string" && typeof value.machine === "string") || (value.kind === "station" && typeof value.id === "string"))
+const decodeStationChange = (value: unknown): TendStationChange => {
   if (
     !isObject(value) ||
     typeof value.at !== "string" ||
     typeof value.requestId !== "string" ||
-    typeof value.contextId !== "string" ||
+    typeof value.stationId !== "string" ||
     (value.from !== null && typeof value.from !== "string") ||
     (value.to !== null && typeof value.to !== "string") ||
     !isObject(value.files) ||
@@ -134,17 +134,17 @@ const decodeContextChange = (value: unknown): TendStationChange => {
     typeof value.subject !== "string" ||
     typeof value.body !== "string"
   ) {
-    throw new Error("The daemon answered a malformed context change.")
+    throw new Error("The daemon answered a malformed station change.")
   }
   return {
-    at: value.at, requestId: value.requestId, contextId: value.contextId, from: value.from, to: value.to,
+    at: value.at, requestId: value.requestId, stationId: value.stationId, from: value.from, to: value.to,
     files: { added: value.files.added, changed: value.files.changed, removed: value.files.removed, omitted: value.files.omitted },
     author: value.author, subject: value.subject, body: value.body,
   }
 }
-const decodeContextHistory = (value: unknown): readonly TendStationChange[] => {
-  if (!isObject(value) || !Array.isArray(value.changes)) throw new Error("The daemon answered a malformed context history.")
-  return value.changes.map(decodeContextChange)
+const decodeStationHistory = (value: unknown): readonly TendStationChange[] => {
+  if (!isObject(value) || !Array.isArray(value.changes)) throw new Error("The daemon answered a malformed station history.")
+  return value.changes.map(decodeStationChange)
 }
 
 const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult => {
@@ -173,7 +173,7 @@ const decodeArchivedSessions = (
   return value.sessions.map((entry) => {
     if (
       !isObject(entry) ||
-      typeof entry.contextId !== "string" ||
+      typeof entry.stationId !== "string" ||
       typeof entry.id !== "string" ||
       typeof entry.displayName !== "string" ||
       (entry.subtitle !== undefined && typeof entry.subtitle !== "string")
@@ -181,7 +181,7 @@ const decodeArchivedSessions = (
       throw new Error("The daemon answered a malformed archived-sessions list.")
     }
     return {
-      contextId: entry.contextId,
+      stationId: entry.stationId,
       id: entry.id,
       displayName: entry.displayName,
       ...(entry.subtitle === undefined ? {} : { subtitle: entry.subtitle }),
@@ -221,8 +221,8 @@ const decodeMessageAuthor = (value: unknown, malformed: () => never = malformedM
     if (value.kind === "agent" && typeof value.sessionId === "string") {
       return { kind: "agent", sessionId: value.sessionId }
     }
-    if (value.kind === "context" && typeof value.contextId === "string") {
-      return { kind: "context", contextId: value.contextId }
+    if (value.kind === "station" && typeof value.stationId === "string") {
+      return { kind: "station", stationId: value.stationId }
     }
   }
   return malformed()
@@ -244,9 +244,9 @@ const decodeRequestOutcome = (value: unknown): TendRequestOutcome => {
 
 /** The rows `requests.list` answers — every field checked, `kind`, `input`
  *  and `result` carried verbatim. */
-const decodeRequestList = (value: unknown): readonly TendContextRequest[] => {
+const decodeRequestList = (value: unknown): readonly TendStationRequest[] => {
   if (!isObject(value) || !Array.isArray(value.requests)) return malformedRequests()
-  return value.requests.map((entry): TendContextRequest => {
+  return value.requests.map((entry): TendStationRequest => {
     if (
       !isObject(entry) ||
       typeof entry.id !== "string" ||
@@ -340,7 +340,7 @@ const decodeStation = (value: unknown): TendStation => {
     !isObject(value) ||
     typeof value.name !== "string" ||
     !isStationOrigin(value.origin) ||
-    (value.contextId !== undefined && typeof value.contextId !== "string") ||
+    (value.stationId !== undefined && typeof value.stationId !== "string") ||
     (value.title !== undefined && typeof value.title !== "string") ||
     (value.needsSetup !== undefined && typeof value.needsSetup !== "string")
   ) {
@@ -350,7 +350,7 @@ const decodeStation = (value: unknown): TendStation => {
   return {
     name: value.name,
     origin: value.origin,
-    ...(value.contextId === undefined ? {} : { contextId: value.contextId }),
+    ...(value.stationId === undefined ? {} : { stationId: value.stationId }),
     ...(value.title === undefined ? {} : { title: value.title }),
     ...(settings === undefined ? {} : { settings }),
     ...(value.needsSetup === undefined ? {} : { needsSetup: value.needsSetup }),
@@ -374,18 +374,18 @@ const decodeRepairReceipt = (value: unknown): { readonly sessionId: string } => 
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
 export interface ProcedurePorts {
-  readonly releaseContext: TendClientPort["releaseStation"]
+  readonly releaseStation: TendClientPort["releaseStation"]
   readonly listStations: TendClientPort["listStations"]
   readonly customizeStation: TendClientPort["customizeStation"]
   readonly configureStation: TendClientPort["configureStation"]
   readonly repairStation: TendClientPort["repairStation"]
   readonly listCredentials: TendClientPort["listCredentials"]
   readonly enterCredential: TendClientPort["enterCredential"]
-  readonly loadContext: TendClientPort["loadContext"]
+  readonly loadStation: TendClientPort["loadStation"]
   readonly stationHistory: TendClientPort["stationHistory"]
   readonly listRequests: TendClientPort["listRequests"]
   readonly refuseRequest: TendClientPort["refuseRequest"]
-  readonly configureContext: TendClientPort["configureContext"]
+  readonly configureStationDefaults: TendClientPort["configureStationDefaults"]
   readonly patchBoard: TendClientPort["patchBoard"]
   readonly boardArchive: TendClientPort["boardArchive"]
   readonly boardComments: TendClientPort["boardComments"]
@@ -394,7 +394,7 @@ export interface ProcedurePorts {
   readonly machineFiles: TendClientPort["machineFiles"]
   readonly chatVerbs: ChatVerbs
   readonly dispatchAction: TendClientPort["dispatchAction"]
-  readonly contextPrograms: TendClientPort["contextPrograms"]
+  readonly stationPrograms: TendClientPort["stationPrograms"]
   readonly gateway: TendGatewayPort
   readonly composer: TendClientPort["composer"]
 }
@@ -406,8 +406,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     /* One shot, no invocation id: the pin is a durable fact the next
        snapshot reports, so an answer lost in flight is read off the board
        rather than replayed from a receipt. */
-    releaseContext: async (contextId) => {
-      await call("host.release", { contextId })
+    releaseStation: async (stationId) => {
+      await call("host.release", { stationId })
     },
     listStations: async () => decodeStations(await call("stations.list", {})),
     customizeStation: async (name) => {
@@ -424,16 +424,16 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     /* The request rides whole — the daemon's schema is the arbiter — and
        only the facts the page acts on come back decoded (CB-01). */
-    loadContext: async (request) => decodeContextLoadReceipt(await call("stations.load", request)),
-    stationHistory: async (contextId) => decodeContextHistory(await call("stations.history", { contextId })),
-    listRequests: async (contextId) => decodeRequestList(await call("requests.list", { contextId })),
+    loadStation: async (request) => decodeStationLoadReceipt(await call("stations.load", request)),
+    stationHistory: async (stationId) => decodeStationHistory(await call("stations.history", { stationId })),
+    listRequests: async (stationId) => decodeRequestList(await call("requests.list", { stationId })),
     /* The person's Refuse: the one settle the app offers, stamped by the
        daemon as the person on either shell. */
-    refuseRequest: async (contextId, id, refusal) => {
-      await call("requests.settle", { id, contextId, refusal })
+    refuseRequest: async (stationId, id, refusal) => {
+      await call("requests.settle", { id, stationId, refusal })
     },
-    configureContext: async (contextId, change) => {
-      await call("contexts.configure", { contextId, model: change.model })
+    configureStationDefaults: async (stationId, change) => {
+      await call("stations.configureDefaults", { stationId, model: change.model })
     },
     patchBoard: async (input: BoardPatchInput) => {
       await call("board.patch", input)
@@ -480,8 +480,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       revive: async (id) => {
         await call("sessions.revive", { id })
       },
-      move: async (id, contextId) => {
-        await call("sessions.move", { id, contextId })
+      move: async (id, stationId) => {
+        await call("sessions.move", { id, stationId })
       },
       archive: async (id) => {
         await call("sessions.archive", { id })
@@ -555,16 +555,16 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
         await call("sessions.configure", { id: sessionId, ...change })
       },
     },
-    /* The §8 dispatcher: the context's own action route, the answer's JSON
+    /* The §8 dispatcher: the station's own action route, the answer's JSON
        as the resolution, a refusal's speakable sentence as the rejection. */
-    dispatchAction: async (contextId, action, input, start) =>
+    dispatchAction: async (stationId, action, input, start) =>
       (start === undefined
-        ? await call(`actions.${contextId}.${action}`, input)
-        : await call("contexts.start", { contextId, action, input, program: start.program })) as object,
+        ? await call(`actions.${stationId}.${action}`, input)
+        : await call("stations.start", { stationId, action, input, program: start.program })) as object,
     /* The start picker's read (AG-03), decoded like the conversation's. */
-    contextPrograms: async (contextId, signal): Promise<ConversationProgramsAnswer> =>
-      decodeConversationProgramsAnswer(await call("contexts.programs", { contextId }, signal), "contexts.programs", (message) => {
-        throw new Error(`The daemon answered contexts.programs with a malformed list: ${message}.`)
+    stationPrograms: async (stationId, signal): Promise<ConversationProgramsAnswer> =>
+      decodeConversationProgramsAnswer(await call("stations.programs", { stationId }, signal), "stations.programs", (message) => {
+        throw new Error(`The daemon answered stations.programs with a malformed list: ${message}.`)
       }),
     /* The phone gateway's governance (mobile §1): four socket-only
        procedures, each answering the whole status. */

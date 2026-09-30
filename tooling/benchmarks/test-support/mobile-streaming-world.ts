@@ -18,9 +18,9 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   const session = { id: "chat", displayName: "Performance conversation", alive: true, machine: "local", terminal: "conversation" as const,
-    terminalSessionId: null, token: "synthetic", launch: { executable: "unused" }, card: { context: null, agent: null },
+    terminalSessionId: null, token: "synthetic", launch: { executable: "unused" }, card: { station: null, agent: null },
     run: { kind: "conversation" as const, program: "pi", sessionFile: "/unused", summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 } } }
-  await writer.write(document => ({ ...document, contexts: [{ id: "context", title: "Synthetic", updatedRevision: 1,
+  await writer.write(document => ({ ...document, stations: [{ id: "station", title: "Synthetic", updatedRevision: 1,
     draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }] }))
   /* The program's own message objects ride each row's `detail`; the wire
      projects them as `messages` (SDK-03 `legacy-wire.ts`). The rows carry no
@@ -86,7 +86,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   } })
   return { client, traffic,
     sourceBytes: () => Buffer.byteLength(JSON.stringify(state)),
-    publishBoard: (draw: unknown) => writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context, draw })) })),
+    publishBoard: (draw: unknown) => writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, draw })) })),
     disconnect: () => Promise.all([...cancellations].map(cancel => cancel())),
     async close() { closed = true; await Promise.all([...cancellations].map(cancel => cancel())); await server.stop(); await runtime.dispose(); pager.close(); await rm(directory, { recursive: true, force: true }) },
   }

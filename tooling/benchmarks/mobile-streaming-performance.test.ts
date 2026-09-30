@@ -63,7 +63,7 @@ test("a large board on a slow link does not block a conversation read or replace
     expect(performance.now() - start).toBeLessThan(1500)
     expect(world.client.getState().snapshot).toEqual(initial)
     await eventually(() => world.client.getState().snapshot?.revision !== initial?.revision)
-    expect(world.client.getState().snapshot?.contexts[0]?.draw).toEqual({ text })
+    expect(world.client.getState().snapshot?.stations[0]?.draw).toEqual({ text })
     expect(world.client.getState().status).toBe("ready")
   } finally { await world.close() }
 }, 35000)

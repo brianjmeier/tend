@@ -26,7 +26,7 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
   window.__TAURI__ = { core: { invoke: async (command, args) => {
     calls.push(command);
     requests.push({ command, args });
-    if (command === "plugin:pairing|pairing_draft") return options.context ?? { initialCode: "", appearance: "light" };
+    if (command === "plugin:pairing|pairing_draft") return options.station ?? { initialCode: "", appearance: "light" };
     if (command === "plugin:pairing|return_to_connection" || command === "plugin:barcode-scanner|cancel") return;
     if (command.endsWith("permissions")) return { camera: permission };
     if (command === "take_opened_url") return options.incoming ?? null;
@@ -66,7 +66,7 @@ const enter = (window, value) => {
 test("a code handoff replaces an old direct route through lookup without opening the camera", async () => {
   const view = await launcher("?connect=1", "granted", {
     address: "https://tend-relay.tend-relay.workers.dev/i/old/m/machine/",
-    context: { initialCode: "ABCD-EFGH", appearance: "dark" },
+    station: { initialCode: "ABCD-EFGH", appearance: "dark" },
     fetch: async () => Response.json({ home: "new-home" }),
   });
   expect(view.fetches).toHaveLength(1);
@@ -78,7 +78,7 @@ test("a code handoff replaces an old direct route through lookup without opening
 
 test("a code handoff also replaces the remembered sealed line on successful lookup", async () => {
   const view = await launcher("?connect=1", "granted", {
-    context: { initialCode: "ABCD-EFGH" },
+    station: { initialCode: "ABCD-EFGH" },
     fetch: async () => Response.json({ home: "new-home" }),
     probe: async () => true,
   });
@@ -89,8 +89,8 @@ test("a code handoff also replaces the remembered sealed line on successful look
 
 test("handoff waits for its draft and appearance before showing UI or starting the camera", async () => {
   let release;
-  const context = new Promise(resolve => { release = resolve; });
-  const { window, calls } = await launcher("?scan=1", "granted", { context });
+  const station = new Promise(resolve => { release = resolve; });
+  const { window, calls } = await launcher("?scan=1", "granted", { station });
   expect(window.document.documentElement.hasAttribute("data-booting")).toBe(true);
   expect(calls).toEqual(["plugin:pairing|pairing_draft"]);
   release({ initialCode: "ABCD", appearance: "light" });
@@ -150,7 +150,7 @@ test("a stalled lookup releases the form and ignores an answer arriving after ti
 });
 
 test("camera denial preserves the handoff draft and leaves the same form available", async () => {
-  const { window, calls } = await launcher("?scan=1", "denied", { context: { initialCode: "7KQ4", appearance: "dark" } });
+  const { window, calls } = await launcher("?scan=1", "denied", { station: { initialCode: "7KQ4", appearance: "dark" } });
   expect(calls).not.toContain("plugin:barcode-scanner|scan");
   expect(window.document.getElementById("main-status").textContent).toContain("camera");
   expect(window.document.getElementById("code").value).toBe("7KQ4");
@@ -281,7 +281,7 @@ test("a navigation that never leaves the launcher releases the form", async () =
 
 
 test.each([390, 820])("camera at %ipx is fullscreen on phones and inline beside the preserved tablet form", async width => {
-  const { window, requests } = await launcher("?scan=1", "granted", { width, context: { initialCode: "7KQ4", appearance: "dark" } });
+  const { window, requests } = await launcher("?scan=1", "granted", { width, station: { initialCode: "7KQ4", appearance: "dark" } });
   const style = element => window.getComputedStyle(window.document.getElementById(element));
   expect(style("camera").position).toBe(width < 600 ? "fixed" : "static");
   expect(window.getComputedStyle(window.document.querySelector(".code-row")).visibility || "visible").toBe(width < 600 ? "hidden" : "visible");

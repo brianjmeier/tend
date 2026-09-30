@@ -27,12 +27,12 @@ type ScenarioEvent = { at: number } & ({ kind: "spawn"; pid: number } | { kind: 
 const events = async (root: string): Promise<ScenarioEvent[]> =>
   (await readFile(join(root, "events.log"), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line) as ScenarioEvent)
 
-/** Install owned sibling files beside a generated context file; nothing else enters the directory. */
-const installContext = async (contextsRoot: string, id: string, files: string[], source: string) => {
-  const directory = join(contextsRoot, id)
+/** Install owned sibling files beside a generated station file; nothing else enters the directory. */
+const installStation = async (stationsRoot: string, id: string, files: string[], source: string) => {
+  const directory = join(stationsRoot, id)
   await mkdir(directory, { recursive: true })
   for (const file of files) await cp(Bun.fileURLToPath(new URL(file, import.meta.url)), join(directory, file))
-  await writeFile(join(directory, "tend.context.ts"), source)
+  await writeFile(join(directory, "tend.station.ts"), source)
   return directory
 }
 
@@ -40,7 +40,7 @@ const openFixture = async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-lifecycle-daemon-")))
   const runtime = createDaemonRuntime()
   try {
-    const contextsRoot = join(root, "contexts")
+    const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state"), socketPath = join(root, "tend.sock"), repository = join(root, "repository")
     const run = async (args: string[], cwd?: string) => {
       const child = Bun.spawn(args, { cwd, stdin: "ignore", stdout: "ignore", stderr: "pipe" })
@@ -53,21 +53,21 @@ const openFixture = async () => {
     await run([git, "add", "."], repository)
     await run([git, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "fixture"], repository)
     const rosterPath = join(root, "roster.json")
-    const directory = await installContext(contextsRoot, "workers", ["context.ts", "store.ts", "workspaces.ts", "scenario-program.ts", "terminal.ts"], `
-import { lifecycleContext } from "./context"
+    const directory = await installStation(stationsRoot, "workers", ["station.ts", "store.ts", "workspaces.ts", "scenario-program.ts", "terminal.ts"], `
+import { lifecycleStation } from "./station"
 import { lifecycleStore } from "./store"
 import { lifecycleWorkspaces } from "./workspaces"
 import { scenarioEnvironment, scenarioProgram } from "./scenario-program"
 import { processTerminal } from "./terminal"
 import { createCommandRunner } from "./command"
-export default lifecycleContext({
+export default lifecycleStation({
   store: lifecycleStore(${JSON.stringify(rosterPath)}), terminal: processTerminal(),
   program: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}),
   scenarioEnvironment: scenarioEnvironment(${JSON.stringify(root)}),
   workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(root)}, repository: ${JSON.stringify(repository)}, gitExecutable: ${JSON.stringify(git)}, commands: createCommandRunner(tend) }),
 })
 `)
-    await cp(Bun.fileURLToPath(new URL("../../../../examples/contexts/pr-reviewers/command.ts", import.meta.url)), join(directory, "command.ts"))
+    await cp(Bun.fileURLToPath(new URL("../../../../examples/stations/pr-reviewers/command.ts", import.meta.url)), join(directory, "command.ts"))
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
@@ -75,7 +75,7 @@ export default lifecycleContext({
     const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
     const conversations = createConversationHost({ scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
-    const host = startTestHosting({ runtime, contextsRoot, stateDirectory, writer, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
+    const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
     const hosting = { writer, sessions, host }
     await serveTestDaemon(runtime, hosting, socketPath, { procedures: testProcedures(hosting, { machineFiles: files }), server: { conversations } })
     const rpc = async (name: string, input: Record<string, unknown> = {}) => {
@@ -86,7 +86,7 @@ export default lifecycleContext({
       return body
     }
     await host.tick()
-    return { root, contextsRoot, sessions, host, rpc, store: lifecycleStore(rosterPath),
+    return { root, stationsRoot, sessions, host, rpc, store: lifecycleStore(rosterPath),
       close: async () => { await runtime.dispose(); await rm(root, { recursive: true, force: true }) } }
   } catch (error) { await runtime.dispose(); await rm(root, { recursive: true, force: true }); throw error }
 }
@@ -123,12 +123,12 @@ test("the real daemon admits explicit scenarios, tracks children and mail, then 
 
 test("moving a supervisor detaches its whole remaining subtree under the new root", async () => {
   const fixture = await openFixture()
-  const { rpc, store, contextsRoot, host } = fixture
+  const { rpc, store, stationsRoot, host } = fixture
   try {
-    await installContext(contextsRoot, "shells", ["terminal.ts", "scenario-program.ts"], `import { defineContext, local } from "tend"
+    await installStation(stationsRoot, "shells", ["terminal.ts", "scenario-program.ts"], `import { defineStation, local } from "tend"
 import { processTerminal } from "./terminal"
 import { scenarioProgram } from "./scenario-program"
-export default defineContext({ id: "shells", title: "Shells", machine: local({ terminal: processTerminal(),
+export default defineStation({ id: "shells", title: "Shells", machine: local({ terminal: processTerminal(),
   agent: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}) }) })`)
     await host.tick()
     const admitted = await rpc("actions.workers.delegate", { role: "frontline", goal: "Root", scenario: JSON.stringify({
@@ -138,7 +138,7 @@ export default defineContext({ id: "shells", title: "Shells", machine: local({ t
     }) })
     const entries = await until(async () => { const { entries } = await store.read(); return entries.length === 3 && entries.every((entry) => entry.sessionId) ? entries : undefined })
     const top = entries.find((entry) => entry.slot === admitted.slot)!, middle = entries.find((entry) => entry.goal === "Middle")!, deep = entries.find((entry) => entry.goal === "Deep")!
-    await rpc("sessions.move", { id: top.sessionId, contextId: "shells" })
+    await rpc("sessions.move", { id: top.sessionId, stationId: "shells" })
     const inspected = await rpc("actions.workers.inspect", { root: middle.slot })
     expect(inspected.workers.map((worker: { slot: string; depth: number; root: string; supervisor: string | null }) =>
       ({ slot: worker.slot, depth: worker.depth, root: worker.root, supervisor: worker.supervisor }))).toEqual([

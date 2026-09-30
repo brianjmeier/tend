@@ -106,10 +106,10 @@ const url = (query: string) => `http://127.0.0.1:${server.port}/mermaid-types.ht
  *  page's policy stopped before they went to the network. */
 type Opened = { page: Page; requests: string[]; refused: string[]; errors: string[]; close: () => Promise<void> }
 
-/** A fresh context per page, so what one page fetched never counts for another. */
+/** A fresh station per page, so what one page fetched never counts for another. */
 const open = async (query: string, viewport = { width: 1440, height: 1000 }): Promise<Opened> => {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 })
-  const page = await context.newPage()
+  const station = await browser.newContext({ viewport, deviceScaleFactor: 1 })
+  const page = await station.newPage()
   const requests: string[] = []
   const refused: string[] = []
   const errors: string[] = []
@@ -119,7 +119,7 @@ const open = async (query: string, viewport = { width: 1440, height: 1000 }): Pr
   })
   page.on("pageerror", (error) => errors.push(error.message))
   await page.goto(url(query))
-  return { page, requests, refused, errors, close: () => context.close() }
+  return { page, requests, refused, errors, close: () => station.close() }
 }
 
 /** The diagram's state once it is no longer drawing. */

@@ -15,7 +15,7 @@ import { useArchive } from "./use-archive"
 afterEach(cleanup)
 
 const archived = (id: string, displayName: string, subtitle?: string): TendArchivedSession => ({
-  contextId: "toolwrights",
+  stationId: "toolwrights",
   id,
   displayName,
   ...(subtitle === undefined ? {} : { subtitle }),
@@ -43,8 +43,8 @@ const clientWith = (sessionPort: TendSessionVerbsPort) =>
   createFakeTendClient(
     {
       status: "ready",
-      settings: { appearance: "light", contextsDirectory: "/tmp/contexts" },
-      snapshot: { revision: 1, contexts: [] },
+      settings: { appearance: "light", stationsDirectory: "/tmp/stations" },
+      snapshot: { revision: 1, stations: [] },
     },
     { sessions: sessionPort },
   )
@@ -55,7 +55,7 @@ function ArchiveHarness({ sessionPort }: { readonly sessionPort: TendSessionVerb
   return (
     <ArchivePage
       surface={archive.surface}
-      contexts={[]}
+      stations={[]}
       onRestore={archive.restore}
       onRemove={archive.remove}
       onClear={archive.clear}
@@ -182,7 +182,7 @@ describe("the archive surface", () => {
       hook.result.current.remove({
         kind: "session",
         key: "session:s1",
-        contextId: "toolwrights",
+        stationId: "toolwrights",
         id: "s1",
         title: "Loop backoff",
       })

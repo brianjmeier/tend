@@ -23,7 +23,7 @@ export const createPlan = (root: string, home: string, nonce: string) => {
     version: 2, profile: "debug", root, nonce, identifier,
     // Tauri app_config_dir/app_local_data_dir both use this macOS dirs location.
     appData: join(home, "Library/Application Support", identifier),
-    contexts: join(root, "contexts"), stateHome: join(root, "state"), bundle: join(root, "Tend Preview.app"),
+    stations: join(root, "stations"), stateHome: join(root, "state"), bundle: join(root, "Tend Preview.app"),
   } as const
 }
 type Plan = ReturnType<typeof createPlan>
@@ -90,12 +90,12 @@ const checkOwner = async (plan: Plan) => {
 }
 const checkSettings = async (plan: Plan) => {
   await checkOwner(plan)
-  await regular(plan.contexts, true)
+  await regular(plan.stations, true)
   const path = join(plan.appData, "settings.json")
   await regular(path)
   const settings = await json(path)
-  if (settings.contextsDirectory !== plan.contexts || (typeof settings.appearance !== "string" || !["light", "dark", "system"].includes(settings.appearance)) || Object.keys(settings).sort().join() !== "appearance,contextsDirectory") {
-    throw new Error("Preview settings must name only the disposable contexts and a valid appearance.")
+  if (settings.stationsDirectory !== plan.stations || (typeof settings.appearance !== "string" || !["light", "dark", "system"].includes(settings.appearance)) || Object.keys(settings).sort().join() !== "appearance,stationsDirectory") {
+    throw new Error("Preview settings must name only the disposable stations and a valid appearance.")
   }
 }
 
@@ -118,10 +118,10 @@ export const seedPreview = async (plan: Plan) => {
   await regular(dirname(plan.appData), true)
   // Non-recursive creation refuses a pre-existing directory, including a symlink.
   await mkdir(plan.appData, { mode: 0o700 })
-  await mkdir(plan.contexts, { mode: 0o700 })
+  await mkdir(plan.stations, { mode: 0o700 })
   await writeJson(join(plan.root, manifestName), plan)
   await writeJson(join(plan.appData, ownerName), { root: plan.root, identifier: plan.identifier })
-  await writeJson(join(plan.appData, "settings.json"), { appearance: "system", contextsDirectory: plan.contexts })
+  await writeJson(join(plan.appData, "settings.json"), { appearance: "system", stationsDirectory: plan.stations })
   await checkSettings(plan)
   await checkStateHome(plan)
 }

@@ -5,7 +5,7 @@ import { existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
-import type { ContextHost } from "../../apps/daemon/src/contexts/context-hosting"
+import type { StationHost } from "../../apps/daemon/src/stations/station-hosting"
 import {
   createConversationHost,
   type ConversationHost,
@@ -14,9 +14,9 @@ import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/tran
 import { buildProcedures, makeActionProcedureResolver } from "../../apps/daemon/src/transport/procedures"
 import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
 import { createInstallationView } from "../../apps/daemon/src/bootstrap/installation-view"
-import { collectTestTransferSnapshot, createTestContextLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
+import { collectTestTransferSnapshot, createTestStationLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
 import { createMachineFileStore } from "../../apps/daemon/src/machines/machine-files"
-import { createRemoteContextCoordinator } from "../../apps/daemon/src/machines/remote-contexts"
+import { createRemoteStationCoordinator } from "../../apps/daemon/src/machines/remote-stations"
 import { createRemoteProcedureRouter } from "../../apps/daemon/src/machines/remote-routing"
 import { openSourcePublicationAuthority } from "../../apps/daemon/src/machines/remote-source-publication-relay"
 import { createStateSnapshotSource } from "../../apps/daemon/src/state/daemon-snapshot-projections"
@@ -32,10 +32,10 @@ import { lifecycleStore, type Worker } from "./fixtures/lifecycle/store"
 import type { Scenario } from "./fixtures/lifecycle/scenario-program"
 
 const HERE = dirname(Bun.fileURLToPath(import.meta.url))
-export const EXAMPLE_CONTEXTS = join(HERE, "../../examples/contexts")
+export const EXAMPLE_STATIONS = join(HERE, "../../examples/stations")
 export const FIXTURE_BRANCH = "feature/pr-101"
 export type RawAnswer = { status: number; body: any }
-/** A second daemon this world reads through its real Unix socket. A context
+/** A second daemon this world reads through its real Unix socket. A station
  *  declaring `ssh({ host })` with this alias activates there — no SSH host is
  *  involved; the peer is whatever answers on `socketPath` as `machineId`. */
 export type WorldPeer = { machineId: string; host: string; socketPath: string }
@@ -47,10 +47,10 @@ export type WorldDependencies = {
   peer?: WorldPeer
 }
 export type World = {
-  readonly root: string; readonly contextsRoot: string; readonly stateDirectory: string
+  readonly root: string; readonly stationsRoot: string; readonly stateDirectory: string
   readonly stateHome: string; readonly home: string; readonly socketPath: string; readonly repository: string
   readonly dependencies: WorldDependencies
-  runtime: DaemonRuntime; writer: StateWriter; host: ContextHost; server: DaemonServer
+  runtime: DaemonRuntime; writer: StateWriter; host: StationHost; server: DaemonServer
   sessions: SessionHost; conversations: ConversationHost
   restart(): Promise<void>
 }
@@ -88,7 +88,7 @@ const prepareRepository = async (root: string, executable: string): Promise<stri
   return repository
 }
 type Booted = Pick<World, "runtime" | "writer" | "host" | "server" | "sessions" | "conversations">
-const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "socketPath" | "dependencies">): Promise<Booted> => {
+const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "socketPath" | "dependencies">): Promise<Booted> => {
   const runtime = createDaemonRuntime()
   try {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
@@ -113,17 +113,17 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
     /* With a peer, this daemon is the reading daemon of the real remote
        path: it merges the peer's board, issues the publication the peer
        accepts, hands ssh declarations to the coordinator, and routes a user's
-       calls on a peer-held context to the peer's channel client — the owners
+       calls on a peer-held station to the peer's channel client — the owners
        the sidecar wires for a local daemon, over a Unix socket instead of an
-       SSH tunnel. It hosts nothing for the peer's contexts itself; the
+       SSH tunnel. It hosts nothing for the peer's stations itself; the
        publication origin (a hosting daemon's side) is not wired. */
     const peer = world.dependencies.peer
     const merger = peer === undefined ? undefined : createInstallationView({ local: createStateSnapshotSource(writer) })
     if (merger !== undefined) runtime.own(() => merger.stop(), "merger")
     const authority = peer === undefined ? undefined
       : await openSourcePublicationAuthority({ runtime, stateDirectory: world.stateDirectory, machineId: "local" })
-    const remoteContexts = peer === undefined || merger === undefined || authority === undefined ? undefined
-      : createRemoteContextCoordinator({ runtime, stateDirectory: world.stateDirectory, merger, issuePublication: authority.issue,
+    const remoteStations = peer === undefined || merger === undefined || authority === undefined ? undefined
+      : createRemoteStationCoordinator({ runtime, stateDirectory: world.stateDirectory, merger, issuePublication: authority.issue,
         collectSnapshot: (directory) => collectTestTransferSnapshot(directory, runtime),
         gateway: {
           resolve: async (host) => {
@@ -133,44 +133,44 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
           },
           stop: async () => {},
         } })
-    if (remoteContexts !== undefined) runtime.own(() => remoteContexts.stop())
-    let loads!: ReturnType<typeof createTestContextLoads>
+    if (remoteStations !== undefined) runtime.own(() => remoteStations.stop())
+    let loads!: ReturnType<typeof createTestStationLoads>
     const host = startTestHosting({
       runtime,
-      contextsRoot: world.contextsRoot,
+      stationsRoot: world.stationsRoot,
       stateDirectory: world.stateDirectory,
       writer,
       sessions,
-      ...(remoteContexts === undefined ? {} : { remoteContexts }),
+      ...(remoteStations === undefined ? {} : { remoteStations }),
       ...(merger === undefined ? {} : { machinePins: merger }),
-      loadContext: (contextId, input, lease) => loads.load({ kind: "context", contextId }, input, lease),
+      loadStation: (stationId, input, lease) => loads.load({ kind: "station", stationId }, input, lease),
     })
     runtime.own(() => host.stop())
     sessions.wireHosting(host)
-    loads = createTestContextLoads({ runtime, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, hosting: host,
+    loads = createTestStationLoads({ runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot, hosting: host,
       ...(authority === undefined ? {} : { verifyPublication: authority.verify, remoteExecution: true }) })
     await loads.restoreReservations()
     await host.reconcileBeforeServing()
     const local = buildProcedures({
       sessions,
-      loadContext: input => loads.load({ kind: "user" }, input),
+      loadStation: input => loads.load({ kind: "user" }, input),
       machineFiles,
-      drawContext: (contextId, view) => host.drawContext(contextId, view),
+      drawStation: (stationId, view) => host.drawStation(stationId, view),
       actionTools: (audience) => host.actionTools(audience),
       releaseMachinePin: async () => {},
-      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
-        host.reload(contextId, expectedFingerprint, retainedInvocationId),
+      reloadStation: (stationId, expectedFingerprint, retainedInvocationId) =>
+        host.reload(stationId, expectedFingerprint, retainedInvocationId),
     })
     const localAction = makeActionProcedureResolver(host.invokeAction)
-    const routed = remoteContexts === undefined || merger === undefined ? undefined
-      : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteContexts, localFacts: host.declaredFacts })
+    const routed = remoteStations === undefined || merger === undefined ? undefined
+      : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts })
     const server = await world.dependencies.startServer({
       scope: runtime.scope("services"),
       socketPath: world.socketPath,
       writer,
       ...(merger === undefined ? {} : { snapshots: merger }),
       procedures: routed?.procedures ?? local,
-      views: { get: (contextId, fingerprint) => host.views.get(contextId, fingerprint) ?? remoteContexts?.views.get(contextId, fingerprint) },
+      views: { get: (stationId, fingerprint) => host.views.get(stationId, fingerprint) ?? remoteStations?.views.get(stationId, fingerprint) },
       conversations,
       resolveAgent: (token) => sessions.resolveAgent(token),
       resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
@@ -190,13 +190,13 @@ export const openWorld = async (overrides: Partial<WorldDependencies> = {}): Pro
     scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, ...overrides }
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-acceptance-")))
   try {
-    const contextsRoot = join(root, "contexts"), stateDirectory = join(root, "state"), stateHome = join(root, "state-home"), home = join(root, "home"), socketPath = join(root, "tend.sock")
-    for (const directory of [contextsRoot, stateHome, home]) await mkdir(directory)
+    const stationsRoot = join(root, "stations"), stateDirectory = join(root, "state"), stateHome = join(root, "state-home"), home = join(root, "home"), socketPath = join(root, "tend.sock")
+    for (const directory of [stationsRoot, stateHome, home]) await mkdir(directory)
     await writeFile(join(home, "github.json"), JSON.stringify({ pullRequests: [] }))
     await writeFile(join(home, "linear.json"), JSON.stringify({ tickets: [] }))
     const repository = await prepareRepository(root, dependencies.gitExecutable)
-    const started = await boot({ contextsRoot, stateDirectory, socketPath, dependencies })
-    const world: World = { root, contextsRoot, stateDirectory, stateHome, home, socketPath, repository, dependencies, ...started,
+    const started = await boot({ stationsRoot, stateDirectory, socketPath, dependencies })
+    const world: World = { root, stationsRoot, stateDirectory, stateHome, home, socketPath, repository, dependencies, ...started,
       restart: async () => { await world.runtime.dispose(); Object.assign(world, await boot(world)); await world.host.tick() } }
     running.push(world)
     return world
@@ -239,8 +239,8 @@ export const expectOk = async (
 export const mailbox = async (world: World, id: string): Promise<any[]> =>
   (await expectOk(world, "sessions.messages", { id })).messages
 
-export type ContextName = "workers" | "pr-reviewers" | "planner" | "shells" | "asker" | "answerer"
-/** Copy the suite's terminal into a context directory; the returned source is how the context declares it. */
+export type StationName = "workers" | "pr-reviewers" | "planner" | "shells" | "asker" | "answerer"
+/** Copy the suite's terminal into a station directory; the returned source is how the station declares it. */
 export const installTerminal = async (world: World, directory: string): Promise<{ import: string; terminal: string }> => {
   await mkdir(join(directory, "fixtures"), { recursive: true })
   await Promise.all([
@@ -249,11 +249,11 @@ export const installTerminal = async (world: World, directory: string): Promise<
   ])
   return { import: `import { acceptanceTerminal } from "./terminal"\n`, terminal: `acceptanceTerminal({ home: ${JSON.stringify(world.home)} })` }
 }
-export const installContext = async (world: World, name: ContextName): Promise<void> => {
-  const directory = join(world.contextsRoot, name)
+export const installStation = async (world: World, name: StationName): Promise<void> => {
+  const directory = join(world.stationsRoot, name)
   const { import: terminalImport, terminal } = await installTerminal(world, directory)
   const program = `scenarioProgram(${JSON.stringify(world.dependencies.runtimeExecutable)}, ${JSON.stringify(world.dependencies.scenarioRunner)})`
-  const prelude = `import { defineContext, local } from "tend"\n` + terminalImport
+  const prelude = `import { defineStation, local } from "tend"\n` + terminalImport
   const lifecycleFiles = (files: string[]) => files.map((file) => cp(join(HERE, "fixtures/lifecycle", file), join(directory, file)))
   const shipped = `
 import { fixtureCommands } from "./fixtures/services"
@@ -262,59 +262,59 @@ const commands = tend => fixtureCommands({ home: ${JSON.stringify(world.home)}, 
 const launch = (item, prepared) => ({ executable: ${JSON.stringify(world.dependencies.runtimeExecutable)}, args: [${JSON.stringify(join(HERE, "fixtures/idle-process.ts"))}], ...(prepared ? { cwd: prepared.checkout } : {}) })
 `
   const installShipped = () => Promise.all([
-    cp(join(EXAMPLE_CONTEXTS, name), join(directory, "source"), { recursive: true }),
+    cp(join(EXAMPLE_STATIONS, name), join(directory, "source"), { recursive: true }),
     cp(join(HERE, "fixtures/services.ts"), join(directory, "fixtures/services.ts")),
   ])
-  const recipes: Record<Exclude<ContextName, "asker" | "answerer">, { copy: () => Promise<unknown>; body: string }> = {
+  const recipes: Record<Exclude<StationName, "asker" | "answerer">, { copy: () => Promise<unknown>; body: string }> = {
     shells: { copy: () => Promise.all(lifecycleFiles(["scenario-program.ts"])), body: `
 import { scenarioProgram } from "./scenario-program"
-export default defineContext({ id: "shells", title: "Shells", machine: local({ terminal: ${terminal}, agent: ${program} }) })
+export default defineStation({ id: "shells", title: "Shells", machine: local({ terminal: ${terminal}, agent: ${program} }) })
 ` },
     workers: {
       copy: () => Promise.all([
-        ...lifecycleFiles(["context.ts", "store.ts", "workspaces.ts", "scenario-program.ts"]),
-        cp(join(EXAMPLE_CONTEXTS, "pr-reviewers/command.ts"), join(directory, "command.ts")),
+        ...lifecycleFiles(["station.ts", "store.ts", "workspaces.ts", "scenario-program.ts"]),
+        cp(join(EXAMPLE_STATIONS, "pr-reviewers/command.ts"), join(directory, "command.ts")),
       ]),
       body: `
-import { lifecycleContext } from "./context"
+import { lifecycleStation } from "./station"
 import { lifecycleStore } from "./store"
 import { lifecycleWorkspaces } from "./workspaces"
 import { scenarioProgram, scenarioEnvironment } from "./scenario-program"
 import { createCommandRunner } from "./command"
-export default lifecycleContext({
+export default lifecycleStation({
   store: lifecycleStore(${JSON.stringify(statePath(world, "workers", "roster.json"))}),
   terminal: ${terminal}, program: ${program}, scenarioEnvironment: scenarioEnvironment(${JSON.stringify(world.home)}),
   workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(statePath(world))}, repository: ${JSON.stringify(world.repository)}, gitExecutable: ${JSON.stringify(world.dependencies.gitExecutable)}, commands: createCommandRunner(tend) }),
 })
 ` },
     "pr-reviewers": { copy: installShipped, body: shipped + `
-import real, { observeReviewRequests, startReview, removeReviewCheckout, restoreReviewCheckout } from "./source/tend.context"
+import real, { observeReviewRequests, startReview, removeReviewCheckout, restoreReviewCheckout } from "./source/tend.station"
 import { incomingPullRequests, pullRequestByNumber } from "./source/github"
 import { createReviewWorkspaces } from "./source/workspaces"
 const workspaces = tend => createReviewWorkspaces({ runner: commands(tend), environment: { XDG_STATE_HOME: ${JSON.stringify(world.stateHome)} } })
-export default defineContext({ ...real, machine: local({ terminal: ${terminal} }),
+export default defineStation({ ...real, machine: local({ terminal: ${terminal} }),
   loop: { ...real.loop, run: (tend, ctx) => observeReviewRequests(tend, ctx, () => incomingPullRequests(commands(tend)), number => pullRequestByNumber(number, commands(tend))) },
   actions: { ...real.actions, review: { ...real.actions.review, run: (tend, input, ctx) => startReview(tend, ctx, input.number, workspaces(tend), number => pullRequestByNumber(number, commands(tend)), launch) } },
   sessionLifecycle: { remove: (tend, event) => removeReviewCheckout(tend, event.session, workspaces(tend)), restore: (tend, session) => restoreReviewCheckout(tend, session, workspaces(tend)) },
 })
 ` },
     planner: { copy: installShipped, body: shipped + `
-import real, { refreshPlanner, planTicket } from "./source/tend.context"
+import real, { refreshPlanner, planTicket } from "./source/tend.station"
 import { assignedLinearTickets } from "./source/linear"
-export default defineContext({ ...real, machine: local({ terminal: ${terminal} }),
+export default defineStation({ ...real, machine: local({ terminal: ${terminal} }),
   loop: { ...real.loop, run: (tend, ctx) => refreshPlanner(tend, ctx, () => assignedLinearTickets(commands(tend))) },
   actions: { ...real.actions, plan: { ...real.actions.plan, run: (tend, input, ctx) => planTicket(tend, ctx, input.identifier, () => assignedLinearTickets(commands(tend)), launch) } },
 })
 ` },
   }
-  /* SDK-08: two contexts that speak only through a request. The asker opens
+  /* SDK-08: two stations that speak only through a request. The asker opens
      one by its `ask` action and draws what its `ctx.asked` says; the
      answerer's ordinary loop settles what its `ctx.requests` holds — once
      the person drops the \`answer\` file in the world's home, so a test can
      stand a restart between the open and the settle. */
-  const requestRecipes: Partial<Record<ContextName, { copy: () => Promise<unknown>; body: string }>> = {
+  const requestRecipes: Partial<Record<StationName, { copy: () => Promise<unknown>; body: string }>> = {
     asker: { copy: async () => {}, body: `
-export default defineContext({
+export default defineStation({
   id: "asker", title: "Asker", machine: local({ terminal: ${terminal} }),
   loop: { every: "1s", async run(tend, ctx) {
     await tend.draw({ asked: ctx.asked.map((request) => ({ id: request.id, kind: request.kind, outcome: request.outcome })) })
@@ -329,7 +329,7 @@ export default defineContext({
 ` },
     answerer: { copy: async () => {}, body: `
 import { existsSync } from "node:fs"
-export default defineContext({
+export default defineStation({
   id: "answerer", title: "Answerer", machine: local({ terminal: ${terminal} }),
   loop: { every: "1s", async run(tend, ctx) {
     await tend.draw({ waiting: ctx.requests.map((request) => request.id) })
@@ -339,21 +339,21 @@ export default defineContext({
 })
 ` },
   }
-  const recipe = requestRecipes[name] ?? recipes[name as Exclude<ContextName, "asker" | "answerer">]
+  const recipe = requestRecipes[name] ?? recipes[name as Exclude<StationName, "asker" | "answerer">]
   await recipe.copy()
-  await writeFile(join(directory, "tend.context.ts"), prelude + recipe.body)
+  await writeFile(join(directory, "tend.station.ts"), prelude + recipe.body)
   await world.host.tick()
 }
-export const reloadContext = async (
+export const reloadStation = async (
   world: World,
-  name: ContextName,
+  name: StationName,
 ): Promise<void> => {
-  const file = join(world.contextsRoot, name, "tend.context.ts")
+  const file = join(world.stationsRoot, name, "tend.station.ts")
   await writeFile(file, `${await Bun.file(file).text()}\n// another turn\n`)
   await world.host.tick()
   const pending = world.writer
     .current()
-    .contexts.find((context) => context.id === name)?.pendingVersion
+    .stations.find((station) => station.id === name)?.pendingVersion
   if (pending === null || pending === undefined) {
     throw new Error(`${name} did not offer a new version to reload`)
   }
@@ -364,19 +364,19 @@ export const reloadContext = async (
 // Reading the world
 // ---------------------------------------------------------------------------
 
-/** The document's own session record, stamped with the context it sits under. */
-export type LiveSession = SessionRecord & { contextId: string }
+/** The document's own session record, stamped with the station it sits under. */
+export type LiveSession = SessionRecord & { stationId: string }
 
-/** What a context most recently drew into its region. */
-export const region = (world: World, contextId: string): any =>
-  world.writer.current().contexts.find((context) => context.id === contextId)
+/** What a station most recently drew into its region. */
+export const region = (world: World, stationId: string): any =>
+  world.writer.current().stations.find((station) => station.id === stationId)
     ?.draw ?? null
 
 export const liveSessions = (world: World): LiveSession[] =>
   world.writer
     .current()
-    .contexts.flatMap((context) =>
-      context.sessions.map((session) => ({ ...session, contextId: context.id })),
+    .stations.flatMap((station) =>
+      station.sessions.map((session) => ({ ...session, stationId: station.id })),
     )
 
 export const findSession = (world: World, id: string): LiveSession | undefined =>
@@ -391,7 +391,7 @@ export const sessionById = (world: World, id: string): LiveSession => {
 export const archivedSessions = (world: World): LiveSession[] =>
   world.writer
     .current()
-    .archived.map((entry) => ({ ...entry.session, contextId: entry.contextId }))
+    .archived.map((entry) => ({ ...entry.session, stationId: entry.stationId }))
 
 export const events = (world: World): AcceptanceEvent[] => readEvents(world.home)
 

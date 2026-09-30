@@ -46,10 +46,10 @@ const c1 = { sessionId: "ses_2", boardId: "c1" } as const
 
 describe("a detached window's subject", () => {
   test("rides the entry's URL and comes back as an opening", () => {
-    const context = { kind: "context", contextId: "prs" } as const
+    const station = { kind: "station", stationId: "prs" } as const
     const boards: BoardWindowSubject = { kind: "boards", id: "w1", boards: [b1, c1] }
-    expect(detachedWindowUrl(context)).toBe("index.html?detached=context%3Aprs")
-    expect(detachedSubjectFromSearch("?detached=context%3Aprs")).toEqual(context)
+    expect(detachedWindowUrl(station)).toBe("index.html?detached=station%3Aprs")
+    expect(detachedSubjectFromSearch("?detached=station%3Aprs")).toEqual(station)
     /* A window of boards is told only its handle: what it holds is the
        remembered document's, then the main window's. */
     expect(detachedWindowUrl(boards)).toBe("index.html?detached=boards%3Aw1")
@@ -61,22 +61,22 @@ describe("a detached window's subject", () => {
   test("the main window has no subject, and a malformed one is none", () => {
     expect(detachedSubjectFromSearch("")).toBeUndefined()
     expect(detachedSubjectFromSearch("?detached=")).toBeUndefined()
-    expect(detachedSubjectFromSearch("?detached=context:")).toBeUndefined()
+    expect(detachedSubjectFromSearch("?detached=station:")).toBeUndefined()
     expect(detachedSubjectFromSearch("?detached=boards:")).toBeUndefined()
     expect(detachedSubjectFromSearch("?detached=desk:prs")).toBeUndefined()
     expect(detachedSubjectFromSearch("?detached=board:ses_1")).toBeUndefined()
   })
 
   test("names a window label the shell admits, and is found again by it", () => {
-    const subject = { kind: "context", contextId: "pull requests/prs" } as const
+    const subject = { kind: "station", stationId: "pull requests/prs" } as const
     const label = detachedWindowLabel(subject)
-    expect(label).toMatch(/^detached-context-[A-Za-z0-9_.:-]+$/)
+    expect(label).toMatch(/^detached-station-[A-Za-z0-9_.:-]+$/)
     expect(isDetachedWindowLabel(label)).toBe(true)
     expect(isDetachedWindowLabel("main")).toBe(false)
     expect(detachedSubjectFromLabel(label)).toEqual(subject)
-    expect(detachedSubjectFromLabel("detached-context-other")).toEqual({
-      kind: "context",
-      contextId: "other",
+    expect(detachedSubjectFromLabel("detached-station-other")).toEqual({
+      kind: "station",
+      stationId: "other",
     })
     expect(detachedSubjectFromLabel("main")).toBeUndefined()
     expect(detachedSubjectFromLabel("detached-boards-")).toBeUndefined()
@@ -92,7 +92,7 @@ describe("a detached window's subject", () => {
     const one: BoardWindowSubject = { kind: "boards", id: "w1", boards: [b1] }
     expect(sameDetachedSubject(one, { ...one, boards: [b1, b2] })).toBe(true)
     expect(sameDetachedSubject(one, { ...one, id: "w2" })).toBe(false)
-    expect(sameDetachedSubject(one, { kind: "context", contextId: "w1" })).toBe(false)
+    expect(sameDetachedSubject(one, { kind: "station", stationId: "w1" })).toBe(false)
     expect(newBoardWindowId()).toMatch(/^[0-9a-f]{10}$/)
     expect(newBoardWindowId()).not.toBe(newBoardWindowId())
   })
@@ -158,7 +158,7 @@ describe("letting a tab go", () => {
   test("a drop inside a standing board window's frame joins it; the top one wins; never its own", () => {
     const frames = [
       { label: "detached-boards-w1", frame: { x: 0, y: 0, width: 900, height: 640 } },
-      { label: "detached-context-prs", frame: { x: 800, y: 0, width: 960, height: 720 } },
+      { label: "detached-station-prs", frame: { x: 800, y: 0, width: 960, height: 720 } },
       { label: "detached-boards-w2", frame: { x: 600, y: 300, width: 900, height: 640 } },
     ]
     expect(dropTargetFor({ x: 100, y: 100 }, frames)).toBe("detached-boards-w1")
@@ -201,7 +201,7 @@ describe("a detached renderer carrying a board", () => {
         useOwnWindows({
           active: false,
           snapshot: undefined,
-          allContextIds: [],
+          allStationIds: [],
           tabsOf: () => null,
           closeTab: () => {},
           returnTab: () => {},
@@ -267,7 +267,7 @@ describe("the main window's hands on a board window (h4)", () => {
         useOwnWindows({
           active: true,
           snapshot: undefined,
-          allContextIds: [],
+          allStationIds: [],
           tabsOf: () => null,
           closeTab: () => {},
           returnTab: () => {},
@@ -332,13 +332,13 @@ describe("the Tauri port", () => {
 
   test("opens a window by label and URL at the frame, and hears it close", async () => {
     const { port, invoked, heard } = aShell()
-    await port.open({ kind: "context", contextId: "prs" }, { x: 10, y: 20, width: 960, height: 720 })
+    await port.open({ kind: "station", stationId: "prs" }, { x: 10, y: 20, width: 960, height: 720 })
     expect(invoked).toEqual([
       {
         command: "native_open_detached_window",
         args: {
-          label: "detached-context-prs",
-          url: "index.html?detached=context%3Aprs",
+          label: "detached-station-prs",
+          url: "index.html?detached=station%3Aprs",
           title: "Tend",
           x: 10,
           y: 20,
@@ -349,9 +349,9 @@ describe("the Tauri port", () => {
     ])
     const closed: string[] = []
     const stop = await port.onClosed((label) => closed.push(label))
-    heard.get(DETACHED_CLOSED_EVENT)?.({ payload: { label: "detached-context-prs" } })
+    heard.get(DETACHED_CLOSED_EVENT)?.({ payload: { label: "detached-station-prs" } })
     heard.get(DETACHED_CLOSED_EVENT)?.({ payload: "not a record" })
-    expect(closed).toEqual(["detached-context-prs"])
+    expect(closed).toEqual(["detached-station-prs"])
     stop()
     expect(heard.has(DETACHED_CLOSED_EVENT)).toBe(false)
     expect(DETACHED_CLOSED_EVENT).toBe("tend://detached-closed")

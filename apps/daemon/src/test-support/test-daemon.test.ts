@@ -14,28 +14,28 @@ const repository = resolve(import.meta.dir, "../../../..")
 
 /** The files that run discovery through the real child, and why. */
 const REAL_CHILD: Readonly<Record<string, string>> = {
-  "apps/daemon/src/contexts/context-discovery-worker.test.ts": "the worker boundary itself: deadline, kill, memory release",
-  "apps/daemon/src/contexts/context-source-build.test.ts": "the captured build through the real child",
+  "apps/daemon/src/stations/station-discovery-worker.test.ts": "the worker boundary itself: deadline, kill, memory release",
+  "apps/daemon/src/stations/station-source-build.test.ts": "the captured build through the real child",
   "apps/daemon/src/test-support/human-request-daemon.ts": "a real daemon process for the restart proof",
   "apps/daemon/src/test-support/credential-redaction-daemon.ts": "a real daemon process whose own state and logs prove credential redaction",
-  "apps/daemon/src/test-support/context-discovery-memory-harness.ts": "the real child's memory, measured",
+  "apps/daemon/src/test-support/station-discovery-memory-harness.ts": "the real child's memory, measured",
   "apps/daemon/src/test-support/test-daemon.ts": "the factory itself",
   "apps/daemon/src/test-support/test-daemon.test.ts": "this guard, whose reader fixtures name the entries",
 }
 
 /** The owners (and their entries) that take a discovery worker. */
-const SEAM_MODULE = /(?:^|\/)context-(?:discovery|hosting|load|source-build|source-journal)(?:\.ts)?$/
+const SEAM_MODULE = /(?:^|\/)station-(?:discovery|hosting|load|source-build|source-journal)(?:\.ts)?$/
 const SEAM_ENTRIES = new Set([
-  "startContextHosting",
-  "createContextLoadService",
-  "openContextSourceJournal",
+  "startStationHosting",
+  "createStationLoadService",
+  "openStationSourceJournal",
   "makeDirectoryFingerprinter",
-  "fingerprintContextDirectories",
-  "inspectContextDirectories",
-  "collectContextTransferSnapshot",
-  "collectContextTransferFiles",
-  "prepareCapturedContextSource",
-  "buildCapturedContextSource",
+  "fingerprintStationDirectories",
+  "inspectStationDirectories",
+  "collectStationTransferSnapshot",
+  "collectStationTransferFiles",
+  "prepareCapturedStationSource",
+  "buildCapturedStationSource",
 ])
 
 const isTestSource = (path: string) =>
@@ -62,17 +62,17 @@ export const seamImports = (source: string): string[] => {
 
 test("the seam reader sees value imports of the entries and nothing else", () => {
   expect(seamImports([
-    `import { startContextHosting, type ContextHost } from "../contexts/context-hosting"`,
-    `import type { DiscoveryJobOptions } from "./context-discovery"`,
-    `import {\n  collectContextTransferSnapshot as snapshot,\n  discoverContextDirectories,\n} from "./context-discovery"`,
-    `import { prepareCapturedContextSource } from "../../apps/daemon/src/contexts/context-source-build"`,
-    `import { startContextHosting } from "./somewhere-else"`,
-    `  const { fingerprintContextDirectories } = await import("../contexts/context-discovery")`,
+    `import { startStationHosting, type StationHost } from "../stations/station-hosting"`,
+    `import type { DiscoveryJobOptions } from "./station-discovery"`,
+    `import {\n  collectStationTransferSnapshot as snapshot,\n  discoverStationDirectoriesIn,\n} from "./station-discovery"`,
+    `import { prepareCapturedStationSource } from "../../apps/daemon/src/stations/station-source-build"`,
+    `import { startStationHosting } from "./somewhere-else"`,
+    `  const { fingerprintStationDirectories } = await import("../stations/station-discovery")`,
   ].join("\n"))).toEqual([
-    "startContextHosting from ../contexts/context-hosting",
-    "collectContextTransferSnapshot from ./context-discovery",
-    "prepareCapturedContextSource from ../../apps/daemon/src/contexts/context-source-build",
-    "fingerprintContextDirectories from ../contexts/context-discovery",
+    "startStationHosting from ../stations/station-hosting",
+    "collectStationTransferSnapshot from ./station-discovery",
+    "prepareCapturedStationSource from ../../apps/daemon/src/stations/station-source-build",
+    "fingerprintStationDirectories from ../stations/station-discovery",
   ])
 })
 

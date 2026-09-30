@@ -1,5 +1,5 @@
 /**
- * SDK-08 over a real daemon: two contexts speak only through a request. The
+ * SDK-08 over a real daemon: two stations speak only through a request. The
  * asker opens one; the daemon holds it across a restart; the answerer's
  * ordinary loop settles it from `ctx.requests`; the asker reads the outcome
  * from `ctx.asked` — and `requests.list` over the socket answers the same
@@ -10,24 +10,24 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { closeWorlds, expectOk, installContext, openWorld, region, rpc, TEST_TIMEOUT_MS, until } from "./world"
+import { closeWorlds, expectOk, installStation, openWorld, region, rpc, TEST_TIMEOUT_MS, until } from "./world"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip("acceptance suite: set TEND_ACCEPTANCE=1", () => {})
 } else {
   afterEach(closeWorlds)
 
-  describe("a request between two contexts on one daemon", () => {
+  describe("a request between two stations on one daemon", () => {
     test("survives a daemon restart between the open and the settle, and the answer reaches the sender's props", async () => {
       const world = await openWorld()
-      await installContext(world, "asker")
-      await installContext(world, "answerer")
+      await installStation(world, "asker")
+      await installStation(world, "answerer")
 
       expect(await expectOk(world, "actions.asker.ask", { goal: "water the plants" })).toEqual({ id: "errand-1" })
-      const opened = (await expectOk(world, "requests.list", { contextId: "answerer" })).requests
+      const opened = (await expectOk(world, "requests.list", { stationId: "answerer" })).requests
       expect(opened).toEqual([{
         id: "errand-1",
-        from: { kind: "context", contextId: "asker" },
+        from: { kind: "station", stationId: "asker" },
         to: "answerer",
         kind: "errand",
         input: { goal: "water the plants" },
@@ -39,21 +39,21 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(world.writer.current().requests.map((request) => request.id)).toEqual(["errand-1"])
 
       await world.restart()
-      expect((await expectOk(world, "requests.list", { contextId: "answerer" })).requests).toEqual(opened)
+      expect((await expectOk(world, "requests.list", { stationId: "answerer" })).requests).toEqual(opened)
 
       await writeFile(join(world.home, "answer"), "")
       await until("the answerer's loop to settle the request", async () => {
         const [request] = (await expectOk(world, "requests.list", { id: "errand-1" })).requests
         return request.outcome.state === "settled" ? request : undefined
       })
-      const [settled] = (await expectOk(world, "requests.list", { contextId: "asker" })).requests
-      expect(settled.outcome).toEqual({ state: "settled", result: { done: "water the plants" }, at: expect.any(String), by: { kind: "context", contextId: "answerer" } })
+      const [settled] = (await expectOk(world, "requests.list", { stationId: "asker" })).requests
+      expect(settled.outcome).toEqual({ state: "settled", result: { done: "water the plants" }, at: expect.any(String), by: { kind: "station", stationId: "answerer" } })
       await until("the asker's loop to read the answer", () => region(world, "asker")?.asked?.[0]?.outcome?.state === "settled" || undefined)
 
-      /* A request to a context this daemon does not hold is refused, speakably. */
+      /* A request to a station this daemon does not hold is refused, speakably. */
       const refused = await rpc(world, "requests.open", { to: "elsewhere", kind: "errand", input: {} })
       expect(refused.status).not.toBe(200)
-      expect(JSON.stringify(refused.body)).toContain("No context elsewhere on this daemon; a request reaches only contexts this daemon holds.")
+      expect(JSON.stringify(refused.body)).toContain("No station elsewhere on this daemon; a request reaches only stations this daemon holds.")
     }, TEST_TIMEOUT_MS)
   })
 }

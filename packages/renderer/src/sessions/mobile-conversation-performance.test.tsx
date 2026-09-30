@@ -15,10 +15,10 @@ for (const width of [390, 820]) {
     try {
       await world.client.start()
       while (!world.client.getState().snapshot) await Bun.sleep(5)
-      const context = world.client.getState().snapshot!.contexts[0]!
-      const session = context.sessions[0]!
+      const station = world.client.getState().snapshot!.stations[0]!
+      const session = station.sessions[0]!
       const start = performance.now()
-      const view = render(<SessionSurface client={world.client} session={session} context={context} sessions={new Map([[session.id, session]])} />)
+      const view = render(<SessionSurface client={world.client} session={session} station={station} sessions={new Map([[session.id, session]])} />)
       unmount = view.unmount
       await view.findByText(/^398: Synthetic conversation output/, {}, { timeout: 1500 })
       const composer = view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement

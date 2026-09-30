@@ -1,5 +1,5 @@
 /**
- * Windows of their own: a context tab carried out of the main window, a
+ * Windows of their own: a station tab carried out of the main window, a
  * worker's board the same — and the way back.
  */
 
@@ -43,10 +43,10 @@ const aSession = (id: string, displayName: string): TendBoardSession => ({
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 
-const aContext = (
+const aStation = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
@@ -61,17 +61,17 @@ const aContext = (
   frame: null,
 })
 
-const ready = (contexts: readonly TendBoardStation[]): TendClientState => ({
+const ready = (stations: readonly TendBoardStation[]): TendClientState => ({
   status: "ready",
-  settings: { appearance: "dark", contextsDirectory: "/tmp/contexts" },
-  snapshot: { revision: 1, contexts },
+  settings: { appearance: "dark", stationsDirectory: "/tmp/stations" },
+  snapshot: { revision: 1, stations },
 })
 
-const threeContexts = () =>
+const threeStations = () =>
   ready([
-    aContext("workers", "Workers"),
-    aContext("reviewers", "Reviewers"),
-    aContext("planner", "Planner"),
+    aStation("workers", "Workers"),
+    aStation("reviewers", "Reviewers"),
+    aStation("planner", "Planner"),
   ])
 
 const boardLeftAs = (document: unknown) => {
@@ -175,21 +175,21 @@ const tabIds = (container: HTMLElement) =>
     tab.getAttribute("data-workspace-tab-id"),
   )
 
-describe("a context's own window", () => {
-  test("shows that context alone — one tab, nothing to close or add, and the way back", () => {
+describe("a station's own window", () => {
+  test("shows that station alone — one tab, nothing to close or add, and the way back", () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     gathered(["workers", "reviewers", "planner"])
     const view = render(
       <TendApp
-        client={createFakeTendClient(threeContexts())}
-        detached={{ kind: "context", contextId: "reviewers" }}
+        client={createFakeTendClient(threeStations())}
+        detached={{ kind: "station", stationId: "reviewers" }}
       />,
     )
 
     expect(tabIds(view.container)).toEqual(["reviewers"])
     expect(view.queryByRole("button", { name: "Close Reviewers" })).toBeNull()
-    expect(view.queryByRole("button", { name: "Add a context" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Add a station" })).toBeNull()
     expect(view.getByRole("button", { name: "Return to the board" })).toBeDefined()
     /* The main window's tree is not this window's to rewrite. */
     expect(readBoardPreferences().workspace?.tree).toEqual({
@@ -210,8 +210,8 @@ describe("a context's own window", () => {
       gathered(["reviewers"], { zoom: 0.5 })
       const view = render(
         <TendApp
-          client={createFakeTendClient(threeContexts())}
-          detached={{ kind: "context", contextId: "reviewers" }}
+          client={createFakeTendClient(threeStations())}
+          detached={{ kind: "station", stationId: "reviewers" }}
         />,
       )
       const strip = view.getByRole("button", { name: "Return to the board" }).parentElement as HTMLElement
@@ -229,7 +229,7 @@ describe("carrying a tab out", () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     gathered(["workers", "reviewers", "planner"])
-    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    const view = render(<TendApp client={createFakeTendClient(threeStations())} />)
     const tab = view.container.querySelector('[data-workspace-tab-id="reviewers"]') as HTMLElement
 
     fireEvent.pointerDown(tab, { pointerId: 9, button: 0, clientX: 300, clientY: 30 })
@@ -244,7 +244,7 @@ describe("carrying a tab out", () => {
 
     await waitFor(() => expect(shell.opened).toHaveLength(1))
     expect(shell.opened[0]).toEqual({
-      subject: { kind: "context", contextId: "reviewers" },
+      subject: { kind: "station", stationId: "reviewers" },
       frame: { x: 1900, y: 400, width: 960, height: 720 },
     })
     expect(tabIds(view.container)).toEqual(["workers", "planner"])
@@ -256,35 +256,35 @@ describe("carrying a tab out", () => {
     gathered(["workers", "planner"], {
       detached: [
         {
-          subject: { kind: "context", contextId: "reviewers" },
+          subject: { kind: "station", stationId: "reviewers" },
           frame: { x: 10, y: 10, width: 960, height: 720 },
         },
       ],
     })
-    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    const view = render(<TendApp client={createFakeTendClient(threeStations())} />)
     /* Remembered from the last run: reopened at boot. */
     await waitFor(() => expect(shell.opened).toHaveLength(1))
     expect(tabIds(view.container)).toEqual(["workers", "planner"])
 
-    shell.close("detached-context-reviewers")
+    shell.close("detached-station-reviewers")
 
     await waitFor(() => expect(tabIds(view.container)).toEqual(["workers", "planner", "reviewers"]))
     expect(readBoardPreferences().detached).toBeUndefined()
     expect(readBoardPreferences().workspace?.active).toBe("reviewers")
   })
 
-  test("a remembered window whose context is gone is forgotten, not opened", async () => {
+  test("a remembered window whose station is gone is forgotten, not opened", async () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     gathered(["workers"], {
       detached: [
         {
-          subject: { kind: "context", contextId: "vanished" },
+          subject: { kind: "station", stationId: "vanished" },
           frame: { x: 10, y: 10, width: 960, height: 720 },
         },
       ],
     })
-    render(<TendApp client={createFakeTendClient(ready([aContext("workers", "Workers")]))} />)
+    render(<TendApp client={createFakeTendClient(ready([aStation("workers", "Workers")]))} />)
 
     await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
     expect(shell.opened).toHaveLength(0)
@@ -292,7 +292,7 @@ describe("carrying a tab out", () => {
 
   test("without a shell to give windows, the tab's menu is not offered", () => {
     gathered(["workers", "reviewers"])
-    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    const view = render(<TendApp client={createFakeTendClient(threeStations())} />)
 
     fireEvent.contextMenu(
       view.container.querySelector('[data-workspace-tab-id="reviewers"]') as HTMLElement,
@@ -349,7 +349,7 @@ describe("the sheet in a window of its own (h4)", () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     gathered(["workers"])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker()])]))
+    const client = createFakeTendClient(ready([aStation("workers", "Workers", [worker()])]))
     const view = render(<TendApp client={client} />)
     await openSession(view)
     expect(sheetOut(view)).toBe(false)
@@ -378,7 +378,7 @@ describe("the sheet in a window of its own (h4)", () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     gathered(["workers"])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker()])]))
+    const client = createFakeTendClient(ready([aStation("workers", "Workers", [worker()])]))
     const view = render(<TendApp client={client} />)
     await openSession(view)
     await detach(view)
@@ -400,7 +400,7 @@ describe("the sheet in a window of its own (h4)", () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     gathered(["workers"])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker()])]))
+    const client = createFakeTendClient(ready([aStation("workers", "Workers", [worker()])]))
     const view = render(<TendApp client={client} />)
     await openSession(view)
     await detach(view)
@@ -415,7 +415,7 @@ describe("the sheet in a window of its own (h4)", () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     windowOf("w1", [b1])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker(), otherWorker()])]))
+    const client = createFakeTendClient(ready([aStation("workers", "Workers", [worker(), otherWorker()])]))
     const view = render(<TendApp client={client} />)
     await waitFor(() => expect(shell.opened).toHaveLength(1))
     expect(shell.opened[0]!.subject).toEqual({ kind: "boards", id: "w1", boards: [b1] })
@@ -430,7 +430,7 @@ describe("the sheet in a window of its own (h4)", () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     windowOf("w1", [b1])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [otherWorker()])]))
+    const client = createFakeTendClient(ready([aStation("workers", "Workers", [otherWorker()])]))
     render(<TendApp client={client} />)
     await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
     expect(shell.opened).toHaveLength(0)

@@ -3,17 +3,17 @@
 import { cloneBoards } from "../../../../packages/boards/src/board-geometry"
 import { cloneBoardViewers } from "../../../../packages/boards/src/board-hands"
 import {
-  sameVisibleContext,
+  sameVisibleStation,
   type FrameCondition,
-  type WireContext,
+  type WireStation,
   type WireMachinePin,
   type WireSession,
   type WireSnapshot,
-  cloneContextDefaults,
+  cloneStationDefaults,
   cloneComposer,
 } from "./state-document"
 import { sameComposer } from "../sessions/composer-recents"
-import { duplicateContextMessage } from "../runtime/product-copy"
+import { duplicateStationMessage } from "../runtime/product-copy"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
 import { describeBuildSkew, type BuildSkew } from "../../../../packages/protocol/src/build-version"
 import type { FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -33,14 +33,14 @@ export type RemoteSnapshotStream = {
 }
 
 export type RemoteSnapshotMachine = {
-  registerContext(contextId: string, title: string): void
-  unregisterContext(contextId: string): void
-  /** Keep a remote context's last-good sessions routable as history while a
+  registerStation(stationId: string, title: string): void
+  unregisterStation(stationId: string): void
+  /** Keep a remote station's last-good sessions routable as history while a
    * local declaration owns its id. Incoming remote snapshots stay masked. */
-  suspendContext(contextId: string): void
-  setPending(contextId: string, fingerprint: string | null): void
+  suspendStation(stationId: string): void
+  setPending(stationId: string, fingerprint: string | null): void
   setCondition(
-    contextId: string,
+    stationId: string,
     kind: "duplicate-id" | "reload-failing",
     detail: string | null,
   ): void
@@ -56,13 +56,13 @@ export type RemoteSnapshotMachine = {
    *  connection state's — goes on to name both versions and the choice;
    *  null once a deployment finds no skew. */
   setSkew(skew: BuildSkew | null): void
-  referencedViewFingerprints(contextId: string): readonly string[]
+  referencedViewFingerprints(stationId: string): readonly string[]
   beginStream(daemonInstanceId: string, streamId: string): RemoteSnapshotStream
 }
 
 /** What the definitions declare, told to the board by whoever reads the
  *  source tree. Half of every machine pin; the other half is where the
- *  context is actually held, which the merger already knows. The whole
+ *  station is actually held, which the merger already knows. The whole
  *  world arrives at once — the one pass that reads every source is also
  *  the only one that can say a definition stopped declaring anything. */
 export type MachinePinSink = {
@@ -71,18 +71,18 @@ export type MachinePinSink = {
 
 export type SnapshotMerger = SnapshotSource & MachinePinSink & {
   machine(machineId: string, label: string): RemoteSnapshotMachine
-  setContextCollision(
-    contextId: string,
+  setStationCollision(
+    stationId: string,
     detail: string | null,
     frozenMachineId?: string,
   ): void
-  contextIsAmbiguous(contextId: string): boolean
+  stationIsAmbiguous(stationId: string): boolean
   sessionIsAmbiguous(sessionId: string): boolean
-  machineForContext(contextId: string): string | undefined
+  machineForStation(stationId: string): string | undefined
   machineForSession(sessionId: string): string | undefined
   /** How many sessions the named machine still reports alive for this
-   *  context — its own last-good word, not the merged claimant's. */
-  liveSessions(contextId: string, machineId: string): number
+   *  station — its own last-good word, not the merged claimant's. */
+  liveSessions(stationId: string, machineId: string): number
   stop(): void
 }
 
@@ -105,7 +105,7 @@ type MachineState = {
   generation: number
   latestRevision: number
   readonly observedDeclarations: Set<string>
-  readonly observedSnapshotContexts: Set<string>
+  readonly observedSnapshotStations: Set<string>
 }
 
 const cloneConversation = (
@@ -120,16 +120,16 @@ const cloneConversation = (
     : { boardViewers: cloneBoardViewers(conversation.boardViewers) }),
 })
 
-const cloneContext = (context: WireContext): WireContext => ({
-  ...context,
-  ...(context.defaults === undefined
+const cloneStation = (station: WireStation): WireStation => ({
+  ...station,
+  ...(station.defaults === undefined
     ? {}
-    : { defaults: cloneContextDefaults(context.defaults) }),
-  view: context.view === null ? null : { ...context.view },
+    : { defaults: cloneStationDefaults(station.defaults) }),
+  view: station.view === null ? null : { ...station.view },
   pendingVersion:
-    context.pendingVersion === null ? null : { ...context.pendingVersion },
-  ...(context.boards === undefined ? {} : { boards: cloneBoards(context.boards) }),
-  sessions: context.sessions.map((session) => ({
+    station.pendingVersion === null ? null : { ...station.pendingVersion },
+  ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
+  sessions: station.sessions.map((session) => ({
     ...session,
     mail: { ...session.mail },
     card: { ...session.card },
@@ -137,45 +137,45 @@ const cloneContext = (context: WireContext): WireContext => ({
       ? {}
       : { conversation: cloneConversation(session.conversation) }),
   })),
-  frame: context.frame === null ? null : { ...context.frame },
+  frame: station.frame === null ? null : { ...station.frame },
 })
 
-/** Every context leaving the merger carries this merger's clock. Source
+/** Every station leaving the merger carries this merger's clock. Source
  *  clocks are signals only; comparing their raw numbers across machines
  *  would make ordering depend on unrelated daemon histories. */
-const remintUpdatedContexts = (
-  previous: readonly WireContext[],
-  next: readonly WireContext[],
+const remintUpdatedStations = (
+  previous: readonly WireStation[],
+  next: readonly WireStation[],
   nextRevision: number,
-  baselineContextIds: ReadonlySet<string>,
-): WireContext[] => {
-  const previousById = new Map(previous.map((context) => [context.id, context]))
-  return next.map((context) => {
-    const standing = previousById.get(context.id)
+  baselineStationIds: ReadonlySet<string>,
+): WireStation[] => {
+  const previousById = new Map(previous.map((station) => [station.id, station]))
+  return next.map((station) => {
+    const standing = previousById.get(station.id)
     return {
-      ...context,
+      ...station,
       updatedRevision:
-        baselineContextIds.has(context.id)
+        baselineStationIds.has(station.id)
           ? (standing?.updatedRevision ?? 0)
           : standing !== undefined &&
-              sameVisibleContext(standing, context)
+              sameVisibleStation(standing, station)
             ? standing.updatedRevision
             : nextRevision,
     }
   })
 }
 
-const sameContexts = (
-  left: readonly WireContext[],
-  right: readonly WireContext[],
+const sameStations = (
+  left: readonly WireStation[],
+  right: readonly WireStation[],
 ): boolean =>
   left.length === right.length &&
-  left.every((context, index) => {
+  left.every((station, index) => {
     const candidate = right[index]
     return (
       candidate !== undefined &&
-      context.updatedRevision === candidate.updatedRevision &&
-      sameVisibleContext(context, candidate)
+      station.updatedRevision === candidate.updatedRevision &&
+      sameVisibleStation(station, candidate)
     )
   })
 
@@ -197,29 +197,29 @@ export const createSnapshotMerger = (options: {
   readonly local: SnapshotSource
 }): SnapshotMerger => {
   let local = options.local.current()
-  /* The merger extends the local writer's clock. Its persisted context stamps
+  /* The merger extends the local writer's clock. Its persisted station stamps
      are therefore already comparable at boot; every later local or remote
      advance is re-minted below after the clocks have diverged. */
   let revision = local.revision
   let current: WireSnapshot = {
     revision,
-    contexts: local.contexts.map(cloneContext),
+    stations: local.stations.map(cloneStation),
     machinePins: [],
     ...(local.composer === undefined ? {} : { composer: cloneComposer(local.composer) }),
   }
   const machines = new Map<string, MachineState>()
   const declaredMachines = new Map<string, string>()
-  const contextCollisions = new Map<
+  const stationCollisions = new Map<
     string,
     {
       readonly detail: string
       readonly frozenMachineId?: string
-      readonly frozen?: WireContext
+      readonly frozen?: WireStation
     }
   >()
   const subscribers = new Set<(snapshot: WireSnapshot) => void>()
 
-  const contextFrame = (machine: MachineState): FrameCondition | null => {
+  const stationFrame = (machine: MachineState): FrameCondition | null => {
     if (machine.state === "provisioning") {
       return {
         kind: "provisioning",
@@ -241,17 +241,17 @@ export const createSnapshotMerger = (options: {
     return null
   }
 
-  const contextsFor = (machine: MachineState): WireContext[] => {
+  const stationsFor = (machine: MachineState): WireStation[] => {
     const byId = new Map(
-      (machine.snapshot?.contexts ?? []).map((context) => [context.id, context]),
+      (machine.snapshot?.stations ?? []).map((station) => [station.id, station]),
     )
-    const contexts: WireContext[] = []
-    for (const [contextId, title] of machine.declarations) {
-      const remote = byId.get(contextId)
-      const projected: WireContext =
+    const stations: WireStation[] = []
+    for (const [stationId, title] of machine.declarations) {
+      const remote = byId.get(stationId)
+      const projected: WireStation =
         remote === undefined
           ? {
-              id: contextId,
+              id: stationId,
               title,
               updatedRevision: 0,
               draw: null,
@@ -260,64 +260,64 @@ export const createSnapshotMerger = (options: {
               sessions: [],
               frame: null,
             }
-          : cloneContext(remote)
-      const pending = machine.pending.get(contextId)
+          : cloneStation(remote)
+      const pending = machine.pending.get(stationId)
       projected.pendingVersion =
         pending === undefined ? projected.pendingVersion : { fingerprint: pending }
-      projected.frame = standingFrame(projected.frame, contextFrame(machine))
-      for (const [kind, detail] of machine.conditions.get(contextId) ?? []) {
+      projected.frame = standingFrame(projected.frame, stationFrame(machine))
+      for (const [kind, detail] of machine.conditions.get(stationId) ?? []) {
         projected.frame = standingFrame(projected.frame, { kind, detail })
       }
-      contexts.push(projected)
+      stations.push(projected)
     }
-    for (const remote of machine.snapshot?.contexts ?? []) {
+    for (const remote of machine.snapshot?.stations ?? []) {
       if (machine.declarations.has(remote.id) || !speaksFor(machine, remote)) {
         continue
       }
-      const projected = cloneContext(remote)
+      const projected = cloneStation(remote)
       if (machine.suspended.has(remote.id)) {
         projected.frame = {
-          kind: "context-unavailable",
-          detail: `The context "${remote.id}" is retained on ${machine.label}.`,
+          kind: "station-unavailable",
+          detail: `The station "${remote.id}" is retained on ${machine.label}.`,
         }
       }
-      projected.frame = standingFrame(projected.frame, contextFrame(machine))
-      contexts.push(projected)
+      projected.frame = standingFrame(projected.frame, stationFrame(machine))
+      stations.push(projected)
     }
-    return contexts
+    return stations
   }
 
-  /** Whether a machine's last-good snapshot speaks for a context nobody
-   * declared to it: the context holds sessions, or it is owned by a session
-   * standing on that same snapshot — the one trust an empty owned context
+  /** Whether a machine's last-good snapshot speaks for a station nobody
+   * declared to it: the station holds sessions, or it is owned by a session
+   * standing on that same snapshot — the one trust an empty owned station
    * can offer, so the reader learns a node before anything enters it. */
-  const speaksFor = (machine: MachineState, remote: WireContext): boolean =>
+  const speaksFor = (machine: MachineState, remote: WireStation): boolean =>
     machine.declarations.has(remote.id) ||
     remote.sessions.length > 0 ||
     (remote.ownerSessionId !== undefined &&
-      (machine.snapshot?.contexts ?? []).some((context) =>
-        context.sessions.some((session) => session.id === remote.ownerSessionId),
+      (machine.snapshot?.stations ?? []).some((station) =>
+        station.sessions.some((session) => session.id === remote.ownerSessionId),
       ))
 
-  /** A stopped context carrying sessions is history only while another
+  /** A stopped station carrying sessions is history only while another
    * machine actively declares the same id. Without that replacement it is
    * still the sole, routable owner of its sessions. */
   const isHistoricalSessionRecord = (
     machineId: string,
-    context: WireContext,
+    station: WireStation,
   ): boolean => {
-    if (machineId !== "local" && machines.get(machineId)?.suspended.has(context.id)) {
+    if (machineId !== "local" && machines.get(machineId)?.suspended.has(station.id)) {
       return true
     }
     if (
-      context.sessions.length === 0 ||
-      context.frame?.kind !== "context-unavailable"
+      station.sessions.length === 0 ||
+      station.frame?.kind !== "station-unavailable"
     ) {
       return false
     }
     if (machineId === "local") {
       return [...machines.values()].some((machine) =>
-        machine.declarations.has(context.id),
+        machine.declarations.has(station.id),
       )
     }
     // A missing remote declaration does not surrender its retained custody.
@@ -325,48 +325,48 @@ export const createSnapshotMerger = (options: {
     return false
   }
 
-  const project = (): WireContext[] => {
-    const localContexts = local.contexts.map(cloneContext)
-    const remoteContexts = [...machines.values()]
+  const project = (): WireStation[] => {
+    const localStations = local.stations.map(cloneStation)
+    const remoteStations = [...machines.values()]
       .sort((left, right) => left.id.localeCompare(right.id))
       .flatMap((machine) =>
-        contextsFor(machine).map((context) => ({
+        stationsFor(machine).map((station) => ({
           machineId: machine.id,
-          context,
+          station,
         })),
       )
     const all = [
-      ...localContexts.map((context) => ({ machineId: "local", context })),
-      ...remoteContexts,
+      ...localStations.map((station) => ({ machineId: "local", station })),
+      ...remoteStations,
     ]
     const byId = new Map<string, typeof all>()
     for (const candidate of all) {
-      byId.set(candidate.context.id, [
-        ...(byId.get(candidate.context.id) ?? []),
+      byId.set(candidate.station.id, [
+        ...(byId.get(candidate.station.id) ?? []),
         candidate,
       ])
     }
-    const projected: WireContext[] = []
+    const projected: WireStation[] = []
     const seen = new Set<string>()
-    for (const { context } of all) {
-      if (seen.has(context.id)) continue
-      seen.add(context.id)
-      const candidates = byId.get(context.id)!
-      const collision = contextCollisions.get(context.id)
-      const declaredCollision = contextMachines(context.id).size > 1
+    for (const { station } of all) {
+      if (seen.has(station.id)) continue
+      seen.add(station.id)
+      const candidates = byId.get(station.id)!
+      const collision = stationCollisions.get(station.id)
+      const declaredCollision = stationMachines(station.id).size > 1
       if (collision === undefined && !declaredCollision) {
         const claimantSource =
           candidates.find(
             (candidate) =>
-              !isHistoricalSessionRecord(candidate.machineId, candidate.context),
+              !isHistoricalSessionRecord(candidate.machineId, candidate.station),
           ) ?? candidates[0]!
-        const claimant = cloneContext(claimantSource.context)
+        const claimant = cloneStation(claimantSource.station)
         const sessionIds = new Set(
           claimant.sessions.map((session) => session.id),
         )
         for (const retained of candidates) {
           if (retained === claimantSource) continue
-          for (const session of retained.context.sessions) {
+          for (const session of retained.station.sessions) {
             if (!sessionIds.has(session.id)) {
               sessionIds.add(session.id)
               claimant.sessions.push({
@@ -383,40 +383,40 @@ export const createSnapshotMerger = (options: {
         projected.push(claimant)
         continue
       }
-      const claimant = cloneContext(
+      const claimant = cloneStation(
         collision?.frozen ??
-          candidates.find((candidate) => candidate.context.sessions.length > 0)
-            ?.context ??
-          context,
+          candidates.find((candidate) => candidate.station.sessions.length > 0)
+            ?.station ??
+          station,
       )
       claimant.frame = standingFrame(claimant.frame, {
         kind: "duplicate-id",
-        detail: collision?.detail ?? duplicateContextMessage(context.id),
+        detail: collision?.detail ?? duplicateStationMessage(station.id),
       })
       projected.push(claimant)
     }
     return projected
   }
 
-  const contextMachines = (contextId: string): Set<string> => {
+  const stationMachines = (stationId: string): Set<string> => {
     const owners = new Set<string>()
     if (
-      local.contexts.some(
-        (context) =>
-          context.id === contextId &&
-          !isHistoricalSessionRecord("local", context),
+      local.stations.some(
+        (station) =>
+          station.id === stationId &&
+          !isHistoricalSessionRecord("local", station),
       )
     ) {
       owners.add("local")
     }
     for (const machine of machines.values()) {
       if (
-        machine.declarations.has(contextId) ||
-        machine.snapshot?.contexts.some(
-          (context) =>
-            context.id === contextId &&
-            speaksFor(machine, context) &&
-            !isHistoricalSessionRecord(machine.id, context),
+        machine.declarations.has(stationId) ||
+        machine.snapshot?.stations.some(
+          (station) =>
+            station.id === stationId &&
+            speaksFor(machine, station) &&
+            !isHistoricalSessionRecord(machine.id, station),
         )
       ) {
         owners.add(machine.id)
@@ -428,16 +428,16 @@ export const createSnapshotMerger = (options: {
   const sessionMachines = (sessionId: string): Set<string> => {
     const owners = new Set<string>()
     if (
-      local.contexts.some((context) =>
-        context.sessions.some((session) => session.id === sessionId),
+      local.stations.some((station) =>
+        station.sessions.some((session) => session.id === sessionId),
       )
     ) {
       owners.add("local")
     }
     for (const machine of machines.values()) {
       if (
-        machine.snapshot?.contexts.some((context) =>
-          context.sessions.some((session) => session.id === sessionId),
+        machine.snapshot?.stations.some((station) =>
+          station.sessions.some((session) => session.id === sessionId),
         )
       ) {
         owners.add(machine.id)
@@ -446,51 +446,51 @@ export const createSnapshotMerger = (options: {
     return owners
   }
 
-  const sessionContexts = (sessionId: string): Set<string> => {
+  const sessionStations = (sessionId: string): Set<string> => {
     const owners = new Set<string>()
-    for (const context of local.contexts) {
-      if (context.sessions.some((session) => session.id === sessionId)) {
-        owners.add(context.id)
+    for (const station of local.stations) {
+      if (station.sessions.some((session) => session.id === sessionId)) {
+        owners.add(station.id)
       }
     }
     for (const machine of machines.values()) {
-      for (const context of machine.snapshot?.contexts ?? []) {
-        if (context.sessions.some((session) => session.id === sessionId)) {
-          owners.add(context.id)
+      for (const station of machine.snapshot?.stations ?? []) {
+        if (station.sessions.some((session) => session.id === sessionId)) {
+          owners.add(station.id)
         }
       }
     }
     return owners
   }
 
-  const contextIsAmbiguous = (contextId: string): boolean =>
-    contextCollisions.has(contextId) || contextMachines(contextId).size > 1
+  const stationIsAmbiguous = (stationId: string): boolean =>
+    stationCollisions.has(stationId) || stationMachines(stationId).size > 1
 
   const sessionIsAmbiguous = (sessionId: string): boolean => {
     if (sessionMachines(sessionId).size > 1) return true
-    const contexts = sessionContexts(sessionId)
+    const stations = sessionStations(sessionId)
     return (
-      contexts.size > 1 ||
-      [...contexts].some((contextId) => contextIsAmbiguous(contextId))
+      stations.size > 1 ||
+      [...stations].some((stationId) => stationIsAmbiguous(stationId))
     )
   }
 
-  /** One pin per projected context, in the board's own order. A context
+  /** One pin per projected station, in the board's own order. A station
    *  claimed by two machines has no single holder to name — its frame
    *  already carries the standoff — so it takes no pin. */
   const projectMachinePins = (
-    contexts: readonly WireContext[],
+    stations: readonly WireStation[],
   ): WireMachinePin[] =>
-    contexts.flatMap((context) => {
-      const owners = contextMachines(context.id)
+    stations.flatMap((station) => {
+      const owners = stationMachines(station.id)
       if (owners.size !== 1) return []
       const owner = [...owners][0]!
       const pinned =
         owner === "local" ? "local" : machines.get(owner)?.label ?? owner
-      const declared = declaredMachines.get(context.id) ?? null
+      const declared = declaredMachines.get(station.id) ?? null
       /* An ssh machine answers to three spellings — the declaration's host,
          the canonical `user@hostname` id, and the label the resolve gave
-         it. A declaration naming the machine that already holds the context
+         it. A declaration naming the machine that already holds the station
          is agreement, whatever the spelling, so it is printed in the pin's
          own words rather than drawn as drift. */
       const ownerHost = owner.slice(owner.indexOf("@") + 1)
@@ -499,7 +499,7 @@ export const createSnapshotMerger = (options: {
         (declared === pinned || declared === owner || declared === ownerHost)
       return [
         {
-          contextId: context.id,
+          stationId: station.id,
           pinned,
           declared: agrees ? pinned : declared,
         },
@@ -515,25 +515,25 @@ export const createSnapshotMerger = (options: {
       const candidate = right[index]
       return (
         candidate !== undefined &&
-        pin.contextId === candidate.contextId &&
+        pin.stationId === candidate.stationId &&
         pin.pinned === candidate.pinned &&
         pin.declared === candidate.declared
       )
     })
 
   const publishIfChanged = (
-    baselineContextIds: ReadonlySet<string> = new Set(),
+    baselineStationIds: ReadonlySet<string> = new Set(),
   ): void => {
     const nextRevision = revision + 1
-    const contexts = remintUpdatedContexts(
-      current.contexts,
+    const stations = remintUpdatedStations(
+      current.stations,
       project(),
       nextRevision,
-      baselineContextIds,
+      baselineStationIds,
     )
-    const machinePins = projectMachinePins(contexts)
+    const machinePins = projectMachinePins(stations)
     if (
-      sameContexts(contexts, current.contexts) &&
+      sameStations(stations, current.stations) &&
       samePins(machinePins, current.machinePins ?? []) &&
       sameComposer(local.composer, current.composer)
     ) {
@@ -542,7 +542,7 @@ export const createSnapshotMerger = (options: {
     revision = nextRevision
     current = {
       revision,
-      contexts,
+      stations,
       machinePins,
       ...(local.composer === undefined ? {} : { composer: cloneComposer(local.composer) }),
     }
@@ -577,7 +577,7 @@ export const createSnapshotMerger = (options: {
           generation: 0,
           latestRevision: -1,
           observedDeclarations: new Set(),
-          observedSnapshotContexts: new Set(),
+          observedSnapshotStations: new Set(),
         }
         machines.set(machineId, machine)
       } else if (label !== machineId && label !== machine.label) {
@@ -590,45 +590,45 @@ export const createSnapshotMerger = (options: {
       }
       const state = machine
       return {
-        registerContext: (contextId, title) => {
-          const resumed = state.suspended.delete(contextId)
-          if (state.declarations.get(contextId) === title && !resumed) return
-          const firstDeclaration = !state.observedDeclarations.has(contextId)
-          state.observedDeclarations.add(contextId)
-          state.declarations.set(contextId, title)
-          publishIfChanged(firstDeclaration ? new Set([contextId]) : new Set())
+        registerStation: (stationId, title) => {
+          const resumed = state.suspended.delete(stationId)
+          if (state.declarations.get(stationId) === title && !resumed) return
+          const firstDeclaration = !state.observedDeclarations.has(stationId)
+          state.observedDeclarations.add(stationId)
+          state.declarations.set(stationId, title)
+          publishIfChanged(firstDeclaration ? new Set([stationId]) : new Set())
         },
-        unregisterContext: (contextId) => {
-          const removed = state.declarations.delete(contextId)
-          const clearedPending = state.pending.delete(contextId)
+        unregisterStation: (stationId) => {
+          const removed = state.declarations.delete(stationId)
+          const clearedPending = state.pending.delete(stationId)
           if (removed || clearedPending) publishIfChanged()
         },
-        suspendContext: (contextId) => {
-          const removed = state.declarations.delete(contextId)
-          const clearedPending = state.pending.delete(contextId)
-          if (state.suspended.has(contextId) && !removed && !clearedPending) return
-          state.suspended.add(contextId)
+        suspendStation: (stationId) => {
+          const removed = state.declarations.delete(stationId)
+          const clearedPending = state.pending.delete(stationId)
+          if (state.suspended.has(stationId) && !removed && !clearedPending) return
+          state.suspended.add(stationId)
           publishIfChanged()
         },
-        setPending: (contextId, fingerprint) => {
+        setPending: (stationId, fingerprint) => {
           if (fingerprint === null) {
-            if (!state.pending.delete(contextId)) return
+            if (!state.pending.delete(stationId)) return
           } else {
-            if (state.pending.get(contextId) === fingerprint) return
-            state.pending.set(contextId, fingerprint)
+            if (state.pending.get(stationId) === fingerprint) return
+            state.pending.set(stationId, fingerprint)
           }
           publishIfChanged()
         },
-        setCondition: (contextId, kind, detail) => {
-          const existing = state.conditions.get(contextId)
+        setCondition: (stationId, kind, detail) => {
+          const existing = state.conditions.get(stationId)
           if (detail === null) {
             if (existing === undefined || !existing.delete(kind)) return
-            if (existing.size === 0) state.conditions.delete(contextId)
+            if (existing.size === 0) state.conditions.delete(stationId)
           } else {
             if (existing?.get(kind) === detail) return
             const conditions = existing ?? new Map<FrameKind, string>()
             conditions.set(kind, detail)
-            state.conditions.set(contextId, conditions)
+            state.conditions.set(stationId, conditions)
           }
           publishIfChanged()
         },
@@ -669,10 +669,10 @@ export const createSnapshotMerger = (options: {
           state.skew = skew
           publishIfChanged()
         },
-        referencedViewFingerprints: (contextId) => {
+        referencedViewFingerprints: (stationId) => {
           const fingerprints = new Set<string>()
-          const remote = state.snapshot?.contexts.find(
-            (context) => context.id === contextId,
+          const remote = state.snapshot?.stations.find(
+            (station) => station.id === stationId,
           )
           if (remote !== undefined && speaksFor(state, remote)) {
             if (remote.view !== null) fingerprints.add(remote.view.fingerprint)
@@ -680,9 +680,9 @@ export const createSnapshotMerger = (options: {
               fingerprints.add(remote.pendingVersion.fingerprint)
             }
           }
-          const pending = state.pending.get(contextId)
+          const pending = state.pending.get(stationId)
           if (pending !== undefined) fingerprints.add(pending)
-          const collision = contextCollisions.get(contextId)
+          const collision = stationCollisions.get(stationId)
           if (collision?.frozenMachineId === state.id) {
             if (
               collision.frozen?.view !== null &&
@@ -712,10 +712,10 @@ export const createSnapshotMerger = (options: {
                 return
               }
               const baselines = new Set<string>()
-              for (const context of snapshot.contexts) {
-                if (!state.observedSnapshotContexts.has(context.id)) {
-                  state.observedSnapshotContexts.add(context.id)
-                  baselines.add(context.id)
+              for (const station of snapshot.stations) {
+                if (!state.observedSnapshotStations.has(station.id)) {
+                  state.observedSnapshotStations.add(station.id)
+                  baselines.add(station.id)
                 }
               }
               state.latestRevision = snapshot.revision
@@ -728,11 +728,11 @@ export const createSnapshotMerger = (options: {
         },
       }
     },
-    setContextCollision: (contextId, detail, frozenMachineId) => {
+    setStationCollision: (stationId, detail, frozenMachineId) => {
       if (detail === null) {
-        if (!contextCollisions.delete(contextId)) return
+        if (!stationCollisions.delete(stationId)) return
       } else {
-        const existing = contextCollisions.get(contextId)
+        const existing = stationCollisions.get(stationId)
         if (
           existing?.detail === detail &&
           existing.frozenMachineId === frozenMachineId
@@ -746,25 +746,25 @@ export const createSnapshotMerger = (options: {
           existing.frozenMachineId === frozenMachineId
             ? existing.frozen
             : frozenMachineId === "local"
-              ? local.contexts.find((candidate) => candidate.id === contextId)
+              ? local.stations.find((candidate) => candidate.id === stationId)
               : frozenMachine === undefined
                 ? undefined
-                : contextsFor(frozenMachine).find(
-                    (candidate) => candidate.id === contextId,
+                : stationsFor(frozenMachine).find(
+                    (candidate) => candidate.id === stationId,
                   )
-        contextCollisions.set(contextId, {
+        stationCollisions.set(stationId, {
           detail,
           ...(frozenMachineId === undefined ? {} : { frozenMachineId }),
-          ...(frozen === undefined ? {} : { frozen: cloneContext(frozen) }),
+          ...(frozen === undefined ? {} : { frozen: cloneStation(frozen) }),
         })
       }
       publishIfChanged()
     },
-    contextIsAmbiguous,
+    stationIsAmbiguous,
     sessionIsAmbiguous,
-    machineForContext: (contextId) => {
-      if (contextCollisions.has(contextId)) return undefined
-      const owners = contextMachines(contextId)
+    machineForStation: (stationId) => {
+      if (stationCollisions.has(stationId)) return undefined
+      const owners = stationMachines(stationId)
       return owners.size === 1 ? [...owners][0] : undefined
     },
     machineForSession: (sessionId) => {
@@ -783,10 +783,10 @@ export const createSnapshotMerger = (options: {
       for (const [id, machine] of machines) declaredMachines.set(id, machine)
       publishIfChanged()
     },
-    liveSessions: (contextId, machineId) =>
+    liveSessions: (stationId, machineId) =>
       machines
         .get(machineId)
-        ?.snapshot?.contexts.find((context) => context.id === contextId)
+        ?.snapshot?.stations.find((station) => station.id === stationId)
         ?.sessions.filter((session) => session.alive).length ?? 0,
     stop: () => {
       unsubscribeLocal()

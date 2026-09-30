@@ -10,7 +10,7 @@ import { STATION_ID, hasExactKeys, isRecord } from "../../../../packages/protoco
 
 export type ForwardedAgent = {
   readonly sessionId: string
-  readonly contextId: string
+  readonly stationId: string
   readonly credentialEpoch?: string
 }
 
@@ -22,14 +22,14 @@ const valid = (value: unknown): value is ForwardedAgent => {
   if (!isRecord(value)) return false
   const keys =
     value.credentialEpoch === undefined
-      ? ["sessionId", "contextId"]
-      : ["sessionId", "contextId", "credentialEpoch"]
+      ? ["sessionId", "stationId"]
+      : ["sessionId", "stationId", "credentialEpoch"]
   return (
     hasExactKeys(value, keys) &&
     typeof value.sessionId === "string" &&
     SESSION_ID.test(value.sessionId) &&
-    typeof value.contextId === "string" &&
-    STATION_ID.test(value.contextId) &&
+    typeof value.stationId === "string" &&
+    STATION_ID.test(value.stationId) &&
     (value.credentialEpoch === undefined ||
       (typeof value.credentialEpoch === "string" &&
         CREDENTIAL_EPOCH.test(value.credentialEpoch)))

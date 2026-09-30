@@ -7,7 +7,7 @@ import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-bo
 import { readMindmap, mermaidMindmap } from "./mermaid-mindmap"
 
 const input = () => ({
-  destination: { context: "design", board: "architecture" },
+  destination: { station: "design", board: "architecture" },
   board: { revision: 7, shapes: [] }, namespace: "map1", origin: { x: 40, y: 60 },
 })
 

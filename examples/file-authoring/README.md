@@ -55,7 +55,7 @@ are no PID heuristics or force-unlock operations. Publication syncs the file and
 store directory; this proof does not include interrupted-write recovery.
 
 Support is explicitly **Darwin arm64 and Linux x64** — the pairs with an
-executed libc ABI proof from `tooling/verification/context-source-dirent.c`
+executed libc ABI proof from `tooling/verification/station-source-dirent.c`
 (Darwin 2026-09-05, Linux x64 2026-09-09; see
 `backlog/research/2026-09-09-linux-x64-enumeration-proof.md`). Native constants,
 directory-record offsets and descriptor close-on-exec behavior were verified on
@@ -66,7 +66,7 @@ filesystem tests.
 
 The optional `typescript-completion.ts` helper owns one configured Node /
 TypeScript language-server process through `tend.manage`; its entire process
-group is stopped and joined when the context retires. It supports existing `.ts`
+group is stopped and joined when the station retires. It supports existing `.ts`
 and `.tsx` files under one explicit root, two open drafts, four queued requests,
 and plain completion edits. Executable, server arguments, and `tsserverPath` are
 local owner configuration. Automatic typing acquisition is disabled. This is
@@ -100,7 +100,7 @@ timeout cancellation and malformed/oversized-frame refusal, including bounded
 process-group cleanup when the peer ignores SIGTERM.
 
 `tests/acceptance/file-authoring.test.ts` copies these helpers into temporary
-authored contexts and drives ordinary actions through the real daemon RPC. It
+authored stations and drives ordinary actions through the real daemon RPC. It
 proves real TypeScript `apple` and TSX `title` completions, caller-side application,
 revision-checked save, exact subsequent excerpts, stale draft and external edit
 refusals, process reuse, crash/restart, and process-group retirement. The local

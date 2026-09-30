@@ -152,10 +152,10 @@ export function mermaidMindmap(source: string, input: MindmapInput): {
   if (!Number.isSafeInteger(board.revision) || board.revision < 0) refuse("invalid board revision.")
   if (!identifier.test(input.namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
   const { destination, origin } = input
-  const owner = "context" in destination ? destination.context : destination.session
-  if ((destination.context !== undefined) === (destination.session !== undefined) || typeof owner !== "string" || !owner ||
+  const owner = "station" in destination ? destination.station : destination.session
+  if ((destination.station !== undefined) === (destination.session !== undefined) || typeof owner !== "string" || !owner ||
     typeof destination.board !== "string" || !destination.board || destination.board.length > BOARD_MAX_ID_CHARS) {
-    refuse("select exactly one context or session and a valid board ID.")
+    refuse("select exactly one station or session and a valid board ID.")
   }
   if (!finite(origin.x, origin.y)) refuse("origin must be finite.")
   const { nodes, unsaid } = readMindmap(source)

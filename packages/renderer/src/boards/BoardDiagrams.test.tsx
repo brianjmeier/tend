@@ -44,7 +44,7 @@ const session = (board: BoardRecord): TendBoardSession => ({
   machine: "local",
   terminal: "rpc",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status: "idle",

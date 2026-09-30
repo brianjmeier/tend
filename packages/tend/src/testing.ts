@@ -1,20 +1,20 @@
 /**
  * `tend/testing` — the one way to test code that drives conversations.
  *
- * A context that spawns chat lanes is tested against this kit, not against a
+ * A station that spawns chat lanes is tested against this kit, not against a
  * hand-rolled fake per suite: `sessions` is a drop-in for the conversation
  * half of the `Tend` handle, every call is recorded on the lane it touched,
  * and the test scripts lane life with `settle`/`rest` while `props()`
- * answers exactly the `ContextProps.sessions` shape a loop receives — glance
+ * answers exactly the `StationProps.sessions` shape a loop receives — glance
  * and all.
  *
- * This module serves tests in your own repository. A running context must
+ * This module serves tests in your own repository. A running station must
  * not import it: the daemon refuses it at activation, the way views refuse
  * the daemon SDK.
  */
 
 import type {
-  ContextRequest,
+  StationRequest,
   ConversationConfigureInput,
   ConversationForkAnswer,
   ConversationForkInput,
@@ -124,7 +124,7 @@ export type ConversationTestKit = {
   settle(id: string, patch?: Partial<ConversationGlance>): void
   /** Scripts the lane to rest: alive false, status exited. */
   rest(id: string): void
-  /** Exactly `ContextProps.sessions` for the lanes still on the board. */
+  /** Exactly `StationProps.sessions` for the lanes still on the board. */
   props(): {
     id: string
     machine: string
@@ -304,10 +304,10 @@ export const conversationTestKit = (): ConversationTestKit => {
 }
 
 // ---------------------------------------------------------------------------
-// Requests between contexts (SDK-08)
+// Requests between stations (SDK-08)
 // ---------------------------------------------------------------------------
 
-/** `tend.requests`, as one context holds it. */
+/** `tend.requests`, as one station holds it. */
 export type TestRequestVerbs = {
   open(input: RequestOpenInput): Promise<{ id: string }>
   settle(input: RequestSettleInput): Promise<void>
@@ -316,16 +316,16 @@ export type TestRequestVerbs = {
 }
 
 export type RequestTestKit = {
-  /** `tend.requests` in one context's voice: every open is stamped as that
-   *  context, exactly as the daemon stamps a context's handle. */
-  handle(contextId: string): TestRequestVerbs
+  /** `tend.requests` in one station's voice: every open is stamped as that
+   *  station, exactly as the daemon stamps a station's handle. */
+  handle(stationId: string): TestRequestVerbs
   /** `tend.requests` in the person's hand — the app, or `tend call`. */
   person(): TestRequestVerbs
-  /** Exactly the `ctx.requests` and `ctx.asked` hosting hands that context:
+  /** Exactly the `ctx.requests` and `ctx.asked` hosting hands that station:
    *  what still waits for it, and what it opened, oldest first. */
-  props(contextId: string): { requests: ContextRequest[]; asked: ContextRequest[] }
+  props(stationId: string): { requests: StationRequest[]; asked: StationRequest[] }
   /** Every request standing, in commit order. */
-  readonly standing: readonly ContextRequest[]
+  readonly standing: readonly StationRequest[]
 }
 
 /** A fresh request kit per test — the daemon's own rules for requests
@@ -333,21 +333,21 @@ export type RequestTestKit = {
  *  over an array: the same key and body answer what stands, only the
  *  receiver or the person settles and only once, only the sender forgets
  *  an answer and the person forgets any, every bound, pattern and JSON
- *  check, and (given `contexts`) a request reaches only a context the kit
+ *  check, and (given `stations`) a request reaches only a station the kit
  *  holds. */
 export const requestTestKit = (options: {
-  readonly contexts?: readonly string[]
+  readonly stations?: readonly string[]
   readonly now?: () => string
 } = {}): RequestTestKit => {
-  let standing: ContextRequest[] = []
+  let standing: StationRequest[] = []
   const now = options.now ?? (() => new Date(0).toISOString())
   let minted = 0
-  const copy = (request: ContextRequest): ContextRequest => structuredClone(request)
-  const held = (contextId: string) => options.contexts === undefined || options.contexts.includes(contextId)
+  const copy = (request: StationRequest): StationRequest => structuredClone(request)
+  const held = (stationId: string) => options.stations === undefined || options.stations.includes(stationId)
   const world: RequestWorld = {
-    holdsContext: held,
-    holdingContextOf: () => undefined,
-    senderGone: (from) => from.kind === "context" && !held(from.contextId),
+    holdsStation: held,
+    holdingStationOf: () => undefined,
+    senderGone: (from) => from.kind === "station" && !held(from.stationId),
   }
   const verbsOf = (author: MessageAuthor): TestRequestVerbs => ({
     open: async (input) => {
@@ -368,11 +368,11 @@ export const requestTestKit = (options: {
   })
 
   return {
-    handle: (contextId) => verbsOf({ kind: "context", contextId }),
+    handle: (stationId) => verbsOf({ kind: "station", stationId }),
     person: () => verbsOf({ kind: "user" }),
-    props: (contextId) => ({
-      requests: pendingFor(standing, contextId).map(copy),
-      asked: askedBy(standing, contextId).map(copy),
+    props: (stationId) => ({
+      requests: pendingFor(standing, stationId).map(copy),
+      asked: askedBy(standing, stationId).map(copy),
     }),
     get standing() {
       return standing.map(copy)
@@ -602,7 +602,7 @@ input.on("line", (line) => {
 input.on("close", () => process.exit(0))
 `
 
-/* \`tend/testing\` is shipped to contexts as one self-contained module, so it
+/* \`tend/testing\` is shipped to stations as one self-contained module, so it
    carries its own reader rather than importing the adapters' helpers. */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)

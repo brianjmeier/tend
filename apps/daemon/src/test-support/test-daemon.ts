@@ -1,7 +1,7 @@
 /**
  * The one way a test boots daemon owners that run discovery (REL-02).
  *
- * Every owner that fingerprints, snapshots or builds a context takes a
+ * Every owner that fingerprints, snapshots or builds a station takes a
  * discovery worker; the daemon's default is a disposable Bun child per job
  * (a process spawn and a fresh module graph each). A test about hosting,
  * loading, the journal or a transfer is not a test of that boundary, so
@@ -12,26 +12,26 @@
  * of these entries from its owner module instead of from here fails, unless
  * it is one of the named files that prove the real child.
  *
- *   const world = await bootTestHosting({ runtime, contextsRoot, stateDirectory })
+ *   const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory })
  *   const server = await serveTestDaemon(runtime, world, socketPath)
  *
- * The pieces stand alone too (`startTestHosting`, `createTestContextLoads`,
+ * The pieces stand alone too (`startTestHosting`, `createTestStationLoads`,
  * `testFingerprinter`, ...), for a suite that wires its own world.
  */
 import { join } from "node:path"
 
 import {
-  collectContextTransferFiles,
-  collectContextTransferSnapshot,
-  fingerprintContextDirectories,
-  inspectContextDirectories,
+  collectStationTransferFiles,
+  collectStationTransferSnapshot,
+  fingerprintStationDirectories,
+  inspectStationDirectories,
   makeDirectoryFingerprinter,
   type DiscoveryJobOptions,
-} from "../contexts/context-discovery"
-import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
-import { createContextLoadService } from "../contexts/context-load"
-import { buildCapturedContextSource, prepareCapturedContextSource } from "../contexts/context-source-build"
-import { openContextSourceJournal } from "../contexts/context-source-journal"
+} from "../stations/station-discovery"
+import { startStationHosting, type StationHost } from "../stations/station-hosting"
+import { createStationLoadService } from "../stations/station-load"
+import { buildCapturedStationSource, prepareCapturedStationSource } from "../stations/station-source-build"
+import { openStationSourceJournal } from "../stations/station-source-journal"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
@@ -41,9 +41,9 @@ import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
 
-type HostingOptions = Parameters<typeof startContextHosting>[0]
-type LoadOptions = Parameters<typeof createContextLoadService>[0]
-type JournalOptions = Parameters<typeof openContextSourceJournal>[0]
+type HostingOptions = Parameters<typeof startStationHosting>[0]
+type LoadOptions = Parameters<typeof createStationLoadService>[0]
+type JournalOptions = Parameters<typeof openStationSourceJournal>[0]
 type SessionHostOptions = Parameters<typeof createSessionHost>[0]
 type WriterOptions = Parameters<typeof openStateWriter>[0]
 type ProcedureOptions = Parameters<typeof buildProcedures>[0]
@@ -54,44 +54,44 @@ export const testDiscovery = (runtime: DaemonRuntime): DiscoveryJobOptions => ({
 
 export const testFingerprinter = (runtime: DaemonRuntime) => makeDirectoryFingerprinter(runtime, inProcessDiscoveryWorker)
 export const fingerprintTestDirectories = (directories: readonly string[], runtime: DaemonRuntime) =>
-  fingerprintContextDirectories(directories, testDiscovery(runtime))
+  fingerprintStationDirectories(directories, testDiscovery(runtime))
 export const inspectTestDirectories = (directories: readonly string[], runtime: DaemonRuntime) =>
-  inspectContextDirectories(directories, testDiscovery(runtime))
+  inspectStationDirectories(directories, testDiscovery(runtime))
 export const collectTestTransferSnapshot = (directory: string, runtime: DaemonRuntime) =>
-  collectContextTransferSnapshot(directory, runtime, inProcessDiscoveryWorker)
+  collectStationTransferSnapshot(directory, runtime, inProcessDiscoveryWorker)
 export const collectTestTransferFiles = (directory: string, runtime: DaemonRuntime) =>
-  collectContextTransferFiles(directory, runtime, inProcessDiscoveryWorker)
-export const prepareTestSource = (options: Omit<Parameters<typeof prepareCapturedContextSource>[0], "worker">) =>
-  prepareCapturedContextSource({ ...options, worker: inProcessDiscoveryWorker })
-export const buildTestSource = (options: Omit<Parameters<typeof buildCapturedContextSource>[0], "worker">) =>
-  buildCapturedContextSource({ ...options, worker: inProcessDiscoveryWorker })
+  collectStationTransferFiles(directory, runtime, inProcessDiscoveryWorker)
+export const prepareTestSource = (options: Omit<Parameters<typeof prepareCapturedStationSource>[0], "worker">) =>
+  prepareCapturedStationSource({ ...options, worker: inProcessDiscoveryWorker })
+export const buildTestSource = (options: Omit<Parameters<typeof buildCapturedStationSource>[0], "worker">) =>
+  buildCapturedStationSource({ ...options, worker: inProcessDiscoveryWorker })
 
 export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs"> & { readonly pollIntervalMs?: number }
-/** Context hosting on the in-process worker, polled only when the test
+/** Station hosting on the in-process worker, polled only when the test
  *  ticks it (`pollIntervalMs: 0`) unless the case says otherwise. */
-export const startTestHosting = (options: TestHostingOptions): ContextHost =>
-  startContextHosting({ pollIntervalMs: 0, ...options, discoveryWorker: inProcessDiscoveryWorker })
+export const startTestHosting = (options: TestHostingOptions): StationHost =>
+  startStationHosting({ pollIntervalMs: 0, ...options, discoveryWorker: inProcessDiscoveryWorker })
 
-export const createTestContextLoads = (options: Omit<LoadOptions, "discoveryWorker">) =>
-  createContextLoadService({ ...options, discoveryWorker: inProcessDiscoveryWorker })
+export const createTestStationLoads = (options: Omit<LoadOptions, "discoveryWorker">) =>
+  createStationLoadService({ ...options, discoveryWorker: inProcessDiscoveryWorker })
 
 export const openTestSourceJournal = (options: Omit<JournalOptions, "discoveryWorker">) =>
-  openContextSourceJournal({ ...options, discoveryWorker: inProcessDiscoveryWorker })
+  openStationSourceJournal({ ...options, discoveryWorker: inProcessDiscoveryWorker })
 
 export type TestHostingWorld = {
   readonly writer: StateWriter
   readonly sessions: SessionHost
-  readonly host: ContextHost
+  readonly host: StationHost
 }
 
-/** The daemon's owners as the sidecar wires them for a local context root:
- *  the state writer, the session host and context hosting, wired to each
+/** The daemon's owners as the sidecar wires them for a local station root:
+ *  the state writer, the session host and station hosting, wired to each
  *  other, on the runtime's own phases. `socketPath` defaults to
  *  `<state>/tend.sock`. What a case adds (a machine id, a clock, hosting's
  *  delegates) goes in `sessions` and `hosting`. */
 export const bootTestHosting = async (options: {
   readonly runtime: DaemonRuntime
-  readonly contextsRoot: string
+  readonly stationsRoot: string
   readonly stateDirectory: string
   readonly socketPath?: string
   readonly machineId?: string
@@ -99,9 +99,9 @@ export const bootTestHosting = async (options: {
   readonly writer?: StateWriter
   readonly writerOptions?: Partial<Omit<WriterOptions, "scope" | "stateDirectory">>
   readonly sessions?: Partial<Omit<SessionHostOptions, "scope" | "writer" | "socketPath" | "machineId">>
-  readonly hosting?: Partial<Omit<TestHostingOptions, "runtime" | "writer" | "sessions" | "contextsRoot" | "stateDirectory" | "machineId">>
+  readonly hosting?: Partial<Omit<TestHostingOptions, "runtime" | "writer" | "sessions" | "stationsRoot" | "stateDirectory" | "machineId">>
 }): Promise<TestHostingWorld> => {
-  const { runtime, contextsRoot, stateDirectory, machineId } = options
+  const { runtime, stationsRoot, stateDirectory, machineId } = options
   const writer = options.writer
     ?? await openStateWriter({ ...options.writerOptions, scope: runtime.scope("writer"), stateDirectory })
   const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
@@ -118,7 +118,7 @@ export const bootTestHosting = async (options: {
   const host = startTestHosting({
     ...options.hosting,
     runtime,
-    contextsRoot,
+    stationsRoot,
     stateDirectory,
     writer,
     sessions,
@@ -132,11 +132,11 @@ export const bootTestHosting = async (options: {
 export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<ProcedureOptions, "sessions">> = {}) =>
   buildProcedures({
     sessions: world.sessions,
-    drawContext: (contextId, view) => world.host.drawContext(contextId, view),
+    drawStation: (stationId, view) => world.host.drawStation(stationId, view),
     actionTools: (audience) => world.host.actionTools(audience),
     releaseMachinePin: async () => {},
-    reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
-      world.host.reload(contextId, expectedFingerprint, retainedInvocationId),
+    reloadStation: (stationId, expectedFingerprint, retainedInvocationId) =>
+      world.host.reload(stationId, expectedFingerprint, retainedInvocationId),
     ...extra,
   })
 

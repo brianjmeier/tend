@@ -10,7 +10,7 @@ import { mermaidEr } from "./mermaid-er"
 import docsExamples from "./fixtures/mermaid-er-12-examples.json"
 
 const options = (board: BoardReadBoard = { revision: 7, shapes: [] }) => ({
-  destination: { context: "design", board: "schema" }, board, namespace: "schema", origin: { x: 100, y: 200 },
+  destination: { station: "design", board: "schema" }, board, namespace: "schema", origin: { x: 100, y: 200 },
 })
 
 const shapesOf = (source: string, input = options()) => mermaidEr(source, input).patch.ops.map(op => {

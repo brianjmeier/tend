@@ -3,9 +3,9 @@
  *
  * Two owned daemons over their real Unix transport: the world's reading daemon
  * and a second sidecar process started as `brian@dev.internal`. The shipped
- * files context (examples/contexts/files, byte-identical sources) declares
+ * files station (examples/stations/files, byte-identical sources) declares
  * `ssh({ host })`; the world resolves that alias to the sidecar's socket, so
- * the context activates on the SECOND daemon and its files verbs answer for
+ * the station activates on the SECOND daemon and its files verbs answer for
  * that daemon's configured root. There is no SSH host, tunnel or login here —
  * the peer is a local process reached through a socket. What this proves is
  * custody: the owning daemon reads, saves, refuses and cues its own files, its
@@ -58,11 +58,11 @@ const board = async (socket: string): Promise<any> => {
 type Owned = { stop(): Promise<void> }
 /** One owned sidecar daemon process, ready on its socket; stop asserts a clean exit. */
 const startPeerDaemon = async (root: string, socket: string): Promise<Owned> => {
-  const state = join(root, "state"), contexts = join(root, "contexts"), manifest = join(root, "artifact-manifest")
-  for (const path of [state, contexts]) await mkdir(path, { mode: 0o700 })
+  const state = join(root, "state"), stations = join(root, "stations"), manifest = join(root, "artifact-manifest")
+  for (const path of [state, stations]) await mkdir(path, { mode: 0o700 })
   await writeFile(manifest, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
   const child = Bun.spawn([process.execPath, join(daemonSource, "bootstrap/daemon-sidecar.ts"), "--socket-path", socket, "--state-directory", state,
-    "--contexts-directory", contexts, "--machine-id", PEER.machineId, "--artifact-manifest-path", manifest], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
+    "--stations-directory", stations, "--machine-id", PEER.machineId, "--artifact-manifest-path", manifest], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
   const output = new Response(child.stdout).text(), errors = new Response(child.stderr).text()
   let stopped: Promise<void> | undefined
   const stop = () => stopped ??= (async () => {
@@ -89,50 +89,50 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip(`the files backend refuses this platform: ${UNVERIFIED_PLATFORM}`, () => {})
 } else {
   afterEach(closeWorlds)
-  test("the shipped files context on a second daemon answers for that machine's files, honestly and only its own", async () => {
+  test("the shipped files station on a second daemon answers for that machine's files, honestly and only its own", async () => {
     const peerRoot = await mkdtemp(join(await realpath(tmpdir()), "tend-files-peer-"))
     const peerSocket = join(peerRoot, "dev.sock"), peer: WorldPeer = { ...PEER, socketPath: peerSocket }
     let daemon: Owned | undefined
     try {
       daemon = await startPeerDaemon(peerRoot, peerSocket)
       const world = await openWorld({ peer })
-      /* The files the peer owns: a root configured on the context, under the
+      /* The files the peer owns: a root configured on the station, under the
          peer's tree, nowhere the world's daemon was told about. */
       const files = join(peerRoot, "sources"); await mkdir(files)
       const exact = "\uFEFFremote😀\r\n"; await writeFile(join(files, "a.ts"), exact)
       await writeFile(join(peerRoot, "outside.ts"), "not a configured root")
 
       /* The shipped desk, byte-identical; the wrapper says only where it stands. */
-      const directory = join(world.contextsRoot, "files")
-      await mkdir(join(directory, "source/contexts/files"), { recursive: true })
+      const directory = join(world.stationsRoot, "files")
+      await mkdir(join(directory, "source/stations/files"), { recursive: true })
       await mkdir(join(directory, "source/file-authoring"), { recursive: true })
       const terminal = await installTerminal(world, directory)
       await Promise.all([
-        ...["tend.context.ts", "backend.ts", "types.ts"].map((file) => cp(join(EXAMPLES, "contexts/files", file), join(directory, "source/contexts/files", file))),
+        ...["tend.station.ts", "backend.ts", "types.ts"].map((file) => cp(join(EXAMPLES, "stations/files", file), join(directory, "source/stations/files", file))),
         ...["rooted-read.ts", "file-reference.ts", "typescript-completion.ts"].map((file) => cp(join(EXAMPLES, "file-authoring", file), join(directory, "source/file-authoring", file))),
       ])
-      await writeFile(join(directory, "tend.context.ts"), `${terminal.import}import { defineContext, ssh } from "tend"
-import { filesContext } from "./source/contexts/files/tend.context"
+      await writeFile(join(directory, "tend.station.ts"), `${terminal.import}import { defineStation, ssh } from "tend"
+import { filesStation } from "./source/stations/files/tend.station"
 const terminal = ${terminal.terminal}
-const desk = filesContext({ terminal, roots: ${JSON.stringify([{ name: "project", label: "Project", absolutePath: files }])} })
-export default defineContext({ ...desk, machine: ssh({ host: ${JSON.stringify(PEER.host)}, terminal }) })
+const desk = filesStation({ terminal, roots: ${JSON.stringify([{ name: "project", label: "Project", absolutePath: files }])} })
+export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PEER.host)}, terminal }) })
 `)
       await world.host.tick()
 
       /* Activation is the peer's word first, then the reading daemon's merge of it. */
-      await until("the files context to activate on the peer daemon", async () => {
+      await until("the files station to activate on the peer daemon", async () => {
         await world.host.tick()
-        return (await board(peerSocket)).contexts.some((context: any) => context.id === "files") ? true : undefined
+        return (await board(peerSocket)).stations.some((station: any) => station.id === "files") ? true : undefined
       })
-      const session = await peerOk(peerSocket, "sessions.spawn", { contextId: "files", displayName: "Pair", launch: { executable: "/bin/sleep", args: ["60"] } })
+      const session = await peerOk(peerSocket, "sessions.spawn", { stationId: "files", displayName: "Pair", launch: { executable: "/bin/sleep", args: ["60"] } })
       const token = await until("the peer to persist the session credential", async () => {
         const document = JSON.parse(await readFile(join(peerRoot, "state", STATE_DOCUMENT_FILENAME), "utf8").catch(() => "null"))
-        return document?.contexts?.find((context: any) => context.id === "files")?.sessions?.find((record: any) => record.id === session.id)?.token as string | undefined
+        return document?.stations?.find((station: any) => station.id === "files")?.sessions?.find((record: any) => record.id === session.id)?.token as string | undefined
       })
       const merged = await until("the reading daemon to merge the peer's session", async () =>
-        (await board(world.socketPath)).contexts.find((context: any) => context.id === "files")?.sessions.find((record: any) => record.id === session.id))
+        (await board(world.socketPath)).stations.find((station: any) => station.id === "files")?.sessions.find((record: any) => record.id === session.id))
       expect(merged.machine).toBe(PEER.machineId)
-      expect((await board(world.socketPath)).machinePins).toContainEqual({ contextId: "files", pinned: PEER.host, declared: PEER.host })
+      expect((await board(world.socketPath)).machinePins).toContainEqual({ stationId: "files", pinned: PEER.host, declared: PEER.host })
 
       /* Custody: the owning daemon lists, reads, saves and reports the exact
          external conflict for its own root. */
@@ -167,8 +167,8 @@ export default defineContext({ ...desk, machine: ssh({ host: ${JSON.stringify(PE
       const revealed = await peerOk(peerSocket, "actions.files.filesReveal", cue, token)
       expect(revealed.sessionId).toBe(session.id)
       const draw = await until("the reveal cue to reach the reading daemon's board", async () => {
-        const context = (await board(world.socketPath)).contexts.find((entry: any) => entry.id === "files")
-        return context?.draw?.reveal?.[session.id] === undefined ? undefined : context.draw
+        const station = (await board(world.socketPath)).stations.find((entry: any) => entry.id === "files")
+        return station?.draw?.reveal?.[session.id] === undefined ? undefined : station.draw
       })
       expect(draw.reveal[session.id]).toMatchObject({ ...cue, by: "agent", at: revealed.at })
       expect(draw.roots).toEqual([{ name: "project", label: "Project" }])

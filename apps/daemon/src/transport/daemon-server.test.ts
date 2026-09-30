@@ -30,7 +30,7 @@ import {
   type Procedure,
   type ProcedureExecutionContext,
 } from "./daemon-server"
-import type { ContextHost } from "../contexts/context-hosting"
+import type { StationHost } from "../stations/station-hosting"
 import { buildProcedures } from "./procedures"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
@@ -174,7 +174,7 @@ test("a daemon-forwarded agent is admitted only to actions", async () => {
   })
   const authorization = encodeForwardedAgent({
     sessionId: "sess-origin",
-    contextId: "planner",
+    stationId: "planner",
   })
   const forwarded = (name: string) =>
     call(socketPath, `/v1/rpc/${name}`, {
@@ -193,7 +193,7 @@ test("a daemon-forwarded agent is admitted only to actions", async () => {
     {
       kind: "agent",
       sessionId: "sess-origin",
-      contextId: "planner",
+      stationId: "planner",
       forwarded: true,
     },
   ])
@@ -207,7 +207,7 @@ test("a daemon-forwarded agent is admitted only to actions", async () => {
 
 const pendingAgentWorld = async (procedures: Record<string, Procedure>) => {
   const token = "0123456789abcdef0123456789abcdef"
-  const starting = { sessionId: "sess-starting", contextId: "workers" }
+  const starting = { sessionId: "sess-starting", stationId: "workers" }
   let durable: typeof starting | undefined
   let pending = true
   let observePendingLookup!: () => void
@@ -247,7 +247,7 @@ const startSessionDaemon = async (
   const backingWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await backingWriter.write((document) => ({
     ...document,
-    contexts: [
+    stations: [
       {
         id: "workers",
         title: "Workers",
@@ -282,10 +282,10 @@ const startSessionDaemon = async (
     writer,
     procedures: buildProcedures({
       sessions,
-      drawContext: async () => {},
+      drawStation: async () => {},
       actionTools: () => [],
       releaseMachinePin: async () => {},
-      reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
+      reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
     }),
     resolveAgent: (token) => sessions.resolveAgent(token),
     resolveStartingAgent: (token) => {
@@ -384,7 +384,7 @@ describe("/v1/health", () => {
 describe("/v1/board/stream", () => {
   test("the desktop keeps its merged view while the phone arm reads only this machine", async () => {
     const mutableSource = (revision: number) => {
-      let current = { revision, contexts: [] }
+      let current = { revision, stations: [] }
       const subscribers = new Set<(snapshot: typeof current) => void>()
       return {
         source: {
@@ -395,7 +395,7 @@ describe("/v1/board/stream", () => {
           },
         } satisfies SnapshotSource,
         publish(nextRevision: number) {
-          current = { revision: nextRevision, contexts: [] }
+          current = { revision: nextRevision, stations: [] }
           for (const subscriber of subscribers) subscriber(current)
         },
       }
@@ -442,7 +442,7 @@ describe("/v1/board/stream", () => {
   })
 
   test("omitting a phone projection keeps both arms on the same live source", async () => {
-    let current = { revision: 3, contexts: [] }
+    let current = { revision: 3, stations: [] }
     const subscribers = new Set<(snapshot: typeof current) => void>()
     const source: SnapshotSource = {
       current: () => current,
@@ -466,21 +466,21 @@ describe("/v1/board/stream", () => {
     )
 
     expect([desktop.lines[2], phone.lines[2]]).toEqual([
-      expect.objectContaining({ snapshot: { revision: 3, contexts: [] } }),
-      expect.objectContaining({ snapshot: { revision: 3, contexts: [] } }),
+      expect.objectContaining({ snapshot: { revision: 3, stations: [] } }),
+      expect.objectContaining({ snapshot: { revision: 3, stations: [] } }),
     ])
 
-    current = { revision: 4, contexts: [] }
+    current = { revision: 4, stations: [] }
     for (const subscriber of subscribers) subscriber(current)
     expect([(await desktop.read(1))[0], (await phone.read(1))[0]]).toEqual([
-      expect.objectContaining({ snapshot: { revision: 4, contexts: [] } }),
-      expect.objectContaining({ snapshot: { revision: 4, contexts: [] } }),
+      expect.objectContaining({ snapshot: { revision: 4, stations: [] } }),
+      expect.objectContaining({ snapshot: { revision: 4, stations: [] } }),
     ])
     await Promise.all([desktop.cancel(), phone.cancel()])
   })
 
   test("/v1/board/changes says only that the board changed, in one line however large the board", async () => {
-    let current = { revision: 5, contexts: [{ id: "wide", note: "x".repeat(200 * 1024) }] } as unknown as ReturnType<SnapshotSource["current"]>
+    let current = { revision: 5, stations: [{ id: "wide", note: "x".repeat(200 * 1024) }] } as unknown as ReturnType<SnapshotSource["current"]>
     const subscribers = new Set<(snapshot: typeof current) => void>()
     const snapshots: SnapshotSource = {
       current: () => current,
@@ -506,7 +506,7 @@ describe("/v1/board/stream", () => {
   test("can serve the reading daemon's merged snapshot source and revisions", async () => {
     let current = {
       revision: 41,
-      contexts: [],
+      stations: [],
     }
     const subscribers = new Set<(snapshot: typeof current) => void>()
     const snapshots: SnapshotSource = {
@@ -524,7 +524,7 @@ describe("/v1/board/stream", () => {
       snapshot: { revision: 41 },
     })
 
-    current = { revision: 42, contexts: [] }
+    current = { revision: 42, stations: [] }
     for (const subscriber of subscribers) subscriber(current)
     const [next] = await opening.read(1)
     expect(next).toMatchObject({
@@ -537,7 +537,7 @@ describe("/v1/board/stream", () => {
   test("an idle board stream remains open for the next committed snapshot", async () => {
     let current = {
       revision: 1,
-      contexts: [],
+      stations: [],
     }
     const subscribers = new Set<(snapshot: typeof current) => void>()
     const snapshots: SnapshotSource = {
@@ -590,7 +590,7 @@ describe("/v1/board/stream", () => {
       await clock.advance(2 * STREAM_KEEPALIVE_MS)
       await waitFor("\n\n")
       expect(connection.destroyed).toBe(false)
-      current = { revision: 2, contexts: [] }
+      current = { revision: 2, stations: [] }
       for (const subscriber of subscribers) subscriber(current)
       await waitFor('"revision":2')
     } finally {
@@ -615,7 +615,7 @@ describe("/v1/board/stream", () => {
     expect(snapshot).toMatchObject({
       type: "snapshot",
       sequence: 2,
-      snapshot: { revision: 0, contexts: [] },
+      snapshot: { revision: 0, stations: [] },
     })
     const streamIds = new Set([hello.streamId, status.streamId, snapshot.streamId])
     expect(streamIds.size).toBe(1)
@@ -627,7 +627,7 @@ describe("/v1/board/stream", () => {
     const opening = await readStreamLinesKeepOpen(response, 3)
     await writer.write((document) => ({
       ...document,
-      contexts: [
+      stations: [
         {
           id: "c",
           title: "C",
@@ -646,8 +646,8 @@ describe("/v1/board/stream", () => {
       sequence: 3,
       snapshot: { revision: 1 },
     })
-    const snapshot = live.snapshot as { contexts: Array<{ draw: unknown }> }
-    expect(snapshot.contexts[0].draw).toEqual({ hello: true })
+    const snapshot = live.snapshot as { stations: Array<{ draw: unknown }> }
+    expect(snapshot.stations[0].draw).toEqual({ hello: true })
     await opening.cancel()
   })
 
@@ -655,7 +655,7 @@ describe("/v1/board/stream", () => {
     const { socketPath, writer } = await startTestDaemon()
     await writer.write((document) => ({
       ...document,
-      contexts: [
+      stations: [
         {
           id: "c",
           title: "C",
@@ -674,7 +674,7 @@ describe("/v1/board/stream", () => {
               terminalSessionId: "z-1",
               token: "secret",
               launch: { executable: "/bin/zsh" },
-              card: { context: null, agent: null },
+              card: { station: null, agent: null },
             },
           ],
         },
@@ -932,7 +932,7 @@ describe("POST /v1/rpc/<name>", () => {
   })
 
   test("a refusal that spans lines or runs past the bound reaches the caller as one sentence within it (CS-11)", async () => {
-    const reasons = Array.from({ length: 8 }, (_, index) => `node-${index}: error: cannot resolve "./missing"\n  at context.ts:3:1\n`)
+    const reasons = Array.from({ length: 8 }, (_, index) => `node-${index}: error: cannot resolve "./missing"\n  at station.ts:3:1\n`)
     const { socketPath, writer } = await startTestDaemon({
       "actions.workers.lock": async () => {
         throw new Error(`These nodes did not build \u2014 ${reasons.join("; ")}. Fix them with define and call lock {} again.`)
@@ -1045,27 +1045,22 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "sessions.archive" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
-      expect.objectContaining({ name: "stations.models" }),
-      expect.objectContaining({ name: "requests.open" }),
-      expect.objectContaining({ name: "requests.settle" }),
-      expect.objectContaining({ name: "requests.forget" }),
-      expect.objectContaining({ name: "requests.list" }),
     ]
     expect(discoveries).toEqual([
       { tools: directReach },
       { tools: directReach },
     ])
     expect(
-      world.writer.current().contexts[0]!.sessions[0]!.terminalSessionId,
+      world.writer.current().stations[0]!.sessions[0]!.terminalSessionId,
     ).toBe("terminal-2")
   })
 
   test("plain tools discovery may use the pending identity before durable publication", async () => {
     const world = await pendingAgentWorld({
       tools: async (_input, execution) => ({
-        contextId:
+        stationId:
           execution?.caller?.kind === "agent"
-            ? execution.caller.contextId
+            ? execution.caller.stationId
             : undefined,
       }),
     })
@@ -1077,7 +1072,7 @@ describe("starting agent authorization", () => {
     )
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ contextId: "workers" })
+    expect(await response.json()).toEqual({ stationId: "workers" })
   })
 
   test("malformed tools input cannot borrow the pending discovery identity", async () => {
@@ -1109,9 +1104,9 @@ describe("starting agent authorization", () => {
     const world = await pendingAgentWorld({
       "sessions.draw": async (_input, execution) => ({
         run: ++runs,
-        contextId:
+        stationId:
           execution?.caller?.kind === "agent"
-            ? execution.caller.contextId
+            ? execution.caller.stationId
             : undefined,
       }),
     })
@@ -1128,13 +1123,13 @@ describe("starting agent authorization", () => {
     await world.pendingLookup
     expect(answered).toBe(false)
     expect(runs).toBe(0)
-    world.settle({ sessionId: "sess-starting", contextId: "reviewers" })
+    world.settle({ sessionId: "sess-starting", stationId: "reviewers" })
 
     const completed = await response
     expect(completed.status).toBe(200)
     expect(await completed.json()).toEqual({
       run: 1,
-      contextId: "reviewers",
+      stationId: "reviewers",
     })
   })
 
@@ -1153,7 +1148,7 @@ describe("starting agent authorization", () => {
     await world.pendingLookup
     expect(answered).toBe(false)
     expect(runs).toBe(0)
-    world.settle({ sessionId: "sess-starting", contextId: "workers" })
+    world.settle({ sessionId: "sess-starting", stationId: "workers" })
 
     const completed = await response
     expect(completed.status).toBe(200)
@@ -1189,7 +1184,7 @@ describe("starting agent authorization", () => {
       await world.pendingLookup
       expect(answered).toBe(false)
       expect(runs).toBe(0)
-      world.settle({ sessionId: "sess-starting", contextId: "workers" })
+      world.settle({ sessionId: "sess-starting", stationId: "workers" })
 
       expect((await response).status).toBe(200)
     },
@@ -1283,7 +1278,7 @@ describe("starting agent authorization", () => {
     expect(await spawning).toEqual(expect.objectContaining({
       message: "retired during stop",
     }))
-    expect(world.writer.current().contexts[0]!.sessions).toEqual([])
+    expect(world.writer.current().stations[0]!.sessions).toEqual([])
     expect(world.sessions.resolveStartingAgent(token)).toBeUndefined()
   })
 
@@ -1345,10 +1340,10 @@ describe("starting agent authorization", () => {
     expect(durableDuringStop).toBeUndefined()
     expect(world.sessions.resolveAgent(token)).toEqual({
       sessionId: spawned.id,
-      contextId: "workers",
+      stationId: "workers",
     })
     expect(
-      world.writer.current().contexts[0]!.sessions[0]!.card.agent,
+      world.writer.current().stations[0]!.sessions[0]!.card.agent,
     ).toEqual({ title: "after commit" })
   })
 })
@@ -1376,7 +1371,7 @@ describe("invocation ids", () => {
       },
       resolveAgent: (candidate) =>
         candidate === token
-          ? { sessionId: "sess-agent", contextId: "workers" }
+          ? { sessionId: "sess-agent", stationId: "workers" }
           : undefined,
     })
     running.push({ server, writer })
@@ -1448,7 +1443,7 @@ describe("invocation ids", () => {
         if (candidate !== token) return undefined
         events.push("identity read")
         queueMicrotask(() => events.push("queued ownership change"))
-        return { sessionId: "sess-agent", contextId: "workers" }
+        return { sessionId: "sess-agent", stationId: "workers" }
       },
       resolveProcedure: (name) =>
         name === "actions.workers.work"
@@ -1492,11 +1487,11 @@ describe("invocation ids", () => {
     })
 
     const first = await rpc(socketPath, "host.reload", {
-      contextId: "workers",
+      stationId: "workers",
       invocationId: "reload-1",
     })
     const replay = await rpc(socketPath, "host.reload", {
-      contextId: "workers",
+      stationId: "workers",
       invocationId: "reload-1",
     })
 
@@ -1521,12 +1516,12 @@ describe("invocation ids", () => {
     })
 
     const first = await rpc(socketPath, "host.reload", {
-      contextId: "workers",
+      stationId: "workers",
       invocationId: "reload-refused",
       retainAnswer: true,
     })
     const replay = await rpc(socketPath, "host.reload", {
-      contextId: "workers",
+      stationId: "workers",
       invocationId: "reload-refused",
       retainAnswer: true,
     })
@@ -1764,7 +1759,7 @@ describe("invocation ids", () => {
         },
         resolveAgent: (candidate) =>
           candidate === token
-            ? { sessionId: "sess-agent", contextId: "workers" }
+            ? { sessionId: "sess-agent", stationId: "workers" }
             : undefined,
       })
       running.push({ server, writer })
@@ -1794,9 +1789,9 @@ describe("invocation ids", () => {
     let seen: unknown
     let execution: ProcedureExecutionContext | undefined
     const { socketPath } = await startTestDaemon({
-      observe: async (input, context) => {
+      observe: async (input, station) => {
         seen = input
-        execution = context
+        execution = station
         return {}
       },
     })
@@ -1811,9 +1806,9 @@ describe("invocation ids", () => {
     let seen: unknown
     let execution: ProcedureExecutionContext | undefined
     const { socketPath } = await startTestDaemon({
-      observe: async (input, context) => {
+      observe: async (input, station) => {
         seen = input
-        execution = context
+        execution = station
         return { ok: true }
       },
     })
@@ -1833,8 +1828,8 @@ describe("invocation ids", () => {
   test("a call without replay metadata gets no invocation identity", async () => {
     let execution: ProcedureExecutionContext | undefined
     const { socketPath } = await startTestDaemon({
-      observe: async (_input, context) => {
-        execution = context
+      observe: async (_input, station) => {
+        execution = station
         return {}
       },
     })
@@ -1880,7 +1875,7 @@ describe("when the answer cannot be stored", () => {
           runs += 1
           await backingWriter.write((document) => ({
             ...document,
-            contexts: [
+            stations: [
               {
                 id: "committed-reload",
                 title: "Committed reload",
@@ -1903,7 +1898,7 @@ describe("when the answer cannot be stored", () => {
     const replay = await rpc(socketPath, "fine", { invocationId: "inv-9" })
 
     expect(first.status).toBe(500)
-    expect(writer.current().contexts[0]?.id).toBe("committed-reload")
+    expect(writer.current().stations[0]?.id).toBe("committed-reload")
     expect(await replay.json()).toEqual({ ok: true })
     expect(runs).toBe(1)
     expect(writer.current().invocations[userInvocationKey("inv-9")]).toEqual({
@@ -1917,15 +1912,15 @@ describe("when the answer cannot be stored", () => {
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "tend-daemon-reload-atomic-")),
     )
-    const contextsRoot = join(root, "contexts")
+    const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     const socketPath = join(root, "tend.sock")
-    const contextDirectory = join(contextsRoot, "workers")
+    const stationDirectory = join(stationsRoot, "workers")
     const invocationId = "__proto__"
-    await mkdir(contextDirectory, { recursive: true })
+    await mkdir(stationDirectory, { recursive: true })
 
-    const contextSource = (title: string) => `
-      import { defineContext, local, type Terminal } from "tend"
+    const stationSource = (title: string) => `
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
         spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -1933,7 +1928,7 @@ describe("when the answer cannot be stored", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineContext({
+      export default defineStation({
         id: "workers",
         title: ${JSON.stringify(title)},
         machine: local({ terminal }),
@@ -1942,7 +1937,7 @@ describe("when the answer cannot be stored", () => {
 
     type RealWorld = {
       writer: StateWriter
-      host: ContextHost
+      host: StationHost
       sessions: SessionHost
       server: DaemonServer
     }
@@ -1951,18 +1946,18 @@ describe("when the answer cannot be stored", () => {
     let successfulReloads = 0
 
     const openWorld = async (writer: StateWriter): Promise<RealWorld> => {
-      const hosting = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath, writer })
+      const hosting = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath, writer })
       const { sessions, host } = hosting
       await host.tick()
       const procedures = testProcedures(hosting, {
-        reloadContext: async (
-          contextId,
+        reloadStation: async (
+          stationId,
           expectedFingerprint,
           retainedInvocationId,
         ) => {
           procedureEntries += 1
           const receipt = await host.reload(
-            contextId,
+            stationId,
             expectedFingerprint,
             retainedInvocationId,
           )
@@ -1994,8 +1989,8 @@ describe("when the answer cannot be stored", () => {
 
     try {
       await writeFile(
-        join(contextDirectory, "tend.context.ts"),
-        contextSource("Workers one"),
+        join(stationDirectory, "tend.station.ts"),
+        stationSource("Workers one"),
       )
       const backingWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
       let reloadCommitted = false
@@ -2014,11 +2009,11 @@ describe("when the answer cannot be stored", () => {
             (document) => {
               const updated = update(document)
               activatesVersionTwo =
-                updated?.contexts.some(
-                  (context) =>
-                    context.id === "workers" &&
-                    context.title === "Workers two" &&
-                    context.pendingVersion === null,
+                updated?.stations.some(
+                  (station) =>
+                    station.id === "workers" &&
+                    station.title === "Workers two" &&
+                    station.pendingVersion === null,
                 ) === true
               return updated
             },
@@ -2032,11 +2027,11 @@ describe("when the answer cannot be stored", () => {
       const firstWorld = await openWorld(firstWriter)
 
       await writeFile(
-        join(contextDirectory, "tend.context.ts"),
-        contextSource("Workers two"),
+        join(stationDirectory, "tend.station.ts"),
+        stationSource("Workers two"),
       )
       await firstWorld.host.tick()
-      const pendingFingerprint = firstWriter.current().contexts[0]!
+      const pendingFingerprint = firstWriter.current().stations[0]!
         .pendingVersion!.fingerprint
       const revisionBeforeReload = firstWriter.current().revision
       const publishedRevisions: number[] = []
@@ -2044,7 +2039,7 @@ describe("when the answer cannot be stored", () => {
         publishedRevisions.push(document.revision)
       })
       const first = await rpc(socketPath, "host.reload", {
-        contextId: "workers",
+        stationId: "workers",
         expectedFingerprint: pendingFingerprint,
         invocationId,
         retainAnswer: true,
@@ -2059,19 +2054,19 @@ describe("when the answer cannot be stored", () => {
 
       await closeWorld(firstWorld)
       await writeFile(
-        join(contextDirectory, "tend.context.ts"),
-        contextSource("Workers three"),
+        join(stationDirectory, "tend.station.ts"),
+        stationSource("Workers three"),
       )
       const replacementWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
       const replacement = await openWorld(replacementWriter)
       /* The replacement daemon restores the reload's own pin: "Workers two"
          keeps running, and the newer files on disk stand pending — the
          pin-until-reload law, observed across a daemon replacement. */
-      expect(replacementWriter.current().contexts[0]?.title).toBe(
+      expect(replacementWriter.current().stations[0]?.title).toBe(
         "Workers two",
       )
       expect(
-        replacementWriter.current().contexts[0]?.pendingVersion,
+        replacementWriter.current().stations[0]?.pendingVersion,
       ).not.toBeNull()
       /* A full window of ordinary answers behind the retained receipt,
          then one more over the wire: ordinary pruning runs past it. */
@@ -2083,7 +2078,7 @@ describe("when the answer cannot be stored", () => {
       expect(noise.status).toBe(200)
       expect(Object.keys(replacementWriter.current().invocations)).not.toContain(userInvocationKey("reload-noise-0"))
       const replay = await rpc(socketPath, "host.reload", {
-        contextId: "workers",
+        stationId: "workers",
         expectedFingerprint: pendingFingerprint,
         invocationId,
         retainAnswer: true,
@@ -2218,7 +2213,7 @@ describe("the invocation store's bound", () => {
       procedures: { "host.reload": procedure },
     })
     const first = await rpc(socketPath, "host.reload", {
-      contextId: "workers",
+      stationId: "workers",
       invocationId: "reload-restart",
       retainAnswer: true,
     })
@@ -2235,7 +2230,7 @@ describe("the invocation store's bound", () => {
     })
     running.push({ server: secondServer, writer: secondWriter })
     const replay = await rpc(socketPath, "host.reload", {
-      contextId: "workers",
+      stationId: "workers",
       invocationId: "reload-restart",
       retainAnswer: true,
     })
@@ -2506,7 +2501,7 @@ test("server stop removes the board subscription and heartbeat on both arms", as
   const listeners = new Set<unknown>()
   let unsubscribeCalls = 0
   const source: SnapshotSource = {
-    current: () => ({ revision: 0, contexts: [] }),
+    current: () => ({ revision: 0, stations: [] }),
     subscribe(listener) { listeners.add(listener); return () => { unsubscribeCalls += 1; listeners.delete(listener) } },
   }
   const { server, socketPath } = await startTestDaemon({}, source, {}, undefined, { timers: heartbeat.timers })
@@ -2617,7 +2612,7 @@ test("a slow board reader receives its opening frames before any heartbeat seque
 
 test("paused heartbeats stay bounded and resumed board reads receive the latest coalesced snapshot in order", async () => {
   const clock = testClock()
-  let current = { revision: 0, contexts: [] }
+  let current = { revision: 0, stations: [] }
   const listeners = new Set<(snapshot: typeof current) => void>()
   const snapshots: SnapshotSource = {
     current: () => current,
@@ -2630,7 +2625,7 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
   try {
     await Bun.sleep(0)
     for (let revision = 1; revision <= 100; revision += 1) {
-      current = { revision, contexts: [] }
+      current = { revision, stations: [] }
       for (const listener of listeners) listener(current)
       await fireHeartbeat(clock)
     }
@@ -2692,12 +2687,12 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
       transcript: () => state,
     },
   })
-  await writer.write((document) => ({ ...document, contexts: [{
+  await writer.write((document) => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
     pendingVersion: null, conditions: [], sessions: [{
       id: "local-conversation", displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
-      launch: { executable: "test" }, card: { context: null, agent: null },
+      launch: { executable: "test" }, card: { station: null, agent: null },
       run: { kind: "conversation", program: "pi", sessionFile: "/unused/test.jsonl",
         summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
     }],
@@ -3050,7 +3045,7 @@ test("diagnostic carrier preserves stale-token retained replay and acknowledgeme
   let active = true
   let executions = 0
   const { socketPath, server } = await startTestDaemon({ "sessions.archive": async () => ({ execution: ++executions }) }, undefined, {
-    resolveAgent: candidate => active && candidate === token ? { sessionId: "s", contextId: "c" } : undefined,
+    resolveAgent: candidate => active && candidate === token ? { sessionId: "s", stationId: "c" } : undefined,
   })
   const send = (body: Record<string, unknown>, diagnostics: Record<string, string>) => call(socketPath, "/v1/rpc/sessions.archive", {
     method: "POST", headers: { authorization: `Bearer ${token}`, ...diagnostics }, body: JSON.stringify(body),
@@ -3209,7 +3204,7 @@ test("a caller that leaves mid-execution is traced as cancelled at the outcome, 
 test("a board larger than the former 4MiB line ceiling arrives atomically with its complete draw", async () => {
   const { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const draw = { whiteboard: "full authored content ".repeat(260_000) }
-  const snapshot = { revision: 12, contexts: [{ id: "large", title: "Large", updatedRevision: 12,
+  const snapshot = { revision: 12, stations: [{ id: "large", title: "Large", updatedRevision: 12,
     draw, view: null, pendingVersion: null, sessions: [], frame: null }] }
   expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeGreaterThan(4 * 1024 * 1024)
   const { server } = await startTestDaemon({}, { current: () => snapshot, subscribe: () => () => {} })
@@ -3357,7 +3352,7 @@ describe("board comments over the wire", () => {
     terminalSessionId: null,
     token,
     launch: { executable: "sh" },
-    card: { context: null, agent: null },
+    card: { station: null, agent: null },
     run: {
       kind: "conversation" as const,
       program: "pi",
@@ -3371,7 +3366,7 @@ describe("board comments over the wire", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [{
+      stations: [{
         id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [],
         sessions: [conversation("sess-plan", TOKEN)],
       }],
@@ -3399,10 +3394,10 @@ describe("board comments over the wire", () => {
       writer,
       procedures: buildProcedures({
         sessions,
-        drawContext: async () => {},
+        drawStation: async () => {},
         actionTools: () => [],
         releaseMachinePin: async () => {},
-        reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
+        reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
       }),
       resolveAgent: (token) => sessions.resolveAgent(token),
     })
@@ -3423,8 +3418,8 @@ describe("board comments over the wire", () => {
     return { socketPath, asPerson, asAgent, heard, sessions }
   }
   const boardOf = (lines: Array<Record<string, unknown>>) =>
-    (lines[2]!.snapshot as { contexts: Array<{ sessions: Array<{ conversation: { boards: Record<string, { comments?: Array<{ body: string; state: string }> }> } }> }> })
-      .contexts[0]!.sessions[0]!.conversation.boards.review!
+    (lines[2]!.snapshot as { stations: Array<{ sessions: Array<{ conversation: { boards: Record<string, { comments?: Array<{ body: string; state: string }> }> } }> }> })
+      .stations[0]!.sessions[0]!.conversation.boards.review!
 
   test("the person's stream carries a draft to every device; a session credential's stream never does", async () => {
     const { socketPath, asPerson } = await commentWorld()

@@ -166,7 +166,7 @@ const immediateAckProgram = (id: string): AgentProgramSpawn => {
   const pi = piTransport()
   const transport: ConversationTransport = {
     ...pi,
-    encode: (request, context) => request.kind === "respond" ? [] : pi.encode(request, context),
+    encode: (request, station) => request.kind === "respond" ? [] : pi.encode(request, station),
   }
   return { id, transport, command: () => ({ executable: PRESENT, args: [] }) }
 }
@@ -350,7 +350,7 @@ const world = async (fileOptions: {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document: StateDocument) => ({
     ...document,
-    contexts: [
+    stations: [
       {
         id: "workers",
         title: "Workers",
@@ -418,7 +418,7 @@ const rebootedWorld = async (
 const recordOf = (writer: StateWriter, id: string) =>
   writer
     .current()
-    .contexts.flatMap((context) => context.sessions)
+    .stations.flatMap((station) => station.sessions)
     .find((session) => session.id === id)
 
 const runOf = (writer: StateWriter, id: string) => {
@@ -616,7 +616,7 @@ describe("the conversation host", () => {
 
   test("a conversation spawned on a subject records its refs; omission is absent", async () => {
     const { host, writer } = await world()
-    const onTicket = { kind: "ticket", id: "TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }
     const named = await host.spawnInto("workers", { displayName: "Builder", refs: [onTicket], program: fakeProgram })
     const plain = await host.spawnInto("workers", { displayName: "Plain", program: fakeProgram })
     expect(recordOf(writer, named.id)).toMatchObject({ refs: [onTicket] })
@@ -628,7 +628,7 @@ describe("the conversation host", () => {
     const { host, writer, directory } = await world()
     const { transport: _none, ...bare } = fakeProgram
     await expect(host.spawnInto("workers", { displayName: "Wordless", program: bare as never })).rejects.toThrow(/ChildTransport/)
-    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(writer.current().stations[0]?.sessions).toEqual([])
     expect(existsSync(join(directory, "conversations"))).toBe(false)
   })
 
@@ -709,10 +709,10 @@ describe("the conversation host", () => {
         return fakeProgram.command(input)
       } },
     })).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
-    expect(uncertainWriter.current().contexts[0]?.sessions).toEqual([])
+    expect(uncertainWriter.current().stations[0]?.sessions).toEqual([])
     expect(await Bun.file(source).text()).toBe("preserved")
     const restored = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    expect(restored.current().contexts[0]?.sessions[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
+    expect(restored.current().stations[0]?.sessions[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
     await restored.close()
     const stopFailure = await host.stop().catch(error => error)
     expect(stopFailure).toBeInstanceOf(OwnerFileCommitUncertainError)
@@ -740,8 +740,8 @@ describe("the conversation host", () => {
     await host.rest(id)
     const record = recordOf(writer, id)!
     await writer.write(document => ({ ...document,
-      contexts: document.contexts.map(context => ({ ...context, sessions: context.sessions.filter(session => session.id !== id) })),
-      archived: [{ contextId: "workers", session: record }],
+      stations: document.stations.map(station => ({ ...station, sessions: station.sessions.filter(session => session.id !== id) })),
+      archived: [{ stationId: "workers", session: record }],
     }))
     await host.bootReconcile()
     expect(await Bun.file(active).text()).toBe("keep")
@@ -790,7 +790,7 @@ describe("the conversation host", () => {
       program: { id: "refused", files: { "source.md": "authored" }, transport: piTransport(), command: () => { throw new Error("command refused") } },
     })).rejects.toThrow("command refused")
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
-    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(writer.current().stations[0]?.sessions).toEqual([])
   })
 
   test("missing or changed prepared source refuses revive instead of silently losing instructions", async () => {
@@ -832,14 +832,14 @@ describe("the conversation host", () => {
        record. */
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", env: { SELECTED: "spawn" } })
     expect(JSON.stringify(recordOf(writer, id))).not.toContain("PROGRAM_SOURCE")
-    sources["instructions.md"] = "later context edit"
+    sources["instructions.md"] = "later station edit"
     await host.stop()
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const restarted = await rebootedWorld(directory)
     await restarted.host.bootReconcile()
     /* A fresh daemon revives with the program at hand — the session host
-       hands it over from the context — and the launch is derived again
+       hands it over from the station — and the launch is derived again
        from the pinned files, never from the edited source. */
     await restarted.host.revive(id, { program: { ...fakeProgram, files: sources, command: ({ stateDir, files, resume }) =>
       ({ ...fakeProgram.command({ stateDir, resume }), env: { PROGRAM_SOURCE: files!["instructions.md"]!, SELECTED: "program" } }) } })
@@ -975,7 +975,7 @@ describe("the conversation host", () => {
   test("every settle re-reads the program's facts: the context percentage on the glance and the wire moves turn by turn", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {
-      displayName: "Growing context",
+      displayName: "Growing station",
       program: fakeProgram,
       prompt: "first",
     })
@@ -998,7 +998,7 @@ describe("the conversation host", () => {
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     const run = runOf(rebooted.writer, id)
-    /* No context declares the program and this daemon has seen none: the
+    /* No station declares the program and this daemon has seen none: the
        read is empty, not a failure (design §9.19). */
     expect(await rebooted.host.readRestingTranscript(run, undefined)).toEqual([])
     /* With the program at hand the read is shaped by its transport; once a
@@ -1016,10 +1016,10 @@ describe("the conversation host", () => {
     const id = "sess-draft"
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "workers"
+      stations: document.stations.map((station) =>
+        station.id === "workers"
           ? {
-              ...context,
+              ...station,
               sessions: [
                 {
                   id,
@@ -1030,7 +1030,7 @@ describe("the conversation host", () => {
                   terminalSessionId: null,
                   token: "draft-token",
                   launch: { executable: "bun" },
-                  card: { context: null, agent: null },
+                  card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
                     program: "fake-pi",
@@ -1045,7 +1045,7 @@ describe("the conversation host", () => {
                 },
               ],
             }
-          : context,
+          : station,
       ),
     }))
 
@@ -1204,9 +1204,9 @@ describe("the conversation host", () => {
     })
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
           session.id === planner && session.run?.kind === "conversation"
             ? mapConversationRun(session, (run) => ({
                 ...run,
@@ -1250,7 +1250,7 @@ describe("the conversation host", () => {
       }),
     ).rejects.toThrow()
     expect(
-      writer.current().contexts[0]!.sessions.map((session) => session.displayName),
+      writer.current().stations[0]!.sessions.map((session) => session.displayName),
     ).toEqual(["Planner"])
     expect("link" in (boardOf()?.shapes[0] ?? {})).toBe(false)
   })
@@ -1429,7 +1429,7 @@ describe("the conversation host", () => {
 
     /* A configured record without its matching program refuses before any
        mutation, and the record rests as any failed revive does. */
-    await expect(rebooted.host.revive(id)).rejects.toThrow(/unavailable; restore its context\/adapter to resume/)
+    await expect(rebooted.host.revive(id)).rejects.toThrow(/unavailable; restore its station\/adapter to resume/)
     expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
     expect(recordOf(rebooted.writer, id)?.inputRevision ?? 0).toBe(resting.inputRevision ?? 0)
     await rebooted.host.revive(id, { program: fakeProgram })
@@ -1460,10 +1460,10 @@ describe("the conversation host", () => {
     const older: SessionRecord = {
       id, displayName: "Older", alive: false, machine: "local", terminal: "fake-pi", terminalSessionId: null, token: "old-token",
       launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile] },
-      card: { context: null, agent: null },
+      card: { station: null, agent: null },
       run: { kind: "conversation", program: "fake-pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 } },
     }
-    await writer.write((document) => ({ ...document, contexts: document.contexts.map((context) => context.id === "workers" ? { ...context, sessions: [older] } : context) }))
+    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [older] } : station) }))
 
     /* At rest: read from the recorded file, shaped by the transport. */
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toContain("written by the old daemon")
@@ -1494,7 +1494,7 @@ describe("the conversation host", () => {
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toContain("You said: after the move")
   })
 
-  test("a cache-migrated raw Pi launch refuses without its context but revives saved history through authored Pi without a prompt", async () => {
+  test("a cache-migrated raw Pi launch refuses without its station but revives saved history through authored Pi without a prompt", async () => {
     const { host, writer, directory } = await world()
     const conversations = join(directory, "conversations")
     mkdirSync(conversations, { recursive: true })
@@ -1503,10 +1503,10 @@ describe("the conversation host", () => {
     await Bun.write(sessionFile, `${JSON.stringify({ type: "message", id: "a1", parentId: null, message: { role: "user", content: "saved earlier turn" } })}\n`)
     const old: SessionRecord = {
       id, displayName: "Saved Pi worker", alive: false, machine: "local", terminal: "pi", terminalSessionId: null, token: "old-token",
-      launch: { executable: "/dev/null/tend-pi-context-required", args: [] }, card: { context: null, agent: null },
+      launch: { executable: "/dev/null/tend-pi-station-required", args: [] }, card: { station: null, agent: null },
       run: { kind: "conversation", program: "pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 7, pendingRequests: 0 } },
     }
-    await writer.write((document) => ({ ...document, contexts: document.contexts.map((context) => context.id === "workers" ? { ...context, sessions: [old] } : context) }))
+    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [old] } : station) }))
     const program = piProgram("pi")
     await host.spawnInto("workers", { displayName: "Transport primer", program })
     await expect(host.revive(id)).rejects.toThrow(/not installed|not found|requires/)
@@ -1596,11 +1596,11 @@ describe("the conversation host", () => {
     expect(recordOf(rebooted.writer, sleeper)).toBeUndefined()
   })
 
-  test("a graceful restart revives standing agents in every local context and leaves a person's rest alone", async () => {
+  test("a graceful restart revives standing agents in every local station and leaves a person's rest alone", async () => {
     const { host, writer, directory } = await world()
     await writer.write(document => ({
       ...document,
-      contexts: [...document.contexts, {
+      stations: [...document.stations, {
         id: "prs", title: "PRs", updatedRevision: 0, draw: null, view: null,
         pendingVersion: null, conditions: [], sessions: [],
       }],
@@ -1664,9 +1664,9 @@ describe("the conversation host", () => {
     const local = recordOf(writer, id)!
     await writer.write(document => ({
       ...document,
-      contexts: document.contexts.map(context => ({
-        ...context,
-        sessions: [...context.sessions, { ...local, id: "remote-session", machine: "devbox" }],
+      stations: document.stations.map(station => ({
+        ...station,
+        sessions: [...station.sessions, { ...local, id: "remote-session", machine: "devbox" }],
       })),
     }))
     await host.bootReconcile()
@@ -1705,7 +1705,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const release = join(fixtureDirectory("tend-compact-release-"), "release")
     const { id } = await host.spawnInto("workers", {
-      displayName: "Long context",
+      displayName: "Long station",
       program: heldCompactProgram(release),
       prompt: "hello",
     })
@@ -1778,7 +1778,7 @@ describe("the conversation host", () => {
   test("daemon stop cancels compaction instead of waiting for its model timeout", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", {
-      displayName: "Long context",
+      displayName: "Long station",
       program: longCompactProgram,
       prompt: "hello",
     })
@@ -1807,7 +1807,7 @@ describe("the conversation host", () => {
       }),
     ).rejects.toThrow(/refused its configuration: no such model: refused/)
     expect(
-      writer.current().contexts.flatMap((context) => context.sessions),
+      writer.current().stations.flatMap((station) => station.sessions),
     ).toHaveLength(0)
   })
 
@@ -1970,23 +1970,23 @@ describe("the conversation host", () => {
     )
     await writer.write(document => ({
       ...document,
-      contexts: [...document.contexts, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
+      stations: [...document.stations, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
     }))
     const sourceBefore = JSON.stringify(runOf(writer, id))
     const original = writer.write.bind(writer)
     let hasMoved = false
     faults.write = async (build) => {
       const candidate = build(writer.current())
-      const standsFork = candidate.contexts.some(context => context.sessions.some(session => session.displayName.endsWith("(fork)")))
+      const standsFork = candidate.stations.some(station => station.sessions.some(session => session.displayName.endsWith("(fork)")))
       if (standsFork && !hasMoved) {
         hasMoved = true
         const record = recordOf(writer, id)!
         await original(document => ({
           ...document,
-          contexts: document.contexts.map(context => {
-            if (context.id === "workers") return { ...context, sessions: context.sessions.filter(session => session.id !== id) }
-            if (context.id === "planner") return { ...context, sessions: [...context.sessions, record] }
-            return context
+          stations: document.stations.map(station => {
+            if (station.id === "workers") return { ...station, sessions: station.sessions.filter(session => session.id !== id) }
+            if (station.id === "planner") return { ...station, sessions: [...station.sessions, record] }
+            return station
           }),
         }))
       }
@@ -1996,10 +1996,10 @@ describe("the conversation host", () => {
     delete faults.write
     /* No fork record and no fork child: the moved source is the only session,
        its record byte-identical, and it still runs under its new owner. */
-    const sessions = writer.current().contexts.flatMap(context => context.sessions)
+    const sessions = writer.current().stations.flatMap(station => station.sessions)
     expect(sessions.map(session => session.id)).toEqual([id])
     expect(sessions.some(session => session.displayName.endsWith("(fork)"))).toBe(false)
-    expect(writer.current().contexts.find(context => context.sessions.some(session => session.id === id))?.id).toBe("planner")
+    expect(writer.current().stations.find(station => station.sessions.some(session => session.id === id))?.id).toBe("planner")
     expect(JSON.stringify(runOf(writer, id))).toBe(sourceBefore)
     expect(spawned).toHaveLength(1)
     expect(host.transcript(id)).toBeDefined()
@@ -2012,7 +2012,7 @@ describe("the conversation host", () => {
        understood: the capability it proves is exactly what this pi lacks. */
     await expect(host.spawnInto("workers", { displayName: "Old", program: piProgram("fake-pi-old", "--old") }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: unknown command: get_entries\)\.$/)
-    expect(writer.current().contexts.flatMap(context => context.sessions)).toEqual([])
+    expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
   })
 })
 
@@ -2140,7 +2140,7 @@ describe("the second program through the same host", () => {
     const { host, writer } = await world()
     await expect(host.spawnInto("workers", { displayName: "Old", program: fakeAgent({ executable: process.execPath, args: ["--old"] }) }))
       .rejects.toThrow(/does not speak the transport Tend requires \("describe" refused: This fake agent predates who\.\)/)
-    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(writer.current().stations[0]?.sessions).toEqual([])
   })
 })
 
@@ -2205,7 +2205,7 @@ describe("program availability through the host", () => {
     expect(seen).not.toContain("TEND_SOCKET")
   })
 
-  test("contextPrograms judges every candidate for a session not yet started — no record, no child, no write — with the declared agent current (AG-03)", async () => {
+  test("stationPrograms judges every candidate for a session not yet started — no record, no child, no write — with the declared agent current (AG-03)", async () => {
     const { host, writer, directory } = await world()
     const bin = join(directory, "start-bin")
     mkdirSync(bin, { recursive: true })
@@ -2238,7 +2238,7 @@ describe("program availability through the host", () => {
       },
     ]
     const before = writer.current().revision
-    const answer = await host.contextPrograms(peers, "fake-pi")
+    const answer = await host.stationPrograms(peers, "fake-pi")
     expect(answer.currentProgram).toBe("fake-pi")
     expect(answer.programs).toEqual([
       { id: "fake-pi", label: "Fake Pi", state: "installed", available: true },
@@ -2246,7 +2246,7 @@ describe("program availability through the host", () => {
       { id: "guided", label: "Guided", state: "installed", available: true },
     ])
     expect(writer.current().revision).toBe(before)
-    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(writer.current().stations[0]?.sessions).toEqual([])
     expect(existsSync(join(directory, "conversations", "sess-unstarted.launch-files"))).toBe(false)
   })
 
@@ -2413,11 +2413,11 @@ describe("conversation scope ownership", () => {
     void pending.catch(() => {})
     const pid = Number(await waitFile(join(control, "pid")))
     await waitFile(join(control, "held"))
-    expect(writer.current().contexts[0]?.sessions).toHaveLength(1)
+    expect(writer.current().stations[0]?.sessions).toHaveLength(1)
     await runtime.dispose()
     await expect(pending).rejects.toThrow(/exit|stopp/i)
     expect(() => process.kill(pid, 0)).toThrow()
-    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(writer.current().stations[0]?.sessions).toEqual([])
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
   })
 
@@ -2477,12 +2477,12 @@ describe("conversation scope ownership", () => {
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
     })
-    await writer.write(document => ({ ...document, contexts: [...document.contexts, {
-      ...document.contexts[0]!, id: "destination", title: "Destination", sessions: [],
+    await writer.write(document => ({ ...document, stations: [...document.stations, {
+      ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
     }] }))
     const { id } = await host.spawnInto("workers", { displayName: "Queued configuration", program: agent })
     let revoked = false
-    const tend = makeTendHandle({ contextId: "workers", writer,
+    const tend = makeTendHandle({ stationId: "workers", writer,
       sessionVerbs: lease => sessions.verbsFor("workers", lease), revoked: () => revoked })
     const compact = host.configure(id, { setting: "compact", value: null })
     await waitFile(join(control, "held"))
@@ -2500,9 +2500,9 @@ describe("conversation scope ownership", () => {
     if (!outcome.accepted) expect(String(outcome.error)).toMatch(loss === "move" ? /own sessions|belongs/ : /retired activation/)
     expect(runOf(writer, id).configured).toBeUndefined()
     // The current owner can still configure after the old request was refused.
-    const currentContextId = loss === "move" ? "destination" : "workers"
-    const currentHandle = makeTendHandle({ contextId: currentContextId, writer,
-      sessionVerbs: lease => sessions.verbsFor(currentContextId, lease) })
+    const currentStationId = loss === "move" ? "destination" : "workers"
+    const currentHandle = makeTendHandle({ stationId: currentStationId, writer,
+      sessionVerbs: lease => sessions.verbsFor(currentStationId, lease) })
     await currentHandle.sessions.configure({ id, setting: "model", value: "fixture/current" })
     expect(runOf(writer, id).configured?.model?.modelId).toBe("current")
   })
@@ -2522,12 +2522,12 @@ describe("conversation scope ownership", () => {
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
     })
-    await writer.write(document => ({ ...document, contexts: [...document.contexts, {
-      ...document.contexts[0]!, id: "destination", title: "Destination", sessions: [],
+    await writer.write(document => ({ ...document, stations: [...document.stations, {
+      ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
     }] }))
     const { id } = await host.spawnInto("workers", { displayName: "Admitted configuration", program: agent })
     let revoked = false
-    const tend = makeTendHandle({ contextId: "workers", writer,
+    const tend = makeTendHandle({ stationId: "workers", writer,
       sessionVerbs: lease => sessions.verbsFor("workers", lease), revoked: () => revoked })
     const configured = tend.sessions.configure({ id, setting: "model", value: "fixture/accepted" })
     void configured.catch(() => {})
@@ -2682,7 +2682,7 @@ describe("the startup window between a transport's probe and the host's first su
     const id = spawnedId!
     expect(host.transcript(id)).toBeUndefined()
     expect(recordOf(writer, id)).toBeUndefined()
-    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(writer.current().stations[0]?.sessions).toEqual([])
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
     expect(child.killed()).toBe(true)
     /* The runtime holds no child once the host has drained. */
@@ -2735,7 +2735,7 @@ describe("the startup window between a transport's probe and the host's first su
     expect(failures.some((error) => /fixture exit observation failed/.test((error as Error).message))).toBe(true)
     /* The remaining rollback still ran: the provisional record and every
        artifact it left are gone. */
-    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(writer.current().stations[0]?.sessions).toEqual([])
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
     /* The failed child scope poisons this runtime's drain; own it here. */
     await runtime.dispose().catch(() => {})
@@ -3212,7 +3212,7 @@ describe("a live history read under one overall deadline", () => {
     await until(() => child.history.length >= 1 ? true : undefined, "the seed history request")
     clock.advance(30_000)
     await expect(attempt).rejects.toThrow(/transcript could not be read/)
-    expect(writer.current().contexts.flatMap(context => context.sessions)).toHaveLength(0)
+    expect(writer.current().stations.flatMap(station => station.sessions)).toHaveLength(0)
   })
 })
 
@@ -3308,7 +3308,7 @@ describe("configured agent launch storage", () => {
       const { id } = await pending
       expect(launches[0]!.env!.TEND_SNAPSHOT).toBe("captured")
       await host.kill(id)
-      expect(writer.current().contexts[0]?.sessions).toEqual([])
+      expect(writer.current().stations[0]?.sessions).toEqual([])
     } finally {
       if (previous === undefined) delete process.env.TEND_SNAPSHOT
       else process.env.TEND_SNAPSHOT = previous
@@ -3367,10 +3367,10 @@ describe("configured agent launch storage", () => {
     const sessionFile = join(stateDir, "session.jsonl")
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "workers"
+      stations: document.stations.map((station) =>
+        station.id === "workers"
           ? {
-              ...context,
+              ...station,
               sessions: [{
                 id,
                 displayName: "Legacy",
@@ -3380,11 +3380,11 @@ describe("configured agent launch storage", () => {
                 terminalSessionId: null,
                 token: "legacy-token",
                 launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile], env: { PROGRAM_HOME: "/old/home" } },
-                card: { context: null, agent: null },
+                card: { station: null, agent: null },
                 run: { kind: "conversation" as const, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
               }],
             }
-          : context,
+          : station,
       ),
     }))
     const program: AgentProgram = {
@@ -3413,7 +3413,7 @@ describe("configured agent launch storage", () => {
     const run = runOf(writer, id)
     const history = JSON.stringify(await host.readRestingTranscript(run, piTransport()))
 
-    await expect(host.revive(id)).rejects.toThrow(/configured program unavailable; restore its context\/adapter to resume/)
+    await expect(host.revive(id)).rejects.toThrow(/configured program unavailable; restore its station\/adapter to resume/)
     const refused = recordOf(writer, id)!
     expect(refused.alive).toBe(false)
     expect(refused.token).toBe(resting.token)
@@ -3514,12 +3514,12 @@ describe("configured agent launch storage", () => {
       await host.rest(id)
       /* Archived exactly as the verb leaves it: off the board, record whole. */
       await writer.write((document) => {
-        const context = document.contexts.find((candidate) => candidate.id === "workers")!
-        const session = context.sessions.find((candidate) => candidate.id === id)!
+        const station = document.stations.find((candidate) => candidate.id === "workers")!
+        const session = station.sessions.find((candidate) => candidate.id === id)!
         return {
           ...document,
-          contexts: document.contexts.map((candidate) => candidate.id === "workers" ? { ...candidate, sessions: candidate.sessions.filter((candidate) => candidate.id !== id) } : candidate),
-          archived: [...document.archived, { contextId: "workers", session }],
+          stations: document.stations.map((candidate) => candidate.id === "workers" ? { ...candidate, sessions: candidate.sessions.filter((candidate) => candidate.id !== id) } : candidate),
+          archived: [...document.archived, { stationId: "workers", session }],
         }
       })
       expect(JSON.stringify(writer.current())).not.toContain(secret)
@@ -3528,7 +3528,7 @@ describe("configured agent launch storage", () => {
         const entry = document.archived.find((candidate) => candidate.session.id === id)!
         return {
           ...document,
-          contexts: document.contexts.map((candidate) => candidate.id === "workers" ? { ...candidate, sessions: [...candidate.sessions, { ...entry.session, alive: false }] } : candidate),
+          stations: document.stations.map((candidate) => candidate.id === "workers" ? { ...candidate, sessions: [...candidate.sessions, { ...entry.session, alive: false }] } : candidate),
           archived: document.archived.filter((candidate) => candidate.session.id !== id),
         }
       })
@@ -3571,9 +3571,9 @@ describe("legacy launch storage", () => {
       }
       await writer.write((document) => ({
         ...document,
-        contexts: document.contexts.map((context) => context.id === "workers"
+        stations: document.stations.map((station) => station.id === "workers"
           ? {
-              ...context,
+              ...station,
               sessions: [{
                 id,
                 displayName: "Legacy derived env",
@@ -3583,11 +3583,11 @@ describe("legacy launch storage", () => {
                 terminalSessionId: null,
                 token: "legacy-token",
                 launch: recorded,
-                card: { context: null, agent: null },
+                card: { station: null, agent: null },
                 run: { kind: "conversation" as const, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
               }],
             }
-          : context),
+          : station),
       }))
       const program: AgentProgram = {
         ...fakeProgram,
@@ -3648,9 +3648,9 @@ describe("legacy launch storage", () => {
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")], env: { PROGRAM_HOME: "/old/home" } }
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
+            ...station,
             sessions: [{
               id,
               displayName: "Legacy canary",
@@ -3660,11 +3660,11 @@ describe("legacy launch storage", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { context: null, agent: null },
+              card: { station: null, agent: null },
               run: { kind: "conversation" as const, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
-        : context),
+        : station),
     }))
     const program: AgentProgram = {
       ...fakeProgram,
@@ -3725,7 +3725,7 @@ describe("legacy launch storage", () => {
       terminalSessionId: null,
       token: "legacy-token",
       launch,
-      card: { context: null, agent: null },
+      card: { station: null, agent: null },
       run: { kind: "conversation" as const, program: "pi", sessionFile, files: prepared.manifest, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
     }
     return { source, sessionFile, launch, record }
@@ -3739,7 +3739,7 @@ describe("legacy launch storage", () => {
     const { source, sessionFile, record } = await mainPiRecord(directory, id, cwd)
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers" ? { ...context, sessions: [record] } : context),
+      stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [record] } : station),
     }))
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     await host.switchProgram(id, target, { source })
@@ -3773,7 +3773,7 @@ describe("legacy launch storage", () => {
     const { source, record, launch } = await mainPiRecord(directory, id, cwd)
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers" ? { ...context, sessions: [record] } : context),
+      stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [record] } : station),
     }))
     /* This daemon has seen pi's transport (a primer ran on it), but the
        record's program is not handed to the revive or the switch. */
@@ -3800,9 +3800,9 @@ describe("legacy launch storage", () => {
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")], env: { PROGRAM_HOME: "/old/home" } }
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
+            ...station,
             sessions: [{
               id,
               displayName: "Legacy fallback",
@@ -3812,11 +3812,11 @@ describe("legacy launch storage", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { context: null, agent: null },
+              card: { station: null, agent: null },
               run: { kind: "conversation" as const, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
-        : context),
+        : station),
     }))
     /* A transport for the record's program id, but no program handed to the
        revive: the raw launch is the whole command. */
@@ -3841,9 +3841,9 @@ describe("forks through the reserved action", () => {
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")], env: { PROGRAM_HOME: "/old/home" } }
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
+            ...station,
             sessions: [{
               id,
               displayName: "Legacy fork",
@@ -3853,16 +3853,16 @@ describe("forks through the reserved action", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { context: null, agent: null },
+              card: { station: null, agent: null },
               run: { kind: "conversation" as const, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" } },
             }],
           }
-        : context),
+        : station),
     }))
     const pi = piTransport()
     const program: AgentProgram = {
       ...fakeProgram,
-      transport: { ...pi, encode: (request, context) => { encoded.push(request.kind); return pi.encode(request, context) } },
+      transport: { ...pi, encode: (request, station) => { encoded.push(request.kind); return pi.encode(request, station) } },
     }
     await host.revive(id, { program })
     const beforeItems = JSON.stringify(host.transcript(id)?.items ?? [])
@@ -4042,17 +4042,17 @@ describe("transcript access", () => {
     current = rootB
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
-            sessions: context.sessions.map((session) => session.id === id
+            ...station,
+            sessions: station.sessions.map((session) => session.id === id
               ? mapConversationRun(session, (run) => ({
                   ...run,
                   configured: { model: { provider: "fake", modelId: "refused" } },
                 }))
               : session),
           }
-        : context),
+        : station),
     }))
 
     await expect(host.revive(id, { program })).rejects.toThrow(/refused its configuration/)
@@ -4079,24 +4079,24 @@ describe("transcript access", () => {
     current = rootB
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
-            sessions: context.sessions.map((session) => session.id === id
+            ...station,
+            sessions: station.sessions.map((session) => session.id === id
               ? mapConversationRun(session, (run) => ({
                   ...run,
                   configured: { model: { provider: "fake", modelId: "refused" } },
                 }))
               : session),
           }
-        : context),
+        : station),
     }))
 
     const writeIfChanged = writer.writeIfChanged.bind(writer)
     faults.writeIfChanged = async (change) => {
       const produced = change(writer.current())
-      const resting = produced !== undefined && produced.contexts
-        .flatMap((context) => context.sessions)
+      const resting = produced !== undefined && produced.stations
+        .flatMap((station) => station.sessions)
         .some((session) => session.id === id && session.alive === false)
       if (resting) throw new Error("the authority write failed")
       return writeIfChanged(change)
@@ -4153,7 +4153,7 @@ describe("transcript access", () => {
       const program: AgentProgramSpawn = { ...fakeAgent(), transcriptRoots: roots }
       await expect(host.spawnInto("workers", { displayName: "Refused", program })).rejects.toThrow()
     }
-    expect(writer.current().contexts.flatMap((context) => context.sessions)).toEqual([])
+    expect(writer.current().stations.flatMap((station) => station.sessions)).toEqual([])
     const conversations = join(directory, "conversations")
     expect(existsSync(conversations) ? readdirSync(conversations) : []).toEqual([])
   })
@@ -4245,9 +4245,9 @@ describe("transcript access", () => {
     const recorded = { executable: "bun", args: [script, "--session", join(external, "fake-agent.jsonl")] }
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
+            ...station,
             sessions: [{
               id,
               displayName: "Legacy grant",
@@ -4257,7 +4257,7 @@ describe("transcript access", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { context: null, agent: null },
+              card: { station: null, agent: null },
               run: {
                 kind: "conversation" as const,
                 program: "fake-agent-ext",
@@ -4268,7 +4268,7 @@ describe("transcript access", () => {
               },
             }],
           }
-        : context),
+        : station),
     }))
     const prior = runOf(writer, id)
     expect(prior.transcriptAccess?.roots.some((root) => root.kind === "external")).toBe(true)
@@ -4306,9 +4306,9 @@ describe("transcript access", () => {
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")], env: { PROGRAM_HOME: "/old/home" } }
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
+            ...station,
             sessions: [{
               id,
               displayName: "Legacy no grant",
@@ -4318,11 +4318,11 @@ describe("transcript access", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { context: null, agent: null },
+              card: { station: null, agent: null },
               run: { kind: "conversation" as const, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
-        : context),
+        : station),
     }))
     await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
     await host.revive(id)
@@ -4362,14 +4362,14 @@ describe("transcript access", () => {
     await host.rest(id)
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
-            sessions: context.sessions.map((session) => session.id === id
+            ...station,
+            sessions: station.sessions.map((session) => session.id === id
               ? mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, epoch: run.summary.epoch + 1 } }))
               : session),
           }
-        : context),
+        : station),
     }))
     const stale = runOf(writer, id)
     expect(stale.transcriptAccess?.epoch).toBe(stale.summary.epoch - 1)
@@ -4440,14 +4440,14 @@ describe("transcript access", () => {
     provisional = true
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
-            sessions: context.sessions.map((session) => session.id === id
+            ...station,
+            sessions: station.sessions.map((session) => session.id === id
               ? mapConversationRun(session, (run) => ({ ...run, configured: { model: { provider: "fake", modelId: "refused" } } }))
               : session),
           }
-        : context),
+        : station),
     }))
     await expect(host.revive(id, { program })).rejects.toThrow(/refused its configuration/)
     const after = runOf(writer, id)
@@ -4483,10 +4483,10 @@ describe("transcript access", () => {
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", legacyFile] }
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
-            sessions: context.sessions.map((session) => session.id === id
+            ...station,
+            sessions: station.sessions.map((session) => session.id === id
               ? {
                   ...session,
                   launch: recorded,
@@ -4500,7 +4500,7 @@ describe("transcript access", () => {
                 }
               : session),
           }
-        : context),
+        : station),
     }))
 
     const pi = piTransport()
@@ -4508,9 +4508,9 @@ describe("transcript access", () => {
       ...fakeProgram,
       transport: {
         ...pi,
-        encode: (request, context) => {
+        encode: (request, station) => {
           if (request.kind === "configure") throw new Error("the probe refuses its configuration")
-          return pi.encode(request, context)
+          return pi.encode(request, station)
         },
         decode: (frame, memo) => {
           const decoded = pi.decode(frame, memo)
@@ -4842,7 +4842,7 @@ describe("the third program through the same host: Claude Code", () => {
   })
 
   /** The glance as the snapshot projects it. */
-  const glanceOf = (current: StateWriter, id: string) => projectSnapshot(current.current()).contexts.flatMap(context => context.sessions).find(session => session.id === id)!.conversation!
+  const glanceOf = (current: StateWriter, id: string) => projectSnapshot(current.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
 
   /** The summaries the writer committed for the records `of` picks, in
      order, from the moment this is called: what the snapshot showed at
@@ -4850,7 +4850,7 @@ describe("the third program through the same host: Claude Code", () => {
   const summariesWritten = (current: StateWriter, of: (sessionId: string) => boolean): { readonly seen: ConversationSummary[]; readonly stop: () => void } => {
     const seen: ConversationSummary[] = []
     const stop = current.subscribe((document) => {
-      for (const record of document.contexts.flatMap((context) => context.sessions)) {
+      for (const record of document.stations.flatMap((station) => station.sessions)) {
         if (of(record.id) && record.run?.kind === "conversation" && record.run.summary !== seen[seen.length - 1]) seen.push(record.run.summary)
       }
     })
@@ -4921,7 +4921,7 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Opus" })
 
-    /* The context's program now launches bare: no `--model`, and no worn
+    /* The station's program now launches bare: no `--model`, and no worn
        model on the record to re-apply. The child runs whatever the program
        defaults to, which it says only at the init, so once it has listed
        its models and named none the glance shows none — not the "Opus"
@@ -5000,7 +5000,7 @@ describe("the third program through the same host: Claude Code", () => {
     /* At rest the record still reads what the last incarnation ran at. */
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Default (recommended)", thinkingLevel: "high" })
 
-    /* The context's program changed: it now launches on opus and names no
+    /* The station's program changed: it now launches on opus and names no
        effort. The child's own describe values the launch's model — the
        kept label is not read over the program's word — and lists no
        effort, so the kept "high" leaves: this child was not launched at
@@ -5011,7 +5011,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(settings.find(setting => setting.id === "effort")).toBeUndefined()
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "idle", epoch: 2, model: "Opus" })
     expect(Object.hasOwn(runOf(rebooted.writer, id).summary, "thinkingLevel")).toBe(false)
-    const glance = projectSnapshot(rebooted.writer.current()).contexts.flatMap(context => context.sessions).find(session => session.id === id)!.conversation!
+    const glance = projectSnapshot(rebooted.writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
     expect(glance).toMatchObject({ model: "Opus" })
     expect(Object.hasOwn(glance, "thinkingLevel")).toBe(false)
     /* The turn's init agrees, and still names no effort. */
@@ -5913,7 +5913,7 @@ describe("actual child working directory", () => {
     expect(commands).toBe(0)
     expect(received).toEqual([])
     expect(spawns.calls).toEqual([])
-    expect(writer.current().contexts.flatMap((context) => context.sessions)).toEqual([])
+    expect(writer.current().stations.flatMap((station) => station.sessions)).toEqual([])
   })
 
   test("a configured revive keeps the stored authored cwd while the child and roots capture the current canonical directory", async () => {
@@ -5960,9 +5960,9 @@ describe("actual child working directory", () => {
     const recordedLaunch = { executable: "bun", args: [script, "--session", fakeSessionFileOf(stateDir)], cwd: alias }
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
+            ...station,
             sessions: [{
               id,
               displayName: "Raw",
@@ -5972,7 +5972,7 @@ describe("actual child working directory", () => {
               terminalSessionId: null,
               token: "raw-token",
               launch: recordedLaunch,
-              card: { context: null, agent: null },
+              card: { station: null, agent: null },
               run: {
                 kind: "conversation" as const,
                 program: "cwd-raw",
@@ -5981,7 +5981,7 @@ describe("actual child working directory", () => {
               },
             }],
           }
-        : context),
+        : station),
     }))
     await host.revive(id, { program })
     const expected = await realpath(alias)
@@ -6005,15 +6005,15 @@ describe("actual child working directory", () => {
     const missing = join(fixtureDirectory("tend-cwd-gone-"), "not-here")
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => context.id === "workers"
+      stations: document.stations.map((station) => station.id === "workers"
         ? {
-            ...context,
-            sessions: context.sessions.map((session) => {
+            ...station,
+            sessions: station.sessions.map((session) => {
               if (session.id !== id || !isConfiguredAgentSession(session)) return session
               return { ...session, launch: { ...session.launch, cwd: missing } }
             }),
           }
-        : context),
+        : station),
     }))
     const beforeRun = runOf(writer, id)
     const beforeLaunch = recordOf(writer, id)!.launch
@@ -6154,7 +6154,7 @@ describe("a program this machine does not have (C2)", () => {
     let spawns = 0
     const { host, writer, directory } = await world({ spawnProcess: () => { spawns += 1; throw new Error("no child should be spawned") } })
     await expect(host.spawnInto("workers", { displayName: "Missing", program: absent() })).rejects.toThrow(SENTENCE)
-    expect(writer.current().contexts[0]!.sessions).toEqual([])
+    expect(writer.current().stations[0]!.sessions).toEqual([])
     expect(conversationDirs(directory)).toEqual([])
     expect(spawns).toBe(0)
   })
@@ -6166,10 +6166,10 @@ describe("a program this machine does not have (C2)", () => {
     const program: AgentProgramSpawn = { ...base, id: "fake-flaky", label: "Absent", install: "install absent from its site", command: (input) => (present ? base.command(input) : { executable: ABSENT, args: [] }) }
     const { id } = await host.spawnInto("workers", { displayName: "Resting", program })
     await host.rest(id)
-    const before = JSON.stringify(writer.current().contexts[0]!.sessions.find(session => session.id === id))
+    const before = JSON.stringify(writer.current().stations[0]!.sessions.find(session => session.id === id))
     present = false
     await expect(host.revive(id, { program })).rejects.toThrow(SENTENCE)
-    expect(JSON.stringify(writer.current().contexts[0]!.sessions.find(session => session.id === id))).toBe(before)
+    expect(JSON.stringify(writer.current().stations[0]!.sessions.find(session => session.id === id))).toBe(before)
     expect(host.transcript(id)).toBeUndefined()
   })
 
@@ -6478,7 +6478,7 @@ describe("a program switch", () => {
     const rebooted = await rebootedWorld(directory)
     await rebooted.writer.writeIfChanged((document) => {
       let touched = false
-      const next = { ...document, contexts: document.contexts.map((context) => ({ ...context, sessions: context.sessions.map((session) => {
+      const next = { ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => {
         if (session.id !== id || session.run?.kind !== "conversation" || session.run.handoff === undefined) return session
         touched = true
         const handoff = { ...session.run.handoff, lifecycle: "sending" as const }
@@ -6506,11 +6506,11 @@ describe("a program switch", () => {
       ...base,
       transport: {
         ...base.transport,
-        encode: (request, context) => {
+        encode: (request, station) => {
           if (request.kind === "prompt" && (request.attachments ?? []).filter(file => file.mimeType.startsWith("image/")).length > 4) {
             throw new Error("A prompt can carry at most four images of at most 8 MiB each.")
           }
-          return base.transport.encode(request, context)
+          return base.transport.encode(request, station)
         },
       },
     }
@@ -6541,9 +6541,9 @@ describe("a program switch", () => {
     const prefix = await writeHandoffFiles(stateDir, earlier)
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) => session.id === id
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id
           ? mapConversationRun(session, (run) => ({ ...run, handoff: { lifecycle: "sent" as const, from: "fake-z", nonce: handoffNonce(), prefix } }))
           : session),
       })),
@@ -6721,9 +6721,9 @@ describe("a program switch", () => {
     const base = fakeAgent({ executable: process.execPath })
     const received: Extract<Parameters<ChildTransport["encode"]>[0], { kind: "prompt" }>[] = []
     const transport = base.transport as ChildTransport
-    const encode: ChildTransport["encode"] = (request, context) => {
+    const encode: ChildTransport["encode"] = (request, station) => {
       if (request.kind === "prompt") received.push(request)
-      return transport.encode(request, context)
+      return transport.encode(request, station)
     }
     return { program: Object.freeze({ ...base, id, transport: { ...transport, encode } }), received }
   }
@@ -6948,7 +6948,7 @@ describe("a program switch", () => {
     const original = writer.write.bind(writer)
     faults.write = async (build) => {
       const candidate = build(writer.current())
-      const isSwitchingToTarget = candidate.contexts.some(context => context.sessions.some(session => session.id === id && session.run?.kind === "conversation" && session.run.program === "fake-b"))
+      const isSwitchingToTarget = candidate.stations.some(station => station.sessions.some(session => session.id === id && session.run?.kind === "conversation" && session.run.program === "fake-b"))
       if (isSwitchingToTarget) throw new OwnerFileCommitUncertainError("/state/conversations", new Error("fsync refused"))
       return original(build)
     }
@@ -6961,14 +6961,14 @@ describe("a program switch", () => {
     expect(switchTargets(directory, id).length).toBeGreaterThan(0)
   })
 
-  test("a switch refuses when the record moved to another context while the target stood", async () => {
+  test("a switch refuses when the record moved to another station while the target stood", async () => {
     const { host, writer, faults } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { displayName: "Moved", program: a }, "first attempt")
     await writer.write(document => ({
       ...document,
-      contexts: [...document.contexts, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
+      stations: [...document.stations, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
     }))
     const original = writer.write.bind(writer)
     let hasMoved = false
@@ -6978,18 +6978,18 @@ describe("a program switch", () => {
         const record = recordOf(writer, id)!
         await original(document => ({
           ...document,
-          contexts: document.contexts.map(context => {
-            if (context.id === "workers") return { ...context, sessions: context.sessions.filter(session => session.id !== id) }
-            if (context.id === "planner") return { ...context, sessions: [...context.sessions, record] }
-            return context
+          stations: document.stations.map(station => {
+            if (station.id === "workers") return { ...station, sessions: station.sessions.filter(session => session.id !== id) }
+            if (station.id === "planner") return { ...station, sessions: [...station.sessions, record] }
+            return station
           }),
         }))
       }
       return original(build)
     }
-    await expect(host.switchProgram(id, b)).rejects.toThrow(/another context|changed mid-switch/)
+    await expect(host.switchProgram(id, b)).rejects.toThrow(/another station|changed mid-switch/)
     delete faults.write
-    const owner = writer.current().contexts.find(context => context.sessions.some(session => session.id === id))
+    const owner = writer.current().stations.find(station => station.sessions.some(session => session.id === id))
     expect(owner?.id).toBe("planner")
     expect(runOf(writer, id).program).toBe("fake-a")
     expect(host.transcript(id)).toBeDefined()
@@ -7133,16 +7133,16 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
-      declaredFacts: contextId => ({ machine: "local", terminal: "unused", agent: declared[contextId]! }),
-      agentProgram: contextId => programs[declared[contextId]!],
-      agentPrograms: contextId => (offered[contextId] ?? []).map(id => programs[id]),
+      declaredFacts: stationId => ({ machine: "local", terminal: "unused", agent: declared[stationId]! }),
+      agentProgram: stationId => programs[declared[stationId]!],
+      agentPrograms: stationId => (offered[stationId] ?? []).map(id => programs[id]),
       runArrival: async () => {},
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
     })
-    await writer.write(document => ({ ...document, contexts: [...document.contexts, {
-      ...document.contexts[0]!, id: "destination", title: "Destination", sessions: [],
+    await writer.write(document => ({ ...document, stations: [...document.stations, {
+      ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
     }] }))
     const { id } = await spawnSettled(host, writer, { displayName: "Travelling", program: programs["fake-a"] }, "first words")
     await sessions.userVerbs().configure({ id, setting: "program", value: "fake-b" })
@@ -7150,11 +7150,11 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
   }
 
   const ownerOf = (writer: StateWriter, id: string): string | undefined =>
-    writer.current().contexts.find(context => context.sessions.some(session => session.id === id))?.id
+    writer.current().stations.find(station => station.sessions.some(session => session.id === id))?.id
 
   const faceOf = (writer: StateWriter, id: string) => {
-    const conversation = projectSnapshot(writer.current()).contexts
-      .flatMap(context => context.sessions)
+    const conversation = projectSnapshot(writer.current()).stations
+      .flatMap(station => station.sessions)
       .find(session => session.id === id)?.conversation
     return { program: conversation?.program, programLabel: conversation?.programLabel }
   }
@@ -7186,7 +7186,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     const base = fakeAgent({ executable: process.execPath })
     const marked = { ...base, id: "fake-a", label: "House Agent", icon: MARK }
     const { id } = await spawnSettled(host, writer, { displayName: "Faces", program: marked }, "first words")
-    const glance = () => projectSnapshot(writer.current()).contexts.flatMap(context => context.sessions).find(session => session.id === id)!.conversation!
+    const glance = () => projectSnapshot(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
     expect([glance().program, glance().programLabel, glance().programIcon]).toEqual(["fake-a", "House Agent", MARK])
     /* The switch's target supplied no mark and no name: neither survives
        from the program before it — the glance names it by its id. */
@@ -7215,7 +7215,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     const { id } = await spawnSettled(host, writer, { displayName: "Long id", program: { ...base, id: "fake-a" } }, "first words")
     const refuse = (message: string): never => { throw new Error(message) }
     await host.switchProgram(id, { ...base, id: longId })
-    const glance = projectSnapshot(writer.current()).contexts.flatMap(context => context.sessions).find(session => session.id === id)!.conversation!
+    const glance = projectSnapshot(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
     expect(glance.program).toBe(longId)
     expect(decodeProgramFace(glance as unknown as Record<string, unknown>, "conversation", refuse).programLabel).toBe("x".repeat(80))
     const notes = (host.transcript(id)?.items ?? []).filter(row => row.item.parts.some(part => part.kind === "note" && part.switched !== undefined))
@@ -7231,7 +7231,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     const { host, writer, sessions, id } = await stations(["fake-a", "fake-c"])
     const before = JSON.stringify(recordOf(writer, id))
     await expect(sessions.userVerbs().move(id, "destination")).rejects.toThrow(
-      `The session "${id}" is a conversation on Fake B; "destination" offers no program "fake-b", so it could not run there. Switch its program first, or move it to a context that offers it.`,
+      `The session "${id}" is a conversation on Fake B; "destination" offers no program "fake-b", so it could not run there. Switch its program first, or move it to a station that offers it.`,
     )
     expect(ownerOf(writer, id)).toBe("workers")
     expect(JSON.stringify(recordOf(writer, id))).toBe(before)
@@ -7378,7 +7378,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(recordOf(writer, id)!.alive).toBe(true)
     const [note] = notesOf(host.transcript(id)?.items)
     expect(note).toStartWith("Switched from opencode to fake-b. fake-b gets this conversation's earlier history with your next message. The earlier history on opencode could not be loaded (")
-    expect(note).toContain("configured program unavailable; restore its context/adapter to resume")
+    expect(note).toContain("configured program unavailable; restore its station/adapter to resume")
     expect(note).toContain(`so only what Tend itself carried is here; all of it is still in opencode's own store, under its session ${JSON.stringify(resume)}.`)
     await host.kill(id)
   })

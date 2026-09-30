@@ -23,7 +23,7 @@ export type SessionVerbs = {
   readonly rename: (name: string) => void
   readonly split: (edge: "right" | "bottom") => void
   readonly board: () => void
-  readonly move: (contextId: string) => void
+  readonly move: (stationId: string) => void
   readonly copyId: () => void
   readonly archive: () => void
   readonly kill: () => void
@@ -31,12 +31,12 @@ export type SessionVerbs = {
   readonly openInWindow: () => void
 }
 
-/** context · machine · model · age — what the wire carries of h3's crumb
+/** station · machine · model · age — what the wire carries of h3's crumb
  *  line (repo/branch is not on the snapshot: ledger 23; the age is the
  *  session's, ledger 18 a), in the drawing's spellings (ledger 46). */
-export const crumbOf = (session: TendBoardSession, context: TendBoardStation | undefined, now: number = Date.now()): string =>
+export const crumbOf = (session: TendBoardSession, station: TendBoardStation | undefined, now: number = Date.now()): string =>
   [
-    context?.title,
+    station?.title,
     shortMachine(session.machine),
     session.conversation?.model === undefined ? undefined : shortModel(session.conversation.model),
     session.createdAt === undefined ? undefined : ageOf(session.createdAt, now),
@@ -46,8 +46,8 @@ export const crumbOf = (session: TendBoardSession, context: TendBoardStation | u
 
 export function SessionPane({
   session,
-  context,
-  contexts,
+  station,
+  stations,
   detached,
   lost,
   sheetOpen,
@@ -64,9 +64,9 @@ export function SessionPane({
   children,
 }: {
   readonly session: TendBoardSession
-  readonly context: TendBoardStation | undefined
-  /** Every context, for Move to…. */
-  readonly contexts: readonly TendBoardStation[]
+  readonly station: TendBoardStation | undefined
+  /** Every station, for Move to…. */
+  readonly stations: readonly TendBoardStation[]
   /** The sheet is in a window of its own. */
   readonly detached: boolean
   /** A shell whose attachment failed (G8, ledger 247): the word 'lost'. */
@@ -122,11 +122,11 @@ export function SessionPane({
 
   const state = lost ? "lost" : sessionState(session)
   const name = session.displayName.length > 0 ? session.displayName : session.id
-  /* 'N inside': the LIVE children the context's roster hangs under this
+  /* 'N inside': the LIVE children the station's roster hangs under this
      session — the same rule the sidebar and the plates count by (ledger
      119 a / 280); a returned child has left the tree, and one whose seat is
      still being prepared is counted, because the pane already lists it. */
-  const childCount = context === undefined ? 0 : insideOf(context, session.id).length
+  const childCount = station === undefined ? 0 : insideOf(station, session.id).length
   const facts: SessionMenuFacts = {
     resting: !session.alive,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
@@ -140,8 +140,8 @@ export function SessionPane({
   }
   const items: readonly MenuEntry[] =
     menu === "move"
-      ? contexts
-          .filter((candidate) => candidate.id !== context?.id)
+      ? stations
+          .filter((candidate) => candidate.id !== station?.id)
           .map((candidate) => ({
             label: candidate.title,
             onSelect: closing(() => verbs.move(candidate.id)),
@@ -166,7 +166,7 @@ export function SessionPane({
         name={name}
         subtitle={session.subtitle}
         /* The crumb's age moves with the shell's clock (ledger 210 #11). */
-        meta={crumbOf(session, context, now)}
+        meta={crumbOf(session, station, now)}
         state={state}
         word={stateWord(state)}
         inside={childCount}
@@ -193,7 +193,7 @@ export function SessionPane({
               title={menu === "move" ? { label: name, fact: "Move to…" } : { label: name }}
               items={
                 menu === "move" && items.length === 0
-                  ? [{ label: "No other context", disabled: true }]
+                  ? [{ label: "No other station", disabled: true }]
                   : items
               }
             />

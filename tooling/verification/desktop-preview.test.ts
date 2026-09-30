@@ -72,7 +72,7 @@ test("debug build and launch keep all configured ownership separate without chan
   expect((await lstat(plan.stateHome)).uid).toBe(uid)
   expect(launch.environment.TEND_ALLOW_SECOND_INSTANCE).toBe("1")
   expect(launch.environment.TEND_RELAY_URL).toBe("ws://127.0.0.1:1")
-  expect(JSON.parse(await readFile(join(plan.appData, "settings.json"), "utf8"))).toEqual({ appearance: "system", contextsDirectory: plan.contexts })
+  expect(JSON.parse(await readFile(join(plan.appData, "settings.json"), "utf8"))).toEqual({ appearance: "system", stationsDirectory: plan.stations })
 })
 
 for (const fault of ["missing", "symlink", "permissive", "escaped-manifest"] as const) {
@@ -108,13 +108,13 @@ test("cleanup refuses a replaced state-home symlink without touching its target"
   expect(await Bun.file(join(plan.appData, "settings.json")).exists()).toBe(true)
 })
 
-for (const fault of ["missing-seed", "invalid-seed", "escaped-contexts", "wrong-profile", "wrong-identifier", "changed-binary", "wrong-owner", "symlink-seed"] as const) {
+for (const fault of ["missing-seed", "invalid-seed", "escaped-stations", "wrong-profile", "wrong-identifier", "changed-binary", "wrong-owner", "symlink-seed"] as const) {
   test(`launch refuses ${fault} before producing an executable command`, async () => {
     const { root, home, plan, readIdentifier } = await fixture()
     const settings = join(plan.appData, "settings.json")
     if (fault === "missing-seed") await rm(settings)
     if (fault === "invalid-seed") await writeFile(settings, "invalid")
-    if (fault === "escaped-contexts") await writeFile(settings, JSON.stringify({ appearance: "light", contextsDirectory: join(home, ".config/tend/contexts") }))
+    if (fault === "escaped-stations") await writeFile(settings, JSON.stringify({ appearance: "light", stationsDirectory: join(home, ".config/tend/stations") }))
     if (fault === "wrong-profile" || fault === "wrong-identifier") {
       const path = join(root, "preview.json")
       const manifest = JSON.parse(await readFile(path, "utf8"))
@@ -127,7 +127,7 @@ for (const fault of ["missing-seed", "invalid-seed", "escaped-contexts", "wrong-
     if (fault === "symlink-seed") {
       await rm(settings)
       const elsewhere = join(root, "other-settings.json")
-      await writeFile(elsewhere, JSON.stringify({ appearance: "system", contextsDirectory: plan.contexts }))
+      await writeFile(elsewhere, JSON.stringify({ appearance: "system", stationsDirectory: plan.stations }))
       await symlink(elsewhere, settings)
     }
     await expect(prepareStart(root, home, readIdentifier)).rejects.toThrow()

@@ -17,17 +17,17 @@ import { join } from "node:path"
 import {
   openRemoteOwnershipLedger,
   type OwnershipFilesystem,
-  type RemoteContextOwnership,
+  type RemoteStationOwnership,
 } from "./remote-ownership"
 
 const ownership = (
-  contextId = "workers",
-): RemoteContextOwnership => ({
-  contextId,
+  stationId = "workers",
+): RemoteStationOwnership => ({
+  stationId,
   machineId: "brian@dev.internal",
   host: "dev-brian",
-  sourceDirectory: `/contexts/${contextId}`,
-  sourceName: contextId,
+  sourceDirectory: `/stations/${stationId}`,
+  sourceName: stationId,
   fingerprint: "fp-1",
   title: "Workers",
   terminalId: "fake",
@@ -84,7 +84,7 @@ test("remote ownership replaces atomically as a private 0600 file", async () => 
 
     await ledger.replace([ownership("reviewers")])
     const reopened = await openRemoteOwnershipLedger({ stateDirectory })
-    expect(reopened.entries.map(({ contextId }) => contextId)).toEqual([
+    expect(reopened.entries.map(({ stationId }) => stationId)).toEqual([
       "reviewers",
     ])
     expect(
@@ -173,7 +173,7 @@ test("a failed ownership rollback keeps the primary sync failure first", async (
   }
 })
 
-test("remote ownership refuses two context ids for the same source name", async () => {
+test("remote ownership refuses two station ids for the same source name", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-source-"))
   try {
     const ledger = await openRemoteOwnershipLedger({ stateDirectory })
@@ -182,7 +182,7 @@ test("remote ownership refuses two context ids for the same source name", async 
         ownership("workers"),
         { ...ownership("reviewers"), sourceName: "workers" },
       ]),
-    ).rejects.toThrow("The remote context ownership ledger is invalid.")
+    ).rejects.toThrow("The remote station ownership ledger is invalid.")
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
   }
@@ -190,9 +190,9 @@ test("remote ownership refuses two context ids for the same source name", async 
 
 test("remote ownership rejects malformed, duplicate, oversized, and non-private custody", async () => {
   const cases: Array<unknown> = [
-    { version: 1, contexts: [ownership(), ownership()] },
-    { version: 1, contexts: [{ ...ownership(), contextId: "bad.id" }] },
-    { version: 1, contexts: [{ ...ownership(), title: "x".repeat(81) }] },
+    { version: 1, stations: [ownership(), ownership()] },
+    { version: 1, stations: [{ ...ownership(), stationId: "bad.id" }] },
+    { version: 1, stations: [{ ...ownership(), title: "x".repeat(81) }] },
   ]
   for (const value of cases) {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-invalid-"))
@@ -204,7 +204,7 @@ test("remote ownership rejects malformed, duplicate, oversized, and non-private 
       })
       await expect(
         openRemoteOwnershipLedger({ stateDirectory }),
-      ).rejects.toThrow("The remote context ownership ledger is invalid.")
+      ).rejects.toThrow("The remote station ownership ledger is invalid.")
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
     }
@@ -219,7 +219,7 @@ test("remote ownership rejects malformed, duplicate, oversized, and non-private 
     })
     await expect(
       openRemoteOwnershipLedger({ stateDirectory: oversized }),
-    ).rejects.toThrow("The remote context ownership ledger is invalid.")
+    ).rejects.toThrow("The remote station ownership ledger is invalid.")
   } finally {
     await rm(oversized, { recursive: true, force: true })
   }
@@ -229,7 +229,7 @@ test("remote ownership rejects malformed, duplicate, oversized, and non-private 
     await chmod(publicDirectory, 0o755)
     await expect(
       openRemoteOwnershipLedger({ stateDirectory: publicDirectory }),
-    ).rejects.toThrow("The remote context ownership directory is not private.")
+    ).rejects.toThrow("The remote station ownership directory is not private.")
   } finally {
     await chmod(publicDirectory, 0o700)
     await rm(publicDirectory, { recursive: true, force: true })
@@ -241,7 +241,7 @@ test("an interrupted temporary ledger never replaces last-good and is swept with
   try {
     const ledger = await openRemoteOwnershipLedger({ stateDirectory })
     await ledger.replace([ownership()])
-    const staleName = `.remote-context-ownership-123-${randomUUID()}.tmp`
+    const staleName = `.remote-station-ownership-123-${randomUUID()}.tmp`
     const stale = join(stateDirectory, staleName)
     await writeFile(stale, "interrupted", { mode: 0o600 })
 
@@ -253,7 +253,7 @@ test("an interrupted temporary ledger never replaces last-good and is swept with
       await writeFile(
         join(
           stateDirectory,
-          `.remote-context-ownership-${index}-${randomUUID()}.tmp`,
+          `.remote-station-ownership-${index}-${randomUUID()}.tmp`,
         ),
         "interrupted",
         { mode: 0o600 },
@@ -276,7 +276,7 @@ test("remote ownership refuses a pathname replacement after validation", async (
     const victim = join(stateDirectory, "replacement.json")
     await writeFile(
       victim,
-      JSON.stringify({ version: 1, contexts: [ownership("reviewers")] }),
+      JSON.stringify({ version: 1, stations: [ownership("reviewers")] }),
       { mode: 0o600 },
     )
     const original = path + ".original"
@@ -296,7 +296,7 @@ test("remote ownership refuses a pathname replacement after validation", async (
 
     await expect(
       openRemoteOwnershipLedger({ stateDirectory, filesystem: swapping }),
-    ).rejects.toThrow("The remote context ownership ledger is invalid.")
+    ).rejects.toThrow("The remote station ownership ledger is invalid.")
     expect(swapped).toBe(true)
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })

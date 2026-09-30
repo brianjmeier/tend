@@ -1,5 +1,5 @@
 /**
- * The desk: a context's view taking the stage for one of its own keys — a
+ * The desk: a station's view taking the stage for one of its own keys — a
  * pull request, a ticket — at working size. The region beside it is the
  * same module's default export; this is its `Desk` export, handed the same
  * §8 props plus the key and the shell's conversation surface.
@@ -23,10 +23,10 @@ import { BoardCanvas } from "./LazyBoardCanvas"
 import { DESKTOP_HAND } from "./BoardHands"
 import { startBoard } from "./board-commands"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
-import { Toast, useContextView, type DeskProps, type RegionStage } from "../../../kit/src/index"
+import { Toast, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { sessionOfKey } from "../../../kit/src/session-key"
-import { loadView, regionPropsOf, type ViewModule } from "../contexts/RegionView"
+import { loadView, regionPropsOf, type ViewModule } from "../stations/RegionView"
 import { fileLinkHostOf } from "../platform/machine-file-links"
 import { SessionSurface } from "../sessions/SessionSurface"
 
@@ -60,7 +60,7 @@ class DeskErrorBoundary extends Component<
   override render() {
     if (this.state.message !== null) {
       return (
-        <DeskNote>This context’s desk crashed — {this.state.message}</DeskNote>
+        <DeskNote>This station’s desk crashed — {this.state.message}</DeskNote>
       )
     }
     return this.props.children
@@ -68,29 +68,29 @@ class DeskErrorBoundary extends Component<
 }
 
 /** The conversation surface a desk may place: the shell's ordinary chat
- *  panel for any session on the board. The session's owning context matters
- *  here — model defaults and other context facts must follow the worker, not
+ *  panel for any session on the board. The session's owning station matters
+ *  here — model defaults and other station facts must follow the worker, not
  *  the desk that happens to be showing it. */
 export const conversationFor = (
   client: TendClientPort,
-  contexts: () => readonly TendBoardStation[],
+  stations: () => readonly TendBoardStation[],
   stage: () => RegionStage,
   recents: () => readonly TendModelRef[] | undefined,
   machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
   active: () => boolean,
 ): DeskProps["Conversation"] =>
   function Conversation({ sessionId, attach, head, composerLead, presentation, onPrompt }) {
-    const deskContext = useContextView()
-    const owner = deskContext.sessions.some(
+    const deskStation = useStationView()
+    const owner = deskStation.sessions.some(
       (candidate) => candidate.id === sessionId,
     )
-      ? deskContext
-      : contexts().find((candidate) =>
+      ? deskStation
+      : stations().find((candidate) =>
           candidate.sessions.some((session) => session.id === sessionId),
         )
     const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
     if (owner === undefined || session === undefined) return null
-    const all = contexts()
+    const all = stations()
     const navigation = stage()
     /* The pin's HOLDER routes a file link, not its declaration (298/299). */
     const sshHost = fileLinkHostOf(machinePins()?.get(owner.id))
@@ -99,7 +99,7 @@ export const conversationFor = (
         key={session.id}
         client={client}
         session={session}
-        context={owner}
+        station={owner}
         active={active()}
         {...(sshHost === undefined ? {} : { sshHost })}
         sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
@@ -120,15 +120,15 @@ export const conversationFor = (
 const firstBoardsInFlight = new Set<string>()
 
 /** The board surface a desk may place: the same canvas the stage splits
- *  beside a chat, addressed to a conversation's boards or a context's own.
- *  A context board reads from the snapshot's contexts and links through the
+ *  beside a chat, addressed to a conversation's boards or a station's own.
+ *  A station board reads from the snapshot's stations and links through the
  *  same picker; a session board finds its session the way Conversation does. */
 export const boardsFor = (
   client: TendClientPort,
-  contexts: () => readonly TendBoardStation[],
+  stations: () => readonly TendBoardStation[],
 ): NonNullable<DeskProps["Boards"]> =>
   function Boards({ address, boardId, onOpenCard, place, reachOf }) {
-    const all = contexts()
+    const all = stations()
     const session =
       "session" in address
         ? all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === address.session)
@@ -137,7 +137,7 @@ export const boardsFor = (
        stands 'Board 1' up for it — the same first open the shell's own
        sheet toggle performs (h4) — so a card dragged or asked onto the
        empty sheet has a board to land on, rather than nothing, silently.
-       Once per mount, and never for a context's own board: that one is
+       Once per mount, and never for a station's own board: that one is
        named by `boardId` and drawn by its first stroke. A refusal is a
        toast, never silence (h8). */
     const conversation = session?.conversation
@@ -158,14 +158,14 @@ export const boardsFor = (
     if ("session" in address && session === undefined) return null
     const resolveSession = (id: string) =>
       all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
-    const key = "session" in address ? `session-${address.session}` : `context-${address.context}`
+    const key = "session" in address ? `session-${address.session}` : `station-${address.station}`
     return (
       <div className="relative flex min-h-0 min-w-0 flex-1" data-desk-boards={key}>
         <BoardCanvas
           key={`${key}-${boardId ?? ""}`}
           client={client}
           address={address}
-          contexts={all}
+          stations={all}
           viewer={DESKTOP_HAND}
           resolveSession={resolveSession}
           {...(session === undefined ? {} : { session })}
@@ -216,8 +216,8 @@ const deskWriteQueue = (client: object, session: string): DeskWrite => {
 export function DeskStage({
   recents,
   client,
-  context,
-  contexts,
+  station,
+  stations,
   machinePins,
   staged,
   stage,
@@ -228,12 +228,12 @@ export function DeskStage({
   consumeBoardRequest,
 }: {
   readonly client: TendClientPort
-  /** The context whose view holds the desk, as the snapshot holds it. */
-  readonly context: TendBoardStation
-  /** Every context on the same board, so a desk may show an ordinary worker
+  /** The station whose view holds the desk, as the snapshot holds it. */
+  readonly station: TendBoardStation
+  /** Every station on the same board, so a desk may show an ordinary worker
    *  conversation without pretending that the desk owns the worker. */
-  readonly contexts: readonly TendBoardStation[]
-  /** Where each context is held (the authored SSH alias rides a chat's file links). */
+  readonly stations: readonly TendBoardStation[]
+  /** Where each station is held (the authored SSH alias rides a chat's file links). */
   readonly machinePins?: ReadonlyMap<string, TendBoardMachinePin>
   /** The key on the stage. */
   readonly staged: string
@@ -245,7 +245,7 @@ export function DeskStage({
   readonly recents?: readonly TendModelRef[]
   /** The shell's own session surface, for a staged key that names one
    *  (DK-09): the header with every verb, the chat, its sheet, a shell's
-   *  terminal. The desk draws it where the context's view has no desk of
+   *  terminal. The desk draws it where the station's view has no desk of
    *  its own — a session view and a desk are one surface now, so nothing a
    *  session tab carried is lost by landing here. */
   readonly session?: () => ReactNode
@@ -258,7 +258,7 @@ export function DeskStage({
   readonly boardRequest?: { readonly id: number }
   readonly consumeBoardRequest?: (id: number) => void
 }) {
-  const href = context.view?.href ?? null
+  const href = station.view?.href ?? null
   const [module, setModule] = useState<{
     readonly href: string
     readonly module: ViewModule
@@ -279,29 +279,29 @@ export function DeskStage({
       cancelled = true
     }
   }, [href, client])
-  const contextsRef = useRef(contexts)
+  const stationsRef = useRef(stations)
   const recentsRef = useRef(recents)
   const machinePinsRef = useRef(machinePins)
   const activeRef = useRef(active)
   const stageRef = useRef(stage)
   recentsRef.current = recents
-  contextsRef.current = contexts
+  stationsRef.current = stations
   machinePinsRef.current = machinePins
   activeRef.current = active
   stageRef.current = stage
   /* Keep the component type stable across snapshots. Replacing it whenever
      the board updates would remount ChatPanel and break the live stream. */
   const Conversation = useMemo(
-    () => conversationFor(client, () => contextsRef.current, () => stageRef.current, () => recentsRef.current, () => machinePinsRef.current, () => activeRef.current),
+    () => conversationFor(client, () => stationsRef.current, () => stageRef.current, () => recentsRef.current, () => machinePinsRef.current, () => activeRef.current),
     [client],
   )
   const Boards = useMemo(
-    () => boardsFor(client, () => contextsRef.current),
+    () => boardsFor(client, () => stationsRef.current),
     [client],
   )
 
   /* A key that names a session (DK-09): the session itself is what opens,
-     whether the context's view has a desk for it or not. */
+     whether the station's view has a desk for it or not. */
   const staffed = sessionOfKey(staged)
   const sessionDesk = () => session?.() ?? <DeskNote>This session left the board.</DeskNote>
 
@@ -330,7 +330,7 @@ export function DeskStage({
     [client, staged, staffed],
   )
 
-  const label = `${context.title} · ${staged} on stage`
+  const label = `${station.title} · ${staged} on stage`
   /* The view's own desk, once its module is here; null while it loads or
      failed, and where the view exports none. */
   const Desk = href !== null && failure === null && module !== null && module.href === href ? module.module.Desk : null
@@ -350,11 +350,11 @@ export function DeskStage({
   }, [deskDrawn, boardRequestId])
   const body = (() => {
     if (href === null) {
-      /* A context with no view still holds workers, and a worker still has
+      /* A station with no view still holds workers, and a worker still has
          a place: its own desk (DK-09). Only a key naming nothing else is
          refused. */
       if (staffed !== null) return sessionDesk()
-      return <DeskNote>This context has no view, so nothing opens on a desk.</DeskNote>
+      return <DeskNote>This station has no view, so nothing opens on a desk.</DeskNote>
     }
     if (failure !== null) {
       /* A view that would not load says nothing about the session: opening
@@ -362,7 +362,7 @@ export function DeskStage({
          not take a healthy session's conversation, terminal and verbs with
          it. Only a key naming nothing else gets the note. */
       if (staffed !== null) return sessionDesk()
-      return <DeskNote>This context’s desk failed — {failure}</DeskNote>
+      return <DeskNote>This station’s desk failed — {failure}</DeskNote>
     }
     if (module === null || module.href !== href) {
       /* The desk before its view (Loaders row 15): the S leaf and the word
@@ -383,11 +383,11 @@ export function DeskStage({
          Tend's to draw (DK-09). The note survives for a key that names
          nothing — no session, and no desk to put it on. */
       if (staffed !== null) return sessionDesk()
-      return <DeskNote>This context’s view exports no desk.</DeskNote>
+      return <DeskNote>This station’s view exports no desk.</DeskNote>
     }
     const props = regionPropsOf(
-      context,
-      (action, input) => client.dispatchAction(context.id, action, input),
+      station,
+      (action, input) => client.dispatchAction(station.id, action, input),
       stage,
     )
     return (
@@ -395,9 +395,9 @@ export function DeskStage({
         <Desk
           {...props}
           staged={staged}
-          renameSession={(id, displayName) => context.sessions.some((candidate) => candidate.id === id)
+          renameSession={(id, displayName) => station.sessions.some((candidate) => candidate.id === id)
             ? client.sessions.rename(id, { displayName })
-            : Promise.reject(new Error("This desk can rename only its context's sessions."))}
+            : Promise.reject(new Error("This desk can rename only its station's sessions."))}
           Conversation={Conversation}
           Boards={Boards}
           rememberDesk={rememberDesk}

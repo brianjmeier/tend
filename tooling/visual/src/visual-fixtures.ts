@@ -1,5 +1,5 @@
 import { endsBoard } from "./ends-fixture"
-import { presentFixtureContext } from "./presentation-fixtures"
+import { presentFixtureStation } from "./presentation-fixtures"
 /**
  * The board states the visual harness can put on screen —
  * `visual.html?state=<name>` renders one without a daemon anywhere near.
@@ -21,7 +21,7 @@ import type {
   TendBoardCommentsPort,
   TendArchivedSession,
   TendBoardStation,
-  TendContextRequest,
+  TendStationRequest,
   TendBoardMachinePin,
   TendChatPort,
   TendAttachmentPort,
@@ -36,15 +36,15 @@ import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generate
 import type {
   FilesListEntry,
   DeskReveal,
-} from "../../../examples/contexts/brian/lib/desk-types"
-import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
-import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp } from "../../../examples/contexts/brian/contexts/day/presentation"
-import { NO_CALENDAR_SCREEN } from "../../../examples/contexts/brian/contexts/day/calendar/screen"
-import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/contexts/brian/contexts/workers/workflows/workflow-record"
-import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
-import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
+} from "../../../examples/stations/brian/lib/desk-types"
+import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
+import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp } from "../../../examples/stations/brian/stations/day/presentation"
+import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
+import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/stations/brian/stations/workers/workflows/workflow-record"
+import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
+import type { Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
 import type { StationRender } from "../../../packages/kit/src/station-view"
-import { grepFiles } from "../../../examples/contexts/brian/lib/grep-output"
+import { grepFiles } from "../../../examples/stations/brian/lib/grep-output"
 
 /* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
    against the clock, so every ISO instant inside them slides to now. */
@@ -252,7 +252,7 @@ const s2MarketDeskBoard = {
 
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({
   appearance,
-  contextsDirectory: "/Users/sample/.config/tend/contexts",
+  stationsDirectory: "/Users/sample/.config/tend/stations",
 })
 
 const session = (
@@ -266,10 +266,10 @@ const session = (
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 
-const context = (
+const station = (
   id: string,
   title: string,
   sessions: TendBoardStation["sessions"],
@@ -285,18 +285,18 @@ const context = (
   frame,
 })
 
-const populatedContexts: readonly TendBoardStation[] = [
-  context("pr-babysitters", "PR Babysitters", [
+const populatedStations: readonly TendBoardStation[] = [
+  station("pr-babysitters", "PR Babysitters", [
     session("sess-15", "PR #15 · registro auth"),
     session("sess-16", "PR #16 · netlify move"),
     session("sess-18", "PR #18 · emotion picker", false),
   ]),
-  context("workers", "Workers", [
+  station("workers", "Workers", [
     session("sess-w1", "TICKET-114 · wheel focus ring"),
     session("sess-w2", "TICKET-118 · journal export"),
   ]),
   {
-    ...context("planner", "Planner", []),
+    ...station("planner", "Planner", []),
     /* A sectioned draw, so the rail and the columns both show the default
        view's project plates — the fold the sections carry is part of what
        the harness must let a browser pass press. */
@@ -318,54 +318,54 @@ const populatedContexts: readonly TendBoardStation[] = [
   },
 ]
 
-const pendingContexts: readonly TendBoardStation[] = populatedContexts.map(
+const pendingStations: readonly TendBoardStation[] = populatedStations.map(
   (entry, index) =>
     index === 0
       ? { ...entry, pendingVersion: { fingerprint: "pending-pair" } }
       : entry,
 )
 
-const framedContexts: readonly TendBoardStation[] = [
-  context(
+const framedStations: readonly TendBoardStation[] = [
+  station(
     "pr-babysitters",
     "PR Babysitters",
     [session("sess-15", "PR #15 · registro auth")],
     { kind: "loop-failing", detail: "poll: gh timeout after 20s" },
   ),
-  context("shared", "shared", [], {
+  station("shared", "shared", [], {
     kind: "duplicate-id",
     detail: 'Directories alpha and beta both declare "shared".',
   }),
-  context("dir:fresh-typo", "fresh-typo", [], {
+  station("dir:fresh-typo", "fresh-typo", [], {
     kind: "reload-failing",
     detail:
-      'The context could not be built: No matching export in "tend" for import "nope"',
+      'The station could not be built: No matching export in "tend" for import "nope"',
   }),
-  context(
+  station(
     "workers",
     "Workers",
     [session("sess-w1", "TICKET-114 · wheel focus ring")],
     {
-      kind: "context-unavailable",
+      kind: "station-unavailable",
       detail: 'No directory declares "workers" anymore.',
     },
   ),
-  context("remote", "Remote", [], {
+  station("remote", "Remote", [], {
     kind: "provisioning",
     detail: "Uploading the Tend daemon to dev-brian…",
   }),
 ]
 
-/* The default card with both slots speaking (§9): the context's draw in
+/* The default card with both slots speaking (§9): the station's draw in
    print, the agent's in the hand, chips in their tones — plus one foreign
    shape the default card must ignore rather than crash on, and a dead card
    whose revive affordance shows. */
-const cardContexts: readonly TendBoardStation[] = [
-  context("pr-babysitters", "PR Babysitters", [
+const cardStations: readonly TendBoardStation[] = [
+  station("pr-babysitters", "PR Babysitters", [
     {
       ...session("sess-15", "PR #15 · registro auth"),
       card: {
-        context: {
+        station: {
           title: "babysitting: CI green, review pending",
           chips: ["ci passed", "2 threads open"],
           tone: "active",
@@ -376,25 +376,25 @@ const cardContexts: readonly TendBoardStation[] = [
     {
       ...session("sess-16", "PR #16 · netlify move"),
       card: {
-        context: { chips: ["merge conflict"], tone: "warning" },
+        station: { chips: ["merge conflict"], tone: "warning" },
         agent: { title: "rebasing onto main, one conflict left" },
       },
     },
     {
       ...session("sess-18", "PR #18 · emotion picker", false),
       card: {
-        context: { title: "the terminal lost this one", tone: "critical" },
+        station: { title: "the terminal lost this one", tone: "critical" },
         agent: null,
       },
     },
   ]),
-  context("workers", "Workers", [
+  station("workers", "Workers", [
     {
       ...session("sess-w1", "TICKET-114 · wheel focus ring"),
       card: {
         /* A shape some other card owns — the default card renders nothing
            for it. */
-        context: { headline: "never printed", severity: 9 },
+        station: { headline: "never printed", severity: 9 },
         agent: {
           title: "writing tests",
           chips: ["3 of 5 passing"],
@@ -410,20 +410,20 @@ const cardContexts: readonly TendBoardStation[] = [
    line, and one whose mailbox has never been spoken to. Open the drawer from
    the card's mail button — the bodies come from this fixture's client
    options, never from the snapshot. */
-const mailContexts: readonly TendBoardStation[] = [
-  context("workers", "Workers", [
+const mailStations: readonly TendBoardStation[] = [
+  station("workers", "Workers", [
     {
       ...session("sess-w1", "TICKET-114 · wheel focus ring"),
       mail: { revision: 4, count: 4 },
       card: {
-        context: { title: "review requested", chips: ["4 messages"] },
+        station: { title: "review requested", chips: ["4 messages"] },
         agent: { title: "waiting on your call about the ring offset" },
       },
     },
     {
       ...session("sess-w2", "TICKET-118 · journal export"),
       mail: { revision: 1, count: 1 },
-      card: { context: null, agent: { title: "exporting the last month" } },
+      card: { station: null, agent: { title: "exporting the last month" } },
     },
     session("sess-w3", "TICKET-121 · idle since Tuesday", false),
   ]),
@@ -447,7 +447,7 @@ const mailbox: readonly TendSessionMessage[] = [
   {
     id: "msg-3",
     revision: 3,
-    from: { kind: "context", contextId: "workers" },
+    from: { kind: "station", stationId: "workers" },
     body: "Reviewer sess-w4 finished; its notes are on the board.",
     createdAt: "2026-08-12T09:31:02.000Z",
   },
@@ -460,22 +460,22 @@ const mailbox: readonly TendSessionMessage[] = [
   },
 ]
 
-/* A crowded board, and the width rule running down it: every third context
+/* A crowded board, and the width rule running down it: every third station
    is a resting history — no session alive in it — so the wide columns and
    the ordinary ones stand side by side to be compared. */
-const denseContexts: readonly TendBoardStation[] = Array.from(
+const denseStations: readonly TendBoardStation[] = Array.from(
   { length: 6 },
-  (_, contextIndex) => {
-    const resting = contextIndex % 3 === 2
-    return context(
-      `context-${contextIndex}`,
+  (_, stationIndex) => {
+    const resting = stationIndex % 3 === 2
+    return station(
+      `station-${stationIndex}`,
       resting
-        ? `Context ${contextIndex + 1}, resting`
-        : `Context ${contextIndex + 1}`,
-      Array.from({ length: 5 + (contextIndex % 3) }, (_, sessionIndex) =>
+        ? `Station ${stationIndex + 1}, resting`
+        : `Station ${stationIndex + 1}`,
+      Array.from({ length: 5 + (stationIndex % 3) }, (_, sessionIndex) =>
         session(
-          `sess-${contextIndex}-${sessionIndex}`,
-          `Session ${sessionIndex + 1} of a busy context`,
+          `sess-${stationIndex}-${sessionIndex}`,
+          `Session ${sessionIndex + 1} of a busy station`,
           !resting && sessionIndex % 4 !== 3,
         ),
       ),
@@ -498,8 +498,8 @@ const conversationGlance = (
   model: "litellm/gpt-5.6-sol",
 })
 
-const whiteboardContexts: readonly TendBoardStation[] = [
-  context("planner", "Planner", [
+const whiteboardStations: readonly TendBoardStation[] = [
+  station("planner", "Planner", [
     {
       ...session("sess-plan", "Notifications rollout"),
       conversation: {
@@ -544,7 +544,7 @@ const whiteboardContexts: readonly TendBoardStation[] = [
     /* No boards yet: the stage shows the one control that starts one. */
     { ...session("sess-fresh", "Metrics Q&A"), conversation: conversationGlance("idle") },
   ]),
-  context("workers", "Workers", [
+  station("workers", "Workers", [
     {
       ...session("sess-w1", "TICKET-114 · rank worker"),
       conversation: {
@@ -561,8 +561,8 @@ const whiteboardContexts: readonly TendBoardStation[] = [
    relations) in the planner's conversation, so a board proof opens it
    through the sidebar as it opens the whiteboard: one layout for the
    desk and the iPad, one for a phone's column. */
-const endsContexts = (layout: "desktop" | "phone"): readonly TendBoardStation[] =>
-  whiteboardContexts.map((station) => ({
+const endsStations = (layout: "desktop" | "phone"): readonly TendBoardStation[] =>
+  whiteboardStations.map((station) => ({
     ...station,
     sessions: station.sessions.map((each) =>
       each.id !== "sess-plan" || each.conversation === undefined
@@ -574,8 +574,8 @@ const endsContexts = (layout: "desktop" | "phone"): readonly TendBoardStation[] 
 /* A running conversation with a queue: the agent is mid-answer, one steer
    waits for the next tool call, one follow-up for the settle — the rows
    below the live work say "sent, not read" without a daemon. */
-const queuedContexts: readonly TendBoardStation[] = [
-  context("planner", "Planner", [
+const queuedStations: readonly TendBoardStation[] = [
+  station("planner", "Planner", [
     { ...session("sess-plan", "Notifications rollout"), conversation: conversationGlance("running") },
   ]),
 ]
@@ -686,8 +686,8 @@ const queuedChat: TendChatPort = {
 /* A compacted conversation keeps the durable turns on the stream while the
    transcript folds everything before the summary behind its usual earlier
    control. This fixture exists for browser QA of both halves of that seam. */
-const compactedContexts: readonly TendBoardStation[] = [
-  context("planner", "Planner", [
+const compactedStations: readonly TendBoardStation[] = [
+  station("planner", "Planner", [
     {
       ...session("sess-compact", "Cycle 26 priorities"),
       conversation: conversationGlance("idle"),
@@ -730,8 +730,8 @@ const settledChat: TendChatPort = {
   ...chatVerbs,
 }
 
-/* The Stage 2 shell's world (page 1 Main / Contexts / Drag / Palette): the
-   five contexts the drawings name, on dev-brian and local, with the
+/* The Stage 2 shell's world (page 1 Main / Stations / Drag / Palette): the
+   five stations the drawings name, on dev-brian and local, with the
    sessions the sidebar lists — states as drawn — and a Pull requests
    region draw carrying twelve PRs, one with a fix lane on it. */
 const s2Session = (
@@ -750,7 +750,7 @@ const s2Session = (
   ...extra,
 })
 
-/* The contexts' real views, built by `bun run tooling/visual/fixture-views.ts` into
+/* The stations' real views, built by `bun run tooling/visual/fixture-views.ts` into
    ui/public/fixture-views (throwaway, never committed): the harness renders
    the Workers / Pull requests / … pages the daemon would serve. A missing
    build falls back to the default interior wearing the failure. */
@@ -978,10 +978,10 @@ const htmlCommentsBoard = (comments: readonly BoardComment[]): BoardRecord => ({
   shapes: [...HTML_COMMENTS_SHAPES],
   ...(comments.length === 0 ? {} : { comments: [...comments] }),
 })
-/* The shell's contexts with Extract's boards replaced by the review board,
+/* The shell's stations with Extract's boards replaced by the review board,
    so the board layouts (s2board, t1session, m5sheet) open it. */
-const htmlCommentsContexts = (comments: readonly BoardComment[]): readonly TendBoardStation[] =>
-  s2Contexts.map((held) =>
+const htmlCommentsStations = (comments: readonly BoardComment[]): readonly TendBoardStation[] =>
+  s2Stations.map((held) =>
     held.id !== "workers"
       ? held
       : {
@@ -994,9 +994,9 @@ const htmlCommentsContexts = (comments: readonly BoardComment[]): readonly TendB
         },
   )
 
-const s2Contexts: readonly TendBoardStation[] = [
+const s2Stations: readonly TendBoardStation[] = [
   {
-  ...context("workers", "Workers", [
+  ...station("workers", "Workers", [
     s2Session("w-demo", "Demo Deep-Link Comment Selection", "idle", since(5 * 60)),
     s2Session("w-simplify", "Simplify Deep-Linked Comment Selection", "idle", since(3 * 60)),
     s2Session("w-extract", "Extract Sprint Grooming Action Items", "idle", {
@@ -1026,26 +1026,26 @@ const s2Contexts: readonly TendBoardStation[] = [
     }),
     s2Session("c-spike", "spike worker", "exited", { ...since(3 * 60), parentId: "w-extract" }),
   ]),
-  /* The roster as the Workers context publishes it (s2-draws.generated.ts). */
+  /* The roster as the Workers station publishes it (s2-draws.generated.ts). */
   draw: s2Draws.workers,
   ...fixtureView("workers"),
   },
   {
-    ...context("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
+    ...station("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
     ...fixtureView("prs"),
-    /* The prs view-model's board, as the context publishes it (s2-draws.generated.ts). */
+    /* The prs view-model's board, as the station publishes it (s2-draws.generated.ts). */
     draw: s2PrsBoard,
   },
-  { ...context("planner", "Planner", []), ...fixtureView("planner") },
-  { ...context("shells", "Shells", []), ...fixtureView("shells") },
-  { ...context("toolwrights", "Toolwrights", []), ...fixtureView("toolwrights") },
+  { ...station("planner", "Planner", []), ...fixtureView("planner") },
+  { ...station("shells", "Shells", []), ...fixtureView("shells") },
+  { ...station("toolwrights", "Toolwrights", []), ...fixtureView("toolwrights") },
 ]
 
-/* The written `notes` station has a context, so the Stations sheet can
+/* The written `notes` station has a station, so the Stations sheet can
    photograph its needs-setup standing and the daemon's sentence (S3). */
-const stationsContexts: readonly TendBoardStation[] = [
-  ...s2Contexts,
-  context("notes", "Notes", []),
+const stationsBoard: readonly TendBoardStation[] = [
+  ...s2Stations,
+  station("notes", "Notes", []),
 ]
 
 /* The drawn conversations (page 1 Main and Subagents), one stream per
@@ -1175,8 +1175,8 @@ const s2Chat = (extractTranscript: string): TendChatPort => ({
 })
 
 /* The Subagents drawing: Extract runs with three background workers on
-   the Workers roster (the context draw), each a session of its own. */
-const s2PresenceContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =>
+   the Workers roster (the station draw), each a session of its own. */
+const s2PresenceStations: readonly TendBoardStation[] = s2Stations.map((entry) =>
   entry.id !== "workers"
     ? entry
     : {
@@ -1189,7 +1189,7 @@ const s2PresenceContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =
       },
 )
 
-const s2SubagentContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =>
+const s2SubagentStations: readonly TendBoardStation[] = s2Stations.map((entry) =>
   entry.id !== "workers"
     ? entry
     : {
@@ -1242,7 +1242,7 @@ const s2SubagentContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =
    sheet has a card linked to it: the child card prints the goal it had and
    `gone`; the board's card prints its own text and `gone`, no name line,
    no ↗ — never the join key. */
-const goneLinkContexts: readonly TendBoardStation[] = s2SubagentContexts.map((entry) => {
+const goneLinkStations: readonly TendBoardStation[] = s2SubagentStations.map((entry) => {
   if (entry.id !== "workers") return entry
   const draw = entry.draw as { readonly workers: readonly unknown[] }
   const reviewer = {
@@ -1283,13 +1283,13 @@ const goneLinkContexts: readonly TendBoardStation[] = s2SubagentContexts.map((en
   }
 })
 
-/* Session-owned contexts: the Extract Worker owns two contexts — Review,
+/* Session-owned stations: the Extract Worker owns two stations — Review,
    with a reviewer working inside it, and Build, holding nothing yet. The
    sidebar nests them under Extract's row (`working · Review`, `idle ·
    Build`); ⌘K lists them as `Extract … › Review`; and the drawn sheet's
    card on the reviewer prints `working · Review` on its state line. */
-const ownedContexts: readonly TendBoardStation[] = [
-  ...s2SubagentContexts.map((entry) => {
+const ownedStations: readonly TendBoardStation[] = [
+  ...s2SubagentStations.map((entry) => {
     if (entry.id !== "workers") return entry
     const boards = s2Board("user")!
     const proof = boards.proof!
@@ -1315,7 +1315,7 @@ const ownedContexts: readonly TendBoardStation[] = [
     } satisfies TendBoardStation
   }),
   {
-    ...context("review", "Review", [
+    ...station("review", "Review", [
       s2Session("c-review", "reviewer", "running", {
         ...since(9),
         subtitle: "Kimi K3 · xhigh",
@@ -1324,10 +1324,10 @@ const ownedContexts: readonly TendBoardStation[] = [
     ]),
     ownerSessionId: "w-extract",
   },
-  { ...context("build", "Build", []), ownerSessionId: "w-extract" },
+  { ...station("build", "Build", []), ownerSessionId: "w-extract" },
 ]
 
-/* ————— workflows of session-owned contexts (workflows design v3 §4) ————— */
+/* ————— workflows of session-owned stations (workflows design v3 §4) ————— */
 
 /* The Extract Worker's workflow: three nodes it defined off three boxes on
    its board — Research → Build → Review — as the record Workers projects
@@ -1337,21 +1337,21 @@ const ownedContexts: readonly TendBoardStation[] = [
    Build, the Research → Build arrow taken and green), `workflow-traversed`
    (a sub-worker spawned into Review along an amber `spawned` arrow Workers
    drew; two occupants in Build), `workflow-promote` (the Build node's panel
-   open beside the desk, Promote as the lead press). The Workers context
+   open beside the desk, Promote as the lead press). The Workers station
    wears Brian's view (fixture-views/brian-workers.js) so the desk carries
-   the strip and the panel; the node contexts stand as owned contexts under
+   the strip and the panel; the node stations stand as owned stations under
    the Worker's row. `layout=w1workflow` opens the desk with its board;
    `layout=w2node` the node panel beside it.
 
    One snapshot, one moment: the record says the Worker stands in Build, and
    the harness keeps ITS session in Workers so its desk still draws — live,
-   the session would be in the node's context and the Workers desk would
+   the session would be in the node's station and the Workers desk would
    fold, which is the gap the panel's builder reported. The sub-workers
    stand where the record says. */
 const WF_OWNER = "w-extract"
 /* sessionHash("w-extract") — lib/workflow-record.ts; the harness has no node:crypto. */
 const WF_HASH = "7e99cda9"
-const wfContextId = (node: string): string => `wf-${WF_HASH}-${node}`
+const wfStationId = (node: string): string => `wf-${WF_HASH}-${node}`
 const wfMinutes = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
 const wfStay = (session: string, entered: number, left: number | null, outcome?: string, model?: string): PassedEntry => ({
   session,
@@ -1363,7 +1363,7 @@ const wfStay = (session: string, entered: number, left: number | null, outcome?:
 })
 const wfNode = (id: string, title: string, shape: string, prompt: string, over: Partial<WorkflowNode> = {}): WorkflowNode => ({
   id,
-  contextId: wfContextId(id),
+  stationId: wfStationId(id),
   title,
   directory: `/home/brian/.local/state/tend/workflows/${WF_OWNER}/${id}`,
   shape,
@@ -1464,10 +1464,10 @@ const wfBoard = (moment: WorkflowMoment): NonNullable<TendBoardStation["sessions
    region beside the conversation (v4 §2). */
 const WF_DESK = '{"v":1,"opened":["board","chat"],"sizes":{"board":5,"chat":4},"tucked":[]}'
 const WF_PLAN_DESK = '{"v":1,"opened":["plan","chat"],"sizes":{"plan":5,"chat":4},"tucked":[]}'
-const workflowContexts = (moment: WorkflowMoment, desk: string = WF_DESK): readonly TendBoardStation[] => {
+const workflowStations = (moment: WorkflowMoment, desk: string = WF_DESK): readonly TendBoardStation[] => {
   const record = wfRecord(moment)
   const traversed = moment === "traversed"
-  const workers = s2SubagentContexts.find((entry) => entry.id === "workers")!
+  const workers = s2SubagentStations.find((entry) => entry.id === "workers")!
   const draw = workers.draw as { readonly workers: readonly unknown[] }
   const reviewer = { slot: "slot-review", sessionId: "c-review", role: "background", origin: "agent", supervisor: WF_OWNER, root: "slot-extract", depth: 1, goal: "review the diff", state: "running", createdAt: wfMinutes(6) }
   const reviewerSession = s2Session("c-review", "review the diff", "running", {
@@ -1488,7 +1488,7 @@ const workflowContexts = (moment: WorkflowMoment, desk: string = WF_DESK): reado
       },
     }
   }
-  /* Standing in a node is standing in its context: the rank worker, spawned
+  /* Standing in a node is standing in its station: the rank worker, spawned
      into Build, is Build's session now, not Workers'. */
   const inBuild = (session: TendBoardStation["sessions"][number]): boolean => traversed && session.id === "c-rank"
   const standingIn = (node: WorkflowNode): TendBoardStation["sessions"] => {
@@ -1520,26 +1520,26 @@ const workflowContexts = (moment: WorkflowMoment, desk: string = WF_DESK): reado
       },
       ...fixtureView("brian-workers"),
     },
-    ...s2SubagentContexts.filter((entry) => entry.id !== "workers"),
+    ...s2SubagentStations.filter((entry) => entry.id !== "workers"),
     ...(moment === "defined" || moment === "planned"
       ? []
       : record.nodes.map((node) => ({
-          ...context(node.contextId, node.title, standingIn(node)),
+          ...station(node.stationId, node.title, standingIn(node)),
           ownerSessionId: WF_OWNER,
         }))),
   ]
 }
 /** The desk key of the Build node's panel (`layout=w2node`). */
-export const WORKFLOW_NODE_DESK = `workflow:${wfContextId("build")}`
+export const WORKFLOW_NODE_DESK = `workflow:${wfStationId("build")}`
 
 /* The Workers PAGE with the workflow as one unit (v4 §5 `workflow-unit-region`):
    Brian's roster draw — the Extract Worker with its three sub-workers — the
    rank worker and the reviewer standing in Build and Review, the deadline
    worker the Worker's direct child, and the record on the draw so the page
    draws the workflow row with the nodes and their occupants under it. */
-const workflowRegionContexts = (): readonly TendBoardStation[] => {
-  const traversed = workflowContexts("traversed")
-  const draw = brianWorkersContext.draw as { readonly workers: readonly { readonly slot: string }[] }
+const workflowRegionStations = (): readonly TendBoardStation[] => {
+  const traversed = workflowStations("traversed")
+  const draw = brianWorkersStation.draw as { readonly workers: readonly { readonly slot: string }[] }
   const reviewer = { slot: "s-review", sessionId: "c-review", role: "background", origin: "agent", supervisor: "w-extract", root: "s-extract", depth: 1, goal: "review the diff", state: "running", createdAt: wfMinutes(6) }
   /* The owner stands in Build, working; the rank worker is Build's session now, not Workers'. */
   const standing = (session: TendBoardStation["sessions"][number]): TendBoardStation["sessions"][number] =>
@@ -1548,11 +1548,11 @@ const workflowRegionContexts = (): readonly TendBoardStation[] => {
       : { ...session, conversation: { ...session.conversation, status: "running", model: "anthropic/claude-opus-5", thinkingLevel: "high", statusLine: "building the notifier; two sub-workers out", boards: wfBoard("traversed") } }
   return [
     {
-      ...brianWorkersContext,
-      sessions: brianWorkersContext.sessions.filter((session) => session.id !== "c-rank").map(standing),
+      ...brianWorkersStation,
+      sessions: brianWorkersStation.sessions.filter((session) => session.id !== "c-rank").map(standing),
       draw: {
-        ...(brianWorkersContext.draw as object),
-        groups: (brianWorkersContext.draw as { readonly groups: readonly { readonly head: { readonly slot: string }; readonly members: readonly unknown[] }[] }).groups.map((group) =>
+        ...(brianWorkersStation.draw as object),
+        groups: (brianWorkersStation.draw as { readonly groups: readonly { readonly head: { readonly slot: string }; readonly members: readonly unknown[] }[] }).groups.map((group) =>
           group.head.slot === "s-extract" ? { ...group, members: [...group.members, { slot: "s-review", sessionId: "c-review", role: "background", depth: 1, status: "running", goal: "review the diff" }] } : group,
         ),
         workers: [...draw.workers, reviewer],
@@ -1568,7 +1568,7 @@ const workflowRegionContexts = (): readonly TendBoardStation[] => {
    the first box and an arrow from the box to the card — the card wears its
    path:from–to and machine · root, never the bytes. The note moves down
    under the card, out of the arrow's way. */
-const evidenceCardContexts: readonly TendBoardStation[] = s2Contexts.map((entry) => {
+const evidenceCardStations: readonly TendBoardStation[] = s2Stations.map((entry) => {
   if (entry.id !== "workers") return entry
   const boards = s2Board("user")!
   const proof = boards.proof!
@@ -1636,10 +1636,10 @@ const evidenceCardContexts: readonly TendBoardStation[] = s2Contexts.map((entry)
   }
 })
 
-/* Page 5 G7/G8: a shell in the Shells context — no conversation, so its
+/* Page 5 G7/G8: a shell in the Shells station — no conversation, so its
    pane is the terminal. `shell-terminal` attaches and prints the drawn
    scrollback; `shell-terminal-lost` meets the refusing transport. */
-const s2TerminalContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =>
+const s2TerminalStations: readonly TendBoardStation[] = s2Stations.map((entry) =>
   entry.id !== "shells"
     ? entry
     : {
@@ -1689,23 +1689,23 @@ const lostAttachment: TendAttachmentPort = {
 }
 
 const s2Pins: readonly TendBoardMachinePin[] = [
-  { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
-  { contextId: "prs", pinned: "dev-brian", declared: "dev-brian" },
-  { contextId: "planner", pinned: "dev-brian", declared: "dev-brian" },
-  { contextId: "shells", pinned: "dev-brian", declared: "dev-brian" },
-  { contextId: "toolwrights", pinned: "local", declared: "local" },
+  { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "prs", pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "planner", pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "shells", pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "toolwrights", pinned: "local", declared: "local" },
 ]
 
 const FIXTURE_NOW = Date.now()
 
 const ready = (
-  contexts: readonly TendBoardStation[],
+  stations: readonly TendBoardStation[],
   appearance: TendSettings["appearance"] = "light",
   machinePins: readonly TendBoardMachinePin[] = [],
 ): TendClientState => ({
   status: "ready",
   settings: settings(appearance),
-  snapshot: { revision: 7, contexts, machinePins },
+  snapshot: { revision: 7, stations, machinePins },
 })
 
 const ago = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
@@ -1927,14 +1927,14 @@ const deskListing = (folder: string): FilesListEntry[] | null => {
 }
 
 /** The harness's file backend: the four file actions a desk dispatches,
- *  answered from the tree above for one context and one root name (the
+ *  answered from the tree above for one station and one root name (the
  *  pairing example's `project`, or a Worker's `worker:<slot>` — the same
  *  drawn tree standing as that Worker's clone); anything else is refused
  *  in a sentence. */
 const filesDispatcher =
-  (owner: { readonly contextId: string; readonly root: { readonly name: string; readonly label: string } }) =>
-  async (contextId: string, action: string, input: object): Promise<object> => {
-    if (contextId !== owner.contextId) throw new Error(`The harness answers the ${owner.contextId} context's actions only, not ${contextId}.${action}.`)
+  (owner: { readonly stationId: string; readonly root: { readonly name: string; readonly label: string } }) =>
+  async (stationId: string, action: string, input: object): Promise<object> => {
+    if (stationId !== owner.stationId) throw new Error(`The harness answers the ${owner.stationId} station's actions only, not ${stationId}.${action}.`)
     const named = input as Record<string, unknown>
     const root = typeof named.root === "string" ? named.root : ""
     const path = typeof named.path === "string" ? named.path : ""
@@ -1992,7 +1992,7 @@ const filesDispatcher =
         return { symbols: known.filter((symbol) => symbol.name.toLowerCase().includes(query)), truncated: false }
       }
       default:
-        throw new Error(`The ${owner.contextId} harness answers the desk's file actions; not "${action}".`)
+        throw new Error(`The ${owner.stationId} harness answers the desk's file actions; not "${action}".`)
     }
   }
 
@@ -2008,7 +2008,7 @@ const deskCue: DeskReveal = {
   by: "agent",
 }
 
-/* ————— the PR desk: Brian's Pull requests view (examples/contexts/brian) ————— */
+/* ————— the PR desk: Brian's Pull requests view (examples/stations/brian) ————— */
 
 /* state=prs-desk; layout=g4desk opens #3075's desk (PR-05, PR-06). The
    generated draw predates the desk's Next line, the step tones and the kept
@@ -2052,31 +2052,31 @@ const s2DeskBoard = {
   ...s2PrsBoard,
   yours: s2PrsBoard.yours.map((row) => (row.pr === 3075 ? { ...row, ...s2DeskRow3075 } : row)),
 }
-const s2DeskContexts: readonly TendBoardStation[] = s2Contexts.map((entry) => (entry.id === "prs" ? { ...entry, draw: s2DeskBoard } : entry))
+const s2DeskStations: readonly TendBoardStation[] = s2Stations.map((entry) => (entry.id === "prs" ? { ...entry, draw: s2DeskBoard } : entry))
 
-/* ————— the Worker desk: Brian's Workers view (examples/contexts/brian) ————— */
+/* ————— the Worker desk: Brian's Workers view (examples/stations/brian) ————— */
 
 /* state=desk-workers; layout=x1workers opens the Extract Worker's desk: the
-   Stage 2 world whose Workers context wears Brian's own view
+   Stage 2 world whose Workers station wears Brian's own view
    (fixture-views/brian-workers.js, built by fixture-views.ts from
-   examples/contexts/brian/contexts/workers/tend.view.tsx) and whose draw is
-   the roster's projection plus the desk facts that context folds in
+   examples/stations/brian/stations/workers/tend.view.tsx) and whose draw is
+   the roster's projection plus the desk facts that station folds in
    (docs/pairing-on-workers.md): one `files` entry for the Extract Worker —
    its managed clone standing as the drawn tree, the LSP on — and the
    agent's cue on it. Brian's view scopes its rows by the example's profile
    selection (profile/selection.json), Work since the live sync: every
    session on `local` is hidden, so the sessions keep the devbox the Stage 2
-   world pins the context to (`dev-brian`), and the desk stands. */
+   world pins the station to (`dev-brian`), and the desk stands. */
 
 /** When this fixture's filings were last seen — a stamp, never a clock. */
 const WORKERS_FILED_AT = "2026-09-10T09:00:00.000Z"
-const brianWorkersContext: TendBoardStation = {
-  ...s2Contexts[0]!,
+const brianWorkersStation: TendBoardStation = {
+  ...s2Stations[0]!,
   draw: {
     ...(s2Draws.workers as object),
     files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
     reveal: { "w-extract": deskCue },
-    /* The page filed (folders, decided): the context's own record, as its
+    /* The page filed (folders, decided): the station's own record, as its
        draw carries it — two folders, the Workers in them, and the grouping
        the sidebar follows. The harness holds these bytes and reads no field
        of them; the view and the sidebar do. */
@@ -2098,12 +2098,12 @@ const brianWorkersContext: TendBoardStation = {
   },
   ...fixtureView("brian-workers"),
 }
-const s2WorkersDeskContexts: readonly TendBoardStation[] = [brianWorkersContext, ...s2Contexts.slice(1)]
+const s2WorkersDeskStations: readonly TendBoardStation[] = [brianWorkersStation, ...s2Stations.slice(1)]
 
 /* state=backlog; layout=b1backlog stands Brian's Backlog page up (the view
-   built by fixture-views.ts from examples/contexts/brian/contexts/backlog/
+   built by fixture-views.ts from examples/stations/brian/stations/backlog/
    tend.view.tsx as `brian-backlog`), layout=b2ticket the desk of THE-4335.
-   The draw is the one the context publishes: every row a situation — an
+   The draw is the one the station publishes: every row a situation — an
    ask to Brian, a held spec, a build held for Open, a builder on it,
    a build the builder landed with its PR chip and its reason, a spec the
    worker landed with its reason, a sub-issue under its root, a mute — the
@@ -2146,10 +2146,10 @@ const backlogDraw: BacklogDrawLike = {
   readAge: 12 * 60_000,
   restingUntil: null,
 }
-const backlogContexts: readonly TendBoardStation[] = [
-  ...s2Contexts,
+const backlogStations: readonly TendBoardStation[] = [
+  ...s2Stations,
   {
-    ...context("backlog", "Backlog", [
+    ...station("backlog", "Backlog", [
       s2Session("spec-4335", "THE-4335 · spec", "idle", since(2 * 60)),
       s2Session("spec-4301", "THE-4301 · spec", "idle", since(4 * 60)),
     ]),
@@ -2161,8 +2161,8 @@ const backlogContexts: readonly TendBoardStation[] = [
 
 /* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-group-resized · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks · day-wrap-up · day-wrapped · day-wrap-skipped · day-wrap-up-default · day-log · day-log-sunday · day-afk · day-afk-back · day-proposed · day-proposed-filing · day-proposed-agreed); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
-   examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
-   draw is the one the context will publish once the projection lands: the
+   examples/stations/brian/stations/day/tend.view.tsx as `brian-day`). The
+   draw is the one the station will publish once the projection lands: the
    rail over the working hours of Monday 21 September 2026 in Buenos Aires,
    Brian's blocks with their tickets inside, the workers' blocks with their
    workers inside, the two beside the plan, every word the design drew. The
@@ -2594,9 +2594,9 @@ const needingDayWorkers = (rows: readonly DayWorker[]): DayWorker[] => rows.flat
   ...(row.needsYou && row.sessionId !== undefined ? [row] : []),
   ...needingDayWorkers(row.children),
 ])
-const dayContextsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
-  { ...context("day", "Day", []), draw, ...fixtureView("brian-day") },
-  ...s2Contexts.map((station) => station.id === "workers" ? { ...station, sessions: [
+const dayStationsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
+  { ...station("day", "Day", []), draw, ...fixtureView("brian-day") },
+  ...s2Stations.map((station) => station.id === "workers" ? { ...station, sessions: [
     ...station.sessions,
     ...needingDayWorkers(draw.workers).map((worker) => s2Session(worker.sessionId!, worker.title, "waiting", {
       ...since(12),
@@ -2606,9 +2606,9 @@ const dayContextsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
 ]
 
 /* state=prs-lanes; layout=m3prs stands the examples' Pull requests page up
-   (the view built by fixture-views.ts from examples/contexts/brian/contexts/
+   (the view built by fixture-views.ts from examples/stations/brian/stations/
    prs/tend.view.tsx as `prs`), layout=g4desk the desk of #3075. The draw is
-   the one the context publishes since land or hold (2026-09-15): a fix the
+   the one the station publishes since land or hold (2026-09-15): a fix the
    fixer held for Brian's eyes with Push, a review the reviewer held with
    Post, a fixer at work, a push and a posted review on the Landed plate
    with their reasons, a red PR of his, a market ask — the two rails off ·
@@ -2670,7 +2670,7 @@ const prsReadyDraw: PrsDrawLike = {
     }),
   ],
 }
-const prsLanesContexts: readonly TendBoardStation[] = s2Contexts.map((held) =>
+const prsLanesStations: readonly TendBoardStation[] = s2Stations.map((held) =>
   held.id === "prs"
     ? { ...held, sessions: [s2Session("fix-5185", "fix lane · #5185", "running", since(22)), s2Session("fix-5172", "fix lane · #5172", "idle", since(3 * 60))], draw: prsLanesDraw }
     : held,
@@ -2686,9 +2686,9 @@ const prsLanesContexts: readonly TendBoardStation[] = s2Contexts.map((held) =>
    the daemon's opaque bytes, read by nothing here. */
 const CARD_EXTRACT_DESK =
   '{"v":1,"opened":["files","board","chat"],"sizes":{"files":4,"board":6,"chat":3},"tucked":[],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
-const cardDeskContext: TendBoardStation = {
-  ...brianWorkersContext,
-  sessions: brianWorkersContext.sessions.map((session) =>
+const cardDeskStation: TendBoardStation = {
+  ...brianWorkersStation,
+  sessions: brianWorkersStation.sessions.map((session) =>
     session.id !== "w-extract" || session.conversation === undefined
       ? session
       : {
@@ -2738,7 +2738,7 @@ const cardDeskContext: TendBoardStation = {
         },
   ),
 }
-const s2CardDeskContexts: readonly TendBoardStation[] = [cardDeskContext, ...s2Contexts.slice(1)]
+const s2CardDeskStations: readonly TendBoardStation[] = [cardDeskStation, ...s2Stations.slice(1)]
 
 /* The same board with a card that names the Worker's own machine and a path that is not
    on disk yet (DK-12's "after the file arrives"): `gc-case.ts` beside the
@@ -2801,9 +2801,9 @@ const ARRIVING_TS = [
   "}",
   "",
 ].join("\n")
-const arrivalDeskContext: TendBoardStation = {
-  ...cardDeskContext,
-  sessions: cardDeskContext.sessions.map((session) => {
+const arrivalDeskStation: TendBoardStation = {
+  ...cardDeskStation,
+  sessions: cardDeskStation.sessions.map((session) => {
     const proof = session.conversation?.boards?.proof
     if (session.id !== "w-extract" || session.conversation === undefined || proof === undefined) return session
     return {
@@ -2833,7 +2833,7 @@ const arrivalDeskContext: TendBoardStation = {
     }
   }),
 }
-const s2ArrivalDeskContexts: readonly TendBoardStation[] = [arrivalDeskContext, ...s2Contexts.slice(1)]
+const s2ArrivalDeskStations: readonly TendBoardStation[] = [arrivalDeskStation, ...s2Stations.slice(1)]
 
 /** How long the written-off card stands before the tree moves under it:
  *  long enough for the camera, shorter than two of the desk's polls. */
@@ -2846,22 +2846,22 @@ export const ARRIVAL_AFTER_MS = 2500
  *  Keyed on the press rather than on a count, so the camera's sequence
  *  cannot race the poll, and the card stands written off for the frame. */
 export const arrivingFilesDispatcher = (
-  owner: { readonly contextId: string; readonly root: { readonly name: string; readonly label: string } },
+  owner: { readonly stationId: string; readonly root: { readonly name: string; readonly label: string } },
   now: () => number = Date.now,
 ) => {
   const before = filesDispatcher(owner)
   let missedAt: number | null = null
   let arrived = false
   const file = { text: ARRIVING_TS, generation: 0 }
-  return async (contextId: string, action: string, input: object): Promise<object> => {
+  return async (stationId: string, action: string, input: object): Promise<object> => {
     const named = input as Record<string, unknown>
     const path = typeof named.path === "string" ? named.path : ""
     const folder = ARRIVING_PATH.slice(0, ARRIVING_PATH.lastIndexOf("/"))
-    const arriving = contextId === owner.contextId && named.root === owner.root.name && path === ARRIVING_PATH
+    const arriving = stationId === owner.stationId && named.root === owner.root.name && path === ARRIVING_PATH
     switch (action) {
       case "filesStatus": {
         if (missedAt !== null && now() - missedAt >= ARRIVAL_AFTER_MS) arrived = true
-        const answer = (await before(contextId, action, input)) as { branch: string; changes: readonly object[]; fingerprint: string }
+        const answer = (await before(stationId, action, input)) as { branch: string; changes: readonly object[]; fingerprint: string }
         return arrived
           ? { ...answer, branch: "brian/gc-case-focus", changes: [...answer.changes, { path: ARRIVING_PATH, kind: "added", staged: true }], fingerprint: "harness-desk-2" }
           : answer
@@ -2874,19 +2874,19 @@ export const arrivingFilesDispatcher = (
           missedAt ??= now()
           throw new Error(`ENOENT: no such file or directory, open '/Users/brian/dev/monorepo/${ARRIVING_PATH}'`)
         }
-        return before(contextId, action, input)
+        return before(stationId, action, input)
       case "filesList": {
-        const answer = (await before(contextId, action, input)) as { entries: FilesListEntry[] }
+        const answer = (await before(stationId, action, input)) as { entries: FilesListEntry[] }
         return arrived && path === folder
           ? { ...answer, entries: [...answer.entries, { name: ARRIVING_PATH.slice(folder.length + 1), kind: "file", bytes: new TextEncoder().encode(file.text).length }] }
           : answer
       }
       case "filesIndex": {
-        const answer = (await before(contextId, action, input)) as { paths: string[] }
+        const answer = (await before(stationId, action, input)) as { paths: string[] }
         return arrived ? { ...answer, paths: [...answer.paths, ARRIVING_PATH].sort() } : answer
       }
       default:
-        return before(contextId, action, input)
+        return before(stationId, action, input)
     }
   }
 }
@@ -2899,25 +2899,25 @@ export const arrivingFilesDispatcher = (
    rail, and the file it held open. */
 const REMEMBERED_EXTRACT_DESK =
   '{"v":1,"opened":["files","board","chat"],"sizes":{"files":6,"board":4,"chat":3},"tucked":["board"],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
-const rememberedWorkersContext: TendBoardStation = {
-  ...brianWorkersContext,
-  sessions: brianWorkersContext.sessions.map((session) =>
+const rememberedWorkersStation: TendBoardStation = {
+  ...brianWorkersStation,
+  sessions: brianWorkersStation.sessions.map((session) =>
     session.id === "w-extract" ? { ...session, desk: REMEMBERED_EXTRACT_DESK } : session,
   ),
 }
-const s2RememberedDeskContexts: readonly TendBoardStation[] = [rememberedWorkersContext, ...s2Contexts.slice(1)]
+const s2RememberedDeskStations: readonly TendBoardStation[] = [rememberedWorkersStation, ...s2Stations.slice(1)]
 /* And the same desk left on a region this build does not have — a terminal,
    which the `+` menu still only names. The desk opens on what it can and
    prints what it dropped above the row rather than failing whole (DK-08). */
 const LOST_EXTRACT_DESK =
   '{"v":1,"opened":["files","terminal","chat"],"sizes":{"files":6,"terminal":4,"chat":3},"tucked":[],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
-const lostWorkersContext: TendBoardStation = {
-  ...brianWorkersContext,
-  sessions: brianWorkersContext.sessions.map((session) =>
+const lostWorkersStation: TendBoardStation = {
+  ...brianWorkersStation,
+  sessions: brianWorkersStation.sessions.map((session) =>
     session.id === "w-extract" ? { ...session, desk: LOST_EXTRACT_DESK } : session,
   ),
 }
-const s2LostDeskContexts: readonly TendBoardStation[] = [lostWorkersContext, ...s2Contexts.slice(1)]
+const s2LostDeskStations: readonly TendBoardStation[] = [lostWorkersStation, ...s2Stations.slice(1)]
 /* state=workers-mixed; layout=g6intake: the same page with one row under
    each of By state's plates (WK-01) — the ask (Needs you), the run
    (Working), the settled lanes the assistant closed (Done), and two lanes
@@ -2925,28 +2925,28 @@ const s2LostDeskContexts: readonly TendBoardStation[] = [lostWorkersContext, ...
    within three minutes, so these two are slid back past IDLE_DAYS. */
 const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString()
 const IDLE_SLID: Readonly<Record<string, number>> = { "w-invest": 8, "w-demo": 6 }
-const mixedWorkersContext: TendBoardStation = {
-  ...brianWorkersContext,
-  sessions: brianWorkersContext.sessions.map((session) => ({
+const mixedWorkersStation: TendBoardStation = {
+  ...brianWorkersStation,
+  sessions: brianWorkersStation.sessions.map((session) => ({
     ...session,
     ...(session.id in IDLE_SLID ? { createdAt: daysAgo(IDLE_SLID[session.id]! + 1), lastActiveAt: daysAgo(IDLE_SLID[session.id]!) } : {}),
   })),
 }
-const s2MixedWorkersContexts: readonly TendBoardStation[] = [mixedWorkersContext, ...s2Contexts.slice(1)]
+const s2MixedWorkersStations: readonly TendBoardStation[] = [mixedWorkersStation, ...s2Stations.slice(1)]
 /* Every shape a machine pin takes at once — held here, held away and agreed
    on, held away while the definition says otherwise — and every reach: two
-   contexts on a machine that has dropped, one of them still running work
+   stations on a machine that has dropped, one of them still running work
    and one of them not. */
 const unreachableFrame = (machineId: string): TendBoardStation["frame"] => ({
   kind: "reconnecting",
   detail: `The machine "${machineId}" is unreachable.`,
 })
 
-const machineContexts: readonly TendBoardStation[] = [
-  ...populatedContexts,
+const machineStations: readonly TendBoardStation[] = [
+  ...populatedStations,
   /* Out of reach, work still standing on it: a full column, and the pin
      dimmed. */
-  context(
+  station(
     "builders",
     "Builders",
     [
@@ -2957,24 +2957,24 @@ const machineContexts: readonly TendBoardStation[] = [
   ),
   /* Out of reach with nothing running: stubs. Before this each of them
      spent a whole column printing the same unreachable sentence. */
-  context(
+  station(
     "toolwrights",
     "Toolwrights",
     [session("sess-t1", "Yesterday's shell", false)],
     unreachableFrame("dev-cloud"),
   ),
-  context("pr-medics", "PR Medics", [], unreachableFrame("dev-cloud")),
-  context("reviewers", "Reviewers", [], unreachableFrame("dev-cloud")),
+  station("pr-medics", "PR Medics", [], unreachableFrame("dev-cloud")),
+  station("reviewers", "Reviewers", [], unreachableFrame("dev-cloud")),
 ]
 
 const machinePins: readonly TendBoardMachinePin[] = [
-  { contextId: "pr-babysitters", pinned: "local", declared: "local" },
-  { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
-  { contextId: "planner", pinned: "dev-brian", declared: "local" },
-  { contextId: "builders", pinned: "dev-cloud", declared: "dev-cloud" },
-  { contextId: "toolwrights", pinned: "dev-cloud", declared: "dev-cloud" },
-  { contextId: "pr-medics", pinned: "dev-cloud", declared: "local" },
-  { contextId: "reviewers", pinned: "dev-cloud", declared: "dev-cloud" },
+  { stationId: "pr-babysitters", pinned: "local", declared: "local" },
+  { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "planner", pinned: "dev-brian", declared: "local" },
+  { stationId: "builders", pinned: "dev-cloud", declared: "dev-cloud" },
+  { stationId: "toolwrights", pinned: "dev-cloud", declared: "dev-cloud" },
+  { stationId: "pr-medics", pinned: "dev-cloud", declared: "local" },
+  { stationId: "reviewers", pinned: "dev-cloud", declared: "dev-cloud" },
 ]
 
 const unavailable = (
@@ -2992,21 +2992,21 @@ const unavailable = (
 
 /* UX-09 (TDA-01): the Workers page whose view failed one of the three ways
    a view can — the bundle did not load, it loaded but is not a component,
-   it crashed drawing — over the sessions the context still holds. Which
+   it crashed drawing — over the sessions the station still holds. Which
    one is the fake client's answer for the failing href (`failingViewBundle`);
    the other pages keep their built views. */
 export type ViewFailureFixture = "fetch" | "module" | "crash"
 const failingViewHref = (kind: ViewFailureFixture): string => `/fixture-views/workers-failing-${kind}.js`
-const failedViewContexts = (kind: ViewFailureFixture): readonly TendBoardStation[] =>
-  s2Contexts.map((entry) =>
+const failedViewStations = (kind: ViewFailureFixture): readonly TendBoardStation[] =>
+  s2Stations.map((entry) =>
     entry.id === "workers"
       ? { ...entry, view: { href: failingViewHref(kind), fingerprint: `fixture-workers-failing-${kind}` } }
       : entry,
   )
-const viewFailureContexts: Readonly<Record<ViewFailureFixture, readonly TendBoardStation[]>> = {
-  fetch: failedViewContexts("fetch"),
-  module: failedViewContexts("module"),
-  crash: failedViewContexts("crash"),
+const viewFailureStations: Readonly<Record<ViewFailureFixture, readonly TendBoardStation[]>> = {
+  fetch: failedViewStations("fetch"),
+  module: failedViewStations("module"),
+  crash: failedViewStations("crash"),
 }
 export const failingViewBundle =
   (kind: ViewFailureFixture) =>
@@ -3039,8 +3039,8 @@ export const failingViewBundle =
    crash the daemon goes away behind. */
 export type ViewRecoveryFixture = "fetch-retried" | "crash-again" | "reload-fixed"
 const recoveringViewHref = (kind: ViewRecoveryFixture): string => `/fixture-views/workers-recovering-${kind}.js`
-const recoveringViewContexts = (kind: ViewRecoveryFixture): readonly TendBoardStation[] =>
-  s2Contexts.map((entry) =>
+const recoveringViewStations = (kind: ViewRecoveryFixture): readonly TendBoardStation[] =>
+  s2Stations.map((entry) =>
     entry.id === "workers"
       ? {
           ...entry,
@@ -3050,10 +3050,10 @@ const recoveringViewContexts = (kind: ViewRecoveryFixture): readonly TendBoardSt
         }
       : entry,
   )
-const viewRecoveryContexts: Readonly<Record<ViewRecoveryFixture, readonly TendBoardStation[]>> = {
-  "fetch-retried": recoveringViewContexts("fetch-retried"),
-  "crash-again": recoveringViewContexts("crash-again"),
-  "reload-fixed": recoveringViewContexts("reload-fixed"),
+const viewRecoveryStations: Readonly<Record<ViewRecoveryFixture, readonly TendBoardStation[]>> = {
+  "fetch-retried": recoveringViewStations("fetch-retried"),
+  "crash-again": recoveringViewStations("crash-again"),
+  "reload-fixed": recoveringViewStations("reload-fixed"),
 }
 export const recoveringViewBundle = (kind: ViewRecoveryFixture): ((href: string) => Promise<string>) => {
   let fetches = 0
@@ -3098,8 +3098,8 @@ export const recoveringViewBundle = (kind: ViewRecoveryFixture): ((href: string)
  *  `view` — published as the snapshot the real daemon would send, then the
  *  receipt the shell waits on. */
 const reloadWorkersViewTo =
-  (view: NonNullable<TendBoardStation["view"]>): NonNullable<FakeTendClientOptions["reloadContext"]> =>
-  async (contextId, expectedFingerprint) => {
+  (view: NonNullable<TendBoardStation["view"]>): NonNullable<FakeTendClientOptions["reloadStation"]> =>
+  async (stationId, expectedFingerprint) => {
     const client = wiredClient
     const state = client?.getState()
     if (client === undefined || state === undefined || state.status !== "ready" || state.snapshot === undefined) {
@@ -3111,8 +3111,8 @@ const reloadWorkersViewTo =
       snapshot: {
         ...state.snapshot,
         revision: state.snapshot.revision + 1,
-        contexts: state.snapshot.contexts.map((entry) =>
-          entry.id === contextId ? { ...entry, view, pendingVersion: null } : entry,
+        stations: state.snapshot.stations.map((entry) =>
+          entry.id === stationId ? { ...entry, view, pendingVersion: null } : entry,
         ),
       },
     })
@@ -3123,7 +3123,7 @@ const reloadFixedWorkersView = reloadWorkersViewTo(fixtureView("workers").view)
 
 /* UX-09-5: the retained last-good case. The Workers view is built and
    standing, a newer version waits (`pendingVersion`), and the person's
-   Reload context (`ui=menu:Reload context`) publishes the new fingerprint —
+   Reload station (`ui=menu:Reload station`) publishes the new fingerprint —
    the reload signal — whose bundle then never crosses the bridge. The
    region stands as it last stood: the built view whole, inert under the
    shell's reload, never a blank or the default interior, until the
@@ -3132,7 +3132,7 @@ export const HELD_WORKERS_VIEW: NonNullable<TendBoardStation["view"]> = {
   href: "/fixture-views/workers-held.js",
   fingerprint: "fixture-workers-held",
 }
-const lastGoodViewContexts: readonly TendBoardStation[] = s2Contexts.map((entry) =>
+const lastGoodViewStations: readonly TendBoardStation[] = s2Stations.map((entry) =>
   entry.id === "workers"
     ? { ...entry, ...fixtureView("workers"), pendingVersion: { fingerprint: HELD_WORKERS_VIEW.fingerprint } }
     : entry,
@@ -3145,7 +3145,7 @@ const reloadHeldWorkersView = reloadWorkersViewTo(HELD_WORKERS_VIEW)
 /* SDK-08: a station two requests wait for, and the rows its list reads.
    The kinds are the senders' own words and the bodies raw JSON — the page
    prints both and decodes neither. */
-const requestContexts: readonly TendBoardStation[] = populatedContexts.map((station) =>
+const requestStations: readonly TendBoardStation[] = populatedStations.map((station) =>
   station.id === "workers"
     ? { ...station, requests: { waiting: 2, asked: 1 } }
     : station.id === "pr-babysitters"
@@ -3157,10 +3157,10 @@ const REQUESTS_OPENED = (minutesAgo: number) => new Date(Date.now() - minutesAgo
 
 /* Refuse by hand mutates the fixture's rows (the harness's daemon), so the
    page's re-read after the settle shows the row refused by you. */
-const requestRowsFixture: TendContextRequest[] = [
+const requestRowsFixture: TendStationRequest[] = [
   {
     id: "req_1f0c",
-    from: { kind: "context", contextId: "pr-babysitters" },
+    from: { kind: "station", stationId: "pr-babysitters" },
     to: "workers",
     kind: "delegate",
     input: { role: "frontline", goal: "Fix the flaky focus-ring test on PR #16", workspace: { mode: "isolated", repository: "acme/monorepo", branch: "fix/focus-ring" } },
@@ -3178,7 +3178,7 @@ const requestRowsFixture: TendContextRequest[] = [
   },
   {
     id: "req_77d2",
-    from: { kind: "context", contextId: "workers" },
+    from: { kind: "station", stationId: "workers" },
     to: "pr-babysitters",
     kind: "babysit",
     input: { pr: 16, sessionId: "sess-w2" },
@@ -3188,38 +3188,38 @@ const requestRowsFixture: TendContextRequest[] = [
 ]
 
 const visualStates: Readonly<Record<string, TendClientState>> = {
-  requests: ready(requestContexts),
-  "requests-dark": ready(requestContexts, "dark"),
+  requests: ready(requestStations),
+  "requests-dark": ready(requestStations, "dark"),
   empty: ready([]),
   "empty-dark": ready([], "dark"),
-  populated: ready(populatedContexts),
-  "populated-dark": ready(populatedContexts, "dark"),
-  pending: ready(pendingContexts),
-  "pending-dark": ready(pendingContexts, "dark"),
-  frames: ready(framedContexts),
-  "frames-dark": ready(framedContexts, "dark"),
-  cards: ready(cardContexts),
-  "cards-dark": ready(cardContexts, "dark"),
-  mail: ready(mailContexts),
-  "mail-dark": ready(mailContexts, "dark"),
-  dense: ready(denseContexts),
-  "dense-dark": ready(denseContexts, "dark"),
-  whiteboard: ready(whiteboardContexts),
-  "whiteboard-dark": ready(whiteboardContexts, "dark"),
-  ends: ready(endsContexts("desktop")),
-  "ends-dark": ready(endsContexts("desktop"), "dark"),
-  "ends-phone": ready(endsContexts("phone")),
-  "ends-phone-dark": ready(endsContexts("phone"), "dark"),
-  "chat-queued": ready(queuedContexts),
-  "chat-queued-dark": ready(queuedContexts, "dark"),
-  "chat-compacted": ready(compactedContexts),
-  "chat-compacted-dark": ready(compactedContexts, "dark"),
-  machines: ready(machineContexts, "light", machinePins),
-  "machines-dark": ready(machineContexts, "dark", machinePins),
+  populated: ready(populatedStations),
+  "populated-dark": ready(populatedStations, "dark"),
+  pending: ready(pendingStations),
+  "pending-dark": ready(pendingStations, "dark"),
+  frames: ready(framedStations),
+  "frames-dark": ready(framedStations, "dark"),
+  cards: ready(cardStations),
+  "cards-dark": ready(cardStations, "dark"),
+  mail: ready(mailStations),
+  "mail-dark": ready(mailStations, "dark"),
+  dense: ready(denseStations),
+  "dense-dark": ready(denseStations, "dark"),
+  whiteboard: ready(whiteboardStations),
+  "whiteboard-dark": ready(whiteboardStations, "dark"),
+  ends: ready(endsStations("desktop")),
+  "ends-dark": ready(endsStations("desktop"), "dark"),
+  "ends-phone": ready(endsStations("phone")),
+  "ends-phone-dark": ready(endsStations("phone"), "dark"),
+  "chat-queued": ready(queuedStations),
+  "chat-queued-dark": ready(queuedStations, "dark"),
+  "chat-compacted": ready(compactedStations),
+  "chat-compacted-dark": ready(compactedStations, "dark"),
+  machines: ready(machineStations, "light", machinePins),
+  "machines-dark": ready(machineStations, "dark", machinePins),
   /* The Archive drawer's world: live conversations let it read closed
      boards while the other entries come from the fixture's client ports. */
-  archived: ready(whiteboardContexts),
-  "archived-dark": ready(whiteboardContexts, "dark"),
+  archived: ready(whiteboardStations),
+  "archived-dark": ready(whiteboardStations, "dark"),
   connecting: { status: "connecting" },
   "build-skew": {
     status: "unavailable",
@@ -3235,215 +3235,215 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "error-dark": unavailable("dark"),
   /* The board survives an outage: the last snapshot stands behind the
      banner. */
-  stale: unavailable("light", { revision: 7, contexts: populatedContexts }),
+  stale: unavailable("light", { revision: 7, stations: populatedStations }),
   /* The Stage 2 design-system sheet (kit/KitSheet.tsx): visual.tsx renders
      the sheet itself for these two names — the empty world is only so the
      harness lists them and their twin holds. */
   kit: ready([]),
   "kit-dark": ready([], "dark"),
-  /* The Stage 2 shell (page 1): `layout=s2main` / `s2contexts`, `ui=…`. */
-  "smart-search": ready([{ ...s2Contexts[1]!, draw: s2PrsBoard }]),
-  "smart-search-dark": ready([{ ...s2Contexts[1]!, draw: s2PrsBoard }], "dark"),
+  /* The Stage 2 shell (page 1): `layout=s2main` / `s2stations`, `ui=…`. */
+  "smart-search": ready([{ ...s2Stations[1]!, draw: s2PrsBoard }]),
+  "smart-search-dark": ready([{ ...s2Stations[1]!, draw: s2PrsBoard }], "dark"),
   /* PR-01 / PR-04: the market by obligation, all five plates populated, the
      switches off in the strip with the queue waiting on them; `layout=single`. */
-  "prs-market": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "light", s2Pins),
-  "prs-market-dark": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "dark", s2Pins),
+  "prs-market": ready([{ ...s2Stations[1]!, draw: s2MarketBoard }], "light", s2Pins),
+  "prs-market-dark": ready([{ ...s2Stations[1]!, draw: s2MarketBoard }], "dark", s2Pins),
   /* PR-05 / PR-06: #3075's desk with its Next line, toned marks and kept
      report; `layout=g4desk`. */
-  "prs-desk": ready(s2DeskContexts, "light", s2Pins),
-  "prs-desk-dark": ready(s2DeskContexts, "dark", s2Pins),
+  "prs-desk": ready(s2DeskStations, "light", s2Pins),
+  "prs-desk-dark": ready(s2DeskStations, "dark", s2Pins),
   /* Ruling 22: a market PR's desk — the obligation card, the read-only
      ledger, the size line; `layout=g4desk3473`. */
-  "prs-desk-3473": ready([{ ...s2Contexts[1]!, draw: s2MarketDeskBoard }], "light", s2Pins),
-  shell: ready(s2Contexts, "light", s2Pins),
-  "shell-dark": ready(s2Contexts, "dark", s2Pins),
+  "prs-desk-3473": ready([{ ...s2Stations[1]!, draw: s2MarketDeskBoard }], "light", s2Pins),
+  shell: ready(s2Stations, "light", s2Pins),
+  "shell-dark": ready(s2Stations, "dark", s2Pins),
   /* PR #289: the review board with a draft, a replied and a resolved
      comment (`layout=s2board`, `t1session`, `m5sheet`); `-fresh` holds no
      comment yet, for the flow from the first draft to the agent's reply. */
-  "html-comments": ready(htmlCommentsContexts(HTML_COMMENTS_SEEDED), "light", s2Pins),
-  "html-comments-dark": ready(htmlCommentsContexts(HTML_COMMENTS_SEEDED), "dark", s2Pins),
-  "html-comments-fresh": ready(htmlCommentsContexts([]), "light", s2Pins),
-  "html-comments-fresh-dark": ready(htmlCommentsContexts([]), "dark", s2Pins),
+  "html-comments": ready(htmlCommentsStations(HTML_COMMENTS_SEEDED), "light", s2Pins),
+  "html-comments-dark": ready(htmlCommentsStations(HTML_COMMENTS_SEEDED), "dark", s2Pins),
+  "html-comments-fresh": ready(htmlCommentsStations([]), "light", s2Pins),
+  "html-comments-fresh-dark": ready(htmlCommentsStations([]), "dark", s2Pins),
   /* The Shipped stations plate (`layout=g3stations`, the Configure sheet
      `g3configure`): the shell's board with the settings tab open on
      Stations, the fixture's native `workers` with a settings schema and the
      written `notes` the daemon refused. */
-  stations: ready(stationsContexts, "light", s2Pins),
-  "stations-dark": ready(stationsContexts, "dark", s2Pins),
+  stations: ready(stationsBoard, "light", s2Pins),
+  "stations-dark": ready(stationsBoard, "dark", s2Pins),
   /* Page 1 Subagents: `layout=s2subagents`. */
-  "shell-subagents": ready(s2SubagentContexts, "light", s2Pins),
-  "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
+  "shell-subagents": ready(s2SubagentStations, "light", s2Pins),
+  "shell-subagents-dark": ready(s2SubagentStations, "dark", s2Pins),
   /* TDA-14: `layout=s2board` (the sheet's gone card beside the chat's) and
      `layout=m4session` / `m5sheet` on the phone. */
-  "gone-links": ready(goneLinkContexts, "light", s2Pins),
-  "gone-links-dark": ready(goneLinkContexts, "dark", s2Pins),
-  /* Session-owned contexts under the Extract Worker (`layout=s2board`). */
-  "owned-contexts": ready(ownedContexts, "light", s2Pins),
-  "owned-contexts-dark": ready(ownedContexts, "dark", s2Pins),
-  /* Workflows of session-owned contexts: the Extract Worker's three nodes
+  "gone-links": ready(goneLinkStations, "light", s2Pins),
+  "gone-links-dark": ready(goneLinkStations, "dark", s2Pins),
+  /* Session-owned stations under the Extract Worker (`layout=s2board`). */
+  "owned-stations": ready(ownedStations, "light", s2Pins),
+  "owned-stations-dark": ready(ownedStations, "dark", s2Pins),
+  /* Workflows of session-owned stations: the Extract Worker's three nodes
      at four moments (`layout=w1workflow` the desk with its board; `w2node`
      the Build node's panel beside it). */
-  "workflow-defined": ready(workflowContexts("defined"), "light", s2Pins),
-  "workflow-locked": ready(workflowContexts("locked"), "light", s2Pins),
-  "workflow-locked-dark": ready(workflowContexts("locked"), "dark", s2Pins),
-  "workflow-traversed": ready(workflowContexts("traversed"), "light", s2Pins),
-  "workflow-promote": ready(workflowContexts("traversed"), "light", s2Pins),
+  "workflow-defined": ready(workflowStations("defined"), "light", s2Pins),
+  "workflow-locked": ready(workflowStations("locked"), "light", s2Pins),
+  "workflow-locked-dark": ready(workflowStations("locked"), "dark", s2Pins),
+  "workflow-traversed": ready(workflowStations("traversed"), "light", s2Pins),
+  "workflow-promote": ready(workflowStations("traversed"), "light", s2Pins),
   /* v4 §5: the plan before lock (`layout=w1workflow`, the desk opened on
      plan · chat, `ui=plan-open:Build` opens the Build brief); the unit in the
      sidebar (`layout=s2board`); the unit on the Workers page (no layout);
      the run against the plan (`layout=w1workflow`): frame, owner card,
      the `spawn` arrow, no strip, dot · name on the deck cards. */
-  "workflow-plan": ready(workflowContexts("planned", WF_PLAN_DESK), "light", s2Pins),
-  "workflow-plan-dark": ready(workflowContexts("planned", WF_PLAN_DESK), "dark", s2Pins),
+  "workflow-plan": ready(workflowStations("planned", WF_PLAN_DESK), "light", s2Pins),
+  "workflow-plan-dark": ready(workflowStations("planned", WF_PLAN_DESK), "dark", s2Pins),
   /* The same drawing while it runs: the move taken (green), the owner and
      the rank worker standing in Build, the reviewer in Review, the send
      Workers drew amber, not yet sent. */
-  "workflow-plan-running": ready(workflowContexts("traversed", WF_PLAN_DESK), "light", s2Pins),
-  "workflow-unit-sidebar": ready(workflowContexts("traversed"), "light", s2Pins),
-  "workflow-unit-region": ready(workflowRegionContexts(), "light", s2Pins),
-  "workflow-traversed-v4": ready(workflowContexts("traversed"), "light", s2Pins),
+  "workflow-plan-running": ready(workflowStations("traversed", WF_PLAN_DESK), "light", s2Pins),
+  "workflow-unit-sidebar": ready(workflowStations("traversed"), "light", s2Pins),
+  "workflow-unit-region": ready(workflowRegionStations(), "light", s2Pins),
+  "workflow-traversed-v4": ready(workflowStations("traversed"), "light", s2Pins),
   /* WB-04: `layout=s2board` (the pinned file range beside the first box)
      and `layout=m5sheet` on the phone. */
-  "evidence-cards": ready(evidenceCardContexts, "light", s2Pins),
-  "evidence-cards-dark": ready(evidenceCardContexts, "dark", s2Pins),
+  "evidence-cards": ready(evidenceCardStations, "light", s2Pins),
+  "evidence-cards-dark": ready(evidenceCardStations, "dark", s2Pins),
   /* Page 5 G7 / G8: `layout=s2term`. */
-  "shell-terminal": ready(s2TerminalContexts, "light", s2Pins),
-  "shell-terminal-dark": ready(s2TerminalContexts, "dark", s2Pins),
-  "shell-terminal-lost": ready(s2TerminalContexts, "light", s2Pins),
+  "shell-terminal": ready(s2TerminalStations, "light", s2Pins),
+  "shell-terminal-dark": ready(s2TerminalStations, "dark", s2Pins),
+  "shell-terminal-lost": ready(s2TerminalStations, "light", s2Pins),
   "shell-empty": ready([]),
   "shell-empty-dark": ready([], "dark"),
   /* Page 1 Board with the agent's hand on the diamond (h4 presence). */
-  "shell-presence": ready(s2PresenceContexts, "light", s2Pins),
-  "shell-presence-dark": ready(s2PresenceContexts, "dark", s2Pins),
+  "shell-presence": ready(s2PresenceStations, "light", s2Pins),
+  "shell-presence-dark": ready(s2PresenceStations, "dark", s2Pins),
   /* UX-09: `layout=single` (desktop) / `layout=g6intake` (phone) open the
      Workers page wearing each failure in its header's state slot. */
-  "view-fetch-failed": ready(viewFailureContexts.fetch, "light", s2Pins),
-  "view-fetch-failed-dark": ready(viewFailureContexts.fetch, "dark", s2Pins),
-  "view-invalid": ready(viewFailureContexts.module, "light", s2Pins),
-  "view-invalid-dark": ready(viewFailureContexts.module, "dark", s2Pins),
-  "view-crashed": ready(viewFailureContexts.crash, "light", s2Pins),
-  "view-crashed-dark": ready(viewFailureContexts.crash, "dark", s2Pins),
-  "view-fetch-retried": ready(viewRecoveryContexts["fetch-retried"], "light", s2Pins),
-  "view-fetch-retried-dark": ready(viewRecoveryContexts["fetch-retried"], "dark", s2Pins),
-  "view-crashed-again": ready(viewRecoveryContexts["crash-again"], "light", s2Pins),
-  "view-crashed-again-dark": ready(viewRecoveryContexts["crash-again"], "dark", s2Pins),
-  "view-reload-fixed": ready(viewRecoveryContexts["reload-fixed"], "light", s2Pins),
-  "view-reload-fixed-dark": ready(viewRecoveryContexts["reload-fixed"], "dark", s2Pins),
+  "view-fetch-failed": ready(viewFailureStations.fetch, "light", s2Pins),
+  "view-fetch-failed-dark": ready(viewFailureStations.fetch, "dark", s2Pins),
+  "view-invalid": ready(viewFailureStations.module, "light", s2Pins),
+  "view-invalid-dark": ready(viewFailureStations.module, "dark", s2Pins),
+  "view-crashed": ready(viewFailureStations.crash, "light", s2Pins),
+  "view-crashed-dark": ready(viewFailureStations.crash, "dark", s2Pins),
+  "view-fetch-retried": ready(viewRecoveryStations["fetch-retried"], "light", s2Pins),
+  "view-fetch-retried-dark": ready(viewRecoveryStations["fetch-retried"], "dark", s2Pins),
+  "view-crashed-again": ready(viewRecoveryStations["crash-again"], "light", s2Pins),
+  "view-crashed-again-dark": ready(viewRecoveryStations["crash-again"], "dark", s2Pins),
+  "view-reload-fixed": ready(viewRecoveryStations["reload-fixed"], "light", s2Pins),
+  "view-reload-fixed-dark": ready(viewRecoveryStations["reload-fixed"], "dark", s2Pins),
   /* The daemon went away behind a crashed view: the shell's one banner
      over the last board, the page's slot as it stood (D-17). */
-  "view-crashed-daemon-lost": unavailable("light", ready(viewFailureContexts.crash, "light", s2Pins).snapshot),
-  "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureContexts.crash, "dark", s2Pins).snapshot),
+  "view-crashed-daemon-lost": unavailable("light", ready(viewFailureStations.crash, "light", s2Pins).snapshot),
+  "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureStations.crash, "dark", s2Pins).snapshot),
   /* The built Workers view with a newer version waiting; `ui=menu:Reload
-     context` reloads it and the replacement never lands, so the last-good
+     station` reloads it and the replacement never lands, so the last-good
      view stands whole (UX-09-5). */
-  "view-last-good": ready(lastGoodViewContexts, "light", s2Pins),
-  "view-last-good-dark": ready(lastGoodViewContexts, "dark", s2Pins),
+  "view-last-good": ready(lastGoodViewStations, "light", s2Pins),
+  "view-last-good-dark": ready(lastGoodViewStations, "dark", s2Pins),
   /* Pairing on Workers: Brian's Workers desk for the Extract Worker
-     (`layout=x1workers`), its page under `s2contexts` and the rest. */
-  "desk-workers": ready(s2WorkersDeskContexts, "light", s2Pins),
-  "desk-cards": ready(s2CardDeskContexts, "light", s2Pins),
-  "desk-cards-dark": ready(s2CardDeskContexts, "dark", s2Pins),
+     (`layout=x1workers`), its page under `s2stations` and the rest. */
+  "desk-workers": ready(s2WorkersDeskStations, "light", s2Pins),
+  "desk-cards": ready(s2CardDeskStations, "light", s2Pins),
+  "desk-cards-dark": ready(s2CardDeskStations, "dark", s2Pins),
   /* The board after the file arrives (DK-12): a card written off on a press
      comes back when the desk's poll sees the tree move. */
-  "desk-cards-arrival": ready(s2ArrivalDeskContexts, "light", s2Pins),
-  "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2Pins),
+  "desk-cards-arrival": ready(s2ArrivalDeskStations, "light", s2Pins),
+  "desk-workers-dark": ready(s2WorkersDeskStations, "dark", s2Pins),
   /* The same Worker, reopened from a fresh renderer: nothing but the
      daemon's bytes stands this desk up (DK-08). */
-  "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2Pins),
-  "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2Pins),
+  "desk-workers-remembered": ready(s2RememberedDeskStations, "light", s2Pins),
+  "desk-workers-remembered-dark": ready(s2RememberedDeskStations, "dark", s2Pins),
   /* A remembered desk this one cannot stand up whole: it opens on the rest
      and says what it dropped. */
-  "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2Pins),
-  "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2Pins),
+  "desk-workers-dropped": ready(s2LostDeskStations, "light", s2Pins),
+  "desk-workers-dropped-dark": ready(s2LostDeskStations, "dark", s2Pins),
   /* The Workers page before it can delegate (`layout=g6intake`, the page's
      own layout): no repository configured, so the station's setup surface
      and its lead photograph above the roster. */
-  "workers-setup": ready(s2WorkersDeskContexts, "light", s2Pins),
-  "workers-setup-dark": ready(s2WorkersDeskContexts, "dark", s2Pins),
+  "workers-setup": ready(s2WorkersDeskStations, "light", s2Pins),
+  "workers-setup-dark": ready(s2WorkersDeskStations, "dark", s2Pins),
   /* Brian's Workers page with a row under each By-state plate (WK-01):
      `layout=g6intake` stands the page up. */
-  "workers-mixed": ready(s2MixedWorkersContexts, "light", s2Pins),
-  "workers-mixed-dark": ready(s2MixedWorkersContexts, "dark", s2Pins),
+  "workers-mixed": ready(s2MixedWorkersStations, "light", s2Pins),
+  "workers-mixed-dark": ready(s2MixedWorkersStations, "dark", s2Pins),
   /* Brian's Backlog page (`layout=b1backlog`) and the desk of THE-4335 (`layout=b2ticket`). */
-  backlog: ready(backlogContexts, "light", s2Pins),
-  "backlog-dark": ready(backlogContexts, "dark", s2Pins),
+  backlog: ready(backlogStations, "light", s2Pins),
+  "backlog-dark": ready(backlogStations, "dark", s2Pins),
   /* Brian's Day page (`layout=d1day`): the morning, two norths side by side, the crowded lane, noon, the afternoon, three cuts by hand, the first run. */
-  day: ready(dayContextsOf(dayMorning), "light", s2Pins),
-  "day-dark": ready(dayContextsOf(dayMorning), "dark", s2Pins),
-  "day-norths": ready(dayContextsOf(dayNorths), "light", s2Pins),
-  "day-norths-dark": ready(dayContextsOf(dayNorths), "dark", s2Pins),
-  "day-crowded": ready(dayContextsOf(dayCrowded), "light", s2Pins),
-  "day-noon": ready(dayContextsOf(dayNoon), "light", s2Pins),
-  "day-afk": ready(dayContextsOf(dayAfk), "light", s2Pins),
-  "day-catch-up": ready(dayContextsOf(dayCatchUp), "light", s2Pins),
-  "day-catch-up-dark": ready(dayContextsOf(dayCatchUp), "dark", s2Pins),
-  "day-afk-dark": ready(dayContextsOf(dayAfk), "dark", s2Pins),
-  "day-afk-planned": ready(dayContextsOf(dayAfkPlanned), "light", s2Pins),
-  "day-afk-planned-dark": ready(dayContextsOf(dayAfkPlanned), "dark", s2Pins),
-  "day-afk-back": ready(dayContextsOf(dayAfkBack), "light", s2Pins),
-  "day-afk-back-dark": ready(dayContextsOf(dayAfkBack), "dark", s2Pins),
-  "day-proposed": ready(dayContextsOf(dayProposed), "light", s2Pins),
-  "day-proposed-dark": ready(dayContextsOf(dayProposed), "dark", s2Pins),
-  "day-proposed-filing": ready(dayContextsOf(dayProposedFiling), "light", s2Pins),
-  "day-proposed-agreed": ready(dayContextsOf(dayProposedAgreed), "light", s2Pins),
-  "day-proposed-agreed-dark": ready(dayContextsOf(dayProposedAgreed), "dark", s2Pins),
-  "day-back": ready(dayContextsOf(dayBack), "light", s2Pins),
-  "day-cut": ready(dayContextsOf(dayCut), "light", s2Pins),
-  "day-cut-dark": ready(dayContextsOf(dayCut), "dark", s2Pins),
-  "day-empty": ready(dayContextsOf(dayEmpty), "light", s2Pins),
-  "day-crowded-dark": ready(dayContextsOf(dayCrowded), "dark", s2Pins),
-  "day-back-dark": ready(dayContextsOf(dayBack), "dark", s2Pins),
-  "day-empty-dark": ready(dayContextsOf(dayEmpty), "dark", s2Pins),
-  "day-stale": ready(dayContextsOf(dayStale), "light", s2Pins),
-  "day-log": ready(dayContextsOf(dayMorning), "light", s2Pins),
-  "day-log-dark": ready(dayContextsOf(dayMorning), "dark", s2Pins),
-  "day-log-sunday": ready(dayContextsOf(dayLogSunday), "light", s2Pins),
-  "day-log-sunday-dark": ready(dayContextsOf(dayLogSunday), "dark", s2Pins),
-  "day-group": ready(dayContextsOf(dayGroup), "light", s2Pins),
-  "day-group-dark": ready(dayContextsOf(dayGroup), "dark", s2Pins),
-  "day-group-resized": ready(dayContextsOf(dayGroupResized), "light", s2Pins),
-  "day-group-resized-dark": ready(dayContextsOf(dayGroupResized), "dark", s2Pins),
-  "day-late": ready(dayContextsOf(dayLate), "light", s2Pins),
-  "day-gap": ready(dayContextsOf(dayGap), "light", s2Pins),
-  "day-gap-dark": ready(dayContextsOf(dayGap), "dark", s2Pins),
-  "day-undo": ready(dayContextsOf(dayUndo), "light", s2Pins),
-  "day-undo-dark": ready(dayContextsOf(dayUndo), "dark", s2Pins),
-  "day-undone": ready(dayContextsOf(dayUndone), "light", s2Pins),
-  "day-undone-dark": ready(dayContextsOf(dayUndone), "dark", s2Pins),
-  "day-undo-refused": ready(dayContextsOf(dayUndoRefused), "light", s2Pins),
-  "day-undo-refused-dark": ready(dayContextsOf(dayUndoRefused), "dark", s2Pins),
-  "day-later": ready(dayContextsOf(dayMorning), "light", s2Pins),
-  "day-later-dark": ready(dayContextsOf(dayMorning), "dark", s2Pins),
-  "day-parked": ready(dayContextsOf(dayParked), "light", s2Pins),
-  "day-parked-dark": ready(dayContextsOf(dayParked), "dark", s2Pins),
-  "day-planned": ready(dayContextsOf(dayPlanned), "light", s2Pins),
-  "day-filing": ready(dayContextsOf(dayFiling), "light", s2Pins),
-  "day-filing-dark": ready(dayContextsOf(dayFiling), "dark", s2Pins),
-  "day-repo": ready(dayContextsOf(dayRepo), "light", s2Pins),
-  "day-repo-dark": ready(dayContextsOf(dayRepo), "dark", s2Pins),
-  "day-repo-attached": ready(dayContextsOf(dayRepoAttached), "light", s2Pins),
-  "day-repo-attached-dark": ready(dayContextsOf(dayRepoAttached), "dark", s2Pins),
-  "day-starting": ready(dayContextsOf(dayStarting), "light", s2Pins),
-  "day-starting-dark": ready(dayContextsOf(dayStarting), "dark", s2Pins),
-  "day-start-refused": ready(dayContextsOf(dayStartRefused), "light", s2Pins),
-  "day-start-refused-dark": ready(dayContextsOf(dayStartRefused), "dark", s2Pins),
-  "day-planned-worker": ready(dayContextsOf(dayPlannedWorker), "light", s2Pins),
-  "day-back-burner": ready(dayContextsOf(dayBackBurner), "light", s2Pins),
-  "day-back-burner-dark": ready(dayContextsOf(dayBackBurner), "dark", s2Pins),
-  "day-back-burner-asks": ready(dayContextsOf(dayBackBurnerAsks), "light", s2Pins),
-  "day-back-burner-asks-dark": ready(dayContextsOf(dayBackBurnerAsks), "dark", s2Pins),
-  "day-wrap-up": ready(dayContextsOf(dayWrapUp), "light", s2Pins),
-  "day-wrap-up-dark": ready(dayContextsOf(dayWrapUp), "dark", s2Pins),
-  "day-wrapped": ready(dayContextsOf(dayWrapped), "light", s2Pins),
-  "day-wrapped-dark": ready(dayContextsOf(dayWrapped), "dark", s2Pins),
-  "day-wrap-skipped": ready(dayContextsOf(dayWrapSkipped), "light", s2Pins),
-  "day-wrap-skipped-dark": ready(dayContextsOf(dayWrapSkipped), "dark", s2Pins),
-  "day-wrap-up-default": ready(dayContextsOf(dayWrapUpDefault), "light", s2Pins),
+  day: ready(dayStationsOf(dayMorning), "light", s2Pins),
+  "day-dark": ready(dayStationsOf(dayMorning), "dark", s2Pins),
+  "day-norths": ready(dayStationsOf(dayNorths), "light", s2Pins),
+  "day-norths-dark": ready(dayStationsOf(dayNorths), "dark", s2Pins),
+  "day-crowded": ready(dayStationsOf(dayCrowded), "light", s2Pins),
+  "day-noon": ready(dayStationsOf(dayNoon), "light", s2Pins),
+  "day-afk": ready(dayStationsOf(dayAfk), "light", s2Pins),
+  "day-catch-up": ready(dayStationsOf(dayCatchUp), "light", s2Pins),
+  "day-catch-up-dark": ready(dayStationsOf(dayCatchUp), "dark", s2Pins),
+  "day-afk-dark": ready(dayStationsOf(dayAfk), "dark", s2Pins),
+  "day-afk-planned": ready(dayStationsOf(dayAfkPlanned), "light", s2Pins),
+  "day-afk-planned-dark": ready(dayStationsOf(dayAfkPlanned), "dark", s2Pins),
+  "day-afk-back": ready(dayStationsOf(dayAfkBack), "light", s2Pins),
+  "day-afk-back-dark": ready(dayStationsOf(dayAfkBack), "dark", s2Pins),
+  "day-proposed": ready(dayStationsOf(dayProposed), "light", s2Pins),
+  "day-proposed-dark": ready(dayStationsOf(dayProposed), "dark", s2Pins),
+  "day-proposed-filing": ready(dayStationsOf(dayProposedFiling), "light", s2Pins),
+  "day-proposed-agreed": ready(dayStationsOf(dayProposedAgreed), "light", s2Pins),
+  "day-proposed-agreed-dark": ready(dayStationsOf(dayProposedAgreed), "dark", s2Pins),
+  "day-back": ready(dayStationsOf(dayBack), "light", s2Pins),
+  "day-cut": ready(dayStationsOf(dayCut), "light", s2Pins),
+  "day-cut-dark": ready(dayStationsOf(dayCut), "dark", s2Pins),
+  "day-empty": ready(dayStationsOf(dayEmpty), "light", s2Pins),
+  "day-crowded-dark": ready(dayStationsOf(dayCrowded), "dark", s2Pins),
+  "day-back-dark": ready(dayStationsOf(dayBack), "dark", s2Pins),
+  "day-empty-dark": ready(dayStationsOf(dayEmpty), "dark", s2Pins),
+  "day-stale": ready(dayStationsOf(dayStale), "light", s2Pins),
+  "day-log": ready(dayStationsOf(dayMorning), "light", s2Pins),
+  "day-log-dark": ready(dayStationsOf(dayMorning), "dark", s2Pins),
+  "day-log-sunday": ready(dayStationsOf(dayLogSunday), "light", s2Pins),
+  "day-log-sunday-dark": ready(dayStationsOf(dayLogSunday), "dark", s2Pins),
+  "day-group": ready(dayStationsOf(dayGroup), "light", s2Pins),
+  "day-group-dark": ready(dayStationsOf(dayGroup), "dark", s2Pins),
+  "day-group-resized": ready(dayStationsOf(dayGroupResized), "light", s2Pins),
+  "day-group-resized-dark": ready(dayStationsOf(dayGroupResized), "dark", s2Pins),
+  "day-late": ready(dayStationsOf(dayLate), "light", s2Pins),
+  "day-gap": ready(dayStationsOf(dayGap), "light", s2Pins),
+  "day-gap-dark": ready(dayStationsOf(dayGap), "dark", s2Pins),
+  "day-undo": ready(dayStationsOf(dayUndo), "light", s2Pins),
+  "day-undo-dark": ready(dayStationsOf(dayUndo), "dark", s2Pins),
+  "day-undone": ready(dayStationsOf(dayUndone), "light", s2Pins),
+  "day-undone-dark": ready(dayStationsOf(dayUndone), "dark", s2Pins),
+  "day-undo-refused": ready(dayStationsOf(dayUndoRefused), "light", s2Pins),
+  "day-undo-refused-dark": ready(dayStationsOf(dayUndoRefused), "dark", s2Pins),
+  "day-later": ready(dayStationsOf(dayMorning), "light", s2Pins),
+  "day-later-dark": ready(dayStationsOf(dayMorning), "dark", s2Pins),
+  "day-parked": ready(dayStationsOf(dayParked), "light", s2Pins),
+  "day-parked-dark": ready(dayStationsOf(dayParked), "dark", s2Pins),
+  "day-planned": ready(dayStationsOf(dayPlanned), "light", s2Pins),
+  "day-filing": ready(dayStationsOf(dayFiling), "light", s2Pins),
+  "day-filing-dark": ready(dayStationsOf(dayFiling), "dark", s2Pins),
+  "day-repo": ready(dayStationsOf(dayRepo), "light", s2Pins),
+  "day-repo-dark": ready(dayStationsOf(dayRepo), "dark", s2Pins),
+  "day-repo-attached": ready(dayStationsOf(dayRepoAttached), "light", s2Pins),
+  "day-repo-attached-dark": ready(dayStationsOf(dayRepoAttached), "dark", s2Pins),
+  "day-starting": ready(dayStationsOf(dayStarting), "light", s2Pins),
+  "day-starting-dark": ready(dayStationsOf(dayStarting), "dark", s2Pins),
+  "day-start-refused": ready(dayStationsOf(dayStartRefused), "light", s2Pins),
+  "day-start-refused-dark": ready(dayStationsOf(dayStartRefused), "dark", s2Pins),
+  "day-planned-worker": ready(dayStationsOf(dayPlannedWorker), "light", s2Pins),
+  "day-back-burner": ready(dayStationsOf(dayBackBurner), "light", s2Pins),
+  "day-back-burner-dark": ready(dayStationsOf(dayBackBurner), "dark", s2Pins),
+  "day-back-burner-asks": ready(dayStationsOf(dayBackBurnerAsks), "light", s2Pins),
+  "day-back-burner-asks-dark": ready(dayStationsOf(dayBackBurnerAsks), "dark", s2Pins),
+  "day-wrap-up": ready(dayStationsOf(dayWrapUp), "light", s2Pins),
+  "day-wrap-up-dark": ready(dayStationsOf(dayWrapUp), "dark", s2Pins),
+  "day-wrapped": ready(dayStationsOf(dayWrapped), "light", s2Pins),
+  "day-wrapped-dark": ready(dayStationsOf(dayWrapped), "dark", s2Pins),
+  "day-wrap-skipped": ready(dayStationsOf(dayWrapSkipped), "light", s2Pins),
+  "day-wrap-skipped-dark": ready(dayStationsOf(dayWrapSkipped), "dark", s2Pins),
+  "day-wrap-up-default": ready(dayStationsOf(dayWrapUpDefault), "light", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
-  "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
-  "prs-ready": ready(prsLanesContexts.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "light", s2Pins),
-  "prs-ready-dark": ready(prsLanesContexts.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "dark", s2Pins),
-  "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
+  "prs-lanes": ready(prsLanesStations, "light", s2Pins),
+  "prs-ready": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "light", s2Pins),
+  "prs-ready-dark": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "dark", s2Pins),
+  "prs-lanes-dark": ready(prsLanesStations, "dark", s2Pins),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -3453,20 +3453,20 @@ export const getVisualState = (name: string): TendClientState => {
   if (state === undefined) {
     throw new Error(`There is no visual state named "${name}".`)
   }
-  return state.snapshot === undefined ? state : { ...state, snapshot: { ...state.snapshot, contexts: state.snapshot.contexts.map(presentFixtureContext) } }
+  return state.snapshot === undefined ? state : { ...state, snapshot: { ...state.snapshot, stations: state.snapshot.stations.map(presentFixtureStation) } }
 }
 
 /* ————— client options for the states that need a verb answered ————— */
 
 const archivedEntries: readonly TendArchivedSession[] = [
   {
-    contextId: "pr-babysitters",
+    stationId: "pr-babysitters",
     id: "sess-04",
     displayName: "PR #4 · logging groundwork",
   },
-  { contextId: "workers", id: "sess-w0", displayName: "" },
+  { stationId: "workers", id: "sess-w0", displayName: "" },
   {
-    contextId: "planner",
+    stationId: "planner",
     id: "sess-p2",
     displayName: "Q3 roadmap sketch",
   },
@@ -3561,7 +3561,7 @@ const workersDeskClientOptions: FakeTendClientOptions = {
   chat: s2Chat("w-extract"),
   machineFiles: fixtureMachineFiles,
   fetchViewBundle: fetchFixtureView,
-  dispatchAction: filesDispatcher({ contextId: "workers", root: WORKERS_DESK_ROOT }),
+  dispatchAction: filesDispatcher({ stationId: "workers", root: WORKERS_DESK_ROOT }),
 }
 
 /* The Workers station as the shell lists it — the settings its page draws
@@ -3571,7 +3571,7 @@ const workersStation = (repositories: readonly string[], login: string): TendSta
   name: "workers",
   title: "Workers",
   origin: "native",
-  contextId: "workers",
+  stationId: "workers",
   settings: {
     schema: {
       machine: { kind: "machine", title: "Where workers run" },
@@ -3584,7 +3584,7 @@ const workersStation = (repositories: readonly string[], login: string): TendSta
       tunnels: { kind: "switch", title: "Port forwarding through this Mac's tunnels station" },
     },
     values: { machine: "dev-brian", login, repositories, namingModel: "openai/gpt-5.6-luna", agentShell: "nix develop --command", program: "", gcloudAuth: true, tunnels: true },
-    file: "/Users/brian/.config/tend/contexts/workers/settings.json",
+    file: "/Users/brian/.config/tend/stations/workers/settings.json",
   },
 })
 
@@ -3599,8 +3599,8 @@ const workersSettingsClient = (repositories: readonly string[]): FakeTendClientO
    an ask so the panel's press settles. */
 const workflowClientOptions: FakeTendClientOptions = {
   ...workersDeskClientOptions,
-  dispatchAction: async (contextId, action, input) =>
-    action === "promote" ? { askId: "ask:1", node: "build", name: "build", files: 5, digest: "3f9a2c1" } : workersDeskClientOptions.dispatchAction!(contextId, action, input),
+  dispatchAction: async (stationId, action, input) =>
+    action === "promote" ? { askId: "ask:1", node: "build", name: "build", files: 5, digest: "3f9a2c1" } : workersDeskClientOptions.dispatchAction!(stationId, action, input),
 }
 
 /* The Shipped plate's daemon (`layout=g3stations` / `g3configure`): the rows
@@ -3612,7 +3612,7 @@ const stationsClient: FakeTendClientOptions = (() => {
       name: "workers",
       title: "Workers",
       origin: "native",
-      contextId: "workers",
+      stationId: "workers",
       settings: {
         schema: {
           machine: { kind: "machine", title: "Where workers run" },
@@ -3620,14 +3620,14 @@ const stationsClient: FakeTendClientOptions = (() => {
           repositories: { kind: "list", title: "Repositories" },
         },
         values: { machine: "local", login: "example", repositories: ["example-org/monorepo"] },
-        file: "/Users/brian/.config/tend/contexts/workers/settings.json",
+        file: "/Users/brian/.config/tend/stations/workers/settings.json",
       },
     },
     {
       name: "notes",
       title: "Notes",
       origin: "written",
-      contextId: "notes",
+      stationId: "notes",
       needsSetup:
         'The setting "login" of "notes" is not set — enter it in Settings › Stations or in notes/settings.json.',
     },
@@ -3661,29 +3661,29 @@ const dayStation: TendStation = {
   name: "day",
   title: "Day",
   origin: "written",
-  contextId: "day",
+  stationId: "day",
   settings: {
     schema: {
       zone: { kind: "text", title: "Time zone — an IANA name like Europe/Madrid" },
       hours: { kind: "text", title: "Working hours — HH:MM–HH:MM in that zone", default: "09:00–17:00" },
     },
     values: { zone: DAY_ZONE, hours: "09:00–17:00" },
-    file: "/Users/brian/.config/tend/contexts/day/settings.json",
+    file: "/Users/brian/.config/tend/stations/day/settings.json",
   },
 }
 const dayClientOptions: FakeTendClientOptions = { chat: s2Chat("w-extract"), fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}), listStations: () => Promise.resolve([dayStation]), configureStation: async () => {} }
 /* A Day fixture whose daemon answers every arrange with one refusal, so the row's reason shows. */
 const dayRefusing = (refusal: string): FakeTendClientOptions => ({
   fetchViewBundle: fetchFixtureView,
-  dispatchAction: async (_context: string, action: string) => {
+  dispatchAction: async (_station: string, action: string) => {
     if (action === "arrange") throw new Error(refusal)
     return {}
   },
 })
 const requestClientOptions: FakeTendClientOptions = {
-  listRequests: async (contextId) =>
-    requestRowsFixture.filter((request) => request.to === contextId || (request.from.kind === "context" && request.from.contextId === contextId)),
-  refuseRequest: async (_contextId, id, refusal) => {
+  listRequests: async (stationId) =>
+    requestRowsFixture.filter((request) => request.to === stationId || (request.from.kind === "station" && request.from.stationId === stationId)),
+  refuseRequest: async (_stationId, id, refusal) => {
     const at = requestRowsFixture.findIndex((request) => request.id === id)
     const standing = requestRowsFixture[at]
     if (standing === undefined) throw new Error(`No request "${id}" stands on this daemon.`)
@@ -3724,8 +3724,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "mail-dark": { sessions: mailSessionVerbs },
   /* Held deliberately: browser QA can inspect the committed inert/loading
      state after clicking the global action without a daemon racing it away. */
-  pending: { reloadContext: () => new Promise(() => {}) },
-  "pending-dark": { reloadContext: () => new Promise(() => {}) },
+  pending: { reloadStation: () => new Promise(() => {}) },
+  "pending-dark": { reloadStation: () => new Promise(() => {}) },
   /* The whiteboard's daemon: a patch lands on the snapshot the way the
      real one would, so the pen can be tried without a daemon. */
   whiteboard: { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
@@ -3759,24 +3759,24 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
      Reload press busy for inspection), and serves the other pages. */
   "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-fetch-failed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
-  "view-invalid": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadContext: () => new Promise(() => {}) },
-  "view-invalid-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadContext: () => new Promise(() => {}) },
+  "view-invalid": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadStation: () => new Promise(() => {}) },
+  "view-invalid-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadStation: () => new Promise(() => {}) },
   "view-crashed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "view-crashed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "view-fetch-retried": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("fetch-retried") },
   "view-fetch-retried-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("fetch-retried") },
   "view-crashed-again": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("crash-again") },
   "view-crashed-again-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("crash-again") },
-  "view-reload-fixed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadContext: reloadFixedWorkersView },
-  "view-reload-fixed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadContext: reloadFixedWorkersView },
+  "view-reload-fixed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadStation: reloadFixedWorkersView },
+  "view-reload-fixed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadStation: reloadFixedWorkersView },
   "view-crashed-daemon-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "view-crashed-daemon-lost-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
-  "view-last-good": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: lastGoodViewBundle, reloadContext: reloadHeldWorkersView },
-  "view-last-good-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: lastGoodViewBundle, reloadContext: reloadHeldWorkersView },
+  "view-last-good": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: lastGoodViewBundle, reloadStation: reloadHeldWorkersView },
+  "view-last-good-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: lastGoodViewBundle, reloadStation: reloadHeldWorkersView },
   "desk-workers": workersSettingsClient(["example-org/monorepo"]),
   "desk-cards": workersDeskClientOptions,
   "desk-cards-dark": workersDeskClientOptions,
-  "desk-cards-arrival": { ...workersDeskClientOptions, dispatchAction: arrivingFilesDispatcher({ contextId: "workers", root: WORKERS_DESK_ROOT }) },
+  "desk-cards-arrival": { ...workersDeskClientOptions, dispatchAction: arrivingFilesDispatcher({ stationId: "workers", root: WORKERS_DESK_ROOT }) },
   "desk-workers-dark": workersSettingsClient(["example-org/monorepo"]),
   "desk-workers-remembered": workersDeskClientOptions,
   "desk-workers-remembered-dark": workersDeskClientOptions,
@@ -3824,9 +3824,9 @@ async function applyWhiteboardPatch(input: {
     ...state,
     snapshot: {
       ...state.snapshot,
-      contexts: state.snapshot.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) => {
+      stations: state.snapshot.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => {
           if (session.id !== input.session || session.conversation === undefined) return session
           const boards = { ...(session.conversation.boards ?? {}) }
           const next = apply(boards[input.board])
@@ -3851,7 +3851,7 @@ async function applyWhiteboardPatch(input: {
    The bounds and the refusals are the daemon's; here only the sentences
    a flow meets. */
 let commentSerial = 0
-const rewriteBoard = (input: { session?: string; context?: string; board: string }, change: (board: BoardRecord) => BoardRecord): void => {
+const rewriteBoard = (input: { session?: string; station?: string; board: string }, change: (board: BoardRecord) => BoardRecord): void => {
   const client = wiredClient
   if (client === undefined) return
   const state = client.getState()
@@ -3861,13 +3861,13 @@ const rewriteBoard = (input: { session?: string; context?: string; board: string
     snapshot: {
       ...state.snapshot,
       revision: state.snapshot.revision + 1,
-      contexts: state.snapshot.contexts.map((context) => {
-        if (input.context === context.id && context.boards?.[input.board] !== undefined) {
-          return { ...context, boards: { ...context.boards, [input.board]: change(context.boards[input.board]!) } }
+      stations: state.snapshot.stations.map((station) => {
+        if (input.station === station.id && station.boards?.[input.board] !== undefined) {
+          return { ...station, boards: { ...station.boards, [input.board]: change(station.boards[input.board]!) } }
         }
         return {
-          ...context,
-          sessions: context.sessions.map((session) => {
+          ...station,
+          sessions: station.sessions.map((session) => {
             const board = session.conversation?.boards?.[input.board]
             if (session.id !== input.session || session.conversation === undefined || board === undefined) return session
             return { ...session, conversation: { ...session.conversation, boards: { ...session.conversation.boards, [input.board]: change(board) } } }

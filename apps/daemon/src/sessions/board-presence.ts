@@ -196,9 +196,9 @@ export const setBoardViewersInDocument = (
   viewers: readonly BoardViewer[],
 ): StateDocument => ({
   ...document,
-  contexts: document.contexts.map((context) => ({
-    ...context,
-    sessions: context.sessions.map((session) => {
+  stations: document.stations.map((station) => ({
+    ...station,
+    sessions: station.sessions.map((session) => {
       if (session.id !== sessionId || session.run?.kind !== "conversation") return session
       const run = session.run
       const { boardViewers: _standing, ...rest } = run
@@ -264,8 +264,8 @@ export const createBoardPresence = (options: {
     await writer.writeIfChanged((document) => {
       let next = document
       let touched = false
-      for (const context of document.contexts) {
-        for (const session of context.sessions) {
+      for (const station of document.stations) {
+        for (const session of station.sessions) {
           const run = session.run
           if (run?.kind !== "conversation" || run.boardViewers === undefined) continue
           for (const [boardId, viewers] of Object.entries(run.boardViewers)) {

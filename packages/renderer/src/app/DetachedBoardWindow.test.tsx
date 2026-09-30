@@ -31,7 +31,7 @@ const aSession = (id: string, displayName: string): TendBoardSession => ({
   machine: "brian@local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 const drawing: { id: string; name: string; revision: number; shapes: readonly BoardShape[] } = {
   id: "b1",
@@ -53,7 +53,7 @@ const other = (): TendBoardSession => ({
   ...aSession("ses_2", "rank worker"),
   conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0 },
 })
-const aContext = (sessions: readonly TendBoardSession[]): TendBoardStation => ({
+const aStation = (sessions: readonly TendBoardSession[]): TendBoardStation => ({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,
@@ -65,8 +65,8 @@ const aContext = (sessions: readonly TendBoardSession[]): TendBoardStation => ({
 })
 const ready = (sessions: readonly TendBoardSession[]): TendClientState => ({
   status: "ready",
-  settings: { appearance: "light", contextsDirectory: "/tmp/contexts" },
-  snapshot: { revision: 1, contexts: [aContext(sessions)] },
+  settings: { appearance: "light", stationsDirectory: "/tmp/stations" },
+  snapshot: { revision: 1, stations: [aStation(sessions)] },
 })
 const remembered = (boards: readonly BoardRef[]) => {
   window.localStorage.setItem(

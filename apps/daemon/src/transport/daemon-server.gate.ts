@@ -44,7 +44,7 @@ describe("/v1/board/stream", () => {
      wait past that default shows Bun keeping its word. Twenty-two seconds
      of silence, then the next snapshot still lands on the same line. */
   test("an idle board stream outlives Bun's default idle timeout", async () => {
-    let current = { revision: 1, contexts: [] }
+    let current = { revision: 1, stations: [] }
     const subscribers = new Set<(snapshot: typeof current) => void>()
     const socketPath = await startTestDaemon({
       current: () => current,
@@ -77,7 +77,7 @@ describe("/v1/board/stream", () => {
 
       await Bun.sleep(22_000)
       expect(connection.destroyed).toBe(false)
-      current = { revision: 2, contexts: [] }
+      current = { revision: 2, stations: [] }
       for (const subscriber of subscribers) subscriber(current)
       await waitFor('"revision":2')
     } finally {

@@ -40,7 +40,7 @@ describe("the conversation test kit", () => {
 
   test("a lane spawned on a subject carries its refs, and a rename replaces them whole", async () => {
     const kit = conversationTestKit()
-    const onTicket = { kind: "ticket", id: "TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }
     const { id } = await kit.sessions.spawn({
       displayName: "builder",
       refs: [onTicket],
@@ -175,31 +175,31 @@ describe("the fake agent (SDK-03's second program)", () => {
 
   test("encode turns every verb into the fake wire, the command id riding along", () => {
     const transport = fakeAgentTransport()
-    const context = { commandId: "c1" }
-    expect(transport.encode({ kind: "prompt", message: "hi" }, context)).toEqual([{ do: "say", id: "c1", text: "hi" }])
-    expect(transport.encode({ kind: "prompt", message: "hi", mode: "later", attachments: [{ name: "a.png", mimeType: "image/png", sizeBytes: 1, path: "/p" }] }, context))
+    const station = { commandId: "c1" }
+    expect(transport.encode({ kind: "prompt", message: "hi" }, station)).toEqual([{ do: "say", id: "c1", text: "hi" }])
+    expect(transport.encode({ kind: "prompt", message: "hi", mode: "later", attachments: [{ name: "a.png", mimeType: "image/png", sizeBytes: 1, path: "/p" }] }, station))
       .toEqual([{ do: "say", id: "c1", text: "hi [a.png]", mode: "later" }])
-    expect(transport.encode({ kind: "abort" }, context)).toEqual([{ do: "stop", id: "c1" }])
-    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "choice", value: "yes" }, detail: { text: "t" } }, context))
+    expect(transport.encode({ kind: "abort" }, station)).toEqual([{ do: "stop", id: "c1" }])
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "choice", value: "yes" }, detail: { text: "t" } }, station))
       .toEqual([{ do: "answer", id: "c1", ask: "q1", about: { text: "t" }, choice: "yes" }])
-    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "text", text: "own words" } }, context))
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "text", text: "own words" } }, station))
       .toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, text: "own words" }])
-    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "choices", values: ["a", "b"] } }, context))
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "choices", values: ["a", "b"] } }, station))
       .toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, choices: ["a", "b"] }])
     /* Two questions' answers keep their own association, unchanged. */
     expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "answers", answers: [
       { questionId: "scope", answer: { kind: "choice", value: "shared" } },
       { questionId: "why", answer: { kind: "text", text: "because" } },
-    ] } }, context)).toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, answers: [
+    ] } }, station)).toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, answers: [
       { questionId: "scope", answer: { kind: "choice", value: "shared" } },
       { questionId: "why", answer: { kind: "text", text: "because" } },
     ] }])
-    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "cancelled" } }, context))
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "cancelled" } }, station))
       .toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, cancel: true }])
-    expect(transport.encode({ kind: "configure", setting: "model", value: "fake-2" }, context)).toEqual([{ do: "set", id: "c1", key: "model", value: "fake-2" }])
-    expect(transport.encode({ kind: "describe" }, context)).toEqual([{ do: "who", id: "c1" }])
-    expect(transport.encode({ kind: "history", cursor: "3" }, context)).toEqual([{ do: "log", id: "c1", from: "3" }])
-    expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, context)).toEqual([{ do: "who", id: "c1" }])
+    expect(transport.encode({ kind: "configure", setting: "model", value: "fake-2" }, station)).toEqual([{ do: "set", id: "c1", key: "model", value: "fake-2" }])
+    expect(transport.encode({ kind: "describe" }, station)).toEqual([{ do: "who", id: "c1" }])
+    expect(transport.encode({ kind: "history", cursor: "3" }, station)).toEqual([{ do: "log", id: "c1", from: "3" }])
+    expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, station)).toEqual([{ do: "who", id: "c1" }])
   })
 
   test("decode is a pure fold: unknown frames yield nothing, the memo carries the open parts", () => {
@@ -239,15 +239,15 @@ describe("the fake agent (SDK-03's second program)", () => {
 
 describe("the request test kit", () => {
   test("the receiver's props hold what waits for it, the sender's what it asked, stamped as the sender", async () => {
-    const kit = requestTestKit({ contexts: ["backlog", "workers"], now: () => "2026-09-23T10:00:00.000Z" })
+    const kit = requestTestKit({ stations: ["backlog", "workers"], now: () => "2026-09-23T10:00:00.000Z" })
     const { id } = await kit.handle("backlog").open({ to: "workers", kind: "delegate", input: { goal: "g" }, id: "d-1" })
     expect(id).toBe("d-1")
     expect(kit.props("workers").requests).toEqual([{
-      id: "d-1", from: { kind: "context", contextId: "backlog" }, to: "workers", kind: "delegate", input: { goal: "g" },
+      id: "d-1", from: { kind: "station", stationId: "backlog" }, to: "workers", kind: "delegate", input: { goal: "g" },
       openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" },
     }])
     expect(kit.props("backlog").asked.map((request) => request.id)).toEqual(["d-1"])
-    await expect(kit.handle("backlog").open({ to: "nowhere", kind: "delegate", input: {} })).rejects.toThrow("No context nowhere on this daemon")
+    await expect(kit.handle("backlog").open({ to: "nowhere", kind: "delegate", input: {} })).rejects.toThrow("No station nowhere on this daemon")
   })
 
   test("the daemon's rules: the key answers what stands, only the receiver settles once, only the sender forgets an answer", async () => {
@@ -264,7 +264,7 @@ describe("the request test kit", () => {
     await workers.settle({ id: "d-1", result: { slot: "a" } })
     await expect(workers.settle({ id: "d-1", refusal: "late" })).rejects.toThrow(/already settled/)
     expect(kit.props("workers").requests).toEqual([])
-    expect(kit.props("backlog").asked[0]!.outcome).toMatchObject({ state: "settled", result: { slot: "a" }, by: { kind: "context", contextId: "workers" } })
+    expect(kit.props("backlog").asked[0]!.outcome).toMatchObject({ state: "settled", result: { slot: "a" }, by: { kind: "station", stationId: "workers" } })
     await expect(workers.forget({ id: "d-1" })).rejects.toThrow(/another sender/)
     await backlog.forget({ id: "d-1" })
     await backlog.forget({ id: "d-1" })
@@ -296,16 +296,16 @@ describe("the request test kit", () => {
     expect(kit.standing.map((request) => request.id)).toEqual(["stray"])
   })
 
-  test("a settle that names the context it read the request among answers only a request addressed to or opened by it", async () => {
+  test("a settle that names the station it read the request among answers only a request addressed to or opened by it", async () => {
     const kit = requestTestKit()
     await kit.handle("day").open({ to: "backlog", kind: "file-ticket", input: {}, id: "file-l-1" })
-    await expect(kit.person().settle({ id: "file-l-1", contextId: "workers", refusal: "Later." })).rejects.toThrow('Request "file-l-1" is neither addressed to nor opened by workers.')
+    await expect(kit.person().settle({ id: "file-l-1", stationId: "workers", refusal: "Later." })).rejects.toThrow('Request "file-l-1" is neither addressed to nor opened by workers.')
     expect(kit.props("day").asked[0]!.outcome).toEqual({ state: "pending" })
     /* Read among the sender's rows or the receiver's, it is the one answered. */
-    await kit.person().settle({ id: "file-l-1", contextId: "day", refusal: "Later." })
+    await kit.person().settle({ id: "file-l-1", stationId: "day", refusal: "Later." })
     expect(kit.props("day").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Later.", by: { kind: "user" } })
     await kit.handle("day").open({ to: "backlog", kind: "file-ticket", input: {}, id: "file-l-2" })
-    await kit.handle("backlog").settle({ id: "file-l-2", contextId: "backlog", result: { filed: true } })
+    await kit.handle("backlog").settle({ id: "file-l-2", stationId: "backlog", result: { filed: true } })
     expect(kit.props("day").asked[1]!.outcome).toMatchObject({ state: "settled", result: { filed: true } })
   })
 })

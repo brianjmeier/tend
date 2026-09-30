@@ -64,7 +64,7 @@ for (const random of [false, true]) {
 }
 for (const random of [false, true]) {
   const draw = (random ? randomText : repeated)(6 * 1024 * 1024)
-  const board = { protocolVersion: 1, daemonInstanceId: "synthetic", streamId: "board", sequence: 2, type: "snapshot", snapshot: { revision: 42, contexts: [{ id: "context", draw: { arbitrary: { nested: [draw] } } }] } }
+  const board = { protocolVersion: 1, daemonInstanceId: "synthetic", streamId: "board", sequence: 2, type: "snapshot", snapshot: { revision: 42, stations: [{ id: "station", draw: { arbitrary: { nested: [draw] } } }] } }
   for (const compressed of [false, true]) results.push(await measure(`${random ? "random" : "compressible"}-board`, board, compressed))
 }
 const blockComparison = []

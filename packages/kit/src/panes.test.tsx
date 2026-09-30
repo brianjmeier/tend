@@ -144,13 +144,13 @@ describe("the header state slot", () => {
         word="view invalid"
         sentence="The view module does not default-export a React component."
         actions={[{ label: "Reload", onPress: () => {} }]}
-        refusal="The daemon refused the reload: the context has no pending version."
+        refusal="The daemon refused the reload: the station has no pending version."
       />,
     )
 
     const refusal = document.querySelector("[data-header-state-refusal]")!
     expect(refusal.getAttribute("role")).toBe("alert")
-    expect(refusal.textContent).toBe("The daemon refused the reload: the context has no pending version.")
+    expect(refusal.textContent).toBe("The daemon refused the reload: the station has no pending version.")
     expect(refusal.classList.contains("sr-only")).toBe(false)
   })
 

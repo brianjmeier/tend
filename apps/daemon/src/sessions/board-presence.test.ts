@@ -26,7 +26,7 @@ import type { Timers } from "../runtime/timers"
 import {
   mapConversationRun,
   projectSnapshot,
-  type ContextRecord,
+  type StationRecord,
   type SessionRecord,
   type StateDocument,
 } from "../state/state-document"
@@ -51,7 +51,7 @@ const conversation = (id: string, boards?: BoardsRecord): SessionRecord => ({
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "sh" },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   run: {
     kind: "conversation",
     program: "pi",
@@ -78,7 +78,7 @@ const fakeTimers = () => {
 const world = async (options?: { seedViewers?: boolean }) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-presence-"))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const context: ContextRecord = {
+  const station: StationRecord = {
     id: "planner",
     title: "Planner",
     updatedRevision: 0,
@@ -89,7 +89,7 @@ const world = async (options?: { seedViewers?: boolean }) => {
     sessions: [conversation("sess-plan", plan), conversation("sess-bare")],
   }
   if (options?.seedViewers === true) {
-    const run = context.sessions[0]!.run
+    const run = station.sessions[0]!.run
     if (run?.kind === "conversation") {
       run.boardViewers = withBoardViewers(undefined, "plan", [
         { kind: "phone", name: "Old phone", since: "2026-08-28T00:00:00.000Z" },
@@ -98,7 +98,7 @@ const world = async (options?: { seedViewers?: boolean }) => {
   }
   await writer.write((document: StateDocument) => ({
     ...document,
-    contexts: [context],
+    stations: [station],
   }))
   let clock = 1_000_000
   const { timers, pending } = fakeTimers()
@@ -111,7 +111,7 @@ const world = async (options?: { seedViewers?: boolean }) => {
     sweepMs: 5_000,
   })
   const viewersOf = (id: string) => {
-    for (const held of writer.current().contexts) {
+    for (const held of writer.current().stations) {
       const found = held.sessions.find((candidate) => candidate.id === id)
       if (found?.run?.kind === "conversation") return found.run.boardViewers
     }
@@ -183,7 +183,7 @@ describe("a heartbeat joins once", () => {
     const w = await world()
     await w.presence.present(look(), user)
     const snapshot = projectSnapshot(w.writer.current())
-    const session = snapshot.contexts[0]!.sessions.find((held) => held.id === "sess-plan")!
+    const session = snapshot.stations[0]!.sessions.find((held) => held.id === "sess-plan")!
     expect(session.conversation?.boardViewers?.plan?.[0]).toMatchObject({
       kind: "phone",
       name: "Brian's phone",
@@ -241,9 +241,9 @@ describe("a hand leaves", () => {
     await w.presence.present(look(), user)
     await w.writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) => {
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => {
           if (session.id !== "sess-plan" || session.run?.kind !== "conversation") return session
           return mapConversationRun(session, (run) => {
             const { boards: _gone, ...rest } = run
@@ -271,7 +271,7 @@ describe("who may look, and at what", () => {
       w.presence.present(look(), { kind: "agent", sessionId: "sess-plan" }),
     ).rejects.toThrow(/a person's/)
     await expect(
-      w.presence.present(look(), { kind: "context", contextId: "planner" }),
+      w.presence.present(look(), { kind: "station", stationId: "planner" }),
     ).resolves.toEqual({ viewer: phone })
   })
 
@@ -342,7 +342,7 @@ describe("the document remembers, exactly", () => {
     const w = await world()
     await w.presence.present(look(), user)
     const reopened: StateWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: w.directory })
-    const session = reopened.current().contexts[0]!.sessions[0]!
+    const session = reopened.current().stations[0]!.sessions[0]!
     expect(session.run?.kind === "conversation" ? session.run.boardViewers : undefined).toEqual(
       w.viewersOf("sess-plan"),
     )

@@ -12,7 +12,7 @@ export type RemoteDaemonPlan = Readonly<{
     path: string
     lockPath: string
   }>
-  contextsPath: string
+  stationsPath: string
   machineEndpoint: Readonly<{
     credentialPath: string
   }>
@@ -87,7 +87,7 @@ const createRemoteDaemonLayout = (input: {
   const activeRuntimePath = `${activeDirectory}/runtime`
   const activeBundlePath = `${activeDirectory}/daemon.mjs`
   const activeManifestPath = `${activeDirectory}/manifest`
-  const contextsPath = `${stateDirectory}/contexts`
+  const stationsPath = `${stateDirectory}/hosted-stations`
   return {
     root,
     stateDirectory,
@@ -96,7 +96,7 @@ const createRemoteDaemonLayout = (input: {
       path: socketPath,
       lockPath: `${socketPath}.lock`,
     },
-    contextsPath,
+    stationsPath,
     machineEndpoint: {
       credentialPath: machineEndpointCredentialPath(stateDirectory),
     },
@@ -155,8 +155,8 @@ export const createRemoteDaemonPlan = (input: {
     ...(layout.stateDirectory === layout.runtimeDirectory
       ? []
       : ["--state-directory", layout.stateDirectory]),
-    "--contexts-directory",
-    layout.contextsPath,
+    "--stations-directory",
+    layout.stationsPath,
     "--machine-id",
     input.machineId,
     "--artifact-manifest-path",

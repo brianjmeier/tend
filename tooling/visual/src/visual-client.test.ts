@@ -12,7 +12,7 @@ import { createVisualTendClient } from "./visual-client"
 
 const someSettings: TendSettings = {
   appearance: "light",
-  contextsDirectory: "/Users/sample/.config/tend/contexts",
+  stationsDirectory: "/Users/sample/.config/tend/stations",
 }
 
 describe("the visual client", () => {
@@ -32,7 +32,7 @@ describe("the visual client", () => {
     client.publish({
       status: "ready",
       settings: someSettings,
-      snapshot: { revision: 2, contexts: [] },
+      snapshot: { revision: 2, stations: [] },
     })
     expect(notifications).toBe(1)
     expect(client.getState().status).toBe("ready")
@@ -44,7 +44,7 @@ describe("the visual client", () => {
 
   test("a published snapshot is a copy, unreachable from the fixture", () => {
     const client = createVisualTendClient({ status: "connecting" })
-    const context = {
+    const station = {
       id: "workers",
       title: "Workers",
       updatedRevision: 1,
@@ -54,17 +54,17 @@ describe("the visual client", () => {
       sessions: [],
       frame: null,
     }
-    const snapshot = { revision: 1, contexts: [context] }
+    const snapshot = { revision: 1, stations: [station] }
 
     client.publish({ status: "ready", settings: someSettings, snapshot })
 
-    context.title = "Rewritten after the fact"
-    snapshot.contexts.push({ ...context, id: "smuggled" })
+    station.title = "Rewritten after the fact"
+    snapshot.stations.push({ ...station, id: "smuggled" })
 
     const published = client.getState().snapshot
     expect(published).not.toBe(snapshot)
-    expect(published?.contexts).toHaveLength(1)
-    expect(published?.contexts[0]?.title).toBe("Workers")
+    expect(published?.stations).toHaveLength(1)
+    expect(published?.stations[0]?.title).toBe("Workers")
     expect(Object.isFrozen(published)).toBe(true)
   })
 })

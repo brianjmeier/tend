@@ -44,7 +44,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     await visit(directory, entries, into)
     return true
   }
-  // Authored contexts and tooling answer only for the runtime boundary: Effect
+  // Authored stations and tooling answer only for the runtime boundary: Effect
   // stays inside daemon lifecycle owners, and the authoring surface stays plain.
   const runtimeOnly: string[] = []
   const [hasApps, hasPackages] = await Promise.all([

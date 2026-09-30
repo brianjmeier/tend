@@ -19,7 +19,7 @@ import { useDismiss } from "./use-dismiss"
 export type TabKind =
   | "session"
   | "desk"
-  | "context"
+  | "station"
   | "prs"
   | "term"
   /** Home — the palette as a page (G19-C); the mark's icon. */
@@ -32,7 +32,7 @@ export type TabKind =
 const TAB_ICON: Readonly<Record<TabKind, IconName>> = {
   session: "leaf",
   desk: "git",
-  context: "users",
+  station: "users",
   prs: "git",
   term: "terminal",
   home: "leaf",
@@ -293,7 +293,7 @@ function HeaderFrame({
 
 export type HeaderStateAction = {
   /** The verb, named for the operation it really runs: Retry a fetch,
-   *  Reload a context, Use default view. */
+   *  Reload a station, Use default view. */
   readonly label: string
   readonly onPress: () => void
   /** The glyph beside the verb, when the verb wears one elsewhere too
@@ -599,7 +599,7 @@ export function SessionHeader({
 }: {
   readonly name: string
   readonly subtitle?: string
-  /** context · machine · repo/branch · model · age. */
+  /** station · machine · repo/branch · model · age. */
   readonly meta: string
   readonly state: LifeState
   readonly word: string

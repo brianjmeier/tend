@@ -1,10 +1,10 @@
 import { prOpenCount, prRowsOf } from "../../../../examples/ui/pull-request-presentation"
-import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
+import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { describe, expect, test } from "bun:test"
 
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import {
-  contextIcon,
+  stationIcon,
   insideChildrenOf,
   insideOf,
   sessionState,
@@ -23,7 +23,7 @@ const session = (
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   ...extra,
 })
 
@@ -38,12 +38,12 @@ const glance = (
   pendingRequests,
 })
 
-const context = (
+const station = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[],
   extra: Partial<TendBoardStation> = {},
-): TendBoardStation => presentFixtureContext({
+): TendBoardStation => presentFixtureStation({
   id,
   title,
   updatedRevision: 0,
@@ -57,12 +57,12 @@ const context = (
 
 test("sidebar rows carry subtitles only from verified session targets", () => {
   const held = session("s1", "Literal name", { subtitle: "Wire subtitle" })
-  const fallback = sidebarSections({ contexts: [context("c", "C", [held])], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]
+  const fallback = sidebarSections({ stations: [station("c", "C", [held])], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]
   expect(fallback.subtitle).toBe("Wire subtitle")
-  const authored = context("c", "C", [held], { presentation: { navigation: { label: "C", rows: [{ id: "r", title: "Authored", subtitle: "Authored subtitle", target: { session: "s1" } }] } } })
-  expect(sidebarSections({ contexts: [authored], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBe("Authored subtitle")
-  const desk = context("c", "C", [held], { presentation: { navigation: { label: "C", rows: [{ id: "r", title: "Desk", target: { desk: "s1" } }] } } })
-  expect(sidebarSections({ contexts: [desk], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBeUndefined()
+  const authored = station("c", "C", [held], { presentation: { navigation: { label: "C", rows: [{ id: "r", title: "Authored", subtitle: "Authored subtitle", target: { session: "s1" } }] } } })
+  expect(sidebarSections({ stations: [authored], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBe("Authored subtitle")
+  const desk = station("c", "C", [held], { presentation: { navigation: { label: "C", rows: [{ id: "r", title: "Desk", target: { desk: "s1" } }] } } })
+  expect(sidebarSections({ stations: [desk], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBeUndefined()
 })
 
 /* Ledger 119 (a) / 280: ONE rule for 'N inside' on the whole screen. */
@@ -72,7 +72,7 @@ describe("the children that count as inside", () => {
     const rank = session("c1", "rank worker", { parentId: "p", conversation: glance("running") })
     const deadline = session("c2", "deadline worker", { parentId: "p", conversation: glance("running") })
     const spike = session("c3", "spike worker", { parentId: "p", alive: false, conversation: glance("exited") })
-    const workers = context("workers", "Workers", [parent, rank, deadline, spike])
+    const workers = station("workers", "Workers", [parent, rank, deadline, spike])
     expect(insideChildrenOf(workers, "p").map((child) => child.id)).toEqual(["c1", "c2"])
     /* Nothing hangs under a child, and a session that names itself is no
        parent of itself. */
@@ -90,7 +90,7 @@ describe("the children that count as inside", () => {
         { slot: "s-spike", sessionId: "c3", supervisor: "p", goal: "spike", state: "returned" },
       ],
     }
-    expect(insideChildrenOf(context("workers", "Workers", [parent, live, returned], { draw }), "p").map((child) => child.id)).toEqual(["c1"])
+    expect(insideChildrenOf(station("workers", "Workers", [parent, live, returned], { draw }), "p").map((child) => child.id)).toEqual(["c1"])
   })
 
   test("a live child whose seat is not open yet is inside all the same", () => {
@@ -105,7 +105,7 @@ describe("the children that count as inside", () => {
         { slot: "s-deadline", sessionId: null, supervisor: "p", goal: "deadline", state: "pending" },
       ],
     }
-    const workers = context("workers", "Workers", [parent, rank], { draw })
+    const workers = station("workers", "Workers", [parent, rank], { draw })
     expect(insideOf(workers, "p").map((child) => child.sessionId)).toEqual(["c1", null])
     /* The surfaces that draw a ROW still get only the seated one. */
     expect(insideChildrenOf(workers, "p").map((child) => child.id)).toEqual(["c1"])
@@ -125,7 +125,7 @@ describe("children off the roster", () => {
       ],
     }
     const [section] = sidebarSections({
-      contexts: [context("workers", "Workers", [parent, live, returned], { draw })],
+      stations: [station("workers", "Workers", [parent, live, returned], { draw })],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -155,7 +155,7 @@ describe("the state language off the snapshot", () => {
 })
 
 describe("sections", () => {
-  const workers = context("workers", "Workers", [
+  const workers = station("workers", "Workers", [
     session("w1", "Rest", { alive: false }),
     session("w2", "Working", { conversation: glance("running") }),
     session("w3", "Asks", { conversation: glance("waiting") }),
@@ -166,7 +166,7 @@ describe("sections", () => {
 
   test("renamed legacy-pattern names stay literal and empty names fall back to the id", () => {
     const [section] = sidebarSections({
-      contexts: [context("workers", "Workers", [session("renamed", "worker:new-key · Renamed literally"), session("empty-id", "")])],
+      stations: [station("workers", "Workers", [session("renamed", "worker:new-key · Renamed literally"), session("empty-id", "")])],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -176,8 +176,8 @@ describe("sections", () => {
 
   test("rows are sessions, ordered needs you · live · resting, with a board glyph", () => {
     const [section] = sidebarSections({
-      contexts: [workers],
-      machinePins: new Map([["workers", { contextId: "workers", pinned: "dev-brian", declared: null }]]),
+      stations: [workers],
+      machinePins: new Map([["workers", { stationId: "workers", pinned: "dev-brian", declared: null }]]),
       folded: new Set(),
       expanded: new Set(),
     })
@@ -194,7 +194,7 @@ describe("sections", () => {
 
   test("a detached sheet swaps the glyph for the window's", () => {
     const [section] = sidebarSections({
-      contexts: [workers],
+      stations: [workers],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -204,26 +204,26 @@ describe("sections", () => {
   })
 
   test("six rows show; the rest fold behind '+ N more' until expanded", () => {
-    const many = context(
+    const many = station(
       "many",
       "Many",
       Array.from({ length: 9 }, (_, index) => session(`m${index}`, `M${index}`)),
     )
-    const [folded] = sidebarSections({ contexts: [many], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    const [folded] = sidebarSections({ stations: [many], machinePins: new Map(), folded: new Set(), expanded: new Set() })
     expect(folded?.rows).toHaveLength(6)
     expect(folded?.hidden).toBe(3)
-    const [opened] = sidebarSections({ contexts: [many], machinePins: new Map(), folded: new Set(), expanded: new Set(["many"]) })
+    const [opened] = sidebarSections({ stations: [many], machinePins: new Map(), folded: new Set(), expanded: new Set(["many"]) })
     expect(opened?.rows).toHaveLength(9)
     expect(opened?.hidden).toBe(0)
     expect(opened?.expanded).toBe(true)
   })
 
   test("folds, pending versions and frames ride the section", () => {
-    const framed = context("shells", "Shells", [], {
+    const framed = station("shells", "Shells", [], {
       pendingVersion: { fingerprint: "f" },
       frame: { kind: "provisioning", detail: "Uploading…" },
     })
-    const [section] = sidebarSections({ contexts: [framed], machinePins: new Map(), folded: new Set(["shells"]), expanded: new Set() })
+    const [section] = sidebarSections({ stations: [framed], machinePins: new Map(), folded: new Set(["shells"]), expanded: new Set() })
     expect(section?.open).toBe(false)
     expect(section?.pending).toBe(true)
     expect(section?.frame?.kind).toBe("provisioning")
@@ -248,7 +248,7 @@ describe("sections", () => {
     expect(prRowsOf({ sections: [] })).toBeNull()
     expect(prRowsOf(null)).toBeNull()
     const [section] = sidebarSections({
-      contexts: [context("prs", "Pull requests", [session("lane-1", "fix lane")], { draw })],
+      stations: [station("prs", "Pull requests", [session("lane-1", "fix lane")], { draw })],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -266,18 +266,18 @@ describe("sections", () => {
   })
 
   test("undeclared icons use the generic leaf, regardless of workflow names", () => {
-    expect(contextIcon({ id: "planner", title: "Planner" })).toBe("leaf")
-    expect(contextIcon({ id: "toolwrights", title: "Toolwrights" })).toBe("leaf")
-    expect(contextIcon({ id: "pr-babysitters", title: "PR Babysitters" })).toBe("leaf")
-    expect(contextIcon({ id: "x", title: "Something" })).toBe("leaf")
+    expect(stationIcon({ id: "planner", title: "Planner" })).toBe("leaf")
+    expect(stationIcon({ id: "toolwrights", title: "Toolwrights" })).toBe("leaf")
+    expect(stationIcon({ id: "pr-babysitters", title: "PR Babysitters" })).toBe("leaf")
+    expect(stationIcon({ id: "x", title: "Something" })).toBe("leaf")
   })
 })
 
 describe("the wire additions (ledger 18 a · 177)", () => {
   test("the icon is the declaration's; the heuristic only when none is declared or it is unknown", () => {
-    expect(contextIcon({ id: "workers", title: "Workers", icon: "bolt" })).toBe("bolt")
-    expect(contextIcon({ id: "workers", title: "Workers", icon: "no-such-glyph" })).toBe("leaf")
-    expect(contextIcon({ id: "x", title: "Pull requests" })).toBe("leaf")
+    expect(stationIcon({ id: "workers", title: "Workers", icon: "bolt" })).toBe("bolt")
+    expect(stationIcon({ id: "workers", title: "Workers", icon: "no-such-glyph" })).toBe("leaf")
+    expect(stationIcon({ id: "x", title: "Pull requests" })).toBe("leaf")
   })
 
   test("children hang under their parent from `parentId`, live ones only; rows and children carry the session's age", () => {
@@ -286,7 +286,7 @@ describe("the wire additions (ledger 18 a · 177)", () => {
     const live = session("c1", "rank worker", { parentId: "p", createdAt: "2026-09-03T11:46:00Z", conversation: glance("running") })
     const returned = session("c2", "spike worker", { parentId: "p", alive: false, createdAt: "2026-09-03T09:00:00Z", conversation: glance("exited") })
     const [section] = sidebarSections({
-      contexts: [context("workers", "Workers", [parent, live, returned], { actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })],
+      stations: [station("workers", "Workers", [parent, live, returned], { actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -300,24 +300,24 @@ describe("the wire additions (ledger 18 a · 177)", () => {
     expect(section!.add).toBe(true)
   })
 
-  test("a context declaring actions without a primary has no +; one declaring none keeps the PR rule", () => {
+  test("a station declaring actions without a primary has no +; one declaring none keeps the PR rule", () => {
     const [prs] = sidebarSections({
-      contexts: [context("prs", "Pull requests", [], { actions: [{ name: "refresh", title: "Refresh", takesInput: false }], draw: { yourCall: [], reviewing: [], fixing: [], yours: [] } })],
+      stations: [station("prs", "Pull requests", [], { actions: [{ name: "refresh", title: "Refresh", takesInput: false }], draw: { yourCall: [], reviewing: [], fixing: [], yours: [] } })],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
     })
     expect(prs!.add).toBe(false)
-    const [shells] = sidebarSections({ contexts: [context("shells", "Shells", [])], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    const [shells] = sidebarSections({ stations: [station("shells", "Shells", [])], machinePins: new Map(), folded: new Set(), expanded: new Set() })
     expect(shells!.add).toBe(true)
   })
 })
 
 test("authored navigation nests live children while preserving filtered rows and labels", () => {
   const sessions = [session("p", "raw parent"), session("c", "raw child", { parentId: "p" }), session("done", "done", { parentId: "p", alive: false }), session("hidden", "hidden")]
-  const c = context("custom", "Custom", sessions)
+  const c = station("custom", "Custom", sessions)
   const [section] = sidebarSections({
-    contexts: [{ ...c, presentation: {
+    stations: [{ ...c, presentation: {
       navigation: { label: "Custom", rows: [
         { id: "child", title: "Named child", target: { session: "c" }, state: "working" },
         { id: "parent", title: "Named parent", target: { session: "p" }, state: "settled" },
@@ -333,9 +333,9 @@ test("authored navigation nests live children while preserving filtered rows and
 
 test("under one row, the rows the author placed by `parent` and the live children the roster hangs there keep the author's one order, interleaved as written", () => {
   const sessions = [session("p", "parent"), session("c1", "first child", { parentId: "p" }), session("c2", "second child", { parentId: "p" })]
-  const c = context("custom", "Custom", sessions)
+  const c = station("custom", "Custom", sessions)
   const [section] = sidebarSections({
-    contexts: [{ ...c, presentation: {
+    stations: [{ ...c, presentation: {
       navigation: { label: "Custom", rows: [
         { id: "parent", title: "Parent", target: { session: "p" }, state: "working" },
         { id: "c1", title: "Roster first", target: { session: "c1" }, state: "working" },
@@ -350,13 +350,13 @@ test("under one row, the rows the author placed by `parent` and the live childre
 })
 
 test("authored navigation keeps a child visible when its parent is filtered out", () => {
-  const c = context("custom", "Custom", [session("p", "parent"), session("c", "child", { parentId: "p" })])
-  const [section] = sidebarSections({ contexts: [{ ...c, presentation: { navigation: { label: "Custom", rows: [{ id: "c", title: "Child", target: { session: "c" } }] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+  const c = station("custom", "Custom", [session("p", "parent"), session("c", "child", { parentId: "p" })])
+  const [section] = sidebarSections({ stations: [{ ...c, presentation: { navigation: { label: "Custom", rows: [{ id: "c", title: "Child", target: { session: "c" } }] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
   expect(section?.rows.map(row => row.name)).toEqual(["Child"])
 })
 
 test("authored navigation orders needs you, then live, then resting — a resting row with a session under it is live — and ties keep the author's order", () => {
-  const onRow = (desk: string) => ({ kind: "ticket", id: desk, target: { context: "custom", desk } })
+  const onRow = (desk: string) => ({ kind: "ticket", id: desk, target: { station: "custom", desk } })
   const builder = session("b1", "Builder", { refs: [onRow("late")] })
   const navigation = { label: "Custom", rows: [
     { id: "rest", title: "Authored rest", target: { desk: "rest" }, state: "resting" as const },
@@ -364,8 +364,8 @@ test("authored navigation orders needs you, then live, then resting — a restin
     { id: "work", title: "Authored work", target: { desk: "work" }, state: "working" as const },
     { id: "late", title: "Authored late", target: { desk: "late" }, state: "resting" as const },
   ] }
-  const custom: TendBoardStation = { ...context("custom", "Custom", [builder]), presentation: { navigation } }
-  const options: Parameters<typeof sidebarSections>[0] = { contexts: [custom], machinePins: new Map(), folded: new Set(), budget: 2, expanded: new Set() }
+  const custom: TendBoardStation = { ...station("custom", "Custom", [builder]), presentation: { navigation } }
+  const options: Parameters<typeof sidebarSections>[0] = { stations: [custom], machinePins: new Map(), folded: new Set(), budget: 2, expanded: new Set() }
   const [limited] = sidebarSections({ ...options, expanded: new Set() })
   expect(limited?.rows.map((row) => row.name)).toEqual(["Authored need", "Authored work"])
   expect(limited?.hidden).toBe(2)
@@ -380,26 +380,26 @@ test("authored navigation orders needs you, then live, then resting — a restin
 })
 
 test("the seventh authored row, working with a session under it, is among the six shown and one resting row folds", () => {
-  const builder = session("b7", "Builder", { refs: [{ kind: "ticket", id: "seven", target: { context: "custom", desk: "seven" } }] })
+  const builder = session("b7", "Builder", { refs: [{ kind: "ticket", id: "seven", target: { station: "custom", desk: "seven" } }] })
   const resting = ["one", "two", "three", "four", "five", "six"].map((id) => ({ id, title: `Authored ${id}`, target: { desk: id }, state: "resting" as const }))
   const navigation = { label: "Custom", rows: [...resting, { id: "seven", title: "Authored seven", target: { desk: "seven" }, state: "working" as const }] }
-  const [section] = sidebarSections({ contexts: [{ ...context("custom", "Custom", [builder]), presentation: { navigation } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+  const [section] = sidebarSections({ stations: [{ ...station("custom", "Custom", [builder]), presentation: { navigation } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
   expect(section?.rows.map((row) => row.name)).toEqual(["Authored seven", "Authored one", "Authored two", "Authored three", "Authored four", "Authored five"])
   expect(section?.rows[0]?.children?.map((child) => child.name)).toEqual(["Builder"])
   expect(section?.hidden).toBe(1)
   expect(section?.count).toBe(7)
 })
 
-/* UX-09 (TDA-01): a context whose view failed wears the cue beside its
+/* UX-09 (TDA-01): a station whose view failed wears the cue beside its
    count — the state dot in red, the word for a reader, the sentence as the
-   tooltip — and only while the context still names the bundle that failed. */
+   tooltip — and only while the station still names the bundle that failed. */
 describe("the navigation cue", () => {
   const failed = { href: "/v1/views/workers/fp1", kind: "crash" as const, word: "view crashed", sentence: "stacks is not iterable" }
-  const workers = context("workers", "Workers", [], { view: { href: "/v1/views/workers/fp1", fingerprint: "fp1" } })
+  const workers = station("workers", "Workers", [], { view: { href: "/v1/views/workers/fp1", fingerprint: "fp1" } })
 
   test("a failed view is the section's cue: red, worded, with the sentence", () => {
     const [section] = sidebarSections({
-      contexts: [workers],
+      stations: [workers],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -408,10 +408,10 @@ describe("the navigation cue", () => {
     expect(section!.cue).toEqual({ state: "broken", word: "view crashed", sentence: "stacks is not iterable" })
   })
 
-  test("a failure of a bundle the context no longer names is no cue", () => {
-    const replaced = context("workers", "Workers", [], { view: { href: "/v1/views/workers/fp2", fingerprint: "fp2" } })
+  test("a failure of a bundle the station no longer names is no cue", () => {
+    const replaced = station("workers", "Workers", [], { view: { href: "/v1/views/workers/fp2", fingerprint: "fp2" } })
     const [section] = sidebarSections({
-      contexts: [replaced],
+      stations: [replaced],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -421,7 +421,7 @@ describe("the navigation cue", () => {
   })
 
   test("no failure, no cue", () => {
-    const [section] = sidebarSections({ contexts: [workers], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    const [section] = sidebarSections({ stations: [workers], machinePins: new Map(), folded: new Set(), expanded: new Set() })
     expect(section!.cue).toBeUndefined()
   })
 })
@@ -431,7 +431,7 @@ for (const targetKind of ["session", "desk"] as const) {
     const sessions = [session("p", "Parent"), session("c", "Child", { parentId: "p" }), session("g", "Grandchild", { parentId: "c" })]
     const rows = sessions.map(s => ({ id: `nav-${s.id}`, title: s.displayName, sessionId: s.id,
       target: targetKind === "desk" ? { desk: `files-${s.id}` } : { session: s.id } }))
-    const [section] = sidebarSections({ contexts: [{ ...context("custom", "Custom", sessions), presentation: {
+    const [section] = sidebarSections({ stations: [{ ...station("custom", "Custom", sessions), presentation: {
       navigation: { label: "Custom", rows },
     } }], machinePins: new Map(), folded: new Set(), expanded: new Set(), budget: 1 })
     expect(section?.count).toBe(1)
@@ -441,14 +441,14 @@ for (const targetKind of ["session", "desk"] as const) {
   })
 }
 
-/* ————— a context's own grouping in the column (folders, decided) ————— */
+/* ————— a station's own grouping in the column (folders, decided) ————— */
 
-describe("the groups a context files its rows under", () => {
+describe("the groups a station files its rows under", () => {
   const filed = (groups: unknown) =>
     sidebarSections({
-      contexts: [
+      stations: [
         {
-          ...context("workers", "Workers", [
+          ...station("workers", "Workers", [
             session("w-1", "Ship worker folders", { conversation: glance("running") }),
             session("w-2", "Trace the reconnect", { alive: false }),
             session("w-3", "Nobody filed me"),
@@ -483,13 +483,13 @@ describe("the groups a context files its rows under", () => {
     expect(section.groups?.map((group) => group.label)).toEqual(["Deep links", ""])
   })
 
-  test("a context that publishes no grouping keeps the one flat list", () => {
+  test("a station that publishes no grouping keeps the one flat list", () => {
     expect(filed(undefined).groups).toBeUndefined()
   })
 
   test("authored rows keep the column's order — needs you, then live, then resting — within the author's explicit group sequence", () => {
     const sessions = [session("w-1", "One"), session("w-2", "Two"), session("w-3", "Three")]
-    const custom: TendBoardStation = { ...context("custom", "Custom", sessions), presentation: {
+    const custom: TendBoardStation = { ...station("custom", "Custom", sessions), presentation: {
         navigation: { label: "Custom", rows: [
           { id: "two", title: "Two", target: { session: "w-2" }, state: "resting" },
           { id: "one", title: "One", target: { session: "w-1" }, state: "needs" },
@@ -501,7 +501,7 @@ describe("the groups a context files its rows under", () => {
         ],
       } }
     const options: Parameters<typeof sidebarSections>[0] = {
-      contexts: [custom],
+      stations: [custom],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -524,18 +524,18 @@ describe("the groups a context files its rows under", () => {
    ref in author order whose target is an authored navigation row on the
    board — and leaves its home; nothing lands, it stays home. Drawn once. */
 describe("what a session is on", () => {
-  const onTicket = (desk: string) => ({ kind: "ticket", id: desk, url: `https://linear.app/t/${desk}`, target: { context: "backlog", desk } })
+  const onTicket = (desk: string) => ({ kind: "ticket", id: desk, url: `https://linear.app/t/${desk}`, target: { station: "backlog", desk } })
   const backlog = (rows: readonly { id: string; title: string; state?: "needs" | "working" | "settled"; sessionId?: string }[], sessions: readonly TendBoardSession[] = []) =>
-    context("backlog", "Backlog", sessions, { icon: "leaf", presentation: { navigation: { label: "Backlog", rows: rows.map((row) => ({ id: row.id, title: row.title, target: { desk: row.id }, ...(row.state === undefined ? {} : { state: row.state }), ...(row.sessionId === undefined ? {} : { sessionId: row.sessionId }) })) } } })
-  const sections = (contexts: readonly TendBoardStation[], budget?: number) =>
-    sidebarSections({ contexts, machinePins: new Map(), folded: new Set(), expanded: new Set(), ...(budget === undefined ? {} : { budget }) })
+    station("backlog", "Backlog", sessions, { icon: "leaf", presentation: { navigation: { label: "Backlog", rows: rows.map((row) => ({ id: row.id, title: row.title, target: { desk: row.id }, ...(row.state === undefined ? {} : { state: row.state }), ...(row.sessionId === undefined ? {} : { sessionId: row.sessionId }) })) } } })
+  const sections = (stations: readonly TendBoardStation[], budget?: number) =>
+    sidebarSections({ stations, machinePins: new Map(), folded: new Set(), expanded: new Set(), ...(budget === undefined ? {} : { budget }) })
   const names = (rows: readonly { name: string; children?: readonly { name: string }[] }[] | undefined) =>
     (rows ?? []).map((row) => [row.name, (row.children ?? []).map((child) => child.name)] as const)
 
   test("a Workers session on a Backlog row is drawn once, under that row in Backlog, with Workers' own word", () => {
     const builder = session("b1", "Builder", { refs: [onTicket("TEN-12")], conversation: glance("waiting", 1) })
     const other = session("b2", "Other builder")
-    const workers: TendBoardStation = { ...context("workers", "Workers", [builder, other]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...station("workers", "Workers", [builder, other]), presentation: { navigation: { label: "Workers", rows: [
       { id: "b1", title: "Builder", target: { session: "b1" }, state: "working", subtitle: "Asked by spec" },
       { id: "b2", title: "Other builder", target: { session: "b2" }, state: "working" },
     ] } } }
@@ -553,7 +553,7 @@ describe("what a session is on", () => {
   test("a session whose subject is filtered off stays in Workers; the first landing ref wins in author order; a ref for a session's own row is home", () => {
     const stray = session("b1", "Stray builder", { refs: [onTicket("TEN-99")] })
     const twice = session("b2", "Two subjects", { refs: [onTicket("TEN-99"), onTicket("TEN-13"), onTicket("TEN-12")] })
-    const workers = context("workers", "Workers", [stray, twice])
+    const workers = station("workers", "Workers", [stray, twice])
     const spec = session("s1", "Spec", { refs: [onTicket("TEN-12")] })
     const [backlogSection, workersSection] = sections([backlog([{ id: "TEN-12", title: "TEN-12", sessionId: "s1" }, { id: "TEN-13", title: "TEN-13" }], [spec]), workers])
     expect(names(backlogSection!.rows)).toEqual([["TEN-12", []], ["TEN-13", ["Two subjects"]]])
@@ -563,9 +563,9 @@ describe("what a session is on", () => {
   })
 
   test("a landing that leads back to itself is no landing: both stay home", () => {
-    const a = session("a", "A", { refs: [{ kind: "x", id: "s", target: { context: "backlog", desk: "TEN-1" } }] })
-    const s = session("s", "S", { refs: [{ kind: "x", id: "a", target: { context: "workers", desk: "session:a" } }] })
-    const workers: TendBoardStation = { ...context("workers", "Workers", [a]), presentation: { navigation: { label: "Workers", rows: [{ id: "a", title: "A", target: { session: "a" } }] } } }
+    const a = session("a", "A", { refs: [{ kind: "x", id: "s", target: { station: "backlog", desk: "TEN-1" } }] })
+    const s = session("s", "S", { refs: [{ kind: "x", id: "a", target: { station: "workers", desk: "session:a" } }] })
+    const workers: TendBoardStation = { ...station("workers", "Workers", [a]), presentation: { navigation: { label: "Workers", rows: [{ id: "a", title: "A", target: { session: "a" } }] } } }
     const [backlogSection, workersSection] = sections([backlog([{ id: "TEN-1", title: "TEN-1", sessionId: "s" }], [s]), workers])
     expect(names(backlogSection!.rows)).toEqual([["TEN-1", []]])
     expect(names(workersSection!.rows)).toEqual([["A", []]])
@@ -574,8 +574,8 @@ describe("what a session is on", () => {
   test("the Backlog header counts what needs Brian under it — the author's word where rows are published, the session's state where none are", () => {
     const asking = session("b1", "Asking builder", { refs: [onTicket("TEN-12")], conversation: glance("waiting", 1) })
     const quiet = session("b2", "Quiet builder", { refs: [onTicket("TEN-13")], conversation: glance("waiting", 1) })
-    const plain = context("plain", "Plain", [session("p1", "Needs a word", { conversation: glance("waiting", 1) }), session("p2", "Fine", { conversation: glance("running") })])
-    const workers: TendBoardStation = { ...context("workers", "Workers", [asking, quiet]), presentation: { navigation: { label: "Workers", rows: [
+    const plain = station("plain", "Plain", [session("p1", "Needs a word", { conversation: glance("waiting", 1) }), session("p2", "Fine", { conversation: glance("running") })])
+    const workers: TendBoardStation = { ...station("workers", "Workers", [asking, quiet]), presentation: { navigation: { label: "Workers", rows: [
       { id: "b1", title: "Asking builder", target: { session: "b1" }, state: "needs" },
       { id: "b2", title: "Quiet builder", target: { session: "b2" }, state: "working", subtitle: "Asked by spec" },
     ] } } }
@@ -588,13 +588,13 @@ describe("what a session is on", () => {
        is drawn; the one asked by spec is not attention, whatever pi says. */
     expect(backlogSection!.needsYou).toBe(3)
     expect(workersSection!.needsYou).toBe(0)
-    /* A context with no rows of its own: the session's state counts. */
+    /* A station with no rows of its own: the session's state counts. */
     expect(plainSection!.needsYou).toBe(1)
   })
 
   test("the phone budget of 4 still counts top-level rows alone; a landed child rides under its row for free", () => {
     const builders = ["b1", "b2", "b3"].map((id) => session(id, id, { refs: [onTicket("TEN-1")] }))
-    const workers = context("workers", "Workers", builders)
+    const workers = station("workers", "Workers", builders)
     const rows = ["TEN-1", "TEN-2", "TEN-3", "TEN-4", "TEN-5"].map((id) => ({ id, title: id }))
     const [backlogSection, workersSection] = sections([backlog(rows), workers], 4)
     expect(backlogSection!.rows.map((row) => row.name)).toEqual(["TEN-1", "TEN-2", "TEN-3", "TEN-4"])
@@ -607,12 +607,12 @@ describe("what a session is on", () => {
   test("a session that lands carries its own live children along, and one landing on a landed row follows it", () => {
     const builder = session("b1", "Builder", { refs: [onTicket("TEN-1")] })
     const helper = session("h1", "Helper", { parentId: "b1" })
-    const reviewer = session("r1", "Reviewer", { refs: [{ kind: "session", id: "b1", target: { context: "workers", desk: "session:b1" } }] })
-    const workers: TendBoardStation = { ...context("workers", "Workers", [builder, helper]), presentation: { navigation: { label: "Workers", rows: [
+    const reviewer = session("r1", "Reviewer", { refs: [{ kind: "session", id: "b1", target: { station: "workers", desk: "session:b1" } }] })
+    const workers: TendBoardStation = { ...station("workers", "Workers", [builder, helper]), presentation: { navigation: { label: "Workers", rows: [
       { id: "b1", title: "Builder", target: { session: "b1" } },
       { id: "h1", title: "Helper", target: { session: "h1" } },
     ] } } }
-    const reviewers = context("reviewers", "Reviewers", [reviewer])
+    const reviewers = station("reviewers", "Reviewers", [reviewer])
     const [backlogSection, workersSection, reviewersSection] = sections([backlog([{ id: "TEN-1", title: "TEN-1" }]), workers, reviewers])
     expect(names(backlogSection!.rows)).toEqual([["TEN-1", ["Builder"]]])
     expect(backlogSection!.rows[0]!.children![0]!.children!.map((row) => row.name)).toEqual(["Helper", "Reviewer"])
@@ -621,18 +621,18 @@ describe("what a session is on", () => {
   })
 })
 
-describe("the contexts a session owns (session-owned contexts)", () => {
-  const sections = (contexts: readonly TendBoardStation[]) =>
-    sidebarSections({ contexts, machinePins: new Map(), folded: new Set(), expanded: new Set() })
+describe("the stations a session owns (session-owned stations)", () => {
+  const sections = (stations: readonly TendBoardStation[]) =>
+    sidebarSections({ stations, machinePins: new Map(), folded: new Set(), expanded: new Set() })
   const owned = (id: string, title: string, owner: string, sessions: readonly TendBoardSession[] = []): TendBoardStation =>
-    ({ ...context(id, title, sessions), ownerSessionId: owner })
+    ({ ...station(id, title, sessions), ownerSessionId: owner })
   const extract = () => session("w-extract", "Extract", { conversation: glance("running") })
 
-  test("an owned context is no section: it nests under its owner's row as `word · title`, opening the context's page; several keep document order", () => {
+  test("an owned station is no section: it nests under its owner's row as `word · title`, opening the station's page; several keep document order", () => {
     const review = owned("review", "Review", "w-extract", [session("c-review", "reviewer", { conversation: glance("running") })])
     const build = owned("build", "Build", "w-extract")
-    const held = sections([context("workers", "Workers", [extract(), session("w-other", "Other")]), review, build])
-    expect(held.map((section) => section.contextId)).toEqual(["workers"])
+    const held = sections([station("workers", "Workers", [extract(), session("w-other", "Other")]), review, build])
+    expect(held.map((section) => section.stationId)).toEqual(["workers"])
     const [owner, other] = held[0]!.rows
     expect(owner!.name).toBe("Extract")
     expect(owner!.children!.map((row) => [row.name, row.state, row.tab])).toEqual([
@@ -651,23 +651,23 @@ describe("the contexts a session owns (session-owned contexts)", () => {
       session("c-b", "b", { conversation: glance("waiting", 1) }),
       session("c-c", "c", { alive: false, conversation: glance("exited") }),
     ])
-    const held = sections([context("workers", "Workers", [extract()]), review])
+    const held = sections([station("workers", "Workers", [extract()]), review])
     expect(held[0]!.rows[0]!.children![0]).toMatchObject({ name: "needs you · Review", state: "needs" })
     expect(held[0]!.needsYou).toBe(1)
   })
 
-  test("an owner the snapshot no longer holds draws nothing of its contexts: no section, no orphan row", () => {
+  test("an owner the snapshot no longer holds draws nothing of its stations: no section, no orphan row", () => {
     const review = owned("review", "Review", "w-gone", [session("c-review", "reviewer", { conversation: glance("running") })])
-    const held = sections([context("workers", "Workers", [extract()]), review])
-    expect(held.map((section) => section.contextId)).toEqual(["workers"])
+    const held = sections([station("workers", "Workers", [extract()]), review])
+    expect(held.map((section) => section.stationId)).toEqual(["workers"])
     expect(held[0]!.rows.map((row) => row.name)).toEqual(["Extract"])
     expect(held[0]!.rows[0]!.children).toBeUndefined()
     expect(JSON.stringify(held)).not.toContain("Review")
   })
 
-  test("owned contexts follow their owner wherever it is drawn — under an authored row, after the owner's live children, and under a landed row", () => {
+  test("owned stations follow their owner wherever it is drawn — under an authored row, after the owner's live children, and under a landed row", () => {
     const helper = session("h1", "Helper", { parentId: "w-extract", conversation: glance("running") })
-    const workers: TendBoardStation = { ...context("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...station("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
       { id: "w-extract", title: "Extract", target: { session: "w-extract" }, state: "working" },
       { id: "h1", title: "Helper", target: { session: "h1" }, state: "working" },
     ] } } }
@@ -675,26 +675,26 @@ describe("the contexts a session owns (session-owned contexts)", () => {
     const authored = sections([workers, review])
     expect(authored[0]!.rows[0]!.children!.map((row) => row.name)).toEqual(["Helper", "idle · Review"])
     /* A generic owner with a child under it: sessions first, then what it owns. */
-    const generic = sections([context("workers", "Workers", [extract(), helper]), review])
+    const generic = sections([station("workers", "Workers", [extract(), helper]), review])
     expect(generic[0]!.rows[0]!.children!.map((row) => row.name)).toEqual(["Helper", "idle · Review"])
-    /* The owner landed on a Backlog row: its owned context rides along. */
-    const landing = session("w-extract", "Extract", { refs: [{ kind: "ticket", id: "TEN-1", url: "", target: { context: "backlog", desk: "TEN-1" } }] })
-    const backlog = context("backlog", "Backlog", [], { presentation: { navigation: { label: "Backlog", rows: [{ id: "TEN-1", title: "TEN-1", target: { desk: "TEN-1" } }] } } })
-    const landed = sections([backlog, context("workers", "Workers", [landing]), review])
+    /* The owner landed on a Backlog row: its owned station rides along. */
+    const landing = session("w-extract", "Extract", { refs: [{ kind: "ticket", id: "TEN-1", url: "", target: { station: "backlog", desk: "TEN-1" } }] })
+    const backlog = station("backlog", "Backlog", [], { presentation: { navigation: { label: "Backlog", rows: [{ id: "TEN-1", title: "TEN-1", target: { desk: "TEN-1" } }] } } })
+    const landed = sections([backlog, station("workers", "Workers", [landing]), review])
     expect(landed[0]!.rows[0]!.children![0]!.name).toBe("Extract")
     expect(landed[0]!.rows[0]!.children![0]!.children!.map((row) => row.name)).toEqual(["idle · Review"])
     expect(landed[1]!.rows).toEqual([])
   })
 
-  test("an author places an owned context's row (`contextId`): it nests where the author says (`parent`), wears the context's state, and the context's own row is not drawn again; a row placed under it stands there, not under its roster parent", () => {
+  test("an author places an owned station's row (`stationId`): it nests where the author says (`parent`), wears the station's state, and the station's own row is not drawn again; a row placed under it stands there, not under its roster parent", () => {
     const helper = session("h1", "Helper", { parentId: "w-extract", conversation: glance("running") })
     const reviewer = session("c-review", "review the diff", { parentId: "w-extract", conversation: glance("running") })
-    const workers: TendBoardStation = { ...context("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...station("workers", "Workers", [extract(), helper]), presentation: { navigation: { label: "Workers", rows: [
       { id: "w-extract", sessionId: "w-extract", title: "Extract", state: "working", target: { desk: "session:w-extract" } },
       { id: "h1", sessionId: "h1", title: "Helper", state: "working", target: { desk: "session:h1" } },
       { id: "unit:w-extract", title: "running · unit", state: "working", parent: "w-extract", target: { desk: "unit-plan:w-extract" } },
-      { id: "node:research", title: "done · Research", state: "settled", parent: "unit:w-extract", contextId: "research", target: { desk: "node-page:research" } },
-      { id: "node:review", title: "working · Review", state: "working", parent: "unit:w-extract", contextId: "review", target: { desk: "node-page:review" } },
+      { id: "node:research", title: "done · Research", state: "settled", parent: "unit:w-extract", stationId: "research", target: { desk: "node-page:research" } },
+      { id: "node:review", title: "working · Review", state: "working", parent: "unit:w-extract", stationId: "review", target: { desk: "node-page:review" } },
       { id: "c-review", sessionId: "c-review", title: "review the diff", state: "working", parent: "node:review", target: { desk: "session:c-review" } },
     ] } } }
     const research = owned("research", "Research", "w-extract")
@@ -703,14 +703,14 @@ describe("the contexts a session owns (session-owned contexts)", () => {
     const [section] = sections([workers, research, review, build])
     const owner = section!.rows[0]!
     expect(owner.name).toBe("Extract")
-    /* The Helper by the roster's tree, the unit by the author's word, then the one owned context nobody placed. */
+    /* The Helper by the roster's tree, the unit by the author's word, then the one owned station nobody placed. */
     expect(owner.children!.map((row) => [row.name, row.state, row.tab])).toEqual([
       ["Helper", "working", "d:workers/session:h1"],
       ["running · unit", "working", "d:workers/unit-plan:w-extract"],
       ["idle · Build", "idle", "build"],
     ])
     const unit = owner.children![1]!
-    /* Placed rows wear their context's state — idle with nobody in it, working with the reviewer standing there. */
+    /* Placed rows wear their station's state — idle with nobody in it, working with the reviewer standing there. */
     expect(unit.children!.map((row) => [row.name, row.state, row.tab])).toEqual([
       ["done · Research", "idle", "d:workers/node-page:research"],
       ["working · Review", "working", "d:workers/node-page:review"],
@@ -723,9 +723,9 @@ describe("the contexts a session owns (session-owned contexts)", () => {
     expect(section!.count).toBe(1)
   })
 
-  test("an authored row for a session this context holds keeps the wire's facts — age, glyph — under the author's words", () => {
+  test("an authored row for a session this station holds keeps the wire's facts — age, glyph — under the author's words", () => {
     const held = session("w-extract", "Extract", { conversation: { ...glance("running"), boards: { proof: { name: "proof", revision: 1, shapes: [], selection: [] } } }, createdAt: new Date(Date.now() - 5 * 60_000).toISOString() })
-    const workers: TendBoardStation = { ...context("workers", "Workers", [held]), presentation: { navigation: { label: "Workers", rows: [
+    const workers: TendBoardStation = { ...station("workers", "Workers", [held]), presentation: { navigation: { label: "Workers", rows: [
       { id: "w-extract", sessionId: "w-extract", title: "Extract the items", state: "working", target: { desk: "session:w-extract" } },
     ] } } }
     const [section] = sections([workers])
@@ -733,10 +733,10 @@ describe("the contexts a session owns (session-owned contexts)", () => {
     expect(section!.rows[0]!.subtitle).toBeUndefined()
   })
 
-  test("an idle owned context under a resting owner does not make the owner's row live", () => {
+  test("an idle owned station under a resting owner does not make the owner's row live", () => {
     const resting = session("w-extract", "Extract", { alive: false, conversation: glance("exited") })
     const working = session("w-other", "Other", { conversation: glance("running") })
-    const held = sections([context("workers", "Workers", [resting, working]), owned("review", "Review", "w-extract")])
+    const held = sections([station("workers", "Workers", [resting, working]), owned("review", "Review", "w-extract")])
     expect(held[0]!.rows.map((row) => row.name)).toEqual(["Other", "Extract"])
   })
 })
@@ -745,15 +745,15 @@ describe("the contexts a session owns (session-owned contexts)", () => {
    finished column — landings, owned rows and budgets still read the board's
    order; only how the sections stand changes. */
 describe("the order the stations stand in", () => {
-  const board = [context("a", "A", []), context("b", "B", []), context("c", "C", [])]
+  const board = [station("a", "A", []), station("b", "B", []), station("c", "C", [])]
   const standing = (order?: readonly string[]) =>
     sidebarSections({
-      contexts: board,
+      stations: board,
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
       ...(order === undefined ? {} : { order }),
-    }).map((section) => section.contextId)
+    }).map((section) => section.stationId)
 
   test("an order naming every station stands in it", () => {
     expect(standing(["c", "a", "b"])).toEqual(["c", "a", "b"])

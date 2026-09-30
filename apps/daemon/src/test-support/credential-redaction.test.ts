@@ -6,7 +6,7 @@ import { expect, test } from "bun:test"
 import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
-import { collectContextTransferSnapshotInProcess } from "../contexts/context-discovery"
+import { collectStationTransferSnapshotInProcess } from "../stations/station-discovery"
 import type { StateDocument } from "../state/state-document"
 
 const SECRET = "1//0gSECRET-refresh-token-8d3f2a"
@@ -62,11 +62,11 @@ const filesUnder = async (directory: string): Promise<string[]> => {
 
 test("a credential's value never leaves its store: log, board, ledgers, answers, snapshot and tools stay clean", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-credential-redaction-")))
-  const directory = join(root, "contexts", "day")
+  const directory = join(root, "stations", "day")
   const socketPath = join(root, "tend.sock")
   const credentialsDirectory = join(root, "state", "credentials")
   await mkdir(directory, { recursive: true })
-  await writeFile(join(directory, "tend.context.ts"), station)
+  await writeFile(join(directory, "tend.station.ts"), station)
 
   const child = Bun.spawn([process.execPath, new URL("./credential-redaction-daemon.ts", import.meta.url).pathname, root], {
     env: { ...process.env, TEND_TEST_NO_INSTALL: "1" },
@@ -134,13 +134,13 @@ test("a credential's value never leaves its store: log, board, ledgers, answers,
     expect((await call("credentials.read", { name: "GOOGLE_REFRESH_TOKEN" })).body.error?.message)
       .toBe('The procedure "credentials.read" does not exist.')
 
-    await appendFile(join(directory, "tend.context.ts"), "\n// reloaded with the credential in use\n")
+    await appendFile(join(directory, "tend.station.ts"), "\n// reloaded with the credential in use\n")
     const pending = async () => {
       const document = JSON.parse(await readFile(join(root, "state", "state-document.json"), "utf8")) as StateDocument
-      return document.contexts.find((context) => context.id === "day")?.pendingVersion?.fingerprint
+      return document.stations.find((station) => station.id === "day")?.pendingVersion?.fingerprint
     }
     await until(async () => (await pending()) !== undefined)
-    const reloaded = await call("host.reload", { contextId: "day", expectedFingerprint: (await pending())!, invocationId: "reload" })
+    const reloaded = await call("host.reload", { stationId: "day", expectedFingerprint: (await pending())!, invocationId: "reload" })
     expect(reloaded.status).toBe(200)
     expect((await call("actions.day.rotate", { invocationId: "rotate-after-reload" })).body).toEqual({ rotated: true })
 
@@ -161,10 +161,10 @@ test("a credential's value never leaves its store: log, board, ledgers, answers,
   expect(written.map((path) => relative(root, path))).toEqual(expect.arrayContaining([
     "state/daemon.log",
     "state/state-document.json",
-    "contexts/day/tend.context.ts",
-    "state/context-changes/day.json",
+    "stations/day/tend.station.ts",
+    "state/station-changes/day.json",
   ]))
-  const snapshot = JSON.stringify(await collectContextTransferSnapshotInProcess(directory))
+  const snapshot = JSON.stringify(await collectStationTransferSnapshotInProcess(directory))
   const surfaces = [
     ...await Promise.all(written.map(async (path) => ({ where: relative(root, path), text: await readFile(path, "latin1") }))),
     { where: "transfer snapshot", text: snapshot },

@@ -2,7 +2,7 @@
  * The daemon's implementation of the `tend` handle — the one SDK (§5),
  * bound to a caller.
  *
- * The handle is made per context (and, later, per caller identity: agents
+ * The handle is made per station (and, later, per caller identity: agents
  * and the app reach these same verbs over the wire, scoped by who they
  * are). `draw` goes through the one writer like every write in Tend; the
  * session verbs are a seam — an implementation object handed in when
@@ -64,7 +64,7 @@ import type {
   SessionRef,
   Tend,
 } from "../../../../packages/tend/src/index"
-import type { ManagedWorkScope } from "../contexts/managed-work"
+import type { ManagedWorkScope } from "../stations/managed-work"
 
 /* The walk lives beside the SDK, so the request test kit refuses what the
    daemon refuses with the same words (SDK-08). */
@@ -100,7 +100,7 @@ export type SessionVerbs = {
   ): Promise<{ id: string }>
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
-  move(id: string, contextId: string): Promise<void>
+  move(id: string, stationId: string): Promise<void>
   draw(id: string, card: unknown): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
@@ -113,12 +113,12 @@ export type SessionVerbs = {
     input: SessionAwaitInput,
     options?: { signal?: AbortSignal },
   ): Promise<SessionAwaitAnswer>
-  /** The request verbs and read, in the context's voice (§5). */
+  /** The request verbs and read, in the station's voice (§5). */
   openRequest(input: RequestOpenInput): Promise<{ id: string }>
   settleRequest(input: RequestSettleInput): Promise<void>
   forgetRequest(input: RequestForgetInput): Promise<void>
   listRequests(input?: RequestListInput): Promise<RequestListAnswer>
-  /** Trusted context grant verbs; absent only from hosts without a grant store. */
+  /** Trusted station grant verbs; absent only from hosts without a grant store. */
   mintGrant?(input: GrantMintInput): Promise<GrantMintAnswer>
   revokeGrant?(input: GrantRevokeInput): Promise<void>
   grantCalls?(input?: GrantCallsInput): Promise<GrantCallsAnswer>
@@ -131,28 +131,28 @@ export type SessionVerbs = {
   transcript: ConversationTranscriptReader
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
-  models(input: { contextId: string; program: string }): Promise<ConversationAgentInfoAnswer>
-  /** `board.patch` in the context's voice — the session is named, never
-   *  implied, since context code holds no conversation of its own. Answers
+  models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
+  /** `board.patch` in the station's voice — the session is named, never
+   *  implied, since station code holds no conversation of its own. Answers
    *  what it drew about the file cards in it (DK-12). */
   patchBoard(input: BoardPatchInput): Promise<BoardPatchAnswer>
-  /** `board.read` in the context's voice — the session named, as above. */
+  /** `board.read` in the station's voice — the session named, as above. */
   readBoard(input: BoardReadInput): Promise<BoardReadAnswer>
-  /** `board.comments.*` in the context's voice: it lists, replies and
+  /** `board.comments.*` in the station's voice: it lists, replies and
    *  resolves like any hand that may draw there; the person's own verbs
    *  (draft, send, delete) refuse it. */
   boardComments: Tend["board"]["comments"]
 }
 
-/** A context activation's commit authority. Async session work carries this
+/** A station activation's commit authority. Async session work carries this
  *  through to the writer instead of checking only before it starts. */
 export type MutationLease = {
   assertLive(): void
 }
 
-export const retiredActivationError = (contextId: string): Error =>
+export const retiredActivationError = (stationId: string): Error =>
   new Error(
-    `The context "${contextId}" was reloaded; this handle belongs to a retired activation.`,
+    `The station "${stationId}" was reloaded; this handle belongs to a retired activation.`,
   )
 
 const notBuilt = (verb: string): Promise<never> =>
@@ -203,7 +203,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   },
 }
 
-/** What `contexts.start` binds an action's dispatch to (AG-03). */
+/** What `stations.start` binds an action's dispatch to (AG-03). */
 export type SessionStart = { readonly program: string }
 
 /** The spawn as the action wrote it, wearing the start's program when it is
@@ -218,11 +218,11 @@ export const startOn = <Input extends Parameters<SessionVerbs["spawn"]>[0]>(
     : { ...input, conversation: { ...input.conversation, program: start.program } }
 
 export const makeTendHandle = (options: {
-  contextId: string
+  stationId: string
   writer: StateWriter
   sessionVerbs?: SessionVerbs | ((lease: MutationLease) => SessionVerbs)
   /** Answers true once this handle's activation was superseded (§6): a
-   *  reloaded context's old closure may wake mid-await, and its writes must
+   *  reloaded station's old closure may wake mid-await, and its writes must
    *  refuse rather than paint over the version that replaced it. */
   revoked?: () => boolean
   managedWork?: ManagedWorkScope
@@ -233,27 +233,27 @@ export const makeTendHandle = (options: {
   credentials?: Tend["credentials"]
   /** `actor` is who this handle runs for when an action invoked it (§6): the
    *  caller the daemon authenticated, never anything the input said. */
-  loadContext?: (input: StationLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt>
-  readContextSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
-  readContextHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
+  loadStation?: (input: StationLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt>
+  readStationSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
+  readStationHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
   actor?: StationChangeAuthor
-  /** `tend.stations.host` for trusted context code; absent on an owned
-   *  handle, so an owned context hosts nothing of its own. */
-  hostContext?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
-  /** `tend.stations.release`: the same reach, letting a hosted context go. */
-  releaseContext?: (input: StationReleaseInput, lease: MutationLease) => Promise<void>
-  /** A session-owned context's handle: its reach is a Worker's, so every
-   *  `contexts.*` verb refuses with that reason rather than as a daemon gap. */
+  /** `tend.stations.host` for trusted station code; absent on an owned
+   *  handle, so an owned station hosts nothing of its own. */
+  hostStation?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
+  /** `tend.stations.release`: the same reach, letting a hosted station go. */
+  releaseStation?: (input: StationReleaseInput, lease: MutationLease) => Promise<void>
+  /** A session-owned station's handle: its reach is a Worker's, so every
+   *  `stations.*` verb refuses with that reason rather than as a daemon gap. */
   owned?: boolean
   /** The program the person picked when they started a session through
-   *  this handle's action (AG-03, `contexts.start`): a conversation the
+   *  this handle's action (AG-03, `stations.start`): a conversation the
    *  action spawns without naming a program starts on it. A spawn that
    *  names one keeps its word. */
   start?: SessionStart
 }): Tend => {
-  const { contextId, writer } = options
+  const { stationId, writer } = options
   const assertReach = () => {
-    if (options.owned === true) throw new Error("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
+    if (options.owned === true) throw new Error("A session-owned station has no stations.* verbs; its owner hosts, loads and releases for it.")
   }
   const assertGrantIssuer = () => {
     if (options.owned === true || options.actor?.kind === "session") {
@@ -266,7 +266,7 @@ export const makeTendHandle = (options: {
 
   const assertLive = () => {
     if (options.revoked?.() === true) {
-      throw retiredActivationError(contextId)
+      throw retiredActivationError(stationId)
     }
   }
   const lease: MutationLease = { assertLive }
@@ -280,21 +280,21 @@ export const makeTendHandle = (options: {
     const carried = view === null ? null : paint(view, "draw")
     await writer.writeIfChanged((document: StateDocument) => {
       lease.assertLive()
-      const current = document.contexts.find((context) => context.id === contextId)
+      const current = document.stations.find((station) => station.id === stationId)
       if (current === undefined) {
-        throw new Error(`The context "${contextId}" is not on the board.`)
+        throw new Error(`The station "${stationId}" is not on the board.`)
       }
       if (sameJsonPaint(current.draw, carried)) return undefined
       return {
         ...document,
-        contexts: document.contexts.map((context) =>
-          context.id === contextId ? { ...context, draw: carried } : context),
+        stations: document.stations.map((station) =>
+          station.id === stationId ? { ...station, draw: carried } : station),
       }
     })
   }
 
   const credentialStore: Tend["credentials"] = options.owned === true
-    ? credentialsRefusing("A session-owned context holds no credentials; its owner reads them.")
+    ? credentialsRefusing("A session-owned station holds no credentials; its owner reads them.")
     : (options.credentials ?? credentialsRefusing("Credentials are unavailable on this daemon."))
   const credentials: Tend["credentials"] = {
     read: async (name) => {
@@ -311,14 +311,14 @@ export const makeTendHandle = (options: {
     load: async input => {
       assertLive()
       assertReach()
-      if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
-      return options.loadContext(input, lease, options.actor)
+      if (!options.loadStation) throw new Error("Station loading is unavailable on this daemon.")
+      return options.loadStation(input, lease, options.actor)
     },
     source: async input => {
       assertLive()
       assertReach()
-      if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
-      return options.readContextSource(input)
+      if (!options.readStationSource) throw new Error("Station source reading is unavailable on this daemon.")
+      return options.readStationSource(input)
     },
     models: async input => {
       assertLive()
@@ -328,20 +328,20 @@ export const makeTendHandle = (options: {
     history: async input => {
       assertLive()
       assertReach()
-      if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")
-      return options.readContextHistory(input)
+      if (!options.readStationHistory) throw new Error("Station history is unavailable on this daemon.")
+      return options.readStationHistory(input)
     },
     host: async input => {
       assertLive()
       assertReach()
-      if (!options.hostContext) throw new Error("Context hosting is unavailable on this daemon.")
-      return options.hostContext(input, lease)
+      if (!options.hostStation) throw new Error("Station hosting is unavailable on this daemon.")
+      return options.hostStation(input, lease)
     },
     release: async input => {
       assertLive()
       assertReach()
-      if (!options.releaseContext) throw new Error("Context release is unavailable on this daemon.")
-      return options.releaseContext(input, lease)
+      if (!options.releaseStation) throw new Error("Station release is unavailable on this daemon.")
+      return options.releaseStation(input, lease)
     },
   }
 
@@ -441,9 +441,9 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.revive(id)
       },
-      move: async (id, contextId) => {
+      move: async (id, stationId) => {
         assertLive()
-        return sessionVerbs.move(id, contextId)
+        return sessionVerbs.move(id, stationId)
       },
       draw: async (id, card) => {
         assertLive()

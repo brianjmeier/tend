@@ -1,6 +1,6 @@
 import { mkdir, rename, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
-import type { CommandRunner } from "../../../../examples/contexts/pr-reviewers/command"
+import type { CommandRunner } from "../../../../examples/stations/pr-reviewers/command"
 import type { Workspace } from "./store"
 
 export interface LifecycleWorkspaces {
@@ -9,7 +9,7 @@ export interface LifecycleWorkspaces {
   reclaim(slot: string, workspace: Workspace): Promise<void>
 }
 
-// A context creates a runner per invocation; checkout custody spans those factories.
+// A station creates a runner per invocation; checkout custody spans those factories.
 const preparing = new Map<string, Promise<void>>()
 
 /** Real Git, with repository and executable supplied by the caller. */

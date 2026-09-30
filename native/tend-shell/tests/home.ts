@@ -205,7 +205,7 @@ async function browserAcceptance(): Promise<void> {
   const build = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/shell/device-credential.ts")], target: "browser" })
   assert.equal(build.success, true)
   const library = await build.outputs[0]!.text()
-  const bridgeBuild = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/contexts/isolated-view-bridge.ts")], target: "browser" })
+  const bridgeBuild = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/stations/isolated-view-bridge.ts")], target: "browser" })
   assert.equal(bridgeBuild.success, true)
   const bridgeSource = await bridgeBuild.outputs[0]!.text()
   const machineViewSource = `let vault="opened", parentVault="read";
@@ -321,7 +321,7 @@ window.fixture={
     assert.equal(await page.evaluate(async () => { try { const href="/v1/views/Workers/ABC123"; await import(href); return false } catch { return true } }),true,"parent cannot import machine JavaScript")
     const isolated = await page.evaluate(async ({ bridgeSource, viewSource }) => {
       const trustedUrl = URL.createObjectURL(new Blob([bridgeSource], { type: "text/javascript" }))
-      const bridge = await import(trustedUrl) as typeof import("../../../packages/renderer/src/contexts/isolated-view-bridge")
+      const bridge = await import(trustedUrl) as typeof import("../../../packages/renderer/src/stations/isolated-view-bridge")
       URL.revokeObjectURL(trustedUrl)
       const frame = document.createElement("iframe")
       frame.sandbox.value = "allow-scripts"
@@ -336,7 +336,7 @@ window.fixture={
             else resolve()
           })
           channel.port.postMessage({ kind: "load", href: "/v1/views/Workers/ABC123", source: viewSource,
-            context: { id: "Workers", title: "Workers", draw: null, sessions: [], frame: null, view: null },
+            station: { id: "Workers", title: "Workers", draw: null, sessions: [], frame: null, view: null },
             region: { draw: null, sessions: [], frame: null },
           })
         }

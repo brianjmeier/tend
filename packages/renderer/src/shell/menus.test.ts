@@ -24,7 +24,7 @@ const sessionVerbs = (): SessionMenuVerbs & { readonly ran: string[] } => {
   }
 }
 
-const contextVerbs = (): ContextMenuVerbs => ({
+const stationVerbs = (): ContextMenuVerbs => ({
   defaultModel: () => {},
   release: () => {},
   reload: () => {},
@@ -71,11 +71,11 @@ describe("the session's ⋯", () => {
   })
 })
 
-describe("the context's ⋯", () => {
+describe("the station's ⋯", () => {
   test("generic from the page: Default model · History · Archive all resting · Close tab — never a Machine fact row (verbs only)", () => {
     const items = contextMenuItems(
       { from: "page", defaultModel: "Kimi K3 · xhigh", machine: "dev-brian", pending: false, resting: 1 },
-      contextVerbs(),
+      stationVerbs(),
     )
     expect(items.map((item) => item.label)).toEqual([
       "Default model", "History", "Archive all resting", "Close tab",
@@ -87,10 +87,10 @@ describe("the context's ⋯", () => {
   test("from the sidebar the last slot is Open page; pending adds Reload; no path verbs (ledger 106)", () => {
     const items = contextMenuItems(
       { from: "sidebar", pending: true, resting: 0 },
-      contextVerbs(),
+      stationVerbs(),
     )
     expect(items.map((item) => item.label)).toEqual([
-      "Default model", "Reload context", "Archive all resting", "Open page",
+      "Default model", "Reload station", "Archive all resting", "Open page",
     ])
     expect(items[2]?.disabled).toBe(true)
   })
@@ -98,14 +98,14 @@ describe("the context's ⋯", () => {
   test("an adrift pin offers Release, shut while sessions are alive with the reason", () => {
     const shut = contextMenuItems(
       { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 2 }, pending: false, resting: 0 },
-      contextVerbs(),
+      stationVerbs(),
     )
     expect(shut[1]?.label).toBe("Release from dev-brian")
     expect(shut[1]?.disabled).toBe(true)
     expect(shut[1]?.title).toContain("2 live")
     const open = contextMenuItems(
       { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
-      contextVerbs(),
+      stationVerbs(),
     )
     expect(open[1]?.disabled).toBe(false)
   })
@@ -125,7 +125,7 @@ describe("the context's ⋯", () => {
           { label: "Refresh", onSelect: () => {} },
         ],
       },
-      contextVerbs(),
+      stationVerbs(),
     )
     expect(items.slice(1, 5).map((item) => item.label)).toEqual(["Reviewing", "Fixing", "Post review", "Refresh"])
     /* G20: switch rows carry the state and toggle it; the choice row carries
@@ -139,7 +139,7 @@ describe("the context's ⋯", () => {
     expect(toggled).toEqual(["reviewing:false", "fixing:true", "post:agent-choice"])
     const adrift = contextMenuItems(
       { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
-      contextVerbs(),
+      stationVerbs(),
     )
     expect(adrift[1]?.label).toBe("Release from dev-brian")
   })

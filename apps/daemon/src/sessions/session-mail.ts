@@ -29,6 +29,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { toPreRenameSpelling } from "../state/pre-rename-spelling"
 import { realTimers, type Timers } from "../runtime/timers"
 import type {
   MessageAuthor,
@@ -67,7 +68,7 @@ export const messageBodyBytes = (body: string): number =>
 
 /** Who is calling, as the mail reads and the wait need to know it (caller.ts):
  *  an agent carries its own session id; a person — the user, a paired
- *  phone — or context code carries none the mail scopes by. */
+ *  phone — or station code carries none the mail scopes by. */
 export type MailCaller = Caller
 
 export type SessionMail = {
@@ -98,8 +99,8 @@ const findLive = (
   document: StateDocument,
   id: string,
 ): SessionRecord | undefined => {
-  for (const context of document.contexts) {
-    const session = context.sessions.find((candidate) => candidate.id === id)
+  for (const station of document.stations) {
+    const session = station.sessions.find((candidate) => candidate.id === id)
     if (session !== undefined) return session
   }
   return undefined
@@ -121,8 +122,8 @@ const emptyPage = (afterRevision: number): SessionMessagesAnswer => ({
 const copyAuthor = (from: MessageAuthor): MessageAuthor =>
   from.kind === "agent"
     ? { kind: "agent", sessionId: from.sessionId }
-    : from.kind === "context"
-      ? { kind: "context", contextId: from.contextId }
+    : from.kind === "station"
+      ? { kind: "station", stationId: from.stationId }
       : { kind: "user" }
 
 const copyMessage = (message: SessionMessage): SessionMessage => ({
@@ -134,13 +135,15 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
   ...(message.to === undefined ? {} : { to: { ...message.to } }),
 })
 
+/* The id hashes the author as a build before the station rename spelled
+   it, so a send retried across the upgrade is still recognized as sent. */
 const stableMessageId = (
   recipientId: string,
   author: MessageAuthor,
   requestId: string,
 ): string =>
   `msg-req-${createHash("sha256")
-    .update(JSON.stringify([recipientId, author, requestId]))
+    .update(JSON.stringify([recipientId, toPreRenameSpelling(author), requestId]))
     .digest("hex")}`
 
 const isSameSend = (
@@ -153,9 +156,9 @@ const isSameSend = (
     (previous.from.kind === "agent" &&
       next.from.kind === "agent" &&
       previous.from.sessionId === next.from.sessionId) ||
-    (previous.from.kind === "context" &&
-      next.from.kind === "context" &&
-      previous.from.contextId === next.from.contextId)) &&
+    (previous.from.kind === "station" &&
+      next.from.kind === "station" &&
+      previous.from.stationId === next.from.stationId)) &&
   previous.to?.kind === next.to?.kind &&
   previous.expectedInputRevision === next.expectedInputRevision &&
   previous.advanceInputRevision === next.advanceInputRevision
@@ -195,9 +198,9 @@ export const withMailTo = (
   message: Omit<SessionMessage, "revision">,
 ): StateDocument => ({
   ...document,
-  contexts: document.contexts.map((context) => ({
-    ...context,
-    sessions: context.sessions.map((session) =>
+  stations: document.stations.map((station) => ({
+    ...station,
+    sessions: station.sessions.map((session) =>
       session.id === sessionId
         ? { ...session, mail: appendToMailbox(session.mail, message, sessionId) }
         : session,
@@ -277,8 +280,8 @@ export const createSessionMail = (options: {
     if (decoded.advanceInputRevision !== undefined && decoded.advanceInputRevision !== true) {
       speakably("advanceInputRevision must be true when supplied.")
     }
-    if (decoded.advanceInputRevision === true && author.kind !== "context") {
-      speakably("Only trusted context code can advance a session's input revision through sessions.send.")
+    if (decoded.advanceInputRevision === true && author.kind !== "station") {
+      speakably("Only trusted station code can advance a session's input revision through sessions.send.")
     }
     const id = decoded.id as string
     const body = decoded.body as string
@@ -332,9 +335,9 @@ export const createSessionMail = (options: {
       if (!entersSession) return appended
       return {
         ...appended,
-        contexts: appended.contexts.map(context => ({
-          ...context,
-          sessions: context.sessions.map(candidate =>
+        stations: appended.stations.map(station => ({
+          ...station,
+          sessions: station.sessions.map(candidate =>
             candidate.id === id ? { ...candidate, inputRevision: current + 1 } : candidate),
         })),
       }
@@ -433,7 +436,7 @@ export const createSessionMail = (options: {
     let answerIn: (document: StateDocument) => SessionAwaitAnswer | undefined
     if (decoded.message !== undefined) {
       /* The law binds a mail wait to the caller's OWN inbox, and only a
-         session credential has one; the user and context code hold the
+         session credential has one; the user and station code hold the
          socket, not a mailbox. */
       if (caller.kind !== "agent") speakably(MAIL_NO_INBOX_MESSAGE)
       const sessionId = caller.sessionId

@@ -69,7 +69,7 @@ const boardLeftAs = (document: {
   reloadBoardPreferences()
 }
 
-/** A previous run that gathered every context into one tile — the hand's
+/** A previous run that gathered every station into one tile — the hand's
     shape. Merges into whatever else the earlier run left behind. */
 const gatheredTreeLeftAs = (ids: readonly string[]) => {
   boardLeftAs({
@@ -81,7 +81,7 @@ const gatheredTreeLeftAs = (ids: readonly string[]) => {
   })
 }
 
-/** Every context the client currently holds placed as tabs of one tile:
+/** Every station the client currently holds placed as tabs of one tile:
     the standing most region-level tests read the screen through. Only a
     fresh memory gets the gathered default: a test that seeded a tree of
     its own keeps it. Tests of placement itself seed by hand instead. */
@@ -90,9 +90,9 @@ const gatherBoard = (client: ReturnType<typeof createFakeTendClient>) => {
   if (
     readBoardPreferences().workspace?.tree === undefined &&
     state.snapshot !== undefined &&
-    state.snapshot.contexts.length > 0
+    state.snapshot.stations.length > 0
   ) {
-    gatheredTreeLeftAs(state.snapshot.contexts.map((context) => context.id))
+    gatheredTreeLeftAs(state.snapshot.stations.map((station) => station.id))
   }
 }
 
@@ -139,7 +139,7 @@ const sessionVerbs = (
 
 const someSettings: TendSettings = {
   appearance: "light",
-  contextsDirectory: "/Users/sample/.config/tend/contexts",
+  stationsDirectory: "/Users/sample/.config/tend/stations",
 }
 
 const aSession = (
@@ -153,10 +153,10 @@ const aSession = (
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 
-const aContext = (
+const aStation = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
@@ -173,43 +173,43 @@ const aContext = (
 })
 
 const ready = (
-  contexts: readonly TendBoardStation[],
+  stations: readonly TendBoardStation[],
   settings: TendSettings = someSettings,
 ): TendClientState => ({
   status: "ready",
   settings,
-  snapshot: { revision: 1, contexts },
+  snapshot: { revision: 1, stations },
 })
 
 /** The regions on screen, in the order the board laid them out. */
 const regionIds = (view: RenderResult) =>
-  Array.from(view.container.querySelectorAll("[data-context-id]")).map(
-    (region) => region.getAttribute("data-context-id"),
+  Array.from(view.container.querySelectorAll("[data-station-id]")).map(
+    (region) => region.getAttribute("data-station-id"),
   )
 
-const regionOf = (view: RenderResult, contextId: string) => {
+const regionOf = (view: RenderResult, stationId: string) => {
   const region = view.container.querySelector(
-    `[data-context-id="${contextId}"]`,
+    `[data-station-id="${stationId}"]`,
   )
-  if (region === null) throw new Error(`No region for "${contextId}" on screen`)
+  if (region === null) throw new Error(`No region for "${stationId}" on screen`)
   return region
 }
 
-/* The context page's header slot the view's + portals into. */
-const headerHostOf = (view: RenderResult, contextId: string) => {
-  const host = view.container.querySelector(`[data-title-actions-for="${contextId}"]`)
-  if (host === null) throw new Error(`No page header for "${contextId}" on screen`)
+/* The station page's header slot the view's + portals into. */
+const headerHostOf = (view: RenderResult, stationId: string) => {
+  const host = view.container.querySelector(`[data-title-actions-for="${stationId}"]`)
+  if (host === null) throw new Error(`No page header for "${stationId}" on screen`)
   return host
 }
 
 /* Queries scoped to one region: a session's name also stands in the
    sidebar, so the region's copy is asked for by place. */
-const inRegion = (view: RenderResult, contextId: string) =>
-  within(regionOf(view, contextId) as HTMLElement)
+const inRegion = (view: RenderResult, stationId: string) =>
+  within(regionOf(view, stationId) as HTMLElement)
 
 /* The sidebar section's count. */
-const sectionCountOf = (view: RenderResult, contextId: string): string | null =>
-  view.container.querySelector(`[data-sidebar-section="${contextId}"] [data-count]`)?.textContent ??
+const sectionCountOf = (view: RenderResult, stationId: string): string | null =>
+  view.container.querySelector(`[data-sidebar-section="${stationId}"] [data-count]`)?.textContent ??
   null
 
 const tabIdsOf = (view: RenderResult) =>
@@ -227,10 +227,10 @@ const jump = (view: RenderResult, query: string) => {
   })
 }
 
-/* Reload every pending context through ⌘K's verb. */
+/* Reload every pending station through ⌘K's verb. */
 const reloadAll = (view: RenderResult) => {
   jump(view, "reload")
-  fireEvent.click(view.getByRole("option", { name: /Reload contexts/ }))
+  fireEvent.click(view.getByRole("option", { name: /Reload stations/ }))
 }
 
 /* A reload stands while a batch is in flight or a version still waits. */
@@ -291,17 +291,17 @@ describe("opening", () => {
 })
 
 describe("the board", () => {
-  test("gives every context in the snapshot its own region, in order", () => {
+  test("gives every station in the snapshot its own region, in order", () => {
     gatheredTreeLeftAs(["pr-babysitters", "workers", "planner"])
     const view = renderBoard(createFakeTendClient(
           ready([
-            aContext("pr-babysitters", "PR Babysitters", [
+            aStation("pr-babysitters", "PR Babysitters", [
               aSession("sess-15", "PR #15 · registro auth"),
             ]),
-            aContext("workers", "Workers", [
+            aStation("workers", "Workers", [
               aSession("sess-w1", "TICKET-114 · wheel focus ring"),
             ]),
-            aContext("planner", "Planner"),
+            aStation("planner", "Planner"),
         ]),
       ),
     )
@@ -318,7 +318,7 @@ describe("the board", () => {
   test("redraws when the client publishes a new snapshot", () => {
     gatheredTreeLeftAs(["workers"])
     const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [aSession("sess-w1", "First")])]),
+      ready([aStation("workers", "Workers", [aSession("sess-w1", "First")])]),
     )
     const view = renderBoard(client)
 
@@ -327,11 +327,11 @@ describe("the board", () => {
     act(() =>
       client.publish(
         ready([
-          aContext("workers", "Workers", [
+          aStation("workers", "Workers", [
             aSession("sess-w1", "First"),
             aSession("sess-w2", "Second"),
           ]),
-          aContext("planner", "Planner"),
+          aStation("planner", "Planner"),
         ]),
       ),
     )
@@ -344,21 +344,21 @@ describe("the board", () => {
     expect(view.getByText("2 sessions · 2 live")).toBeDefined()
   })
 
-  test("a context the snapshot gained waits in the picker; it takes no tile", () => {
+  test("a station the snapshot gained waits in the picker; it takes no tile", () => {
     gatheredTreeLeftAs(["workers"])
     const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [aSession("sess-w1", "First")])]),
+      ready([aStation("workers", "Workers", [aSession("sess-w1", "First")])]),
     )
     const view = renderBoard(client)
 
     act(() =>
       client.publish(
         ready([
-          aContext("workers", "Workers", [
+          aStation("workers", "Workers", [
             aSession("sess-w1", "First"),
             aSession("sess-w2", "Second"),
           ]),
-          aContext("planner", "Planner"),
+          aStation("planner", "Planner"),
         ]),
       ),
     )
@@ -373,7 +373,7 @@ describe("the board", () => {
     gatheredTreeLeftAs(["workers"])
     const client = createFakeTendClient(
       ready([
-        aContext("workers", "Workers", [
+        aStation("workers", "Workers", [
           aSession("sess-w1", "First"),
           aSession("sess-w2", "Second"),
         ]),
@@ -383,7 +383,7 @@ describe("the board", () => {
 
     act(() =>
       client.publish(
-        ready([aContext("workers", "Workers", [aSession("sess-w1", "First")])]),
+        ready([aStation("workers", "Workers", [aSession("sess-w1", "First")])]),
       ),
     )
 
@@ -391,7 +391,7 @@ describe("the board", () => {
     expect(sectionCountOf(view, "workers")).toBe("1")
   })
 
-  test("an empty board says no contexts yet; New station… goes to Settings › Stations, where the shipped builder is offered as a copy (CB-01)", () => {
+  test("an empty board says no stations yet; New station… goes to Settings › Stations, where the shipped builder is offered as a copy (CB-01)", () => {
     const view = renderBoard(createFakeTendClient(ready([])))
 
     expect(view.getByText("No stations yet")).toBeDefined()
@@ -412,7 +412,7 @@ describe("the board", () => {
             message: "Tend lost its local service connection.",
           },
           settings: someSettings,
-          snapshot: { revision: 7, contexts: [aContext("workers", "Workers")] },
+          snapshot: { revision: 7, stations: [aStation("workers", "Workers")] },
       }),
     )
 
@@ -421,15 +421,15 @@ describe("the board", () => {
   })
 
   test("keeps a stale board visible but prevents its actions until the connection returns", async () => {
-    const context: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const station: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       view: {
         href: "/v1/views/workers/stale-action",
         fingerprint: "stale-action",
       },
     }
     const dispatched: string[] = []
-    const client = createFakeTendClient(ready([context]), {
+    const client = createFakeTendClient(ready([station]), {
       fetchViewBundle: async () =>
         [
           `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -437,7 +437,7 @@ describe("the board", () => {
           `  onClick: () => props.dispatch("ship", {}),`,
           `}, "Ship")`,
         ].join("\n"),
-      dispatchAction: async (_contextId, action) => {
+      dispatchAction: async (_stationId, action) => {
         dispatched.push(action)
         return {}
       },
@@ -453,7 +453,7 @@ describe("the board", () => {
           message: "Tend could not be reached. Reconnecting…",
         },
         settings: someSettings,
-        snapshot: { revision: 1, contexts: [context] },
+        snapshot: { revision: 1, stations: [station] },
       }),
     )
     expect(view.getByText("Ship")).toBeDefined()
@@ -461,7 +461,7 @@ describe("the board", () => {
     fireEvent.click(view.getByText("Ship"))
     expect(dispatched).toEqual([])
 
-    act(() => client.publish(ready([context])))
+    act(() => client.publish(ready([station])))
     fireEvent.click(view.getByText("Ship"))
     await waitFor(() => expect(dispatched).toEqual(["ship"]))
   })
@@ -483,27 +483,27 @@ describe("the board", () => {
 })
 
 describe("the workspace tree", () => {
-  const workspaceContexts = () =>
+  const workspaceStations = () =>
     ready([
-      aContext("workers", "Workers"),
-      aContext("reviewers", "Reviewers"),
-      aContext("planner", "Planner"),
+      aStation("workers", "Workers"),
+      aStation("reviewers", "Reviewers"),
+      aStation("planner", "Planner"),
     ])
 
-  test("a fresh workspace is empty: Home layout and Open a context stand where the panes would (TDA-04)", () => {
-    const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
+  test("a fresh workspace is empty: Home layout and Open a station stand where the panes would (TDA-04)", () => {
+    const view = render(<TendApp client={createFakeTendClient(workspaceStations())} />)
 
     expect(view.container.querySelectorAll("[data-pane-path]")).toHaveLength(0)
     expect(regionIds(view)).toEqual([])
     expect(view.getByRole("button", { name: "Home layout" })).toBeDefined()
-    expect(view.getByRole("button", { name: "Open a context" })).toBeDefined()
-    expect(view.queryByRole("button", { name: /Add a context/ })).toBeNull()
+    expect(view.getByRole("button", { name: "Open a station" })).toBeDefined()
+    expect(view.queryByRole("button", { name: /Add a station/ })).toBeNull()
   })
 
-  test("Open a context places the first page as the first pane", () => {
-    const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
+  test("Open a station places the first page as the first pane", () => {
+    const view = render(<TendApp client={createFakeTendClient(workspaceStations())} />)
 
-    fireEvent.click(view.getByRole("button", { name: "Open a context" }))
+    fireEvent.click(view.getByRole("button", { name: "Open a station" }))
     fireEvent.click(view.getByRole("menuitem", { name: /Reviewers/ }))
 
     expect(view.container.querySelectorAll("[data-pane-path]")).toHaveLength(1)
@@ -518,7 +518,7 @@ describe("the workspace tree", () => {
 
   test("every pane wears its strip — one lone tab included; the rest wait in the sidebar", () => {
     gatheredTreeLeftAs(["workers"])
-    const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
+    const view = render(<TendApp client={createFakeTendClient(workspaceStations())} />)
 
     expect(view.queryByRole("tablist")).not.toBeNull()
     expect(tabIdsOf(view)).toEqual(["workers"])
@@ -531,7 +531,7 @@ describe("the workspace tree", () => {
 
   test("the strip's + opens ⌘K scoped to the pane; a page joins beside the page it opened from", () => {
     gatheredTreeLeftAs(["workers"])
-    const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
+    const view = render(<TendApp client={createFakeTendClient(workspaceStations())} />)
 
     fireEvent.click(view.getByRole("button", { name: "New tab" }))
     fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), {
@@ -551,7 +551,7 @@ describe("the workspace tree", () => {
 
   test("closing a tab remembers the departure; the last close empties the workspace", () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = renderBoard(createFakeTendClient(workspaceContexts()))
+    const view = renderBoard(createFakeTendClient(workspaceStations()))
 
     fireEvent.click(
       view.getByRole("button", { name: "Close Workers" }),
@@ -566,12 +566,12 @@ describe("the workspace tree", () => {
     fireEvent.click(view.getByRole("button", { name: "Close Reviewers" }))
     fireEvent.click(view.getByRole("button", { name: "Close Planner" }))
     expect(readBoardPreferences().workspace?.tree).toBeUndefined()
-    expect(view.getByRole("button", { name: "Open a context" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Open a station" })).toBeDefined()
   })
 
   test("activates a tab within its tile without changing the workspace shape", () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = renderBoard(createFakeTendClient(workspaceContexts()))
+    const view = renderBoard(createFakeTendClient(workspaceStations()))
 
     const shown = (id: string) =>
       !view.container.querySelector(`[data-pane-body="${id}"]`)?.classList.contains("hidden")
@@ -589,7 +589,7 @@ describe("the workspace tree", () => {
 
   test("dropping a tab on a roomy tile edge authors a split", async () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = renderBoard(createFakeTendClient(workspaceContexts()))
+    const view = renderBoard(createFakeTendClient(workspaceStations()))
     const tile = view.container.querySelector("[data-pane-path]") as HTMLElement
     tile.getBoundingClientRect = () =>
       ({
@@ -636,33 +636,33 @@ describe("the workspace tree", () => {
   })
 })
 
-describe("context ordering", () => {
-  const contexts = [
-    { ...aContext("intake", "Intake"), updatedRevision: 2 },
-    { ...aContext("prove", "Prove"), updatedRevision: 9 },
-    { ...aContext("done", "Done"), updatedRevision: 9 },
+describe("station ordering", () => {
+  const stations = [
+    { ...aStation("intake", "Intake"), updatedRevision: 2 },
+    { ...aStation("prove", "Prove"), updatedRevision: 9 },
+    { ...aStation("done", "Done"), updatedRevision: 9 },
   ]
 
   test("the Board is deterministic: the daemon's own order, and no chooser", () => {
-    const view = renderBoard(createFakeTendClient(ready(contexts)))
+    const view = renderBoard(createFakeTendClient(ready(stations)))
 
     /* Revisions bump all day; the columns hold still. Dragging is the one
        way to change the order, so no select offers policies any more. */
     expect(regionIds(view)).toEqual(["intake", "prove", "done"])
-    expect(view.queryByRole("combobox", { name: "Order contexts" })).toBeNull()
+    expect(view.queryByRole("combobox", { name: "Order stations" })).toBeNull()
   })
 
 })
 
-describe("a context's own view", () => {
-  test("a snapshot carrying a view renders the context's React as the interior", async () => {
+describe("a station's own view", () => {
+  test("a snapshot carrying a view renders the station's React as the interior", async () => {
     const client = createFakeTendClient(
       ready([
         {
-          ...aContext("workers", "Workers", [aSession("sess-w1", "TICKET-114")]),
+          ...aStation("workers", "Workers", [aSession("sess-w1", "TICKET-114")]),
           view: { href: "/v1/views/workers/appfp1", fingerprint: "appfp1" },
         },
-        aContext("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
+        aStation("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
       ]),
       {
         fetchViewBundle: async () =>
@@ -701,14 +701,14 @@ describe("a context's own view", () => {
     const client = createFakeTendClient(
       ready([
         {
-          ...aContext("planner", "Planner", []),
+          ...aStation("planner", "Planner", []),
           agent: "pi",
           agentLabel: "Pi",
           view: { href: "/v1/views/planner/addfp", fingerprint: "addfp" },
         },
       ]),
       {
-        contextPrograms: async () => ({
+        stationPrograms: async () => ({
           currentProgram: "pi",
           programs: [
             { id: "pi", label: "Pi", state: "ready", available: true },
@@ -742,7 +742,7 @@ describe("a context's own view", () => {
   })
 })
 
-describe("a context's desk", () => {
+describe("a station's desk", () => {
   /* Two authored views: one exporting a Desk, one not. Both print what the
      shell lends them — whether they stand as the rail, and which of their
      keys is on the stage. */
@@ -771,7 +771,7 @@ describe("a context's desk", () => {
     `export default (props) => runtime.createElement("div",`,
     `  { "data-planner-view": "", "data-stage-key": props.stage.key ?? "none" },`,
     `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#9") }, "Open #9"),`,
-    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openDesk({ context: "reviews", desk: "#7" }, "beside") }, "Open the review beside"))`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openDesk({ station: "reviews", desk: "#7" }, "beside") }, "Open the review beside"))`,
   ].join("\n")
   const conversation: TendBoardSession = {
     ...aSession("sess-c1", "Fixing #7"),
@@ -809,11 +809,11 @@ describe("a context's desk", () => {
     createFakeTendClient(
       ready([
         {
-          ...aContext("reviews", "Reviews", [conversation]),
+          ...aStation("reviews", "Reviews", [conversation]),
           view: { href: "/v1/views/reviews/deskfp1", fingerprint: "deskfp1" },
         },
         {
-          ...aContext("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
+          ...aStation("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
           view: { href: "/v1/views/planner/deskfp2", fingerprint: "deskfp2" },
         },
       ]),
@@ -842,7 +842,7 @@ describe("a context's desk", () => {
       createFakeTendClient(
         ready([
           {
-            ...aContext("reviews", "Reviews", [conversation]),
+            ...aStation("reviews", "Reviews", [conversation]),
             /* Its own fingerprint: the view module is cached by href, and
                this fixture must not be handed to the tests below. */
             view: { href: "/v1/views/reviews/deskremember", fingerprint: "deskremember" },
@@ -889,7 +889,7 @@ describe("a context's desk", () => {
     const client = createFakeTendClient(
       ready([
         {
-          ...aContext("reviews", "Reviews", [conversation]),
+          ...aStation("reviews", "Reviews", [conversation]),
           view: { href: "/v1/views/reviews/deskremount", fingerprint: "deskremount" },
         },
       ]),
@@ -960,7 +960,7 @@ describe("a context's desk", () => {
     expect(view.container.querySelector(".session-card--staged")).toBeNull()
   })
 
-  test("a view opens another context's desk through the stage's openDesk — beside when asked (L1)", async () => {
+  test("a view opens another station's desk through the stage's openDesk — beside when asked (L1)", async () => {
     const view = renderBoard(deskClient())
     await waitFor(() => expect(view.container.querySelector("[data-planner-view]")).not.toBeNull())
     ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () =>
@@ -976,7 +976,7 @@ describe("a context's desk", () => {
     expect(view.container.querySelector("[data-planner-view]")).not.toBeNull()
   })
 
-  test("a desk conversation streams an ordinary session owned by another context", async () => {
+  test("a desk conversation streams an ordinary session owned by another station", async () => {
     let subscriptions = 0
     let disposals = 0
     const streamingChat: TendChatPort = {
@@ -988,15 +988,15 @@ describe("a context's desk", () => {
         }
       },
     }
-    const contexts = () => [
+    const stations = () => [
       {
-        ...aContext("reviews", "Reviews"),
-        view: { href: "/v1/views/reviews/cross-context", fingerprint: "cross-context" },
+        ...aStation("reviews", "Reviews"),
+        view: { href: "/v1/views/reviews/cross-station", fingerprint: "cross-station" },
       },
-      aContext("workers", "Workers", [conversation]),
+      aStation("workers", "Workers", [conversation]),
     ]
     const client = createFakeTendClient(
-      ready(contexts()),
+      ready(stations()),
       {
         chat: streamingChat,
         fetchViewBundle: async () => reviewsSource,
@@ -1014,7 +1014,7 @@ describe("a context's desk", () => {
     )
     await waitFor(() => expect(subscriptions).toBe(1))
 
-    act(() => client.publish(ready(contexts())))
+    act(() => client.publish(ready(stations())))
 
     expect(subscriptions).toBe(1)
     expect(disposals).toBe(0)
@@ -1090,7 +1090,7 @@ describe("a context's desk", () => {
       createFakeTendClient(
         ready([
           {
-            ...aContext("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
+            ...aStation("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
             view: { href: "/v1/views/planner/deskfp2", fingerprint: "deskfp2" },
           },
         ]),
@@ -1111,7 +1111,7 @@ describe("a context's desk", () => {
   test("the note survives for a key that names nothing: no session, and no desk to put one on", async () => {
     gatheredTreeLeftAs(["d:planner/#9"])
     const view = renderBoard(deskClient())
-    await waitFor(() => expect(view.getByText("This context’s view exports no desk.")).toBeDefined())
+    await waitFor(() => expect(view.getByText("This station’s view exports no desk.")).toBeDefined())
   })
 
   test("a desk keyed by a session that left the board leaves with it (DK-13)", async () => {
@@ -1171,7 +1171,7 @@ describe("a context's desk", () => {
     gatheredTreeLeftAs(["reviews"])
     const view = renderBoard(
       createFakeTendClient(
-        ready([{ ...aContext("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/deskasked", fingerprint: "deskasked" } }]),
+        ready([{ ...aStation("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/deskasked", fingerprint: "deskasked" } }]),
         {
           chat,
           fetchViewBundle: async () => boardAskedSource,
@@ -1206,7 +1206,7 @@ describe("a context's desk", () => {
 
   test("a request for a session that leaves the board before its desk is drawn goes with it — the session restored later is not handed a press made for a desk that is gone (DK-09)", async () => {
     const pending = new Map<string, (source: string) => void>()
-    const reviews = { ...aContext("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/deskgone", fingerprint: "deskgone" } }
+    const reviews = { ...aStation("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/deskgone", fingerprint: "deskgone" } }
     const client = createFakeTendClient(ready([reviews]), {
       chat,
       fetchViewBundle: (href) => new Promise<string>((resolve) => pending.set(href, resolve)),
@@ -1250,11 +1250,11 @@ describe("a context's desk", () => {
         boards: { priorities: { name: "priorities", revision: 1, shapes: [] } },
       },
     }
-    /* Left with the sheet closed, on the context's page. */
+    /* Left with the sheet closed, on the station's page. */
     boardLeftAs({ closedBoardSessions: ["sess-p1"], workspace: { active: "planner", tree: { kind: "tile", tabs: ["planner"], active: "planner" } } })
     const view = renderBoard(
       createFakeTendClient(
-        ready([{ ...aContext("planner", "Planner", [drawn]), view: { href: "/v1/views/planner/deskfp2", fingerprint: "deskfp2" } }]),
+        ready([{ ...aStation("planner", "Planner", [drawn]), view: { href: "/v1/views/planner/deskfp2", fingerprint: "deskfp2" } }]),
         { chat, fetchViewBundle: async () => plannerSource },
       ),
     )
@@ -1283,12 +1283,12 @@ describe("explicit reload", () => {
   test("unmount aborts an in-flight reload publication wait", async () => {
     let started = false
     let aborted = false
-    const context: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const station: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       pendingVersion: { fingerprint: "next" },
     }
-    const client = createFakeTendClient(ready([context]), {
-      reloadContext: async (_contextId, _expectedFingerprint, signal) => {
+    const client = createFakeTendClient(ready([station]), {
+      reloadStation: async (_stationId, _expectedFingerprint, signal) => {
         started = true
         await new Promise<void>((_resolve, reject) => {
           signal?.addEventListener(
@@ -1313,59 +1313,59 @@ describe("explicit reload", () => {
     await waitFor(() => expect(aborted).toBe(true))
   })
 
-  test("one global action names the approved words and reloads every pending context", async () => {
+  test("one global action names the approved words and reloads every pending station", async () => {
     const reloaded: Array<{
-      contextId: string
+      stationId: string
       expectedFingerprint: string
     }> = []
     const pending = (id: string, title: string): TendBoardStation => ({
-      ...aContext(id, title),
+      ...aStation(id, title),
       pendingVersion: { fingerprint: `${id}-next` },
     })
     const client = createFakeTendClient(
       ready([
         pending("workers", "Workers"),
-        aContext("planner", "Planner"),
+        aStation("planner", "Planner"),
         pending("reviews", "Reviews"),
       ]),
       {
-        reloadContext: async (contextId, expectedFingerprint) => {
-          reloaded.push({ contextId, expectedFingerprint })
-          return { fingerprint: `${contextId}-next`, revision: 1 }
+        reloadStation: async (stationId, expectedFingerprint) => {
+          reloaded.push({ stationId, expectedFingerprint })
+          return { fingerprint: `${stationId}-next`, revision: 1 }
         },
       },
     )
     const view = renderBoard(client)
 
     jump(view, "reload")
-    const action = view.getByRole("option", { name: /Reload contexts/ })
-    expect(action.textContent).toContain("Reload contexts")
+    const action = view.getByRole("option", { name: /Reload stations/ })
+    expect(action.textContent).toContain("Reload stations")
     expect(action.textContent).toContain("2 outdated")
     fireEvent.click(action)
 
     await waitFor(() =>
       expect(reloaded).toEqual([
-        { contextId: "workers", expectedFingerprint: "workers-next" },
-        { contextId: "reviews", expectedFingerprint: "reviews-next" },
+        { stationId: "workers", expectedFingerprint: "workers-next" },
+        { stationId: "reviews", expectedFingerprint: "reviews-next" },
       ]),
     )
 
-    act(() => client.publish(ready([aContext("planner", "Planner")])))
+    act(() => client.publish(ready([aStation("planner", "Planner")])))
     await waitForReloadToLeave(view)
   })
 
   test("a committed default view settles even when its receipt names a later revision", async () => {
-    const oldContext: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const oldStation: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-next" },
     }
-    const newContext: TendBoardStation = {
-      ...oldContext,
+    const newStation: TendBoardStation = {
+      ...oldStation,
       pendingVersion: null,
     }
     let finishRpc!: () => void
-    const client = createFakeTendClient(ready([oldContext]), {
-      reloadContext: async () => {
+    const client = createFakeTendClient(ready([oldStation]), {
+      reloadStation: async () => {
         await new Promise<void>((resolve) => {
           finishRpc = resolve
         })
@@ -1377,8 +1377,8 @@ describe("explicit reload", () => {
     reloadAll(view)
     act(() =>
       client.publish({
-        ...ready([newContext]),
-        snapshot: { revision: 2, contexts: [newContext] },
+        ...ready([newStation]),
+        snapshot: { revision: 2, stations: [newStation] },
       }),
     )
     await act(async () => finishRpc())
@@ -1392,16 +1392,16 @@ describe("explicit reload", () => {
   })
 
   test("a committed custom view settles even when its receipt names a later revision", async () => {
-    const oldContext: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const oldStation: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       view: {
         href: "/v1/views/workers/revision-a",
         fingerprint: "revision-a",
       },
       pendingVersion: { fingerprint: "revision-b" },
     }
-    const newContext: TendBoardStation = {
-      ...oldContext,
+    const newStation: TendBoardStation = {
+      ...oldStation,
       view: {
         href: "/v1/views/workers/revision-b",
         fingerprint: "revision-b",
@@ -1409,14 +1409,14 @@ describe("explicit reload", () => {
       pendingVersion: null,
     }
     let finishRpc!: () => void
-    const client = createFakeTendClient(ready([oldContext]), {
+    const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => [
         `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
         `export default () => runtime.createElement("p", null, ${JSON.stringify(
           href.endsWith("revision-a") ? "old revision" : "new revision",
         )})`,
       ].join("\n"),
-      reloadContext: async () => {
+      reloadStation: async () => {
         await new Promise<void>((resolve) => {
           finishRpc = resolve
         })
@@ -1429,8 +1429,8 @@ describe("explicit reload", () => {
     reloadAll(view)
     act(() =>
       client.publish({
-        ...ready([newContext]),
-        snapshot: { revision: 2, contexts: [newContext] },
+        ...ready([newStation]),
+        snapshot: { revision: 2, stations: [newStation] },
       }),
     )
     await waitFor(() => expect(view.getByText("new revision")).toBeDefined())
@@ -1454,7 +1454,7 @@ describe("explicit reload", () => {
        snapshots arrive without the receipt's fingerprint, the person gets
        their sessions back. */
     const stalled: TendBoardStation = {
-      ...aContext("reviewers", "PR Reviewers", [
+      ...aStation("reviewers", "PR Reviewers", [
         aSession("s-review", "reviewing"),
       ]),
       view: {
@@ -1469,7 +1469,7 @@ describe("explicit reload", () => {
           "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
         )
       },
-      reloadContext: async () => ({ fingerprint: "revision-b", revision: 2 }),
+      reloadStation: async () => ({ fingerprint: "revision-b", revision: 2 }),
     })
     const { view, passBackoff } = renderBoardOnClock(client)
     await waitFor(() =>
@@ -1485,7 +1485,7 @@ describe("explicit reload", () => {
       act(() =>
         client.publish({
           ...ready([stalled]),
-          snapshot: { revision, contexts: [stalled] },
+          snapshot: { revision, stations: [stalled] },
         }),
       )
       await passBackoff()
@@ -1501,30 +1501,30 @@ describe("explicit reload", () => {
   })
 
   test("a committed reload keeps its presentation fence across a stream outage", async () => {
-    const oldContext: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const oldStation: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       view: {
         href: "/v1/views/workers/outage-a",
         fingerprint: "outage-a",
       },
       pendingVersion: { fingerprint: "outage-b" },
     }
-    const newContext: TendBoardStation = {
-      ...oldContext,
+    const newStation: TendBoardStation = {
+      ...oldStation,
       view: {
         href: "/v1/views/workers/outage-b",
         fingerprint: "outage-b",
       },
       pendingVersion: null,
     }
-    const client = createFakeTendClient(ready([oldContext]), {
+    const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => [
         `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
         `export default () => runtime.createElement("p", null, ${JSON.stringify(
           href.endsWith("outage-a") ? "before outage" : "after recovery",
         )})`,
       ].join("\n"),
-      reloadContext: async () => ({
+      reloadStation: async () => ({
         fingerprint: "outage-b",
         revision: 40,
       }),
@@ -1543,7 +1543,7 @@ describe("explicit reload", () => {
           message: "Tend lost its local service connection. Retry to reconnect.",
         },
         settings: someSettings,
-        snapshot: { revision: 1, contexts: [oldContext] },
+        snapshot: { revision: 1, stations: [oldStation] },
       }),
     )
     expect(
@@ -1554,8 +1554,8 @@ describe("explicit reload", () => {
 
     act(() =>
       client.publish({
-        ...ready([newContext]),
-        snapshot: { revision: 2, contexts: [newContext] },
+        ...ready([newStation]),
+        snapshot: { revision: 2, stations: [newStation] },
       }),
     )
     await waitFor(() => expect(view.getByText("after recovery")).toBeDefined())
@@ -1568,13 +1568,13 @@ describe("explicit reload", () => {
   })
 
   test("a removed reload target settles without a later board revision", async () => {
-    const oldContext: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const oldStation: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-next" },
     }
     let finishRpc!: () => void
-    const client = createFakeTendClient(ready([oldContext]), {
-      reloadContext: async () => {
+    const client = createFakeTendClient(ready([oldStation]), {
+      reloadStation: async () => {
         await new Promise<void>((resolve) => {
           finishRpc = resolve
         })
@@ -1587,29 +1587,29 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([]),
-        snapshot: { revision: 2, contexts: [] },
+        snapshot: { revision: 2, stations: [] },
       }),
     )
     await act(async () => finishRpc())
 
     await waitForReloadToLeave(view)
-    /* No context is left: the resting stage says so, not 'open one'. */
+    /* No station is left: the resting stage says so, not 'open one'. */
     expect(view.getByText("No stations yet")).toBeDefined()
     expect(view.getByRole("button", { name: "New station…" })).toBeDefined()
   })
 
   test("a newer pending default version does not strand the accepted reload", async () => {
-    const oldContext: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const oldStation: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-two" },
     }
     const newerPending: TendBoardStation = {
-      ...oldContext,
+      ...oldStation,
       pendingVersion: { fingerprint: "workers-three" },
     }
     let finishRpc!: () => void
-    const client = createFakeTendClient(ready([oldContext]), {
-      reloadContext: async () => {
+    const client = createFakeTendClient(ready([oldStation]), {
+      reloadStation: async () => {
         await new Promise<void>((resolve) => {
           finishRpc = resolve
         })
@@ -1622,7 +1622,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newerPending]),
-        snapshot: { revision: 2, contexts: [newerPending] },
+        snapshot: { revision: 2, stations: [newerPending] },
       }),
     )
     await act(async () => finishRpc())
@@ -1632,8 +1632,8 @@ describe("explicit reload", () => {
   })
 
   test("a newer pending custom version does not strand the presented reload", async () => {
-    const oldContext: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const oldStation: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       view: {
         href: "/v1/views/workers/coalesced-a",
         fingerprint: "coalesced-a",
@@ -1641,7 +1641,7 @@ describe("explicit reload", () => {
       pendingVersion: { fingerprint: "coalesced-b" },
     }
     const newerPending: TendBoardStation = {
-      ...oldContext,
+      ...oldStation,
       view: {
         href: "/v1/views/workers/coalesced-b",
         fingerprint: "coalesced-b",
@@ -1649,14 +1649,14 @@ describe("explicit reload", () => {
       pendingVersion: { fingerprint: "coalesced-c" },
     }
     let finishRpc!: () => void
-    const client = createFakeTendClient(ready([oldContext]), {
+    const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => [
         `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
         `export default () => runtime.createElement("p", null, ${JSON.stringify(
           href.endsWith("coalesced-a") ? "coalesced old" : "coalesced accepted",
         )})`,
       ].join("\n"),
-      reloadContext: async () => {
+      reloadStation: async () => {
         await new Promise<void>((resolve) => {
           finishRpc = resolve
         })
@@ -1670,7 +1670,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newerPending]),
-        snapshot: { revision: 2, contexts: [newerPending] },
+        snapshot: { revision: 2, stations: [newerPending] },
       }),
     )
     await waitFor(() =>
@@ -1683,20 +1683,20 @@ describe("explicit reload", () => {
   })
 
   test.each(["toString", "constructor", "__proto__"])(
-    "prototype-named context id %s owns its exact reload presentation fence",
-    async (contextId) => {
-      const oldContext: TendBoardStation = {
-        ...aContext(contextId, "Prototype context"),
+    "prototype-named station id %s owns its exact reload presentation fence",
+    async (stationId) => {
+      const oldStation: TendBoardStation = {
+        ...aStation(stationId, "Prototype station"),
         pendingVersion: { fingerprint: "prototype-next" },
       }
-      const newContext = {
-        ...oldContext,
+      const newStation = {
+        ...oldStation,
         pendingVersion: null,
       }
-      const calls: Array<{ contextId: string; expectedFingerprint: string }> = []
-      const client = createFakeTendClient(ready([oldContext]), {
-        reloadContext: async (id, expectedFingerprint) => {
-          calls.push({ contextId: id, expectedFingerprint })
+      const calls: Array<{ stationId: string; expectedFingerprint: string }> = []
+      const client = createFakeTendClient(ready([oldStation]), {
+        reloadStation: async (id, expectedFingerprint) => {
+          calls.push({ stationId: id, expectedFingerprint })
           return { fingerprint: expectedFingerprint, revision: 2 }
         },
       })
@@ -1704,12 +1704,12 @@ describe("explicit reload", () => {
 
       reloadAll(view)
       await waitFor(() =>
-        expect(calls).toEqual([{ contextId, expectedFingerprint: "prototype-next" }]),
+        expect(calls).toEqual([{ stationId, expectedFingerprint: "prototype-next" }]),
       )
       act(() =>
         client.publish({
-          ...ready([newContext]),
-          snapshot: { revision: 2, contexts: [newContext] },
+          ...ready([newStation]),
+          snapshot: { revision: 2, stations: [newStation] },
         }),
       )
 
@@ -1722,27 +1722,27 @@ describe("explicit reload", () => {
 
   test("an unplaced target acknowledges the committed default presentation once settled", async () => {
     const pending = (id: string, title: string): TendBoardStation => ({
-      ...aContext(id, title),
+      ...aStation(id, title),
       pendingVersion: { fingerprint: `${id}-next` },
     })
-    const oldContexts = [
+    const oldStations = [
       pending("workers", "Workers"),
       pending("planner", "Planner"),
     ]
-    const newContexts = [
-      aContext("workers", "Workers next"),
-      aContext("planner", "Planner next"),
+    const newStations = [
+      aStation("workers", "Workers next"),
+      aStation("planner", "Planner next"),
     ]
     const started = new Set<string>()
     let releaseHeld!: () => void
     const held = new Promise<void>((resolve) => {
       releaseHeld = resolve
     })
-    const client = createFakeTendClient(ready(oldContexts), {
-      reloadContext: async (contextId) => {
-        started.add(contextId)
-        if (contextId === "workers") await held
-        return { fingerprint: `${contextId}-next`, revision: 2 }
+    const client = createFakeTendClient(ready(oldStations), {
+      reloadStation: async (stationId) => {
+        started.add(stationId)
+        if (stationId === "workers") await held
+        return { fingerprint: `${stationId}-next`, revision: 2 }
       },
     })
     gatheredTreeLeftAs(["workers", "planner"])
@@ -1756,8 +1756,8 @@ describe("explicit reload", () => {
 
     act(() =>
       client.publish({
-        ...ready(newContexts),
-        snapshot: { revision: 2, contexts: newContexts },
+        ...ready(newStations),
+        snapshot: { revision: 2, stations: newStations },
       }),
     )
     await act(async () => releaseHeld())
@@ -1775,20 +1775,20 @@ describe("explicit reload", () => {
       title: string,
       fingerprint: string,
     ): TendBoardStation => ({
-      ...aContext(id, title),
+      ...aStation(id, title),
       view: {
         href: `/v1/views/${id}/${fingerprint}-old`,
         fingerprint: `${fingerprint}-old`,
       },
       pendingVersion: { fingerprint },
     })
-    const oldContexts = [
+    const oldStations = [
       pending("workers", "Workers", "workers-next"),
       pending("planner", "Planner", "planner-next"),
     ]
-    const newContexts: TendBoardStation[] = [
+    const newStations: TendBoardStation[] = [
       {
-        ...oldContexts[0]!,
+        ...oldStations[0]!,
         view: {
           href: "/v1/views/workers/workers-next",
           fingerprint: "workers-next",
@@ -1796,7 +1796,7 @@ describe("explicit reload", () => {
         pendingVersion: null,
       },
       {
-        ...oldContexts[1]!,
+        ...oldStations[1]!,
         view: {
           href: "/v1/views/planner/planner-newer",
           fingerprint: "planner-newer",
@@ -1804,14 +1804,14 @@ describe("explicit reload", () => {
         pendingVersion: null,
       },
     ]
-    const client = createFakeTendClient(ready(oldContexts), {
+    const client = createFakeTendClient(ready(oldStations), {
       fetchViewBundle: async (href) => [
         `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
         `export default () => runtime.createElement("button", null, ${JSON.stringify(
           href,
         )})`,
       ].join("\n"),
-      reloadContext: async (_contextId, expectedFingerprint) => ({
+      reloadStation: async (_stationId, expectedFingerprint) => ({
         fingerprint: expectedFingerprint,
         revision: 2,
       }),
@@ -1825,8 +1825,8 @@ describe("explicit reload", () => {
     reloadAll(view)
     act(() =>
       client.publish({
-        ...ready(newContexts),
-        snapshot: { revision: 2, contexts: newContexts },
+        ...ready(newStations),
+        snapshot: { revision: 2, stations: newStations },
       }),
     )
 
@@ -1847,16 +1847,16 @@ describe("explicit reload", () => {
     const receiptCalled = new Promise<void>((resolve) => {
       receiptStarted = resolve
     })
-    const oldContext: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const oldStation: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       view: {
         href: "/v1/views/workers/hidden-a",
         fingerprint: "hidden-a",
       },
       pendingVersion: { fingerprint: "hidden-b" },
     }
-    const newContext: TendBoardStation = {
-      ...oldContext,
+    const newStation: TendBoardStation = {
+      ...oldStation,
       title: "Workers next",
       view: {
         href: "/v1/views/workers/hidden-b",
@@ -1864,8 +1864,8 @@ describe("explicit reload", () => {
       },
       pendingVersion: null,
     }
-    const mismatchedContext: TendBoardStation = {
-      ...newContext,
+    const mismatchedStation: TendBoardStation = {
+      ...newStation,
       title: "Workers mismatch",
       view: {
         href: "/v1/views/workers/hidden-c",
@@ -1874,7 +1874,7 @@ describe("explicit reload", () => {
     }
     const fetched: string[] = []
     const client = createFakeTendClient(
-      ready([oldContext, aContext("planner", "Planner")]),
+      ready([oldStation, aStation("planner", "Planner")]),
       {
         fetchViewBundle: async (href) => {
           fetched.push(href)
@@ -1886,7 +1886,7 @@ describe("explicit reload", () => {
             `export default () => runtime.createElement("button", null, ${JSON.stringify(words)})`,
           ].join("\n")
         },
-        reloadContext: async () => {
+        reloadStation: async () => {
           receiptStarted()
           await new Promise<void>((resolve) => {
             releaseReceipt = resolve
@@ -1907,25 +1907,25 @@ describe("explicit reload", () => {
     fireEvent.click(view.getByRole("button", { name: "Close Workers" }))
     act(() =>
       client.publish({
-        ...ready([mismatchedContext, aContext("planner", "Planner")]),
+        ...ready([mismatchedStation, aStation("planner", "Planner")]),
         snapshot: {
           revision: 2,
-          contexts: [mismatchedContext, aContext("planner", "Planner")],
+          stations: [mismatchedStation, aStation("planner", "Planner")],
         },
       }),
     )
     await act(async () => releaseReceipt())
-    /* Nothing from this context is mounted, so the committed receipt is the
+    /* Nothing from this station is mounted, so the committed receipt is the
        whole fence. The intermediate fingerprint may be coalesced away before
        this tab is opened again. */
     await waitForReloadToLeave(view)
 
     await act(async () =>
       client.publish({
-        ...ready([newContext, aContext("planner", "Planner")]),
+        ...ready([newStation, aStation("planner", "Planner")]),
         snapshot: {
           revision: 3,
-          contexts: [newContext, aContext("planner", "Planner")],
+          stations: [newStation, aStation("planner", "Planner")],
         },
       }),
     )
@@ -1938,7 +1938,7 @@ describe("explicit reload", () => {
     await waitFor(() => expect(view.getByText("new hidden control")).toBeDefined())
     expect(fetched).toEqual([
       "/v1/views/workers/hidden-a",
-      /* Sidebar presentation loads an unplaced context’s current view too. */
+      /* Sidebar presentation loads an unplaced station’s current view too. */
       "/v1/views/workers/hidden-c",
       "/v1/views/workers/hidden-b",
     ])
@@ -1949,20 +1949,20 @@ describe("explicit reload", () => {
     let finishBundle!: (source: string) => void
     let actionWasCommittedBeforeRpc = false
     const dispatched: string[] = []
-    const oldContext: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const oldStation: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       draw: { version: "A" },
       view: { href: "/v1/views/workers/ui-gap-a", fingerprint: "ui-gap-a" },
       pendingVersion: { fingerprint: "ui-gap-b" },
     }
-    const newContext: TendBoardStation = {
-      ...oldContext,
+    const newStation: TendBoardStation = {
+      ...oldStation,
       draw: { version: "B" },
       view: { href: "/v1/views/workers/ui-gap-b", fingerprint: "ui-gap-b" },
       pendingVersion: null,
     }
     let view: RenderResult
-    const client = createFakeTendClient(ready([oldContext]), {
+    const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => {
         const source = [
           `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -1978,11 +1978,11 @@ describe("explicit reload", () => {
               finishBundle = resolve
             })
       },
-      dispatchAction: async (_contextId, action) => {
+      dispatchAction: async (_stationId, action) => {
         dispatched.push(action)
         return {}
       },
-      reloadContext: async () => {
+      reloadStation: async () => {
         actionWasCommittedBeforeRpc = regionOf(view, "workers")
           .querySelector("[data-region-interior]")!
           .hasAttribute("inert")
@@ -2007,8 +2007,8 @@ describe("explicit reload", () => {
 
     act(() =>
       client.publish({
-        ...ready([newContext]),
-        snapshot: { revision: 2, contexts: [newContext] },
+        ...ready([newStation]),
+        snapshot: { revision: 2, stations: [newStation] },
       }),
     )
     await act(async () => finishRpc())
@@ -2046,13 +2046,13 @@ describe("explicit reload", () => {
   })
 
   test("a refused reload leaves the action available and says why", async () => {
-    const context: TendBoardStation = {
-      ...aContext("workers", "Workers"),
+    const station: TendBoardStation = {
+      ...aStation("workers", "Workers"),
       pendingVersion: { fingerprint: "next" },
     }
-    const view = renderBoard(createFakeTendClient(ready([context]), {
-          reloadContext: async () => {
-            throw new Error("The context could not be reloaded.")
+    const view = renderBoard(createFakeTendClient(ready([station]), {
+          reloadStation: async () => {
+            throw new Error("The station could not be reloaded.")
           },
       }),
     )
@@ -2062,7 +2062,7 @@ describe("explicit reload", () => {
     /* The refusal is a toast a person can see (h8), not a screen-reader
        line: the chip staying "outdated" comes with its reason. */
     await waitFor(() =>
-      expect(view.getByText("The context could not be reloaded.").closest("[role='status']")).not.toBeNull(),
+      expect(view.getByText("The station could not be reloaded.").closest("[role='status']")).not.toBeNull(),
     )
     expect(reloadInFlight(view)).toBe(false)
     expect(reloadStanding(view)).toBe(true)
@@ -2090,23 +2090,23 @@ describe("explicit reload", () => {
     const retryReleased = new Promise<void>((resolve) => {
       releaseRetry = resolve
     })
-    const oldContext: TendBoardStation = {
-      ...aContext("retry-view", "Retry view"),
+    const oldStation: TendBoardStation = {
+      ...aStation("retry-view", "Retry view"),
       view: {
         href: "/v1/views/retry-view/retry-a",
         fingerprint: "retry-a",
       },
       pendingVersion: { fingerprint: "retry-b" },
     }
-    const newContext: TendBoardStation = {
-      ...oldContext,
+    const newStation: TendBoardStation = {
+      ...oldStation,
       view: {
         href: "/v1/views/retry-view/retry-b",
         fingerprint: "retry-b",
       },
       pendingVersion: null,
     }
-    const client = createFakeTendClient(ready([oldContext]), {
+    const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => {
         if (href.endsWith("retry-a")) {
           return [
@@ -2122,7 +2122,7 @@ describe("explicit reload", () => {
           `export default () => runtime.createElement("p", null, "new retry view")`,
         ].join("\n")
       },
-      reloadContext: async () => {
+      reloadStation: async () => {
         await new Promise<void>((resolve) => {
           finishRpc = resolve
         })
@@ -2135,8 +2135,8 @@ describe("explicit reload", () => {
     reloadAll(view)
     act(() =>
       client.publish({
-        ...ready([newContext]),
-        snapshot: { revision: 2, contexts: [newContext] },
+        ...ready([newStation]),
+        snapshot: { revision: 2, stations: [newStation] },
       }),
     )
     await act(async () => finishRpc())
@@ -2184,23 +2184,23 @@ describe("explicit reload", () => {
   ])("%s settles into the existing fallback after bounded retries", async (_, mode, failure) => {
     let finishRpc!: () => void
     let replacementFetches = 0
-    const oldContext: TendBoardStation = {
-      ...aContext(`bounded-${mode}`, `Bounded ${mode}`),
+    const oldStation: TendBoardStation = {
+      ...aStation(`bounded-${mode}`, `Bounded ${mode}`),
       view: {
         href: `/v1/views/bounded-${mode}/bounded-${mode}-a`,
         fingerprint: `bounded-${mode}-a`,
       },
       pendingVersion: { fingerprint: `bounded-${mode}-b` },
     }
-    const newContext: TendBoardStation = {
-      ...oldContext,
+    const newStation: TendBoardStation = {
+      ...oldStation,
       view: {
         href: `/v1/views/bounded-${mode}/bounded-${mode}-b`,
         fingerprint: `bounded-${mode}-b`,
       },
       pendingVersion: null,
     }
-    const client = createFakeTendClient(ready([oldContext]), {
+    const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => {
         if (href.endsWith("-a")) {
           return [
@@ -2212,7 +2212,7 @@ describe("explicit reload", () => {
         if (mode === "fetch") throw new Error("the bridge stays down")
         return "export default 42"
       },
-      reloadContext: async () => {
+      reloadStation: async () => {
         await new Promise<void>((resolve) => {
           finishRpc = resolve
         })
@@ -2225,15 +2225,15 @@ describe("explicit reload", () => {
     reloadAll(view)
     act(() =>
       client.publish({
-        ...ready([newContext]),
-        snapshot: { revision: 2, contexts: [newContext] },
+        ...ready([newStation]),
+        snapshot: { revision: 2, stations: [newStation] },
       }),
     )
     await act(async () => finishRpc())
 
     await waitFor(() => expect(viewFailureOf()).toEqual(failure))
     expect(
-      regionOf(view, newContext.id)
+      regionOf(view, newStation.id)
         .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(true)
@@ -2250,7 +2250,7 @@ describe("explicit reload", () => {
     await waitFor(() => expect(replacementFetches).toBe(3))
     await waitFor(() =>
       expect(
-        regionOf(view, newContext.id)
+        regionOf(view, newStation.id)
           .querySelector("[data-region-interior]")!
           .hasAttribute("inert"),
       ).toBe(false),
@@ -2262,21 +2262,21 @@ describe("explicit reload", () => {
   })
 })
 
-describe("⌘K jumps to contexts and sessions", () => {
+describe("⌘K jumps to stations and sessions", () => {
   const busyClient = () =>
     createFakeTendClient(
       ready([
-        aContext("pr-babysitters", "PR Babysitters", [
+        aStation("pr-babysitters", "PR Babysitters", [
           aSession("sess-15", "PR #15 · registro auth"),
           aSession("sess-16", "PR #16 · netlify move"),
         ]),
-        aContext("workers", "Workers", [
+        aStation("workers", "Workers", [
           aSession("sess-w1", "TICKET-114 · wheel focus ring"),
         ]),
       ]),
     )
 
-  test("typing lists matching contexts, and choosing one stands its tab in front", () => {
+  test("typing lists matching stations, and choosing one stands its tab in front", () => {
     gatheredTreeLeftAs(["pr-babysitters", "workers"])
     const view = renderBoard(busyClient())
 
@@ -2289,12 +2289,12 @@ describe("⌘K jumps to contexts and sessions", () => {
     ).toBe("true")
   })
 
-  test("choosing a context that was never placed lands it in the first tile", () => {
+  test("choosing a station that was never placed lands it in the first tile", () => {
     gatheredTreeLeftAs(["workers"])
     const view = renderBoard(busyClient())
 
-    /* A session's name answers in the Sessions section; a context's in
-       Contexts. */
+    /* A session's name answers in the Sessions section; a station's in
+       Stations. */
     jump(view, "netlify")
     expect(view.getByRole("option", { name: /PR #16 · netlify move/ })).toBeDefined()
 
@@ -2338,14 +2338,14 @@ describe("⌘K jumps to contexts and sessions", () => {
       aSession("sess-15", "PR #15 · registro auth"),
       aSession("sess-16", "PR #16 · netlify move"),
     ]
-    const context: TendBoardStation = {
-      ...aContext("pr-babysitters", "PR Babysitters", sessions),
+    const station: TendBoardStation = {
+      ...aStation("pr-babysitters", "PR Babysitters", sessions),
       view: {
         href: "/v1/views/pr-babysitters/search-whole",
         fingerprint: "search-whole",
       },
     }
-    const client = createFakeTendClient(ready([context]), {
+    const client = createFakeTendClient(ready([station]), {
       fetchViewBundle: async () =>
         [
           `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -2354,7 +2354,7 @@ describe("⌘K jumps to contexts and sessions", () => {
           `  "div",`,
           `  null,`,
           `  runtime.createElement("p", { "data-custom-prop-names": "" }, props.sessions.map((session) => session.displayName).join(" | ")),`,
-          `  runtime.createElement("p", { "data-custom-runtime-names": "" }, tendUi.useContextView().sessions.map((session) => session.displayName).join(" | ")),`,
+          `  runtime.createElement("p", { "data-custom-runtime-names": "" }, tendUi.useStationView().sessions.map((session) => session.displayName).join(" | ")),`,
           `)`,
         ].join("\n"),
     })
@@ -2420,7 +2420,7 @@ describe("the connection banner", () => {
   })
 
   test("stays out of the way while the board is healthy", () => {
-    const view = renderBoard(createFakeTendClient(ready([aContext("w", "Workers")])))
+    const view = renderBoard(createFakeTendClient(ready([aStation("w", "Workers")])))
 
     expect(view.queryByRole("alert")).toBeNull()
     expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
@@ -2431,13 +2431,13 @@ describe("a region's frame", () => {
   test("grays the interior of a failing loop", () => {
     const view = renderBoard(createFakeTendClient(
           ready([
-            aContext(
+            aStation(
               "pr-babysitters",
               "PR Babysitters",
               [aSession("sess-15", "PR #15")],
               { kind: "loop-failing", detail: "poll: gh timeout after 20s" },
             ),
-            aContext("workers", "Workers", [aSession("sess-w1", "TICKET-114")]),
+            aStation("workers", "Workers", [aSession("sess-w1", "TICKET-114")]),
         ]),
       ),
     )
@@ -2454,7 +2454,7 @@ describe("a region's frame", () => {
   test("marks the whole region when the frame is critical", () => {
     const view = renderBoard(createFakeTendClient(
           ready([
-            aContext("shared", "shared", [], {
+            aStation("shared", "shared", [], {
               kind: "duplicate-id",
               detail: 'Directories alpha and beta both declare "shared".',
             }),
@@ -2468,7 +2468,7 @@ describe("a region's frame", () => {
   test("leaves the region alone for a frame that is merely news", () => {
     const view = renderBoard(createFakeTendClient(
           ready([
-            aContext("remote", "Remote", [], {
+            aStation("remote", "Remote", [], {
               kind: "provisioning",
               detail: "Uploading the Tend daemon to dev-brian…",
             }),
@@ -2505,7 +2505,7 @@ describe("settings", () => {
     fireEvent.click(view.getByRole("button", { name: "Stations" }))
     expect(
       (view.getByLabelText("Stations directory") as HTMLInputElement).value,
-    ).toBe("/Users/sample/.config/tend/contexts")
+    ).toBe("/Users/sample/.config/tend/stations")
     expect(view.queryByLabelText("Repository path")).toBeNull()
   })
 
@@ -2533,7 +2533,7 @@ describe("settings", () => {
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0]).toEqual({
       appearance: "dark",
-      contextsDirectory: "/Users/sample/.config/tend/contexts",
+      stationsDirectory: "/Users/sample/.config/tend/stations",
     })
   })
 
@@ -2549,17 +2549,17 @@ describe("settings", () => {
     fireEvent.click(view.getByRole("button", { name: "Stations" }))
 
     const field = view.getByLabelText("Stations directory")
-    fireEvent.input(field, { target: { value: "/Users/sample/contexts" } })
+    fireEvent.input(field, { target: { value: "/Users/sample/stations" } })
     fireEvent.blur(field)
 
     await waitFor(() => expect(saved).toHaveLength(1))
-    expect(saved[0]?.contextsDirectory).toBe("/Users/sample/contexts")
+    expect(saved[0]?.stationsDirectory).toBe("/Users/sample/stations")
   })
 
   test("says so when the settings could not be saved", async () => {
     const client = createFakeTendClient(ready([]), {
       updateSettings: () =>
-        Promise.reject(new Error("The contexts directory is unavailable.")),
+        Promise.reject(new Error("The stations directory is unavailable.")),
     })
     const view = renderBoard(client)
     openSettings(view)
@@ -2569,7 +2569,7 @@ describe("settings", () => {
     })
 
     expect(view.getByRole("alert").textContent).toBe(
-      "The contexts directory is unavailable.",
+      "The stations directory is unavailable.",
     )
   })
 })
@@ -2748,7 +2748,7 @@ describe("session affordances", () => {
       },
     }
     const view = renderBoard(
-      createFakeTendClient(ready([aContext("workers", "Workers", [worker])])),
+      createFakeTendClient(ready([aStation("workers", "Workers", [worker])])),
     )
     fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
 
@@ -2778,7 +2778,7 @@ describe("session affordances", () => {
       },
     }
     const view = renderBoard(
-      createFakeTendClient(ready([aContext("workers", "Workers", [worker])]), {
+      createFakeTendClient(ready([aStation("workers", "Workers", [worker])]), {
         patchBoard: async (input) => {
           patches.push(input)
         },
@@ -2795,7 +2795,7 @@ describe("session affordances", () => {
   test("the header renames inline: R opens the field, Enter saves, Esc cancels", async () => {
     const renames: Array<{ id: string; displayName: string }> = []
     const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
+      ready([aStation("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
       {
         sessions: sessionVerbs({
           rename: async (id, identity) => {
@@ -2826,7 +2826,7 @@ describe("session affordances", () => {
   test("the ordinary conversation title starts editing on the first click of a double-click", async () => {
     const renames: Array<{ id: string; displayName: string }> = []
     const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
+      ready([aStation("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
       {
         sessions: sessionVerbs({
           rename: async (id, identity) => { renames.push({ id, displayName: identity.displayName }) },
@@ -2847,7 +2847,7 @@ describe("session affordances", () => {
     const archived: string[] = []
     const killed: string[] = []
     const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
+      ready([aStation("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
       {
         sessions: sessionVerbs({
           archive: async (id) => {
@@ -2885,7 +2885,7 @@ describe("session affordances", () => {
     const revived: string[] = []
     const client = createFakeTendClient(
       ready([
-        aContext("pr-reviewers", "PR Reviewers", [
+        aStation("pr-reviewers", "PR Reviewers", [
           aSession("sess-r1", "Reviewer one", false),
         ]),
       ]),
@@ -2923,7 +2923,7 @@ describe("session affordances", () => {
     await act(async () => {
       client.publish(
         ready([
-          aContext("pr-reviewers", "PR Reviewers", [
+          aStation("pr-reviewers", "PR Reviewers", [
             aSession("sess-r1", "Reviewer one", true),
           ]),
         ]),
@@ -2959,7 +2959,7 @@ describe("the Archive page", () => {
     ]
     const restored: Array<{ sessionId: string; boardId: string }> = []
     const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [worker])]),
+      ready([aStation("workers", "Workers", [worker])]),
       {
         boardArchive: {
           archived: async (sessionId) =>
@@ -3001,13 +3001,13 @@ describe("the Archive page", () => {
     const restored: string[] = []
     const client = createFakeTendClient(
       ready([
-        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+        aStation("workers", "Workers", [aSession("sess-w1", "Worker one")]),
       ]),
       {
         sessions: sessionVerbs({
           archive: async (id) => {
             shelf.push({
-              contextId: "workers",
+              stationId: "workers",
               id,
               displayName: "Worker one",
             })
@@ -3082,16 +3082,16 @@ describe("the Archive page", () => {
 
 
 describe("dragging a workspace tab", () => {
-  const threeContexts = () =>
+  const threeStations = () =>
     ready([
-      aContext("workers", "Workers"),
-      aContext("reviewers", "Reviewers"),
-      aContext("planner", "Planner"),
+      aStation("workers", "Workers"),
+      aStation("reviewers", "Reviewers"),
+      aStation("planner", "Planner"),
     ])
 
-  const tabOf = (view: RenderResult, contextId: string) =>
+  const tabOf = (view: RenderResult, stationId: string) =>
     view.container.querySelector(
-      `[data-workspace-tab-id="${contextId}"]`,
+      `[data-workspace-tab-id="${stationId}"]`,
     ) as HTMLElement
   const tabIds = (view: RenderResult) =>
     Array.from(
@@ -3114,7 +3114,7 @@ describe("dragging a workspace tab", () => {
 
   test("a cancelled trip across a tab keeps the strip unchanged", async () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = renderBoard(createFakeTendClient(threeContexts()))
+    const view = renderBoard(createFakeTendClient(threeStations()))
     layOutStrip(view)
     expect(tabIds(view)).toEqual(["workers", "reviewers", "planner"])
 
@@ -3144,7 +3144,7 @@ describe("dragging a workspace tab", () => {
 
   test("dropping before a tab reorders the strip and the next run keeps it", async () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = renderBoard(createFakeTendClient(threeContexts()))
+    const view = renderBoard(createFakeTendClient(threeStations()))
     layOutStrip(view)
 
     fireEvent.pointerDown(tabOf(view, "planner"), {
@@ -3177,13 +3177,13 @@ describe("dragging a workspace tab", () => {
     ])
 
     view.unmount()
-    const nextRun = renderBoard(createFakeTendClient(threeContexts()))
+    const nextRun = renderBoard(createFakeTendClient(threeStations()))
     expect(tabIds(nextRun)).toEqual(["planner", "workers", "reviewers"])
   })
 
   test("the tab is the one drag handle; the page prints no title bar of its own", () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = renderBoard(createFakeTendClient(threeContexts()))
+    const view = renderBoard(createFakeTendClient(threeStations()))
 
     const taken = fireEvent.pointerDown(tabOf(view, "workers"), {
       pointerId: 45,
@@ -3205,10 +3205,10 @@ describe("dragging a workspace tab", () => {
 
 
 describe("links that leave Tend", () => {
-  /* The default draw's own object rows carry the links a context knows —
+  /* The default draw's own object rows carry the links a station knows —
      a pull request on GitHub, an issue on Linear. */
   const withLinks = (): TendBoardStation => ({
-    ...aContext("pr-babysitters", "PR Babysitters"),
+    ...aStation("pr-babysitters", "PR Babysitters"),
     draw: {
       sections: [
         {
@@ -3307,12 +3307,12 @@ describe("the appearance across a restart", () => {
 
 describe("the machine pin", () => {
   const pinnedBoard = (
-    contexts: readonly TendBoardStation[],
+    stations: readonly TendBoardStation[],
     machinePins: readonly TendBoardMachinePin[],
   ): TendClientState => ({
     status: "ready",
     settings: someSettings,
-    snapshot: { revision: 1, contexts, machinePins },
+    snapshot: { revision: 1, stations, machinePins },
   })
 
   const openContextMenu = (view: RenderResult) => {
@@ -3322,8 +3322,8 @@ describe("the machine pin", () => {
   test("prints the machine on the section; agreeing, the ⋯ carries no Machine row (verbs only)", () => {
     const view = renderBoard(createFakeTendClient(
           pinnedBoard(
-            [aContext("workers", "Workers")],
-            [{ contextId: "workers", pinned: "local", declared: "local" }],
+            [aStation("workers", "Workers")],
+            [{ stationId: "workers", pinned: "local", declared: "local" }],
         ),
       ),
     )
@@ -3339,8 +3339,8 @@ describe("the machine pin", () => {
   test("a disagreeing pin offers Release, naming the declared machine", () => {
     const view = renderBoard(createFakeTendClient(
           pinnedBoard(
-            [aContext("workers", "Workers")],
-            [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
+            [aStation("workers", "Workers")],
+            [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
         ),
       ),
     )
@@ -3356,15 +3356,15 @@ describe("the machine pin", () => {
     let refuse = true
     const client = createFakeTendClient(
       pinnedBoard(
-        [aContext("workers", "Workers")],
-        [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
+        [aStation("workers", "Workers")],
+        [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
       ),
       {
-        releaseContext: async (contextId) => {
-          released.push(contextId)
+        releaseStation: async (stationId) => {
+          released.push(stationId)
           if (refuse) {
             throw new Error(
-              'The context "workers" still has 2 live sessions on dev-brian.',
+              'The station "workers" still has 2 live sessions on dev-brian.',
             )
           }
         },
@@ -3390,8 +3390,8 @@ describe("the machine pin", () => {
   test("a machine still running sessions keeps Release shut, with the reason", () => {
     const view = renderBoard(createFakeTendClient(
           pinnedBoard(
-            [aContext("workers", "Workers", [aSession("s-1", "Worker 1")])],
-            [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
+            [aStation("workers", "Workers", [aSession("s-1", "Worker 1")])],
+            [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
         ),
       ),
     )
@@ -3403,7 +3403,7 @@ describe("the machine pin", () => {
   })
 
   test("a board carrying no pins draws no machines", () => {
-    const view = renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
+    const view = renderBoard(createFakeTendClient(ready([aStation("workers", "Workers")])))
 
     expect(view.container.querySelector('[data-sidebar-section="workers"] [data-machine]')).toBeNull()
     openContextMenu(view)
@@ -3428,7 +3428,7 @@ describe("the board zoom", () => {
 
   test("⌘− and ⌘+ hand the shell a factor; ⌘0 stands it back up", () => {
     const applied = withZoomPort()
-    renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
+    renderBoard(createFakeTendClient(ready([aStation("workers", "Workers")])))
 
     fireEvent.keyDown(window, { key: "-", metaKey: true })
     expect(applied).toEqual([0.9])
@@ -3448,13 +3448,13 @@ describe("the board zoom", () => {
   test("a remembered scale is applied at mount, once", () => {
     setBoardZoom(1.2)
     const applied = withZoomPort()
-    renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
+    renderBoard(createFakeTendClient(ready([aStation("workers", "Workers")])))
     expect(applied).toEqual([1.2])
   })
 
   test("a plain minus keeps typing, and without a shell nothing listens", () => {
     const applied = withZoomPort()
-    renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
+    renderBoard(createFakeTendClient(ready([aStation("workers", "Workers")])))
     fireEvent.keyDown(window, { key: "-" })
     expect(applied).toEqual([])
     expect(readBoardPreferences().zoom).toBeUndefined()
@@ -3486,7 +3486,7 @@ describe("the board as it was left", () => {
     expect(readBoardPreferences().workspace).toEqual(twoTabs)
 
     client.publish(
-      ready([aContext("workers", "Workers"), aContext("planner", "Planner")]),
+      ready([aStation("workers", "Workers"), aStation("planner", "Planner")]),
     )
     await waitFor(() => {
       expect(tabIdsOf(view)).toEqual(["workers", "planner"])
@@ -3496,8 +3496,8 @@ describe("the board as it was left", () => {
     ).toBe(false)
     expect(readBoardPreferences().workspace).toEqual(twoTabs)
 
-    /* A context that truly departed is pruned, and the pruning is written. */
-    client.publish(ready([aContext("workers", "Workers")]))
+    /* A station that truly departed is pruned, and the pruning is written. */
+    client.publish(ready([aStation("workers", "Workers")]))
     await waitFor(() => {
       expect(tabIdsOf(view)).toEqual(["workers"])
     })
@@ -3518,7 +3518,7 @@ describe("the board as it was left", () => {
       },
     })
     const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
+      ready([aStation("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
       quietAttachment,
     )
     const view = render(<TendApp client={client} />)
@@ -3539,7 +3539,7 @@ describe("the board as it was left", () => {
       },
     })
     const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
+      ready([aStation("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
       quietAttachment,
     )
     const view = render(<TendApp client={client} />)

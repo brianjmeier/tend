@@ -12,7 +12,7 @@ import { describe, expect, test } from "bun:test"
 import { readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 
-import { rulesOf, selectorsOf, specificityOf } from "../../../apps/daemon/src/contexts/css-specificity"
+import { rulesOf, selectorsOf, specificityOf } from "../../../apps/daemon/src/stations/css-specificity"
 import { AA_CONTRAST, contrastRatio as themeContrastRatio, DIAGRAM_TOKENS, diagramThemeOf, type DiagramTokens } from "./board-diagram-theme"
 import { stylesheet } from "./stylesheet-reading"
 

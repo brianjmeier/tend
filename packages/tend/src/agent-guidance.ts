@@ -232,11 +232,11 @@ and let them discover it by pressing.
 \`board.patch\` answers \`{cards?: [{id, machine, onThisMachine}]}\`, one entry
 per file card you added or replaced. \`onThisMachine: false\` means the card
 names a machine the conversation is not on, so **the person cannot open it**
-— a context may only read its own machine. Say so in your message when that
+— a station may only read its own machine. Say so in your message when that
 happens, rather than leaving a card that fails under the hand.
 
 Tend cannot tell you whether a PATH exists: reading a workspace file is the
-context's own action, not the board's. Your shell can, so **look before you
+station's own action, not the board's. Your shell can, so **look before you
 point**. If you decide the file should be there, check it out — then say so.
 If it should stay where it is, say that instead. Both are good answers;
 silence is not.
@@ -246,7 +246,7 @@ something next asks. A desk that polls git about the tree (the Worker desk
 does) sees it on its next poll — every few seconds while the person has the
 file region open and the window in front, at once when they come back to
 the window, and not at all while nothing on the desk is looking at the tree.
-Where the context offers an action for saying you moved the tree, call it:
+Where the station offers an action for saying you moved the tree, call it:
 that is the sure word and the immediate one, and it reaches the desk whether
 or not it is looking.
 
@@ -322,7 +322,7 @@ its selector and the words it showed, and the person's words.
 - Comments are the person's: you never write, send or delete one, and you
   never see one the person has not sent. While the person is writing
   comments on a board, closing it is theirs alone — a \`drop\` is refused;
-  a context board (which keeps no history) closes only once its comments
+  a station board (which keeps no history) closes only once its comments
   are resolved.
 `
 

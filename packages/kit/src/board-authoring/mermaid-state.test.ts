@@ -8,7 +8,7 @@ import { mermaidState, readStateDiagram } from "./mermaid-state"
 
 const board = (): BoardReadBoard => ({ revision: 7, shapes: [] })
 const input = () => ({
-  destination: { context: "work", board: "map" }, board: board(),
+  destination: { station: "work", board: "map" }, board: board(),
   namespace: "draft", origin: { x: 100, y: 200 },
 })
 const shapesOf = (source: string) => mermaidState(source, input()).patch.ops.flatMap(op =>

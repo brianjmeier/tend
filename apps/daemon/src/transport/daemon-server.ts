@@ -66,8 +66,8 @@ import {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { SnapshotSource } from "../state/snapshot-merge"
-import { STATION_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/context-view-surface"
-import type { ViewStore } from "../contexts/context-view-store"
+import { STATION_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/station-view-surface"
+import type { ViewStore } from "../stations/station-view-store"
 import type { PairedPhone } from "./caller"
 import type { ArmRoutes } from "../phone/phone-gateway"
 import { decodeForwardedAgent } from "./daemon-forwarded-agent"
@@ -92,7 +92,7 @@ import { realTimers, type Timers } from "../runtime/timers"
  * within it, retries are safe everywhere.
  */
 const MAX_STORED_INVOCATIONS = 512
-const contextViewRoutePattern = new RegExp(STATION_VIEW_ROUTE_PATTERN)
+const stationViewRoutePattern = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 /** Which listener a request came in on: the private socket, or the phone
  *  gateway (phone-gateway.ts), whose door hands the daemon a paired phone. */
 type WireArm = "socket" | "gateway"
@@ -129,7 +129,7 @@ type ProcedureAuthorization =
   | {
       readonly kind: "forwarded-agent"
       readonly sessionId: string
-      readonly contextId: string
+      readonly stationId: string
       readonly credentialEpoch?: string
     }
 
@@ -142,7 +142,7 @@ export type ProcedureCaller =
   | {
       readonly kind: "agent"
       readonly sessionId: string
-      readonly contextId: string
+      readonly stationId: string
       /** Internal commit authority. Never serialized or interpolated. */
       readonly token: string
       /** The prepared epoch is present on replay-capable calls. */
@@ -151,7 +151,7 @@ export type ProcedureCaller =
   | {
       readonly kind: "agent"
       readonly sessionId: string
-      readonly contextId: string
+      readonly stationId: string
       readonly forwarded: true
       readonly credentialEpoch?: string
     }
@@ -310,7 +310,7 @@ export const startDaemonServer = async (options: {
   attachmentBackend?: AttachmentBackend
   views?: ViewStore
   /** Consulted when the static table misses — actions live and die with
-   *  their contexts, so their arms resolve at call time. */
+   *  their stations, so their arms resolve at call time. */
   resolveProcedure?: (name: string) => Procedure | undefined
   /** The conversation host's stream surface (chat-surface S5): absent on a
    *  daemon without conversations, and the route answers 404 there. */
@@ -342,7 +342,7 @@ export const startDaemonServer = async (options: {
    *  invalid credential never falls back to user identity. */
   resolveAgent?: (
     token: string,
-  ) => { sessionId: string; contextId: string } | undefined
+  ) => { sessionId: string; stationId: string } | undefined
   /** Ephemeral process-start identity for read-only tool discovery. Every
    *  authority-bearing call waits for its always-resolving publication
    *  barrier and then returns to resolveAgent's durable truth. */
@@ -351,7 +351,7 @@ export const startDaemonServer = async (options: {
   ) =>
     | {
         sessionId: string
-        contextId: string
+        stationId: string
         publication: Promise<void>
       }
     | undefined
@@ -466,7 +466,7 @@ export const startDaemonServer = async (options: {
       return {
         kind: "agent",
         sessionId: authorization.sessionId,
-        contextId: authorization.contextId,
+        stationId: authorization.stationId,
         forwarded: true,
         ...(authorization.credentialEpoch === undefined
           ? {}
@@ -502,7 +502,7 @@ export const startDaemonServer = async (options: {
       return {
         ...authorization,
         sessionId: starting.sessionId,
-        contextId: starting.contextId,
+        stationId: starting.stationId,
       }
     }
     await starting.publication
@@ -723,7 +723,7 @@ export const startDaemonServer = async (options: {
     if (conversations === undefined) return undefined
     const record = writer
       .current()
-      .contexts.flatMap((context) => context.sessions)
+      .stations.flatMap((station) => station.sessions)
       .find((session) => session.id === sessionId)
     if (record?.run?.kind !== "conversation") return undefined
     const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: crypto.randomUUID(), buildId: TEND_BUILD_ID })
@@ -849,7 +849,7 @@ export const startDaemonServer = async (options: {
     retainAnswer = false,
     diagnostics?: DiagnosticContextV1,
   ): ProcedureExecutionContext | undefined => {
-    const optionalContext = {
+    const optionalStation = {
       ...(signal === undefined ? {} : { signal }),
       ...(diagnostics === undefined ? {} : { diagnostics }),
     }
@@ -857,7 +857,7 @@ export const startDaemonServer = async (options: {
       return invocationId === undefined && signal === undefined && diagnostics === undefined
         ? undefined
         : {
-            ...optionalContext,
+            ...optionalStation,
             ...(invocationId === undefined ? {} : { invocationId }),
             ...(retainAnswer && invocationId !== undefined
               ? { retainedInvocationId: invocationId }
@@ -866,7 +866,7 @@ export const startDaemonServer = async (options: {
     }
     return {
       caller,
-      ...optionalContext,
+      ...optionalStation,
       ...(invocationId === undefined ? {} : { invocationId }),
       ...(retainAnswer ? { retainedInvocationId: invocationId } : {}),
     }
@@ -1455,9 +1455,9 @@ export const startDaemonServer = async (options: {
     }
     if (request.method === "GET") {
       if (pathname === "/v1/health") return healthResponse(arm)
-      /* GET /v1/views/<contextId>/<fingerprint> — the context's own React,
+      /* GET /v1/views/<stationId>/<fingerprint> — the station's own React,
          browser-built, immutable per fingerprint (§8). */
-      const viewMatch = pathname.match(contextViewRoutePattern)
+      const viewMatch = pathname.match(stationViewRoutePattern)
       if (viewMatch !== null) {
         const source = options.views?.get(viewMatch[1]!, viewMatch[2]!)
         if (source === undefined) return new Response(null, { status: 404 })

@@ -1,13 +1,13 @@
 /** Remote daemon hosting procedures (§7, §10).
  *
  * Discovery remains on the user's computer. A remote daemon receives one
- * complete, fingerprinted context tree into daemon-owned staging, then an
+ * complete, fingerprinted station tree into daemon-owned staging, then an
  * exact `host.activate` atomically promotes it and asks the ordinary hosting
  * lifecycle to build/activate it. The public procedure pair is intentionally
  * smaller than the filesystem work hidden here.
  */
 
-import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/context-view-surface"
+import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/station-view-surface"
 import {
   lstat,
   mkdir,
@@ -24,21 +24,21 @@ import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
 import { decodePublicationProvision, type PublicationProvision } from "./remote-source-publication-protocol"
-import type { ContextHost } from "../contexts/context-hosting"
-import { digestContextTransferBytes } from "../contexts/context-transfer"
-import { stationEntryNameIn } from "../contexts/context-discovery"
-import { filename } from "../contexts/context-source-journal-format"
-import { decodeContextSourceManifest } from "../contexts/context-source-snapshot"
+import type { StationHost } from "../stations/station-hosting"
+import { digestStationTransferBytes } from "../stations/station-transfer"
+import { stationEntryNameIn } from "../stations/station-discovery"
+import { filename } from "../stations/station-source-journal-format"
+import { decodeStationSourceManifest } from "../stations/station-source-snapshot"
 import type { StateWriter } from "../state/state-writer"
 import { STATION_ID, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StationChange, StationLoadManifest } from "../../../../packages/tend/src/index"
-import type { ContextChangeLog } from "../contexts/context-change-log"
+import type { StationChangeLog } from "../stations/station-change-log"
 
-/** The owner's reading of the context's source, shipped beside the transfer
- *  so a hosted context can name it when it asks for a replacement: the
+/** The owner's reading of the station's source, shipped beside the transfer
+ *  so a hosted station can name it when it asks for a replacement: the
  *  owner's directory name, the digest a replacement must expect, the files
  *  it covers. Absent when the owner's tree is not publishable. */
-export type SyncedContextSource = {
+export type SyncedStationSource = {
   readonly destinationName: string
   readonly sourceDigest: string
   readonly manifest: StationLoadManifest
@@ -46,7 +46,7 @@ export type SyncedContextSource = {
 
 type HostSyncIdentity = {
   readonly machineId: string
-  readonly contextId: string
+  readonly stationId: string
   readonly fingerprint: string
   readonly transferDigest: string
 }
@@ -58,8 +58,8 @@ export type HostSyncInput = HostSyncIdentity &
           readonly path: string
           readonly contents: string
         }[]
-        readonly source?: SyncedContextSource
-        /** The owner's change log for this context, newest first, decoded by the wire. */
+        readonly source?: SyncedStationSource
+        /** The owner's change log for this station, newest first, decoded by the wire. */
         readonly history?: readonly StationChange[]
         readonly removed?: never
       }
@@ -70,7 +70,7 @@ export type HostActivateInput = {
   readonly publication?: PublicationProvision
   readonly publicationReceipt?: true
   readonly machineId: string
-  readonly contextId: string
+  readonly stationId: string
   readonly fingerprint: string
   readonly transferDigest: string
 }
@@ -92,25 +92,25 @@ export type RemoteHostingController = {
     activeFingerprint: string | null
   }>
   activate(input: HostActivateInput): Promise<HostActivationReceipt>
-  /** What the owner last shipped as the active context's source; undefined
+  /** What the owner last shipped as the active station's source; undefined
    *  before any sync carried one. With files, the manifest's files read from
    *  the active tree and checked against their hashes. */
-  source(contextId: string, options?: { readonly files?: true }): Promise<(SyncedContextSource & { files?: readonly { readonly path: string; readonly contents: string }[] }) | undefined>
+  source(stationId: string, options?: { readonly files?: true }): Promise<(SyncedStationSource & { files?: readonly { readonly path: string; readonly contents: string }[] }) | undefined>
   /** The generation the owner issued and this host accepted at activation —
-   *  the active manifest's fingerprint — for a context the hosting declares
+   *  the active manifest's fingerprint — for a station the hosting declares
    *  on this machine; undefined before activation completed or after removal. */
-  publishedGeneration(contextId: string): Promise<string | undefined>
-  withPublicationAuthorityGate?<Result>(run: (references: readonly { contextId: string; generation: string }[]) => Promise<Result>): Promise<Result>
+  publishedGeneration(stationId: string): Promise<string | undefined>
+  withPublicationAuthorityGate?<Result>(run: (references: readonly { stationId: string; generation: string }[]) => Promise<Result>): Promise<Result>
   stop(): Promise<void>
 }
 
 type HostManifest = {
   readonly version: 1
   readonly machineId: string
-  readonly contextId: string
+  readonly stationId: string
   readonly fingerprint: string
   readonly transferDigest: string
-  readonly source?: SyncedContextSource
+  readonly source?: SyncedStationSource
   readonly removed?: true
   readonly activatedRevision?: number
   readonly activatedViewStatus?: "absent" | "built" | "failed"
@@ -143,7 +143,7 @@ const reducedBound = (selected: number | undefined, product: number): number => 
    the transfer's file bound, not a fixed page. */
 const maximumManifestBytes = 8_192 + DEFAULT_MAXIMUM_HOSTED_FILES * 640
 
-const refused = (): Error => new Error("The hosted context transfer was refused.")
+const refused = (): Error => new Error("The hosted station transfer was refused.")
 
 const codeOf = (error: unknown): unknown =>
   typeof error === "object" && error !== null
@@ -359,7 +359,7 @@ const decodeIdentity = (
 ): void => {
   if (
     input.machineId !== machineId ||
-    !STATION_ID.test(input.contextId) ||
+    !STATION_ID.test(input.stationId) ||
     !isVersionFingerprint(input.fingerprint) ||
     !transferDigestValue.test(input.transferDigest)
   ) {
@@ -367,11 +367,19 @@ const decodeIdentity = (
   }
 }
 
+/* A manifest a build before the station rename wrote names its station
+   `contextId`; it reads as the same station, and the next write says
+   `stationId`. Both keys at once is no manifest either build wrote. */
+const withStationKey = (record: Record<string, unknown>): Record<string, unknown> =>
+  !Object.hasOwn(record, "contextId") || Object.hasOwn(record, "stationId")
+    ? record
+    : Object.fromEntries(Object.entries(record).map(([key, entry]) => [key === "contextId" ? "stationId" : key, entry]))
+
 const decodeManifest = (value: unknown): HostManifest => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw refused()
   }
-  const record = value as Record<string, unknown>
+  const record = withStationKey(value as Record<string, unknown>)
   const keys = Object.keys(record)
   if (
     keys.some(
@@ -379,7 +387,7 @@ const decodeManifest = (value: unknown): HostManifest => {
         ![
           "version",
           "machineId",
-          "contextId",
+          "stationId",
           "fingerprint",
           "transferDigest",
           "source",
@@ -390,11 +398,11 @@ const decodeManifest = (value: unknown): HostManifest => {
     ) ||
     record.version !== 1 ||
     typeof record.machineId !== "string" ||
-    typeof record.contextId !== "string" ||
+    typeof record.stationId !== "string" ||
     typeof record.fingerprint !== "string" ||
     typeof record.transferDigest !== "string" ||
     !transferDigestValue.test(record.transferDigest) ||
-    (record.source !== undefined && !isSyncedContextSource(record.source)) ||
+    (record.source !== undefined && !isSyncedStationSource(record.source)) ||
     (record.removed !== undefined && record.removed !== true) ||
     (record.activatedViewStatus !== undefined && !["absent", "built", "failed"].includes(record.activatedViewStatus as string)) ||
     (record.activatedRevision !== undefined &&
@@ -403,17 +411,17 @@ const decodeManifest = (value: unknown): HostManifest => {
   ) {
     throw refused()
   }
-  return record as HostManifest
+  return record as unknown as HostManifest
 }
 
-const isSyncedContextSource = (value: unknown): value is SyncedContextSource => {
+const isSyncedStationSource = (value: unknown): value is SyncedStationSource => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
   if (!Object.keys(record).every(key => ["destinationName", "sourceDigest", "manifest"].includes(key))) return false
   if (typeof record.sourceDigest !== "string" || !transferDigestValue.test(record.sourceDigest)) return false
   try {
     filename(record.destinationName)
-    decodeContextSourceManifest(record.manifest)
+    decodeStationSourceManifest(record.manifest)
     return true
   } catch {
     return false
@@ -423,7 +431,7 @@ const isSyncedContextSource = (value: unknown): value is SyncedContextSource => 
 const withoutActivationReceipt = (manifest: HostManifest): HostManifest => ({
   version: manifest.version,
   machineId: manifest.machineId,
-  contextId: manifest.contextId,
+  stationId: manifest.stationId,
   fingerprint: manifest.fingerprint,
   transferDigest: manifest.transferDigest,
   ...(manifest.source === undefined ? {} : { source: manifest.source }),
@@ -458,14 +466,14 @@ const readManifest = async (
 export const startRemoteHostingController = (options: {
   runtime: DaemonRuntime
   stateDirectory: string
-  contextsRoot: string
+  stationsRoot: string
   machineId: string
-  hosting: ContextHost
+  hosting: StationHost
   writer: StateWriter
   uid?: number
   syncManifestDirectory?: (directory: string) => Promise<void>
-  /** Where the owner's shipped history lands, so `contexts.history` answers here too. */
-  changes?: ContextChangeLog
+  /** Where the owner's shipped history lands, so `stations.history` answers here too. */
+  changes?: StationChangeLog
   acceptPublication?: (provision: PublicationProvision, expected: HostActivateInput) => Promise<void>
   /** The inclusive file bound a transfer may carry; the production default
    *  unless a test hands in a smaller one. A larger one is refused. */
@@ -490,7 +498,7 @@ export const startRemoteHostingController = (options: {
   // protected producer every hosting request and the recovery itself ride.
   const requests = createSerialWorker({
     parent: options.runtime.scope("services"),
-    closedMessage: "The hosted context transfer was refused.",
+    closedMessage: "The hosted station transfer was refused.",
     closeAdmission: beginShutdown,
   })
   const scope = requests.scope
@@ -508,18 +516,18 @@ export const startRemoteHostingController = (options: {
     return reply.promise
   }
 
-  const locations = (contextId: string) => {
+  const locations = (stationId: string) => {
     const digest = new Bun.CryptoHasher("sha256")
-      .update(`${options.machineId}\0${contextId}`)
+      .update(`${options.machineId}\0${stationId}`)
       .digest("hex")
     return {
       staged: join(stagingRoot, digest),
-      active: join(options.contextsRoot, contextId),
+      active: join(options.stationsRoot, stationId),
     }
   }
 
   const validateRoots = async (): Promise<void> => {
-    await ensurePrivateDirectory(options.contextsRoot, uid)
+    await ensurePrivateDirectory(options.stationsRoot, uid)
     await ensurePrivateDirectory(stagingRoot, uid)
   }
 
@@ -614,7 +622,7 @@ export const startRemoteHostingController = (options: {
       (manifest.removed === true
         ? files.length !== 0
         : stationEntryNameIn((name) => files.some((file) => file.path === name), directory) === undefined) ||
-      digestContextTransferBytes(files) !== manifest.transferDigest
+      digestStationTransferBytes(files) !== manifest.transferDigest
     ) {
       return undefined
     }
@@ -640,7 +648,7 @@ export const startRemoteHostingController = (options: {
     right: HostManifest,
   ): boolean =>
     left.machineId === right.machineId &&
-    left.contextId === right.contextId &&
+    left.stationId === right.stationId &&
     left.fingerprint === right.fingerprint &&
     left.transferDigest === right.transferDigest &&
     (left.removed === true) === (right.removed === true)
@@ -698,14 +706,14 @@ export const startRemoteHostingController = (options: {
         ) {
           throw refused()
         }
-        const generations = previous.get(manifest.contextId) ?? []
+        const generations = previous.get(manifest.stationId) ?? []
         generations.push({ path, manifest })
-        previous.set(manifest.contextId, generations)
+        previous.set(manifest.stationId, generations)
         continue
       }
       if (
         manifest === undefined ||
-        locations(manifest.contextId).staged !== path
+        locations(manifest.stationId).staged !== path
       ) {
         throw refused()
       }
@@ -714,7 +722,7 @@ export const startRemoteHostingController = (options: {
       }
     }
 
-    const activeEntries = await filesystem.readdir(options.contextsRoot, {
+    const activeEntries = await filesystem.readdir(options.stationsRoot, {
       withFileTypes: true,
     })
     const active = new Map<
@@ -724,15 +732,15 @@ export const startRemoteHostingController = (options: {
     for (const entry of activeEntries) {
       if (!STATION_ID.test(entry.name)) continue
       if (!entry.isDirectory()) throw refused()
-      const path = join(options.contextsRoot, entry.name)
+      const path = join(options.stationsRoot, entry.name)
       const manifest = await inspectGeneration(path)
-      if (manifest !== undefined && manifest.contextId !== entry.name) {
+      if (manifest !== undefined && manifest.stationId !== entry.name) {
         throw refused()
       }
       active.set(entry.name, { path, manifest })
     }
 
-    for (const [contextId, generations] of previous) {
+    for (const [stationId, generations] of previous) {
       generations.sort((left, right) => {
         const revision =
           right.manifest.activatedRevision! -
@@ -745,7 +753,7 @@ export const startRemoteHostingController = (options: {
               ? 1
               : 0
       })
-      const current = active.get(contextId)
+      const current = active.get(stationId)
       if (current?.manifest?.activatedRevision !== undefined) {
         for (const generation of generations) {
           await removeGeneration(generation.path, stagingRoot)
@@ -754,38 +762,38 @@ export const startRemoteHostingController = (options: {
       }
       if (current !== undefined) {
         if (current.manifest === undefined) {
-          /* The path is inside the private, dedicated hosted-context root and
+          /* The path is inside the private, dedicated hosted-station root and
              its full tree passed the no-link/owner/mode safety walk. A valid
-             previous manifest proves which Tend context owns this path. */
+             previous manifest proves which Tend station owns this path. */
         } else {
-          const staged = locations(contextId).staged
+          const staged = locations(stationId).staged
           const stagedStat = await lstat(staged).catch(() => undefined)
           if (stagedStat === undefined) {
             await moveGeneration(
               current.path,
-              options.contextsRoot,
+              options.stationsRoot,
               staged,
               stagingRoot,
             )
           } else {
             const stagedManifest = await inspectGeneration(staged)
             if (stagedManifest === undefined) throw refused()
-            await removeGeneration(current.path, options.contextsRoot)
+            await removeGeneration(current.path, options.stationsRoot)
           }
         }
         if ((await lstat(current.path).catch(() => undefined)) !== undefined) {
-          await removeGeneration(current.path, options.contextsRoot)
+          await removeGeneration(current.path, options.stationsRoot)
         }
       }
       const restored = generations[0]!
       await moveGeneration(
         restored.path,
         stagingRoot,
-        locations(contextId).active,
-        options.contextsRoot,
+        locations(stationId).active,
+        options.stationsRoot,
       )
-      active.set(contextId, {
-        path: locations(contextId).active,
+      active.set(stationId, {
+        path: locations(stationId).active,
         manifest: restored.manifest,
       })
       for (const stale of generations.slice(1)) {
@@ -793,15 +801,15 @@ export const startRemoteHostingController = (options: {
       }
     }
 
-    for (const [contextId, current] of active) {
+    for (const [stationId, current] of active) {
       if (current.manifest?.activatedRevision !== undefined) continue
       if (current.manifest === undefined) throw refused()
-      const staged = locations(contextId).staged
+      const staged = locations(stationId).staged
       const stagedStat = await lstat(staged).catch(() => undefined)
       if (stagedStat === undefined) {
         await moveGeneration(
           current.path,
-          options.contextsRoot,
+          options.stationsRoot,
           staged,
           stagingRoot,
         )
@@ -813,9 +821,9 @@ export const startRemoteHostingController = (options: {
         ) {
           throw refused()
         }
-        await removeGeneration(current.path, options.contextsRoot)
+        await removeGeneration(current.path, options.stationsRoot)
       }
-      active.delete(contextId)
+      active.delete(stationId)
     }
 
     for (const generation of incoming) {
@@ -823,7 +831,7 @@ export const startRemoteHostingController = (options: {
         await removeGeneration(generation.path, stagingRoot)
         continue
       }
-      const current = active.get(generation.manifest.contextId)
+      const current = active.get(generation.manifest.stationId)
       if (
         current?.manifest !== undefined &&
         sameGeneration(current.manifest, generation.manifest)
@@ -831,7 +839,7 @@ export const startRemoteHostingController = (options: {
         await removeGeneration(generation.path, stagingRoot)
         continue
       }
-      const staged = locations(generation.manifest.contextId).staged
+      const staged = locations(generation.manifest.stationId).staged
       const stagedStat = await lstat(staged).catch(() => undefined)
       if (stagedStat === undefined) {
         await moveGeneration(
@@ -878,13 +886,13 @@ export const startRemoteHostingController = (options: {
     serialized(async () => {
       decodeIdentity(input, options.machineId)
       const removed = input.removed === true
-      if (input.source !== undefined && (removed || !isSyncedContextSource(input.source))) throw refused()
+      if (input.source !== undefined && (removed || !isSyncedStationSource(input.source))) throw refused()
       if (input.history !== undefined && removed) throw refused()
       /* The history is the owner's word about its own log; it lands whole,
          beside the transfer, never inside the manifest and its size cap. */
       const adoptHistory = async () => {
         if (input.history === undefined || options.changes === undefined) return
-        await options.changes.receive(input.contextId, input.history)
+        await options.changes.receive(input.stationId, input.history)
       }
       const decoded: Array<{ parts: string[]; bytes: Uint8Array }> = []
       let decodedBytes = 0
@@ -912,7 +920,7 @@ export const startRemoteHostingController = (options: {
       }
       if (!removed) {
         if (
-          stationEntryNameIn((name) => decoded.some((file) => file.parts.join("/") === name), input.contextId) === undefined ||
+          stationEntryNameIn((name) => decoded.some((file) => file.parts.join("/") === name), input.stationId) === undefined ||
           new Set(decoded.map((file) => file.parts.join("/"))).size !==
             decoded.length
         ) {
@@ -920,7 +928,7 @@ export const startRemoteHostingController = (options: {
         }
       }
       if (
-        digestContextTransferBytes(
+        digestStationTransferBytes(
           decoded.map((file) => ({
             path: file.parts.join("/"),
             bytes: file.bytes,
@@ -930,13 +938,13 @@ export const startRemoteHostingController = (options: {
         throw refused()
       }
       await validateRoots()
-      const { staged, active } = locations(input.contextId)
+      const { staged, active } = locations(input.stationId)
       const activeManifest = await readManifest(filesystem, active, uid)
       const activeFingerprint =
         activeManifest?.machineId === input.machineId &&
-        activeManifest.contextId === input.contextId &&
+        activeManifest.stationId === input.stationId &&
         activeManifest.removed !== true &&
-        options.hosting.declaredFacts(input.contextId)?.machine ===
+        options.hosting.declaredFacts(input.stationId)?.machine ===
           input.machineId &&
         !(
           activeManifest.fingerprint === input.fingerprint &&
@@ -946,15 +954,15 @@ export const startRemoteHostingController = (options: {
           : null
       const matches = (manifest: HostManifest | undefined): boolean =>
         manifest?.machineId === input.machineId &&
-        manifest.contextId === input.contextId &&
+        manifest.stationId === input.stationId &&
         manifest.fingerprint === input.fingerprint &&
         manifest.transferDigest === input.transferDigest &&
         (manifest.removed === true) === removed
       const activeMatches =
         matches(activeManifest) &&
         (removed
-          ? options.hosting.declaredFacts(input.contextId) === undefined
-          : options.hosting.declaredFacts(input.contextId)?.machine ===
+          ? options.hosting.declaredFacts(input.stationId) === undefined
+          : options.hosting.declaredFacts(input.stationId)?.machine ===
             input.machineId)
       const stagedManifest = await readManifest(filesystem, staged, uid)
       const discardStaged = async (): Promise<void> => {
@@ -966,7 +974,7 @@ export const startRemoteHostingController = (options: {
         }
         if (
           stagedManifest.machineId !== input.machineId ||
-          stagedManifest.contextId !== input.contextId
+          stagedManifest.stationId !== input.stationId
         ) {
           throw refused()
         }
@@ -1016,7 +1024,7 @@ export const startRemoteHostingController = (options: {
         const manifest: HostManifest = {
           version: 1,
           machineId: input.machineId,
-          contextId: input.contextId,
+          stationId: input.stationId,
           fingerprint: input.fingerprint,
           transferDigest: input.transferDigest,
           ...(input.source === undefined ? {} : { source: input.source }),
@@ -1034,7 +1042,7 @@ export const startRemoteHostingController = (options: {
           const raced = await readManifest(filesystem, staged, uid)
           if (
             raced?.machineId === input.machineId &&
-            raced.contextId === input.contextId &&
+            raced.stationId === input.stationId &&
             raced.fingerprint === input.fingerprint &&
             raced.transferDigest === input.transferDigest
           ) {
@@ -1057,7 +1065,7 @@ export const startRemoteHostingController = (options: {
   const publicationProof = (input: HostActivateInput, manifest: HostManifest): HostActivationReceipt => {
     const receipt = { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: manifest.activatedRevision! }
     if (input.publicationReceipt !== true) return receipt
-    const actual = options.hosting.publicationGeneration(input.contextId)
+    const actual = options.hosting.publicationGeneration(input.stationId)
     if (!actual || actual.fingerprint !== input.fingerprint || manifest.activatedViewStatus === undefined) throw new Error("The actual publication activation receipt is unavailable.")
     return { ...receipt, machine: options.machineId, viewStatus: manifest.activatedViewStatus }
   }
@@ -1071,17 +1079,17 @@ export const startRemoteHostingController = (options: {
     serialized(async () => {
       decodeIdentity(input, options.machineId)
       await validateRoots()
-      const { staged, active } = locations(input.contextId)
+      const { staged, active } = locations(input.stationId)
       const activeManifest = await readManifest(filesystem, active, uid)
       if (
         activeManifest?.machineId === input.machineId &&
-        activeManifest.contextId === input.contextId &&
+        activeManifest.stationId === input.stationId &&
         activeManifest.fingerprint === input.fingerprint &&
         activeManifest.transferDigest === input.transferDigest &&
         activeManifest.activatedRevision !== undefined &&
         (activeManifest.removed === true
-          ? options.hosting.declaredFacts(input.contextId) === undefined
-          : options.hosting.declaredFacts(input.contextId)?.machine ===
+          ? options.hosting.declaredFacts(input.stationId) === undefined
+          : options.hosting.declaredFacts(input.stationId)?.machine ===
             input.machineId)
       ) {
         await acceptPublication(input)
@@ -1090,12 +1098,12 @@ export const startRemoteHostingController = (options: {
       let stagedManifest = await readManifest(filesystem, staged, uid)
       if (
         stagedManifest?.machineId !== input.machineId ||
-        stagedManifest.contextId !== input.contextId ||
+        stagedManifest.stationId !== input.stationId ||
         stagedManifest.fingerprint !== input.fingerprint ||
         stagedManifest.transferDigest !== input.transferDigest ||
         stagedManifest.activatedRevision !== undefined
       ) {
-        throw new Error("The requested context fingerprint has not been synced.")
+        throw new Error("The requested station fingerprint has not been synced.")
       }
       await acceptPublication(input)
       const retryableManifest = withoutActivationReceipt(stagedManifest)
@@ -1115,7 +1123,7 @@ export const startRemoteHostingController = (options: {
           }
           await moveGeneration(
             active,
-            options.contextsRoot,
+            options.stationsRoot,
             previous,
             stagingRoot,
           )
@@ -1135,7 +1143,7 @@ export const startRemoteHostingController = (options: {
           staged,
           stagingRoot,
           active,
-          options.contextsRoot,
+          options.stationsRoot,
         )
         const promotedManifest = await inspectGeneration(active)
         const promotedIdentity = await validatePrivateDirectory(active, uid)
@@ -1151,14 +1159,14 @@ export const startRemoteHostingController = (options: {
         await options.hosting.tick()
         const record = options.writer
           .current()
-          .contexts.find((context) => context.id === input.contextId)
+          .stations.find((station) => station.id === input.stationId)
         if (record?.pendingVersion !== null && record?.pendingVersion !== undefined) {
           await options.hosting.reload(
-            input.contextId,
+            input.stationId,
             record.pendingVersion.fingerprint,
           )
         }
-        const activated = options.hosting.declaredFacts(input.contextId)
+        const activated = options.hosting.declaredFacts(input.stationId)
         if (
           stagedManifest.removed === true
             ? activated !== undefined
@@ -1171,7 +1179,7 @@ export const startRemoteHostingController = (options: {
           transferDigest: input.transferDigest,
           revision: options.writer.current().revision,
         }
-        const actual = options.hosting.publicationGeneration(input.contextId)
+        const actual = options.hosting.publicationGeneration(input.stationId)
         const completed: HostManifest = { ...stagedManifest, activatedRevision: receipt.revision,
           ...(actual?.fingerprint === input.fingerprint ? { activatedViewStatus: actual.viewStatus } : {}) }
         await writeManifestAtomically(active, completed)
@@ -1239,7 +1247,7 @@ export const startRemoteHostingController = (options: {
           await attemptRollback(async () => {
             await moveGeneration(
               active,
-              options.contextsRoot,
+              options.stationsRoot,
               staged,
               stagingRoot,
             )
@@ -1260,7 +1268,7 @@ export const startRemoteHostingController = (options: {
                 previous,
                 stagingRoot,
                 active,
-                options.contextsRoot,
+                options.stationsRoot,
               ),
             )
           }
@@ -1273,7 +1281,7 @@ export const startRemoteHostingController = (options: {
                 staged,
                 stagingRoot,
                 active,
-                options.contextsRoot,
+                options.stationsRoot,
               ),
             )
           }
@@ -1282,13 +1290,13 @@ export const startRemoteHostingController = (options: {
           await options.hosting.tick()
           const restored = options.writer
             .current()
-            .contexts.find((context) => context.id === input.contextId)
+            .stations.find((station) => station.id === input.stationId)
           if (
             restored?.pendingVersion !== null &&
             restored?.pendingVersion !== undefined
           ) {
             await options.hosting.reload(
-              input.contextId,
+              input.stationId,
               restored.pendingVersion.fingerprint,
             )
           }
@@ -1301,7 +1309,7 @@ export const startRemoteHostingController = (options: {
               : String(firstRollbackFailure)
           throw new AggregateError(
             [error, ...rollbackFailures],
-            `The hosted context activation rollback failed: ${detail}`,
+            `The hosted station activation rollback failed: ${detail}`,
           )
         }
         throw error
@@ -1312,20 +1320,20 @@ export const startRemoteHostingController = (options: {
   // callback, so explicit and root-driven stops observe the same one.
   const stop = (): Promise<void> => scope.close()
 
-  const withPublicationAuthorityGate = <Result>(run: (references: readonly { contextId: string; generation: string }[]) => Promise<Result>): Promise<Result> =>
+  const withPublicationAuthorityGate = <Result>(run: (references: readonly { stationId: string; generation: string }[]) => Promise<Result>): Promise<Result> =>
     serialized(async () => {
       await validateRoots()
-      const references = new Map<string, { contextId: string; generation: string }>()
+      const references = new Map<string, { stationId: string; generation: string }>()
       const retain = (manifest: HostManifest | undefined) => {
         // Removal tombstones carry a synthetic coordination fingerprint and
         // never receive a source-publication grant. Real staged, rollback and
         // active source manifests remain pinned below.
         if (!manifest || manifest.removed === true) return
-        references.set(`${manifest.contextId}:${manifest.fingerprint}`, { contextId: manifest.contextId, generation: manifest.fingerprint })
+        references.set(`${manifest.stationId}:${manifest.fingerprint}`, { stationId: manifest.stationId, generation: manifest.fingerprint })
       }
-      for (const name of await filesystem.readdir(options.contextsRoot)) {
+      for (const name of await filesystem.readdir(options.stationsRoot)) {
         if (!STATION_ID.test(name)) throw refused()
-        const manifest = await readManifest(filesystem, join(options.contextsRoot, name), uid)
+        const manifest = await readManifest(filesystem, join(options.stationsRoot, name), uid)
         if (!manifest) throw refused()
         retain(manifest)
       }
@@ -1338,16 +1346,16 @@ export const startRemoteHostingController = (options: {
         // directories are rollback survivors of an admitted activation.
         if (transactionDirectory.test(name)) retain(manifest)
       }
-      // A running context is always backed by its manifest above. The host's
+      // A running station is always backed by its manifest above. The host's
       // own version fingerprint hashes physical paths, so it is machine-specific
       // and never the generation a grant was issued for.
       return run(Object.freeze([...references.values()]))
     })
 
-  const source = (contextId: string, options: { readonly files?: true } = {}) =>
+  const source = (stationId: string, options: { readonly files?: true } = {}) =>
     serialized(async () => {
-      if (!STATION_ID.test(contextId)) throw refused()
-      const active = locations(contextId).active
+      if (!STATION_ID.test(stationId)) throw refused()
+      const active = locations(stationId).active
       const manifest = await readManifest(filesystem, active, uid)
       const shipped = manifest?.removed === true ? undefined : manifest?.source
       if (shipped === undefined || options.files !== true) return shipped
@@ -1361,13 +1369,13 @@ export const startRemoteHostingController = (options: {
       return { ...shipped, files }
     })
 
-  const publishedGeneration = (contextId: string): Promise<string | undefined> =>
+  const publishedGeneration = (stationId: string): Promise<string | undefined> =>
     serialized(async () => {
-      if (!STATION_ID.test(contextId)) return undefined
-      const manifest = await readManifest(filesystem, locations(contextId).active, uid)
+      if (!STATION_ID.test(stationId)) return undefined
+      const manifest = await readManifest(filesystem, locations(stationId).active, uid)
       if (manifest === undefined || manifest.removed === true || manifest.activatedRevision === undefined) return undefined
-      const isDeclaredHere = manifest.machineId === options.machineId && manifest.contextId === contextId &&
-        options.hosting.declaredFacts(contextId)?.machine === options.machineId
+      const isDeclaredHere = manifest.machineId === options.machineId && manifest.stationId === stationId &&
+        options.hosting.declaredFacts(stationId)?.machine === options.machineId
       return isDeclaredHere ? manifest.fingerprint : undefined
     })
 

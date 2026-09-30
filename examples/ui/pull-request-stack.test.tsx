@@ -18,7 +18,7 @@ const pr = (number: number, title: string, head: string, base = "main", checks: 
   checks,
 })
 
-const context = (sessions: TendBoardStation["sessions"] = []): TendBoardStation => ({
+const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation => ({
   id: "prs",
   title: "PRs",
   updatedRevision: 0,
@@ -31,7 +31,7 @@ const context = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
 
 const mount = (pullRequests: PullRequest[], sessions: TendBoardStation["sessions"] = []) =>
   render(
-    <TendViewProvider runtime={{ context: context(sessions), titleId: "prs-title" }}>
+    <TendViewProvider runtime={{ station: station(sessions), titleId: "prs-title" }}>
       <PullRequestStack pullRequests={pullRequests} act="babysit" cta="Babysit" empty="Nothing" dispatch={async () => ({})} />
     </TendViewProvider>,
   )
@@ -58,7 +58,7 @@ describe("the shared pull request stack", () => {
   })
 
   test("a pull request a session works wears the session's state, not the call to action", () => {
-    const session = { id: "s1", displayName: "#1 · Ship the parser", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { context: { key: "1" }, agent: null }, conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0 } }
+    const session = { id: "s1", displayName: "#1 · Ship the parser", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: { key: "1" }, agent: null }, conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0 } }
     const view = mount([pr(1, "Ship the parser", "feat/parser"), pr(2, "Fix the lexer", "fix/lexer")], [session])
     expect(view.getAllByRole("button", { name: "Babysit" })).toHaveLength(1)
     expect(view.container.querySelector("[data-pr='1']")?.textContent).toContain("working")

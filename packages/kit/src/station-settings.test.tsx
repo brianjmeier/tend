@@ -24,9 +24,9 @@ const switchSchema = { tunnels: { kind: "switch" as const, title: "Port forwardi
 
 describe("StationSettings", () => {
   test("draws one field per declared setting with the values it was handed, and the file named", () => {
-    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/Users/sample/.config/tend/contexts/alpha/settings.json" machines={machines} onSave={() => {}} onCancel={() => {}} />)
+    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/Users/sample/.config/tend/stations/alpha/settings.json" machines={machines} onSave={() => {}} onCancel={() => {}} />)
     const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
-    expect(within(sheet).getByText("/Users/sample/.config/tend/contexts/alpha/settings.json")).toBeDefined()
+    expect(within(sheet).getByText("/Users/sample/.config/tend/stations/alpha/settings.json")).toBeDefined()
     expect((within(sheet).getByLabelText("GitHub login") as HTMLInputElement).value).toBe("example")
     expect((within(sheet).getByLabelText("Repositories") as HTMLTextAreaElement).value).toBe("example-org/monorepo")
     expect(within(sheet).getByRole("button", { name: "dev-brian" })).toBeDefined()

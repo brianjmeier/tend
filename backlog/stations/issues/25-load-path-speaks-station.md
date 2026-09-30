@@ -1,7 +1,7 @@
 # ST-25 — The sentences on a station's load path still say "context" and "defineContext"
 
 ID: ST-25
-Status: ready-for-agent
+Status: done
 Type: task
 Priority: unprioritized
 Created: 2026-09-23
@@ -43,3 +43,5 @@ only as the deprecated alias, and `tend.context.ts` is still accepted.
   green.
 
 ## Comments
+
+2026-09-30 — The load-path sentences say station and `defineStation` (`station-build.ts`); `defineContext` appears only as the deprecated alias.

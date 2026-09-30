@@ -31,7 +31,7 @@ export type FileRange = { readonly start: FilePosition; readonly end: FilePositi
 export const sameResource = (a: FileEditorResource, b: FileEditorResource): boolean =>
   a.machine === b.machine && a.root === b.root && a.path === b.path
 
-/** The draft store's key: the owner (a session or context id — who holds
+/** The draft store's key: the owner (a session or station id — who holds
  *  the buffer) and the whole resource identity, serialized so no field can
  *  run into its neighbour. */
 export const draftKey = (owner: string, resource: FileEditorResource): string =>

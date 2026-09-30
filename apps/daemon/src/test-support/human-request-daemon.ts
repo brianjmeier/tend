@@ -1,6 +1,6 @@
 /** Private process runner for the authored restart proof. */
 import { join } from "node:path"
-import { startContextHosting } from "../contexts/context-hosting"
+import { startStationHosting } from "../stations/station-hosting"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
@@ -12,7 +12,7 @@ import { buildProcedures, makeActionProcedureResolver } from "../transport/proce
 const root = process.argv[2]
 if (!root) throw new Error("An isolated proof root is required.")
 const runtime = createDaemonRuntime()
-const contextsRoot = join(root, "contexts")
+const stationsRoot = join(root, "stations")
 try {
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
@@ -20,16 +20,16 @@ try {
   const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
   const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
-  const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
+  const host = startStationHosting({ runtime, stationsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     scope: runtime.scope("services"), socketPath, writer,
     procedures: buildProcedures({
       sessions,
-      drawContext: (id, draw) => host.drawContext(id, draw),
+      drawStation: (id, draw) => host.drawStation(id, draw),
       actionTools: (audience) => host.actionTools(audience),
       releaseMachinePin: async () => {},
-      reloadContext: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
+      reloadStation: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
     }),
     views: host.views,
     resolveAgent: (token) => sessions.resolveAgent(token),

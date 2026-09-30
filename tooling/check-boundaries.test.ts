@@ -66,11 +66,11 @@ test("a type-only effect import outside the daemon is still a violation", async 
   ])
 })
 
-test("an authored example context and tooling are walked for the effect rule only", async () => {
+test("an authored example station and tooling are walked for the effect rule only", async () => {
   const root = await tree({
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
     "packages/kit/src/token.ts": plainKit,
-    "examples/contexts/delivery/context.tsx": `import { Effect } from "effect"\nexport const context = () => Effect.void\n`,
+    "examples/stations/delivery/station.tsx": `import { Effect } from "effect"\nexport const station = () => Effect.void\n`,
     // The existing native rule stays scoped to apps/ and packages/; tooling is walked for effect only.
     "tooling/build/sidecar.ts": `import { invoke } from "@tauri-apps/api/core"\nimport { Effect } from "effect/Effect"\nexport const build = () => invoke("build", Effect.void)\n`,
     "tooling/visual/shot.ts": `import { token } from "../../packages/kit/src/token"\nexport const shot = token\n`,
@@ -78,7 +78,7 @@ test("an authored example context and tooling are walked for the effect rule onl
   const result = await check(root)
   expect(result.missing).toBeUndefined()
   expect(result.violations).toEqual([
-    "examples/contexts/delivery/context.tsx: code outside the daemon runtime imports effect",
+    "examples/stations/delivery/station.tsx: code outside the daemon runtime imports effect",
     "tooling/build/sidecar.ts: code outside the daemon runtime imports effect/Effect",
   ])
 })
@@ -88,7 +88,7 @@ test("a clean tree passes, counting every walked module, and daemon owners may u
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
     "apps/daemon/src/runtime/scope.ts": `import type { Scope } from "effect"\nexport type Owned = Scope.Scope\n`,
     "packages/kit/src/token.ts": plainKit,
-    "examples/contexts/delivery/context.tsx": `export const context = () => "plain async authoring"\n`,
+    "examples/stations/delivery/station.tsx": `export const station = () => "plain async authoring"\n`,
     "tooling/visual/shot.ts": `export const shot = 1\n`,
     "tooling/visual/shot.test.ts": `import { Effect } from "effect"\n`,
   })
@@ -117,10 +117,10 @@ test("an agent program's word in the daemon's conversation code, the state docum
 test("a gate file is a test, not shared source: a kit gate may reach a daemon module the way a kit test may", async () => {
   const root = await tree({
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
-    "apps/daemon/src/contexts/styles.ts": `export const candidates = () => []\n`,
+    "apps/daemon/src/stations/styles.ts": `export const candidates = () => []\n`,
     "packages/kit/src/token.ts": plainKit,
-    "packages/kit/src/token.gate.ts": `import { candidates } from "../../../apps/daemon/src/contexts/styles"\nexport const gate = candidates()\n`,
-    "packages/kit/src/token.test.ts": `import { candidates } from "../../../apps/daemon/src/contexts/styles"\nexport const suite = candidates()\n`,
+    "packages/kit/src/token.gate.ts": `import { candidates } from "../../../apps/daemon/src/stations/styles"\nexport const gate = candidates()\n`,
+    "packages/kit/src/token.test.ts": `import { candidates } from "../../../apps/daemon/src/stations/styles"\nexport const suite = candidates()\n`,
   })
   const result = await cli(root)
   expect(result.exit).toBe(0)
@@ -146,7 +146,7 @@ test("a nonexistent root fails instead of reporting an empty check as success", 
 
 test("a tree with neither apps/ nor packages/ fails even when other roots hold modules", async () => {
   const root = await tree({
-    "examples/contexts/delivery/context.tsx": `export const context = () => "plain"\n`,
+    "examples/stations/delivery/station.tsx": `export const station = () => "plain"\n`,
     "tooling/visual/shot.ts": `export const shot = 1\n`,
   })
   const result = await check(root)
@@ -180,7 +180,7 @@ test("a readdir failure other than a missing root still fails the check", async 
    directory that vanished between its listing and its own readdir ended the
    root's walk quietly — the siblings after it were never read, and another
    clean root printed success. The check's own readdir removes
-   `examples/a-gone` at the moment it reads it; `examples/z-context` behind it
+   `examples/a-gone` at the moment it reads it; `examples/z-station` behind it
    carries the violation that must not be skipped. */
 const vanishing = (target: string): BoundaryFilesystem => ({
   readdir: (path, options) => {
@@ -194,12 +194,12 @@ test("a directory that vanishes once the walk has begun fails the check instead 
   const root = await tree({
     "packages/kit/src/token.ts": plainKit,
     "examples/a-gone/keep.ts": plainKit,
-    "examples/z-context/tend.context.ts": `import { Effect } from "effect"\nexport const x = Effect.void\n`,
+    "examples/z-station/tend.station.ts": `import { Effect } from "effect"\nexport const x = Effect.void\n`,
   })
-  /* Undisturbed, the later context's violation is found. */
+  /* Undisturbed, the later station's violation is found. */
   const intact = await check(root)
   expect(intact.missing).toBeUndefined()
-  expect(intact.violations).toEqual(["examples/z-context/tend.context.ts: code outside the daemon runtime imports effect"])
+  expect(intact.violations).toEqual(["examples/z-station/tend.station.ts: code outside the daemon runtime imports effect"])
   /* With a-gone removed at its own readdir, the walk must not answer success. */
   const gone = join(root, "examples", "a-gone")
   const failure = await checkBoundaries(root, vanishing(gone)).then(() => undefined, (error: unknown) => error)
@@ -210,16 +210,16 @@ test("a directory that vanishes once the walk has begun fails the check instead 
 
 /* Review (#84): a literal CommonJS load is the same runtime dependency as an
    import, and the boundary rule reads it the same way. */
-test("a literal require of effect outside the daemon is a violation, in a package and in an authored context", async () => {
+test("a literal require of effect outside the daemon is a violation, in a package and in an authored station", async () => {
   const root = await tree({
     "packages/kit/src/clock.ts": `const { Effect } = require("effect")\nexport const tick = Effect.void\n`,
-    "examples/late/tend.context.ts": `const Schedule = require("effect/Schedule")\nexport const cadence = Schedule.spaced("1 second")\n`,
+    "examples/late/tend.station.ts": `const Schedule = require("effect/Schedule")\nexport const cadence = Schedule.spaced("1 second")\n`,
     "apps/daemon/src/runtime/owner.ts": `const { Effect } = require("effect")\nexport const owner = Effect.void\n`,
   })
   const result = await check(root)
   expect(result.missing).toBeUndefined()
   expect(result.violations).toEqual([
-    "examples/late/tend.context.ts: code outside the daemon runtime imports effect/Schedule",
+    "examples/late/tend.station.ts: code outside the daemon runtime imports effect/Schedule",
     "packages/kit/src/clock.ts: code outside the daemon runtime imports effect",
   ])
 })
@@ -244,7 +244,7 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
     "packages/renderer/src/boards/BoardCanvas.tsx": `export const load = () => import("mermaid")\n`,
     /* Mermaid's own packages are Mermaid: its parser is as much of it as the renderer. */
     "packages/tend/src/diagram-parse.ts": `import { parse } from "@mermaid-js/parser"\nexport const read = parse\n`,
-    "examples/contexts/workers/diagram.ts": `const mermaid = require("mermaid")\nexport const draw = mermaid\n`,
+    "examples/stations/workers/diagram.ts": `const mermaid = require("mermaid")\nexport const draw = mermaid\n`,
     "packages/renderer/src/boards/mermaid-render.ts": `export const loadMermaid = async () => (await import("mermaid")).default\n`,
     /* Another package whose name only begins with the word is its own. */
     "packages/kit/src/mermaid-ish.ts": `import { mermaidish } from "mermaid-ish"\nexport const x = mermaidish\n`,
@@ -252,7 +252,7 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
   const result = await check(root)
   expect(result.violations).toEqual([
     "apps/daemon/src/boards/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
-    "examples/contexts/workers/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
+    "examples/stations/workers/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
     "packages/boards/src/board-mermaid.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid/dist/config.type",
     "packages/kit/src/board-authoring/board-actions.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
     "packages/renderer/src/boards/BoardCanvas.tsx: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",

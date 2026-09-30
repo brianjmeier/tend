@@ -126,7 +126,7 @@ export const CORPUS_BUILDS: Record<string, Build> = {
   ui[desktop app] --> daemon[tend daemon]
   phone[iPad Safari] --> daemon
   daemon --> reg[registry]
-  daemon --> ctx[context code]
+  daemon --> ctx[station code]
   daemon --> boards[session boards]
   ctx --> zellij[zellij sessions]
   ctx --> gh[GitHub]

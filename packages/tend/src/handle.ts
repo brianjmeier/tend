@@ -39,7 +39,7 @@ export type Launch = {
   env?: Record<string, string>
 }
 
-/** One author-owned asynchronous operation hosted by a context activation. */
+/** One author-owned asynchronous operation hosted by a station activation. */
 export type ManagedWork<T> = {
   readonly result: Promise<T>
   teardown(): void | Promise<void>
@@ -50,7 +50,7 @@ export type ManagedWork<T> = {
 export type MessageAuthor =
   | { kind: "user" }
   | { kind: "agent"; sessionId: string }
-  | { kind: "context"; contextId: string }
+  | { kind: "station"; stationId: string }
 
 /** One coordination message in a session's mailbox — durable, ordered,
  *  author-stamped. */
@@ -66,7 +66,7 @@ export type SessionMessage = {
   to?: MessageAddressee
   /** Durable send precondition, retained for exact requestId retries. */
   expectedInputRevision?: number
-  /** Trusted context's human-answer delivery marker, retained for exact retries. */
+  /** Trusted station's human-answer delivery marker, retained for exact retries. */
   advanceInputRevision?: true
 }
 
@@ -77,36 +77,36 @@ export type MessageAddressee = { kind: "user" }
  *  stamped from the credential: the receiver's own code, a session the
  *  receiver holds, or the person. It is absent only on the refusal Tend
  *  itself writes when the receiver leaves the daemon. */
-export type ContextRequestOutcome =
+export type StationRequestOutcome =
   | { state: "pending" }
   | { state: "settled"; result: unknown; at: string; by?: MessageAuthor }
   | { state: "refused"; refusal: string; at: string; by?: MessageAuthor }
 
-/** A durable request from one sender to one context on the same daemon
+/** A durable request from one sender to one station on the same daemon
  *  (§5). The daemon stamps `from` from the caller's credential and never
  *  reads `kind` or `input`: the receiver decodes them. */
-export type ContextRequest = {
+export type StationRequest = {
   id: string
   from: MessageAuthor
-  /** The context the request is addressed to. */
+  /** The station the request is addressed to. */
   to: string
   /** A label the sender and the receiver agree on; Tend never reads it. */
   kind: string
   /** Opaque JSON the receiver decodes. */
   input: unknown
   openedAt: string
-  outcome: ContextRequestOutcome
+  outcome: StationRequestOutcome
 }
 
 export type RequestOpenInput = {
-  /** A context on this daemon. */
+  /** A station on this daemon. */
   to: string
   /** `^[a-z][a-z0-9-]{0,63}$`: a label the receiver agrees on. */
   kind: string
   /** Opaque JSON, at most 16 KiB. */
   input: unknown
   /** The caller's own key. Opening the same id again, from the same sender
-   *  to the same context with the same kind and input, answers the request
+   *  to the same station with the same kind and input, answers the request
    *  that already stands; with any other input it is refused. Absent, the
    *  daemon mints one. */
   id?: string
@@ -117,33 +117,33 @@ export type RequestSettleInput = (
   | { id: string; result: unknown; refusal?: never }
   | { id: string; refusal: string; result?: never }
 ) & {
-  /** The context the request was read among — addressed to it or opened by
-   *  it. The call goes to the machine that holds that context, and a
+  /** The station the request was read among — addressed to it or opened by
+   *  it. The call goes to the machine that holds that station, and a
    *  request that is neither is refused. */
-  contextId?: string
+  stationId?: string
 }
 
 export type RequestForgetInput = { id: string }
 
 export type RequestListInput = {
-  /** Requests addressed to this context or opened by it. */
-  contextId?: string
+  /** Requests addressed to this station or opened by it. */
+  stationId?: string
   /** One request. */
   id?: string
 }
 
-export type RequestListAnswer = { requests: ContextRequest[] }
+export type RequestListAnswer = { requests: StationRequest[] }
 
-/** A generic authority boundary minted by trusted context code. Tend treats
+/** A generic authority boundary minted by trusted station code. Tend treats
  *  resources and operations as exact opaque labels; it does not interpret them. */
 export type GrantMintInput = {
   /** The one session receiving this grant. The daemon verifies ownership. */
   sessionId: string
   /** User delegation or an ordinary session capability. */
   for: "user" | "session"
-  /** Exact resource identifiers understood by the enforcing context. */
+  /** Exact resource identifiers understood by the enforcing station. */
   resources: string[]
-  /** Exact operation identifiers understood by the enforcing context. */
+  /** Exact operation identifiers understood by the enforcing station. */
   operations: string[]
   /** Opaque authored window/epoch label; a new grant id fences each mint. */
   epoch: string
@@ -199,7 +199,7 @@ export type SessionAwaitInput = {
 /** What a conversation spawn asks for — the launch is derived from the
  *  program the conversation starts on, so only the conversation's own facts
  *  ride here. `program` names that program by its catalog id, one the
- *  context's machine offers (AG-03); absent, the context's declared agent.
+ *  station's machine offers (AG-03); absent, the station's declared agent.
  *  `model` and `thinkingLevel` are worn before the first prompt, recorded,
  *  and re-worn at every revive: the one way a lane carries an explicit
  *  configuration. */
@@ -215,7 +215,7 @@ export type ConversationSpawnDetails = {
 // ---------------------------------------------------------------------------
 // Conversations (chat-surface plan §5) — the verbs and reads for a session
 // whose program is an agent spoken to over RPC. The agent credential gets
-// none of these; contexts reach their own sessions, the user reaches all.
+// none of these; stations reach their own sessions, the user reaches all.
 // ---------------------------------------------------------------------------
 
 /** A file already snapshotted into one machine's Tend-owned store. The id
@@ -369,8 +369,8 @@ export type ConversationAgentInfoAnswer = {
  *  executable is not on the launch PATH; `unavailable` — its launch could
  *  not be derived at all. */
 
-/** One candidate program the session's owning context offers, and where it
- *  stands on that context's machine. `available` is whether a switch to it
+/** One candidate program the session's owning station offers, and where it
+ *  stands on that station's machine. `available` is whether a switch to it
  *  can be chosen — `ready` or `installed` — kept beside `state` so a reader
  *  written before the state existed keeps working. `reason` is the sentence
  *  a row shows when there is something to say. */
@@ -385,7 +385,7 @@ export type ConversationProgram = {
   reason?: string
 }
 
-/** Every program the session's owning context offers, with the program
+/** Every program the session's owning station offers, with the program
  *  the record currently runs. The current id comes from the durable record,
  *  so a record whose program is no longer in the catalog still names it. */
 export type ConversationProgramsAnswer = {
@@ -404,13 +404,13 @@ export type StationLoadManifest = {
  *  a replace without one. */
 export type StationChangeMessage = { subject: string; body?: string }
 
-/** Who changed a context, as the daemon knew the caller — never what the
+/** Who changed a station, as the daemon knew the caller — never what the
  *  input claimed: a session whose action landed it, the user over the
- *  socket, or a context's own trusted code. */
+ *  socket, or a station's own trusted code. */
 export type StationChangeAuthor =
   | { kind: "session"; id: string; machine: string }
   | { kind: "user" }
-  | { kind: "context"; id: string }
+  | { kind: "station"; id: string }
 
 /** The files a change touched, derived from the two manifests. Each list is
  *  bounded; `omitted` counts the paths that did not fit. */
@@ -421,14 +421,14 @@ export type StationChangeFiles = {
   omitted: number
 }
 
-/** One entry of a context's git-styled change log: every in-place change —
+/** One entry of a station's git-styled change log: every in-place change —
  *  an agent's landed replacement, a Reload from the app, a `host.reload` —
  *  leaves one. `from` is null before the daemon had a reading of the tree;
  *  `to` is null when the tree it activated could not be read as a source. */
 export type StationChange = {
   at: string
   requestId: string
-  contextId: string
+  stationId: string
   from: string | null
   to: string | null
   files: StationChangeFiles
@@ -437,9 +437,9 @@ export type StationChange = {
   body: string
 }
 
-export type StationHistoryInput = { contextId: string; /** At most this many entries, newest first; the daemon's bound otherwise. */ limit?: number }
+export type StationHistoryInput = { stationId: string; /** At most this many entries, newest first; the daemon's bound otherwise. */ limit?: number }
 
-export type StationHistoryReceipt = { contextId: string; changes: readonly StationChange[] }
+export type StationHistoryReceipt = { stationId: string; changes: readonly StationChange[] }
 
 export type StationLoadInput = {
   /** Stable operation identity; reuse it to recover the original captured source. */
@@ -447,14 +447,14 @@ export type StationLoadInput = {
   source: { machine: string; directory: string; /** Required for remote source: describes the author's intended bytes. */ expectedManifest?: StationLoadManifest }
   destinationName: string
   /** Replacement requires the expected canonical source identity and digest. */
-  operation: { kind: "create" } | { kind: "replace"; expectedContextId: string; expectedSourceDigest: string }
+  operation: { kind: "create" } | { kind: "replace"; expectedStationId: string; expectedSourceDigest: string }
   /** The commit message; required for a replace, refused on a create. */
   change?: StationChangeMessage
 }
 
 export type StationLoadReceipt = {
   requestId: string
-  contextId: string
+  stationId: string
   sourceDigest: string
   destinationName: string
   activation: { machine: string; fingerprint: string; revision: number }
@@ -463,55 +463,55 @@ export type StationLoadReceipt = {
   change?: StationChange
 }
 
-export type StationSourceInput = { contextId: string; /** Also return every file's bytes, base64. */ files?: boolean }
+export type StationSourceInput = { stationId: string; /** Also return every file's bytes, base64. */ files?: boolean }
 
-/** A context hosted from a directory outside the contexts root, for one
- *  of the caller's sessions. `owner.contextId` names the calling context;
- *  `expectedContextId` is the id the tree must declare. */
+/** A station hosted from a directory outside the stations root, for one
+ *  of the caller's sessions. `owner.stationId` names the calling station;
+ *  `expectedStationId` is the id the tree must declare. */
 export type StationHostInput = {
   directory: string
-  owner: { session: string; contextId: string }
-  expectedContextId: string
+  owner: { session: string; stationId: string }
+  expectedStationId: string
 }
 
 export type StationHostReceipt = {
-  contextId: string
+  stationId: string
   /** The whole directory fingerprint the host activated. */
   fingerprint: string
   /** The committed snapshot revision carrying the activation. */
   revision: number
 }
 
-/** A hosted context the caller lets go of, named by its id. */
-export type StationReleaseInput = { contextId: string }
+/** A hosted station the caller lets go of, named by its id. */
+export type StationReleaseInput = { stationId: string }
 
-/** A running context's published source as the configuration owner holds it:
+/** A running station's published source as the configuration owner holds it:
  *  the digest a replacement must name as `expectedSourceDigest`, and the
  *  manifest of the files it covers. */
 export type StationSourceReceipt = {
-  contextId: string
+  stationId: string
   destinationName: string
   sourceDigest: string
   manifest: StationLoadManifest
   /** Present when asked for: the manifest's files, contents base64. */
   files?: readonly { readonly path: string; readonly contents: string }[]
-  /** What last changed this context in place, when the daemon has a record. */
+  /** What last changed this station in place, when the daemon has a record. */
   latestChange?: StationChange
 }
 
 /**
  * The one handle, generic over YOUR draw shapes. Declare the region and
- * card types once in your context dir; both the context and the view
+ * card types once in your station dir; both the station and the view
  * import them (type-only), and the compiler checks both halves of the
  * contract. Tend itself never reads a draw — the runtime's only demand is
  * JSON-serializable, enforced with a speakable error. The type parameters
  * default to `unknown` so untyped quick starts still work.
  */
 export interface Tend<Region = unknown, Card = unknown> {
-  /** Host asynchronous work for exactly this context activation. This is
+  /** Host asynchronous work for exactly this station activation. This is
    *  lifecycle machinery, not a Tend verb. */
   manage<T>(start: () => ManagedWork<T>): Promise<T>
-  /** Verb: draw to the context — the region's interior. */
+  /** Verb: draw to the station — the region's interior. */
   draw(view: Region): Promise<void>
   /** The admitted values of this station's declared settings, defaults
    *  filled, frozen; `settingsOf(schema, tend.settings, id)` types them. An
@@ -533,46 +533,46 @@ export interface Tend<Region = unknown, Card = unknown> {
   stations: {
     /** Verb: publish captured source and return its accepted activation. Local
      * creation is supported; replacement and remote loading currently refuse.
-     * Trusted context code and the user hold this power; agents need an authored action. */
+     * Trusted station code and the user hold this power; agents need an authored action. */
     load(input: StationLoadInput): Promise<StationLoadReceipt>
-    /** Read: the digest and manifest of a running context's source, as the
+    /** Read: the digest and manifest of a running station's source, as the
      * configuration owner holds it — what a replacement names as
      * `expectedSourceDigest`. A source the owner cannot publish (a symlink
      * inside it, a dot-file) is refused with the reason. */
     source(input: StationSourceInput): Promise<StationSourceReceipt>
     /** Read one offered program's public cached model snapshot, even when
      * this station has no sessions. No agent process is started. */
-    models(input: { contextId: string; program: string }): Promise<ConversationAgentInfoAnswer>
-    /** Read: a context's change log, newest first — one entry per in-place
+    models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
+    /** Read: a station's change log, newest first — one entry per in-place
      * change with its author, digests, file delta, subject and body. A
      * hosting daemon answers what the owner shipped it. */
     history(input: StationHistoryInput): Promise<StationHistoryReceipt>
-    /** Trusted context code only — no wire verb, no agent tool. Host an
-     * ordinary context tree from a directory outside the contexts root,
+    /** Trusted station code only — no wire verb, no agent tool. Host an
+     * ordinary station tree from a directory outside the stations root,
      * owned by a session; it lives until released or its owner leaves the
      * document. No journal, no pin, no view. Same owner and id with the
      * same fingerprint answers the standing activation; a new fingerprint
-     * re-activates in place. The owned context's own handle refuses
-     * `contexts.*` and `sessions.spawn`, and its tree declares no `loop`. */
+     * re-activates in place. The owned station's own handle refuses
+     * `stations.*` and `sessions.spawn`, and its tree declares no `loop`. */
     host(input: StationHostInput): Promise<StationHostReceipt>
-    /** Trusted context code only — no wire verb, no agent tool. Release a
-     * context this context hosts for one of its sessions: its code stops
+    /** Trusted station code only — no wire verb, no agent tool. Release a
+     * station this station hosts for one of its sessions: its code stops
      * and its record leaves; sessions still standing in it stay under
-     * context-unavailable, nothing is killed. An id already released
+     * station-unavailable, nothing is killed. An id already released
      * answers quietly; anyone else's is refused. */
     release(input: StationReleaseInput): Promise<void>
   }
 
-  /** @deprecated */
+  /** @deprecated alias of `stations`, dies in the alpha after this one ships */
   contexts: Tend<Region, Card>["stations"]
 
   requests: {
-    /** Verb: open a durable request to a context on this daemon. The sender
+    /** Verb: open a durable request to a station on this daemon. The sender
      *  is stamped from the caller's credential. The request is durable once
      *  the call returns; the receiver finds it in `ctx.requests` on its next
      *  run, and the sender reads its outcome from `ctx.asked`. */
     open(input: RequestOpenInput): Promise<{ id: string }>
-    /** Verb: answer a pending request addressed to this context, once —
+    /** Verb: answer a pending request addressed to this station, once —
      *  with a result or with a refusal. The person may answer any. */
     settle(input: RequestSettleInput): Promise<void>
     /** Verb: drop a request this sender opened once it is no longer
@@ -580,7 +580,7 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  Forgetting an id that stands nowhere is fine. */
     forget(input: RequestForgetInput): Promise<void>
     /** Read: whole requests, input and outcome included, oldest first —
-     *  those addressed to or opened by a context, or one by id. */
+     *  those addressed to or opened by a station, or one by id. */
     list(input?: RequestListInput): Promise<RequestListAnswer>
   }
 
@@ -588,13 +588,13 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: mint an authority record for one session. `for: "session"`
      *  authorizes ordinary agent tools/actions; `for: "user"` delegates
      *  an opted-in user action.
-     *  The issuer is derived from the authenticated context, never input.
-     *  This is trusted context code only and is never an agent tool. */
+     *  The issuer is derived from the authenticated station, never input.
+     *  This is trusted station code only and is never an agent tool. */
     mint(input: GrantMintInput): Promise<GrantMintAnswer>
     /** Verb: revoke an issued grant by id, or close one session's epoch even
      *  if its mint result was lost. A closed epoch can never be re-minted. */
     revoke(input: GrantRevokeInput): Promise<void>
-    /** Read: bounded daemon journal entries for grants this trusted context
+    /** Read: bounded daemon journal entries for grants this trusted station
      * issued, including revoked grants. No raw action input leaves core. */
     calls(input?: GrantCallsInput): Promise<GrantCallsAnswer>
   }
@@ -602,7 +602,7 @@ export interface Tend<Region = unknown, Card = unknown> {
   board: {
     /** Verb: draw on a conversation's whiteboard — geometry only, ops in
      *  order; `create: true` starts a new board, and an unknown id without
-     *  it refuses, naming the live boards. Context code and the
+     *  it refuses, naming the live boards. Station code and the
      *  user name the session; an agent's own is implied.
      *
      *  Answers what it drew about the file cards in the patch (DK-12): a
@@ -646,7 +646,7 @@ export interface Tend<Region = unknown, Card = unknown> {
 
   sessions: {
     /** Verb: spawn a session — a terminal launch, or a conversation on the
-     *  context's declared agent program (§4 law: a conversation is still a
+     *  station's declared agent program (§4 law: a conversation is still a
      *  session, so there is no second spawn verb). Exactly one of the two —
      *  the `never` halves make carrying both a compile error, not just a
      *  runtime refusal. */
@@ -663,7 +663,7 @@ export interface Tend<Region = unknown, Card = unknown> {
             launch?: never
             link?: SpawnLink
             /** The session this one is delegated by — a background worker's
-             *  parent, in the same context; the wire carries it as
+             *  parent, in the same station; the wire carries it as
              *  `parentId` (ledger 18 a, 57). */
             parent?: string
           },
@@ -674,15 +674,15 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  re-runs the recorded launch: same id, same card. Reviving an
      *  alive session is a successful no-op. */
     revive(id: string): Promise<void>
-    /** Verb: move a session to another context — ownership only, and legal
-     *  only between contexts declaring the same machine and terminal. */
-    move(id: string, contextId: string): Promise<void>
+    /** Verb: move a session to another station — ownership only, and legal
+     *  only between stations declaring the same machine and terminal. */
+    move(id: string, stationId: string): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
     draw(id: string, card: Card): Promise<void>
     /** Verb: archive a session — off the board into the document's
      *  archive, record kept whole; the terminal's session is killed. */
     archive(id: string): Promise<void>
-    /** Verb: restore an archived session — back onto its owning context's
+    /** Verb: restore an archived session — back onto its owning station's
      *  region, alive: false, revivable. A missing owner is a speakable
      *  error. */
     restore(id: string): Promise<void>
@@ -710,7 +710,7 @@ export interface Tend<Region = unknown, Card = unknown> {
     send(input: { id: string; body: string; to?: "user"; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true }): Promise<void>
     /** Read: a page of coordination messages in revision order. An agent
      *  reads only its own mailbox (its `id` is implied and another is
-     *  refused); the user and context code may address any session. */
+     *  refused); the user and station code may address any session. */
     messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
     /** Read: park until a coordination message arrives past a revision, a
      *  session's lifecycle reaches a state, or the bounded wait times out.
@@ -738,7 +738,7 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  program through its authored catalog or a same-program live session;
      *  it never starts a child just to populate a menu. */
     agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
-    /** Read: every program the session's owning context offers, each
+    /** Read: every program the session's owning station offers, each
      *  with whether its executable is present, and the program the record
      *  currently runs. A read: nothing is spawned, archived, or written. */
     programs(input: { id: string }): Promise<ConversationProgramsAnswer>
@@ -769,9 +769,9 @@ export type BoardOp =
 export type BoardPatchInput = {
   /** The conversation whose board this is. Implied for a session credential. */
   session?: string
-  /** The context whose own board this is — a drawing that outlives any one
+  /** The station whose own board this is — a drawing that outlives any one
    *  conversation (a workspace may keep a notes board). Never together with `session`. */
-  context?: string
+  station?: string
   board: string
   /** Start this board: the id must not name a board the holder has. Without
    *  it the board must exist — an unknown id refuses, listing the live ones. */
@@ -782,8 +782,8 @@ export type BoardPatchInput = {
   ops: BoardOp[]
 }
 
-/** Who holds a board: a conversation, or a context. */
-export type BoardOwnerRef = { session: string } | { context: string }
+/** Who holds a board: a conversation, or a station. */
+export type BoardOwnerRef = { session: string } | { station: string }
 
 /** One closed board as the Archive read answers it. Geometry stays in the
  *  durable document and is returned to the live snapshot only on restore. */
@@ -800,8 +800,8 @@ export type ArchivedBoardsAnswer = {
 export type BoardReadInput = {
   /** The conversation whose boards to read. Implied for a session credential. */
   session?: string
-  /** The context whose own boards to read. Never together with `session`. */
-  context?: string
+  /** The station whose own boards to read. Never together with `session`. */
+  station?: string
   /** One board by id; absent reads them all. Required with `as: "image"`. */
   board?: string
   /** A board at or below this revision comes back `unchanged`, without shapes. */
@@ -838,16 +838,16 @@ export type {
 }
 
 /** Which board a comment call is about: a conversation's (implied for a
- *  session credential) or a context's own — never both — and its id. */
+ *  session credential) or a station's own — never both — and its id. */
 export type BoardCommentsAddress = {
   session?: string
-  context?: string
+  station?: string
   board: string
 }
 
 export type BoardCommentsListInput = {
   session?: string
-  context?: string
+  station?: string
   /** One board by id; absent reads every board the caller may read. */
   board?: string
   /** `open` (the default) is sent and not yet resolved. */
@@ -898,11 +898,11 @@ export type BoardCommentDeleteInput = BoardCommentsAddress & { comment: string }
  *  conversation it was drawn on (DK-12).
  *
  *  Only the MACHINE is answered, and that is the whole of what Tend honestly
- *  knows here: reading a workspace file is the context's own action
+ *  knows here: reading a workspace file is the station's own action
  *  (`filesRead`), so whether the path is on disk is for the agent to check
  *  with the shell it already has. A card naming another machine, though,
  *  cannot be opened from this conversation whatever is on disk over there —
- *  a context may only read its own machine — and that is certain without
+ *  a station may only read its own machine — and that is certain without
  *  asking anyone. */
 export type BoardCardReach = {
   id: string
@@ -917,20 +917,20 @@ export type BoardCardReach = {
  *  is one the person will not be able to open. */
 export type BoardPatchAnswer = {
   /** One per file card this patch added or replaced. Absent where the patch
-   *  carried none, and for a CONTEXT board, which is not on one machine and
+   *  carried none, and for a STATION board, which is not on one machine and
    *  so has nothing to say about this. */
   cards?: BoardCardReach[]
 }
 
 /** What a session is on: a subject it refs by kind and id — a chip beside
  *  its name. `url` is where the subject lives outside Tend; `target` is the
- *  desk inside Tend that stands for it (another context's, usually), filled
+ *  desk inside Tend that stands for it (another station's, usually), filled
  *  by the ref's author. Tend prints and opens refs; it never reads a kind. */
 export type SessionRef = {
   kind: string
   id: string
   url?: string
-  target?: { context: string; desk: string }
+  target?: { station: string; desk: string }
 }
 
 /** Rename's identity object: what a session says about itself. */
@@ -945,17 +945,17 @@ export type SessionIdentity = {
  *  the shape gains its session the instant the session exists. */
 export type SpawnLink = {
   /** The conversation whose board holds the shape. Implied for a session
-   *  credential; the user and context code name it. */
+   *  credential; the user and station code name it. */
   session?: string
   board: string
   shape: string
 }
 
 /**
- * The board's glance at a conversation, as a context reads it on its own
+ * The board's glance at a conversation, as a station reads it on its own
  * sessions: facts written on coarse transitions (agent start/settled, a
  * dialog asked/answered, model change, child exit), never per delta. An
- * orchestrating context watches `revision` move to know a lane is alive —
+ * orchestrating station watches `revision` move to know a lane is alive —
  * no transcript pull, no session-file path. `statusLine` is the agent's own
  * `setStatus` hand, opt-in and agent-authored.
  */
@@ -998,12 +998,13 @@ export type StationProps = {
     /** The session that delegated it, when it is a child. */
     parentId?: string
   }>
-  /** Requests addressed to this context that are still pending, oldest
+  /** Requests addressed to this station that are still pending, oldest
    *  first. Settle each with `tend.requests.settle`. */
-  requests: ContextRequest[]
-  /** Requests this context opened, in any state, oldest first, until it
+  requests: StationRequest[]
+  /** Requests this station opened, in any state, oldest first, until it
    *  forgets them. */
-  asked: ContextRequest[]
+  asked: StationRequest[]
 }
 
+/** @deprecated alias, dies in the alpha after this one ships */
 export type ContextProps = StationProps

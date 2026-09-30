@@ -23,8 +23,8 @@ export const BOOT_REVIVE_GAP_MS = 400
 
 /** This machine's daemon-rested records, in document order. */
 export const restedByDaemonIds = (document: StateDocument, machineId: string): string[] =>
-  document.contexts.flatMap((context) =>
-    context.sessions
+  document.stations.flatMap((station) =>
+    station.sessions
       .filter(
         (session) =>
           session.run?.kind === "conversation" &&

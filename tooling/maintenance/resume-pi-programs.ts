@@ -69,8 +69,8 @@ const checkedDocument = async (path: string): Promise<StateDocument> => {
   return restoreStateDocument(raw, { buildId: TEND_BUILD_ID, now: Date.now() }).document
 }
 
-const find = (document: StateDocument, contextId: string, id: string): SessionRecord | undefined =>
-  document.contexts.find((context) => context.id === contextId)?.sessions.find((session) => session.id === id)
+const find = (document: StateDocument, stationId: string, id: string): SessionRecord | undefined =>
+  document.stations.find((station) => station.id === stationId)?.sessions.find((session) => session.id === id)
 
 const selectedTranscript = (session: SessionRecord): string => {
   if (session.run?.kind !== "conversation") throw new Error(`The session ${session.id} is not a conversation.`)
@@ -355,10 +355,10 @@ export const runPiResumeCli = async (argv: readonly string[]): Promise<void> => 
   const review = reviewDeferredPiRevives(receipt, current, backup)
   const backupState = join(dirname(receiptPath), "state")
   for (const item of review.already) {
-    await preservedPrefix(backupState, find(backup, item.contextId, item.id)!, find(current, item.contextId, item.id)!)
+    await preservedPrefix(backupState, find(backup, item.stationId, item.id)!, find(current, item.stationId, item.id)!)
   }
   for (const item of review.ready) {
-    await unchangedTranscript(backupState, find(backup, item.contextId, item.id)!, find(current, item.contextId, item.id)!)
+    await unchangedTranscript(backupState, find(backup, item.stationId, item.id)!, find(current, item.stationId, item.id)!)
   }
   console.log(JSON.stringify({ status: "review", ready: review.ready.length, already: review.already.length,
     held: review.held.map((item) => item.id), refused: review.refused }, null, 2))
@@ -373,8 +373,8 @@ export const runPiResumeCli = async (argv: readonly string[]): Promise<void> => 
       const one = reviewDeferredPiRevives({ ...receipt, deferredRevives: [item] }, latest, backup)
       if (one.refused.length > 0) throw new Error(one.refused[0]!.reason)
       if (one.already.length > 0) return "already"
-      const session = find(latest, item.contextId, item.id)!
-      const original = find(backup, item.contextId, item.id)!
+      const session = find(latest, item.stationId, item.id)!
+      const original = find(backup, item.stationId, item.id)!
       await unchangedTranscript(backupState, original, session)
       return "ready"
     },
@@ -387,8 +387,8 @@ export const runPiResumeCli = async (argv: readonly string[]): Promise<void> => 
     confirm: async (item) => {
       if (JSON.stringify(await proveServer()) !== JSON.stringify(server)) throw new Error("The Tend service or socket changed during confirmation.")
       const latest = await checkedDocument(join(STATE, "state-document.json"))
-      const session = find(latest, item.contextId, item.id)
-      const prior = find(backup, item.contextId, item.id)
+      const session = find(latest, item.stationId, item.id)
+      const prior = find(backup, item.stationId, item.id)
       if (session?.run?.kind !== "conversation" || !session.alive || session.run.program !== "pi" ||
         session.run.summary.epoch !== item.epoch + 1 || session.run.summary.status !== "idle" || session.run.summary.pendingRequests !== 0 ||
         JSON.stringify(session.mail) !== JSON.stringify(prior?.mail)) throw new Error("The revived conversation did not settle idle at its next epoch without new mail.")

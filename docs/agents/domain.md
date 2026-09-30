@@ -1,10 +1,10 @@
 # Domain Docs
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase. Layout: **single-context**, rooted at `tend/`.
+How the engineering skills should consume this repo's domain documentation when exploring the codebase. Layout: **single-station**, rooted at `tend/`.
 
 ## Before exploring, read these
 
-- **`tend/docs/rebuild-plan.md`** — the law. It is both the glossary (context / session / card / canvas / verb) and the authoritative product contract; treat its sections the way you'd treat ADRs. It absorbed the old `CONTEXT.md` and `core-direction.md`, which were deleted in the 2026-08-02 demolition.
+- **`tend/docs/rebuild-plan.md`** — the law. It is both the glossary (station / session / card / canvas / verb) and the authoritative product contract; treat its sections the way you'd treat ADRs. It absorbed the old `STATION.md` and `core-direction.md`, which were deleted in the 2026-08-02 demolition.
 - **`tend/.scratch/fresh-canvas/map.md`** — what is currently being demolished or rebuilt, and every decision Brian has closed along the way.
 - **`tend/docs/adr/`** — read ADRs that touch the area you're about to work in.
 

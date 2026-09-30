@@ -6,7 +6,7 @@
  *
  * - On a SECURE context (the native door's loopback, or https) the page
  *   owns a P-256 keypair whose private half is non-extractable and lives in
- *   IndexedDB — no script on this origin, an authored context view
+ *   IndexedDB — no script on this origin, an authored station view
  *   included, can read it, though any of them can ask it to sign. A session
  *   opens with a signature over a nonce the daemon just issued and the
  *   audience the door named for it: the route and its seal fingerprint

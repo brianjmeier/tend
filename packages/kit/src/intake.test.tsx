@@ -13,7 +13,7 @@ import { EmptyState, Intake, IntakeChoice, IntakeField, IntakeText, Row } from "
 afterEach(cleanup)
 
 describe("the intake", () => {
-  test("⌘↵ submits, Esc cancels, the primary press wears the context's verb, a refusal prints under the fields", () => {
+  test("⌘↵ submits, Esc cancels, the primary press wears the station's verb, a refusal prints under the fields", () => {
     const spoken: string[] = []
     const view = render(
       <Intake title="New worker" submitLabel="Start worker" refusal="The clone is busy" onSubmit={() => spoken.push("submit")} onCancel={() => spoken.push("cancel")}>

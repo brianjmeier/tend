@@ -1,7 +1,7 @@
 # ST-33 — One station vocabulary in current docs and gates
 
 ID: ST-33
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-26
 Spec: [Stations](../spec.md)
@@ -44,3 +44,5 @@ old literal identifiers appear only where history or compatibility requires.
 2026-09-26 — `docs/rebuild-plan.md` is the law; implementation tickets must
 keep their transition behavior consistent with it. This ticket closes the
 cross-repository documentation and test sweep after those behaviors exist.
+
+2026-09-30 — Current docs, AGENTS.md, README, CLI help, CI shard names and examples say station; dated ADRs, reviews and research stay as history. The ADR records every retained `context` literal and why.

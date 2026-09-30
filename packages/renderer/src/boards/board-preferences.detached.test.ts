@@ -52,25 +52,38 @@ describe("the windows carried out of the main one", () => {
     expect(stored().detached.map((entry: { subject: { id?: string } }) => entry.subject.id)).toEqual(["w1", "w3"])
   })
 
+  test("a board stored before the station rename reads its station window and stage, and writes them back as stations", () => {
+    writeDocument({
+      focus: { contextId: "workers", sessionId: "sess-w1" },
+      detached: [{ subject: { kind: "context", contextId: "prs" }, frame }],
+    })
+    expect(readBoardPreferences().focus).toEqual({ stationId: "workers", sessionId: "sess-w1" })
+    expect(readBoardPreferences().detached).toEqual([{ subject: { kind: "station", stationId: "prs" }, frame }])
+
+    rememberDetachedWindow({ subject: { kind: "station", stationId: "prs" }, frame: { ...frame, x: 400 } })
+    expect(stored().detached).toEqual([{ subject: { kind: "station", stationId: "prs" }, frame: { ...frame, x: 400 } }])
+    expect(stored().focus).toEqual({ stationId: "workers", sessionId: "sess-w1" })
+  })
+
   test("are remembered one per subject, with their frame, and forgotten one at a time", () => {
-    rememberDetachedWindow({ subject: { kind: "context", contextId: "prs" }, frame })
+    rememberDetachedWindow({ subject: { kind: "station", stationId: "prs" }, frame })
     rememberDetachedWindow({ subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_1", boardId: "b1" }] }, frame })
     rememberDetachedWindow({
-      subject: { kind: "context", contextId: "prs" },
+      subject: { kind: "station", stationId: "prs" },
       frame: { ...frame, x: 400 },
     })
 
     expect(readBoardPreferences().detached).toEqual([
       { subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_1", boardId: "b1" }] }, frame },
-      { subject: { kind: "context", contextId: "prs" }, frame: { ...frame, x: 400 } },
+      { subject: { kind: "station", stationId: "prs" }, frame: { ...frame, x: 400 } },
     ])
     expect(stored().detached).toHaveLength(2)
 
     forgetDetachedWindow({ kind: "boards", id: "w1", boards: [] })
     expect(readBoardPreferences().detached).toEqual([
-      { subject: { kind: "context", contextId: "prs" }, frame: { ...frame, x: 400 } },
+      { subject: { kind: "station", stationId: "prs" }, frame: { ...frame, x: 400 } },
     ])
-    forgetDetachedWindow({ kind: "context", contextId: "prs" })
+    forgetDetachedWindow({ kind: "station", stationId: "prs" })
     expect(readBoardPreferences().detached).toBeUndefined()
     expect("detached" in stored()).toBe(false)
   })
@@ -80,24 +93,24 @@ describe("the windows carried out of the main one", () => {
       collapsed: ["a"],
       orders: {},
       detached: [
-        { subject: { kind: "context", contextId: "prs" }, frame },
-        { subject: { kind: "context" }, frame },
+        { subject: { kind: "station", stationId: "prs" }, frame },
+        { subject: { kind: "station" }, frame },
         { subject: { kind: "boards", id: "s", boards: [{ sessionId: "s", boardId: "b" }] }, frame: { x: 1, y: 2 } },
-        { subject: { kind: "desk", contextId: "x" }, frame },
+        { subject: { kind: "desk", stationId: "x" }, frame },
         "noise",
       ],
     })
     const preferences = readBoardPreferences()
     expect(preferences.detached).toEqual([
-      { subject: { kind: "context", contextId: "prs" }, frame },
+      { subject: { kind: "station", stationId: "prs" }, frame },
     ])
-    expect([...preferences.collapsedContextIds]).toEqual(["a"])
+    expect([...preferences.collapsedStationIds]).toEqual(["a"])
   })
 
   test("forgetting a window that was never remembered changes nothing", () => {
     writeDocument({ collapsed: [], orders: {}, zoom: 1.25 })
     const before = store().getItem("tend.board")
-    forgetDetachedWindow({ kind: "context", contextId: "nobody" })
+    forgetDetachedWindow({ kind: "station", stationId: "nobody" })
     expect(store().getItem("tend.board")).toBe(before)
   })
 })

@@ -28,7 +28,7 @@ type Call = { path: string; method: string; body: unknown }
 /* Entries as the daemon gives them: name, description, input — no kind. */
 const CATALOGUE = {
   tools: [
-    { name: "draw", description: "Draw to a context's region.", input: { type: "object" } },
+    { name: "draw", description: "Draw to a station's region.", input: { type: "object" } },
     { name: "sessions.spawn", description: "Spawn a session.", input: { type: "object" } },
     { name: "sessions.send", description: "Mail a session.", input: { type: "object" } },
     { name: "sessions.prompt", description: "Speak into a conversation.", input: { type: "object" } },
@@ -49,7 +49,7 @@ const envelope = (sequence: number, body: Record<string, unknown>) =>
 
 const SNAPSHOT = {
   revision: 3,
-  contexts: [
+  stations: [
     {
       id: "workers",
       title: "Workers",
@@ -66,7 +66,7 @@ const SNAPSHOT = {
           machine: "brian@dev-brian",
           terminal: "zellij",
           mail: { revision: 0, count: 0 },
-          card: { context: null, agent: null },
+          card: { station: null, agent: null },
           conversation: {
             program: "devbox-pi",
             status: "idle",
@@ -89,7 +89,7 @@ const SNAPSHOT = {
           machine: "local",
           terminal: "zellij",
           mail: { revision: 0, count: 0 },
-          card: { context: null, agent: null },
+          card: { station: null, agent: null },
         },
       ],
     },
@@ -160,6 +160,12 @@ describe("arguments", () => {
     expect(parsed.positional).toEqual(["call", "sessions.send", "--not-a-flag"])
     expect(parsed.flags.get("socket")).toBe("/s.sock")
     expect(parsed.pairs).toEqual({ id: "sess-1", count: 3, flag: true, text: "hello world" })
+  })
+
+  test("--context, the option's name before the station rename, still names the station", () => {
+    expect(parseArguments(["sessions", "--context", "workers"]).flags.get("station")).toBe("workers")
+    expect(parseArguments(["comments", "--context=prs"]).flags.get("station")).toBe("prs")
+    expect(() => parseArguments(["sessions", "--contex", "workers"])).toThrow("Unknown option --contex.")
   })
 
   test("the socket defaults to the app's data directory on macOS and the provisioned root elsewhere", () => {
@@ -270,12 +276,12 @@ describe("the commands", () => {
     expect(JSON.parse(it.stdout())).toEqual(listed)
     expect(await runTendCli(["reply", "plan", "bc-1", "Shortened", "the", "heading."], io)).toBe(EXIT_OK)
     expect(await runTendCli(["resolve", "plan", "bc-1", "--session", "sess-owner"], io)).toBe(EXIT_OK)
-    expect(await runTendCli(["comments", "--context", "workspace"], io)).toBe(EXIT_OK)
+    expect(await runTendCli(["comments", "--station", "workspace"], io)).toBe(EXIT_OK)
     expect(it.rpcCalls().map(({ path, body }) => ({ path, body }))).toEqual([
       { path: "/v1/rpc/board.comments.list", body: { board: "plan", state: "all" } },
       { path: "/v1/rpc/board.comments.reply", body: { board: "plan", comment: "bc-1", body: "Shortened the heading.", invocationId: "inv-1" } },
       { path: "/v1/rpc/board.comments.resolve", body: { session: "sess-owner", board: "plan", comment: "bc-1", invocationId: "inv-2" } },
-      { path: "/v1/rpc/board.comments.list", body: { context: "workspace" } },
+      { path: "/v1/rpc/board.comments.list", body: { station: "workspace" } },
     ])
     expect(await runTendCli(["reply", "plan", "bc-1"], io)).toBe(EXIT_USAGE)
   })
@@ -299,7 +305,7 @@ describe("the commands", () => {
       ),
     ).toBe(EXIT_OK)
     expect(it.rpcCalls().at(-1)?.body).toEqual({
-      contextId: "workers",
+      stationId: "workers",
       displayName: "Ledger fences",
       conversation: {
         prompt: "Fence the ledger writes",
@@ -317,14 +323,14 @@ describe("the commands", () => {
     const printed = JSON.parse(board.stdout())
     expect(printed.revision).toBe(3)
     /* The whiteboards ride the raw snapshot, geometry whole. */
-    expect(printed.contexts[0].sessions[0].conversation.boards.plan.shapes[0].text).toBe("parser")
+    expect(printed.stations[0].sessions[0].conversation.boards.plan.shapes[0].text).toBe("parser")
 
     const sessions = world()
-    expect(await runTendCli(["sessions", "--context", "workers"], sessions.io)).toBe(EXIT_OK)
+    expect(await runTendCli(["sessions", "--station", "workers"], sessions.io)).toBe(EXIT_OK)
     expect(JSON.parse(sessions.stdout())).toEqual([
       {
         id: "sess-1",
-        context: "workers",
+        station: "workers",
         displayName: "Retry race regression test",
         alive: true,
         machine: "brian@dev-brian",
@@ -341,7 +347,7 @@ describe("the commands", () => {
       },
       {
         id: "sess-2",
-        context: "workers",
+        station: "workers",
         displayName: "a shell",
         alive: false,
         machine: "local",
@@ -472,11 +478,11 @@ describe("the person's drafts, from a session's shell", () => {
     open.push(() => writer.close())
     await writer.write((document) => ({
       ...document,
-      contexts: [{
+      stations: [{
         id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [],
         sessions: [{
           id: "sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: TOKEN, launch: { executable: "sh" }, card: { context: null, agent: null },
+          token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null },
           run: { kind: "conversation", program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
         }],
       }],
@@ -494,10 +500,10 @@ describe("the person's drafts, from a session's shell", () => {
       writer,
       procedures: buildProcedures({
         sessions,
-        drawContext: async () => {},
+        drawStation: async () => {},
         actionTools: () => [],
         releaseMachinePin: async () => {},
-        reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
+        reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
       }),
       resolveAgent: (token) => sessions.resolveAgent(token),
     })

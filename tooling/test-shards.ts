@@ -5,7 +5,7 @@
  * each shard's output under its name, merges the summaries and exits
  * non-zero if any shard failed.
  *
- *   bun run test                              # the five shards: core, contexts, machines, ui, examples
+ *   bun run test                              # the five shards: core, stations, machines, ui, examples
  *   bun run tooling/test-shards.ts core ui    # named targets only
  *   bun run test:gate                         # the gate target: real binaries, sidecars, bounds
  *   bun run tooling/test-shards.ts --list     # membership, no run
@@ -33,7 +33,7 @@ import { bunVersionRefusal } from "./bun-version"
 
 export { bunVersionRefusal, MINIMUM_BUN_VERSION } from "./bun-version"
 
-export type TargetName = "core" | "contexts" | "machines" | "ui" | "examples" | "gate"
+export type TargetName = "core" | "stations" | "machines" | "ui" | "examples" | "gate"
 
 /** A shard-wide stall cap; explicit timeouts on individual tests still win. */
 const SHARD_DEFAULT_TEST_TIMEOUT_MS = 30_000
@@ -50,7 +50,7 @@ export const shards: Record<Exclude<TargetName, "gate">, { roots: readonly strin
       "tests/", "tooling/", "docs/", "poc/",
     ],
   },
-  contexts: { roots: ["apps/daemon/src/contexts/"] },
+  stations: { roots: ["apps/daemon/src/stations/"] },
   machines: { roots: ["apps/daemon/src/machines/"] },
   ui: {
     roots: ["packages/renderer/", "packages/kit/", "apps/desktop/", "apps/mobile/", "tooling/visual/"],
@@ -70,13 +70,13 @@ export const gateFiles: readonly string[] = [
   "apps/daemon/src/phone/phone-home-sidecar.test.ts",
 ]
 
-export const SHARD_TARGETS: readonly Exclude<TargetName, "gate">[] = ["core", "contexts", "machines", "ui", "examples"]
+export const SHARD_TARGETS: readonly Exclude<TargetName, "gate">[] = ["core", "stations", "machines", "ui", "examples"]
 const TARGETS: readonly TargetName[] = [...SHARD_TARGETS, "gate"]
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", ".cache", "dist", "target"])
 const IGNORED_WORKTREES = new Set([".claude/worktrees", ".codex/worktrees"])
-/** The sidecar build copies authored context sources here as packaging input.
+/** The sidecar build copies authored station sources here as packaging input.
  * Their copied `*.test.ts` files are not a second source suite. */
-const GENERATED_CONTEXT_SOURCES = "native/tend-shell/binaries/tend-context-sources"
+const GENERATED_STATION_SOURCES = "native/tend-shell/binaries/tend-station-sources"
 
 /** Bun's own test-file patterns, plus the gate's `.gate.ts`. */
 export const isTestFile = (path: string): boolean =>
@@ -93,7 +93,7 @@ export const discoverTestFiles = async (root: string): Promise<string[]> => {
       const relativePath = relative(root, path).split(sep).join("/")
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRECTORIES.has(entry.name) && !IGNORED_WORKTREES.has(relativePath) &&
-            relativePath !== GENERATED_CONTEXT_SOURCES) await walk(path)
+            relativePath !== GENERATED_STATION_SOURCES) await walk(path)
       } else if (entry.isFile() && isTestFile(entry.name)) {
         found.push(relativePath)
       }
@@ -109,7 +109,7 @@ export type Assignment = { targets: Record<TargetName, string[]>; unclaimed: str
  *  refusals: a file no root and no gate entry claims, and a gate entry the
  *  tree no longer has. */
 export const assign = (files: readonly string[]): Assignment => {
-  const targets: Record<TargetName, string[]> = { core: [], contexts: [], machines: [], ui: [], examples: [], gate: [] }
+  const targets: Record<TargetName, string[]> = { core: [], stations: [], machines: [], ui: [], examples: [], gate: [] }
   const unclaimed: string[] = []
   const gate = new Set(gateFiles)
   for (const file of files) {

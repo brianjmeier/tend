@@ -1,7 +1,7 @@
 /**
  * One writer owns the state document (§5).
  *
- * Every verb from every caller — a context closure in-process, an agent or
+ * Every verb from every caller — a station closure in-process, an agent or
  * the app over the wire — becomes an update queued here, applied strictly in
  * arrival order. Monotonic revisions and immutable snapshots fall out of the
  * queue: the writer bumps the revision itself (an update cannot fake one),
@@ -37,10 +37,10 @@ import { createDurableDocument } from "./durable-document"
 
 import {
   emptyStateDocument,
-  projectContext,
+  projectStation,
   requestCountsOf,
-  sameVisibleContext,
-  type ContextRecord,
+  sameVisibleStation,
+  type StationRecord,
   type StateDocument,
 } from "./state-document"
 import { reporterOf, type Report } from "../runtime/report"
@@ -91,35 +91,35 @@ const deepFreeze = <T>(value: T): T => {
 }
 
 /** Stamp only changes the board can observe. Callers may replace private
- *  launch, token, or terminal custody without perturbing context recency.
- *  What the board observes of a context is its snapshot projection, request
+ *  launch, token, or terminal custody without perturbing station recency.
+ *  What the board observes of a station is its snapshot projection, request
  *  counts included (SDK-08): a request arriving at, or answered by, a local
  *  station moves it in "Recently updated" as it does a remote one. */
-const stampUpdatedContexts = (
+const stampUpdatedStations = (
   previous: StateDocument,
   next: StateDocument,
   nextRevision: number,
-): ContextRecord[] => {
-  const previousById = new Map(previous.contexts.map((context) => [context.id, context]))
+): StationRecord[] => {
+  const previousById = new Map(previous.stations.map((station) => [station.id, station]))
   const requestsMoved = previous.requests !== next.requests
   const previousCounts = requestsMoved ? requestCountsOf(previous) : undefined
   const nextCounts = requestsMoved ? requestCountsOf(next) : undefined
-  const countsMoved = (contextId: string): boolean => {
+  const countsMoved = (stationId: string): boolean => {
     if (previousCounts === undefined || nextCounts === undefined) return false
-    const before = previousCounts.get(contextId)
-    const after = nextCounts.get(contextId)
+    const before = previousCounts.get(stationId)
+    const after = nextCounts.get(stationId)
     return before?.waiting !== after?.waiting || before?.asked !== after?.asked
   }
-  return next.contexts.map((context) => {
-    const standing = previousById.get(context.id)
-    const moved = countsMoved(context.id)
-    if (standing === context && !moved) return context
+  return next.stations.map((station) => {
+    const standing = previousById.get(station.id)
+    const moved = countsMoved(station.id)
+    if (standing === station && !moved) return station
     const changed =
       standing === undefined ||
       moved ||
-      !sameVisibleContext(projectContext(standing), projectContext(context))
+      !sameVisibleStation(projectStation(standing), projectStation(station))
     return {
-      ...context,
+      ...station,
       updatedRevision: changed ? nextRevision : standing.updatedRevision,
     }
   })
@@ -223,7 +223,7 @@ export const openStateWriter = async (options: {
       return deepFreeze({
         ...updated,
         revision: nextRevision,
-        contexts: stampUpdatedContexts(current, updated, nextRevision),
+        stations: stampUpdatedStations(current, updated, nextRevision),
       })
     }, (next) => {
       let publicationFailed = false

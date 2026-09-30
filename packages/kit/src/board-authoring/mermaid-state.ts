@@ -315,9 +315,9 @@ export function mermaidState(source: string, input: StateInput): {
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(board.revision) || board.revision < 0) refuse("invalid board revision.")
   const { destination, namespace, origin } = input
-  const owner = "context" in destination ? destination.context : destination.session
-  if ((destination.context !== undefined) === (destination.session !== undefined) || !owner || !destination.board || destination.board.length > BOARD_MAX_ID_CHARS) {
-    refuse(`select exactly one context or session and a board ID of 1–${BOARD_MAX_ID_CHARS} characters.`)
+  const owner = "station" in destination ? destination.station : destination.session
+  if ((destination.station !== undefined) === (destination.session !== undefined) || !owner || !destination.board || destination.board.length > BOARD_MAX_ID_CHARS) {
+    refuse(`select exactly one station or session and a board ID of 1–${BOARD_MAX_ID_CHARS} characters.`)
   }
   if (!NAMESPACE.test(namespace)) refuse("namespace must start with a letter and hold at most 24 letters, digits or underscores.")
   if (!finite(origin.x, origin.y)) refuse("origin must be finite.")

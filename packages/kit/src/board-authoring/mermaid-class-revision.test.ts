@@ -7,7 +7,7 @@ import { readClassDiagram } from "./mermaid-class-reader"
 import { classSource, reviseClass } from "./mermaid-class-revision"
 
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
-const destination = { context: "design", board: "classes" } as const
+const destination = { station: "design", board: "classes" } as const
 const source = `classDiagram
   direction TB
   class Animal["Living thing"] {

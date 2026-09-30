@@ -3,28 +3,28 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 const proofRoot = await mkdtemp(join(tmpdir(), "tend-view-styles-binary-"))
-const contextDirectory = join(proofRoot, "contexts", "demo")
+const stationDirectory = join(proofRoot, "stations", "demo")
 const cleanCwd = join(proofRoot, "clean-cwd")
 const entryPath = join(proofRoot, "entry.ts")
 const executablePath = join(proofRoot, "view-styles-proof")
 
 try {
-  await mkdir(contextDirectory, { recursive: true })
+  await mkdir(stationDirectory, { recursive: true })
   await mkdir(cleanCwd, { recursive: true })
   await writeFile(
-    join(contextDirectory, "tend.view.tsx"),
+    join(stationDirectory, "tend.view.tsx"),
     `export default () => (
   <section className="mt-7 bg-paper type-stamp">Demo</section>
 )
 `,
   )
 
-  const compilerPath = resolve(import.meta.dir, "../../apps/daemon/src/contexts/context-view-styles.ts")
+  const compilerPath = resolve(import.meta.dir, "../../apps/daemon/src/stations/station-view-styles.ts")
   await writeFile(
     entryPath,
-    `import { buildContextViewStyles } from ${JSON.stringify(compilerPath)}
+    `import { buildStationViewStyles } from ${JSON.stringify(compilerPath)}
 
-const { css } = await buildContextViewStyles(${JSON.stringify(contextDirectory)})
+const { css } = await buildStationViewStyles(${JSON.stringify(stationDirectory)})
 const hasSpacing = css.includes(".mt-7")
 const hasSharedToken = css.includes("var(--color-paper)")
 console.log(\`mt-7=\${hasSpacing}\`)

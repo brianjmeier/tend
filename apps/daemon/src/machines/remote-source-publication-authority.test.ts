@@ -24,22 +24,22 @@ const retire = async (mac: Awaited<ReturnType<typeof openSourcePublicationAuthor
 
 test("a reclaimed generation gets a fresh ordinal and its delayed provision cannot reopen authority", async () => {
   const world = await setup(2), first = await world.mac.issue("dev", "author", generation(1))
-  await world.peer.accept(first, { machineId: "dev", contextId: "author", fingerprint: generation(1) })
+  await world.peer.accept(first, { machineId: "dev", stationId: "author", fingerprint: generation(1) })
   await retire(world.mac, world.peer, "dev")
   expect(world.mac.inspect()).toMatchObject({ issued: 0, nextOrdinal: 2 })
   expect(world.peer.inspect()).toMatchObject({ received: 0 })
-  await expect(world.peer.accept(first, { machineId: "dev", contextId: "author", fingerprint: generation(1) })).rejects.toThrow("refused")
+  await expect(world.peer.accept(first, { machineId: "dev", stationId: "author", fingerprint: generation(1) })).rejects.toThrow("refused")
   const second = await world.mac.issue("dev", "author", generation(1))
   expect(second.grant.grantId).not.toBe(first.grant.grantId)
   expect(second.issuanceOrdinal).toBe(2)
-  await world.peer.accept(second, { machineId: "dev", contextId: "author", fingerprint: generation(1) })
+  await world.peer.accept(second, { machineId: "dev", stationId: "author", fingerprint: generation(1) })
 })
 
 test("bounded authority crosses 300 generations while retaining an exact live provision", async () => {
   const world = await setup(3)
-  let live = await world.mac.issue("dev", "author", generation(0)); await world.peer.accept(live, { machineId: "dev", contextId: "author", fingerprint: generation(0) })
+  let live = await world.mac.issue("dev", "author", generation(0)); await world.peer.accept(live, { machineId: "dev", stationId: "author", fingerprint: generation(0) })
   for (let index = 1; index <= 300; index++) {
-    const next = await world.mac.issue("dev", "author", generation(index)); await world.peer.accept(next, { machineId: "dev", contextId: "author", fingerprint: generation(index) })
+    const next = await world.mac.issue("dev", "author", generation(index)); await world.peer.accept(next, { machineId: "dev", stationId: "author", fingerprint: generation(index) })
     await retire(world.mac, world.peer, "dev", [next.grant.grantId]); live = next
     expect(world.mac.inspect().issued).toBe(1); expect(world.peer.inspect().received).toBe(1)
     expect(world.mac.inspect().bytes).toBeLessThan(1024 * 1024)
@@ -49,7 +49,7 @@ test("bounded authority crosses 300 generations while retaining an exact live pr
 
 test("a lost proof reply replays exactly and local capacity is released only after durable commit", async () => {
   const world = await setup(2), one = await world.mac.issue("dev", "a", generation(1)), two = await world.mac.issue("dev", "b", generation(2))
-  await world.peer.accept(one, { machineId: "dev", contextId: "a", fingerprint: generation(1) }); await world.peer.accept(two, { machineId: "dev", contextId: "b", fingerprint: generation(2) })
+  await world.peer.accept(one, { machineId: "dev", stationId: "a", fingerprint: generation(1) }); await world.peer.accept(two, { machineId: "dev", stationId: "b", fingerprint: generation(2) })
   const request = await world.mac.prepare("dev", [two.grant.grantId]), authenticated = { ownerId: world.mac.owner().ownerId, peerMachineId: "dev" }, proof = await world.peer.prove(request, [two.grant.grantId], authenticated)
   expect(await world.peer.prove(request, [two.grant.grantId], authenticated)).toEqual(proof)
   await expect(world.peer.prove({ ...request, protectedGrantIds: [one.grant.grantId] }, [one.grant.grantId], authenticated)).rejects.toThrow("refused")
@@ -60,10 +60,10 @@ test("a lost proof reply replays exactly and local capacity is released only aft
 
 test("an accepted reference above the prepared cutoff stays outside the old transaction", async () => {
   const world = await setup(3), first = await world.mac.issue("dev", "author", generation(1))
-  await world.peer.accept(first, { machineId: "dev", contextId: "author", fingerprint: generation(1) })
+  await world.peer.accept(first, { machineId: "dev", stationId: "author", fingerprint: generation(1) })
   const request = await world.mac.prepare("dev", [])
   const next = await world.mac.issue("dev", "author", generation(2))
-  await world.peer.accept(next, { machineId: "dev", contextId: "author", fingerprint: generation(2) })
+  await world.peer.accept(next, { machineId: "dev", stationId: "author", fingerprint: generation(2) })
   const authenticated = { ownerId: world.mac.owner().ownerId, peerMachineId: "dev" }
   const proof = await world.peer.prove(request, [next.grant.grantId], authenticated)
   await world.mac.commit(proof)
@@ -96,8 +96,8 @@ test("prepared and pending transaction snapshots are immutable and restart resto
 
 test("permanent peer metadata restart preserves canonical retained-id order for exact proof replay", async () => {
   const world = await setup(), first = await world.mac.issue("dev", "zeta", generation(1)), second = await world.mac.issue("dev", "alpha", generation(2))
-  await world.peer.accept(first, { machineId: "dev", contextId: "zeta", fingerprint: generation(1) })
-  await world.peer.accept(second, { machineId: "dev", contextId: "alpha", fingerprint: generation(2) })
+  await world.peer.accept(first, { machineId: "dev", stationId: "zeta", fingerprint: generation(1) })
+  await world.peer.accept(second, { machineId: "dev", stationId: "alpha", fingerprint: generation(2) })
   const request = await world.mac.prepare("dev", [first.grant.grantId, second.grant.grantId])
   const authenticated = { ownerId: world.mac.owner().ownerId, peerMachineId: "dev" }
   const proof = await world.peer.prove(request, [second.grant.grantId, first.grant.grantId], authenticated)
@@ -117,7 +117,7 @@ test("the reconciliation payload is credential-free and bounded at a full 256-gr
 })
 
 test("strict legacy migration writes grant v3 and hashed permanent peer metadata before reopening", async () => {
-  const world = await setup(), ownerId = "1".repeat(64), credential = "2".repeat(64), binding = { ownerId, grantId: "legacy_grant", peerMachineId: "dev", contextId: "author", generation: generation(1), sourceRoot: "/", destinationScope: { kind: "contexts-root-children" as const }, operations: ["create", "replace"] as const }
+  const world = await setup(), ownerId = "1".repeat(64), credential = "2".repeat(64), binding = { ownerId, grantId: "legacy_grant", peerMachineId: "dev", stationId: "author", generation: generation(1), sourceRoot: "/", destinationScope: { kind: "stations-root-children" as const }, operations: ["create", "replace"] as const }
   await world.mac.close(); await writeFile(join(world.local, "source-publication-authority.json"), JSON.stringify({ version: 1, ownerId, credential, issued: [{ grant: binding, credential }], received: [] }), { mode: 0o600 })
   const migrated = await world.open(world.local, "local")
   expect(migrated.owner()).toEqual({ ownerId, credential }); expect(migrated.inspect()).toMatchObject({ issued: 1, nextOrdinal: 1 })
@@ -254,8 +254,8 @@ const legacyNearLimitRecord = (kind: "issued" | "received", padding: number) => 
     const itemOwner = kind === "issued" ? ownerId : `owner_${index}_${"o".repeat(110)}`
     const itemCredential = kind === "issued" ? credential : index.toString(16).padStart(64, "0")
     const peerMachineId = kind === "issued" ? `dev_${index}_${"m".repeat(500)}`.slice(0, 512) : machine
-    const grant = { ownerId: itemOwner, grantId: `grant_${index}_${"g".repeat(110)}`, peerMachineId, contextId: `context_${index}_${"c".repeat(60)}`,
-      generation: index.toString(16).padStart(64, "0"), sourceRoot: `/${index}/\"${"é".repeat(padding)}`, destinationScope: { kind: "contexts-root-children" as const }, operations: ["create", "replace"] as const }
+    const grant = { ownerId: itemOwner, grantId: `grant_${index}_${"g".repeat(110)}`, peerMachineId, stationId: `station_${index}_${"c".repeat(60)}`,
+      generation: index.toString(16).padStart(64, "0"), sourceRoot: `/${index}/\"${"é".repeat(padding)}`, destinationScope: { kind: "stations-root-children" as const }, operations: ["create", "replace"] as const }
     return { grant, credential: itemCredential }
   })
   const record = { version: 1, ownerId, credential, issued: kind === "issued" ? provisions : [], received: kind === "received" ? provisions : [] }
@@ -298,7 +298,7 @@ test.each(["issued", "received"] as const)("near-limit distinct-field legacy %s 
   await migrated.close()
   const reopened = await world.open(directory, kind === "issued" ? "local" : legacy.provisions[0]!.grant.peerMachineId)
   if (kind === "issued") {
-    for (const provision of legacy.provisions) expect(await reopened.issue(provision.grant.peerMachineId, provision.grant.contextId, provision.grant.generation)).toEqual(provision)
+    for (const provision of legacy.provisions) expect(await reopened.issue(provision.grant.peerMachineId, provision.grant.stationId, provision.grant.generation)).toEqual(provision)
     await reopened.close()
     let encoded = ""
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
@@ -311,7 +311,7 @@ test.each(["issued", "received"] as const)("near-limit distinct-field legacy %s 
     }
     expect(Buffer.byteLength(encoded)).toBeLessThan(1024 * 1024)
   } else {
-    for (const provision of legacy.provisions) expect(reopened.received(provision.grant.contextId, provision.grant.generation)).toEqual(provision)
+    for (const provision of legacy.provisions) expect(reopened.received(provision.grant.stationId, provision.grant.generation)).toEqual(provision)
     expect(reopened.inspect().received).toBe(256)
   }
 }, 90_000)
@@ -319,8 +319,8 @@ test.each(["issued", "received"] as const)("near-limit distinct-field legacy %s 
 test.each([1, 2, 3] as const)("legacy migration recovers after durable write boundary %s", async stopAfter => {
   const world = await setup(); await world.mac.close()
   const ownerId = "a".repeat(64), credential = "b".repeat(64), path = join(world.local, "source-publication-authority.json")
-  const legacyGrant = { ownerId, grantId: "legacy_boundary", peerMachineId: "dev", contextId: "author", generation: generation(1), sourceRoot: "/",
-    destinationScope: { kind: "contexts-root-children" }, operations: ["create", "replace"] }
+  const legacyGrant = { ownerId, grantId: "legacy_boundary", peerMachineId: "dev", stationId: "author", generation: generation(1), sourceRoot: "/",
+    destinationScope: { kind: "stations-root-children" }, operations: ["create", "replace"] }
   const legacy = { version: 1, ownerId, credential, issued: [{ grant: legacyGrant, credential }], received: [] }
   await writeFile(path, JSON.stringify(legacy), { mode: 0o600 })
   const runtime = createDaemonRuntime(); runtimes.push(runtime)
@@ -372,8 +372,8 @@ test("authority scope closes admission immediately and joins an active durable w
 
 test.each([1, 2, 3] as const)("local retirement commit recovers after durable applying boundary %s", async stopAfter => {
   const world = await setup(2), retired = await world.mac.issue("dev", "retired", generation(1)), kept = await world.mac.issue("dev", "kept", generation(2))
-  await world.peer.accept(retired, { machineId: "dev", contextId: "retired", fingerprint: generation(1) })
-  await world.peer.accept(kept, { machineId: "dev", contextId: "kept", fingerprint: generation(2) })
+  await world.peer.accept(retired, { machineId: "dev", stationId: "retired", fingerprint: generation(1) })
+  await world.peer.accept(kept, { machineId: "dev", stationId: "kept", fingerprint: generation(2) })
   const request = await world.mac.prepare("dev", [kept.grant.grantId]), owner = world.mac.owner()
   const proof = await world.peer.prove(request, [kept.grant.grantId], { ownerId: owner.ownerId, peerMachineId: "dev" })
   await world.mac.close()
@@ -393,8 +393,8 @@ test.each([1, 2, 3] as const)("local retirement commit recovers after durable ap
 
 test.each([1, 2, 3] as const)("remote retirement proof recovers after durable applying boundary %s", async stopAfter => {
   const world = await setup(2), retired = await world.mac.issue("dev", "retired", generation(1)), kept = await world.mac.issue("dev", "kept", generation(2))
-  await world.peer.accept(retired, { machineId: "dev", contextId: "retired", fingerprint: generation(1) })
-  await world.peer.accept(kept, { machineId: "dev", contextId: "kept", fingerprint: generation(2) })
+  await world.peer.accept(retired, { machineId: "dev", stationId: "retired", fingerprint: generation(1) })
+  await world.peer.accept(kept, { machineId: "dev", stationId: "kept", fingerprint: generation(2) })
   const request = await world.mac.prepare("dev", [kept.grant.grantId]), owner = world.mac.owner(); await world.peer.close()
   const runtime = createDaemonRuntime(); runtimes.push(runtime)
   let writes = 0
@@ -422,8 +422,8 @@ test("a role-invalid legacy authority refuses without rewriting recoverable byte
 test("legacy owner credentials remain distinct across v3 peer restart and proof retirement", async () => {
   const world = await setup(); await world.peer.close()
   const ownerId = "shared_owner", machineId = "dev", rootOwner = "a".repeat(64), rootCredential = "b".repeat(64)
-  const provision = (index: number) => ({ grant: { ownerId, grantId: `legacy_${index}`, peerMachineId: machineId, contextId: `context_${index}`,
-    generation: generation(index), sourceRoot: `/source/${index}`, destinationScope: { kind: "contexts-root-children" as const }, operations: ["create", "replace"] as const },
+  const provision = (index: number) => ({ grant: { ownerId, grantId: `legacy_${index}`, peerMachineId: machineId, stationId: `station_${index}`,
+    generation: generation(index), sourceRoot: `/source/${index}`, destinationScope: { kind: "stations-root-children" as const }, operations: ["create", "replace"] as const },
     credential: index.toString().repeat(64) })
   const first = provision(1), second = provision(2), path = join(world.remote, "source-publication-authority.json")
   await writeFile(path, JSON.stringify({ version: 1, ownerId: rootOwner, credential: rootCredential, issued: [], received: [first, second] }), { mode: 0o600 })
@@ -434,31 +434,31 @@ test("legacy owner credentials remain distinct across v3 peer restart and proof 
   const issued = [publicationProvisionDescriptor(first)], request = { version: 1 as const, peerRevision: 1, issuanceCutoff: 0,
     inventoryDigest: publicationHash(issued), issued, protectedGrantIds: [] }
   await reopened.prove(request, [], { ownerId, peerMachineId: machineId }, first.credential)
-  expect(reopened.received(second.grant.contextId, second.grant.generation)).toEqual(second)
-  expect(() => reopened.received(first.grant.contextId, first.grant.generation)).toThrow("refused")
+  expect(reopened.received(second.grant.stationId, second.grant.generation)).toEqual(second)
+  expect(() => reopened.received(first.grant.stationId, first.grant.generation)).toThrow("refused")
 })
 
 test("legacy received peers may retain the same grant id under distinct authenticated triples", async () => {
   const world = await setup(); await world.peer.close()
   const rootOwner = "a".repeat(64), rootCredential = "b".repeat(64), machineId = "dev", sharedGrantId = "shared_grant"
-  const provision = (ownerId: string, contextId: string, credential: string) => ({ grant: { ownerId, grantId: sharedGrantId, peerMachineId: machineId,
-    contextId, generation: generation(1), sourceRoot: "/", destinationScope: { kind: "contexts-root-children" as const }, operations: ["create", "replace"] as const }, credential })
-  const first = provision("owner_a", "context_a", "1".repeat(64)), second = provision("owner_b", "context_b", "2".repeat(64))
+  const provision = (ownerId: string, stationId: string, credential: string) => ({ grant: { ownerId, grantId: sharedGrantId, peerMachineId: machineId,
+    stationId, generation: generation(1), sourceRoot: "/", destinationScope: { kind: "stations-root-children" as const }, operations: ["create", "replace"] as const }, credential })
+  const first = provision("owner_a", "station_a", "1".repeat(64)), second = provision("owner_b", "station_b", "2".repeat(64))
   await writeFile(join(world.remote, "source-publication-authority.json"), JSON.stringify({ version: 1, ownerId: rootOwner, credential: rootCredential, issued: [], received: [first, second] }), { mode: 0o600 })
   const migrated = await world.open(world.remote, machineId); await migrated.close()
   const reopened = await world.open(world.remote, machineId)
-  expect(reopened.received("context_a", generation(1))).toEqual(first)
-  expect(reopened.received("context_b", generation(1))).toEqual(second)
+  expect(reopened.received("station_a", generation(1))).toEqual(first)
+  expect(reopened.received("station_b", generation(1))).toEqual(second)
   expect(reopened.receivedGrantIdsFor({ ownerId: first.grant.ownerId, peerMachineId: machineId }, first.credential, [first.grant])).toEqual([sharedGrantId])
   expect(() => reopened.receivedGrantIdsFor({ ownerId: first.grant.ownerId, peerMachineId: machineId }, first.credential,
-    [{ ...first.grant, contextId: second.grant.contextId }])).toThrow("refused")
+    [{ ...first.grant, stationId: second.grant.stationId }])).toThrow("refused")
 })
 
 test("owner registration enables legacy issued recovery against an empty remote without creating a grant", async () => {
   const world = await setup(256); await world.mac.close(); await world.peer.close()
   const ownerId = "a".repeat(64), credential = "b".repeat(64)
-  const provisions = Array.from({ length: 256 }, (_, index) => ({ grant: { ownerId, grantId: `legacy_${index}`, peerMachineId: "dev", contextId: `context_${index}`,
-    generation: generation(index), sourceRoot: "/", destinationScope: { kind: "contexts-root-children" as const }, operations: ["create", "replace"] as const }, credential }))
+  const provisions = Array.from({ length: 256 }, (_, index) => ({ grant: { ownerId, grantId: `legacy_${index}`, peerMachineId: "dev", stationId: `station_${index}`,
+    generation: generation(index), sourceRoot: "/", destinationScope: { kind: "stations-root-children" as const }, operations: ["create", "replace"] as const }, credential }))
   await writeFile(join(world.local, "source-publication-authority.json"), JSON.stringify({ version: 1, ownerId, credential, issued: provisions, received: [] }), { mode: 0o600 })
   await writeFile(join(world.remote, "source-publication-authority.json"), JSON.stringify({ version: 1, ownerId: "c".repeat(64), credential: "d".repeat(64), issued: [], received: [] }), { mode: 0o600 })
   const local = await world.open(world.local, "local"), remote = await world.open(world.remote, "dev")
@@ -487,8 +487,8 @@ test("all 256 peers retain independent 256-descriptor proofs without an aggregat
   const world = await setup(256); await world.peer.close()
   const rootOwner = "a".repeat(64), rootCredential = "b".repeat(64), machineId = "dev"
   const provisions = Array.from({ length: 256 }, (_, index) => ({ grant: { ownerId: `owner_${index}`, grantId: `known_${index}`,
-    peerMachineId: machineId, contextId: `context_${index}`, generation: generation(index), sourceRoot: "/",
-    destinationScope: { kind: "contexts-root-children" as const }, operations: ["create", "replace"] as const }, credential: index.toString(16).padStart(64, "0") }))
+    peerMachineId: machineId, stationId: `station_${index}`, generation: generation(index), sourceRoot: "/",
+    destinationScope: { kind: "stations-root-children" as const }, operations: ["create", "replace"] as const }, credential: index.toString(16).padStart(64, "0") }))
   const authorityPath = join(world.remote, "source-publication-authority.json")
   await writeFile(authorityPath, JSON.stringify({ version: 1, ownerId: rootOwner, credential: rootCredential, issued: [], received: provisions }), { mode: 0o600 })
   const migrated = await world.open(world.remote, machineId); await migrated.close()

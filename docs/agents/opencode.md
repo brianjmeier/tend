@@ -5,18 +5,18 @@ OpenCode is the fourth agent program Tend hosts on the conversation surface
 the terminal:
 
 ```ts
-import { defineContext, local } from "tend"
+import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"
 import { opencode } from "tend/agents"
 
-export default defineContext({
+export default defineStation({
   id: "reviews",
   title: "Reviews",
   machine: local({ terminal: zellij(), agent: opencode() }),
 })
 ```
 
-Every conversation the context spawns is then an `opencode acp` session
+Every conversation the station spawns is then an `opencode acp` session
 under Tend's custody — the Agent Client Protocol, JSON-RPC one object per
 line over the child's stdio, which is the ndjson framing the daemon already
 owns. The card streams its words and tool calls, its permission requests are
@@ -29,7 +29,7 @@ deal as the terminal adapters.
 ## Setup
 
 1. **Install OpenCode** — `opencode` 1.18 or newer on the `PATH` of the
-   machine that runs the context's sessions. Tend speaks the ACP the 1.18.31
+   machine that runs the station's sessions. Tend speaks the ACP the 1.18.31
    binary speaks: `initialize`, `session/new`, `session/load`,
    `session/prompt`, `session/cancel`, `session/set_config_option`,
    `session/list`, `session/request_permission`, and the `session/update`
@@ -39,7 +39,7 @@ deal as the terminal adapters.
    none of it and writes none of it; the program's configuration is its
    own, and whatever the launch's captured environment already holds is
    preserved (below).
-3. **Declare it**: `agent: opencode()` on the context's machine. Options:
+3. **Declare it**: `agent: opencode()` on the station's machine. Options:
 
 | Option | What it does |
 | --- | --- |
@@ -262,7 +262,7 @@ above). ACP has no delete,
   at every launch (an `npm install` in its config directory the first
   time); `args: ["--pure"]` turns that off.
 - **Resting model inventory.** Tend runs `opencode --pure models` only when
-  OpenCode is selected in a context. This disables external plugins during
+  OpenCode is selected in a station. This disables external plugins during
   discovery; models or provider authentication supplied solely by plugins can
   be missing. The inventory
   keeps the CLI's exact `provider/model` values and does not claim prices or

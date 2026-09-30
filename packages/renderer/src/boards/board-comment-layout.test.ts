@@ -160,9 +160,9 @@ describe("the words", () => {
     expect(ageWord("2026-09-23T09:00:00Z", now)).toBe("3h ago")
     expect(ageWord("2026-09-20T12:00:00Z", now)).toBe("3d ago")
     expect(ageWord("nonsense", now)).toBe("")
-    const names = { session: (id: string) => `session ${id}`, context: (id: string) => `context ${id}` }
+    const names = { session: (id: string) => `session ${id}`, station: (id: string) => `station ${id}` }
     expect(authorWord("user", names)).toBe("you")
     expect(authorWord({ session: "s1" }, names)).toBe("session s1")
-    expect(authorWord({ context: "c1" }, names)).toBe("context c1")
+    expect(authorWord({ station: "c1" }, names)).toBe("station c1")
   })
 })

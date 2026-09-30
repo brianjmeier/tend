@@ -5,7 +5,7 @@
 import type { TendBoardSession } from "../../../protocol/src/client"
 import { ageOf, type DeckGlance, type LifeState } from "../../../kit/src/index"
 import { sessionState } from "./session-state"
-import type { ContextPresentation } from "../../../protocol/src/presentation"
+import type { StationPresentation } from "../../../protocol/src/presentation"
 
 export type SubagentFacts = {
   readonly slot: string
@@ -46,7 +46,7 @@ const WORD: Readonly<Record<LifeState, string>> = {
 
 /** Authored related sessions, followed by children the wire names through parentId. */
 export const childrenOf = (
-  presentation: ContextPresentation | undefined,
+  presentation: StationPresentation | undefined,
   parentSessionId: string,
   sessions: ReadonlyMap<string, TendBoardSession>,
   now: number,
@@ -138,12 +138,12 @@ export const glanceOf = (children: readonly SubagentFacts[]): readonly DeckGlanc
 }
 
 /** The explicit related-session declarations used by navigation. */
-export const relatedChildrenOf = (presentation: ContextPresentation | undefined): ReadonlyMap<string, { readonly parent: string; readonly live: boolean }> =>
+export const relatedChildrenOf = (presentation: StationPresentation | undefined): ReadonlyMap<string, { readonly parent: string; readonly live: boolean }> =>
   new Map((presentation?.relatedSessions ?? []).flatMap((child) => child.sessionId === null ? [] : [[child.sessionId, { parent: child.parent, live: child.live }] as const]))
 
 /** Wire parentId is authoritative; an authored declaration can add older relationships. */
 export const childrenIndexOf = (
-  presentation: ContextPresentation | undefined,
+  presentation: StationPresentation | undefined,
   sessions: readonly TendBoardSession[],
 ): ReadonlyMap<string, { readonly parent: string; readonly live: boolean }> => {
   const declared = relatedChildrenOf(presentation)

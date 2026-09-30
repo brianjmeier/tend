@@ -349,7 +349,7 @@ test("stateDiagram notes and mixed diagram types refuse before any authored patc
 
 test("boardMermaidSource and Revise route a state namespace by native ID", async () => {
 	const source = "stateDiagram\nA --> B : first\nA --> B : second";
-	const plan = mermaidState(source, { destination: { context: "design", board: "sheet" }, board: { revision: 0, shapes: [] }, namespace: "states", origin: { x: 100, y: 100 } });
+	const plan = mermaidState(source, { destination: { station: "design", board: "sheet" }, board: { revision: 0, shapes: [] }, namespace: "states", origin: { x: 100, y: 100 } });
 	const shapes = plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : []);
 	const { tend, ctx, patches } = fixture(shapes);
 	const input = { board: "sheet", namespace: "states" };
@@ -391,7 +391,7 @@ test("mixed diagrams refuse atomically, while an erDiagram-shaped flowchart node
 
 test("generic Mermaid source and revision route by native ID, with flowchart names kept as aliases", async () => {
 	const source = "erDiagram\nA ||--o{ B : owns\nA {\nstring id PK\n}";
-	const native = mermaidEr(source, { destination: { context: "design", board: "sheet" }, board: { revision: 0, shapes: [] }, namespace: "er", origin: { x: 100, y: 100 } });
+	const native = mermaidEr(source, { destination: { station: "design", board: "sheet" }, board: { revision: 0, shapes: [] }, namespace: "er", origin: { x: 100, y: 100 } });
 	const shapes = native.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : []);
 	const { tend, ctx, patches } = fixture(shapes);
 	const input = { board: "sheet", namespace: "er" };

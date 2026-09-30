@@ -7,34 +7,34 @@
  */
 
 import { ageOf, type RequestListRow } from "../../../kit/src/index"
-import type { TendContextRequest, TendMessageAuthor } from "../../../protocol/src/client"
+import type { TendStationRequest, TendMessageAuthor } from "../../../protocol/src/client"
 
-/** How the page names a context or a session it may not hold itself. */
+/** How the page names a station or a session it may not hold itself. */
 export type RequestNames = {
-  readonly context: (id: string) => string | undefined
+  readonly station: (id: string) => string | undefined
   readonly session: (id: string) => string | undefined
 }
 
 export const authorName = (author: TendMessageAuthor, names: RequestNames): string => {
   if (author.kind === "user") return "you"
   if (author.kind === "agent") return names.session(author.sessionId) ?? author.sessionId
-  return names.context(author.contextId) ?? author.contextId
+  return names.station(author.stationId) ?? author.stationId
 }
 
 /** One row per request, in the daemon's order (oldest first). A request
  *  waiting for this station names who sent it; one it asked names where it
  *  went. */
 export const requestRowsFor = (
-  requests: readonly TendContextRequest[],
-  contextId: string,
+  requests: readonly TendStationRequest[],
+  stationId: string,
   names: RequestNames,
   now: number,
 ): RequestListRow[] =>
   requests.map((request) => ({
     id: request.id,
-    party: request.to === contextId
+    party: request.to === stationId
       ? `from ${authorName(request.from, names)}`
-      : `to ${names.context(request.to) ?? request.to}`,
+      : `to ${names.station(request.to) ?? request.to}`,
     kind: request.kind,
     age: ageOf(request.openedAt, now),
     state: request.outcome.state,

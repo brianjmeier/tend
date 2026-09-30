@@ -92,14 +92,14 @@ export function DetachedBoardWindow({
     }
   }, [])
 
-  const contexts = state.snapshot?.contexts ?? []
-  const sessions = contexts.flatMap((context) => context.sessions)
+  const stations = state.snapshot?.stations ?? []
+  const sessions = stations.flatMap((station) => station.sessions)
   const sessionsById = new Map(sessions.map((session) => [session.id, session] as const))
   const resolveSession = (id: string): TendBoardSession | undefined => sessionsById.get(id)
   const session = held === undefined ? undefined : resolveSession(held.sessionId)
-  const home = contexts.find((context) => context.sessions.some((candidate) => candidate.id === held?.sessionId))
+  const home = stations.find((station) => station.sessions.some((candidate) => candidate.id === held?.sessionId))
   /* The pin's HOLDER routes a file link, not its declaration (298/299). */
-  const sshHost = fileLinkHostOf(state.snapshot?.machinePins?.find((pin) => pin.contextId === home?.id))
+  const sshHost = fileLinkHostOf(state.snapshot?.machinePins?.find((pin) => pin.stationId === home?.id))
   const name = session === undefined ? (held?.sessionId ?? "") : session.displayName || session.id
   /* The held board, or — archived — another of the session's; none left
      and the window goes with it. */
@@ -185,7 +185,7 @@ export function DetachedBoardWindow({
       ) : (
         <TendViewProvider
           runtime={{
-            context: home,
+            station: home,
             titleId: "window-title",
             openExternal: openExternalHref,
             dispatch: (action, input) => client.dispatchAction(home.id, action, input),
@@ -201,7 +201,7 @@ export function DetachedBoardWindow({
                 client={client}
                 session={session}
                 resolveSession={resolveSession}
-                contexts={contexts}
+                stations={stations}
                 initialBoardId={shownId}
                 {...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera })}
                 viewer={DESKTOP_HAND}
@@ -225,7 +225,7 @@ export function DetachedBoardWindow({
                 key={session.id}
                 client={client}
                 session={session}
-                context={home}
+                station={home}
                 {...(sshHost === undefined ? {} : { sshHost })}
                 sessions={sessionsById}
                 {...(state.snapshot.composer === undefined ? {} : { recents: state.snapshot.composer.recents })}

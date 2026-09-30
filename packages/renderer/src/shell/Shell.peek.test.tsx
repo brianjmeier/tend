@@ -14,9 +14,9 @@ import { TendApp } from "../app/App"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { PEEK_DWELL_MS } from "./rail-peek"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
-import { resetViewFailures } from "../contexts/view-failures"
+import { resetViewFailures } from "../stations/view-failures"
 import { installExternalLinkPort } from "../platform/external-links"
-import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
+import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import {
   createFakeTendClient,
   type TendBoardStation,
@@ -40,12 +40,12 @@ const session = (id: string, displayName: string): TendBoardSession => ({
   machine: "dev-brian",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
 })
 
-const context = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardStation =>
-  presentFixtureContext({
+const station = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardStation =>
+  presentFixtureStation({
     id,
     title,
     updatedRevision: 0,
@@ -58,10 +58,10 @@ const context = (id: string, title: string, sessions: readonly TendBoardSession[
 
 const world = (): TendClientState => ({
   status: "ready",
-  settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" },
+  settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" },
   snapshot: {
     revision: 1,
-    contexts: [context("workers", "Workers", [session("w1", "Extract Sprint")])],
+    stations: [station("workers", "Workers", [session("w1", "Extract Sprint")])],
     machinePins: [],
   },
 })

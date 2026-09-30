@@ -1,6 +1,6 @@
 /**
  * Terminals and machines (§10): the adapter interface anyone can implement,
- * and where a context runs — written explicitly in every context.
+ * and where a station runs — written explicitly in every station.
  */
 
 import type { Launch } from "./handle"
@@ -155,7 +155,7 @@ export type AgentLaunchInput = {
 }
 
 /**
- * The agent program a context's conversations run (chat-surface §5) — the
+ * The agent program a station's conversations run (chat-surface §5) — the
  * conversation counterpart of `Terminal`, and like it, authoring-side code
  * against a public interface. The daemon owns the state directory, the
  * child's custody, the framing, the ids and the deadlines; the program owns
@@ -612,7 +612,7 @@ export const expectConversationTransport = (value: unknown, where: string): Conv
 }
 
 // ---------------------------------------------------------------------------
-// Machines (§10) — where a context runs, written explicitly in every context.
+// Machines (§10) — where a station runs, written explicitly in every station.
 // ---------------------------------------------------------------------------
 
 /** One already-reached daemon: local socket or the private local end of an
@@ -621,7 +621,7 @@ export interface DaemonChannel {
   readonly socketPath: string
 }
 
-/** The daemon-side realization of a context's machine declaration. Identity
+/** The daemon-side realization of a station's machine declaration. Identity
  *  is derived (`local` or strict `ssh -G` user@hostname), never authored. */
 export interface Machine {
   readonly id: string
@@ -630,7 +630,7 @@ export interface Machine {
 }
 
 /**
- * The declared machine a context file carries: hosting configuration, both
+ * The declared machine a station file carries: hosting configuration, both
  * parts always written. Hosting reads the declaration; the §10 `Machine`
  * behavior (reach the daemon, attach through it) lives daemon-side where
  * the connections are.
@@ -798,7 +798,7 @@ const machineParts = (
 })
 
 /** This machine: the user's computer. The terminal is still yours to name;
- *  the agent is optional — a context without one spawns no conversations. */
+ *  the agent is optional — a station without one spawns no conversations. */
 export const local = (options: {
   terminal: Terminal
   agent?: AgentProgram

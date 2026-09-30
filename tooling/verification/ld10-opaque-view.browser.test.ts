@@ -7,7 +7,7 @@ const browserProof = process.env.TEND_LD10_BROWSER_PROOF === "1" ? test : test.s
 
 browserProof("a machine view in an opaque frame cannot use the phone key for home or peer", async () => {
   const built = await Bun.build({
-    entrypoints: [new URL("../../packages/renderer/src/contexts/isolated-view-bridge.ts", import.meta.url).pathname],
+    entrypoints: [new URL("../../packages/renderer/src/stations/isolated-view-bridge.ts", import.meta.url).pathname],
     target: "browser",
   })
   expect(built.success).toBe(true)
@@ -24,7 +24,7 @@ browserProof("a machine view in an opaque frame cannot use the phone key for hom
     await page.goto("https://phone.test/")
     await page.evaluate(async () => {
       const browserModule = "/bridge.js"
-      const bridge = await import(browserModule) as typeof import("../../packages/renderer/src/contexts/isolated-view-bridge")
+      const bridge = await import(browserModule) as typeof import("../../packages/renderer/src/stations/isolated-view-bridge")
       const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])
       await new Promise<void>((resolve, reject) => {
         const opening = indexedDB.open("tend-phone-vault", 1)
@@ -43,8 +43,8 @@ browserProof("a machine view in an opaque frame cannot use the phone key for hom
       let acted!: () => void
       const actionResult = new Promise<void>((resolve) => { acted = resolve })
       ;(window as Window & { bridgeCalls?: Promise<unknown[]> }).bridgeCalls = actionResult.then(() => calls)
-      frame.onload = () => { bridge.openIsolatedViewChannel(frame, "workers", async (context, action, input) => {
-        calls.push({ context, action, input }); acted(); return { accepted: true }
+      frame.onload = () => { bridge.openIsolatedViewChannel(frame, "workers", async (station, action, input) => {
+        calls.push({ station, action, input }); acted(); return { accepted: true }
       }) }
       ;(window as Window & { isolationResult?: Promise<Record<string, unknown>> }).isolationResult =
         new Promise((resolve) => window.addEventListener("message", (event) => {
@@ -69,7 +69,7 @@ browserProof("a machine view in an opaque frame cannot use the phone key for hom
     const result = await page.evaluate(() => (window as Window & { isolationResult?: Promise<Record<string, unknown>> }).isolationResult!)
     const calls = await page.evaluate(() => (window as Window & { bridgeCalls?: Promise<unknown[]> }).bridgeCalls!)
     expect(result).toMatchObject({ origin: "null", vault: "SecurityError", parentVault: "SecurityError", attemptedAudience: ["home.home-seal", "peer.peer-seal"] })
-    expect(calls).toEqual([{ context: "workers", action: "fix", input: { pr: 42 } }])
+    expect(calls).toEqual([{ station: "workers", action: "fix", input: { pr: 42 } }])
   } finally {
     await browser.close()
   }
@@ -77,7 +77,7 @@ browserProof("a machine view in an opaque frame cannot use the phone key for hom
 
 browserProof("the built view runtime imports machine source only inside its opaque frame", async () => {
   const built = await Bun.build({
-    entrypoints: [new URL("../../packages/renderer/src/contexts/isolated-view-bridge.ts", import.meta.url).pathname],
+    entrypoints: [new URL("../../packages/renderer/src/stations/isolated-view-bridge.ts", import.meta.url).pathname],
     target: "browser",
   })
   expect(built.success).toBe(true)
@@ -122,7 +122,7 @@ browserProof("the built view runtime imports machine source only inside its opaq
     expect(parentImportRejected).toBe(true)
     const observed = await page.evaluate(async () => {
       const browserModule = "/bridge.js"
-      const bridge = await import(browserModule) as typeof import("../../packages/renderer/src/contexts/isolated-view-bridge")
+      const bridge = await import(browserModule) as typeof import("../../packages/renderer/src/stations/isolated-view-bridge")
       const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])
       await new Promise<void>((resolve, reject) => {
         const opening = indexedDB.open("tend-phone-vault", 1)
@@ -156,7 +156,7 @@ browserProof("the built view runtime imports machine source only inside its opaq
           })
           ;(window as Window & { viewPort?: MessagePort }).viewPort = channel.port
           void fetch("/v1/views/workers/bundle").then(response => response.text()).then(source => channel.port.postMessage({ kind: "load", href: "/v1/views/workers/bundle", source,
-            context: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
+            station: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
             region: { draw: null, sessions: [], frame: null },
           }))
         }
@@ -170,14 +170,14 @@ browserProof("the built view runtime imports machine source only inside its opaq
     await region.click()
     await page.frameLocator("iframe").getByRole("button", { name: "Isolated region 1 imports 1 draw 0" }).waitFor({ state: "visible" })
     await page.evaluate(() => (window as Window & { viewPort?: MessagePort }).viewPort!.postMessage({ kind: "update",
-      context: { id: "workers", title: "Workers", sessions: [], draw: { value: 2 }, frame: null, view: null },
+      station: { id: "workers", title: "Workers", sessions: [], draw: { value: 2 }, frame: null, view: null },
       region: { draw: { value: 2 }, sessions: [], frame: null },
     }))
     await page.frameLocator("iframe").getByRole("button", { name: "Isolated region 1 imports 1 draw 2" }).waitFor({ state: "visible" })
     const renderedBeforeError = await page.evaluate(() => (window as Window & { renderedCount?: number }).renderedCount)
     await page.evaluate(() => (window as Window & { viewPort?: MessagePort }).viewPort!.postMessage({ kind: "load", href: "/v1/views/workers/bad",
       source: 'export default function Region(){ throw new Error("render exploded") }',
-      context: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
+      station: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
       region: { draw: null, sessions: [], frame: null },
     }))
     expect(await page.evaluate(() => (window as Window & { viewFailure?: Promise<string> }).viewFailure!)).toBe("render exploded")

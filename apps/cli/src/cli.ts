@@ -1,7 +1,7 @@
 /**
  * `tend` — the catalogue, projected a third time.
  *
- * The daemon already describes every verb, read, and context action to two
+ * The daemon already describes every verb, read, and station action to two
  * callers: the agent (as tools) and the app (as affordances). This is the
  * same catalogue for a shell: a cron job, an alias, another agent, a person
  * at a terminal. Nothing here decides anything — every command is one wire
@@ -12,7 +12,7 @@
  * Verbs carry a minted invocationId so a retried shell command replays the
  * stored answer instead of acting twice; reads carry none. Which is which
  * comes from the catalogue's own source (`TEND_TOOL_DEFINITIONS`, pinned to
- * the interface), never guessed — an action (`actions.<context>.<name>`) is
+ * the interface), never guessed — an action (`actions.<station>.<name>`) is
  * always an invocation.
  *
  * Pure: `runTendCli(argv, io)` takes its fetch, environment, and output as
@@ -96,17 +96,17 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend tools [name]                        the catalogue, or one entry's input schema
   tend call <name> [--input <json>] [k=v…] any procedure — a verb, a read, actions.<ctx>.<name>
   tend board                               one board snapshot
-  tend comments [<board>] [--session <id>] [--context <id>] [--state open|resolved|all]
+  tend comments [<board>] [--session <id>] [--station <id>] [--state open|resolved|all]
                                            the person's sent comments on a board (open by default)
-  tend reply <board> <comment> <body…> [--session <id>] [--context <id>]
+  tend reply <board> <comment> <body…> [--session <id>] [--station <id>]
                                            a reply under a sent comment, in your hand
-  tend resolve <board> <comment> [--session <id>] [--context <id>]
-  tend sessions [--context <id>]           every session, flat
-  tend spawn <context> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]
+  tend resolve <board> <comment> [--session <id>] [--station <id>]
+  tend sessions [--station <id>]           every session, flat
+  tend spawn <station> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]
   tend send <session> <body…>              mail to a session
   tend prompt <session> <message…> [--mode steer|followUp]
-  tend action <context> <name> [--input <json>] [k=v…]
-  tend draw <context> --input <json>
+  tend action <station> <name> [--input <json>] [k=v…]
+  tend draw <station> --input <json>
   tend gateway                             the phone gateway: address, code, paired phones
   tend diagnose [--lines <n>] [--export <file>]
                                            the daemon log's tail (default 100 lines); --export also
@@ -153,7 +153,7 @@ const FLAGS_WITH_VALUES = new Set([
   "invocation-id",
   "deadline",
   "input",
-  "context",
+  "station",
   "prompt",
   "cwd",
   "model",
@@ -162,6 +162,9 @@ const FLAGS_WITH_VALUES = new Set([
   "lines",
   "export",
 ])
+
+/** Options spelled before the station rename, read as the option they became. */
+const PRE_RENAME_FLAGS: Readonly<Record<string, string>> = { context: "station" }
 
 const jsonOrString = (raw: string): unknown => {
   try {
@@ -191,12 +194,13 @@ export const parseArguments = (argv: readonly string[]): Parsed => {
     if (argument.startsWith("--")) {
       const body = argument.slice(2)
       const equals = body.indexOf("=")
-      const name = equals === -1 ? body : body.slice(0, equals)
+      const spelled = equals === -1 ? body : body.slice(0, equals)
+      const name = PRE_RENAME_FLAGS[spelled] ?? spelled
       if (!FLAGS_WITH_VALUES.has(name)) {
-        throw new UsageError(`Unknown option --${name}.`)
+        throw new UsageError(`Unknown option --${spelled}.`)
       }
       const value = equals === -1 ? argv[++index] : body.slice(equals + 1)
-      if (value === undefined) throw new UsageError(`--${name} needs a value.`)
+      if (value === undefined) throw new UsageError(`--${spelled} needs a value.`)
       flags.set(name, value)
       continue
     }
@@ -250,13 +254,13 @@ const decodeCatalogue = (answer: unknown): CatalogueEntry[] => {
 
 const kindOf = (name: string): "verb" | "read" => (READS.has(name) ? "read" : "verb")
 
-const flattenSessions = (snapshot: WireSnapshot, contextId?: string) =>
-  snapshot.contexts
-    .filter((context) => contextId === undefined || context.id === contextId)
-    .flatMap((context) =>
-      context.sessions.map((session) => ({
+const flattenSessions = (snapshot: WireSnapshot, stationId?: string) =>
+  snapshot.stations
+    .filter((station) => stationId === undefined || station.id === stationId)
+    .flatMap((station) =>
+      station.sessions.map((session) => ({
         id: session.id,
-        context: context.id,
+        station: station.id,
         displayName: session.displayName,
         alive: session.alive,
         machine: session.machine,
@@ -335,14 +339,14 @@ export const runTendCli = async (
   })
   const mint = () => parsed.flags.get("invocation-id") ?? io.invocationId?.() ?? crypto.randomUUID()
 
-  /** The board's holder as the flags name it: a session, a context, or —
+  /** The board's holder as the flags name it: a session, a station, or —
    *  for a session token — neither, its own being implied. */
-  const boardAddress = (): { session?: string; context?: string } => {
+  const boardAddress = (): { session?: string; station?: string } => {
     const session = parsed.flags.get("session")
-    const context = parsed.flags.get("context")
+    const station = parsed.flags.get("station")
     return {
       ...(session === undefined ? {} : { session }),
-      ...(context === undefined ? {} : { context }),
+      ...(station === undefined ? {} : { station }),
     }
   }
 
@@ -561,14 +565,14 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "sessions": {
-        print(flattenSessions(await firstSnapshot(), parsed.flags.get("context")))
+        print(flattenSessions(await firstSnapshot(), parsed.flags.get("station")))
         return EXIT_OK
       }
       case "spawn": {
-        const [contextId, displayName] = need(
+        const [stationId, displayName] = need(
           parsed,
           2,
-          "tend spawn <context> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]",
+          "tend spawn <station> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]",
         )
         const model = parsed.flags.get("model")
         const slash = model?.indexOf("/") ?? -1
@@ -580,7 +584,7 @@ export const runTendCli = async (
         const thinkingLevel = parsed.flags.get("thinking")
         print(
           await invoke("sessions.spawn", {
-            contextId,
+            stationId,
             displayName,
             conversation: {
               ...(prompt === undefined ? {} : { prompt }),
@@ -617,8 +621,8 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "action": {
-        const [contextId, name] = need(parsed, 2, "tend action <context> <name> [--input <json>] [k=v…]")
-        print(await invoke(`actions.${contextId}.${name}`, inputFrom(parsed)))
+        const [stationId, name] = need(parsed, 2, "tend action <station> <name> [--input <json>] [k=v…]")
+        print(await invoke(`actions.${stationId}.${name}`, inputFrom(parsed)))
         return EXIT_OK
       }
       case "gateway": {
@@ -627,10 +631,10 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "draw": {
-        const [contextId] = need(parsed, 1, "tend draw <context> --input <json>")
+        const [stationId] = need(parsed, 1, "tend draw <station> --input <json>")
         const view = parsed.flags.get("input")
         if (view === undefined) throw new UsageError("tend draw needs --input <json>.")
-        print(await invoke("draw", { contextId, view: JSON.parse(view) as unknown }))
+        print(await invoke("draw", { stationId, view: JSON.parse(view) as unknown }))
         return EXIT_OK
       }
       default:

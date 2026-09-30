@@ -15,7 +15,7 @@ const conversation = (
   terminalSessionId: null,
   token: "t",
   launch: { executable: "bun", args: [] },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   run: {
     kind: "conversation",
     program: "pi",
@@ -31,7 +31,7 @@ const documentWith = (sessions: SessionRecord[]): StateDocument => ({
   invocations: {},
   retainedInvocations: [],
   requests: [],
-  contexts: [
+  stations: [
     {
       id: "workers",
       title: "Workers",
@@ -137,13 +137,13 @@ describe("the boot revive sweep", () => {
     expect(result).toEqual({ attempted: [], failed: [] })
   })
 
-  test("each daemon revives only its own sessions across contexts", async () => {
+  test("each daemon revives only its own sessions across stations", async () => {
     const document = documentWith([
       conversation("local-a", { restedByDaemon: true }),
       conversation("remote-a", { restedByDaemon: true, machine: "devbox" }),
     ])
-    document.contexts.push({
-      ...document.contexts[0]!,
+    document.stations.push({
+      ...document.stations[0]!,
       id: "prs",
       title: "PRs",
       sessions: [

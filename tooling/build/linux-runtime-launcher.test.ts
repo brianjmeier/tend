@@ -47,39 +47,39 @@ test("the linux runtime launcher loads an external bundle that retains Bun.build
   }
 })
 
-test("an external daemon bundle can relaunch its context discovery worker", async () => {
+test("an external daemon bundle can relaunch its station discovery worker", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-linux-worker-test-"))
-  const contextDirectory = join(root, "sample")
+  const stationDirectory = join(root, "sample")
   const entryPath = join(root, "entry.ts")
   const bundlePath = join(root, "daemon.mjs")
   const answerPath = join(root, "answer.json")
 
   try {
-    await mkdir(contextDirectory, { recursive: true })
+    await mkdir(stationDirectory, { recursive: true })
     await writeFile(
-      join(contextDirectory, "tend.context.ts"),
-      `import { defineContext, local } from "tend"
-export default defineContext({ id: "sample", title: "Sample", machine: local({ terminal: "zellij" }) })`,
+      join(stationDirectory, "tend.station.ts"),
+      `import { defineStation, local } from "tend"
+export default defineStation({ id: "sample", title: "Sample", machine: local({ terminal: "zellij" }) })`,
     )
     await writeFile(
-      join(contextDirectory, "tend.view.tsx"),
+      join(stationDirectory, "tend.view.tsx"),
       `export default function View() { return "Sample" }`,
     )
     await writeFile(
       entryPath,
       [
         `import { createDaemonRuntime } from ${JSON.stringify(new URL("../../apps/daemon/src/runtime/daemon-runtime.ts", import.meta.url).pathname)}`,
-        `import { fingerprintContextDirectories } from ${JSON.stringify(new URL("../../apps/daemon/src/contexts/context-discovery.ts", import.meta.url).pathname)}`,
-        `import { runContextDiscoveryWorker } from ${JSON.stringify(new URL("../../apps/daemon/src/contexts/context-discovery-worker-entry.ts", import.meta.url).pathname)}`,
-        `import { CONTEXT_DISCOVERY_WORKER_FLAG, SIDECAR_ENTRY_SYMBOL_KEY } from ${JSON.stringify(new URL("../../apps/daemon/src/contexts/context-discovery-worker-protocol.ts", import.meta.url).pathname)}`,
+        `import { fingerprintStationDirectories } from ${JSON.stringify(new URL("../../apps/daemon/src/stations/station-discovery.ts", import.meta.url).pathname)}`,
+        `import { runStationDiscoveryWorker } from ${JSON.stringify(new URL("../../apps/daemon/src/stations/station-discovery-worker-entry.ts", import.meta.url).pathname)}`,
+        `import { STATION_DISCOVERY_WORKER_FLAG, SIDECAR_ENTRY_SYMBOL_KEY } from ${JSON.stringify(new URL("../../apps/daemon/src/stations/station-discovery-worker-protocol.ts", import.meta.url).pathname)}`,
         "Reflect.set(globalThis, Symbol.for(SIDECAR_ENTRY_SYMBOL_KEY), true)",
-        "const workerFlag = Bun.argv.indexOf(CONTEXT_DISCOVERY_WORKER_FLAG)",
+        "const workerFlag = Bun.argv.indexOf(STATION_DISCOVERY_WORKER_FLAG)",
         "if (workerFlag >= 0) {",
-        "  await runContextDiscoveryWorker(Bun.argv[workerFlag + 1], Bun.argv[workerFlag + 2])",
+        "  await runStationDiscoveryWorker(Bun.argv[workerFlag + 1], Bun.argv[workerFlag + 2])",
         "} else {",
         "  const runtime = createDaemonRuntime()",
         "  try {",
-        "  const fingerprints = await fingerprintContextDirectories([Bun.argv[3]!], { runtime })",
+        "  const fingerprints = await fingerprintStationDirectories([Bun.argv[3]!], { runtime })",
         "  await Bun.write(Bun.argv[4]!, JSON.stringify(fingerprints))",
         "  } finally { await runtime.dispose() }",
         "}",
@@ -101,7 +101,7 @@ export default defineContext({ id: "sample", title: "Sample", machine: local({ t
         process.execPath,
         new URL("./linux-runtime-launcher.ts", import.meta.url).pathname,
         bundlePath,
-        contextDirectory,
+        stationDirectory,
         answerPath,
       ],
       stderr: "pipe",

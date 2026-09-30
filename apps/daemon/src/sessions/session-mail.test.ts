@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
@@ -28,7 +29,7 @@ import {
   MAIL_MAX_BODY_BYTES,
   MAIL_MAX_MESSAGES,
 } from "./session-mail"
-import { projectSnapshot, withConversationRun, type ContextRecord } from "../state/state-document"
+import { projectSnapshot, withConversationRun, type StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import type { Terminal } from "../../../../packages/tend/src/index"
@@ -63,7 +64,7 @@ const fakeTimers = () => {
   }
 }
 
-const bareContext = (id: string): ContextRecord => ({
+const bareStation = (id: string): StationRecord => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -112,7 +113,7 @@ const openWorld = async (): Promise<World> => {
 
   await writer.write((document) => ({
     ...document,
-    contexts: [bareContext("workers"), bareContext("planner")],
+    stations: [bareStation("workers"), bareStation("planner")],
   }))
   const fake = fakeTerminal()
   const { timers, scheduled } = fakeTimers()
@@ -151,12 +152,12 @@ const spawn = async (world: World, displayName = "Worker") => {
 const sessionRecord = (world: World, id: string) =>
   world.writer
     .current()
-    .contexts.flatMap((context) => context.sessions)
+    .stations.flatMap((station) => station.sessions)
     .find((session) => session.id === id)
 
 const wireSession = (world: World, id: string) =>
   projectSnapshot(world.writer.current())
-    .contexts.flatMap((context) => context.sessions)
+    .stations.flatMap((station) => station.sessions)
     .find((session) => session.id === id)
 
 const asUser = { kind: "user" } as const
@@ -172,9 +173,9 @@ const becomeConversation = async (
 ) =>
   world.writer.write((document) => ({
     ...document,
-    contexts: document.contexts.map((context) => ({
-      ...context,
-      sessions: context.sessions.map((session) =>
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session) =>
         session.id === id
           ? withConversationRun(
               {
@@ -234,19 +235,28 @@ describe("send", () => {
     const id = await spawn(world)
     const input = { id, body: "Handle rest signal one", requestId: "double-signal-one" }
     await Promise.all([
-      world.host.mail.send(input, { kind: "context", contextId: "day" }),
-      world.host.mail.send(input, { kind: "context", contextId: "day" }),
+      world.host.mail.send(input, { kind: "station", stationId: "day" }),
+      world.host.mail.send(input, { kind: "station", stationId: "day" }),
     ])
     expect(sessionRecord(world, id)!.mail).toMatchObject({ revision: 1, messages: [{ body: input.body }] })
-    await expect(world.host.mail.send({ ...input, body: "Different claim" }, { kind: "context", contextId: "day" })).rejects.toThrow("changed on retry")
-    await world.host.mail.send(input, { kind: "context", contextId: "workers" })
+    await expect(world.host.mail.send({ ...input, body: "Different claim" }, { kind: "station", stationId: "day" })).rejects.toThrow("changed on retry")
+    await world.host.mail.send(input, { kind: "station", stationId: "workers" })
     expect(sessionRecord(world, id)!.mail?.messages).toHaveLength(2)
+  })
+
+  test("a send's id is the one a build before the station rename gave it, so a retry across the upgrade is not delivered twice", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await world.host.mail.send({ id, body: "Claimed", requestId: "reply-7" }, { kind: "station", stationId: "workers" })
+    const preRenameId = `msg-req-${createHash("sha256")
+      .update(JSON.stringify([id, { kind: "context", contextId: "workers" }, "reply-7"])).digest("hex")}`
+    expect(sessionRecord(world, id)!.mail!.messages.map((message) => message.id)).toEqual([preRenameId])
   })
 
   test("a conditional send checks input revision in the writer and an exact retry survives an advance", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    const author = { kind: "context", contextId: "workers" } as const
+    const author = { kind: "station", stationId: "workers" } as const
     const input = { id, body: "Fallback", requestId: "fallback-1", expectedInputRevision: 0 }
     await world.host.mail.send(input, author)
     await world.host.mail.send({ id, body: "Human answer", requestId: "answer-1", advanceInputRevision: true }, author)
@@ -266,7 +276,7 @@ describe("send", () => {
     expect(sessionRecord(world, id)!.inputRevision).toBe(1)
     await expect(world.host.mail.send({
       id, body: "Stale fallback", requestId: "fallback-after-user", expectedInputRevision: 0,
-    }, { kind: "context", contextId: "workers" })).rejects.toThrow("input revision changed")
+    }, { kind: "station", stationId: "workers" })).rejects.toThrow("input revision changed")
     await world.host.mail.send(userInput, asUser)
     expect(sessionRecord(world, id)!.inputRevision).toBe(1)
     expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(1)
@@ -284,16 +294,16 @@ describe("send", () => {
     expect(sessionRecord(world, id)!.inputRevision).toBe(1)
     await expect(world.host.mail.send({
       id, body: "Old default", expectedInputRevision: 0,
-    }, { kind: "context", contextId: "workers" })).rejects.toThrow("input revision changed")
+    }, { kind: "station", stationId: "workers" })).rejects.toThrow("input revision changed")
   })
 
-  test("only a trusted context may mark a human answer delivery", async () => {
+  test("only a trusted station may mark a human answer delivery", async () => {
     const world = await openWorld()
     const id = await spawn(world)
     await expect(world.host.mail.send({ id, body: "forged", advanceInputRevision: true },
-      { kind: "agent", sessionId: id })).rejects.toThrow("Only trusted context code")
+      { kind: "agent", sessionId: id })).rejects.toThrow("Only trusted station code")
     await expect(world.host.mail.send({ id, body: "forged", advanceInputRevision: true },
-      asUser)).rejects.toThrow("Only trusted context code")
+      asUser)).rejects.toThrow("Only trusted station code")
     expect(sessionRecord(world, id)!.mail).toBeUndefined()
     expect(sessionRecord(world, id)!.inputRevision ?? 0).toBe(0)
   })
@@ -319,15 +329,15 @@ describe("send", () => {
     })
   })
 
-  test("a context speaks in its own voice through the handle's verb", async () => {
+  test("a station speaks in its own voice through the handle's verb", async () => {
     const world = await openWorld()
     const id = await spawn(world)
 
-    await world.host.verbsFor("planner").send({ id, body: "from a context" })
+    await world.host.verbsFor("planner").send({ id, body: "from a station" })
 
     expect(sessionRecord(world, id)!.mail!.messages[0]!.from).toEqual({
-      kind: "context",
-      contextId: "planner",
+      kind: "station",
+      stationId: "planner",
     })
   })
 
@@ -507,9 +517,9 @@ describe("send", () => {
     const id = await spawn(world)
     await world.writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
           session.id === id
             ? {
                 ...session,
@@ -548,9 +558,9 @@ describe("send", () => {
     const id = await spawn(world)
     await world.writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
           session.id === id
             ? {
                 ...session,
@@ -867,8 +877,8 @@ describe("await", () => {
     )
     await expect(
       world.host.mail.await({ message: { afterRevision: 0 } }, {
-        kind: "context",
-        contextId: "planner",
+        kind: "station",
+        stationId: "planner",
       }),
     ).rejects.toThrow(
       "A mail wait belongs to a session's own inbox; only a session credential holds one.",
@@ -902,7 +912,7 @@ describe("the mailbox rides its session's life", () => {
 
     const moved = world.writer
       .current()
-      .contexts.find((context) => context.id === "planner")!
+      .stations.find((station) => station.id === "planner")!
       .sessions.find((session) => session.id === id)!
     expect(moved.mail!.revision).toBe(1)
     expect(moved.mail!.messages[0]!.body).toBe("before the move")
@@ -944,7 +954,7 @@ describe("the mailbox rides its session's life", () => {
 
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const fake = fakeTerminal()
     const host = createSessionHost({ scope: runtime.scope("services"),
@@ -955,7 +965,7 @@ describe("the mailbox rides its session's life", () => {
     const { id } = await host
       .verbsFor("workers")
       .spawn({ displayName: "Worker", launch: { executable: "pi" } })
-    const author = { kind: "context", contextId: "workers" } as const
+    const author = { kind: "station", stationId: "workers" } as const
     const input = { id, body: "durable", requestId: "before-restart", expectedInputRevision: 0 }
     await host.mail.send(input, author)
     await host.mail.send({ id, body: "answer", requestId: "answer-before-restart", advanceInputRevision: true }, author)
@@ -965,14 +975,14 @@ describe("the mailbox rides its session's life", () => {
     const restored = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const session = restored
       .current()
-      .contexts.flatMap((context) => context.sessions)
+      .stations.flatMap((station) => station.sessions)
       .find((candidate) => candidate.id === id)!
 
     expect(session.mail!.messages.map((message) => message.body)).toEqual(["durable", "answer"])
     expect(session.inputRevision).toBe(2)
     const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored })
     await restoredMail.send(input, author)
-    expect(restored.current().contexts[0]!.sessions[0]!.mail!.revision).toBe(2)
+    expect(restored.current().stations[0]!.sessions[0]!.mail!.revision).toBe(2)
     await expect(restoredMail.send({ ...input, expectedInputRevision: 1 }, author)).rejects.toThrow("changed on retry")
     await restored.close()
   })

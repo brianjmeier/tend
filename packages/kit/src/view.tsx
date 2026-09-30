@@ -1,8 +1,8 @@
 /**
- * The view runtime a context's `tend.view.tsx` composes against — the half
+ * The view runtime a station's `tend.view.tsx` composes against — the half
  * of the old `tend/ui` that was never a component library: the §8 props
  * (`RegionProps`, `DeskProps`), the provider the shell wraps a region in,
- * the hooks that read it (`useContextView`, `useSessionAffordances`,
+ * the hooks that read it (`useStationView`, `useSessionAffordances`,
  * `useDispatch`), the controls a view runs its verbs through
  * (`useControls`), a selection over its rows (`useSelection`), and the
  * three pieces that land in the shell's title slot (`RegionIntake`,
@@ -10,7 +10,7 @@
  *
  * Utilities only (h1 kit-first). Slice 6 moved these here from
  * `tend-ui.tsx` and deleted the rest of that file with `styles.css`
- * (ledger 116: tend/ui was legacy; contexts import `tend/kit`).
+ * (ledger 116: tend/ui was legacy; stations import `tend/kit`).
  */
 
 import {
@@ -30,7 +30,7 @@ import { createPortal } from "react-dom"
 
 import { Switch as BaseSwitch } from "@base-ui/react/switch"
 
-import type { ContextSearchPreview } from "../../protocol/src/presentation"
+import type { StationSearchPreview } from "../../protocol/src/presentation"
 import type { ConversationPresentation } from "./conversation"
 import type { SettingField } from "../../tend/src/settings"
 import type { ConversationProgramsAnswer } from "../../tend/src/handle"
@@ -59,7 +59,7 @@ export type {
   TendBoardStation,
   TendBoardMachinePin,
   TendBoardSession,
-  TendContextAction,
+  TendStationAction,
   TendMailboxPage,
   TendSessionMessage,
 } from "../../protocol/src/client"
@@ -75,12 +75,12 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     displayName: string
     subtitle?: string
     /** What the session is on: `{kind, id, url?, target?}` chips. */
-    refs?: Array<{ kind: string; id: string; url?: string; target?: { context: string; desk: string } }>
+    refs?: Array<{ kind: string; id: string; url?: string; target?: { station: string; desk: string } }>
     alive: boolean
     machine: string
     terminal: string
     mail: { revision: number; count: number }
-    card: { context: Card | null; agent: unknown }
+    card: { station: Card | null; agent: unknown }
     conversation?: {
       program: string
       status: "idle" | "running" | "compacting" | "waiting" | "exited"
@@ -121,10 +121,10 @@ export type IntakePrefill = {
 export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePrefill }
 
 /** The program a session started from this region's intake wears (AG-03).
- *  Present when the context declares an agent: the intake then draws the
+ *  Present when the station declares an agent: the intake then draws the
  *  same provider picker a conversation has, defaulting to that agent, by
  *  the name and mark the snapshot carries for it. `programs` is the
- *  picker's read (`contexts.programs`); `run` runs the intake's submit
+ *  picker's read (`stations.programs`); `run` runs the intake's submit
  *  with the dispatches it makes tied to the picked program — a
  *  conversation the action spawns without naming one starts on it. The
  *  tie holds from the submit's call until the answer it returns settles,
@@ -167,18 +167,18 @@ export type CommandCenterItem = {
   readonly icon?: IconName
   readonly checked?: boolean
   readonly disabled?: boolean
-  readonly preview?: ContextSearchPreview
+  readonly preview?: StationSearchPreview
   readonly onSelect: () => CommandCenterMode | void
 }
 
 export type RegionStage = {
-  /** Supply a context page's command mode while it is mounted. The shell
+  /** Supply a station page's command mode while it is mounted. The shell
    * opens it on ⌘K when that page is the focused pane. */
   readonly registerCommandCenter?: (mode: () => CommandCenterMode) => () => void
   /** Open the shared command center with an authored mode. Dispose when the
    * supplying view unmounts; disposal only closes this particular opening. */
   readonly openCommandCenter?: (mode: CommandCenterMode) => () => void
-  /** Take me to this session's place: its own context's desk, keyed
+  /** Take me to this session's place: its own station's desk, keyed
    *  `session:<id>` (`sessionKey`), in the focused pane, beside it or as a
    *  new tab (DK-09). There is no second destination — a session view and a
    *  desk are the same surface now — so a row that opens a session and a
@@ -186,11 +186,11 @@ export type RegionStage = {
    *  IS a session (the Workers page) calls `open` below with `sessionKey`
    *  and reaches the same tab. Absent in a harness or on the phone. */
   readonly openSession?: (sessionId: string, how: SessionOpening) => void
-  /** Take me to a desk in another context (the desk a session's ref
-   *  targets, say): `open` above lands on this context's desks alone, and
+  /** Take me to a desk in another station (the desk a session's ref
+   *  targets, say): `open` above lands on this station's desks alone, and
    *  `openSession` on a session's, so this is the hand for a desk that is
    *  neither. In place unless told otherwise. Absent in a harness. */
-  readonly openDesk?: (target: { readonly context: string; readonly desk: string }, how?: SessionOpening) => void
+  readonly openDesk?: (target: { readonly station: string; readonly desk: string }, how?: SessionOpening) => void
   /** This station's own settings, as the daemon lists them, with the two
    *  hands a page may lend the person: save the file, or hand the refusal
    *  to an agent. Absent when the station declares nothing to configure. */
@@ -247,7 +247,7 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
   /** The key on the stage — never null inside a Desk. */
   staged: string
   /** The user's catalogued session rename verb, limited to sessions this
-   *  context owns. For a desk that prints a session title of its own;
+   *  station owns. For a desk that prints a session title of its own;
    *  absent in a standalone preview or harness. */
   renameSession?: (id: string, displayName: string) => Promise<void>
   /** The shell's conversation for any session on the board; renders nothing
@@ -255,9 +255,9 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  `attach` is asked at each send for a block to ride the words — a desk's
    *  selection, under its own `[tend …]` header — the way the board delta
    *  rides; null attaches nothing. Two named places take whatever the
-   *  context draws for the conversation: `head` stands between the session's
+   *  station draws for the conversation: `head` stands between the session's
    *  header and the words, above the transcript's scroll — what is read
-   *  before the words (a context's own strip: the checks it keeps for this
+   *  before the words (a station's own strip: the checks it keeps for this
    *  session, a cue, a warning); `composerLead` is drawn directly above the
    *  composer, in its column — where what rides the next message is named
    *  (the desk's attachment card). Tend draws neither of its own. */
@@ -269,7 +269,7 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
     /** Partial overrides of the session owner's authored conversation parts.
      * Omitted parts inherit; null hides a part without replacing its host. */
     readonly presentation?: ConversationPresentation
-    /** A context desk may route a person's prose through one of its actions;
+    /** A station desk may route a person's prose through one of its actions;
      * the shell still owns draft, attachment, mode and retry behavior. */
     readonly onPrompt?: (input: {
       readonly message: string
@@ -279,7 +279,7 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
     }) => Promise<void>
   }>
   /** The shell's whiteboard for any board on the board: a conversation's
-   *  by session, or a context's own by `{ context }` — a PR's drawing that
+   *  by session, or a station's own by `{ station }` — a PR's drawing that
    *  outlives its lanes. `boardId` opens that board, empty until the first
    *  stroke when it does not exist yet. Fills its flex parent.
    *
@@ -418,7 +418,7 @@ export interface SessionAffordances {
   readonly takeOver: (session: TendBoardSession) => void
   readonly kill: (session: TendBoardSession) => void
   readonly revive: (session: TendBoardSession) => void
-  readonly move: (session: TendBoardSession, contextId: string) => void
+  readonly move: (session: TendBoardSession, stationId: string) => void
   readonly archive: (session: TendBoardSession) => void
   readonly rename: (session: TendBoardSession, displayName: string) => Promise<void>
   readonly messages: (session: TendBoardSession, afterRevision: number) => Promise<TendMailboxPage>
@@ -430,7 +430,7 @@ export interface SessionAffordances {
 }
 
 export interface TendViewRuntime {
-  readonly context: TendBoardStation
+  readonly station: TendBoardStation
   readonly titleId: string
   readonly affordances?: SessionAffordances
   readonly cardOrder?: readonly string[]
@@ -441,13 +441,13 @@ export interface TendViewRuntime {
   readonly onTitleActions?: (element: HTMLElement | null) => void
   readonly intakeRequest?: IntakeRequest
   readonly consumeIntake?: () => void
-  /** The start picker's hands (AG-03); absent when the context declares no
+  /** The start picker's hands (AG-03); absent when the station declares no
    *  agent, and the intake draws no picker. */
   readonly start?: RegionStart
-  /** Ask the shell to reload authored contexts through its existing receipt fence. */
-  readonly reloadContexts?: (contextIds: readonly string[]) => Promise<void>
+  /** Ask the shell to reload authored stations through its existing receipt fence. */
+  readonly reloadStations?: (stationIds: readonly string[]) => Promise<void>
   /** Apply opaque configuration keys after their authored views are active. */
-  readonly applyContextConfiguration?: (targets: readonly { readonly contextId: string; readonly key: string }[]) => Promise<void>
+  readonly applyStationConfiguration?: (targets: readonly { readonly stationId: string; readonly key: string }[]) => Promise<void>
   /** The shell's hands on a session row, for the default interior (a view
    *  gets the same on its props). */
   readonly stage?: RegionStage
@@ -474,7 +474,9 @@ export function TendViewProvider({ runtime, children }: { readonly runtime: Tend
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>
 }
 
-export const useContextView = (): TendBoardStation => useRuntime().context
+export const useStationView = (): TendBoardStation => useRuntime().station
+/** @deprecated alias, dies in the alpha after this one ships */
+export const useContextView = useStationView
 
 /** The stamp a view prints its ages against: the shell's ticking clock
  *  where there is one, this machine's otherwise. */
@@ -560,7 +562,7 @@ export function RegionIntake({
   readonly openRequest?: number
   readonly children: ReactNode
 }) {
-  const { titleActions, addsSessions, intakeRequest, consumeIntake, context, start } = useRuntime()
+  const { titleActions, addsSessions, intakeRequest, consumeIntake, station, start } = useRuntime()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [queued, setQueued] = useState(false)
@@ -600,8 +602,8 @@ export function RegionIntake({
       setOpen(true)
     }
   }, [openRequest])
-  /* ledger 124 (a): the card closes as soon as a session of this context
-     appears on the snapshot. A context answers its own action when the seat
+  /* ledger 124 (a): the card closes as soon as a session of this station
+     appears on the snapshot. A station answers its own action when the seat
      is ready (a minute on some), and the session stands on the board long
      before that — the arrival is the daemon's fact, so the card waits on it
      and not on the answer. The ids standing at the submit; null while
@@ -611,8 +613,8 @@ export function RegionIntake({
      begins. Without an authored identity for that arrival, its own answer
      is the safe close signal; immediate starts still close early on arrival. */
   const queuedSubmit = useRef(false)
-  const sessions = useRef(context.sessions)
-  sessions.current = context.sessions
+  const sessions = useRef(station.sessions)
+  sessions.current = station.sessions
   const close = useCallback(() => {
     awaited.current = null
     queuedSubmit.current = false
@@ -620,14 +622,14 @@ export function RegionIntake({
     setProgram(null)
     setQueued(false)
   }, [])
-  const roster = context.sessions.map((session) => session.id).join(" ")
+  const roster = station.sessions.map((session) => session.id).join(" ")
   useEffect(() => {
     const standing = awaited.current
     if (standing === null) return
-    if (!context.sessions.some((session) => !standing.has(session.id))) return
+    if (!station.sessions.some((session) => !standing.has(session.id))) return
     setPending(false)
     close()
-  }, [roster, context.sessions, close])
+  }, [roster, station.sessions, close])
   const insideIntake = useCallback(
     (target: EventTarget | null) =>
       target instanceof Node && (card.current?.contains(target) === true || press.current?.contains(target) === true),
@@ -642,7 +644,7 @@ export function RegionIntake({
     setQueued(false)
     setRefusal(undefined)
     queuedSubmit.current = false
-    awaited.current = new Set(context.sessions.map((session) => session.id))
+    awaited.current = new Set(station.sessions.map((session) => session.id))
     const controller = new AbortController()
     submitted.current = controller
     /* The pick rides the dispatches this submit makes (AG-03): the view's
@@ -690,7 +692,7 @@ export function RegionIntake({
      bottom sheet, as every other choice row of the screen opens. */
   const programPicker =
     start === undefined ? null : (
-      <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row={phone} blocked={pending} />
+      <ProgramPicker stationId={station.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row={phone} blocked={pending} />
     )
   const picker =
     programPicker === null || phone ? programPicker : (

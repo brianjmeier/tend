@@ -31,8 +31,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { buildContextViewModule } from "../../../apps/daemon/src/contexts/context-view"
-import { publishContextViewRuntime } from "../../renderer/src/contexts/tend-view-runtime"
+import { buildStationViewModule } from "../../../apps/daemon/src/stations/station-view"
+import { publishStationViewRuntime } from "../../renderer/src/stations/tend-view-runtime"
 import { setScreenWidth } from "../../renderer/test-support/test-dom"
 import { installEditMenu, type EditMenuItem } from "./edit-menu"
 import { anchorFor, bubblePlace, FileEditor, type FileEditorStatus, type MeasuredView } from "./file-editor"
@@ -561,15 +561,15 @@ describe("the served tend/kit runtime", () => {
   test("an authored view imports the editor, the controller and the stores from tend/kit, and the published runtime answers the kit's own values", async () => {
     const names = ["FileEditor", "createFileEditorController", "memoryDraftStore", "webStorageDraftStore", "draftKey"]
     const root = mkdtempSync(join(tmpdir(), "tend-file-editor-view-"))
-    const directory = join(root, "contexts", "demo")
+    const directory = join(root, "stations", "demo")
     mkdirSync(directory, { recursive: true })
     const viewPath = join(directory, "tend.view.tsx")
     writeFileSync(viewPath, [
       `import { ${names.join(", ")} } from "tend/kit"`,
       `export default function View() { return [${names.join(", ")}] }`,
     ].join("\n"))
-    const built = await buildContextViewModule(viewPath)
-    publishContextViewRuntime()
+    const built = await buildStationViewModule(viewPath)
+    publishStationViewRuntime()
     const published = Reflect.get(globalThis, Symbol.for("tend.view.tend/kit")) as Record<string, unknown>
     for (const name of names) {
       expect(built).toContain(`runtime["${name}"]`)

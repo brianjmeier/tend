@@ -14,7 +14,7 @@
  * field — dot · name · machine · state · the verbs that exist — and carries
  * the one 'New station…' affordance (CB-01): the shipped Station builder's
  * page once it is discovered, else the offer to install it as a copy
- * through the daemon's own `contexts.load` from the directory the field
+ * through the daemon's own `stations.load` from the directory the field
  * names — Tend does not know where a checkout is. Machines (TDA-17)
  * lists machines, not stations: one row per machine with its state and the
  * stations on it; Release stands beside the station it moves, with the
@@ -29,9 +29,9 @@ import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
 import { shortMachine } from "../sessions/names"
-import { FRAME_WORD, frameBusy } from "./ContextPage"
-import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF } from "./palette-index"
-import { beginNewContext, newContextRequestId, readNewContextRecord, settleNewContext, writeNewContextRecord, type NewContextAttempt } from "./new-context-request"
+import { FRAME_WORD, frameBusy } from "./StationPage"
+import { BUILDER_STATION_ID, builderInstalled, builderStationIdOn, DOCS_HREF } from "./palette-index"
+import { beginNewStation, newStationRequestId, readNewStationRecord, settleNewStation, writeNewStationRecord, type NewStationAttempt } from "./new-station-request"
 import { CredentialSettings } from "./CredentialSettings"
 import { PathField } from "./PathField"
 import { PhoneSettings } from "./PhoneSettings"
@@ -63,7 +63,7 @@ const APPEARANCES: ReadonlyArray<{ readonly value: TendSettings["appearance"]; r
 ]
 
 /** The fields a settings edit can name (ledger 240 #4). */
-const SETTING_KEYS = ["appearance", "contextsDirectory"] as const
+const SETTING_KEYS = ["appearance", "stationsDirectory"] as const
 
 export type SettingsPatch = Partial<TendSettings>
 
@@ -90,18 +90,18 @@ export const settingsSectionLabel = (section: string): string =>
   SECTIONS.find(([id]) => id === section)?.[1] ?? section
 
 /** What 'New station…' offers (CB-01): the shipped Station builder
- *  template copied — never linked — into the configured contexts
- *  directory through the daemon's `contexts.load`, where discovery
+ *  template copied — never linked — into the configured stations
+ *  directory through the daemon's `stations.load`, where discovery
  *  activates it and its page opens. The destination is named whole, so a
  *  reader knows what would appear where. */
-export const newContextOffer = (contextsDirectory: string | undefined): string => {
-  const destination = contextsDirectory === undefined ? "the contexts directory" : `${contextsDirectory.replace(/\/+$/, "")}/${BUILDER_CONTEXT_ID}`
-  return `New station… copies the shipped Station builder template into ${destination} — a copy, never a link; it refuses over an existing directory — and opens its page once the context is active.`
+export const newStationOffer = (stationsDirectory: string | undefined): string => {
+  const destination = stationsDirectory === undefined ? "the stations directory" : `${stationsDirectory.replace(/\/+$/, "")}/${BUILDER_STATION_ID}`
+  return `New station… copies the shipped Station builder template into ${destination} — a copy, never a link; it refuses over an existing directory — and opens its page once the station is active.`
 }
 
 /** Source selection fills the ordinary load field; only the explicit press
- *  copies through `contexts.load`. Native metadata may offer packaged paths. */
-export const NEW_CONTEXT_TEMPLATE = "Enter a prepared Station builder source directory on the machine holding your configuration. Choosing a path does not copy it."
+ *  copies through `stations.load`. Native metadata may offer packaged paths. */
+export const NEW_STATION_TEMPLATE = "Enter a prepared Station builder source directory on the machine holding your configuration. Choosing a path does not copy it."
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
 
@@ -109,7 +109,7 @@ const preparationExample = (source: NonNullable<TendInitialSources["preparation"
   `bun run ${shellQuote(source.script)} --source ${shellQuote(source.sourceDirectory)} --output '/absolute/path/to/new recovery'`
 
 /** The daemon takes an absolute path only; the page says so before it asks. */
-export const NEW_CONTEXT_ABSOLUTE = "The shipped template's directory must be an absolute path."
+export const NEW_STATION_ABSOLUTE = "The shipped template's directory must be an absolute path."
 
 /** The builder stands: the press is live and opens it. */
 export const BUILDER_INSTALLED = "The Station builder is installed: New station… opens its page, where Start builder… begins an ordinary session."
@@ -117,85 +117,85 @@ export const BUILDER_INSTALLED = "The Station builder is installed: New station�
 /** An admitted copy the daemon has not confirmed yet (a dropped answer, a
  *  closed pane, a restart): the page keeps its request and retries THAT —
  *  a fresh create would collide with the destination it already reserved. */
-export const NEW_CONTEXT_PENDING = (directory: string): string =>
+export const NEW_STATION_PENDING = (directory: string): string =>
   `A copy from ${directory} was sent and not confirmed. New station… sends that same request again; Start another… begins a fresh copy from the field and keeps this one on record.`
 
 /** The record could not be written, so nothing was sent: a request that
  *  lives only in this page is the recovery a restart loses. */
-export const NEW_CONTEXT_UNRECORDED =
+export const NEW_STATION_UNRECORDED =
   "Tend could not keep this copy's request on record, so nothing was sent — a request must outlive this page to be retried. Free some browser storage and press New station… again."
 
 /** The record is full of unconfirmed copies; none is dropped to make room. */
-export const NEW_CONTEXT_AT_CAPACITY = (unresolved: number): string =>
+export const NEW_STATION_AT_CAPACITY = (unresolved: number): string =>
   `${unresolved} copies were sent and not confirmed — the most Tend keeps on record. Retry one of them; a new copy is refused until one is confirmed.`
 
 /** A station the daemon refused by its settings file: the sheet is the way
  *  in, so the row says what is missing before the sheet opens. */
 export const NEEDS_SETUP = { dot: "needs" as LifeState, word: "needs setup" }
 
-/** A discovered context's standing (TDA-18): the daemon's settings refusal
+/** A discovered station's standing (TDA-18): the daemon's settings refusal
  *  when the station behind the row has one, else Tend's own frame word when
  *  it has one, else reloading · outdated · active. A frame that is failing
  *  carries its detail, printed under the row the loud way. */
-export const contextStanding = (
-  context: Pick<TendBoardStation, "frame" | "pendingVersion">,
+export const boardStanding = (
+  boardStation: Pick<TendBoardStation, "frame" | "pendingVersion">,
   reloading: boolean,
   station?: Pick<TendStation, "needsSetup">,
 ): { readonly dot: LifeState; readonly word: string; readonly failure?: string } => {
   if (station !== undefined && station.needsSetup !== undefined) return NEEDS_SETUP
-  if (context.frame !== null) {
-    const busy = frameBusy(context.frame.kind)
+  if (boardStation.frame !== null) {
+    const busy = frameBusy(boardStation.frame.kind)
     return {
       dot: busy ? "needs" : "broken",
-      word: (FRAME_WORD[context.frame.kind] ?? context.frame.kind).toLowerCase(),
-      ...(busy ? {} : { failure: context.frame.detail }),
+      word: (FRAME_WORD[boardStation.frame.kind] ?? boardStation.frame.kind).toLowerCase(),
+      ...(busy ? {} : { failure: boardStation.frame.detail }),
     }
   }
   if (reloading) return { dot: "working", word: "reloading" }
-  if (context.pendingVersion !== null) return { dot: "needs", word: "outdated" }
+  if (boardStation.pendingVersion !== null) return { dot: "needs", word: "outdated" }
   return { dot: "settled", word: "active" }
 }
 
 export type MachineRow = {
   readonly machine: string
-  /** The contexts pinned here, in pin order; a pin whose context has left
+  /** The stations pinned here, in pin order; a pin whose station has left
    *  the board keeps its id for a title. */
-  readonly contexts: readonly { readonly pin: TendBoardMachinePin; readonly context: TendBoardStation | undefined }[]
+  readonly boardStations: readonly { readonly pin: TendBoardMachinePin; readonly boardStation: TendBoardStation | undefined }[]
 }
 
 /** One row per machine (TDA-17), grouped from the pins. The wire says
- *  nothing about a machine's own reachability — a context's frame is that
- *  context's fact (a removed local context is 'unreachable' while its
- *  daemon is fine) — so the row carries no health word; each context under
+ *  nothing about a machine's own reachability — a station's frame is that
+ *  station's fact (a removed local station is 'unreachable' while its
+ *  daemon is fine) — so the row carries no health word; each station under
  *  it prints its own standing. */
 export const machineRows = (
   pins: readonly TendBoardMachinePin[],
-  contexts: readonly TendBoardStation[],
+  boardStations: readonly TendBoardStation[],
 ): readonly MachineRow[] => {
-  const byId = new Map(contexts.map((context) => [context.id, context]))
-  const machines = new Map<string, MachineRow["contexts"][number][]>()
+  const byId = new Map(boardStations.map((boardStation) => [boardStation.id, boardStation]))
+  const machines = new Map<string, MachineRow["boardStations"][number][]>()
   for (const pin of pins) {
     const rows = machines.get(pin.pinned) ?? []
-    rows.push({ pin, context: byId.get(pin.contextId) })
+    rows.push({ pin, boardStation: byId.get(pin.stationId) })
     machines.set(pin.pinned, rows)
   }
-  return [...machines.entries()].map(([machine, rows]) => ({ machine, contexts: rows }))
+  return [...machines.entries()].map(([machine, rows]) => ({ machine, boardStations: rows }))
 }
 
-/** A pinned context the snapshot no longer carries: the pin is the only
+/** A pinned station the snapshot no longer carries: the pin is the only
  *  evidence, so the row says exactly that. */
-export const NOT_ON_BOARD: ReturnType<typeof contextStanding> = { dot: "gone", word: "not on the board" }
+export const NOT_ON_BOARD: ReturnType<typeof boardStanding> = { dot: "gone", word: "not on the board" }
 
 export const stationStanding = (
   station: TendStation,
   byId: ReadonlyMap<string, TendBoardStation>,
   reloading: ReadonlySet<string>,
-): ReturnType<typeof contextStanding> => {
+): ReturnType<typeof boardStanding> => {
   /* A failed directory has no declared id yet; its repair session belongs
      to the deterministic dir: row until it evaluates. */
-  const context = byId.get(station.contextId ?? `dir:${station.name}`)
-  if (context === undefined) return station.needsSetup === undefined ? NOT_ON_BOARD : NEEDS_SETUP
-  return contextStanding(context, reloading.has(context.id), station)
+  const boardStation = byId.get(station.stationId ?? `dir:${station.name}`)
+  if (boardStation === undefined) return station.needsSetup === undefined ? NOT_ON_BOARD : NEEDS_SETUP
+  return boardStanding(boardStation, reloading.has(boardStation.id), station)
 }
 
 export const stationTitle = (station: TendStation): string =>
@@ -208,7 +208,7 @@ const stationRefusal = (error: unknown): string => {
 }
 
 /** The sentence beside Release (TDA-17): what it releases and where the
- *  context goes; or why it cannot yet. */
+ *  station goes; or why it cannot yet. */
 export const releaseSentence = (
   facts: { readonly title: string; readonly machine: string; readonly declared: string; readonly liveSessions: number },
 ): string =>
@@ -237,7 +237,7 @@ export const KEYS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [strin
       /* keys.ts: a bare ⌫ / ⌦ archives the session row that holds focus (WK-03). */
       ["⌫ · ⌦", "Archive the focused row"],
       ["⌘,", "Settings"],
-      ["⌘⇧R", "Reload contexts"],
+      ["⌘⇧R", "Reload stations"],
     ],
   ],
   [
@@ -307,7 +307,7 @@ export function SettingsPage({
   client,
   settings,
   initialSources,
-  contexts,
+  boardStations,
   stations,
   stationsRefusal,
   pins,
@@ -315,7 +315,7 @@ export function SettingsPage({
   releasing,
   onReload,
   onRelease,
-  onOpenContext,
+  onOpenStation,
   onOpenSession,
   onRefreshStations,
   directorySuggestions,
@@ -330,25 +330,25 @@ export function SettingsPage({
   readonly client: TendClientPort
   readonly settings: TendSettings | undefined
   readonly initialSources?: TendInitialSources
-  /** The snapshot's contexts: the Contexts list and the machines' tenants. */
-  readonly contexts: readonly TendBoardStation[]
+  /** The snapshot's stations: the Stations list and the machines' tenants. */
+  readonly boardStations: readonly TendBoardStation[]
   /** The stations the shell lists; this page reads them, never fetches them. */
   readonly stations: readonly TendStation[]
   /** Why the shell's last stations read failed (ST-27): said in the Shipped
    *  section in place of a list that would be wrongly empty. */
   readonly stationsRefusal?: string
   readonly pins: readonly TendBoardMachinePin[]
-  /** Contexts whose reload is in flight. */
+  /** Stations whose reload is in flight. */
   readonly reloading: ReadonlySet<string>
   readonly releasing: ReadonlySet<string>
-  /** Promote a context's waiting version — the one rebuild verb there is. */
-  readonly onReload: (contextId: string) => void
-  readonly onRelease: (contextId: string) => void
-  readonly onOpenContext: (contextId: string) => void
+  /** Promote a station's waiting version — the one rebuild verb there is. */
+  readonly onReload: (stationId: string) => void
+  readonly onRelease: (stationId: string) => void
+  readonly onOpenStation: (stationId: string) => void
   /** Open the repair conversation the daemon spawned for a station. The
    *  session may not be on the board yet when the daemon answers, so the
-   *  row's context — where the repair was spawned — rides with it. */
-  readonly onOpenSession?: (sessionId: string, contextId: string) => void
+   *  row's station — where the repair was spawned — rides with it. */
+  readonly onOpenSession?: (sessionId: string, stationId: string) => void
   /** Ask the shell to read the stations again (a verb landed, or the
    *  section opened on a list that may have moved since). */
   readonly onRefreshStations: () => void
@@ -432,10 +432,10 @@ export function SettingsPage({
         onRefreshStations()
       })
   }
-  const fixStation = (name: string, contextId: string | undefined) =>
+  const fixStation = (name: string, stationId: string | undefined) =>
     runStationVerb(name, () =>
       client.repairStation(name).then(({ sessionId }) => {
-        openSession(sessionId, contextId ?? `dir:${name}`)
+        openSession(sessionId, stationId ?? `dir:${name}`)
       }),
     )
   /** Opening the sheet clears the row's last refusal: what prints inside is
@@ -458,47 +458,47 @@ export function SettingsPage({
   }
   /** The reload the save's sentence asks for: pressing it takes the note
    *  back, whether or not the daemon answers. */
-  const reloadContext = (context: TendBoardStation, station: TendStation | undefined) => {
+  const reloadStation = (boardStation: TendBoardStation, station: TendStation | undefined) => {
     setSaved((held) => {
-      const key = station === undefined ? context.id : station.name
+      const key = station === undefined ? boardStation.id : station.name
       if (!held.has(key)) return held
       const next = new Set(held)
       next.delete(key)
       return next
     })
-    onReload(context.id)
+    onReload(boardStation.id)
   }
   const live = settings === undefined ? undefined : { ...settings, ...pending }
   /* New station… (CB-01): the copy in hand is a durable record (local
-     storage, new-context-request.ts) — its request id and directory
+     storage, new-station-request.ts) — its request id and directory
      outlive this page, a path edit and a restart, so an admitted copy the
      daemon never confirmed is retried under its own id. The field starts
      on the pending directory; the daemon's refusal, when there is one, is
      this render's alone. */
-  const [record, setRecord] = useState(() => readNewContextRecord(storage ?? (typeof window === "undefined" ? undefined : window.localStorage)))
+  const [record, setRecord] = useState(() => readNewStationRecord(storage ?? (typeof window === "undefined" ? undefined : window.localStorage)))
   const pendingCopy = record.pending
   const [template, setTemplate] = useState(pendingCopy?.directory ?? "")
   const [sourceSelection, setSourceSelection] = useState(0)
   const [installing, setInstalling] = useState(false)
   const [loadFailure, setLoadFailure] = useState<unknown | null>(null)
   /* The attempt the last send carried, so the banner's Retry sends it again. */
-  const [lastSent, setLastSent] = useState<NewContextAttempt | null>(null)
+  const [lastSent, setLastSent] = useState<NewStationAttempt | null>(null)
   /** On disk first; a record the storage refused is not the page's to act on. */
-  const persist = (next: ReturnType<typeof readNewContextRecord>): boolean => {
-    if (!writeNewContextRecord(next, storage ?? (typeof window === "undefined" ? undefined : window.localStorage))) return false
+  const persist = (next: ReturnType<typeof readNewStationRecord>): boolean => {
+    if (!writeNewStationRecord(next, storage ?? (typeof window === "undefined" ? undefined : window.localStorage))) return false
     setRecord(next)
     return true
   }
-  const send = (attempt: NewContextAttempt) => {
+  const send = (attempt: NewStationAttempt) => {
     setLoadFailure(null)
     setLastSent(attempt)
     setInstalling(true)
     void client
-      .loadContext({ requestId: attempt.requestId, source: { machine: "local", directory: attempt.directory }, destinationName: BUILDER_CONTEXT_ID, operation: { kind: "create" } })
+      .loadStation({ requestId: attempt.requestId, source: { machine: "local", directory: attempt.directory }, destinationName: BUILDER_STATION_ID, operation: { kind: "create" } })
       .then(
         (receipt) => {
-          persist(settleNewContext())
-          onOpenContext(receipt.contextId)
+          persist(settleNewStation())
+          onOpenStation(receipt.stationId)
         },
         (error: unknown) => setLoadFailure(error instanceof Error ? error : "Tend could not copy the shipped template."),
       )
@@ -508,19 +508,19 @@ export function SettingsPage({
   const startAnother = () => {
     const directory = template.trim().replace(/\/+$/, "")
     if (!directory.startsWith("/")) {
-      setLoadFailure(NEW_CONTEXT_ABSOLUTE)
+      setLoadFailure(NEW_STATION_ABSOLUTE)
       return
     }
-    const attempt: NewContextAttempt = { requestId: newContextRequestId(), directory, at: new Date().toISOString() }
-    const admission = beginNewContext(record, attempt)
+    const attempt: NewStationAttempt = { requestId: newStationRequestId(), directory, at: new Date().toISOString() }
+    const admission = beginNewStation(record, attempt)
     if (admission.kind === "at-capacity") {
-      setLoadFailure(NEW_CONTEXT_AT_CAPACITY(admission.unresolved))
+      setLoadFailure(NEW_STATION_AT_CAPACITY(admission.unresolved))
       return
     }
     /* Not on record means not sent: nothing was admitted, so the next press
        may try again from the field. */
     if (!persist(admission.record)) {
-      setLoadFailure(NEW_CONTEXT_UNRECORDED)
+      setLoadFailure(NEW_STATION_UNRECORDED)
       return
     }
     send(attempt)
@@ -552,18 +552,18 @@ export function SettingsPage({
       setFailure(error instanceof Error ? error.message : "Tend could not save these settings.")
     })
   }
-  const machines = machineRows(pins, contexts)
+  const machines = machineRows(pins, boardStations)
   const machineNames = machines.map((machine) => machine.machine)
-  const pinsById = new Map(pins.map((pin) => [pin.contextId, pin]))
+  const pinsById = new Map(pins.map((pin) => [pin.stationId, pin]))
   const natives = stations.filter((station) => station.origin === "native")
-  /* A shipped station is hosted like any other, so its context is in the
+  /* A shipped station is hosted like any other, so its station is in the
      snapshot — it stands under Shipped, never a second time under Yours. */
-  const isShipped = (context: TendBoardStation): boolean => stationOf(natives, context.id) !== undefined
-  const yours = contexts.filter((context) => !isShipped(context))
-  const stationContexts = new Map(contexts.map((context) => [context.id, context]))
+  const isShipped = (boardStation: TendBoardStation): boolean => stationOf(natives, boardStation.id) !== undefined
+  const yours = boardStations.filter((boardStation) => !isShipped(boardStation))
+  const boardStationsById = new Map(boardStations.map((boardStation) => [boardStation.id, boardStation]))
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
-    stations: live?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
+    stations: live?.stationsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
     credentials: "",
     phone: "",
     machines: String(machines.length),
@@ -597,13 +597,13 @@ export function SettingsPage({
                 onSubmit={(event) => event.preventDefault()}
                 onBlur={(event) => {
                   const data = new FormData(event.currentTarget)
-                  save({ contextsDirectory: String(data.get("contextsDirectory") ?? live.contextsDirectory) })
+                  save({ stationsDirectory: String(data.get("stationsDirectory") ?? live.stationsDirectory) })
                 }}
               >
                 <PathField
                   label="Stations directory"
-                  name="contextsDirectory"
-                  defaultValue={live.contextsDirectory}
+                  name="stationsDirectory"
+                  defaultValue={live.stationsDirectory}
                   disabled={false}
                   suggest={directorySuggestions}
                 />
@@ -624,8 +624,8 @@ export function SettingsPage({
                 </div>
                 {natives.map((station) => {
                   const title = stationTitle(station)
-                  const standing = stationStanding(station, stationContexts, reloading)
-                  const contextId = station.contextId
+                  const standing = stationStanding(station, boardStationsById, reloading)
+                  const stationId = station.stationId
                   const refusal = stationsFailures.get(station.name)
                   const sheet = configuring === station.name
                   const facts = (
@@ -658,8 +658,8 @@ export function SettingsPage({
                           Configure
                         </Press>
                       )}
-                      {contextId === undefined ? null : (
-                        <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
+                      {stationId === undefined ? null : (
+                        <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenStation(stationId)}>
                           Open
                         </Press>
                       )}
@@ -687,13 +687,13 @@ export function SettingsPage({
                       {sheet || refusal === undefined ? null : (
                         <StationRefusal
                           sentence={stationRefusal(refusal)}
-                          onFix={() => fixStation(station.name, station.contextId)}
+                          onFix={() => fixStation(station.name, station.stationId)}
                           {...(refusal instanceof StationHeldElsewhere ? { onMachines: () => setSection("machines") } : {})}
                         />
                       )}
-                      {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} onFix={() => fixStation(station.name, station.contextId)} />}
+                      {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} onFix={() => fixStation(station.name, station.stationId)} />}
                       {sheet || refusal !== undefined || station.needsSetup !== undefined || standing.failure === undefined ? null : (
-                        <StationRefusal sentence={`${standing.word}: ${standing.failure}`} onFix={() => fixStation(station.name, station.contextId)} />
+                        <StationRefusal sentence={`${standing.word}: ${standing.failure}`} onFix={() => fixStation(station.name, station.stationId)} />
                       )}
                       {sheet && station.settings !== undefined ? (
                         <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
@@ -708,7 +708,7 @@ export function SettingsPage({
                             {...(refusal === undefined ? {} : { refusal: stationRefusal(refusal) })}
                             onSave={(values) => saveConfigure(station, values)}
                             onCancel={() => setConfiguring(null)}
-                            onFix={() => fixStation(station.name, station.contextId)}
+                            onFix={() => fixStation(station.name, station.stationId)}
                           />
                         </div>
                       ) : null}
@@ -720,37 +720,37 @@ export function SettingsPage({
               )}
             </section>
             {/* Classification needs the station list: when that read fails,
-                the snapshot alone cannot say which contexts are Shipped or
+                the snapshot alone cannot say which stations are Shipped or
                 Yours. Keep their ordinary navigation elsewhere in the app. */}
             {stationsRefusal === undefined ? (
-            /* Every discovered context (TDA-18): dot · name · machine ·
+            /* Every discovered station (TDA-18): dot · name · machine ·
                 state · the verbs that exist — Open always, Reload while a
                 version waits. Rebuild-on-demand, Reveal and Remove have no
                 verb behind them and are not drawn. */
-            <section aria-label="Discovered contexts" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-discovered-contexts="">
+            <section aria-label="Discovered stations" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-discovered-stations="">
               <Plate label="Yours" count={yours.length} className={phone ? "" : "mt-0 px-0"} />
               {yours.length === 0 ? (
                 <EmptyState icon="leaf">No stations yet</EmptyState>
               ) : (
-                yours.map((context) => {
-                  const pin = pinsById.get(context.id)
-                  const station = stationOf(stations, context.id)
+                yours.map((boardStation) => {
+                  const pin = pinsById.get(boardStation.id)
+                  const station = stationOf(stations, boardStation.id)
                   const stationSettings = station === undefined ? undefined : station.settings
                   const stationNeedsSetup = station === undefined ? undefined : station.needsSetup
                   const stationFailure = station === undefined ? undefined : stationsFailures.get(station.name)
-                  const standing = contextStanding(context, reloading.has(context.id), station)
-                  const pending = context.pendingVersion !== null && !reloading.has(context.id)
-                  const title = station === undefined ? context.title : stationTitle(station)
+                  const standing = boardStanding(boardStation, reloading.has(boardStation.id), station)
+                  const pending = boardStation.pendingVersion !== null && !reloading.has(boardStation.id)
+                  const title = station === undefined ? boardStation.title : stationTitle(station)
                   const sheet = station !== undefined && configuring === station.name
                   return (
-                    <div key={context.id} data-context-row={context.id} data-context-standing={standing.word}>
+                    <div key={boardStation.id} data-board-row={boardStation.id} data-board-standing={standing.word}>
                       <div className={row}>
                         <StateDot state={standing.dot} size={6} />
-                        <span className="min-w-0 flex-1 truncate font-medium">{context.title}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium">{boardStation.title}</span>
                         {pin === undefined ? null : <span className="font-mono text-fact text-muted">{shortMachine(pin.pinned)}</span>}
                         <span className="font-mono text-fact text-muted">{standing.word}</span>
                         {pending ? (
-                          <Press kind="quiet" size={pressSize} label={`Reload ${context.title}`} onClick={() => reloadContext(context, station)}>
+                          <Press kind="quiet" size={pressSize} label={`Reload ${boardStation.title}`} onClick={() => reloadStation(boardStation, station)}>
                             Reload
                           </Press>
                         ) : null}
@@ -766,14 +766,14 @@ export function SettingsPage({
                             Configure
                           </Press>
                         )}
-                        <Press kind="quiet" size={pressSize} label={`Open ${context.title}`} onClick={() => onOpenContext(context.id)}>
+                        <Press kind="quiet" size={pressSize} label={`Open ${boardStation.title}`} onClick={() => onOpenStation(boardStation.id)}>
                           Open
                         </Press>
                       </div>
                       {stationNeedsSetup === undefined ? null : (
                         <StationRefusal
                           sentence={stationNeedsSetup}
-                          {...(station === undefined ? {} : { onFix: () => fixStation(station.name, context.id) })}
+                          {...(station === undefined ? {} : { onFix: () => fixStation(station.name, boardStation.id) })}
                         />
                       )}
                       {/* A station that cannot run is one press from an
@@ -786,7 +786,7 @@ export function SettingsPage({
                       ) : (
                         <StationRefusal
                           sentence={`${standing.word}: ${standing.failure}`}
-                          {...(stationNeedsSetup === undefined ? { onFix: () => fixStation(station.name, context.id) } : {})}
+                          {...(stationNeedsSetup === undefined ? { onFix: () => fixStation(station.name, boardStation.id) } : {})}
                         />
                       )}
                       {sheet && station !== undefined && stationSettings !== undefined ? (
@@ -802,7 +802,7 @@ export function SettingsPage({
                             {...(stationFailure === undefined ? {} : { refusal: stationRefusal(stationFailure) })}
                             onSave={(values) => saveConfigure(station, values)}
                             onCancel={() => setConfiguring(null)}
-                            onFix={() => fixStation(station.name, context.id)}
+                            onFix={() => fixStation(station.name, boardStation.id)}
                           />
                         </div>
                       ) : null}
@@ -827,20 +827,20 @@ export function SettingsPage({
                 <p className="m-0">To recover source, inspect the packaged preparation script, then run it in a terminal on this machine. Bun is required. Replace the example output path with a new directory inside an existing folder you choose.</p>
                 <pre className="m-0 whitespace-pre-wrap break-all rounded-press bg-surface p-2 font-mono text-fact text-ink">{preparationExample(initialSources.preparation)}</pre>
                 <p className="m-0">This creates editable source with its examples and drafts paths configured. It refuses an existing output directory and leaves earlier copies in place. Tend does not run this command.</p>
-                <p className="m-0">Enter the prepared directory’s context-builder subdirectory below, then use New station… to load it. If the builder is already installed, review its configuration.ts and point it at the prepared examples and drafts instead; New station… opens the existing builder.</p>
+                <p className="m-0">Enter the prepared directory’s station-builder subdirectory below, then use New station… to load it. If the builder is already installed, review its configuration.ts and point it at the prepared examples and drafts instead; New station… opens the existing builder.</p>
               </section>
             )}
             {/* New station… (CB-01; TDA-04 moved adding here): the one
                 affordance every entry lands on. With the shipped builder
                 discovered the press opens its page; without it the field
                 asks where the shipped template is and the press copies it
-                through the daemon's contexts.load — a refusal is a banner
+                through the daemon's stations.load — a refusal is a banner
                 row with Retry (h8), never a heading — and the receipt's
                 page opens. */}
-            {builderInstalled(contexts) ? (
+            {builderInstalled(boardStations) ? (
               <section aria-label="New station" className={cx("grid gap-2", phone ? "px-4" : "px-[10px]")} data-new-station="installed">
                 <div>
-                  <Press kind="quiet" size={pressSize} icon="plus" onClick={() => onOpenContext(BUILDER_CONTEXT_ID)}>
+                  <Press kind="quiet" size={pressSize} icon="plus" onClick={() => onOpenStation(builderStationIdOn(boardStations) ?? BUILDER_STATION_ID)}>
                     New station…
                   </Press>
                 </div>
@@ -851,7 +851,7 @@ export function SettingsPage({
             ) : (
               <section aria-label="New station" className={cx("grid gap-[10px]", phone ? "px-4" : "px-[10px]")} data-new-station="absent">
                 {initialSources === undefined || initialSources.available.length === 0 ? null : (
-                  <div className="flex flex-wrap gap-2" aria-label="Available context sources">
+                  <div className="flex flex-wrap gap-2" aria-label="Available station sources">
                     {initialSources.available.map((source) => (
                       <Press key={source.directory} kind="quiet" size={pressSize} disabled={installing} title={source.directory}
                         label={`Use ${source.name} source`}
@@ -877,7 +877,7 @@ export function SettingsPage({
                     icon="plus"
                     disabled={installing || (pendingCopy === null && template.trim().length === 0)}
                     busy={installing}
-                    {...(pendingCopy === null && template.trim().length === 0 ? { title: NEW_CONTEXT_TEMPLATE } : {})}
+                    {...(pendingCopy === null && template.trim().length === 0 ? { title: NEW_STATION_TEMPLATE } : {})}
                     onClick={installBuilder}
                   >
                     New station…
@@ -890,7 +890,7 @@ export function SettingsPage({
                 </div>
                 {pendingCopy === null ? null : (
                   <p className="m-0 text-meta text-muted" data-new-station-pending={pendingCopy.requestId}>
-                    {NEW_CONTEXT_PENDING(pendingCopy.directory)}
+                    {NEW_STATION_PENDING(pendingCopy.directory)}
                   </p>
                 )}
                 {/* Every copy set aside for a newer one stays retryable under
@@ -916,7 +916,7 @@ export function SettingsPage({
                   />
                 )}
                 <p className="m-0 text-meta text-muted">
-                  {newContextOffer(settings?.contextsDirectory)} {NEW_CONTEXT_TEMPLATE} <DocsLink />
+                  {newStationOffer(settings?.stationsDirectory)} {NEW_STATION_TEMPLATE} <DocsLink />
                 </p>
               </section>
             )}
@@ -931,9 +931,9 @@ export function SettingsPage({
           </div>
         )
       case "machines":
-        /* One row per machine (TDA-17): name · N contexts — no health word,
-           the wire has none — then the contexts on it, each with its own
-           observed standing; an adrift context carries Release and the
+        /* One row per machine (TDA-17): name · N stations — no health word,
+           the wire has none — then the stations on it, each with its own
+           observed standing; an adrift station carries Release and the
            sentence saying what that releases. */
         return (
           <div id="machines" className={phone ? "" : "px-[10px] py-1"} data-machines="">
@@ -946,17 +946,17 @@ export function SettingsPage({
                     <Icon name="bolt" size={14} className="text-faint" />
                     <span className="min-w-0 flex-1 truncate font-mono font-medium">{machine.machine}</span>
                     <span className="font-mono text-fact text-muted">
-                      {machine.contexts.length} {machine.contexts.length === 1 ? "station" : "stations"}
+                      {machine.boardStations.length} {machine.boardStations.length === 1 ? "station" : "stations"}
                     </span>
                   </div>
-                  {machine.contexts.map(({ pin, context }) => {
-                    const title = context?.title ?? pin.contextId
-                    const standing = context === undefined ? NOT_ON_BOARD : contextStanding(context, reloading.has(context.id))
+                  {machine.boardStations.map(({ pin, boardStation }) => {
+                    const title = boardStation?.title ?? pin.stationId
+                    const standing = boardStation === undefined ? NOT_ON_BOARD : boardStanding(boardStation, reloading.has(boardStation.id))
                     const adrift = pin.declared !== null && pin.declared !== pin.pinned
-                    const liveSessions = context?.sessions.filter((session) => session.alive).length ?? 0
+                    const liveSessions = boardStation?.sessions.filter((session) => session.alive).length ?? 0
                     const sentence = adrift ? releaseSentence({ title, machine: pin.pinned, declared: pin.declared!, liveSessions }) : null
                     return (
-                      <div key={pin.contextId} className={cx(phone ? "pl-4" : "pl-[22px]")} data-machine-context={pin.contextId} data-context-standing={standing.word}>
+                      <div key={pin.stationId} className={cx(phone ? "pl-4" : "pl-[22px]")} data-machine-station={pin.stationId} data-board-standing={standing.word}>
                         <div className={row}>
                           <StateDot state={standing.dot} size={6} />
                           <span className="min-w-0 flex-1 truncate">{title}</span>
@@ -967,10 +967,10 @@ export function SettingsPage({
                               kind="quiet"
                               size={pressSize}
                               label={`Release ${title}`}
-                              disabled={releasing.has(pin.contextId) || liveSessions > 0}
-                              busy={releasing.has(pin.contextId)}
+                              disabled={releasing.has(pin.stationId) || liveSessions > 0}
+                              busy={releasing.has(pin.stationId)}
                               title={sentence ?? undefined}
-                              onClick={() => onRelease(pin.contextId)}
+                              onClick={() => onRelease(pin.stationId)}
                             >
                               Release
                             </Press>

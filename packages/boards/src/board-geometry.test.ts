@@ -347,13 +347,13 @@ describe("decodeBoard and decodeBoards", () => {
       selection: ["a"],
       selectedBy: { session: "sess-w1" },
     }
-    const byContext: BoardRecord = {
+    const byStation: BoardRecord = {
       revision: 1,
       shapes: [shapes[0]!],
       selection: ["a"],
-      selectedBy: { context: "workspace" },
+      selectedBy: { station: "workspace" },
     }
-    for (const record of [byUser, bySession, byContext]) {
+    for (const record of [byUser, bySession, byStation]) {
       const decoded = decodeBoard(JSON.parse(JSON.stringify(record)), "b", refuse)
       expect(decoded).toEqual(record)
       expect(cloneBoards({ b: decoded }).b).toEqual(record)
@@ -367,7 +367,7 @@ describe("decodeBoard and decodeBoards", () => {
     ).toThrow(/b\.selectedBy names a hand while nothing is selected/)
     expect(() =>
       decodeBoard({ revision: 1, shapes: [shapes[0]], selection: ["a"], selectedBy: "agent" }, "b", refuse),
-    ).toThrow(/b\.selectedBy must be "user", \{session\} or \{context\}/)
+    ).toThrow(/b\.selectedBy must be "user", \{session\} or \{station\}/)
     expect(() =>
       decodeBoard(
         { revision: 1, shapes: [shapes[0]], selection: ["a"], selectedBy: { session: "s", by: "x" } },

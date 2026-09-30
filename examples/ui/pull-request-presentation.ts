@@ -1,7 +1,7 @@
-import type { ContextPresenter, LifeState } from "tend/kit"
+import type { StationPresenter, LifeState } from "tend/kit"
 
-/** One line of the prs context's board (its view-model's PrsBoard, which
- *  the context publishes as its draw): every plate's rows carry the PR
+/** One line of the prs station's board (its view-model's PrsBoard, which
+ *  the station publishes as its draw): every plate's rows carry the PR
  *  number and, bar a draft your-call, its title. */
 type PrsBoardRow = { readonly pr: number; readonly title?: string }
 
@@ -28,7 +28,7 @@ const isRows = (value: unknown): value is readonly PrsBoardRow[] =>
   Array.isArray(value) &&
   value.every((row) => typeof row === "object" && row !== null && typeof (row as PrsBoardRow).pr === "number")
 
-/** Whether a context's draw is the prs board. */
+/** Whether a station's draw is the prs board. */
 export const prsBoardOf = (draw: unknown): PrsBoardDraw | null =>
   typeof draw === "object" &&
   draw !== null &&
@@ -82,7 +82,7 @@ const toggleInput = (on: boolean | string) => ({ on })
 const policyInput = (policy: boolean | string) => ({ policy })
 
 /** Export this as `present` beside the view that owns this board shape. */
-export const presentPullRequests: ContextPresenter = ({ draw }) => {
+export const presentPullRequests: StationPresenter = ({ draw }) => {
   const board = prsBoardOf(draw)
   if (board === null) return {}
   const rows = prRowsOf(draw) ?? []

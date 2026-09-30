@@ -57,12 +57,12 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
-    contexts: [{
+    stations: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
       pendingVersion: null, conditions: [], sessions: options.empty ? [] : [{
         id: "sess-conversation", displayName: "Conversation", alive: options.resting !== true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
-        launch: { executable: "test" }, card: { context: null, agent: null },
+        launch: { executable: "test" }, card: { station: null, agent: null },
         run: {
           kind: "conversation", program: "pi", sessionFile: join(directory, "history.jsonl"),
           summary: { status: options.resting === true ? "exited" : "idle", revision: 7, epoch: 1, pendingRequests: 0 },
@@ -89,7 +89,7 @@ const recordingCustody = (): {
   return { custody: programs as ConversationCustody, calls }
 }
 
-test("the owner context's machine catalog is what the conversation host is handed", async () => {
+test("the owner station's machine catalog is what the conversation host is handed", async () => {
   const { host } = await world()
   const { custody, calls } = recordingCustody()
   host.wireConversations(custody)
@@ -101,7 +101,7 @@ test("the owner context's machine catalog is what the conversation host is hande
   expect(calls[0]?.programs.map((entry) => entry.id)).toEqual(["pi", "claude"])
 })
 
-test("a context reads programs only for its own sessions", async () => {
+test("a station reads programs only for its own sessions", async () => {
   const { host } = await world()
   const { custody } = recordingCustody()
   host.wireConversations(custody)
@@ -110,7 +110,7 @@ test("a context reads programs only for its own sessions", async () => {
   await expect(host.verbsFor("workers").programs({ id: "sess-conversation" })).resolves.toBeDefined()
 })
 
-test("an unavailable context offers an empty catalog, never a fake peer", async () => {
+test("an unavailable station offers an empty catalog, never a fake peer", async () => {
   const { host } = await world()
   const { custody, calls } = recordingCustody()
   host.wireConversations(custody)
@@ -169,12 +169,12 @@ test("a station reads exact cached model values before its first session and exp
     } },
     { ...program("opencode"), modelCatalog: async () => { otherReads++; throw new Error("private endpoint") } },
   ] }))
-  const answer = await host.userVerbs().models({ contextId: "workers", program: "claude-code" })
+  const answer = await host.userVerbs().models({ stationId: "workers", program: "claude-code" })
   expect(answer).toMatchObject({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet", name: "Sonnet" }] } })
   expect(JSON.stringify(answer)).not.toMatch(/secret|private|opencode|"cost"|"provider"/)
   expect([claudeReads, otherReads]).toEqual([1, 0])
-  await expect(host.userVerbs().models({ contextId: "workers", program: "unknown" })).rejects.toThrow(/does not offer a program/)
-  await expect(host.verbsFor("another").models({ contextId: "workers", program: "claude-code" })).rejects.toThrow(/own context/)
+  await expect(host.userVerbs().models({ stationId: "workers", program: "unknown" })).rejects.toThrow(/does not offer a program/)
+  await expect(host.verbsFor("another").models({ stationId: "workers", program: "claude-code" })).rejects.toThrow(/own station/)
   expect(claudeReads).toBe(1)
 })
 
@@ -184,17 +184,17 @@ test("an agent cannot receive a pending catalog after its session moves", async 
   const claude = { ...program("claude-code"), modelCatalog: async () => held.promise }
   const generation = {}
   host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation }))
-  const reading = host.userVerbs().models({ contextId: "workers", program: "claude-code" }, "sess-conversation")
+  const reading = host.userVerbs().models({ stationId: "workers", program: "claude-code" }, "sess-conversation")
   await Promise.resolve()
   await writer.write(document => {
-    const workers = document.contexts[0]!
-    return { ...document, contexts: [
+    const workers = document.stations[0]!
+    return { ...document, stations: [
       { ...workers, sessions: [] },
       { ...workers, id: "other", sessions: workers.sessions },
     ] }
   })
   held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
-  await expect(reading).rejects.toThrow(/own context/)
+  await expect(reading).rejects.toThrow(/own station/)
 })
 
 test("a pending catalog is fenced when the station activation changes", async () => {
@@ -204,10 +204,10 @@ test("a pending catalog is fenced when the station activation changes", async ()
   const claude = { ...program("claude-code"), modelCatalog: async () => { reads++; return held.promise } }
   let generation: object = {}
   host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation }))
-  const reading = host.userVerbs().models({ contextId: "workers", program: "claude-code" })
+  const reading = host.userVerbs().models({ stationId: "workers", program: "claude-code" })
   await Promise.resolve()
   generation = {}
-  expect((await host.userVerbs().models({ contextId: "workers", program: "claude-code" })).status).toBe("unavailable")
+  expect((await host.userVerbs().models({ stationId: "workers", program: "claude-code" })).status).toBe("unavailable")
   expect(reads).toBe(1)
   held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
   await expect(reading).rejects.toThrow(/changed while reading/)
@@ -225,7 +225,7 @@ test("an abort-ignoring model callback stays single flight after the read deadli
   let reads = 0
   const claude = { ...program("claude-code"), modelCatalog: async () => { reads++; return held.promise } }
   host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => claude }))
-  const input = { contextId: "workers", program: "claude-code" }
+  const input = { stationId: "workers", program: "claude-code" }
   const first = host.userVerbs().models(input)
   const second = host.userVerbs().models(input)
   await Promise.resolve()
@@ -257,7 +257,7 @@ test("an unjoined callback is reported and cannot block a later activation", asy
   const claude = { ...program("claude-code"), modelCatalog: async () => ++reads === 1 ? held.promise : snapshot("new") }
   let generation: object = {}
   host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation }))
-  const input = { contextId: "workers", program: "claude-code" }
+  const input = { stationId: "workers", program: "claude-code" }
   const first = host.userVerbs().models(input)
   await Promise.resolve()
   scheduled.find(entry => entry.delay === 3_000)!.callback()
@@ -298,8 +298,8 @@ test("reload aborts an old activation's callback and admits the new catalog afte
   const newOwner = runtime.scope("services").child()
   let generation: object = oldOwner
   host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation,
-    catalogReadScope: (_contextId, current) => current === generation ? current as typeof oldOwner : undefined }))
-  const input = { contextId: "workers", program: "claude-code" }
+    catalogReadScope: (_stationId, current) => current === generation ? current as typeof oldOwner : undefined }))
+  const input = { stationId: "workers", program: "claude-code" }
   const first = host.userVerbs().models(input)
   const observed = first.then(value => value, error => error)
   await started.promise
@@ -337,7 +337,7 @@ test("session-host teardown aborts and fences a late catalog answer", async () =
     return held.promise
   } }
   host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => claude }))
-  const reading = host.userVerbs().models({ contextId: "workers", program: "claude-code" })
+  const reading = host.userVerbs().models({ stationId: "workers", program: "claude-code" })
   const observed = reading.then(value => value, error => error)
   await Promise.resolve()
   const stopped = host.stop().then(() => undefined, error => error)
@@ -355,7 +355,7 @@ test("a malformed cache row without a value or legacy route is unavailable", asy
   host.wireHosting(hostingPort({ agentPrograms: () => [{ ...program("pi"), modelCatalog: async () => ({
     rows: [{ name: "Incomplete", apiKey: "private" } as never], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
   }) }] }))
-  const answer = await host.userVerbs().models({ contextId: "workers", program: "pi" })
+  const answer = await host.userVerbs().models({ stationId: "workers", program: "pi" })
   expect(answer).toMatchObject({ status: "unavailable", models: { models: [] } })
   expect(JSON.stringify(answer)).not.toContain("private")
 })
@@ -366,7 +366,7 @@ test("station and session reads share the resting projection of routed rows", as
     rows: [{ value: "litellm/fireworks/global/flash", provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 }, apiKey: "secret" }],
     updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
   }) }] }))
-  const station = await host.userVerbs().models({ contextId: "workers", program: "pi" })
+  const station = await host.userVerbs().models({ stationId: "workers", program: "pi" })
   const session = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "pi" })
   expect(station).toEqual(session)
   expect(JSON.stringify(station)).not.toContain("secret")
@@ -380,7 +380,7 @@ test.each([
   host.wireHosting(hostingPort({ agentPrograms: () => [{ ...program(programId), modelCatalog: async () => ({
     rows: [{ value, name: "Chosen", provider }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
   }) }] }))
-  const answer = await host.userVerbs().models({ contextId: "workers", program: programId })
+  const answer = await host.userVerbs().models({ stationId: "workers", program: programId })
   expect((answer.models as { models: unknown[] }).models).toEqual([{ value, label: "Chosen", name: "Chosen", provider }])
 })
 
@@ -400,10 +400,10 @@ test("a target with no authored or same-program live catalog reports unavailable
 
 test("a target read may use an existing live conversation only when its recorded program matches", async () => {
   const { host, writer } = await world()
-  await writer.write(document => ({ ...document, contexts: document.contexts.map(context => {
-    const existing = context.sessions[0]!
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => {
+    const existing = station.sessions[0]!
     if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
-    return { ...context, sessions: [...context.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" }] }
+    return { ...station, sessions: [...station.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" }] }
   }) }))
   const seen: string[] = []
   host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program("opencode")] }))
@@ -417,12 +417,12 @@ test("a target read may use an existing live conversation only when its recorded
   expect(seen).toEqual(["sess-open"])
 })
 
-test.each(["requester", "source"] as const)("a deferred live catalog cannot follow its %s session into another context", async (moved) => {
+test.each(["requester", "source"] as const)("a deferred live catalog cannot follow its %s session into another station", async (moved) => {
   const { host, writer } = await world()
-  await writer.write(document => ({ ...document, contexts: document.contexts.map(context => {
-    const existing = context.sessions[0]!
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => {
+    const existing = station.sessions[0]!
     if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
-    return { ...context, sessions: [...context.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" }] }
+    return { ...station, sessions: [...station.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" }] }
   }) }))
   const held = Promise.withResolvers<ConversationAgentInfoAnswer>()
   const started = Promise.withResolvers<void>()
@@ -435,9 +435,9 @@ test.each(["requester", "source"] as const)("a deferred live catalog cannot foll
   await started.promise
   const movingId = moved === "requester" ? "sess-conversation" : "sess-open"
   await writer.write(document => {
-    const workers = document.contexts[0]!
+    const workers = document.stations[0]!
     const moving = workers.sessions.find(session => session.id === movingId)!
-    return { ...document, contexts: [
+    return { ...document, stations: [
       { ...workers, sessions: workers.sessions.filter(session => session.id !== movingId) },
       { ...workers, id: "other", sessions: [moving] },
     ] }
@@ -446,7 +446,7 @@ test.each(["requester", "source"] as const)("a deferred live catalog cannot foll
   await expect(reading).rejects.toThrow(/changed while reading/)
 })
 
-test("a deferred live catalog cannot cross a context activation reload", async () => {
+test("a deferred live catalog cannot cross a station activation reload", async () => {
   const { host } = await world()
   const held = Promise.withResolvers<ConversationAgentInfoAnswer>()
   const started = Promise.withResolvers<void>()
@@ -467,10 +467,10 @@ test.each([
   { programId: "codex", value: "gpt-5.3-codex", label: "Codex 5.3" },
 ])("a live $programId catalog returns its exact bare model setting values, not a guessed route", async ({ programId, value, label }) => {
   const { host, writer } = await world()
-  await writer.write(document => ({ ...document, contexts: document.contexts.map(context => {
-    const existing = context.sessions[0]!
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => {
+    const existing = station.sessions[0]!
     if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
-    return { ...context, sessions: [...context.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: programId })), id: "sess-target" }] }
+    return { ...station, sessions: [...station.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: programId })), id: "sess-target" }] }
   }) }))
   host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program(programId)] }))
   host.wireConversations({
@@ -506,14 +506,14 @@ test("a live Pi catalog returns separate exact LiteLLM options with bounded publ
   expect(JSON.stringify(answer)).not.toContain("private")
 })
 
-test("a qualified read cannot borrow a live target session from another context", async () => {
+test("a qualified read cannot borrow a live target session from another station", async () => {
   const { host, writer } = await world()
   await writer.write(document => {
-    const workers = document.contexts[0]!
+    const workers = document.stations[0]!
     const existing = workers.sessions[0]!
     if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
     const other = { ...workers, id: "other", sessions: [{ ...mapConversationRun(existing, run => ({ ...run, program: "claude-code" })), id: "sess-other" }] }
-    return { ...document, contexts: [...document.contexts, other] }
+    return { ...document, stations: [...document.stations, other] }
   })
   const seen: string[] = []
   host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program("claude-code")] }))

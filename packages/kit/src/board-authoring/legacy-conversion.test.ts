@@ -55,12 +55,12 @@ test("a stored ER block becomes native entities and relationships, with a clear 
   expect(result.origin).toMatchObject({ x: 100, y: 200 })
 })
 
-test("a context board keeps its owner on the planned guarded patch", () => {
+test("a station board keeps its owner on the planned guarded patch", () => {
   const result = planLegacyConversion({
-    board: er, target: { context: "design", board: "notes" }, id: "legacy-er",
+    board: er, target: { station: "design", board: "notes" }, id: "legacy-er",
     expectedRevision: 3, expectedSource: sourceOf(er, "legacy-er"),
   })
-  expect(result.patch).toMatchObject({ context: "design", board: "notes", expectedRevision: 3 })
+  expect(result.patch).toMatchObject({ station: "design", board: "notes", expectedRevision: 3 })
   expect(result.patch).not.toHaveProperty("session")
 })
 

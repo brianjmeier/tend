@@ -229,7 +229,7 @@ impl NativeState {
                 TendSettings::defaults(&home_directory),
             )
             .with_initial_sources(InitialSources::new(
-                resource_directory.join("tend-context-sources"),
+                resource_directory.join("tend-station-sources"),
                 data_directory.join("initial-sources.json"),
                 data_directory.clone(),
             )),
@@ -239,7 +239,7 @@ impl NativeState {
             linux_daemon_bundle_path: resource_directory.join("tend-daemon-linux-x64.mjs"),
             linux_artifact_descriptor_path: resource_directory.join("tend-linux-x64.artifact.json"),
             native_stations_path: resource_directory
-                .join("tend-context-sources")
+                .join("tend-station-sources")
                 .join("native"),
             daemon: DaemonCoordinator::default(),
             daemon_lifecycle: LifecycleGate::default(),
@@ -408,7 +408,7 @@ fn native_settings_update(
     state
         .daemon_lifecycle
         .transaction(|| {
-            /* The form carries appearance and the contexts directory; a
+            /* The form carries appearance and the stations directory; a
                heartbeat set by hand in the file survives its save. */
             let settings = match state.settings.load_or_create() {
                 Ok(stored) => settings.keeping_heartbeat_of(&stored),
@@ -450,7 +450,7 @@ fn native_preferences_write(
 }
 
 /* ————— the one door out —————
-A board link is drawn by a context and clicked by a person, but a webview
+A board link is drawn by a station and clicked by a person, but a webview
 swallows a new-window navigation, so the address has to reach the browser
 through the shell. This is that hand-off, and it is deliberately one
 command rather than a shell permission: the only thing the board may ask
@@ -707,7 +707,7 @@ async fn native_conversation_stream_stop(
     Ok(())
 }
 
-/// Detached windows: a context tab or a worker's board carried out of the
+/// Detached windows: a station tab or a worker's board carried out of the
 /// main window. The label is the renderer's (`detached-…`), the URL the one
 /// entry told what to be; the window is an ordinary second renderer of the
 /// same daemon, with its own stream slots (`NativeState`).
@@ -1274,7 +1274,7 @@ mod tests {
             socket_path: "/runtime/tend.sock".into(),
             settings: TendSettings {
                 appearance: Default::default(),
-                contexts_directory: "/contexts".into(),
+                stations_directory: "/stations".into(),
                 heartbeat: None,
                 repository_path: None,
                 context_order: Default::default(),
@@ -1295,7 +1295,7 @@ mod tests {
                 "socketPath": "/runtime/tend.sock",
                 "settings": {
                     "appearance": "dark",
-                    "contextsDirectory": "/contexts",
+                    "stationsDirectory": "/stations",
                 },
                 "daemon": { "status": "joined" },
                 "loginAutostartEnabled": false,

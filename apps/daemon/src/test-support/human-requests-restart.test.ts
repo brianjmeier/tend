@@ -10,8 +10,8 @@ import type { StateDocument } from "../state/state-document"
 
 test("a pending request survives reload and separate daemon processes, then recovers its accepted answer", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-hr-restart-")))
-  const directory = join(root, "contexts", "human-requests")
-  const source = join(directory, "tend.context.ts")
+  const directory = join(root, "stations", "human-requests")
+  const source = join(directory, "tend.station.ts")
   const socketPath = join(root, "tend.sock")
   const store = join(root, "requests.json")
   let child: ReturnType<typeof Bun.spawn> | undefined
@@ -91,7 +91,7 @@ test("a pending request survives reload and separate daemon processes, then reco
      person sees it. `undefined` is no answer yet, and a station that has not
      drawn never reads as either state. */
   const drawn = async (question: string) => {
-    const draw = (await snapshot()).contexts.find((context) => context.id === "human-requests")?.draw as
+    const draw = (await snapshot()).stations.find((station) => station.id === "human-requests")?.draw as
       { requests?: Array<{ question: string; response?: string }> } | undefined
     const record = draw?.requests?.find((entry) => entry.question === question)
     return { drawn: record !== undefined, response: record?.response }
@@ -124,15 +124,15 @@ test("a pending request survives reload and separate daemon processes, then reco
   }
   try {
     await mkdir(directory, { recursive: true })
-    await copyFile(new URL("../../../../tests/acceptance/fixtures/human-requests/tend.context.ts", import.meta.url), source)
+    await copyFile(new URL("../../../../tests/acceptance/fixtures/human-requests/tend.station.ts", import.meta.url), source)
     await start()
     const spawned = await rpc("sessions.spawn", {
-      contextId: "human-requests", displayName: "Restart requester", launch: { executable: "fixture" },
+      stationId: "human-requests", displayName: "Restart requester", launch: { executable: "fixture" },
     })
     expect(spawned.status).toBe(200)
     const id = (spawned.body as { id: string }).id
     const state = JSON.parse(await readFile(join(root, "state", "state-document.json"), "utf8")) as StateDocument
-    const token = state.contexts.flatMap((context) => context.sessions).find((session) => session.id === id)!.token
+    const token = state.stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.token
     const request = { requestId: "restart-1", question: "Which channel survives replacement?", options: ["stable", "preview"], invocationId: "registration" }
     const pending = { requestId: request.requestId, version: 1, status: "pending" }
     const accepted = { ...pending, status: "answered", response: "preview" }
@@ -142,11 +142,11 @@ test("a pending request survives reload and separate daemon processes, then reco
     await appendFile(source, "\n// Reload the isolated proof's authored source.\n")
     const fingerprint = await waitFor(
       "the pending version fingerprint after the authored source changes",
-      async () => (await snapshot()).contexts.find((context) => context.id === "human-requests")?.pendingVersion?.fingerprint,
+      async () => (await snapshot()).stations.find((station) => station.id === "human-requests")?.pendingVersion?.fingerprint,
       (value) => value !== undefined,
     )
     expect(fingerprint).toBeDefined()
-    expect((await rpc("host.reload", { contextId: "human-requests", expectedFingerprint: fingerprint })).status).toBe(200)
+    expect((await rpc("host.reload", { stationId: "human-requests", expectedFingerprint: fingerprint })).status).toBe(200)
     await expectDrawn(request.question, undefined)
     expect(await rpc("actions.human-requests.result", { requestId: request.requestId }, token)).toEqual({ status: 200, body: pending })
     await stop()

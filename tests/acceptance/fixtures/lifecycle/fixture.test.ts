@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { lifecycleStore } from "./store"
 import { lifecycleWorkspaces } from "./workspaces"
 import { scenarioEnvironment, scenarioProgram } from "./scenario-program"
-import { lifecycleContext } from "./context"
+import { lifecycleStation } from "./station"
 import type { StationProps, SessionMessage, Tend } from "tend"
 
 test("admitted intents survive reopening and concurrent updates preserve every slot", async () => {
@@ -37,7 +37,7 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
     send: async ({ body }: { id: string; body: string }) => {
       await send()
       messages.push({ id: String(messages.length + 1), revision: messages.length + 1,
-        from: { kind: "context", contextId: "workers" }, body, createdAt: new Date().toISOString() })
+        from: { kind: "station", stationId: "workers" }, body, createdAt: new Date().toISOString() })
     },
   } } as Tend
   const ports = {
@@ -50,7 +50,7 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
     { machine: "local", id: "supervisor", displayName: "Supervisor", alive: true },
     { machine: "local", id: "lane", displayName: "Lane", alive },
   ], requests: [], asked: [] })
-  return { owner: () => lifecycleContext(ports), tend, props, store, messages,
+  return { owner: () => lifecycleStation(ports), tend, props, store, messages,
     close: () => rm(root, { recursive: true, force: true }) }
 }
 

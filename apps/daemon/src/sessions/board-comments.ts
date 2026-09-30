@@ -10,7 +10,7 @@
  *
  * - The person (the socket's user, or a paired phone) drafts, rewrites,
  *   sends and deletes. A draft is on the board — so the stream carries it to
- *   the person's devices — and on no read an agent or a context can reach:
+ *   the person's devices — and on no read an agent or a station can reach:
  *   `list` never answers one, `board.read` answers the drawing alone, and a
  *   credentialed stream is served without them (daemon-server.ts).
  * - `send` is one commit: the drafts turn `sent` and ONE message lands in
@@ -60,7 +60,7 @@ import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import {
   assertMayDraw,
-  assertMayDrawContextBoard,
+  assertMayDrawStationBoard,
   findLive,
   resolveHolder,
   type BoardCaller,
@@ -86,16 +86,16 @@ export type BoardComments = {
 }
 
 export const PERSON_ONLY_COMMENT_MESSAGE =
-  "Only the person drafts, sends and deletes board comments; a session or a context replies to sent comments and resolves them."
+  "Only the person drafts, sends and deletes board comments; a session or a station replies to sent comments and resolves them."
 
 const holderNameOf = (holder: BoardHolder): string =>
-  holder.kind === "context" ? `The context "${holder.context.id}"` : `The session "${holder.sessionId}"`
+  holder.kind === "station" ? `The station "${holder.station.id}"` : `The session "${holder.sessionId}"`
 
 const ownerOf = (holder: BoardHolder): BoardOwnerRef =>
-  holder.kind === "context" ? { context: holder.context.id } : { session: holder.sessionId }
+  holder.kind === "station" ? { station: holder.station.id } : { session: holder.sessionId }
 
 const boardsOf = (holder: BoardHolder): Record<string, BoardRecord> =>
-  (holder.kind === "context" ? holder.context.boards : holder.run.boards) ?? {}
+  (holder.kind === "station" ? holder.station.boards : holder.run.boards) ?? {}
 
 /** The scope rule the patch keeps, for the board this holder names. */
 const assertMayUse = (
@@ -104,7 +104,7 @@ const assertMayUse = (
   boardId: string,
   caller: BoardCaller,
 ): void => {
-  if (holder.kind === "context") assertMayDrawContextBoard(document, holder.context, boardId, caller)
+  if (holder.kind === "station") assertMayDrawStationBoard(document, holder.station, boardId, caller)
   else assertMayDraw(holder.run, holder.sessionId, boardId, caller)
 }
 
@@ -130,21 +130,21 @@ const withBoard = (
   boardId: string,
   board: BoardRecord,
 ): StateDocument => {
-  if (holder.kind === "context") {
-    const id = holder.context.id
+  if (holder.kind === "station") {
+    const id = holder.station.id
     return {
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === id ? { ...context, boards: { ...(context.boards ?? {}), [boardId]: board } } : context,
+      stations: document.stations.map((station) =>
+        station.id === id ? { ...station, boards: { ...(station.boards ?? {}), [boardId]: board } } : station,
       ),
     }
   }
   const id = holder.sessionId
   return {
     ...document,
-    contexts: document.contexts.map((context) => ({
-      ...context,
-      sessions: context.sessions.map((session) =>
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session) =>
         session.id === id && session.run?.kind === "conversation"
           ? { ...session, run: { ...session.run, boards: { ...(session.run.boards ?? {}), [boardId]: board } } } as typeof session
           : session,
@@ -203,8 +203,8 @@ const quoted = (text: string): string => JSON.stringify(text)
 /** How a message names a board's holder: the call's address fields and
  *  the words for it. */
 const holderWords = (owner: BoardOwnerRef): { address: BoardOwnerRef; holder: string } =>
-  "context" in owner
-    ? { address: { context: owner.context }, holder: `context ${owner.context}` }
+  "station" in owner
+    ? { address: { station: owner.station }, holder: `station ${owner.station}` }
     : { address: { session: owner.session }, holder: `session ${owner.session}` }
 
 /** A comment's shape as a message names it: its kind, or `removed`. */
@@ -223,8 +223,8 @@ const recalled = (body: string): string => {
 const authorOf = (caller: BoardCaller): BoardCommentAuthor =>
   caller.kind === "agent"
     ? { session: caller.sessionId }
-    : caller.kind === "context"
-      ? { context: caller.contextId }
+    : caller.kind === "station"
+      ? { station: caller.stationId }
       : "user"
 
 /** The one message a sent batch arrives as: compact, and enough to act on
@@ -308,7 +308,7 @@ export const createBoardComments = (options: {
   ): BoardHolder =>
     resolveHolder(
       document,
-      { session: decoded.session as string | undefined, context: decoded.context as string | undefined },
+      { session: decoded.session as string | undefined, station: decoded.station as string | undefined },
       caller,
       `${verb} needs the session whose board it is.`,
     )
@@ -456,7 +456,7 @@ export const createBoardComments = (options: {
       }
       if (!mayUse(document, holder, boardId, { kind: "agent", sessionId: to })) {
         speakably(
-          `Comments on "${boardId}" go to a session that may revise it — its owner, a session linked on it, or a session hosted in the context whose board it is; "${to}" is none of those. Your drafts are kept.`,
+          `Comments on "${boardId}" go to a session that may revise it — its owner, a session linked on it, or a session hosted in the station whose board it is; "${to}" is none of those. Your drafts are kept.`,
         )
       }
       const message = commentBatchMessage({ owner: ownerOf(holder), boardId, board, comments: batch })
@@ -507,7 +507,7 @@ export const createBoardComments = (options: {
          lands in that mailbox in the same commit, so a refusal (a message
          over the bound, a full mailbox) keeps the thread as it was. A
          recipient no longer live has nobody to tell; the thread keeps the
-         words. An agent's or a context's reply is on the board alone — the
+         words. An agent's or a station's reply is on the board alone — the
          person sees it there, live. */
       const to = comment.to
       if (!isPerson(caller) || to === undefined || findLive(document, to) === undefined) return drawn

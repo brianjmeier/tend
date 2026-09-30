@@ -22,12 +22,12 @@ import {
   tilePathContaining,
   tilePaths,
   treeTabs,
-  unplacedContextIds,
+  unplacedStationIds,
   type WorkspaceTree,
 } from "./workspace-layout"
 
 /* A hand-authored row of one-tab tiles — the shape a few splits build
-   when each context is carried to an edge of its own. */
+   when each station is carried to an edge of its own. */
 const row = (...ids: string[]): WorkspaceTree =>
   ids.length === 1
     ? { kind: "tile", tabs: [ids[0]!], active: ids[0]! }
@@ -84,18 +84,18 @@ describe("the picker's reading of placement", () => {
     active: "a",
   }
 
-  test("unplaced contexts are the live ids the tree holds nowhere", () => {
-    expect(unplacedContextIds(["a", "b", "c"], tree)).toEqual(["c"])
-    expect(unplacedContextIds(["b"], tree)).toEqual([])
+  test("unplaced stations are the live ids the tree holds nowhere", () => {
+    expect(unplacedStationIds(["a", "b", "c"], tree)).toEqual(["c"])
+    expect(unplacedStationIds(["b"], tree)).toEqual([])
   })
 
   test("an empty workspace holds nothing; everything waits in the picker", () => {
-    expect(unplacedContextIds(["a", "b"], null)).toEqual(["a", "b"])
+    expect(unplacedStationIds(["a", "b"], null)).toEqual(["a", "b"])
   })
 })
 
 describe("placing a tab from the picker or the hand", () => {
-  test("an unplaced context joins the tile, last in the bar", () => {
+  test("an unplaced station joins the tile, last in the bar", () => {
     const tree = row("a", "b")
     const next = placeTab(tree, "c", [0])
     expect(next).not.toBeNull()
@@ -155,7 +155,7 @@ describe("placing a tab from the picker or the hand", () => {
 })
 
 describe("closing a tab", () => {
-  test("the closed context leaves the tree; its neighbours keep the space", () => {
+  test("the closed station leaves the tree; its neighbours keep the space", () => {
     const next = closeTab(
       {
         kind: "tile",
@@ -332,7 +332,7 @@ describe("the divider between two siblings", () => {
 })
 
 describe("coverage: the collection and the tree", () => {
-  test("departed contexts leave; an emptied tile dissolves; an emptied tree is gone", () => {
+  test("departed stations leave; an emptied tile dissolves; an emptied tree is gone", () => {
     const tree = row("a", "b", "c")
     const next = pruneDeparted(tree, ["a", "c"])
     expect(treeTabs(next!)).toEqual(["a", "c"])

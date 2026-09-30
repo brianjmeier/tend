@@ -22,12 +22,12 @@ const world = async () => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
-    contexts: [{
+    stations: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
       pendingVersion: null, conditions: [], sessions: [{
         id: "sess-conversation", displayName: "Conversation", alive: true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
-        launch: { kind: "configured-agent" }, card: { context: null, agent: null },
+        launch: { kind: "configured-agent" }, card: { station: null, agent: null },
         run: {
           kind: "conversation", program: "fake", stateDir: join(directory, "conversations", "sess-conversation"),
           summary: { status: "waiting", revision: 3, epoch: 1, pendingRequests: 1 },
@@ -63,10 +63,10 @@ test("a dialog answer advances input revision before crossing the program bounda
   let observed = -1
   host.wireConversations({
     respond: async () => {
-      observed = writer.current().contexts[0]!.sessions[0]!.inputRevision ?? 0
+      observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
       await expect(host.mail.send({
         id: "sess-conversation", body: "stale fallback", expectedInputRevision: 0,
-      }, { kind: "context", contextId: "workers" })).rejects.toThrow("input revision changed")
+      }, { kind: "station", stationId: "workers" })).rejects.toThrow("input revision changed")
     },
   } as unknown as ConversationCustody)
   await host.userVerbs().respond({
@@ -80,7 +80,7 @@ test("a prompt advances input revision before crossing the program boundary", as
   let observed = -1
   host.wireConversations({
     prompt: async () => {
-      observed = writer.current().contexts[0]!.sessions[0]!.inputRevision ?? 0
+      observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
     },
   } as unknown as ConversationCustody)
   await host.userVerbs().prompt({ id: "sess-conversation", message: "Human input" })

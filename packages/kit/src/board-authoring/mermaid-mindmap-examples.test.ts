@@ -22,7 +22,7 @@ const examples = [
 ] as const
 
 const input = () => ({
-  destination: { context: "design", board: "architecture" },
+  destination: { station: "design", board: "architecture" },
   board: { revision: 7, shapes: [] }, namespace: "docs12", origin: { x: 40, y: 60 },
 })
 

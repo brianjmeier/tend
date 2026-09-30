@@ -1,5 +1,5 @@
 /**
- * The Archive page (h6): rows grouped by context, a search, and session
+ * The Archive page (h6): rows grouped by station, a search, and session
  * archive actions on hover; session titles are literal. Built
  * from the kit and h6's words — not drawn (ledger).
  */
@@ -12,7 +12,7 @@ import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archiv
 
 export function ArchivePage({
   surface,
-  contexts,
+  stations,
   onRestore,
   onRemove,
   onClear,
@@ -25,7 +25,7 @@ export function ArchivePage({
   readonly nav?: PaneNav
   readonly phone?: boolean
   readonly inset?: boolean
-  readonly contexts: readonly TendBoardStation[]
+  readonly stations: readonly TendBoardStation[]
   readonly onRestore: (row: ArchiveRow) => void
   readonly onRemove: (row: ArchiveSessionRow) => void
   readonly onClear: () => void
@@ -37,8 +37,8 @@ export function ArchivePage({
     | { readonly kind: "clear"; readonly count: number }
     | null
   >(null)
-  const titleOf = (contextId: string) =>
-    contexts.find((context) => context.id === contextId)?.title ?? contextId
+  const titleOf = (stationId: string) =>
+    stations.find((station) => station.id === stationId)?.title ?? stationId
   const restoring = surface.phase === "ready" ? surface.restoring : null
   const deleting = surface.phase === "ready" ? surface.deleting : null
   const clearing = surface.phase === "ready" && surface.clearing
@@ -53,7 +53,7 @@ export function ArchivePage({
       : surface.rows
           .filter((row) => row.title.toLowerCase().includes(query.trim().toLowerCase()))
           .reduce<Map<string, ArchiveRow[]>>((map, row) => {
-            const label = row.kind === "session" ? titleOf(row.contextId) : `Boards · ${row.owner}`
+            const label = row.kind === "session" ? titleOf(row.stationId) : `Boards · ${row.owner}`
             map.set(label, [...(map.get(label) ?? []), row])
             return map
           }, new Map())

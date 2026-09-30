@@ -1,11 +1,11 @@
 /**
  * Settings › Machines and Settings › Stations (TDA-17 / TDA-18): the
- * Machines tab lists machines, each with its state and the contexts on it,
- * and Release stands beside the context it moves with the sentence saying
- * so; the Contexts tab lists every discovered context with its standing and
+ * Machines tab lists machines, each with its state and the stations on it,
+ * and Release stands beside the station it moves with the sentence saying
+ * so; the Stations tab lists every discovered station with its standing and
  * the verbs that exist — and carries the one 'New station…' affordance
- * (CB-01): the offer to install the shipped Context builder as a copy
- * through the daemon's `contexts.load`, and the builder's page once it
+ * (CB-01): the offer to install the shipped Station builder as a copy
+ * through the daemon's `stations.load`, and the builder's page once it
  * stands. Rendered through the page against the fake client, read as a
  * hand would read it.
  */
@@ -17,18 +17,18 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useCallback, useEffect, useState } from "react"
 
-import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings, type TendInitialSources, type TendStation } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendBoardSession, type TendStationLoadReceipt, type TendStationLoadRequest, type TendSettings, type TendInitialSources, type TendStation } from "../../../protocol/src/client"
 import { stationHeldElsewhere } from "../../../protocol/src/station-refusals"
-import { BUILDER_CONTEXT_ID, DOCS_HREF } from "./palette-index"
+import { BUILDER_STATION_ID, DOCS_HREF } from "./palette-index"
 import { installUpdatesPort, type UpdatesPort } from "../platform/updates"
-import { NEW_CONTEXT_CAPACITY, NEW_CONTEXT_STORE_KEY, readNewContextRecord, unresolvedNewContextAttempts } from "./new-context-request"
-import { BUILDER_INSTALLED, contextStanding, KEYS, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_AT_CAPACITY, NEW_CONTEXT_PENDING, NEW_CONTEXT_TEMPLATE, NEW_CONTEXT_UNRECORDED, newContextOffer, releaseSentence, SettingsPage, stationStanding, stationTitle } from "./SettingsPage"
+import { NEW_STATION_CAPACITY, NEW_STATION_STORE_KEY, readNewStationRecord, unresolvedNewStationAttempts } from "./new-station-request"
+import { BUILDER_INSTALLED, boardStanding, KEYS, machineRows, NEW_STATION_ABSOLUTE, NEW_STATION_AT_CAPACITY, NEW_STATION_PENDING, NEW_STATION_TEMPLATE, NEW_STATION_UNRECORDED, newStationOffer, releaseSentence, SettingsPage, stationStanding, stationTitle } from "./SettingsPage"
 
 afterEach(() => {
   cleanup()
   installUpdatesPort()
   /* No copy stays on record from one test to the next. */
-  window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+  window.localStorage.removeItem(NEW_STATION_STORE_KEY)
 })
 afterEach(() => setScreenWidth(1440))
 
@@ -56,10 +56,10 @@ const session = (id: string, alive = true): TendBoardSession => ({
   machine: "dev-brian",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 
-const context = (id: string, title: string, extra: Partial<TendBoardStation> = {}): TendBoardStation => ({
+const boardStation = (id: string, title: string, extra: Partial<TendBoardStation> = {}): TendBoardStation => ({
   id,
   title,
   updatedRevision: 0,
@@ -71,26 +71,26 @@ const context = (id: string, title: string, extra: Partial<TendBoardStation> = {
   ...extra,
 })
 
-const contexts: readonly TendBoardStation[] = [
-  context("workers", "Workers", { sessions: [session("w1"), session("w2", false)] }),
-  context("prs", "Pull requests", { pendingVersion: { fingerprint: "prs-next" } }),
-  context("planner", "Planner", { frame: { kind: "reload-failing", detail: "tend.context.ts(12,3): missing machine" } }),
-  context("remote", "Remote box", { frame: { kind: "reconnecting", detail: "ssh: connection reset" } }),
+const boardStations: readonly TendBoardStation[] = [
+  boardStation("workers", "Workers", { sessions: [session("w1"), session("w2", false)] }),
+  boardStation("prs", "Pull requests", { pendingVersion: { fingerprint: "prs-next" } }),
+  boardStation("planner", "Planner", { frame: { kind: "reload-failing", detail: "tend.station.ts(12,3): missing machine" } }),
+  boardStation("remote", "Remote box", { frame: { kind: "reconnecting", detail: "ssh: connection reset" } }),
 ]
 
 const pins: readonly TendBoardMachinePin[] = [
-  { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
   /* Adrift: pinned here, declared elsewhere — and its sessions are alive. */
-  { contextId: "prs", pinned: "dev-brian", declared: "local" },
-  { contextId: "planner", pinned: "local", declared: "local" },
-  { contextId: "remote", pinned: "brian@devbox", declared: "brian@devbox" },
+  { stationId: "prs", pinned: "dev-brian", declared: "local" },
+  { stationId: "planner", pinned: "local", declared: "local" },
+  { stationId: "remote", pinned: "brian@devbox", declared: "brian@devbox" },
 ]
 
 type Calls = {
   readonly reloaded: string[]
   readonly released: string[]
   readonly opened: string[]
-  readonly loaded: TendContextLoadRequest[]
+  readonly loaded: TendStationLoadRequest[]
   readonly customized: string[]
   readonly configured: Array<{ readonly name: string; readonly values: Readonly<Record<string, unknown>> }>
   readonly repaired: string[]
@@ -100,14 +100,14 @@ type Calls = {
 const mount = (
   section: "machines" | "stations" | "keyboard",
   facts: {
-    readonly contexts?: readonly TendBoardStation[]
+    readonly boardStations?: readonly TendBoardStation[]
     readonly pins?: readonly TendBoardMachinePin[]
     readonly reloading?: ReadonlySet<string>
     readonly releasing?: ReadonlySet<string>
     readonly phone?: boolean
     readonly initialSources?: TendInitialSources
-    /** The daemon's answer to `contexts.load`; every request is recorded in `calls.loaded` first. */
-    readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
+    /** The daemon's answer to `stations.load`; every request is recorded in `calls.loaded` first. */
+    readonly loadStation?: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
     /** The daemon's answer to `stations.list`; every read is counted in `calls.listed`. */
     readonly stations?: readonly TendStation[] | (() => Promise<readonly TendStation[]>)
     /** The daemon's answer to `stations.customize`; every call is recorded in `calls.customized`. */
@@ -117,21 +117,21 @@ const mount = (
     /** The daemon's answer to `stations.repair`; every call is recorded in `calls.repaired`. */
     readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
     /** Where the shell opens the repair conversation. */
-    readonly onOpenSession?: (sessionId: string, contextId: string | undefined) => void
+    readonly onOpenSession?: (sessionId: string, stationId: string | undefined) => void
     /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
   } = {},
 ) => {
   const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], repaired: [], listed: 0 }
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
+    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
     {
-      ...(facts.loadContext === undefined
+      ...(facts.loadStation === undefined
         ? {}
         : {
-            loadContext: (request: TendContextLoadRequest) => {
+            loadStation: (request: TendStationLoadRequest) => {
               calls.loaded.push(request)
-              return facts.loadContext!(request)
+              return facts.loadStation!(request)
             },
           }),
       ...(facts.stations === undefined
@@ -193,14 +193,14 @@ const mount = (
         {...(facts.storage === undefined ? {} : { storage: facts.storage })}
         settings={client.getState().settings}
         {...(facts.initialSources === undefined ? {} : { initialSources: facts.initialSources })}
-        contexts={facts.contexts ?? contexts}
+        boardStations={facts.boardStations ?? boardStations}
         stations={stations}
         pins={facts.pins ?? pins}
         reloading={facts.reloading ?? new Set()}
         releasing={facts.releasing ?? new Set()}
         onReload={(id) => calls.reloaded.push(id)}
         onRelease={(id) => calls.released.push(id)}
-        onOpenContext={(id) => calls.opened.push(id)}
+        onOpenStation={(id) => calls.opened.push(id)}
         {...(facts.onOpenSession === undefined ? {} : { onOpenSession: facts.onOpenSession })}
         onRefreshStations={refresh}
         {...(facts.phone === true ? { phone: true, section, onSection: () => {} } : { initialSection: section })}
@@ -217,11 +217,11 @@ const mount = (
 describe("saving (ledger 240 #4)", () => {
   test("two edits in flight both land: the second save carries the first edit, not the props' stale field", () => {
     const saved: TendSettings[] = []
-    const settings: TendSettings = { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }
+    const settings: TendSettings = { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }
     /* Neither save ever answers: both are still in flight, and the props
        still carry the settings the daemon last served. */
     const client = createFakeTendClient(
-      { status: "ready", settings, snapshot: { revision: 1, contexts: [] } },
+      { status: "ready", settings, snapshot: { revision: 1, stations: [] } },
       { updateSettings: (next) => {
           saved.push(next)
           return new Promise<void>(() => {})
@@ -231,14 +231,14 @@ describe("saving (ledger 240 #4)", () => {
       <SettingsPage
         client={client}
         settings={settings}
-        contexts={[]}
+        boardStations={[]}
         stations={[]}
         pins={[]}
         reloading={new Set()}
         releasing={new Set()}
         onReload={() => {}}
         onRelease={() => {}}
-        onOpenContext={() => {}}
+        onOpenStation={() => {}}
         onRefreshStations={() => {}}
         initialSection="appearance"
       />,
@@ -246,33 +246,33 @@ describe("saving (ledger 240 #4)", () => {
     fireEvent.click(view.getByRole("radio", { name: /dark/i }))
     fireEvent.click(view.getByRole("button", { name: "Stations" }))
     const field = view.getByLabelText("Stations directory")
-    fireEvent.input(field, { target: { value: "/Users/sample/work/contexts" } })
+    fireEvent.input(field, { target: { value: "/Users/sample/work/stations" } })
     fireEvent.blur(field)
 
-    expect(saved.map((next) => [next.appearance, next.contextsDirectory])).toEqual([
-      ["dark", "/Users/sample/.config/tend/contexts"],
-      ["dark", "/Users/sample/work/contexts"],
+    expect(saved.map((next) => [next.appearance, next.stationsDirectory])).toEqual([
+      ["dark", "/Users/sample/.config/tend/stations"],
+      ["dark", "/Users/sample/work/stations"],
     ])
   })
 
   test("the page prints the edit while it is in flight, and the snapshot takes it back over", () => {
-    const settings: TendSettings = { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }
+    const settings: TendSettings = { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }
     const client = createFakeTendClient(
-      { status: "ready", settings, snapshot: { revision: 1, contexts: [] } },
+      { status: "ready", settings, snapshot: { revision: 1, stations: [] } },
       { updateSettings: () => new Promise<void>(() => {}) },
     )
     const page = (settings: TendSettings) => (
       <SettingsPage
         client={client}
         settings={settings}
-        contexts={[]}
+        boardStations={[]}
         stations={[]}
         pins={[]}
         reloading={new Set()}
         releasing={new Set()}
         onReload={() => {}}
         onRelease={() => {}}
-        onOpenContext={() => {}}
+        onOpenStation={() => {}}
         onRefreshStations={() => {}}
         initialSection="appearance"
       />
@@ -291,20 +291,20 @@ describe("saving (ledger 240 #4)", () => {
 
 describe("Machines (TDA-17)", () => {
   test("groups the pins into one row per machine, in pin order, and claims nothing about the machine itself", () => {
-    const rows = machineRows(pins, contexts)
-    expect(rows.map((row) => [row.machine, row.contexts.map(({ pin }) => pin.contextId)])).toEqual([
+    const rows = machineRows(pins, boardStations)
+    expect(rows.map((row) => [row.machine, row.boardStations.map(({ pin }) => pin.stationId)])).toEqual([
       ["dev-brian", ["workers", "prs"]],
       ["local", ["planner"]],
       ["brian@devbox", ["remote"]],
     ])
-    expect(Object.keys(rows[0]!).sort()).toEqual(["contexts", "machine"])
+    expect(Object.keys(rows[0]!).sort()).toEqual(["boardStations", "machine"])
   })
 
-  test("lists machines, not contexts: a row per machine with the contexts on it, each printing its own observed standing", () => {
+  test("lists machines, not stations: a row per machine with the stations on it, each printing its own observed standing", () => {
     const { view } = mount("machines")
     const machines = [...view.container.querySelectorAll<HTMLElement>("[data-machine-row]")]
     expect(machines.map((row) => row.dataset.machineRow)).toEqual(["dev-brian", "local", "brian@devbox"])
-    /* The rows' titles are machines; the contexts sit under them. */
+    /* The rows' titles are machines; the stations sit under them. */
     expect(machines.map((row) => row.firstElementChild?.querySelector("span.font-medium")?.textContent)).toEqual(["dev-brian", "local", "brian@devbox"])
     /* No health word on a machine row — the wire has none to print. */
     for (const machine of machines) expect(machine.firstElementChild?.textContent).not.toMatch(/connected|unreachable|reconnecting|provisioning|unknown/)
@@ -312,39 +312,39 @@ describe("Machines (TDA-17)", () => {
     expect(devBrian.getByText("2 stations")).toBeDefined()
     expect(devBrian.getByText("Workers")).toBeDefined()
     expect(devBrian.getByText("Pull requests")).toBeDefined()
-    const standings = [...view.container.querySelectorAll<HTMLElement>("[data-machine-context]")].map((row) => [row.dataset.machineContext, row.dataset.contextStanding])
+    const standings = [...view.container.querySelectorAll<HTMLElement>("[data-machine-station]")].map((row) => [row.dataset.machineStation, row.dataset.boardStanding])
     expect(standings).toEqual([["workers", "active"], ["prs", "outdated"], ["planner", "build failed"], ["remote", "reconnecting"]])
-    /* A build failure prints its detail under its context, the machine says nothing. */
-    expect(within(view.container.querySelector("[data-machine-context='planner']") as HTMLElement).getByText("tend.context.ts(12,3): missing machine")).toBeDefined()
+    /* A build failure prints its detail under its station, the machine says nothing. */
+    expect(within(view.container.querySelector("[data-machine-station='planner']") as HTMLElement).getByText("tend.station.ts(12,3): missing machine")).toBeDefined()
   })
 
-  test("a removed local context is that context's fact, not its machine's: the row says unreachable with the daemon's sentence, and the machine row makes no claim", () => {
-    const removed = context("gone-ctx", "Gone context", {
-      frame: { kind: "context-unavailable", detail: "No directory declares gone-ctx; its sessions are kept." },
+  test("a removed local station is that station's fact, not its machine's: the row says unreachable with the daemon's sentence, and the machine row makes no claim", () => {
+    const removed = boardStation("gone-ctx", "Gone station", {
+      frame: { kind: "station-unavailable", detail: "No directory declares gone-ctx; its sessions are kept." },
       sessions: [session("g1", false)],
     })
     const { view } = mount("machines", {
-      contexts: [contexts[0]!, removed],
-      pins: [pins[0]!, { contextId: "gone-ctx", pinned: "local", declared: "local" }, { contextId: "vanished", pinned: "local", declared: "local" }],
+      boardStations: [boardStations[0]!, removed],
+      pins: [pins[0]!, { stationId: "gone-ctx", pinned: "local", declared: "local" }, { stationId: "vanished", pinned: "local", declared: "local" }],
     })
     const local = view.container.querySelector("[data-machine-row='local']") as HTMLElement
     expect(local.firstElementChild?.textContent).toBe("local2 stations")
-    const gone = within(local.querySelector("[data-machine-context='gone-ctx']") as HTMLElement)
+    const gone = within(local.querySelector("[data-machine-station='gone-ctx']") as HTMLElement)
     expect(gone.getByText("unreachable")).toBeDefined()
     expect(gone.getByText("No directory declares gone-ctx; its sessions are kept.")).toBeDefined()
-    /* A pin whose context the snapshot no longer carries: the pin is the only evidence. */
-    const vanished = local.querySelector("[data-machine-context='vanished']") as HTMLElement
-    expect(vanished.dataset.contextStanding).toBe("not on the board")
+    /* A pin whose station the snapshot no longer carries: the pin is the only evidence. */
+    const vanished = local.querySelector("[data-machine-station='vanished']") as HTMLElement
+    expect(vanished.dataset.boardStanding).toBe("not on the board")
     expect(within(vanished).getByText("vanished")).toBeDefined()
     /* And the healthy machine beside it is not painted by its neighbour. */
     expect((view.container.querySelector("[data-machine-row='dev-brian']") as HTMLElement).textContent).not.toMatch(/unreachable/)
   })
 
-  test("Release stands beside the adrift context with the sentence saying what it releases; live sessions hold it", () => {
+  test("Release stands beside the adrift station with the sentence saying what it releases; live sessions hold it", () => {
     const { view, calls } = mount("machines")
     /* Workers is home (declared = pinned): no Release. */
     expect(view.queryByRole("button", { name: "Release Workers" })).toBeNull()
-    /* Pull requests is adrift but its context has no live session here… */
+    /* Pull requests is adrift but its station has no live session here… */
     const release = view.getByRole("button", { name: "Release Pull requests" }) as HTMLButtonElement
     expect(release.disabled).toBe(false)
     expect(view.getByText("Releases Pull requests from dev-brian; its next load moves it to local.")).toBeDefined()
@@ -352,9 +352,9 @@ describe("Machines (TDA-17)", () => {
     expect(calls.released).toEqual(["prs"])
   })
 
-  test("an adrift context with live sessions prints why Release waits, and the press is held", () => {
-    const live = [contexts[0]!, { ...contexts[1]!, sessions: [session("p1"), session("p2")] }]
-    const { view, calls } = mount("machines", { contexts: live, pins: pins.slice(0, 2) })
+  test("an adrift station with live sessions prints why Release waits, and the press is held", () => {
+    const live = [boardStations[0]!, { ...boardStations[1]!, sessions: [session("p1"), session("p2")] }]
+    const { view, calls } = mount("machines", { boardStations: live, pins: pins.slice(0, 2) })
     const release = view.getByRole("button", { name: "Release Pull requests" }) as HTMLButtonElement
     expect(release.disabled).toBe(true)
     expect(view.getByText("2 live on dev-brian — kill or archive them first.")).toBeDefined()
@@ -398,24 +398,24 @@ describe("Keyboard", () => {
   })
 })
 
-describe("Contexts (TDA-18)", () => {
-  test("a context's standing: the frame's word, else reloading · outdated · active; failing frames carry their detail", () => {
-    expect(contextStanding(contexts[0]!, false)).toEqual({ dot: "settled", word: "active" })
-    expect(contextStanding(contexts[1]!, false)).toEqual({ dot: "needs", word: "outdated" })
-    expect(contextStanding(contexts[1]!, true)).toEqual({ dot: "working", word: "reloading" })
-    expect(contextStanding(contexts[2]!, false)).toEqual({ dot: "broken", word: "build failed", failure: "tend.context.ts(12,3): missing machine" })
-    expect(contextStanding(contexts[3]!, false)).toEqual({ dot: "needs", word: "reconnecting" })
+describe("Stations (TDA-18)", () => {
+  test("a station's standing: the frame's word, else reloading · outdated · active; failing frames carry their detail", () => {
+    expect(boardStanding(boardStations[0]!, false)).toEqual({ dot: "settled", word: "active" })
+    expect(boardStanding(boardStations[1]!, false)).toEqual({ dot: "needs", word: "outdated" })
+    expect(boardStanding(boardStations[1]!, true)).toEqual({ dot: "working", word: "reloading" })
+    expect(boardStanding(boardStations[2]!, false)).toEqual({ dot: "broken", word: "build failed", failure: "tend.station.ts(12,3): missing machine" })
+    expect(boardStanding(boardStations[3]!, false)).toEqual({ dot: "needs", word: "reconnecting" })
   })
 
-  test("every discovered context is a row under the directory field: name · machine · standing · Open, and Reload only while a version waits", () => {
+  test("every discovered station is a row under the directory field: name · machine · standing · Open, and Reload only while a version waits", () => {
     const { view, calls } = mount("stations")
     expect(view.getByLabelText("Stations directory")).toBeDefined()
-    const rows = [...view.container.querySelectorAll<HTMLElement>("[data-context-row]")]
-    expect(rows.map((row) => row.dataset.contextRow)).toEqual(["workers", "prs", "planner", "remote"])
-    expect(rows.map((row) => row.dataset.contextStanding)).toEqual(["active", "outdated", "build failed", "reconnecting"])
+    const rows = [...view.container.querySelectorAll<HTMLElement>("[data-board-row]")]
+    expect(rows.map((row) => row.dataset.boardRow)).toEqual(["workers", "prs", "planner", "remote"])
+    expect(rows.map((row) => row.dataset.boardStanding)).toEqual(["active", "outdated", "build failed", "reconnecting"])
     expect(within(rows[3]!).getByText("devbox")).toBeDefined()
     /* The build failure prints under its row, the loud way. */
-    expect(within(rows[2]!).getByRole("alert").textContent).toContain("tend.context.ts(12,3): missing machine")
+    expect(within(rows[2]!).getByRole("alert").textContent).toContain("tend.station.ts(12,3): missing machine")
     expect(within(rows[3]!).queryByRole("alert")).toBeNull()
 
     expect(view.getAllByRole("button", { name: /^Reload / }).map((press) => press.getAttribute("aria-label"))).toEqual(["Reload Pull requests"])
@@ -430,20 +430,20 @@ describe("Contexts (TDA-18)", () => {
   test("a reload in flight takes its Reload away and says reloading", () => {
     const { view } = mount("stations", { reloading: new Set(["prs"]) })
     expect(view.queryByRole("button", { name: "Reload Pull requests" })).toBeNull()
-    expect(view.container.querySelector("[data-context-row='prs']")?.getAttribute("data-context-standing")).toBe("reloading")
+    expect(view.container.querySelector("[data-board-row='prs']")?.getAttribute("data-board-standing")).toBe("reloading")
   })
 
   /* The words a reader meets, matched whole. */
   const said = (sentence: string) => new RegExp(sentence.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-  const TEMPLATE = "/Users/sample/src/tend/examples/contexts/context-builder"
-  const receipt = (contextId = BUILDER_CONTEXT_ID): TendContextLoadReceipt => ({
+  const TEMPLATE = "/Users/sample/src/tend/examples/stations/station-builder"
+  const receipt = (stationId = BUILDER_STATION_ID): TendStationLoadReceipt => ({
     requestId: "answered",
-    contextId,
-    destinationName: contextId,
+    stationId,
+    destinationName: stationId,
     activation: { machine: "local", fingerprint: "fp-1", revision: 1 },
     viewStatus: "absent",
   })
-  const newContext = (view: ReturnType<typeof mount>["view"]) => {
+  const newStation = (view: ReturnType<typeof mount>["view"]) => {
     const section = view.container.querySelector("[data-new-station]") as HTMLElement
     return {
       section,
@@ -453,54 +453,54 @@ describe("Contexts (TDA-18)", () => {
   }
 
   test("incomplete initial setup stays visible and choosing packaged source only fills the explicit copy field", async () => {
-    const directory = "/Applications/Tend.app/Contents/Resources/tend-context-sources/context-builder"
+    const directory = "/Applications/Tend.app/Contents/Resources/tend-station-sources/station-builder"
     const { view, calls } = mount("stations", {
-      contexts: [],
+      boardStations: [],
       initialSources: {
-        available: [{ name: "Context builder", directory }],
+        available: [{ name: "Station builder", directory }],
         outcome: { status: "incomplete", detail: "Source delivery was interrupted." },
       },
-      loadContext: async () => receipt(),
+      loadStation: async () => receipt(),
     })
     expect(view.getByText("Source delivery was interrupted.")).not.toBeNull()
     expect(calls.loaded).toEqual([])
-    const { section, press } = newContext(view)
+    const { section, press } = newStation(view)
     expect(press.disabled).toBe(true)
-    fireEvent.click(view.getByRole("button", { name: "Use Context builder source" }))
+    fireEvent.click(view.getByRole("button", { name: "Use Station builder source" }))
     expect((within(section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe(directory)
     expect(calls.loaded).toEqual([])
     fireEvent.click(press)
-    await waitFor(() => expect(calls.opened).toEqual([BUILDER_CONTEXT_ID]))
+    await waitFor(() => expect(calls.opened).toEqual([BUILDER_STATION_ID]))
     expect(calls.loaded).toHaveLength(1)
     expect(calls.loaded[0]?.source).toEqual({ machine: "local", directory })
   })
 
-  test("packaged source availability does not replace a pending copy or resurrect a removed context", async () => {
-    const pendingDirectory = "/Users/sample/my-context-source"
-    const first = mount("stations", { contexts: [], loadContext: async () => { throw new Error("unconfirmed") } })
-    const firstCopy = newContext(first.view)
+  test("packaged source availability does not replace a pending copy or resurrect a removed station", async () => {
+    const pendingDirectory = "/Users/sample/my-station-source"
+    const first = mount("stations", { boardStations: [], loadStation: async () => { throw new Error("unconfirmed") } })
+    const firstCopy = newStation(first.view)
     firstCopy.name(pendingDirectory)
     fireEvent.click(firstCopy.press)
     await waitFor(() => expect(first.view.getByText("unconfirmed")).not.toBeNull())
     first.view.unmount()
     const { view, calls } = mount("stations", {
-      contexts: [],
-      initialSources: { available: [{ name: "Context builder", directory: "/package/context-builder" }], outcome: { status: "complete" } },
-      loadContext: async () => receipt(),
+      boardStations: [],
+      initialSources: { available: [{ name: "Station builder", directory: "/package/station-builder" }], outcome: { status: "complete" } },
+      loadStation: async () => receipt(),
     })
-    expect((within(newContext(view).section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe(pendingDirectory)
+    expect((within(newStation(view).section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe(pendingDirectory)
     expect(calls.loaded).toEqual([])
   })
 
   test("preparation instructions are read-only, quote package paths, and retain a pending load", async () => {
-    const first = mount("stations", { contexts: [], loadContext: async () => { throw new Error("unconfirmed") } })
-    const prior = newContext(first.view)
-    prior.name("/Users/sample/prepared/context-builder")
+    const first = mount("stations", { boardStations: [], loadStation: async () => { throw new Error("unconfirmed") } })
+    const prior = newStation(first.view)
+    prior.name("/Users/sample/prepared/station-builder")
     fireEvent.click(prior.press)
     await waitFor(() => expect(first.view.getByText("unconfirmed")).not.toBeNull())
     first.view.unmount()
     const { view, calls } = mount("stations", {
-      contexts: [],
+      boardStations: [],
       initialSources: {
         available: [],
         preparation: { script: "/Applications/Tend's app/prepare-source.ts", sourceDirectory: "/Applications/Tend's app/source" },
@@ -511,29 +511,29 @@ describe("Contexts (TDA-18)", () => {
     expect(instructions.textContent).toContain("bun run '/Applications/Tend'\"'\"'s app/prepare-source.ts'")
     expect(instructions.querySelector("button")).toBeNull()
     expect(view.queryByRole("button", { name: /Use .* source/ })).toBeNull()
-    expect((within(newContext(view).section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe("/Users/sample/prepared/context-builder")
+    expect((within(newStation(view).section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe("/Users/sample/prepared/station-builder")
     expect(calls.loaded).toEqual([])
   })
 
   test("a phone without native source metadata keeps the explicit host source field", () => {
-    const { view, calls } = mount("stations", { contexts: [], phone: true })
+    const { view, calls } = mount("stations", { boardStations: [], phone: true })
     expect(view.queryByRole("button", { name: /Use .* source/ })).toBeNull()
-    expect(newContext(view).press.disabled).toBe(true)
+    expect(newStation(view).press.disabled).toBe(true)
     expect(calls.loaded).toEqual([])
   })
 
-  test("New station… offers the shipped builder as a copy into the contexts directory: the offer names the destination, the field asks where the template is — Tend does not know — and the press waits for it (CB-01)", () => {
+  test("New station… offers the shipped builder as a copy into the stations directory: the offer names the destination, the field asks where the template is — Tend does not know — and the press waits for it (CB-01)", () => {
     const { view, calls } = mount("stations")
-    const { section, press, name } = newContext(view)
+    const { section, press, name } = newStation(view)
     expect(section.dataset.newStation).toBe("absent")
     expect(press.disabled).toBe(true)
     /* The offer names the destination under the configured directory. */
-    const offer = newContextOffer("/Users/sample/.config/tend/contexts")
-    expect(offer).toContain("/Users/sample/.config/tend/contexts/context-builder")
+    const offer = newStationOffer("/Users/sample/.config/tend/stations")
+    expect(offer).toContain("/Users/sample/.config/tend/stations/station-builder")
     expect(offer).toMatch(/a copy, never a link/)
     expect(offer).toMatch(/refuses over an existing directory/)
     expect(section.textContent).toContain(offer)
-    expect(section.textContent).toContain(NEW_CONTEXT_TEMPLATE)
+    expect(section.textContent).toContain(NEW_STATION_TEMPLATE)
     expect(within(section).getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
     /* No 'Add a station…' twin, no heading: the words are printed text. */
     expect(view.queryByRole("button", { name: "Add a station…" })).toBeNull()
@@ -545,22 +545,22 @@ describe("Contexts (TDA-18)", () => {
     expect(calls.opened).toEqual([])
   })
 
-  test("the offer's directory reads whole whatever slash the setting ends on, and says 'the contexts directory' before settings arrive", () => {
-    expect(newContextOffer("/tmp/contexts/")).toContain(" /tmp/contexts/context-builder ")
-    expect(newContextOffer(undefined)).toContain(" the contexts directory ")
+  test("the offer's directory reads whole whatever slash the setting ends on, and says 'the stations directory' before settings arrive", () => {
+    expect(newStationOffer("/tmp/stations/")).toContain(" /tmp/stations/station-builder ")
+    expect(newStationOffer(undefined)).toContain(" the stations directory ")
   })
 
-  test("the press copies through contexts.load — local source, the builder's name, create, a trailing slash trimmed — and opens the page the receipt names", async () => {
-    const { view, calls } = mount("stations", { loadContext: () => Promise.resolve(receipt()) })
-    const { press, name } = newContext(view)
+  test("the press copies through stations.load — local source, the builder's name, create, a trailing slash trimmed — and opens the page the receipt names", async () => {
+    const { view, calls } = mount("stations", { loadStation: () => Promise.resolve(receipt()) })
+    const { press, name } = newStation(view)
     name(`${TEMPLATE}/`)
     fireEvent.click(press)
-    await waitFor(() => expect(calls.opened).toEqual([BUILDER_CONTEXT_ID]))
+    await waitFor(() => expect(calls.opened).toEqual([BUILDER_STATION_ID]))
     expect(calls.loaded).toEqual([
       {
         requestId: expect.stringMatching(/^[A-Za-z0-9_-]{1,128}$/),
         source: { machine: "local", directory: TEMPLATE },
-        destinationName: BUILDER_CONTEXT_ID,
+        destinationName: BUILDER_STATION_ID,
         operation: { kind: "create" },
       },
     ])
@@ -569,18 +569,18 @@ describe("Contexts (TDA-18)", () => {
   test("a refusal is a banner row with the daemon's sentence and Retry (h8): the same request id again for the same directory, a fresh one once the directory changes", async () => {
     let attempt = 0
     const { view, calls } = mount("stations", {
-      loadContext: () => {
+      loadStation: () => {
         attempt += 1
         return attempt < 3
-          ? Promise.reject(new Error("Context load was refused: the destination context-builder already exists."))
+          ? Promise.reject(new Error("Station load was refused: the destination station-builder already exists."))
           : Promise.resolve(receipt())
       },
     })
-    const { section, press, name } = newContext(view)
+    const { section, press, name } = newStation(view)
     name(TEMPLATE)
     fireEvent.click(press)
     const banner = await within(section).findByRole("alert")
-    expect(banner.textContent).toContain("Context load was refused: the destination context-builder already exists.")
+    expect(banner.textContent).toContain("Station load was refused: the destination station-builder already exists.")
     expect(section.querySelector("h1, h2, h3")).toBeNull()
     expect(calls.opened).toEqual([])
     /* Retry: the same operation, so the daemon recovers it. */
@@ -589,15 +589,15 @@ describe("Contexts (TDA-18)", () => {
     expect(calls.loaded[1]!.requestId).toBe(calls.loaded[0]!.requestId)
     /* An edited path changes nothing by itself: the press still sends the
        admitted request, with the directory it was admitted for. */
-    name("/Users/sample/other/context-builder")
+    name("/Users/sample/other/station-builder")
     fireEvent.click(press)
-    await waitFor(() => expect(calls.opened).toEqual([BUILDER_CONTEXT_ID]))
+    await waitFor(() => expect(calls.opened).toEqual([BUILDER_STATION_ID]))
     expect(calls.loaded).toHaveLength(3)
     expect(calls.loaded[2]!.requestId).toBe(calls.loaded[0]!.requestId)
     expect(calls.loaded[2]!.source.directory).toBe(TEMPLATE)
     expect(within(section).queryByRole("alert")).toBeNull()
     /* The destination stands: nothing is left on record. */
-    expect(readNewContextRecord(window.localStorage)).toEqual({ pending: null, earlier: [] })
+    expect(readNewStationRecord(window.localStorage)).toEqual({ pending: null, earlier: [] })
   })
 
   /* Review (#78): the request is the page's recovery identity, and the page
@@ -605,44 +605,44 @@ describe("Contexts (TDA-18)", () => {
      used to mint a fresh create against the destination the first request
      already reserved. It now lives in local storage. */
   test("reopening Settings recovers an unconfirmed load under its original request; only Start another… mints a new one and keeps the first on record", async () => {
-    window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+    window.localStorage.removeItem(NEW_STATION_STORE_KEY)
     const requestIds: string[] = []
     const attempt = () =>
       mount("stations", {
-        loadContext: async (request) => {
+        loadStation: async (request) => {
           requestIds.push(request.requestId)
           throw new Error("The daemon could not confirm publication; retry the same request.")
         },
       })
     const first = attempt()
-    const one = newContext(first.view)
+    const one = newStation(first.view)
     one.name(TEMPLATE)
     fireEvent.click(one.press)
     await within(one.section).findByRole("alert")
-    expect(readNewContextRecord(window.localStorage).pending).toMatchObject({ requestId: requestIds[0], directory: TEMPLATE })
+    expect(readNewStationRecord(window.localStorage).pending).toMatchObject({ requestId: requestIds[0], directory: TEMPLATE })
     first.view.unmount()
 
     /* The next mount: the field already names the directory, the words say
        a copy is unconfirmed, and the press sends the same request. */
     const second = attempt()
-    const two = newContext(second.view)
+    const two = newStation(second.view)
     expect((within(two.section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe(TEMPLATE)
-    expect(two.section.textContent).toContain(NEW_CONTEXT_PENDING(TEMPLATE))
+    expect(two.section.textContent).toContain(NEW_STATION_PENDING(TEMPLATE))
     expect(two.press.disabled).toBe(false)
     fireEvent.click(two.press)
     await waitFor(() => expect(requestIds).toHaveLength(2))
     expect(requestIds[1]).toBe(requestIds[0])
 
     /* Start another…: a fresh id for the field's directory; the first stays on record. */
-    two.name("/Users/sample/other/context-builder")
+    two.name("/Users/sample/other/station-builder")
     fireEvent.click(within(two.section).getByRole("button", { name: "Start another…" }))
     await waitFor(() => expect(requestIds).toHaveLength(3))
     expect(requestIds[2]).not.toBe(requestIds[0])
-    const record = readNewContextRecord(window.localStorage)
-    expect(record.pending).toMatchObject({ requestId: requestIds[2], directory: "/Users/sample/other/context-builder" })
+    const record = readNewStationRecord(window.localStorage)
+    expect(record.pending).toMatchObject({ requestId: requestIds[2], directory: "/Users/sample/other/station-builder" })
     expect(record.earlier.map((entry) => entry.requestId)).toEqual([requestIds[0]])
     second.view.unmount()
-    window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+    window.localStorage.removeItem(NEW_STATION_STORE_KEY)
   })
 
   /* Review (#78): a write the storage refused was swallowed and the request
@@ -663,23 +663,23 @@ describe("Contexts (TDA-18)", () => {
         held.set(key, value)
       },
     }
-    const { view, calls } = mount("stations", { loadContext: async () => receipt(), storage })
-    const { section, press, name } = newContext(view)
+    const { view, calls } = mount("stations", { loadStation: async () => receipt(), storage })
+    const { section, press, name } = newStation(view)
     name(TEMPLATE)
     fireEvent.click(press)
     const banner = await within(section).findByRole("alert")
-    expect(banner.textContent).toContain(NEW_CONTEXT_UNRECORDED)
+    expect(banner.textContent).toContain(NEW_STATION_UNRECORDED)
     expect(calls.loaded).toEqual([])
     expect(calls.opened).toEqual([])
-    expect(readNewContextRecord(storage)).toEqual({ pending: null, earlier: [] })
+    expect(readNewStationRecord(storage)).toEqual({ pending: null, earlier: [] })
     /* Retryable: the banner's Retry, still refused, still nothing sent. */
     fireEvent.click(within(banner).getByRole("button", { name: "Retry" }))
-    await waitFor(() => expect(within(section).getByRole("alert").textContent).toContain(NEW_CONTEXT_UNRECORDED))
+    await waitFor(() => expect(within(section).getByRole("alert").textContent).toContain(NEW_STATION_UNRECORDED))
     expect(calls.loaded).toEqual([])
     /* The storage takes it: one request, on record before it went out. */
     refuse = false
     fireEvent.click(press)
-    await waitFor(() => expect(calls.opened).toEqual([BUILDER_CONTEXT_ID]))
+    await waitFor(() => expect(calls.opened).toEqual([BUILDER_STATION_ID]))
     expect(calls.loaded).toHaveLength(1)
     expect(calls.loaded[0]!.source.directory).toBe(TEMPLATE)
     expect(within(section).queryByRole("alert")).toBeNull()
@@ -689,23 +689,23 @@ describe("Contexts (TDA-18)", () => {
      reachable — every unresolved attempt is listed with its own Retry, across
      a remount, and none is evicted to admit another. */
   test("earlier copies stay retryable under their original request — after Start another…, after reopening Settings — and at capacity a new copy is refused rather than an old one dropped", async () => {
-    window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+    window.localStorage.removeItem(NEW_STATION_STORE_KEY)
     const requests: Array<{ requestId: string; directory: string }> = []
     const attempt = () =>
       mount("stations", {
-        loadContext: async (request) => {
+        loadStation: async (request) => {
           requests.push({ requestId: request.requestId, directory: request.source.directory })
           throw new Error("The daemon could not confirm publication; retry the same request.")
         },
       })
     const first = attempt()
-    const one = newContext(first.view)
+    const one = newStation(first.view)
     one.name(TEMPLATE)
     fireEvent.click(one.press)
     await within(one.section).findByRole("alert")
     const original = requests[0]!
     /* Start another…: the first copy is listed as an earlier one, with Retry. */
-    one.name("/Users/sample/other/context-builder")
+    one.name("/Users/sample/other/station-builder")
     fireEvent.click(within(one.section).getByRole("button", { name: "Start another…" }))
     await waitFor(() => expect(requests).toHaveLength(2))
     const earlier = within(one.section).getByRole("list", { name: "Earlier copies" })
@@ -717,15 +717,15 @@ describe("Contexts (TDA-18)", () => {
 
     /* Reopened: the earlier copy is still listed and still retries under its own request. */
     const second = attempt()
-    const two = newContext(second.view)
+    const two = newStation(second.view)
     const listed = within(two.section).getByRole("list", { name: "Earlier copies" })
     fireEvent.click(within(listed).getByRole("button", { name: `Retry ${TEMPLATE}` }))
     await waitFor(() => expect(requests).toHaveLength(4))
     expect(requests[3]).toEqual(original)
 
     /* Capacity: every unresolved copy stays; the one past the limit is refused and nothing is sent. */
-    let unresolved = unresolvedNewContextAttempts(readNewContextRecord(window.localStorage)).length
-    while (unresolved < NEW_CONTEXT_CAPACITY) {
+    let unresolved = unresolvedNewStationAttempts(readNewStationRecord(window.localStorage)).length
+    while (unresolved < NEW_STATION_CAPACITY) {
       const sent = requests.length
       two.name(`/Users/sample/copies/${unresolved}`)
       fireEvent.click(within(two.section).getByRole("button", { name: "Start another…" }))
@@ -735,32 +735,32 @@ describe("Contexts (TDA-18)", () => {
     const before = requests.length
     two.name("/Users/sample/copies/one-too-many")
     fireEvent.click(within(two.section).getByRole("button", { name: "Start another…" }))
-    await waitFor(() => expect(within(two.section).getByRole("alert").textContent).toContain(NEW_CONTEXT_AT_CAPACITY(NEW_CONTEXT_CAPACITY)))
+    await waitFor(() => expect(within(two.section).getByRole("alert").textContent).toContain(NEW_STATION_AT_CAPACITY(NEW_STATION_CAPACITY)))
     expect(requests).toHaveLength(before)
-    const record = readNewContextRecord(window.localStorage)
-    const ids = unresolvedNewContextAttempts(record).map((entry) => entry.requestId)
-    expect(ids).toHaveLength(NEW_CONTEXT_CAPACITY)
+    const record = readNewStationRecord(window.localStorage)
+    const ids = unresolvedNewStationAttempts(record).map((entry) => entry.requestId)
+    expect(ids).toHaveLength(NEW_STATION_CAPACITY)
     expect(ids[0]).toBe(original.requestId)
     expect(record.earlier.map((entry) => entry.directory)).toContain(TEMPLATE)
     second.view.unmount()
-    window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+    window.localStorage.removeItem(NEW_STATION_STORE_KEY)
   })
 
   test("a relative path is refused in words before the daemon sees it", () => {
-    const { view, calls } = mount("stations", { loadContext: () => Promise.resolve(receipt()) })
-    const { section, press, name } = newContext(view)
-    name("examples/contexts/context-builder")
+    const { view, calls } = mount("stations", { loadStation: () => Promise.resolve(receipt()) })
+    const { section, press, name } = newStation(view)
+    name("examples/stations/station-builder")
     fireEvent.click(press)
-    expect(within(section).getByRole("alert").textContent).toContain(NEW_CONTEXT_ABSOLUTE)
+    expect(within(section).getByRole("alert").textContent).toContain(NEW_STATION_ABSOLUTE)
     expect(calls.loaded).toEqual([])
   })
 
   test("a load held elsewhere opens Machines", async () => {
     const { view } = mount("stations", {
-      contexts: [],
-      loadContext: () => Promise.reject(stationHeldElsewhere("alpha", "dev-box")),
+      boardStations: [],
+      loadStation: () => Promise.reject(stationHeldElsewhere("alpha", "dev-box")),
     })
-    const { section, press, name } = newContext(view)
+    const { section, press, name } = newStation(view)
     name("/Users/sample/alpha")
     fireEvent.click(press)
     const banner = await within(section).findByRole("alert")
@@ -770,25 +770,25 @@ describe("Contexts (TDA-18)", () => {
   })
 
   test("once the shipped builder is discovered, New station… opens its page — the same press, live — and the section says so", () => {
-    const builder = context(BUILDER_CONTEXT_ID, "Context builder", {
+    const builder = boardStation(BUILDER_STATION_ID, "Station builder", {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],
     })
-    const { view, calls } = mount("stations", { contexts: [...contexts, builder] })
-    const { section, press } = newContext(view)
+    const { view, calls } = mount("stations", { boardStations: [...boardStations, builder] })
+    const { section, press } = newStation(view)
     expect(section.dataset.newStation).toBe("installed")
     expect(press.disabled).toBe(false)
     fireEvent.click(press)
-    expect(calls.opened).toEqual([BUILDER_CONTEXT_ID])
+    expect(calls.opened).toEqual([BUILDER_STATION_ID])
     expect(within(section).getByText(said(BUILDER_INSTALLED))).toBeDefined()
     expect(within(section).queryByRole("combobox")).toBeNull()
     /* The builder is an ordinary discovered row too, with its Open. */
-    expect(view.getByRole("button", { name: "Open Context builder" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Open Station builder" })).toBeDefined()
   })
 
-  test("no contexts: the list says so, and the offer stays where it was", () => {
-    const { view } = mount("stations", { contexts: [], pins: [] })
-    expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No stations yet")).toBeDefined()
-    const { section, press } = newContext(view)
+  test("no stations: the list says so, and the offer stays where it was", () => {
+    const { view } = mount("stations", { boardStations: [], pins: [] })
+    expect(within(view.container.querySelector("[data-discovered-stations]") as HTMLElement).getByText("No stations yet")).toBeDefined()
+    const { section, press } = newStation(view)
     expect(section.dataset.newStation).toBe("absent")
     expect(press.disabled).toBe(true)
   })
@@ -796,11 +796,11 @@ describe("Contexts (TDA-18)", () => {
   test("the phone reads the same rows at touch height", () => {
     setScreenWidth(390)
     const { view, calls } = mount("stations", { phone: true })
-    const row = view.container.querySelector("[data-context-row='workers'] > div") as HTMLElement
+    const row = view.container.querySelector("[data-board-row='workers'] > div") as HTMLElement
     expect(row.className).toContain("min-h-11")
     fireEvent.click(within(row).getByRole("button", { name: "Open Workers" }))
     expect(calls.opened).toEqual(["workers"])
-    const { press } = newContext(view)
+    const { press } = newStation(view)
     expect(press.disabled).toBe(true)
     expect(press.className).toContain("h-9")
   })
@@ -808,19 +808,19 @@ describe("Contexts (TDA-18)", () => {
 
 describe("Shipped stations (TDA-18)", () => {
   const stations: readonly TendStation[] = [
-    { name: "workers", origin: "native", contextId: "workers", title: "Workers" },
-    { name: "pr-babysitters", origin: "native", contextId: "pr-babysitters", title: "PR babysitters" },
-    { name: "planner-copy", origin: "written", contextId: "planner", title: "Planner copy" },
+    { name: "workers", origin: "native", stationId: "workers", title: "Workers" },
+    { name: "pr-babysitters", origin: "native", stationId: "pr-babysitters", title: "PR babysitters" },
+    { name: "planner-copy", origin: "written", stationId: "planner", title: "Planner copy" },
     { name: "notes", origin: "written" },
   ]
 
   const loaded = (view: ReturnType<typeof mount>["view"]) =>
     waitFor(() => expect(view.container.querySelector("[data-station-row]")).not.toBeNull())
 
-  test("a native station's standing reports the context it names, and the title falls back to the name", () => {
-    const byId = new Map(contexts.map((entry) => [entry.id, entry]))
+  test("a native station's standing reports the station it names, and the title falls back to the name", () => {
+    const byId = new Map(boardStations.map((entry) => [entry.id, entry]))
     expect(stationStanding(stations[0]!, byId, new Set())).toEqual({ dot: "settled", word: "active" })
-    expect(stationStanding({ name: "ghost", origin: "native", contextId: "nowhere" }, byId, new Set())).toEqual({ dot: "gone", word: "not on the board" })
+    expect(stationStanding({ name: "ghost", origin: "native", stationId: "nowhere" }, byId, new Set())).toEqual({ dot: "gone", word: "not on the board" })
     expect(stationTitle(stations[0]!)).toBe("Workers")
     expect(stationTitle({ name: "notes", origin: "written" })).toBe("notes")
   })
@@ -843,8 +843,8 @@ describe("Shipped stations (TDA-18)", () => {
     expect(shipped.textContent).toContain("A station is your view and actions over sessions.")
     expect(shipped.textContent).toContain("there is no switch yet")
     expect(shipped.textContent).toContain("Customize copies Workers under its name")
-    const plates = [...view.container.querySelectorAll("[data-shipped-stations], [data-discovered-contexts]")]
-    expect(plates.map((plate) => plate.getAttribute("aria-label"))).toEqual(["Shipped stations", "Discovered contexts"])
+    const plates = [...view.container.querySelectorAll("[data-shipped-stations], [data-discovered-stations]")]
+    expect(plates.map((plate) => plate.getAttribute("aria-label"))).toEqual(["Shipped stations", "Discovered stations"])
   })
 
   test("at phone width a Shipped row folds its chip, standing word and presses onto a second line under the title; a pane keeps the one line", async () => {
@@ -869,7 +869,7 @@ describe("Shipped stations (TDA-18)", () => {
     const { view } = mount("stations", { stations })
     await loaded(view)
     expect(view.queryByText("Planner copy")).toBeNull()
-    const yours = view.container.querySelector("[data-discovered-contexts]") as HTMLElement
+    const yours = view.container.querySelector("[data-discovered-stations]") as HTMLElement
     expect(within(yours).getByText("Yours")).toBeDefined()
     expect(within(yours).queryByText("shipped")).toBeNull()
   })
@@ -877,8 +877,8 @@ describe("Shipped stations (TDA-18)", () => {
   test("Customize copies a shipped station and the row moves to Yours", async () => {
     let origin: TendStation["origin"] = "native"
     const { view, calls } = mount("stations", {
-      contexts: [context("alpha", "Alpha")],
-      stations: () => Promise.resolve([{ name: "alpha", origin, contextId: "alpha", title: "Alpha" }]),
+      boardStations: [boardStation("alpha", "Alpha")],
+      stations: () => Promise.resolve([{ name: "alpha", origin, stationId: "alpha", title: "Alpha" }]),
       customizeStation: () => {
         origin = "written"
         return Promise.resolve()
@@ -886,7 +886,7 @@ describe("Shipped stations (TDA-18)", () => {
     })
     await loaded(view)
     const shipped = view.container.querySelector("[data-shipped-stations]") as HTMLElement
-    const yours = view.container.querySelector("[data-discovered-contexts]") as HTMLElement
+    const yours = view.container.querySelector("[data-discovered-stations]") as HTMLElement
     expect(within(shipped).getByRole("button", { name: "Customize Alpha" })).toBeDefined()
     fireEvent.click(within(shipped).getByRole("button", { name: "Customize Alpha" }))
     await waitFor(() => expect(view.container.querySelector("[data-station-row='alpha']")).toBeNull())
@@ -896,7 +896,7 @@ describe("Shipped stations (TDA-18)", () => {
 
   test("a shipped station's refusal is the daemon's sentence", async () => {
     const { view } = mount("stations", {
-      stations: [{ name: "alpha", origin: "native", contextId: "alpha", title: "Alpha" }],
+      stations: [{ name: "alpha", origin: "native", stationId: "alpha", title: "Alpha" }],
       customizeStation: () => Promise.reject(new Error('The station "alpha" already has a copy in the stations directory.')),
     })
     await loaded(view)
@@ -912,7 +912,7 @@ describe("Configure (S3)", () => {
   const HANDSET: TendStation = {
     name: "alpha",
     origin: "native",
-    contextId: "alpha",
+    stationId: "alpha",
     title: "Alpha",
     settings: {
       schema: {
@@ -921,7 +921,7 @@ describe("Configure (S3)", () => {
         repositories: { kind: "list", title: "Repositories" },
       },
       values: { machine: "dev-brian", login: "example", repositories: ["example-org/monorepo"] },
-      file: "/Users/sample/.config/tend/contexts/alpha/settings.json",
+      file: "/Users/sample/.config/tend/stations/alpha/settings.json",
     },
   }
 
@@ -939,7 +939,7 @@ describe("Configure (S3)", () => {
     await stationLoaded(view)
     const sheet = await openSheet(view)
     /* The file is named for the hand-editor and the agent. */
-    expect(within(sheet).getByText("/Users/sample/.config/tend/contexts/alpha/settings.json")).toBeDefined()
+    expect(within(sheet).getByText("/Users/sample/.config/tend/stations/alpha/settings.json")).toBeDefined()
     expect((within(sheet).getByLabelText("GitHub login") as HTMLInputElement).value).toBe("example")
     /* A list stands as its lines. */
     expect((within(sheet).getByLabelText("Repositories") as HTMLTextAreaElement).value).toBe("example-org/monorepo")
@@ -985,13 +985,13 @@ describe("Configure (S3)", () => {
        never an identity a session can attach to — and a station refused by
        its settings is exactly that row. */
     const { view } = mount("stations", {
-      contexts: [context("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
+      boardStations: [boardStation("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
       stations: [{ name: "alpha", origin: "written", title: "Alpha", needsSetup: sentence }],
     })
     await waitFor(() =>
-      expect((view.container.querySelector("[data-context-row='dir:alpha']") as HTMLElement).dataset.contextStanding).toBe("needs setup"),
+      expect((view.container.querySelector("[data-board-row='dir:alpha']") as HTMLElement).dataset.boardStanding).toBe("needs setup"),
     )
-    const row = view.container.querySelector("[data-context-row='dir:alpha']") as HTMLElement
+    const row = view.container.querySelector("[data-board-row='dir:alpha']") as HTMLElement
     expect(within(row).getByRole("alert").textContent).toContain(sentence)
   })
 
@@ -1000,15 +1000,15 @@ describe("Configure (S3)", () => {
       'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
     const opened: string[] = []
     const { view, calls } = mount("stations", {
-      contexts: [context("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
+      boardStations: [boardStation("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
       stations: [{ name: "alpha", origin: "written", title: "Alpha", needsSetup: sentence }],
       repairStation: async () => ({ sessionId: "w-fix-alpha" }),
-      onOpenSession: (sessionId, contextId) => opened.push(`${contextId}/${sessionId}`),
+      onOpenSession: (sessionId, stationId) => opened.push(`${stationId}/${sessionId}`),
     })
     const fix = await view.findByRole("button", { name: "Fix with an agent" })
     fireEvent.click(fix)
     await waitFor(() => expect(calls.repaired).toEqual(["alpha"]))
-    /* The row's context rides with the session: a repair just spawned is
+    /* The row's station rides with the session: a repair just spawned is
        not on the board yet, and the shell names its tab from it. */
     await waitFor(() => expect(opened).toEqual(["dir:alpha/w-fix-alpha"]))
   })
@@ -1017,13 +1017,13 @@ describe("Configure (S3)", () => {
     const sentence = 'The station could not be built: Expected "}" but found ")"'
     const opened: string[] = []
     const { view, calls } = mount("stations", {
-      contexts: [context("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
-      stations: [{ name: "beta", origin: "written", contextId: "dir:beta", title: "beta" }],
+      boardStations: [boardStation("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
+      stations: [{ name: "beta", origin: "written", stationId: "dir:beta", title: "beta" }],
       repairStation: async () => ({ sessionId: "w-fix-beta" }),
-      onOpenSession: (sessionId, contextId) => opened.push(`${contextId}/${sessionId}`),
+      onOpenSession: (sessionId, stationId) => opened.push(`${stationId}/${sessionId}`),
     })
-    await waitFor(() => expect(view.container.querySelector("[data-context-row='dir:beta'] [role=alert]")).not.toBeNull())
-    const row = view.container.querySelector("[data-context-row='dir:beta']") as HTMLElement
+    await waitFor(() => expect(view.container.querySelector("[data-board-row='dir:beta'] [role=alert]")).not.toBeNull())
+    const row = view.container.querySelector("[data-board-row='dir:beta']") as HTMLElement
     expect(within(row).getByRole("alert").textContent).toContain(sentence)
     fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
     await waitFor(() => expect(calls.repaired).toEqual(["beta"]))
@@ -1034,10 +1034,10 @@ describe("Configure (S3)", () => {
     const sentence = 'The station could not be built: Expected "}" but found ")"'
     const opened: string[] = []
     const { view, calls } = mount("stations", {
-      contexts: [context("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
+      boardStations: [boardStation("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
       stations: [{ name: "beta", origin: "native", title: "Beta" }],
       repairStation: async () => ({ sessionId: "w-fix-beta" }),
-      onOpenSession: (sessionId, contextId) => opened.push(`${contextId}/${sessionId}`),
+      onOpenSession: (sessionId, stationId) => opened.push(`${stationId}/${sessionId}`),
     })
     const row = await waitFor(() => {
       const found = view.container.querySelector("[data-station-row='beta']")
@@ -1053,7 +1053,7 @@ describe("Configure (S3)", () => {
 
 test("Settings › Credentials lists every host's declared credentials, on the pane and a section deep on the phone", async () => {
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
+    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
     {
       listCredentials: async () => ({
         hosts: [{ machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: false, stations: [{ id: "jev", writable: false }] }] }],
@@ -1065,14 +1065,14 @@ test("Settings › Credentials lists every host's declared credentials, on the p
     <SettingsPage
       client={client}
       settings={client.getState().settings}
-      contexts={[]}
+      boardStations={[]}
       stations={[]}
       pins={[]}
       reloading={new Set()}
       releasing={new Set()}
       onReload={() => {}}
       onRelease={() => {}}
-      onOpenContext={() => {}}
+      onOpenStation={() => {}}
       onRefreshStations={() => {}}
       {...(phone ? { phone: true } : {})}
     />

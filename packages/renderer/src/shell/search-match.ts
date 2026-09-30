@@ -1,5 +1,5 @@
 /** Generic local matching: all terms must occur, including across fields.
- * Authoring owns aliases and metadata; matching never reads a context draw. */
+ * Authoring owns aliases and metadata; matching never reads a station draw. */
 const searchText = (text: string): string => text.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[@#]/g, "")
 
 export const searchScorer = (query: string) => {

@@ -45,8 +45,8 @@
       "vite/client"
     ],
     "rootDirs": [
-      "../../examples/contexts/brian/contexts/workers/prs",
-      "../../examples/contexts/brian/contexts/prs"
+      "../../examples/stations/brian/stations/workers/prs",
+      "../../examples/stations/brian/stations/prs"
     ]
   },
   "include": [

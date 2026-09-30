@@ -1,7 +1,7 @@
 /**
  * A desk key that names a session (DK-09).
  *
- * A desk tab is `d:<contextId>/<key>`, and the key is the view's own — a
+ * A desk tab is `d:<stationId>/<key>`, and the key is the view's own — a
  * pull request number, a ticket. One key shape is Tend's: `session:<id>`,
  * the desk of a worker. It is what every entry point opens now that
  * opening a session opens its desk, so the shell can address a session's

@@ -14,17 +14,17 @@ import { readdirSync } from "node:fs"
 import { join } from "node:path"
 
 import {
-  EXAMPLE_CONTEXTS,
+  EXAMPLE_STATIONS,
   FIXTURE_BRANCH,
   closeWorlds,
   events,
   exists,
   expectOk,
-  installContext,
+  installStation,
   liveSessions,
   openWorld,
   region,
-  reloadContext,
+  reloadStation,
   rpc,
   setPullRequests,
   setTickets,
@@ -56,8 +56,8 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await setTickets(world, [
         { identifier: "TEN-2135", title: "Plan the thing", project: "Tend", url: "https://linear.app/tend/issue/TEN-2135" },
       ])
-      await installContext(world, "pr-reviewers")
-      await installContext(world, "planner")
+      await installStation(world, "pr-reviewers")
+      await installStation(world, "planner")
 
       await until("the review requests to be drawn", () => {
         const drawn = region(world, "pr-reviewers")
@@ -72,8 +72,8 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         return { gh: kinds.filter((kind) => kind === "gh").length, linear: kinds.filter((kind) => kind === "linear").length }
       }
       const firstTurn = serviceReads()
-      await reloadContext(world, "pr-reviewers")
-      await reloadContext(world, "planner")
+      await reloadStation(world, "pr-reviewers")
+      await reloadStation(world, "planner")
       await until("both loops to take a second turn", () => {
         const reads = serviceReads()
         return reads.gh > firstTurn.gh && reads.linear > firstTurn.linear ? true : undefined
@@ -120,7 +120,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     test("review point-reads, clones, spawns in that order, and re-invoking reuses the session", async () => {
       const world = await openWorld()
       await setPullRequests(world, [openPullRequest])
-      await installContext(world, "pr-reviewers")
+      await installStation(world, "pr-reviewers")
       await until("the review requests to be drawn", () => {
         const drawn = region(world, "pr-reviewers")
         return drawn?.pullRequests?.length === 1 ? drawn : undefined
@@ -173,7 +173,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await setPullRequests(world, [
         { ...openPullRequest, number: 103, title: "Already merged", state: "MERGED" },
       ])
-      await installContext(world, "pr-reviewers")
+      await installStation(world, "pr-reviewers")
       await until("the empty region to be drawn", () =>
         region(world, "pr-reviewers") === null ? undefined : true,
       )
@@ -191,25 +191,25 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     }, TEST_TIMEOUT_MS)
   })
 
-  describe("the fixture contexts are the shipped templates", () => {
+  describe("the fixture stations are the shipped templates", () => {
     test("the installed source is byte-identical to the shipped template and only the machine is the suite's", async () => {
       const world = await openWorld()
-      await installContext(world, "pr-reviewers")
-      const installed = join(world.contextsRoot, "pr-reviewers")
+      await installStation(world, "pr-reviewers")
+      const installed = join(world.stationsRoot, "pr-reviewers")
 
-      const entry = await Bun.file(join(installed, "tend.context.ts")).text()
-      expect(entry).toContain('from "./source/tend.context"')
+      const entry = await Bun.file(join(installed, "tend.station.ts")).text()
+      expect(entry).toContain('from "./source/tend.station"')
       expect(entry).toContain("fixtureCommands")
       expect(entry).toContain("startReview(tend, ctx, input.number, workspaces(tend)")
 
       for (const relative of [
-        "tend.context.ts",
+        "tend.station.ts",
         "command.ts",
         "workspaces.ts",
         "github.ts",
       ]) {
         expect(await Bun.file(join(installed, "source", relative)).text()).toBe(
-          await Bun.file(join(EXAMPLE_CONTEXTS, "pr-reviewers", relative)).text(),
+          await Bun.file(join(EXAMPLE_STATIONS, "pr-reviewers", relative)).text(),
         )
       }
     }, TEST_TIMEOUT_MS)

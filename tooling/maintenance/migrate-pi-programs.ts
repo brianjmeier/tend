@@ -22,7 +22,7 @@ type OperatorPlan = {
   machineId: string
   stateSha256: string
   expected: PiMigrationCount[]
-  interrupted: Array<{ contextId: string; id: string; epoch: number }>
+  interrupted: Array<{ stationId: string; id: string; epoch: number }>
   skipMissing: PiMigrationSkip[]
   activeSources: Record<string, ActivePiSourceProof>
 }
@@ -133,14 +133,14 @@ export const runPiMigrationCli = async (argv: readonly string[]): Promise<void> 
     await privateBytes(argv[6], argv[8], 8 * 1024 * 1024)
     const loaded = await import(pathToFileURL(argv[6]).href) as { programs?: Record<string, AgentProgram> }
     if (loaded.programs === undefined || Object.keys(loaded.programs).sort().join(",") !== "prs,retrospective,workers") {
-      throw new Error("The reviewed programs bundle does not offer exactly the three Pi contexts.")
+      throw new Error("The reviewed programs bundle does not offer exactly the three Pi stations.")
     }
-    for (const [contextId, program] of Object.entries(loaded.programs)) {
-      if (program.id !== "pi") throw new Error(`The reviewed ${contextId} program is not pi.`)
+    for (const [stationId, program] of Object.entries(loaded.programs)) {
+      if (program.id !== "pi") throw new Error(`The reviewed ${stationId} program is not pi.`)
       const files = Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/private/tmp/tend-pi-probe/${name}`]))
       const command = program.command({ stateDir: "/private/tmp/tend-pi-probe", files, environment: { HOME: homedir(), PATH: "/usr/bin:/bin" } })
       if (command.executable !== "/bin/sh" || !command.args.some((arg) => arg.includes("nix develop --command"))) {
-        throw new Error(`The reviewed ${contextId} program does not derive the dev-shell Pi launch.`)
+        throw new Error(`The reviewed ${stationId} program does not derive the dev-shell Pi launch.`)
       }
     }
     console.log(JSON.stringify({ status: "runtime-ready", bunVersion: Bun.version, programs: Object.keys(loaded.programs).sort() }))

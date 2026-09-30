@@ -1,0 +1,20 @@
+import values from "tend/settings"
+
+import { createDayStation } from "./station"
+import { createGogDayCalendar } from "./calendar/gog-station"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import { createReportSweep } from "./report-sweep"
+import { DAY_SETTINGS, daySettingsOf } from "./settings"
+
+const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+const settings = daySettingsOf(values)
+
+export default createDayStation(profile, settings, {
+  settingsSchema: DAY_SETTINGS,
+  calendarMode: "read-only",
+  calendarFor: settings.googleAccount.trim() === "" ? undefined : (tend) =>
+    createGogDayCalendar({ account: settings.googleAccount, now: Date.now,
+      client: process.env.GOG_CLIENT, home: process.env.GOG_HOME }, tend),
+  sweep: createReportSweep(),
+})

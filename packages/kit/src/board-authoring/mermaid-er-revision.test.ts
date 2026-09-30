@@ -4,7 +4,7 @@ import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-bo
 import { mermaidEr, readEr } from "./mermaid-er"
 import { erSource, reviseEr } from "./mermaid-er-revision"
 
-const destination = { context: "design", board: "schema" } as const
+const destination = { station: "design", board: "schema" } as const
 const source = `erDiagram
   CUSTOMER ||--o{ ORDER : places
   CUSTOMER ||--|| CUSTOMER : refers

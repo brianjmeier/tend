@@ -1,7 +1,7 @@
 /**
- * The column, filed (folders, decided): a context's own groups drawn as
+ * The column, filed (folders, decided): a station's own groups drawn as
  * headers inside its section, and the edge the hand sizes it by. The shell
- * draws the words the context published and reads nothing else out of them.
+ * draws the words the station published and reads nothing else out of them.
  */
 import "../../test-support/test-dom"
 
@@ -16,7 +16,7 @@ afterEach(cleanup)
 const noop = () => {}
 const handlersWith = (over: Partial<SidebarHandlers> = {}): SidebarHandlers => ({
   onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-  onSettings: noop, onMachines: noop, onAddContext: noop, onRow: noop,
+  onSettings: noop, onMachines: noop, onAddStation: noop, onRow: noop,
   onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
   onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
   onSectionMenu: noop, onRetryFrame: noop, ...over,
@@ -25,7 +25,7 @@ const handlersWith = (over: Partial<SidebarHandlers> = {}): SidebarHandlers => (
 const row = (tab: string, name: string): SidebarSectionModel["rows"][number] => ({ tab, name, state: "working" })
 
 const section = (groups?: SidebarSectionModel["groups"]): SidebarSectionModel => ({
-  contextId: "workers",
+  stationId: "workers",
   title: "Workers",
   icon: "users",
   count: 3,
@@ -40,7 +40,7 @@ const section = (groups?: SidebarSectionModel["groups"]): SidebarSectionModel =>
   expanded: false,
 })
 
-describe("a context's groups in the column", () => {
+describe("a station's groups in the column", () => {
   test("each group is a header with its rows under it; an unnamed one carries the rest without a header", () => {
     const view = render(
       <Sidebar

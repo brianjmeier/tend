@@ -929,7 +929,7 @@ export function LandingLegend({ className }: { readonly className?: string }) {
 
 /** An empty PAGE or region (h8; design audit TDA-13): icon · one line ·
  *  the + verb, nothing else — the one voice every page's empty state
- *  shares (Archive, Machines, a context with no sessions). An empty
+ *  shares (Archive, Machines, a station with no sessions). An empty
  *  transcript is not a page and keeps its quiet line. Not drawn — ledger. */
 export function EmptyState({
   icon,
@@ -988,7 +988,7 @@ export function SidebarSection({
   readonly phone?: boolean
   /** A version waiting to load. */
   readonly pending?: boolean
-  /** The navigation cue (TDA-01): the context's failure, a 6px dot beside
+  /** The navigation cue (TDA-01): the station's failure, a 6px dot beside
    *  the count the way session rows wear theirs — visible before the page
    *  opens without a word shouting from the rail; the word for a reader,
    *  the sentence as the tooltip. */
@@ -1002,7 +1002,7 @@ export function SidebarSection({
   readonly menuOpen?: boolean
   readonly onToggle?: () => void
   readonly onAdd?: () => void
-  /** The name: opens the context's page. */
+  /** The name: opens the station's page. */
   readonly onOpen?: () => void
   /** The ⋯ at the right end (after +), on hover. */
   readonly onMore?: (anchor: HTMLElement) => void

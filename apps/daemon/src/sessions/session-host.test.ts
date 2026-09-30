@@ -24,7 +24,7 @@ import {
   type StartingAgentIdentity,
 } from "./session-host"
 import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
-import type { ContextRecord, RawLaunchSessionRecord, SessionRecord } from "../state/state-document"
+import type { StationRecord, RawLaunchSessionRecord, SessionRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
 import { makeTendHandle } from "./tend-handle"
@@ -68,7 +68,7 @@ const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   return session
 }
 
-const bareContext = (id: string): ContextRecord => ({
+const bareStation = (id: string): StationRecord => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -143,7 +143,7 @@ const openWorld = async (
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, report: reports.report })
   await writer.write((document) => ({
     ...document,
-    contexts: [bareContext("workers"), bareContext("planner")],
+    stations: [bareStation("workers"), bareStation("planner")],
   }))
   const fake = fakeTerminal()
   const grantStore = options.grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
@@ -161,7 +161,7 @@ const openWorld = async (
   return { directory, writer, host, fake, reports, grantStore, grantJournal }
 }
 
-test("a context can grant only its own session, and a foreign context cannot revoke it", async () => {
+test("a station can grant only its own session, and a foreign station cannot revoke it", async () => {
   const { host, grantStore } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
   const input = { sessionId: session.id, for: "user" as const, resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
@@ -268,8 +268,8 @@ test("revoking an archived session's epoch still fences it after restore and rev
 
 test("a grant from an old owner stays revoked after a session moves away and back", async () => {
   const { host, grantStore } = await openWorld({ grants: true })
-  host.wireHosting(hostingPort({ declaredFacts: (contextId) =>
-    contextId === "workers" || contextId === "planner" ? { machine: "local", terminal: "fake" } : undefined }))
+  host.wireHosting(hostingPort({ declaredFacts: (stationId) =>
+    stationId === "workers" || stationId === "planner" ? { machine: "local", terminal: "fake" } : undefined }))
   const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
   const use = { issuer: "workers", sessionId: session.id, for: "session" as const,
     operation: "sessions.send", resource: "recipient" }
@@ -287,18 +287,18 @@ test("a grant from an old owner stays revoked after a session moves away and bac
   expect(await host.resolveGrant(use)).toMatchObject({ id: fresh.id })
 })
 
-test("a context re-evaluates an existing session and writes only when exact scopes change", async () => {
+test("a station re-evaluates an existing session and writes only when exact scopes change", async () => {
   const { host, grantStore } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Existing", launch: { executable: "sh" } })
   let resource = "first"
   let calls = 0
   host.wireHosting(hostingPort({
-    declaredFacts: (contextId) => contextId === "workers" || contextId === "planner"
+    declaredFacts: (stationId) => stationId === "workers" || stationId === "planner"
       ? { machine: "local", terminal: "fake" } : undefined,
-    sessionCapabilityGeneration: (contextId) => contextId === "workers" ? "workers-one" : "planner-one",
-    runSessionCapabilities: async (contextId) => {
+    sessionCapabilityGeneration: (stationId) => stationId === "workers" ? "workers-one" : "planner-one",
+    runSessionCapabilities: async (stationId) => {
       calls += 1
-      return [{ resources: [contextId === "workers" ? resource : "second"], operations: ["sessions.send"] }]
+      return [{ resources: [stationId === "workers" ? resource : "second"], operations: ["sessions.send"] }]
     },
   }))
   const first = { issuer: "workers", sessionId: session.id, for: "session" as const,
@@ -380,7 +380,7 @@ test("a slow declaration for one session does not block another session", async 
   host.wireHosting(hostingPort({
     declaredFacts: () => ({ machine: "local", terminal: "fake" }),
     sessionCapabilityGeneration: () => "first-activation",
-    runSessionCapabilities: async (_contextId, session) => {
+    runSessionCapabilities: async (_stationId, session) => {
       if (session.id === slow.id) { entered(); await held }
       return [{ resources: [session.id], operations: ["sessions.send"] }]
     },
@@ -405,7 +405,7 @@ test("bulk rehome fences source grants minted while an earlier declaration is in
   host.wireHosting(hostingPort({
     declaredFacts: () => ({ machine: "local", terminal: "fake" }),
     sessionCapabilityGeneration: () => "first-activation",
-    runSessionCapabilities: async (_contextId, session) => {
+    runSessionCapabilities: async (_stationId, session) => {
       if (session.id === slow.id) { entered(); await held }
       return [{ resources: [session.id], operations: ["sessions.send"] }]
     },
@@ -422,10 +422,10 @@ test("bulk rehome fences source grants minted while an earlier declaration is in
   expect((await grantStore!.list()).filter((grant) => grant.sessionId === later.id && grant.state === "active")).toEqual([])
 })
 
-test("a context reviews its delegates' calls after Back without seeing another context or raw answers", async () => {
+test("a station reviews its delegates' calls after Back without seeing another station or raw answers", async () => {
   const { writer, host, grantJournal } = await openWorld({ grants: true })
-  const workers = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
-  const planner = makeTendHandle({ contextId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  const workers = makeTendHandle({ stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const planner = makeTendHandle({ stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
   const double = await workers.sessions.spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
   const grant = await workers.grants.mint({ sessionId: double.id, for: "user", resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" })
   const first = await grantJournal!.admit({ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: "worker-one", input: { answer: "private words" }, at: "2026-09-21T12:01:00Z" })
@@ -448,10 +448,10 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
   const work = { visited: 0, cloned: 0 }
   const observeRead = (kind: "visited" | "cloned") => { work[kind]++ }
   const { directory, writer, host, grantJournal } = await openWorld({ grants: true, grantReadWork: observeRead })
-  host.wireHosting(hostingPort({ declaredFacts: (contextId) =>
-    contextId === "workers" || contextId === "planner" ? { machine: "local", terminal: "fake" } : undefined }))
-  const workers = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
-  const planner = makeTendHandle({ contextId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  host.wireHosting(hostingPort({ declaredFacts: (stationId) =>
+    stationId === "workers" || stationId === "planner" ? { machine: "local", terminal: "fake" } : undefined }))
+  const workers = makeTendHandle({ stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const planner = makeTendHandle({ stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
   const worker = await workers.sessions.spawn({ displayName: "Worker", launch: { executable: "/bin/sh" } })
   const plannerSession = await planner.sessions.spawn({ displayName: "Planner", launch: { executable: "/bin/sh" } })
   const workerGrant = await workers.grants.mint({ sessionId: worker.id, for: "user", resources: ["opaque"], operations: ["actions.workers.answer"], epoch: "worker-epoch" })
@@ -490,7 +490,7 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
   const grantStoreAfterRestart = await openSessionGrantStore({ path: join(directory, "grants.json") })
   const grantJournalAfterRestart = await openGrantJournal({ path: join(directory, "grant-calls.json"), observeRead })
   const restartedHost = sessionHost({ writer, grantStore: grantStoreAfterRestart, grantJournal: grantJournalAfterRestart })
-  const restartedWorkers = makeTendHandle({ contextId: "workers", writer, sessionVerbs: restartedHost.verbsFor("workers") })
+  const restartedWorkers = makeTendHandle({ stationId: "workers", writer, sessionVerbs: restartedHost.verbsFor("workers") })
   work.visited = 0
   work.cloned = 0
   expect(await restartedWorkers.grants.calls({ after: cursor, limit: 1 })).toMatchObject({ calls: [{ id: last, outcome: "refused" }], next: null })
@@ -499,8 +499,8 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
 
 test("Back closes the double's grant epoch even if the mint result was lost", async () => {
   const { writer, host, grantStore } = await openWorld({ grants: true })
-  const day = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
-  const another = makeTendHandle({ contextId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  const day = makeTendHandle({ stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const another = makeTendHandle({ stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
   const double = await day.sessions.spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
   const scope = { sessionId: double.id, for: "user" as const, resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" }
   await another.grants.revoke({ sessionId: double.id, epoch: "afk-one" })
@@ -513,13 +513,13 @@ test("Back closes the double's grant epoch even if the mint result was lost", as
 })
 
 /** The hosting port, with the parts a test does not speak about answering
- *  the quiet truth: no arrival, no context declaring a session lifecycle. */
+ *  the quiet truth: no arrival, no station declaring a session lifecycle. */
 const hostingPort = (
   port: Partial<HostingPort> & Pick<HostingPort, "declaredFacts">,
 ): HostingPort => ({
   agentProgram: () => undefined,
-  agentPrograms: (contextId) => {
-    const program = port.agentProgram?.(contextId)
+  agentPrograms: (stationId) => {
+    const program = port.agentProgram?.(stationId)
     return program === undefined ? [] : [program]
   },
   runArrival: async () => {},
@@ -529,12 +529,12 @@ const hostingPort = (
   ...port,
 })
 
-const sessionsOf = (writer: StateWriter, contextId: string) =>
-  writer.current().contexts.find((context) => context.id === contextId)
+const sessionsOf = (writer: StateWriter, stationId: string) =>
+  writer.current().stations.find((station) => station.id === stationId)
     ?.sessions ?? []
 
-const conditionsOf = (writer: StateWriter, contextId: string) =>
-  writer.current().contexts.find((context) => context.id === contextId)
+const conditionsOf = (writer: StateWriter, stationId: string) =>
+  writer.current().stations.find((station) => station.id === stationId)
     ?.conditions ?? []
 
 describe("spawn", () => {
@@ -580,7 +580,7 @@ describe("spawn", () => {
       args: ["-lc", "work"],
       cwd: "/tmp",
     })
-    expect(session.card).toEqual({ context: null, agent: null })
+    expect(session.card).toEqual({ station: null, agent: null })
     const [spawned] = fake.spawns
     expect(spawned.env?.TEND_SOCKET).toBe("/tmp/test-tend.sock")
     expect(spawned.env?.TEND_SESSION_TOKEN).toBe(session.token)
@@ -596,7 +596,7 @@ describe("spawn", () => {
       token = launch.env!.TEND_SESSION_TOKEN!
       expect(host.resolveAgent(token)).toBeUndefined()
       starting = host.resolveStartingAgent(token)
-      expect(starting).toMatchObject({ contextId: "workers" })
+      expect(starting).toMatchObject({ stationId: "workers" })
       return originalSpawn(launch)
     }
 
@@ -605,12 +605,12 @@ describe("spawn", () => {
       launch: { executable: "pi" },
     })
 
-    expect(starting).toMatchObject({ sessionId: id, contextId: "workers" })
+    expect(starting).toMatchObject({ sessionId: id, stationId: "workers" })
     await starting!.publication
     expect(host.resolveStartingAgent(token)).toBeUndefined()
     expect(host.resolveAgent(token)).toEqual({
       sessionId: id,
-      contextId: "workers",
+      stationId: "workers",
     })
     expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
     await runtime.dispose(); await writer.close()
@@ -646,7 +646,7 @@ describe("spawn", () => {
     const backingWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await backingWriter.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const writer: StateWriter = {
       ...backingWriter,
@@ -830,7 +830,7 @@ describe("spawn", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const fake = fakeTerminal()
     const host = sessionHost({
@@ -852,7 +852,7 @@ describe("spawn", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("a spawn into a context that is not on the board is refused", async () => {
+  test("a spawn into a station that is not on the board is refused", async () => {
     const { writer, host } = await openWorld()
     await expect(
       host.verbsFor("gone").spawn({
@@ -936,7 +936,7 @@ describe("spawn", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled: Array<{ callback: () => void; delayMs: number }> = []
     const host = sessionHost({
@@ -981,7 +981,7 @@ describe("spawn", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<unknown, () => void>()
     const killed: string[] = []
@@ -1046,7 +1046,7 @@ describe("kill", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("a context cannot kill another context's session; the user can", async () => {
+  test("a station cannot kill another station's session; the user can", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "X",
@@ -1071,7 +1071,7 @@ describe("kill", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<unknown, () => void>()
     let blockKill = false
@@ -1165,7 +1165,7 @@ describe("revive", () => {
       expect(token).not.toBe(previousToken)
       expect(host.resolveAgent(token)).toBeUndefined()
       starting = host.resolveStartingAgent(token)
-      expect(starting).toMatchObject({ sessionId: id, contextId: "workers" })
+      expect(starting).toMatchObject({ sessionId: id, stationId: "workers" })
       return originalSpawn(launch)
     }
 
@@ -1175,7 +1175,7 @@ describe("revive", () => {
     expect(host.resolveStartingAgent(token)).toBeUndefined()
     expect(host.resolveAgent(token)).toEqual({
       sessionId: id,
-      contextId: "workers",
+      stationId: "workers",
     })
     expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
     await runtime.dispose(); await writer.close()
@@ -1196,7 +1196,7 @@ describe("revive", () => {
 })
 
 describe("the alive poll", () => {
-  test("the alive cap is global across context boundaries", async () => {
+  test("the alive cap is global across station boundaries", async () => {
     const { writer, host } = await openWorld()
     const workers = fakeTerminal("workers-terminal")
     const planner = fakeTerminal("planner-terminal")
@@ -1250,8 +1250,8 @@ describe("the alive poll", () => {
   test("startPolling stop drains silent sessions in two global timeout waves", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-poll-cap-"))
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    const contexts = Array.from({ length: 10 }, (_, index) => ({
-      ...bareContext(`context-${index}`),
+    const stations = Array.from({ length: 10 }, (_, index) => ({
+      ...bareStation(`station-${index}`),
       sessions: [
         {
           id: `session-${index}`,
@@ -1262,11 +1262,11 @@ describe("the alive poll", () => {
           terminalSessionId: `terminal-session-${index}`,
           token: `token-${index}`,
           launch: { executable: "sh" },
-          card: { context: null, agent: null },
+          card: { station: null, agent: null },
         },
       ],
     }))
-    await writer.write((document) => ({ ...document, contexts }))
+    await writer.write((document) => ({ ...document, stations }))
     type Scheduled = {
       callback: () => void
       delayMs: number
@@ -1294,7 +1294,7 @@ describe("the alive poll", () => {
       kill: async () => {},
       attach: () => ({ argv: ["silent"] }),
     }
-    for (const context of contexts) host.registerAdapter(context.id, silent)
+    for (const station of stations) host.registerAdapter(station.id, silent)
 
     host.startPolling()
     const pollTimer = scheduled.find((entry) => entry.delayMs === 2_000)!
@@ -1406,9 +1406,9 @@ describe("the alive poll", () => {
     await started
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
           session.id === id
             ? { ...session, terminalSessionId: "new-incarnation", alive: true }
             : session,
@@ -1505,24 +1505,24 @@ describe("the alive poll", () => {
 describe("move", () => {
   const wireWorld = async () => {
     const world = await openWorld()
-    const arrivals: Array<{ contextId: string; sessionId: string }> = []
+    const arrivals: Array<{ stationId: string; sessionId: string }> = []
     world.host.wireHosting(
       hostingPort({
-        declaredFacts: (contextId) =>
-          contextId === "workers" || contextId === "planner"
+        declaredFacts: (stationId) =>
+          stationId === "workers" || stationId === "planner"
             ? { machine: "local", terminal: "fake" }
-            : contextId === "elsewhere"
+            : stationId === "elsewhere"
               ? { machine: "local", terminal: "other" }
               : undefined,
-        runArrival: async (contextId, session) => {
-          arrivals.push({ contextId, sessionId: session.id })
+        runArrival: async (stationId, session) => {
+          arrivals.push({ stationId, sessionId: session.id })
         },
       }),
     )
     return { ...world, arrivals }
   }
 
-  test("a move changes ownership only: appended to the destination, context slot cleared, agent slot riding", async () => {
+  test("a move changes ownership only: appended to the destination, station slot cleared, agent slot riding", async () => {
     const { writer, host, arrivals } = await wireWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "X",
@@ -1530,11 +1530,11 @@ describe("move", () => {
     })
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) => ({
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => ({
           ...session,
-          card: { context: { note: "from workers" }, agent: { hand: "mine" } },
+          card: { station: { note: "from workers" }, agent: { hand: "mine" } },
         })),
       })),
     }))
@@ -1542,10 +1542,10 @@ describe("move", () => {
     expect(sessionsOf(writer, "workers")).toEqual([])
     const [moved] = sessionsOf(writer, "planner")
     expect(moved.id).toBe(id)
-    expect(moved.card.context).toBeNull()
+    expect(moved.card.station).toBeNull()
     expect(moved.card.agent).toEqual({ hand: "mine" })
     /* Only a move triggers arrival — and this one did. */
-    expect(arrivals).toEqual([{ contextId: "planner", sessionId: id }])
+    expect(arrivals).toEqual([{ stationId: "planner", sessionId: id }])
     await runtime.dispose(); await writer.close()
   })
 
@@ -1610,8 +1610,8 @@ describe("move", () => {
     await host.moveAll("workers", "declared-id")
     expect(sessionsOf(writer, "workers")).toEqual([])
     expect(
-      writer.current().contexts
-        .find((context) => context.id === "declared-id")
+      writer.current().stations
+        .find((station) => station.id === "declared-id")
         ?.sessions.map((session) => session.id),
     ).toEqual([id])
     await runtime.dispose(); await writer.close()
@@ -1626,7 +1626,7 @@ describe("move", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  /** A context owned by one of the acting context's sessions: `planner`
+  /** A station owned by one of the acting station's sessions: `planner`
    *  becomes `workers`' node, owned by a worker session. */
   const ownedWorld = async () => {
     const world = await wireWorld()
@@ -1636,8 +1636,8 @@ describe("move", () => {
     })
     await world.writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "planner" ? { ...context, ownerSessionId: owner } : context,
+      stations: document.stations.map((station) =>
+        station.id === "planner" ? { ...station, ownerSessionId: owner } : station,
       ),
     }))
     const { id: inside } = await world.host.userVerbs().spawnInto("planner", {
@@ -1647,17 +1647,17 @@ describe("move", () => {
     return { ...world, owner, inside }
   }
 
-  test("a context moves the sessions of a context one of its sessions owns — and only move widens", async () => {
+  test("a station moves the sessions of a station one of its sessions owns — and only move widens", async () => {
     const { writer, host, owner, inside } = await ownedWorld()
     await host.verbsFor("workers").move(inside, "workers")
     expect(sessionsOf(writer, "workers").map(({ id }) => id).sort()).toEqual([inside, owner].sort())
-    /* Back into the node from the owner's context, then the other verbs
+    /* Back into the node from the owner's station, then the other verbs
        still stop at the wall. */
     await host.verbsFor("workers").move(inside, "planner")
     expect(sessionsOf(writer, "planner").map(({ id }) => id)).toEqual([inside])
     await expect(host.verbsFor("workers").archive(inside)).rejects.toThrow(/planner/)
     await expect(host.verbsFor("workers").kill(inside)).rejects.toThrow(/planner/)
-    /* An unrelated context is refused as ever; the node itself may not
+    /* An unrelated station is refused as ever; the node itself may not
        reach into its owner. */
     await expect(host.verbsFor("planner").move(owner, "planner")).rejects.toThrow(/workers/)
     await runtime.dispose(); await writer.close()
@@ -1681,8 +1681,8 @@ describe("the agent's direct self reach", () => {
     const world = await openWorld()
     world.host.wireHosting(
       hostingPort({
-        declaredFacts: (contextId) =>
-          contextId === "workers" || contextId === "planner"
+        declaredFacts: (stationId) =>
+          stationId === "workers" || stationId === "planner"
             ? { machine: "local", terminal: "fake" }
             : undefined,
         runArrival: async () => {},
@@ -1713,7 +1713,7 @@ describe("the agent's direct self reach", () => {
     ])
     expect(destination).toHaveLength(1)
     expect(destination[0]!.card).toEqual({
-      context: null,
+      station: null,
       agent: { hand: "follow me" },
     })
   })
@@ -1749,8 +1749,8 @@ describe("the agent's direct self reach", () => {
     await host.userVerbs().move(id, "planner")
     release()
     const [outcome] = await Promise.allSettled([archive])
-    const remaining = writer.current().contexts.flatMap(
-      (context) => context.sessions,
+    const remaining = writer.current().stations.flatMap(
+      (station) => station.sessions,
     )
     const archived = writer.current().archived
     await runtime.dispose(); await writer.close()
@@ -1839,7 +1839,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(sessionsOf(writer, "workers")).toEqual([])
     expect(fake.kills).toEqual(["fake-1"])
     const [entry] = writer.current().archived
-    expect(entry.contextId).toBe("workers")
+    expect(entry.stationId).toBe("workers")
     expect(entry.session.id).toBe(id)
     expect(entry.session.alive).toBe(false)
     expect(entry.session.launch).toEqual({ executable: "sh" })
@@ -1869,7 +1869,7 @@ describe("archive, restore, rename — amendment 01", () => {
 
   test("a session spawned on a subject still says so after archive and restore, and in the drawer's list", async () => {
     const { writer, host } = await openWorld()
-    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { station: "backlog", desk: "TEN-12" } }
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Builder",
       refs: [onTicket],
@@ -1878,7 +1878,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
     await host.verbsFor("workers").archive(id)
     expect(writer.current().archived[0].session.refs).toEqual([onTicket])
-    expect(host.userVerbs().archived()).toEqual([{ contextId: "workers", id, displayName: "Builder", refs: [onTicket] }])
+    expect(host.userVerbs().archived()).toEqual([{ stationId: "workers", id, displayName: "Builder", refs: [onTicket] }])
     await host.userVerbs().restore(id)
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
     await runtime.dispose(); await writer.close()
@@ -1897,7 +1897,7 @@ describe("archive, restore, rename — amendment 01", () => {
   test("rename replaces a session's refs whole: absent keeps them, a list replaces, null and [] clear — each beside the subtitle", async () => {
     const { writer, host } = await openWorld()
     const onTicket = { kind: "ticket", id: "TEN-12" }
-    const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { context: "prs", desk: "41" } }
+    const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { station: "prs", desk: "41" } }
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Builder",
       subtitle: "on the ticket",
@@ -1931,7 +1931,7 @@ describe("archive, restore, rename — amendment 01", () => {
     await host.verbsFor("workers").archive(id)
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.filter((context) => context.id !== "workers"),
+      stations: document.stations.filter((station) => station.id !== "workers"),
     }))
     await expect(host.userVerbs().restore(id)).rejects.toThrow(/workers/)
     await runtime.dispose(); await writer.close()
@@ -1986,7 +1986,7 @@ describe("archive, restore, rename — amendment 01", () => {
     const bytes = 'not json { "opened": \u27e8desk\u27e9 \u2400'
     await host.userVerbs().desk(id, bytes)
     expect(sessionsOf(writer, "workers")[0].desk).toBe(bytes)
-    expect(projectSnapshot(writer.current()).contexts[0].sessions[0].desk).toBe(bytes)
+    expect(projectSnapshot(writer.current()).stations[0].sessions[0].desk).toBe(bytes)
 
     await host.userVerbs().desk(id, null)
     expect(sessionsOf(writer, "workers")[0].desk).toBeUndefined()
@@ -2031,7 +2031,7 @@ describe("archive, restore, rename — amendment 01", () => {
     })
     await host.userVerbs().archive(id)
     expect(host.userVerbs().archived()).toEqual([
-      { contextId: "workers", id, displayName: "Shelved one", subtitle: "Archived subtitle" },
+      { stationId: "workers", id, displayName: "Shelved one", subtitle: "Archived subtitle" },
     ])
     await runtime.dispose(); await writer.close()
   })
@@ -2101,7 +2101,7 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("delete refuses live, unknown, and another context's archived session", async () => {
+  test("delete refuses live, unknown, and another station's archived session", async () => {
     const { writer, host } = await openWorld()
     const live = await host.verbsFor("workers").spawn({
       displayName: "Still here",
@@ -2115,7 +2115,7 @@ describe("archive, restore, rename — amendment 01", () => {
     )
     await host.verbsFor("workers").archive(live.id)
     await expect(host.verbsFor("planner").delete(live.id)).rejects.toThrow(
-      /belongs to "workers".*context deletes only its own archived sessions/,
+      /belongs to "workers".*station deletes only its own archived sessions/,
     )
     expect(writer.current().archived).toHaveLength(1)
     await runtime.dispose(); await writer.close()
@@ -2194,11 +2194,11 @@ describe("archive, restore, rename — amendment 01", () => {
 
   test("deleteArchived commits every permitted deletion once and counts skips", async () => {
     const { writer, host } = await openWorld()
-    for (const [contextId, displayName] of [
+    for (const [stationId, displayName] of [
       ["workers", "Owned archive"],
       ["planner", "Foreign archive"],
     ] as const) {
-      const { id } = await host.verbsFor(contextId).spawn({
+      const { id } = await host.verbsFor(stationId).spawn({
         displayName,
         launch: { executable: "sh" },
       })
@@ -2213,7 +2213,7 @@ describe("archive, restore, rename — amendment 01", () => {
       archived: [
         ...document.archived,
         {
-          contextId: "workers",
+          stationId: "workers",
           session: {
             ...sessionsOf(writer, "workers").find(
               (session) => session.id === collision.id,
@@ -2243,7 +2243,7 @@ describe("archive, restore, rename — amendment 01", () => {
     const backingWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await backingWriter.write((document) => ({
       ...document,
-      contexts: [bareContext("workers"), bareContext("planner")],
+      stations: [bareStation("workers"), bareStation("planner")],
     }))
     let interleaveNextWrite = false
     let lateId = ""
@@ -2253,22 +2253,22 @@ describe("archive, restore, rename — amendment 01", () => {
         if (interleaveNextWrite) {
           interleaveNextWrite = false
           await backingWriter.write((document) => {
-            const late = document.contexts
-              .flatMap((context) => context.sessions)
+            const late = document.stations
+              .flatMap((station) => station.sessions)
               .find((session) => session.id === lateId)
             if (late === undefined) throw new Error("The late session was not live.")
             return {
               ...document,
-              contexts: document.contexts.map((context) => ({
-                ...context,
-                sessions: context.sessions.filter(
+              stations: document.stations.map((station) => ({
+                ...station,
+                sessions: station.sessions.filter(
                   (session) => session.id !== lateId,
                 ),
               })),
               archived: [
                 ...document.archived,
                 {
-                  contextId: "workers",
+                  stationId: "workers",
                   session: { ...late, alive: false },
                 },
               ],
@@ -2307,13 +2307,13 @@ describe("archive, restore, rename — amendment 01", () => {
 })
 
 describe("the arc-B review pins", () => {
-  test("a context reloaded onto a different terminal cannot answer its old sessions (F2)", async () => {
+  test("a station reloaded onto a different terminal cannot answer its old sessions (F2)", async () => {
     const { writer, host, fake } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Old universe",
       launch: { executable: "sh" },
     })
-    /* The reload declares a DIFFERENT terminal for the context. */
+    /* The reload declares a DIFFERENT terminal for the station. */
     const other = fakeTerminal("other")
     host.registerAdapter("workers", other.terminal)
     /* The old session's verbs still resolve its recorded universe. */
@@ -2382,8 +2382,8 @@ describe("the arc-B review pins", () => {
     const { writer, host } = await openWorld()
     host.wireHosting(
       hostingPort({
-        declaredFacts: (contextId) =>
-          contextId === "workers" || contextId === "planner"
+        declaredFacts: (stationId) =>
+          stationId === "workers" || stationId === "planner"
             ? { machine: "local", terminal: "fake" }
             : undefined,
         runArrival: async () => {},
@@ -2403,12 +2403,12 @@ describe("the arc-B review pins", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("a context card draw rechecks ownership behind a queued move", async () => {
+  test("a station card draw rechecks ownership behind a queued move", async () => {
     const { writer, host } = await openWorld()
     host.wireHosting(
       hostingPort({
-        declaredFacts: (contextId) =>
-          contextId === "workers" || contextId === "planner"
+        declaredFacts: (stationId) =>
+          stationId === "workers" || stationId === "planner"
             ? { machine: "local", terminal: "fake" }
             : undefined,
         runArrival: async () => {},
@@ -2425,7 +2425,7 @@ describe("the arc-B review pins", () => {
 
     expect(moveResult.status).toBe("fulfilled")
     expect(drawResult.status).toBe("rejected")
-    expect(sessionsOf(writer, "planner")[0].card.context).toBeNull()
+    expect(sessionsOf(writer, "planner")[0].card.station).toBeNull()
     await runtime.dispose(); await writer.close()
   })
 
@@ -2434,10 +2434,10 @@ describe("the arc-B review pins", () => {
     let plannerTerminal = "fake"
     host.wireHosting(
       hostingPort({
-        declaredFacts: (contextId) =>
-          contextId === "workers"
+        declaredFacts: (stationId) =>
+          stationId === "workers"
             ? { machine: "local", terminal: "fake" }
-            : contextId === "planner"
+            : stationId === "planner"
               ? { machine: "local", terminal: plannerTerminal }
               : undefined,
         runArrival: async () => {},
@@ -2572,7 +2572,7 @@ describe("the arc-B review pins", () => {
     }
     let revoked = false
     const tend = makeTendHandle({
-      contextId: "workers",
+      stationId: "workers",
       writer,
       sessionVerbs: (lease) => host.verbsFor("workers", lease),
       revoked: () => revoked,
@@ -2638,9 +2638,9 @@ describe("the arc-C review pins — CAS width", () => {
   const queueDeathOf = (writer: StateWriter, id: string) =>
     writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
           session.id === id ? { ...session, alive: false } : session,
         ),
       })),
@@ -2683,7 +2683,7 @@ describe("the arc-C review pins — CAS width", () => {
       expect(sessionsOf(writer, "workers")).toEqual([])
       if (verb === "archive") {
         const [entry] = writer.current().archived
-        expect(entry.contextId).toBe("workers")
+        expect(entry.stationId).toBe("workers")
         expect(entry.session.id).toBe(id)
         expect(entry.session.alive).toBe(false)
       } else {
@@ -2718,7 +2718,7 @@ describe("the arc-C review pins — CAS width", () => {
     const drawn = host.verbsFor("workers").draw(id, { title: "last words" })
     await Promise.all([death, drawn])
     const [session] = sessionsOf(writer, "workers")
-    expect(session.card.context).toEqual({ title: "last words" })
+    expect(session.card.station).toEqual({ title: "last words" })
     expect(session.alive).toBe(false)
     await runtime.dispose(); await writer.close()
   })
@@ -2727,8 +2727,8 @@ describe("the arc-C review pins — CAS width", () => {
     const { writer, host } = await openWorld()
     host.wireHosting(
       hostingPort({
-        declaredFacts: (contextId) =>
-          contextId === "workers" || contextId === "planner"
+        declaredFacts: (stationId) =>
+          stationId === "workers" || stationId === "planner"
             ? { machine: "local", terminal: "fake" }
             : undefined,
         runArrival: async () => {},
@@ -2752,7 +2752,7 @@ describe("the arc-C review pins — CAS width", () => {
     const { writer, host, fake, reports } = await openWorld()
     let revoked = false
     const tend = makeTendHandle({
-      contextId: "workers",
+      stationId: "workers",
       writer,
       sessionVerbs: (lease) => host.verbsFor("workers", lease),
       revoked: () => revoked,
@@ -2786,7 +2786,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<unknown, () => void>()
     let finishSpawn!: (id: string) => void
@@ -2849,7 +2849,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let finishSpawn!: (id: string) => void
@@ -2914,7 +2914,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let releaseKill!: () => void
@@ -2936,7 +2936,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       id: "refused-cleanup",
       spawn: () =>
         fakeTerminalSpawn((async () => {
-          await writer.write((document) => ({ ...document, contexts: [] }))
+          await writer.write((document) => ({ ...document, stations: [] }))
           return "orphan-2"
         })(), () =>
           new Promise<void>((resolve) => {
@@ -2975,7 +2975,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
       await writer.write((document) => ({
         ...document,
-        contexts: [bareContext("workers")],
+        stations: [bareStation("workers")],
       }))
       const killed: string[] = []
       const errors = recorder()
@@ -2987,7 +2987,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         id: "refused-cleanup-result",
         spawn: () =>
           fakeTerminalSpawn((async () => {
-            await writer.write((document) => ({ ...document, contexts: [] }))
+            await writer.write((document) => ({ ...document, stations: [] }))
             return "orphan-result"
           })(), async (id) => {
             killed.push(id)
@@ -3026,7 +3026,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
       await writer.write((document) => ({
         ...document,
-        contexts: [bareContext("workers")],
+        stations: [bareStation("workers")],
       }))
       const scheduled = new Map<
         unknown,
@@ -3059,8 +3059,8 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
             : (async () => {
                 await writer.write((document) => ({
                   ...document,
-                  contexts: document.contexts.map((context) => ({
-                    ...context,
+                  stations: document.stations.map((station) => ({
+                    ...station,
                     sessions: [],
                   })),
                 }))
@@ -3135,7 +3135,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("first"), bareContext("second")],
+      stations: [bareStation("first"), bareStation("second")],
     }))
     const firstKills: string[] = []
     const secondKills: string[] = []
@@ -3143,7 +3143,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       writer,
     })
     const refusedTerminal = (
-      contextId: string,
+      stationId: string,
       terminalId: string,
       terminalSessionId: string,
       kills: string[],
@@ -3153,19 +3153,19 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         fakeTerminalSpawn((async () => {
           await writer.write((document) => ({
             ...document,
-            contexts: document.contexts.filter(
-              (context) => context.id !== contextId,
+            stations: document.stations.filter(
+              (station) => station.id !== stationId,
             ),
           }))
           return terminalSessionId
         })(), async (id) => {
           kills.push(id)
-          throw new Error(`${contextId} cleanup rejected`)
+          throw new Error(`${stationId} cleanup rejected`)
         }),
       alive: async () => true,
       kill: async (id) => {
         kills.push(id)
-        throw new Error(`${contextId} cleanup rejected`)
+        throw new Error(`${stationId} cleanup rejected`)
       },
       attach: () => ({ argv: [terminalId] }),
     })
@@ -3222,7 +3222,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     let kills = 0
     let stopCanResolve = false
@@ -3236,7 +3236,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       id: "retry-policy",
       spawn: () =>
         fakeTerminalSpawn((async () => {
-          await writer.write((document) => ({ ...document, contexts: [] }))
+          await writer.write((document) => ({ ...document, stations: [] }))
           return "orphan"
         })(), async () => {
           kills += 1
@@ -3281,7 +3281,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     let spawnCalls = 0
     let refuseCommit = true
@@ -3297,7 +3297,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         fakeTerminalSpawn((async () => {
           spawnCalls += 1
           if (refuseCommit) {
-            await writer.write((document) => ({ ...document, contexts: [] }))
+            await writer.write((document) => ({ ...document, stations: [] }))
           }
           return `orphan-${spawnCalls}`
         })(), async () => {
@@ -3318,7 +3318,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       ).rejects.toThrow(/left the board mid-spawn/)
       await writer.write((document) => ({
         ...document,
-        contexts: [bareContext("workers")],
+        stations: [bareStation("workers")],
       }))
       refuseCommit = false
 
@@ -3339,7 +3339,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     let kills = 0
     let hang = false
@@ -3353,7 +3353,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       id: "retired-exact-instance",
       spawn: () =>
         fakeTerminalSpawn((async () => {
-          await writer.write((document) => ({ ...document, contexts: [] }))
+          await writer.write((document) => ({ ...document, stations: [] }))
           return "orphan"
         })(), async () => {
           kills += 1
@@ -3399,7 +3399,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<
       unknown,
@@ -3530,7 +3530,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     let revealResult!: (id: string) => void
     let noteSpawnStarted!: () => void
@@ -3597,7 +3597,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<unknown, { callback: () => void }>()
     let notePollStarted!: () => void
@@ -3731,7 +3731,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<
       unknown,
@@ -3824,7 +3824,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<
       unknown,
@@ -3909,7 +3909,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      contexts: [bareContext("workers")],
+      stations: [bareStation("workers")],
     }))
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let kills = 0
@@ -3931,7 +3931,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       id: "stop-cleanup",
       spawn: () =>
         fakeTerminalSpawn((async () => {
-          await writer.write((document) => ({ ...document, contexts: [] }))
+          await writer.write((document) => ({ ...document, stations: [] }))
           return "orphan"
         })(), async () => {
           kills += 1
@@ -3998,10 +3998,10 @@ describe("the user's procedures", () => {
       (document) => {
         const next = {
           ...document,
-          contexts: document.contexts.map((context) =>
-            context.id === "workers"
+          stations: document.stations.map((station) =>
+            station.id === "workers"
               ? {
-                  ...context,
+                  ...station,
                   sessions: [
                     {
                       id: "survivor",
@@ -4012,15 +4012,15 @@ describe("the user's procedures", () => {
                       terminalSessionId: "old-1",
                       token: "token",
                       launch: { executable: "sh" },
-                      card: { context: null, agent: null },
+                      card: { station: null, agent: null },
                     },
                   ],
                 }
-              : context,
+              : station,
           ),
         }
         const prepared = host.prepareAdapterRegistry(
-          { removeContextIds: ["workers"], replacements: [] },
+          { removeStationIds: ["workers"], replacements: [] },
           next,
         )
         commitRegistry = prepared.commit
@@ -4042,10 +4042,10 @@ describe("the user's procedures", () => {
     host.unregisterAdapter("workers")
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "workers"
+      stations: document.stations.map((station) =>
+        station.id === "workers"
           ? {
-              ...context,
+              ...station,
               sessions: [
                 {
                   id: "orphan",
@@ -4056,11 +4056,11 @@ describe("the user's procedures", () => {
                   terminalSessionId: "old-1",
                   token: "token",
                   launch: { executable: "sh" },
-                  card: { context: null, agent: null },
+                  card: { station: null, agent: null },
                 },
               ],
             }
-          : context,
+          : station,
       ),
     }))
 
@@ -4070,7 +4070,7 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("spawnInto reaches any context; the input is validated strictly", async () => {
+  test("spawnInto reaches any station; the input is validated strictly", async () => {
     const { writer, host } = await openWorld()
     const user = host.userVerbs()
     const { id } = await user.spawnInto("planner", {
@@ -4089,7 +4089,7 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("a conversation spawn that names no model wears the context's default; one that names a model keeps it", async () => {
+  test("a conversation spawn that names no model wears the station's default; one that names a model keeps it", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<Record<string, unknown>> = []
     const program = {
@@ -4104,13 +4104,13 @@ describe("the user's procedures", () => {
       }),
     )
     host.wireConversations({
-      spawnInto: async (_contextId: string, input: unknown) => {
+      spawnInto: async (_stationId: string, input: unknown) => {
         spawns.push(input as unknown as Record<string, unknown>)
         return { id: `conv-${spawns.length}` }
       },
     } as never)
     const user = host.userVerbs()
-    await user.configureContext("planner", {
+    await user.configureStationDefaults("planner", {
       model: { provider: "litellm", modelId: "gpt-5.6-luna" },
     })
     await user.spawnInto("planner", { displayName: "Plain", subtitle: "Conversation subtitle", conversation: {} })
@@ -4118,7 +4118,7 @@ describe("the user's procedures", () => {
       displayName: "Named",
       conversation: { model: { provider: "google-vertex", modelId: "gemini-3.5-flash" } },
     })
-    /* Another context's spawn is untouched by planner's default. */
+    /* Another station's spawn is untouched by planner's default. */
     await user.spawnInto("workers", { displayName: "Elsewhere", conversation: {} })
     expect(spawns.map((spawn) => spawn.model)).toEqual([
       { provider: "litellm", modelId: "gpt-5.6-luna" },
@@ -4127,19 +4127,19 @@ describe("the user's procedures", () => {
     ])
     expect(spawns[0]?.subtitle).toBe("Conversation subtitle")
     expect(spawns[1]).not.toHaveProperty("subtitle")
-    await user.configureContext("planner", { model: null })
+    await user.configureStationDefaults("planner", { model: null })
     await user.spawnInto("planner", { displayName: "Cleared", conversation: {} })
     expect(spawns[3]?.model).toBeUndefined()
     await expect(
-      user.configureContext("nowhere", { model: null }),
+      user.configureStationDefaults("nowhere", { model: null }),
     ).rejects.toThrow(/not on the board/)
     await expect(
-      user.configureContext("planner", { model: { provider: "", modelId: "x" } }),
+      user.configureStationDefaults("planner", { model: { provider: "", modelId: "x" } }),
     ).rejects.toThrow(/provider, modelId/)
     await runtime.dispose(); await writer.close()
   })
 
-  test("a conversation spawn that names a program starts on it, from the context's catalog; one the context does not offer refuses before anything launches (AG-03)", async () => {
+  test("a conversation spawn that names a program starts on it, from the station's catalog; one the station does not offer refuses before anything launches (AG-03)", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<{ displayName: string; program: string }> = []
     const programOf = (id: string) => ({
@@ -4158,7 +4158,7 @@ describe("the user's procedures", () => {
       }),
     )
     host.wireConversations({
-      spawnInto: async (_contextId: string, input: { displayName: string; program: { id: string } }) => {
+      spawnInto: async (_stationId: string, input: { displayName: string; program: { id: string } }) => {
         spawns.push({ displayName: input.displayName, program: input.program.id })
         return { id: `conv-${spawns.length}` }
       },
@@ -4168,16 +4168,16 @@ describe("the user's procedures", () => {
     await user.spawnInto("planner", { displayName: "Picked", conversation: { program: "claude-code" } })
     await expect(
       user.spawnInto("planner", { displayName: "Unknown", conversation: { program: "kimi" } }),
-    ).rejects.toThrow('The context "planner" does not offer a program "kimi".')
+    ).rejects.toThrow('The station "planner" does not offer a program "kimi".')
     expect(spawns).toEqual([
       { displayName: "Default", program: "pi" },
       { displayName: "Picked", program: "claude-code" },
     ])
-    expect(writer.current().contexts.find((context) => context.id === "planner")?.sessions).toEqual([])
+    expect(writer.current().stations.find((station) => station.id === "planner")?.sessions).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
-  test("the context's default model dresses a conversation on the declared agent alone: one picked onto another program starts on that program's own default (AG-03)", async () => {
+  test("the station's default model dresses a conversation on the declared agent alone: one picked onto another program starts on that program's own default (AG-03)", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<{ displayName: string; program: string; model: unknown }> = []
     const programOf = (id: string) => ({
@@ -4196,7 +4196,7 @@ describe("the user's procedures", () => {
       }),
     )
     host.wireConversations({
-      spawnInto: async (_contextId: string, input: { displayName: string; program: { id: string }; model?: unknown }) => {
+      spawnInto: async (_stationId: string, input: { displayName: string; program: { id: string }; model?: unknown }) => {
         spawns.push({ displayName: input.displayName, program: input.program.id, model: input.model })
         return { id: `conv-${spawns.length}` }
       },
@@ -4204,7 +4204,7 @@ describe("the user's procedures", () => {
     const user = host.userVerbs()
     /* The default was set with pi's sessions in view: a provider and a
        model pi offers, with no word about the program. */
-    await user.configureContext("planner", { model: { provider: "litellm", modelId: "everyday" } })
+    await user.configureStationDefaults("planner", { model: { provider: "litellm", modelId: "everyday" } })
     await user.spawnInto("planner", { displayName: "Default", conversation: {} })
     await user.spawnInto("planner", { displayName: "Picked pi", conversation: { program: "pi" } })
     await user.spawnInto("planner", { displayName: "Picked codex", conversation: { program: "codex" } })
@@ -4221,7 +4221,7 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("contexts.programs judges the context's catalog for a session not yet started, with the declared agent current; a context without an agent refuses (AG-03)", async () => {
+  test("stations.programs judges the station's catalog for a session not yet started, with the declared agent current; a station without an agent refuses (AG-03)", async () => {
     const { writer, host } = await openWorld()
     const asked: Array<{ programs: string[]; defaultProgram: string }> = []
     const programOf = (id: string) => ({
@@ -4234,22 +4234,22 @@ describe("the user's procedures", () => {
     const codex = programOf("codex")
     host.wireHosting(
       hostingPort({
-        declaredFacts: (contextId) => (contextId === "planner" ? { machine: "local", terminal: "fake", agent: "pi" } : { machine: "local", terminal: "fake" }),
-        agentProgram: (contextId) => (contextId === "planner" ? pi : undefined),
-        agentPrograms: (contextId) => (contextId === "planner" ? [pi, codex] : []),
+        declaredFacts: (stationId) => (stationId === "planner" ? { machine: "local", terminal: "fake", agent: "pi" } : { machine: "local", terminal: "fake" }),
+        agentProgram: (stationId) => (stationId === "planner" ? pi : undefined),
+        agentPrograms: (stationId) => (stationId === "planner" ? [pi, codex] : []),
       }),
     )
     host.wireConversations({
-      contextPrograms: async (programs: Array<{ id: string }>, defaultProgram: string) => {
+      stationPrograms: async (programs: Array<{ id: string }>, defaultProgram: string) => {
         asked.push({ programs: programs.map((program) => program.id), defaultProgram })
         return { currentProgram: defaultProgram, programs: [] }
       },
     } as never)
     const user = host.userVerbs()
-    expect(await user.contextPrograms({ contextId: "planner" })).toEqual({ currentProgram: "pi", programs: [] })
+    expect(await user.stationPrograms({ stationId: "planner" })).toEqual({ currentProgram: "pi", programs: [] })
     expect(asked).toEqual([{ programs: ["pi", "codex"], defaultProgram: "pi" }])
-    await expect(user.contextPrograms({ contextId: "workers" })).rejects.toThrow(/declares no agent program/)
-    await expect(user.contextPrograms({ contextId: "nowhere" })).rejects.toThrow(/not on the board/)
+    await expect(user.stationPrograms({ stationId: "workers" })).rejects.toThrow(/declares no agent program/)
+    await expect(user.stationPrograms({ stationId: "nowhere" })).rejects.toThrow(/not on the board/)
     await runtime.dispose(); await writer.close()
   })
 
@@ -4257,10 +4257,10 @@ describe("the user's procedures", () => {
     const { writer, host, fake } = await openWorld()
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "planner"
+      stations: document.stations.map((station) =>
+        station.id === "planner"
           ? {
-              ...context,
+              ...station,
               sessions: [
                 {
                   id: "sess-plan",
@@ -4271,7 +4271,7 @@ describe("the user's procedures", () => {
                   terminalSessionId: null,
                   token: "tok-plan",
                   launch: { executable: "sh" },
-                  card: { context: null, agent: null },
+                  card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
                     program: "pi",
@@ -4290,7 +4290,7 @@ describe("the user's procedures", () => {
                 },
               ],
             }
-          : context,
+          : station,
       ),
     }))
     const before = writer.current().revision
@@ -4302,7 +4302,7 @@ describe("the user's procedures", () => {
     const after = writer.current()
     expect(after.revision).toBe(before + 1)
     expect(sessionsOf(writer, "workers").map((session) => session.id)).toEqual([id])
-    const planner = after.contexts.find((context) => context.id === "planner")!.sessions[0]!.run
+    const planner = after.stations.find((station) => station.id === "planner")!.sessions[0]!.run
     if (planner?.kind !== "conversation") throw new Error("unreachable")
     expect(planner.boards?.plan?.shapes[0]?.link).toEqual({ session: id })
     expect(planner.boards?.plan?.revision).toBe(2)
@@ -4334,7 +4334,7 @@ describe("the user's procedures", () => {
       }),
     )
     host.wireConversations({
-      spawnInto: async (_contextId: string, input: unknown) => {
+      spawnInto: async (_stationId: string, input: unknown) => {
         spawns.push(input as unknown as Record<string, unknown>)
         return { id: "conv-1" }
       },
@@ -4350,7 +4350,7 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("programs reads the owner host's catalog for the session's current context", async () => {
+  test("programs reads the owner host's catalog for the session's current station", async () => {
     const { writer, host } = await openWorld()
     const peer = { id: "peer", label: "Peer", command: () => ({ executable: "peer", args: [] as string[] }), transport: piTransport() }
     const asked: { value: string | null } = { value: null }
@@ -4358,9 +4358,9 @@ describe("the user's procedures", () => {
     host.wireHosting(
       hostingPort({
         declaredFacts: () => ({ machine: "local", terminal: "fake" }),
-        agentPrograms: (contextId) => {
-          asked.value = contextId
-          return contextId === "workers" ? [peer] : []
+        agentPrograms: (stationId) => {
+          asked.value = stationId
+          return stationId === "workers" ? [peer] : []
         },
       }),
     )
@@ -4372,10 +4372,10 @@ describe("the user's procedures", () => {
     } as never)
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "workers"
+      stations: document.stations.map((station) =>
+        station.id === "workers"
           ? {
-              ...context,
+              ...station,
               sessions: [
                 {
                   id: "sess-chooser",
@@ -4386,7 +4386,7 @@ describe("the user's procedures", () => {
                   terminalSessionId: null,
                   token: "tok-chooser",
                   launch: { executable: "sh" },
-                  card: { context: null, agent: null },
+                  card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
                     program: "peer",
@@ -4396,7 +4396,7 @@ describe("the user's procedures", () => {
                 },
               ],
             }
-          : context,
+          : station,
       ),
     }))
     const answer = await host.userVerbs().programs({ id: "sess-chooser" })
@@ -4408,7 +4408,7 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("revive works for the user on any context's session", async () => {
+  test("revive works for the user on any station's session", async () => {
     const { writer, host, fake } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "X",
@@ -4424,7 +4424,7 @@ describe("the user's procedures", () => {
 
 describe("session lifecycle hooks (§6)", () => {
   type RemovalCall = {
-    contextId: string
+    stationId: string
     reason: "archive" | "kill" | "delete"
     session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }
     /** What the board still held while the hook was running. */
@@ -4436,16 +4436,16 @@ describe("session lifecycle hooks (§6)", () => {
     const world = await openWorld(options)
     const removals: RemovalCall[] = []
     const restores: Array<{
-      contextId: string
+      stationId: string
       session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[] }
       archived: string[]
     }> = []
     const hooks = {
       removals,
       restores,
-      /** Contexts whose config declares the section. */
+      /** Stations whose config declares the section. */
       declaring: new Set<string>(["workers"]),
-      /** Contexts with a running activation. */
+      /** Stations with a running activation. */
       running: new Set<string>(["workers", "planner"]),
       onRemove: undefined as
         | undefined
@@ -4454,29 +4454,29 @@ describe("session lifecycle hooks (§6)", () => {
     }
     world.host.wireHosting(
       hostingPort({
-        declaredFacts: (contextId) =>
-          hooks.running.has(contextId)
+        declaredFacts: (stationId) =>
+          hooks.running.has(stationId)
             ? { machine: "local", terminal: "fake" }
             : undefined,
-        declaresSessionLifecycle: (contextId) => hooks.declaring.has(contextId),
-        runSessionRemoval: async (contextId, event) => {
+        declaresSessionLifecycle: (stationId) => hooks.declaring.has(stationId),
+        runSessionRemoval: async (stationId, event) => {
           const call: RemovalCall = {
-            contextId,
+            stationId,
             reason: event.reason,
             session: event.session,
             onBoard: world.writer
               .current()
-              .contexts.flatMap((context) =>
-                context.sessions.map((session) => session.id),
+              .stations.flatMap((station) =>
+                station.sessions.map((session) => session.id),
               ),
             killedTerminals: [...world.fake.kills],
           }
           removals.push(call)
           await hooks.onRemove?.(call)
         },
-        runSessionRestore: async (contextId, session) => {
+        runSessionRestore: async (stationId, session) => {
           restores.push({
-            contextId,
+            stationId,
             session,
             archived: world.writer
               .current()
@@ -4492,11 +4492,11 @@ describe("session lifecycle hooks (§6)", () => {
   const spawnOwned = async (
     world: Awaited<ReturnType<typeof lifecycleWorld>>,
     displayName = "Owned",
-    contextId = "workers",
+    stationId = "workers",
     subtitle?: string,
     refs?: SessionRef[],
   ) => {
-    const { id } = await world.host.verbsFor(contextId).spawn({
+    const { id } = await world.host.verbsFor(stationId).spawn({
       displayName,
       ...(subtitle === undefined ? {} : { subtitle }),
       ...(refs === undefined ? {} : { refs }),
@@ -4537,7 +4537,7 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
-  test("spawn records the owner only when the spawning context declares the section", async () => {
+  test("spawn records the owner only when the spawning station declares the section", async () => {
     const world = await lifecycleWorld()
     const owned = await spawnOwned(world)
     const { id: plain } = await world.host.verbsFor("planner").spawn({
@@ -4548,7 +4548,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(
       sessionsOf(world.writer, "workers").find((session) => session.id === owned)
         ?.lifecycleOwner,
-    ).toEqual({ contextId: "workers" })
+    ).toEqual({ stationId: "workers" })
     expect(
       Object.hasOwn(
         sessionsOf(world.writer, "planner").find(
@@ -4584,7 +4584,7 @@ describe("session lifecycle hooks (§6)", () => {
 
     expect(world.hooks.removals).toHaveLength(1)
     const [call] = world.hooks.removals
-    expect(call.contextId).toBe("workers")
+    expect(call.stationId).toBe("workers")
     expect(call.reason).toBe("archive")
     expect(call.session).toEqual({
       id,
@@ -4623,7 +4623,7 @@ describe("session lifecycle hooks (§6)", () => {
     }
 
     await expect(world.host.userVerbs().archive(id)).rejects.toThrow(
-      `The context "workers" could not release "${id}" before the archive: the clone is still checked out`,
+      `The station "workers" could not release "${id}" before the archive: the clone is still checked out`,
     )
 
     /* The process is gone but the record is not: it rests on the board. */
@@ -4670,7 +4670,7 @@ describe("session lifecycle hooks (§6)", () => {
     bound!.callback()
 
     await expect(archive).rejects.toThrow(
-      `The context "workers" could not release "${id}" before the archive: the hook did not answer within 60 seconds`,
+      `The station "workers" could not release "${id}" before the archive: the hook did not answer within 60 seconds`,
     )
     expect(sessionsOf(world.writer, "workers")[0].alive).toBe(false)
     await runtime.dispose(); await world.writer.close()
@@ -4682,10 +4682,10 @@ describe("session lifecycle hooks (§6)", () => {
     world.hooks.running.delete("workers")
 
     await expect(world.host.userVerbs().archive(id)).rejects.toThrow(
-      `The session "${id}" is owned by "workers", which is not running; it can be archived once that context returns.`,
+      `The session "${id}" is owned by "workers", which is not running; it can be archived once that station returns.`,
     )
     await expect(world.host.userVerbs().kill(id)).rejects.toThrow(
-      `The session "${id}" is owned by "workers", which is not running; it can be killed once that context returns.`,
+      `The session "${id}" is owned by "workers", which is not running; it can be killed once that station returns.`,
     )
     /* Nothing ran and nothing left: the refusal is the whole event. */
     expect(world.hooks.removals).toEqual([])
@@ -4708,7 +4708,7 @@ describe("session lifecycle hooks (§6)", () => {
 
     expect(world.hooks.restores).toHaveLength(1)
     const [call] = world.hooks.restores
-    expect(call.contextId).toBe("workers")
+    expect(call.stationId).toBe("workers")
     expect(call.session).toEqual({ id, displayName: "Returning", subtitle: "Restore detail", refs: [{ kind: "ticket", id: "TEN-1" }] })
     /* Still archived while the owner reprovisions. */
     expect(call.archived).toEqual([id])
@@ -4794,7 +4794,7 @@ describe("session lifecycle hooks (§6)", () => {
     }
 
     await expect(world.host.userVerbs().restore(id)).rejects.toThrow(
-      `The context "workers" could not prepare "${id}" for its restore: the clone directory is gone`,
+      `The station "workers" could not prepare "${id}" for its restore: the clone directory is gone`,
     )
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
@@ -4803,7 +4803,7 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
-  test("a move keeps the owner, so the original context still cleans up", async () => {
+  test("a move keeps the owner, so the original station still cleans up", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Traveller")
 
@@ -4811,18 +4811,18 @@ describe("session lifecycle hooks (§6)", () => {
 
     expect(
       sessionsOf(world.writer, "planner")[0]?.lifecycleOwner,
-    ).toEqual({ contextId: "workers" })
+    ).toEqual({ stationId: "workers" })
 
     await world.host.userVerbs().archive(id)
 
     /* The session sits in "planner" now; the code that made its resources
        is still "workers", and that is who is asked to release them. */
-    expect(world.hooks.removals.map((call) => call.contextId)).toEqual([
+    expect(world.hooks.removals.map((call) => call.stationId)).toEqual([
       "workers",
     ])
     expect(
       world.writer.current().archived[0]?.session.lifecycleOwner,
-    ).toEqual({ contextId: "workers" })
+    ).toEqual({ stationId: "workers" })
     await runtime.dispose(); await world.writer.close()
   })
 
@@ -4879,7 +4879,7 @@ describe("session lifecycle hooks (§6)", () => {
       `The session "${id}" is being archived; it can be moved once that finishes.`,
     )
     await archive
-    expect(world.hooks.removals.map((call) => call.contextId)).toEqual([
+    expect(world.hooks.removals.map((call) => call.stationId)).toEqual([
       "workers",
     ])
     expect(sessionsOf(world.writer, "planner")).toEqual([])
@@ -4889,17 +4889,17 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
-  test("a restore whose context left the board never reaches the owner's hook", async () => {
+  test("a restore whose station left the board never reaches the owner's hook", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Homeless")
     await world.host.userVerbs().archive(id)
     await world.writer.write((document) => ({
       ...document,
-      contexts: document.contexts.filter((context) => context.id !== "workers"),
+      stations: document.stations.filter((station) => station.id !== "workers"),
     }))
 
     await expect(world.host.userVerbs().restore(id)).rejects.toThrow(
-      `The context "workers" is not on the board; restore after it returns.`,
+      `The station "workers" is not on the board; restore after it returns.`,
     )
 
     /* Reprovisioning is expensive; a restore that could never commit must
@@ -4978,10 +4978,10 @@ describe("daemon-owned session polling", () => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-poll-owner-"))
     const writer = await openStateWriter({ scope: owner.scope("writer"), stateDirectory: directory })
-    await writer.write(document => ({ ...document, contexts: [{ ...bareContext("workers"), sessions: [{
+    await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
       id: "worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
       terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
-      card: { context: null, agent: null },
+      card: { station: null, agent: null },
     }] }] }))
     let reenterStop = () => {}
     let reentrantStop: Promise<void> | undefined
@@ -5023,7 +5023,7 @@ describe("daemon-owned session polling", () => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-poll-commit-"))
     const writer = await openStateWriter({ scope: owner.scope("writer"), stateDirectory: directory })
-    await writer.write(document => ({ ...document, contexts: [bareContext("workers")] }))
+    await writer.write(document => ({ ...document, stations: [bareStation("workers")] }))
     const alive = Promise.withResolvers<boolean>()
     const enteredAlive = Promise.withResolvers<void>()
     const enteredCommit = Promise.withResolvers<void>()
@@ -5058,10 +5058,10 @@ describe("daemon-owned session polling", () => {
       alive: () => { if (!holdWrites) return Promise.resolve(true); enteredAlive.resolve(); return alive.promise },
     })
     try {
-      await writer.write(document => ({ ...document, contexts: [{ ...bareContext("workers"), sessions: [{
+      await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
         id: "worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
         terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
-        card: { context: null, agent: null },
+        card: { station: null, agent: null },
       }] }] }))
       const spawning = host.verbsFor("workers").spawn({ displayName: "Pending", launch: { executable: "sh" } })
       const spawnFailure = spawning.catch(error => error)
@@ -5091,7 +5091,7 @@ describe("daemon-owned session polling", () => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-spawn-commit-"))
     const writer = await openStateWriter({ scope: owner.scope("writer"), stateDirectory: directory })
-    await writer.write(document => ({ ...document, contexts: [bareContext("workers")] }))
+    await writer.write(document => ({ ...document, stations: [bareStation("workers")] }))
     const entered = Promise.withResolvers<void>()
     const publication = Promise.withResolvers<void>()
     const fake = fakeTerminal("held-publication")
@@ -5118,7 +5118,7 @@ describe("daemon-owned session polling", () => {
       expect(fake.living.size).toBe(1)
       expect(host.resolveStartingAgent(token)).toBeDefined()
       expect(host.resolveAgent(token)).toBeUndefined()
-      if (decision === "refuse") await writer.write(document => ({ ...document, contexts: [] }))
+      if (decision === "refuse") await writer.write(document => ({ ...document, stations: [] }))
       publication.resolve()
       const result = await outcome
       await disposing
@@ -5129,7 +5129,7 @@ describe("daemon-owned session polling", () => {
         expect(fake.kills).toEqual([])
         expect(host.resolveAgent(token)).toBeDefined()
       } else {
-        expect(result).toEqual(expect.objectContaining({ message: 'The context "workers" left the board mid-spawn.' }))
+        expect(result).toEqual(expect.objectContaining({ message: 'The station "workers" left the board mid-spawn.' }))
         expect(fake.living.size).toBe(0)
         expect(fake.kills).toHaveLength(1)
         expect(host.resolveAgent(token)).toBeUndefined()
@@ -5148,7 +5148,7 @@ describe("a program switch through sessions.configure", () => {
     terminalSessionId: null,
     token: "tok-switch",
     launch: { executable: "sh" },
-    card: { context: null, agent: null },
+    card: { station: null, agent: null },
     run: {
       kind: "conversation" as const,
       program: "fake-a",
@@ -5170,16 +5170,16 @@ describe("a program switch through sessions.configure", () => {
       }),
     )
     host.wireConversations({
-      switchProgram: async (id: string, program: { id: string }, options: { guard?: (record: unknown, ownerContextId: string) => void; targetModel?: { value: string } }) => {
+      switchProgram: async (id: string, program: { id: string }, options: { guard?: (record: unknown, ownerStationId: string) => void; targetModel?: { value: string } }) => {
         switched.push({ id, program: program.id, ...(options.targetModel === undefined ? {} : { targetModel: options.targetModel.value }) })
-        const record = writer.current().contexts.find((context) => context.id === "planner")!.sessions.find((session) => session.id === id)
+        const record = writer.current().stations.find((station) => station.id === "planner")!.sessions.find((session) => session.id === id)
         options.guard?.(record, "planner")
       },
     } as never)
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "planner" ? { ...context, sessions: [conversationSession("sess-switch")] } : context,
+      stations: document.stations.map((station) =>
+        station.id === "planner" ? { ...station, sessions: [conversationSession("sess-switch")] } : station,
       ),
     }))
     return { writer, host, switched }
@@ -5201,7 +5201,7 @@ describe("a program switch through sessions.configure", () => {
     expect(switched).toEqual([])
     await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })
     expect(switched).toEqual([{ id: "sess-switch", program: "fake-b", targetModel: "fake-2" }])
-    await writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context, sessions: context.sessions.map(session => session.id === "sess-switch"
+    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => session.id === "sess-switch"
       ? mapConversationRun(session, run => ({ ...run, program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } }))
       : session) })) }))
     await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })
@@ -5209,7 +5209,7 @@ describe("a program switch through sessions.configure", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("an id the context does not offer refuses before any delegate, and another context's session refuses", async () => {
+  test("an id the station does not offer refuses before any delegate, and another station's session refuses", async () => {
     const { writer, host, switched } = await switchWorld()
     await expect(
       host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "nope" }),
@@ -5237,8 +5237,8 @@ describe("a program switch through sessions.configure", () => {
     } as never)
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "planner" ? { ...context, sessions: [conversationSession("sess-switch")] } : context,
+      stations: document.stations.map((station) =>
+        station.id === "planner" ? { ...station, sessions: [conversationSession("sess-switch")] } : station,
       ),
     }))
     await expect(

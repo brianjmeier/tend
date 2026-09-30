@@ -30,7 +30,7 @@ const goTo = async ({ page, board, finger }: Proof, state: string): Promise<void
     await board.open()
     return
   }
-  /* The phone: one screen at a time — the context's list, its session, then the board it holds. */
+  /* The phone: one screen at a time — the station's list, its session, then the board it holds. */
   const visible = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true }).first()
   const tap = async (text: string) => {
     await visible(text).waitFor({ state: "visible" })

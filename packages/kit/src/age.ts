@@ -1,5 +1,5 @@
 /** '14m' · '2h' · '3d' — the age a row prints beside its word (h2): the
- *  one clock every surface and every context view read (ledger 18 a).
+ *  one clock every surface and every station view read (ledger 18 a).
  *  Days from 24h — `1d`, never `31h` (PR design ruling 11, kit-wide). */
 export const ageOf = (iso: string | null | undefined, now: number): string => {
   if (iso === undefined || iso === null) return ""

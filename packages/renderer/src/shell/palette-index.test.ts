@@ -1,8 +1,8 @@
-import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
+import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { describe, expect, test } from "bun:test"
 
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
-import { addVerbOf, authoredSub, BUILDER_CONTEXT_ID, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
+import { addVerbOf, authoredSub, BUILDER_STATION_ID, builderStationIdOn, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
 
 const session = (id: string, displayName: string): TendBoardSession => ({
   id,
@@ -11,15 +11,15 @@ const session = (id: string, displayName: string): TendBoardSession => ({
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 
-const context = (
+const station = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
   extra: Partial<TendBoardStation> = {},
-): TendBoardStation => presentFixtureContext({
+): TendBoardStation => presentFixtureStation({
   id,
   title,
   updatedRevision: 0,
@@ -32,15 +32,15 @@ const context = (
 })
 
 const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
-  contexts: [
-    context("workers", "Workers", [session("w1", "Extract Sprint Grooming Action Items"), session("w2", "Assess Deadline")]),
-    context("prs", "Pull requests", [], {
+  stations: [
+    station("workers", "Workers", [session("w1", "Extract Sprint Grooming Action Items"), session("w2", "Assess Deadline")]),
+    station("prs", "Pull requests", [], {
       draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] },
     }),
-    context("planner", "Planner", [], {
+    station("planner", "Planner", [], {
       draw: { tickets: [{ identifier: "THE-4816", title: "Notification architecture", url: "", project: null }] },
     }),
-    context("shells", "Shells"),
+    station("shells", "Shells"),
   ],
   panes: [
     { path: [0], label: "Workers" },
@@ -56,25 +56,25 @@ const NOW = Date.parse("2026-09-03T12:00:00Z")
 describe("a session row (M6, ledger 248 / 254)", () => {
   test("uses the verified session subtitle as fallback metadata", () => {
     const named = { ...session("w9", "Literal name"), subtitle: "Ticket title" }
-    const row = paletteSections("literal", { ...world(), contexts: [context("workers", "Workers", [named])] })[0]?.rows[0]
+    const row = paletteSections("literal", { ...world(), stations: [station("workers", "Workers", [named])] })[0]?.rows[0]
     expect(row?.sub).toBe("Ticket title · settled")
   })
 
   test("keeps an authored search subtitle ahead of its verified session target", () => {
     const named = { ...session("w9", "Literal name"), subtitle: "Wire subtitle" }
-    const workers = context("custom", "Workers", [named], { presentation: { search: [{ label: "Workers", rows: [{ id: "w9", title: "Literal name", subtitle: "Authored subtitle", target: { session: "w9" } }] }] } })
-    const row = paletteSections("literal", { ...world(), contexts: [workers] }).find((section) => section.label === "Workers")?.rows[0]
+    const workers = station("custom", "Workers", [named], { presentation: { search: [{ label: "Workers", rows: [{ id: "w9", title: "Literal name", subtitle: "Authored subtitle", target: { session: "w9" } }] }] } })
+    const row = paletteSections("literal", { ...world(), stations: [workers] }).find((section) => section.label === "Workers")?.rows[0]
     expect(row?.sub).toBe("Authored subtitle")
   })
-  test("prints a legacy-pattern name literally; its sub is context · word · age", () => {
+  test("prints a legacy-pattern name literally; its sub is station · word · age", () => {
     const named = { ...session("w9", "worker:87bf1234 · Run the shell command"), createdAt: new Date(NOW - 41 * 60_000).toISOString() }
-    const sections = paletteSections("shell command", { ...world(), contexts: [context("workers", "Workers", [named])], now: NOW })
+    const sections = paletteSections("shell command", { ...world(), stations: [station("workers", "Workers", [named])], now: NOW })
     const row = sections.find((section) => section.label === "Sessions")?.rows[0]
     expect(row?.label).toBe("worker:87bf1234 · Run the shell command")
     expect(row?.sub).toBe("Workers · settled · 41m")
   })
 
-  test("a session without its clock prints context · word", () => {
+  test("a session without its clock prints station · word", () => {
     const row = paletteSections("Assess", world()).find((section) => section.label === "Sessions")?.rows[0]
     expect(row?.sub).toBe("Workers · settled")
   })
@@ -94,7 +94,7 @@ describe("⌘K's index", () => {
     expect(move?.run).toEqual({ kind: "move-to-pane", path: [1] })
   })
 
-  test("sessions, PRs, plans and contexts each answer in their own section", () => {
+  test("sessions, PRs, plans and stations each answer in their own section", () => {
     expect(labels(paletteSections("assess", world()))).toEqual({ Sessions: ["Assess Deadline"] })
     /* The PR is Brian's call: it answers from Needs you, and from there alone (L1). */
     expect(labels(paletteSections("3075", world()))).toEqual({ "Needs you": ["#3075 workspace document registry"] })
@@ -104,17 +104,17 @@ describe("⌘K's index", () => {
     expect(paletteSections("assess", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:workers/session:w2" })
   })
 
-  test("a typed word ranks the sections by their best row (CK-01): the context whose title is the word comes first, then the verb that names it, ties in the authored order", () => {
-    const prs = context("prs", "Pull requests", [], {
+  test("a typed word ranks the sections by their best row (CK-01): the station whose title is the word comes first, then the verb that names it, ties in the authored order", () => {
+    const prs = station("prs", "Pull requests", [], {
       draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] },
       actions: [{ name: "refresh", title: "Refresh pull requests", takesInput: false }],
     })
-    const here = world({ contexts: [world().contexts[0]!, prs, ...world().contexts.slice(2)] })
-    /* 'workers': the Workers context, not last behind its verb and its sessions. */
+    const here = world({ stations: [world().stations[0]!, prs, ...world().stations.slice(2)] })
+    /* 'workers': the Workers station, not last behind its verb and its sessions. */
     expect(paletteSections("workers", here).map((section) => section.label)).toEqual(["Stations", "Actions", "Sessions"])
-    /* 'pull requests': the context (its title IS the query), then Actions
+    /* 'pull requests': the station (its title IS the query), then Actions
        (Refresh pull requests names it), then the PR list that only answers
-       by its context's name. */
+       by its station's name. */
     const pulls = paletteSections("pull requests", here)
     /* Needs you stands ahead of the ranking (L1): the one PR the list
        held is Brian's call, so it answers from there and the list is empty. */
@@ -133,26 +133,26 @@ describe("⌘K's index", () => {
     expect(paletteSections("zzz", world())).toEqual([])
   })
 
-  test("the verbs h2 lists are there: New worker…, Add a station…, Reload contexts, Restore from archive, Settings", () => {
+  test("the verbs h2 lists are there: New worker…, Add a station…, Reload stations, Restore from archive, Settings", () => {
     const actions = paletteSections("", world({ pending: 2 })).find((section) => section.label === "Actions")?.rows.map((row) => row.label)
     expect(actions).toEqual(
-      expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a station…", "Reload contexts", "Restore from archive", "Settings"]),
+      expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a station…", "Reload stations", "Restore from archive", "Settings"]),
     )
-    /* Twelve rows a section (page 1): in this four-context world the
+    /* Twelve rows a section (page 1): in this four-station world the
        untyped list is full and Documentation, last, waits for its word. */
     expect(actions).toHaveLength(12)
     expect(paletteSections("documentation", world({ pending: 2 }))[0]?.rows.map((row) => row.label)).toEqual(["Documentation"])
     /* Printed on its row with ⌘⇧R at all times (ledger 213, 249): dimmed
        with the reason while nothing is pending. */
     const [reload] = paletteSections("reload", world({ pending: 0 }))[0]!.rows
-    expect(reload).toMatchObject({ label: "Reload contexts", kbd: "⌘⇧R", disabled: true, sub: "Every context is current" })
+    expect(reload).toMatchObject({ label: "Reload stations", kbd: "⌘⇧R", disabled: true, sub: "Every station is current" })
     expect(addVerbOf({ id: "toolwrights", title: "Toolwrights" })).toBe("New session…")
   })
 
   test("rows that reach outside the panes say where they go (TDA-04): Add a station… names Settings › Stations, Documentation opens the docs", () => {
-    const [add] = paletteSections("add a context", world())[0]!.rows
-    expect(add).toMatchObject({ label: "Add a station…", sub: "Settings › Stations", run: { kind: "add-context" } })
-    /* 'create', 'new context' and 'builder' find it too. */
+    const [add] = paletteSections("add a station", world())[0]!.rows
+    expect(add).toMatchObject({ label: "Add a station…", sub: "Settings › Stations", run: { kind: "add-station" } })
+    /* 'create', 'new station' and 'builder' find it too. */
     expect(paletteSections("create", world())[0]?.rows.map((row) => row.label)).toContain("Add a station…")
     expect(paletteSections("builder", world())[0]?.rows.map((row) => row.label)).toContain("Add a station…")
     const [docs] = paletteSections("docs", world())[0]!.rows
@@ -160,13 +160,22 @@ describe("⌘K's index", () => {
     expect(DOCS_HREF.startsWith("https://")).toBe(true)
   })
 
-  test("once the shipped Context builder is discovered, Add a station… says it opens the builder (CB-01) — the same row, the same run", () => {
-    const builder = context(BUILDER_CONTEXT_ID, "Context builder", [], {
+  test("once the shipped Station builder is discovered, Add a station… says it opens the builder (CB-01) — the same row, the same run", () => {
+    const builder = station(BUILDER_STATION_ID, "Station builder", [], {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],
     })
-    const [add] = paletteSections("add a context", world({ contexts: [...world().contexts, builder] }))[0]!.rows
-    expect(add).toMatchObject({ label: "Add a station…", sub: "the Station builder", run: { kind: "add-context" } })
-    expect(BUILDER_CONTEXT_ID).toBe("context-builder")
+    const [add] = paletteSections("add a station", world({ stations: [...world().stations, builder] }))[0]!.rows
+    expect(add).toMatchObject({ label: "Add a station…", sub: "the Station builder", run: { kind: "add-station" } })
+    expect(BUILDER_STATION_ID).toBe("station-builder")
+  })
+
+  test("a builder copied before the station rename still stands under its old id, and is the one the row opens", () => {
+    const copied = station("context-builder", "Context builder")
+    expect(builderStationIdOn([copied])).toBe("context-builder")
+    expect(builderStationIdOn([copied, station(BUILDER_STATION_ID, "Station builder")])).toBe(BUILDER_STATION_ID)
+    expect(builderStationIdOn([])).toBeUndefined()
+    const [add] = paletteSections("add a station", world({ stations: [...world().stations, copied] }))[0]!.rows
+    expect(add).toMatchObject({ sub: "the Station builder" })
   })
 
   test("Home layout says what it restores (ledger 25 c / 51 b): the saved panes, or one empty pane when none is saved", () => {
@@ -179,25 +188,25 @@ describe("⌘K's index", () => {
     expect(paletteSections("home layout", world())[0]!.rows[0]?.sub).toBe(homeLayoutSub(false))
   })
 
-  test("a context row counts its sessions in the right number", () => {
-    const rows = paletteSections("", world({ contexts: [context("workers", "Workers", [session("w1", "One")]), context("shells", "Shells")] })).find((section) => section.label === "Stations")!.rows
+  test("a station row counts its sessions in the right number", () => {
+    const rows = paletteSections("", world({ stations: [station("workers", "Workers", [session("w1", "One")]), station("shells", "Shells")] })).find((section) => section.label === "Stations")!.rows
     expect(rows.map((row) => row.sub)).toEqual(["1 session", "0 sessions"])
   })
 
-  test("a context a session owns is listed as `<owner> › <title>`, never as a context of its own; its owner gone from the snapshot, it is not listed (session-owned contexts)", () => {
+  test("a station a session owns is listed as `<owner> › <title>`, never as a station of its own; its owner gone from the snapshot, it is not listed (session-owned stations)", () => {
     const owned = (id: string, title: string, owner: string): TendBoardStation =>
-      ({ ...context(id, title, [session("c-1", "reviewer")]), ownerSessionId: owner })
-    const contexts = [context("workers", "Workers", [session("w-extract", "Extract")]), owned("review", "Review", "w-extract"), owned("stray", "Stray", "w-gone")]
-    const rows = paletteSections("", world({ contexts })).find((section) => section.label === "Stations")!.rows
+      ({ ...station(id, title, [session("c-1", "reviewer")]), ownerSessionId: owner })
+    const stations = [station("workers", "Workers", [session("w-extract", "Extract")]), owned("review", "Review", "w-extract"), owned("stray", "Stray", "w-gone")]
+    const rows = paletteSections("", world({ stations })).find((section) => section.label === "Stations")!.rows
     expect(rows.map((row) => [row.label, row.sub, row.run])).toEqual([
       ["Workers", "1 session", { kind: "open", tab: "workers" }],
       ["Extract › Review", "1 session", { kind: "open", tab: "review" }],
     ])
     /* Typed, the owner's name finds it. */
-    const typed = paletteSections("Extract", world({ contexts })).find((section) => section.label === "Stations")!.rows
+    const typed = paletteSections("Extract", world({ stations })).find((section) => section.label === "Stations")!.rows
     expect(typed.map((row) => row.label)).toEqual(["Extract › Review"])
     /* Its sessions name the same source; a stray's keep the bare title. */
-    const sessions = paletteSections("", world({ contexts })).find((section) => section.label === "Sessions")!.rows
+    const sessions = paletteSections("", world({ stations })).find((section) => section.label === "Sessions")!.rows
     expect(sessions.map((row) => row.sub)).toEqual(["Workers · settled", "Extract › Review · settled", "Stray · settled"])
   })
 
@@ -207,18 +216,18 @@ describe("⌘K's index", () => {
   })
 })
 
-describe("context actions off the declaration (ledger 177)", () => {
+describe("station actions off the declaration (ledger 177)", () => {
   test("the primary is the +; a bare verb runs; one that needs a form opens the page", () => {
     const sections = paletteSections("", world({
-      contexts: [
-        context("workers", "Workers", [], {
+      stations: [
+        station("workers", "Workers", [], {
           icon: "users",
           actions: [
             { name: "delegate", title: "New worker…", primary: true, takesInput: true },
             { name: "stop-inside", title: "Stop everything inside", takesInput: true },
           ],
         }),
-        context("prs", "Pull requests", [], {
+        station("prs", "Pull requests", [], {
           draw: { yourCall: [], reviewing: [], fixing: [], yours: [] },
           actions: [{ name: "refresh", title: "Refresh pull requests", takesInput: false }],
         }),
@@ -226,10 +235,10 @@ describe("context actions off the declaration (ledger 177)", () => {
     }))
     const actions = sections.find((section) => section.label === "Actions")!.rows
     const byLabel = Object.fromEntries(actions.map((row) => [row.label, row]))
-    expect(byLabel["New worker…"]?.run).toEqual({ kind: "new-session", contextId: "workers" })
+    expect(byLabel["New worker…"]?.run).toEqual({ kind: "new-session", stationId: "workers" })
     expect(byLabel["New worker…"]?.icon).toBe("users")
-    expect(byLabel["Stop everything inside"]?.run).toEqual({ kind: "action", contextId: "workers", action: "stop-inside", bare: false })
-    expect(byLabel["Refresh pull requests"]?.run).toEqual({ kind: "action", contextId: "prs", action: "refresh", bare: true })
+    expect(byLabel["Stop everything inside"]?.run).toEqual({ kind: "action", stationId: "workers", action: "stop-inside", bare: false })
+    expect(byLabel["Refresh pull requests"]?.run).toEqual({ kind: "action", stationId: "prs", action: "refresh", bare: true })
     expect(addVerbOf({ id: "workers", title: "Workers", actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })).toBe("New worker…")
   })
 })
@@ -237,11 +246,11 @@ describe("context actions off the declaration (ledger 177)", () => {
 /* CK-03: an authored row's sub says its state and age the way a session
    row's does — `source · word · age` — off what the row carries. */
 describe("an authored row's sub (CK-03)", () => {
-  const catalog = (rows: readonly Record<string, unknown>[]) => context("reviews", "Reviews", [], {
+  const catalog = (rows: readonly Record<string, unknown>[]) => station("reviews", "Reviews", [], {
     presentation: { search: [{ label: "Pull requests", rows: rows as never }] },
   })
   test("subtitle · word · age, the word its own or its state's, and nothing missing prints as a stray dot", () => {
-    const rows = paletteSections("#34", world({ contexts: [catalog([
+    const rows = paletteSections("#34", world({ stations: [catalog([
       { id: "pr:3467", title: "#3467 test(dashboard,gru)", subtitle: "@brianjmeier", word: "needs volunteers", state: "resting", age: "3h", target: { desk: "3467" } },
       { id: "pr:3468", title: "#3468 the second", subtitle: "@alan", state: "needs", target: { desk: "3468" } },
       { id: "pr:3469", title: "#3469 the third", target: { desk: "3469" } },
@@ -304,20 +313,20 @@ describe("Verbs (CK-04)", () => {
   })
 
   test("the authored row the focused pane holds offers its own presses: 'Stop fixing' over the PR, dispatching the row's input", () => {
-    const prs = context("reviews", "Reviews", [], {
+    const prs = station("reviews", "Reviews", [], {
       presentation: { search: [{ label: "Pull requests", rows: [
         { id: "pr:3467", title: "#3467 test(dashboard,gru)", subtitle: "@brianjmeier", word: "✓ green", state: "resting", target: { desk: "3467" },
           verbs: [{ id: "stop-fixing", label: "Stop fixing", action: "stop-fixing", input: { pr: 3467 } }, { id: "merge", label: "Auto merge", action: "merge", input: { pr: 3467 } }] },
         { id: "pr:3468", title: "#3468 other", target: { desk: "3468" }, verbs: [{ id: "review", label: "Review", action: "review", input: { pr: 3468 } }] },
       ] }] },
     })
-    const here = world({ contexts: [world().contexts[0]!, prs], tab: "d:reviews/3467" })
+    const here = world({ stations: [world().stations[0]!, prs], tab: "d:reviews/3467" })
     const [stop] = paletteSections("stop", here)[0]!.rows
-    expect(stop).toMatchObject({ label: "Stop fixing", sub: "#3467 test(dashboard,gru)", state: "resting", run: { kind: "action", contextId: "reviews", action: "stop-fixing", bare: true, input: { pr: 3467 } } })
+    expect(stop).toMatchObject({ label: "Stop fixing", sub: "#3467 test(dashboard,gru)", state: "resting", run: { kind: "action", stationId: "reviews", action: "stop-fixing", bare: true, input: { pr: 3467 } } })
     /* The other PR's presses are not this pane's. */
     expect(paletteSections("review", here).find((section) => section.label === "Verbs")).toBeUndefined()
     /* A pane on a page has no row, so no row verbs. */
-    expect(paletteSections("stop", world({ contexts: [world().contexts[0]!, prs], tab: "reviews" }))).toEqual([])
+    expect(paletteSections("stop", world({ stations: [world().stations[0]!, prs], tab: "reviews" }))).toEqual([])
   })
 
   test("at rest, nothing typed, the board's index stands: no Verbs section", () => {
@@ -325,24 +334,24 @@ describe("Verbs (CK-04)", () => {
   })
 })
 
-/* L1: what needs Brian, across contexts, first — and nowhere else. */
+/* L1: what needs Brian, across stations, first — and nowhere else. */
 describe("Needs you (L1)", () => {
   const needs = (id: string, displayName: string): TendBoardSession => ({
     ...session(id, displayName),
     conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1 },
   })
-  const backlog = context("backlog", "Backlog", [], { presentation: { navigation: { label: "Backlog", rows: [
+  const backlog = station("backlog", "Backlog", [], { presentation: { navigation: { label: "Backlog", rows: [
     { id: "TEN-12", title: "TEN-12 · Deadline notifications", state: "needs", target: { desk: "TEN-12" } },
     { id: "TEN-13", title: "TEN-13 · Quiet one", state: "working", target: { desk: "TEN-13" } },
   ] } } })
-  const workers: TendBoardStation = { ...context("workers", "Workers", [needs("b1", "Asked builder"), session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [
+  const workers: TendBoardStation = { ...station("workers", "Workers", [needs("b1", "Asked builder"), session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [
     { id: "b1", title: "Asked builder", subtitle: "Asked by spec", state: "working", target: { session: "b1" } },
     { id: "b2", title: "Building", state: "working", target: { session: "b2" } },
   ] } } }
-  const plain = context("plain", "Plain", [needs("p1", "Plain ask"), session("p2", "Plain work")])
+  const plain = station("plain", "Plain", [needs("p1", "Plain ask"), session("p2", "Plain work")])
 
-  test("stands first at rest and when typing, gathering the author's needs rows and the core's for contexts without rows, each drawn once", () => {
-    const rest = paletteSections("", world({ contexts: [backlog, workers, plain] }))
+  test("stands first at rest and when typing, gathering the author's needs rows and the core's for stations without rows, each drawn once", () => {
+    const rest = paletteSections("", world({ stations: [backlog, workers, plain] }))
     expect(rest[0]?.label).toBe("Needs you")
     expect(rest[0]?.rows.map((row) => row.label)).toEqual(["Plain ask", "TEN-12 · Deadline notifications"])
     /* The asked builder is Workers' to word: no attention while its row says working. */
@@ -354,14 +363,14 @@ describe("Needs you (L1)", () => {
       { kind: "open", tab: "d:plain/session:p1" },
       { kind: "open", tab: "d:backlog/TEN-12" },
     ])
-    const typed = paletteSections("deadline", world({ contexts: [backlog, workers, plain] }))
+    const typed = paletteSections("deadline", world({ stations: [backlog, workers, plain] }))
     expect(typed.map((section) => section.label)).toEqual(["Needs you"])
     expect(typed[0]?.rows.map((row) => row.label)).toEqual(["TEN-12 · Deadline notifications"])
   })
 
   test("is no section at all while nothing needs Brian", () => {
-    const quiet = { ...context("workers", "Workers", [session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [{ id: "b2", title: "Building", state: "working" as const, target: { session: "b2" } }] } } }
-    const sections = paletteSections("", world({ contexts: [quiet, context("shells", "Shells")] }))
+    const quiet = { ...station("workers", "Workers", [session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [{ id: "b2", title: "Building", state: "working" as const, target: { session: "b2" } }] } } }
+    const sections = paletteSections("", world({ stations: [quiet, station("shells", "Shells")] }))
     expect(sections.map((section) => section.label)).toEqual(["Actions", "Workers", "Stations"])
   })
 })

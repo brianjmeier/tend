@@ -1,13 +1,13 @@
 /**
  * Linking a box to a session, from the selection's island (h4 Link… /
- * Relink): a panel of every session on the snapshot, grouped by context,
+ * Relink): a panel of every session on the snapshot, grouped by station,
  * each row the session's name and its state word — except the conversation
  * whose board this is (a board does not link to itself) and anything
  * archived (not on the snapshot to begin with). A choice is one `link` op;
  * the canvas sends it and the snapshot answers. Unlink is the island's own
  * verb now, never a row here.
  *
- * On the kit's utilities (a menu's rows, an eyebrow per context, the
+ * On the kit's utilities (a menu's rows, an eyebrow per station, the
  * palette's filter past FILTER_FROM rows); the arrows walk the rows, Enter
  * chooses, Escape closes, a click away closes (the canvas's dismiss).
  */
@@ -32,15 +32,15 @@ export type LinkGroup = {
   readonly items: readonly LinkChoice[]
 }
 
-/** The rows the picker offers: every session but the owner, by context. */
+/** The rows the picker offers: every session but the owner, by station. */
 export const linkChoices = (
-  contexts: readonly TendBoardStation[],
+  stations: readonly TendBoardStation[],
   owner: string,
 ): LinkGroup[] =>
-  contexts
-    .map((context) => ({
-      label: context.title,
-      items: context.sessions
+  stations
+    .map((station) => ({
+      label: station.title,
+      items: station.sessions
         .filter((session) => session.id !== owner)
         .map((session) => ({
           id: session.id,
@@ -51,13 +51,13 @@ export const linkChoices = (
     .filter((group) => group.items.length > 0)
 
 export function LinkPicker({
-  contexts,
+  stations,
   owner,
   current,
   onChoose,
   onClose,
 }: {
-  readonly contexts: readonly TendBoardStation[]
+  readonly stations: readonly TendBoardStation[]
   /** The conversation whose board this is — never a row. */
   readonly owner: string
   /** The session the shape is linked to now, if any — the checked row. */
@@ -84,7 +84,7 @@ export function LinkPicker({
     const next = index === -1 ? (delta === 1 ? 0 : rows.length - 1) : (index + delta + rows.length) % rows.length
     rows[next]?.focus()
   }
-  const groups = linkChoices(contexts, owner)
+  const groups = linkChoices(stations, owner)
   const total = groups.reduce((count, group) => count + group.items.length, 0)
   const needle = filter.trim().toLowerCase()
   const shown =

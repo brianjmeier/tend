@@ -451,7 +451,7 @@ const handle = (command: Json): void => {
       return
     }
     case "get_session_stats":
-      /* The context grows with the session, as pi's does: one percent per
+      /* The station grows with the session, as pi's does: one percent per
          entry on file, so a reading taken after a turn differs from the
          one taken at spawn. */
       respond(command, {

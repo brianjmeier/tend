@@ -2,7 +2,7 @@
  * What the shipped transport adapters share (`pi-transport.ts`,
  * `claude-code-transport.ts`, `codex-transport.ts`, `opencode-transport.ts`):
  * the tolerant readers of a program's frames, the one tool-part builder,
- * the token formatting a context chip prints, and the transcript pager
+ * the token formatting a station chip prints, and the transcript pager
  * every adapter's `select` is. No program's word lives here — an adapter
  * owns its vocabulary, this module owns only the shapes Tend reads into.
  */

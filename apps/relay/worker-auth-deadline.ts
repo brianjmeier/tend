@@ -63,7 +63,7 @@ export const rememberWorkerPending = (
 }
 
 /** The Durable Object storage methods the alarm needs. The production
- *  context supplies them from `DurableObjectStorage`; a test context
+ *  station supplies them from `DurableObjectStorage`; a test station
  *  supplies a fake, and an absent seam simply schedules nothing. */
 export type WorkerAlarmStorage = {
   setAlarm(scheduledTime: number): Promise<void>

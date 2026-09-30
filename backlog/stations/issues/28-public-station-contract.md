@@ -1,7 +1,7 @@
 # ST-28 — One public station contract
 
 ID: ST-28
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-26
 Spec: [Stations](../spec.md)
@@ -54,3 +54,5 @@ Brian's decision; A-10 records that choice. No installed state was changed.
 
 2026-09-26 — Brian chose Station for code as well as UI. Start with the
 contract because the source and persistence tickets need a fixed target.
+
+2026-09-30 — `docs/rebuild-plan.md`'s glossary names Station and lists the one-alpha aliases. The SDK, catalogue, agent tool names and descriptions say station; `packages/tend/src/aliases.test.ts` pins every alias, including the kit's `useContextView`.

@@ -17,7 +17,7 @@ export type InstallationOwner =
   | { readonly kind: "unknown" }
 
 export type InstallationView = SnapshotSource & {
-  contextOwner(contextId: string): InstallationOwner
+  stationOwner(stationId: string): InstallationOwner
   sessionOwner(sessionId: string): InstallationOwner
 }
 
@@ -38,10 +38,10 @@ export const createInstallationView = (options: {
 }): InstallationViewController => {
   const snapshots = createSnapshotMerger(options)
   return Object.assign(snapshots, {
-    contextOwner: (contextId: string) =>
+    stationOwner: (stationId: string) =>
       resolveOwner(
-        snapshots.contextIsAmbiguous(contextId),
-        snapshots.machineForContext(contextId),
+        snapshots.stationIsAmbiguous(stationId),
+        snapshots.machineForStation(stationId),
       ),
     sessionOwner: (sessionId: string) =>
       resolveOwner(

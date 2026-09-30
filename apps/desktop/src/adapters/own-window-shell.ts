@@ -64,7 +64,7 @@ export const createTauriDetachedWindowPort = (
     await dependencies.invoke("native_open_detached_window", {
       label: detachedWindowLabel(subject),
       url: detachedWindowUrl(subject),
-      title: subject.kind === "context" ? "Tend" : "Tend — boards",
+      title: subject.kind === "station" ? "Tend" : "Tend — boards",
       x: frame.x,
       y: frame.y,
       width: frame.width,

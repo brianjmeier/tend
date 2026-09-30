@@ -1,0 +1,77 @@
+# Station replaces context, in the code and on disk
+
+Date: 2026-09-30
+
+## Decision
+
+The Tend unit is a **station** everywhere Tend speaks: the SDK, the agent
+tools, the wire, the daemon and renderer modules, the state document, the
+state directory, settings, the CLI, the shipped examples and the docs
+(ST-02, ST-25, ST-28 to ST-31, ST-33). `context` keeps only its other
+meanings: a model's context window and its usage chip, React context, the
+DOM context menu, W3C trace context, the unified-diff context line,
+Playwright's browser context, GitHub's status context, Rust's
+`std::task::Context`, and Pi's own `--no-context-files` flag.
+
+Old data is migrated once, where it is opened:
+
+- **State document**: schema 8 → 9, one rung. It renames `contexts`,
+  every `contextId`, `card.context`, ref targets, message, request and
+  answer authors, board selectors and comment hands, the
+  `context-unavailable` condition, and the procedure names inside stored
+  answers' keys. Draws, card slots, request inputs and results are the
+  authors' own and keep every byte. A file carrying both spellings is
+  refused by the strict decoder, never resolved by a silent winner. An
+  older build refuses a schema 9 file by name.
+- **State directory**: `station-layout-migration.ts` runs once, under the
+  daemon lock, before any store opens. It renames `context-pins`,
+  `context-changes`, `context-builds`, `context-loads` and each pin's
+  `context.mjs` in place (same inode), rewrites the two ownership ledgers
+  under their station names, and moves a remote daemon's hosted sources
+  from `contexts/` to `hosted-stations/`. That last directory needed a
+  new name: `stations/` already holds the composed native trees. A step
+  that finds both the old and the new name refuses by name and moves
+  nothing.
+- **Readers that stay tolerant**: the change log, the remote host
+  manifests, the initial-sources receipt, the renderer's stored board
+  preferences and Brian's Workers roster read the old spelling and write
+  the new one.
+- **Settings**: `stationsDirectory`, with `contextsDirectory` read as an
+  alias. A file with both is refused. The default root is
+  `~/.config/tend/stations`, unless only a `contexts` root exists. An
+  existing root is never moved or rewritten by Tend: a person's source is
+  theirs (ST-29), and moving Brian's installed root is ST-32's operation.
+
+Two formats keep the pre-rename spelling on purpose:
+
+- **Source publication grants and load journals** hash their JSON. Grant
+  ids, provision digests and input digests are hashes of that text, and
+  grants are shared with a remote daemon. Every hash, stored record and
+  sent body goes through `toPreRenameSpelling`, which keeps key order, so
+  the bytes are the ones a pre-rename build wrote. The code reads them
+  through `fromPreRenameSpelling`. Changing the spelling would mean
+  reissuing every grant and invalidating every journal. That is a format
+  bump for another day, not a rename.
+- **The transfer digest's domain string** stays
+  `tend-context-transfer-v1`: every stored source digest was taken under
+  it.
+
+Authored code keeps working for one alpha through deprecated aliases:
+`defineContext`, `ContextConfig`, `ContextProps`, `tend.contexts`, the
+`contexts.*` tool names, `access: "context"`, a `tend.context.ts` entry,
+the kit's `useContextView`, the settings key, the daemon's
+`--contexts-directory` flag and the CLI's `--context` option. ST-34 removes
+them once the installed setup has moved (ST-32).
+
+## Consequences
+
+- Data shapes the SDK hands to authors changed with the rename and have no
+  alias. Examples are a request's `from: { kind: "station", stationId }`,
+  a ref's `target.station` and a card's `station` slot. Written stations
+  must adopt them when they are mirrored, and `examples/stations/brian` is
+  that mirror.
+- The host and a remote daemon speak the same build, and the provisioner
+  replaces an older remote before it serves. A remote still running a
+  pre-rename build is replaced rather than spoken to across the rename.
+- `backlog/stations/rename-audit-2026-09-27.md` stays as history of the
+  plan this ADR executes.

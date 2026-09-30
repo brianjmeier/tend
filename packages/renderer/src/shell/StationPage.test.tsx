@@ -1,0 +1,444 @@
+/**
+ * The station page's header state slot (UX-09, TDA-01; D-17): the frame is
+ * the station's runtime state, so it stands in the header — the word and
+ * the machine, the daemon's sentence behind the word — with the verb that
+ * really runs: Reload while a version waits, Retry otherwise, nothing while
+ * the frame is in motion. Never a banner row, never a red heading (h8).
+ */
+
+import "../../test-support/test-dom"
+import { setScreenWidth } from "../../test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
+
+import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendStationRequest, type TendStationChange } from "../../../protocol/src/client"
+import type { RegionStage } from "../../../kit/src/index"
+import { StationPage } from "./StationPage"
+
+afterEach(cleanup)
+
+const historyDate = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+
+const pin: TendBoardMachinePin = { stationId: "prs", pinned: "brian@dev-brian", declared: "brian@dev-brian" }
+
+const station = (extra: Partial<TendBoardStation>): TendBoardStation => ({
+  id: "prs",
+  title: "Pull requests",
+  updatedRevision: 0,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  sessions: [],
+  frame: null,
+  ...extra,
+})
+
+const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
+
+const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, onFix?: () => void) =>
+  render(
+    <StationPage
+      station={station(extra)}
+      pin={pin}
+      client={createFakeTendClient({ status: "connecting" })}
+      verbs={verbs}
+      onRefuse={() => {}}
+      {...(onRetry === undefined ? {} : { onRetry })}
+      {...(onFix === undefined ? {} : { onFix })}
+      renderBody={() => <p>the body</p>}
+    />,
+  )
+
+const slot = () => document.querySelector("[data-page-header] [data-header-state]") as HTMLElement | null
+const wordOf = () => slot()?.querySelector("button[aria-controls]") as HTMLButtonElement
+const sentenceOf = () => slot()?.querySelector("[data-header-state-detail]")?.textContent ?? null
+
+describe("the station page's frame in the header state slot", () => {
+  test("a missing program wears its own word, the daemon's sentence behind it", () => {
+    mount({ frame: { kind: "program-missing", detail: "zellij is not on PATH: install zellij 0.44.1 or newer (https://zellij.dev/documentation/installation)." } })
+    expect(slot()!.getAttribute("data-header-state")).toBe("broken")
+    expect(wordOf().textContent).toBe("Missing program · dev-brian")
+    expect(sentenceOf()).toBe("zellij is not on PATH: install zellij 0.44.1 or newer (https://zellij.dev/documentation/installation).")
+  })
+
+  test("a failed build with a version waiting: the word and the machine, the detail behind it, and Reload runs the retry", () => {
+    let retries = 0
+    const view = mount(
+      {
+        frame: { kind: "reload-failing", detail: "team.view.tsx:88:23 — Cannot find name 'PrFact'." },
+        pendingVersion: { fingerprint: "fp2" },
+      },
+      () => {
+        retries += 1
+      },
+    )
+
+    expect(slot()!.getAttribute("data-header-state")).toBe("broken")
+    expect(slot()!.getAttribute("role")).toBe("alert")
+    expect(wordOf().textContent).toBe("Build failed · dev-brian")
+    expect(wordOf().title).toBe("team.view.tsx:88:23 — Cannot find name 'PrFact'.")
+    expect(sentenceOf()).toBe("team.view.tsx:88:23 — Cannot find name 'PrFact'.")
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Reload" }))
+    expect(retries).toBe(1)
+    /* No banner row under the header: the slot in the header is the one
+       alert on the page, the whole treatment (h8). */
+    expect(view.getAllByRole("alert")).toEqual([slot()!])
+    expect(view.getByText("the body")).toBeDefined()
+  })
+
+  test("a failed build with nothing waiting offers Retry", () => {
+    let retries = 0
+    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {
+      retries += 1
+    })
+
+    expect(view.queryByRole("button", { name: "Reload" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    expect(retries).toBe(1)
+  })
+
+  test("a station that cannot run lends the agent beside Retry — whatever it declares, settings or none", () => {
+    const fixes: number[] = []
+    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {}, () => {
+      fixes.push(1)
+    })
+
+    const press = view.getByRole("button", { name: "Fix with an agent" })
+    /* The same press Settings › Stations carries: the sparkles glyph beside the word. */
+    expect(press.querySelector("svg.lucide-sparkles")).not.toBeNull()
+    expect(view.getByRole("button", { name: "Retry" }).querySelector("svg")).toBeNull()
+    fireEvent.click(press)
+    expect(fixes).toEqual([1])
+    /* The sentence stays the daemon's own detail, never doubled. */
+    expect(sentenceOf()).toBe("The build did not finish.")
+  })
+
+  test("a failing frame with no station behind it lends no agent", () => {
+    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {})
+
+    expect(view.queryByRole("button", { name: "Fix with an agent" })).toBeNull()
+    expect(view.getByRole("button", { name: "Retry" })).toBeDefined()
+  })
+
+  test("a frame with no retry lent offers no verb", () => {
+    const view = mount({ frame: { kind: "station-unavailable", detail: "dev-brian is unreachable." } })
+
+    expect(wordOf().textContent).toBe("Unreachable · dev-brian")
+    expect(view.queryByRole("button", { name: /Retry|Reload/ })).toBeNull()
+  })
+
+  test("a frame in motion is a status with the leaf in the wind and no verb", () => {
+    const view = mount({ frame: { kind: "reconnecting", detail: "dev-brian answered nothing for 20s" } }, () => {})
+
+    expect(slot()!.getAttribute("role")).toBe("status")
+    expect(slot()!.getAttribute("data-header-state")).toBe("needs")
+    expect(slot()!.querySelector("[data-busy] [data-loader]")).not.toBeNull()
+    expect(wordOf().textContent).toBe("Reconnecting · dev-brian")
+    expect(sentenceOf()).toBe("dev-brian answered nothing for 20s")
+    expect(view.queryByRole("button", { name: /Retry|Reload/ })).toBeNull()
+  })
+
+  test("no frame, no slot", () => {
+    mount({})
+    expect(slot()).toBeNull()
+  })
+
+  /* UX-09-3: the reload the person pressed lands — the frame clears and
+     the slot with it, the press under their hand included. The focus is
+     handed to the page's title, never dropped to the body. */
+  test("a frame that clears under the person's hand hands the focus to the page's title", () => {
+    const failed = {
+      frame: { kind: "reload-failing", detail: "team.view.tsx:88:23 — Cannot find name 'PrFact'." },
+      pendingVersion: { fingerprint: "fp2" },
+    } as const
+    const view = mount(failed, () => {})
+    const reload = view.getByRole("button", { name: "Reload" })
+    reload.focus()
+    expect(document.activeElement).toBe(reload)
+
+    view.rerender(
+      <StationPage
+        station={station({})}
+        pin={pin}
+        client={createFakeTendClient({ status: "connecting" })}
+        verbs={verbs}
+        onRefuse={() => {}}
+        onRetry={() => {}}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+
+    expect(slot()).toBeNull()
+    const title = document.querySelector("[data-page-header] [data-page-title]") as HTMLElement
+    expect(title.textContent).toBe("Pull requests")
+    expect(document.activeElement).toBe(title)
+  })
+})
+
+describe("the station ⋯'s History (WC-08)", () => {
+  test("History reads the change log and lists one row per change — date · author · subject · +a ~c −r — and a row opens to the body and the files", async () => {
+    const asked: string[] = []
+    const changes: TendStationChange[] = [
+      { at: "2026-09-18T09:12:00.000Z", requestId: "replace-2", stationId: "prs", from: "a".repeat(64), to: "b".repeat(64),
+        files: { added: ["lib/review-retry.ts"], changed: ["station.ts", "lib/handoff.ts"], removed: [], omitted: 0 },
+        author: { kind: "session", id: "wf-review", machine: "brian@dev-brian" }, subject: "Retry a review the agent seat refused", body: "Why: the seat refused once and the PR stalled.\n\nTested: bun test lib/handoff.test.ts" },
+      { at: "2026-09-17T18:40:00.000Z", requestId: "reload-1", stationId: "prs", from: null, to: "a".repeat(64),
+        files: { added: ["station.ts", "tend.station.ts"], changed: [], removed: [], omitted: 3 }, author: { kind: "user" }, subject: "Reloaded from disk", body: "" },
+    ]
+    const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async (stationId) => { asked.push(stationId); return changes } })
+    const view = render(
+      <StationPage station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Context menu" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "History" }))
+    expect(asked).toEqual(["prs"])
+    await view.findByText("Retry a review the agent seat refused")
+    const rows = document.querySelectorAll("[data-station-history] [data-station-change]")
+    expect([...rows].map((row) => row.getAttribute("data-station-change"))).toEqual(["replace-2", "reload-1"])
+    const first = rows[0]!.querySelector("button")!
+    expect(first.textContent).toBe(`${historyDate("2026-09-18T09:12:00.000Z")}wf-review · dev-brianRetry a review the agent seat refused+1 ~2 −0`)
+    expect(rows[1]!.querySelector("button")!.textContent).toBe(`${historyDate("2026-09-17T18:40:00.000Z")}youReloaded from disk+2 ~0 −0 +3 more`)
+    expect(document.querySelector("[data-station-change-detail]")).toBeNull()
+    fireEvent.click(first)
+    const detail = document.querySelector("[data-station-change-detail]") as HTMLElement
+    expect(detail.textContent).toContain("Why: the seat refused once and the PR stalled.")
+    expect([...detail.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["+ lib/review-retry.ts", "~ station.ts", "~ lib/handoff.ts"])
+    fireEvent.click(first)
+    expect(document.querySelector("[data-station-change-detail]")).toBeNull()
+  })
+
+  /* UX-20's general case: on the phone the ⋯ is a sheet portaled to the
+     body, past the page's menuRef — a finger on one of its rows must not
+     read as a press outside the menu (use-dismiss), so the row runs. */
+  test("on the phone, a tap on the ⋯ sheet's History row opens the history instead of dismissing the sheet", async () => {
+    setScreenWidth(390)
+    try {
+      const asked: string[] = []
+      const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async (stationId) => { asked.push(stationId); return [] } })
+      const view = render(
+        <StationPage station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} phone />,
+      )
+      fireEvent.click(view.getByRole("button", { name: "Context menu" }))
+      const sheet = document.querySelector("[data-menu-sheet]") as HTMLElement
+      expect(view.container.contains(sheet)).toBe(false)
+      const history = within(sheet).getByRole("menuitem", { name: "History" })
+      fireEvent.pointerDown(history, { pointerType: "touch", isPrimary: true })
+      fireEvent.click(history)
+      expect(asked).toEqual(["prs"])
+      expect(view.getByRole("menu", { name: "History" })).toBeDefined()
+      await view.findByText("No in-place change yet")
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+})
+
+describe("the requests a station holds (SDK-08)", () => {
+  const NOW = Date.parse("2026-09-23T12:00:00.000Z")
+  const requests = [
+    { id: "req-1", from: { kind: "station" as const, stationId: "backlog" }, to: "prs", kind: "babysit", input: { pr: 41, sessionId: "sess-9" }, openedAt: "2026-09-23T11:46:00.000Z", outcome: { state: "pending" as const } },
+    { id: "req-2", from: { kind: "user" as const }, to: "prs", kind: "x-unheard-of", input: ["raw", 1], openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" as const } },
+  ]
+
+  test("the header shows a neutral count; its bounded wider popover lists literal kinds and discloses exact JSON", async () => {
+    const asked: string[] = []
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async (stationId) => { asked.push(stationId); return requests } })
+    const view = render(
+      <StationPage
+        station={station({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    const count = view.getByRole("button", { name: "2 requests waiting" })
+    expect(asked).toEqual([])
+    fireEvent.click(count)
+    expect(asked).toEqual(["prs"])
+    await view.findByText("from Backlog")
+    const popover = view.getByRole("region", { name: "Requests" })
+    expect(popover.className).toContain("w-[560px]")
+    expect(popover.className).toContain("max-h-[70vh]")
+    const rows = [...document.querySelectorAll("[data-request-list] [data-request]")]
+    expect(rows.map((row) => row.querySelector("[data-request-kind]")!.textContent)).toEqual(["babysit", "x-unheard-of"])
+    expect([...document.querySelectorAll("[data-request-list] pre")].map((block) => block.textContent)).toEqual([
+      JSON.stringify({ pr: 41, sessionId: "sess-9" }, null, 2),
+      JSON.stringify(["raw", 1], null, 2),
+    ])
+    expect(rows[0]!.textContent).toContain("14m")
+    expect(rows[0]!.querySelector("[data-request-full='input']")?.hasAttribute("open")).toBe(false)
+    expect(rows[1]!.textContent).toContain("from you")
+    /* Nothing is decoded; the one verb on a row is the person's Refuse. */
+    expect([...document.querySelector("[data-request-list]")!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Refuse", "Refuse"])
+    expect(document.body.textContent!.toLowerCase()).not.toContain("inbox")
+    fireEvent.click(count)
+    expect(document.querySelector("[data-request-list]")).toBeNull()
+  })
+
+  test("an open list is read again as the station's requests move, keeping its rows until the read lands", async () => {
+    let answer: typeof requests = requests
+    let reads = 0
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => { reads += 1; return answer } })
+    const refuse = () => {}
+    const page = (extra: Partial<TendBoardStation>) => (
+      <StationPage
+        station={station(extra)}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={refuse}
+        now={() => NOW}
+        names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
+        renderBody={() => <p>the body</p>}
+      />
+    )
+    const view = render(page({ requests: { waiting: 2, asked: 0 }, updatedRevision: 7 }))
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from you")
+    expect(reads).toBe(1)
+
+    /* One is answered: the count moves, and the rows follow it. */
+    answer = [requests[0]!]
+    view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8 }))
+    expect(document.querySelectorAll("[data-request-list] [data-request]")).toHaveLength(2)
+    await view.findByRole("button", { name: "1 request waiting" })
+    await Promise.resolve()
+    expect(reads).toBe(2)
+    expect(await view.findByText("from Backlog")).toBeTruthy()
+    expect(view.queryByText("from you")).toBeNull()
+
+    /* A snapshot that moves nothing here reads nothing. */
+    view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8, title: "Renamed" }))
+    expect(reads).toBe(2)
+  })
+
+  test("a station nothing waits for and that asked nothing shows no count", () => {
+    mount({})
+    expect(document.querySelector("[data-request-count]")).toBeNull()
+  })
+
+  test("Refuse by hand: a pending row's reason goes to requests.settle as the person, and the fresh rows show it refused by you", async () => {
+    const refusals: [string, string, string][] = []
+    let answer: readonly TendStationRequest[] = requests
+    const client = createFakeTendClient({ status: "connecting" }, {
+      listRequests: async () => answer,
+      refuseRequest: async (stationId, id, refusal) => {
+        refusals.push([stationId, id, refusal])
+        answer = answer.map((request) => (request.id === id
+          ? { ...request, outcome: { state: "refused" as const, refusal, at: "2026-09-23T11:59:00.000Z", by: { kind: "user" as const } } }
+          : request))
+      },
+    })
+    const view = render(
+      <StationPage
+        station={station({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from Backlog")
+    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from Backlog" }))
+    const field = view.getByRole("textbox", { name: "Why not, in one line" })
+    fireEvent.input(field, { target: { value: "PRs is not taking hand-offs today." } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    /* The settle names the station whose rows these are: it goes where the station is held. */
+    expect(refusals).toEqual([["prs", "req-1", "PRs is not taking hand-offs today."]])
+    await view.findByText("refused by you")
+    const row = document.querySelector('[data-request="req-1"]')!
+    expect(row.getAttribute("data-request-state")).toBe("refused")
+    expect(row.textContent).toContain("PRs is not taking hand-offs today.")
+    expect(row.querySelectorAll("button")).toHaveLength(0)
+    /* The other pending row still offers its Refuse; the list stayed open. */
+    expect(view.getByRole("button", { name: "Refuse x-unheard-of from you" })).toBeDefined()
+  })
+
+  test("a refusal the daemon refuses stands under the row's field, and the row stays pending", async () => {
+    const client = createFakeTendClient({ status: "connecting" }, {
+      listRequests: async () => requests,
+      refuseRequest: async (_stationId, id) => { throw new Error(`Request "${id}" is already settled; a request is answered once.`) },
+    })
+    const shellRefusals: unknown[] = []
+    const view = render(
+      <StationPage
+        station={station({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={(error) => shellRefusals.push(error)}
+        now={() => NOW}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from backlog")
+    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from backlog" }))
+    fireEvent.input(view.getByRole("textbox"), { target: { value: "No." } })
+    fireEvent.click(view.getByRole("button", { name: /^Refuse$/ }))
+    const alert = await view.findByRole("alert")
+    expect(alert.textContent).toBe('Request "req-1" is already settled; a request is answered once.')
+    expect(document.querySelector('[data-request="req-1"]')!.getAttribute("data-request-state")).toBe("pending")
+    expect(shellRefusals).toEqual([])
+  })
+
+  test("Escape in the reason field puts the field away and leaves the list open, focus back on the row's Refuse; the next Escape closes the list", async () => {
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests })
+    const view = render(
+      <StationPage
+        station={station({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from backlog")
+    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from backlog" }))
+    const field = view.getByRole("textbox", { name: "Why not, in one line" })
+    fireEvent.input(field, { target: { value: "Later." } })
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(document.querySelector("[data-request-list]")).not.toBeNull()
+    expect(view.queryByRole("textbox")).toBeNull()
+    const refuse = view.getByRole("button", { name: "Refuse babysit from backlog" })
+    expect(document.activeElement).toBe(refuse)
+    fireEvent.keyDown(refuse, { key: "Escape" })
+    expect(document.querySelector("[data-request-list]")).toBeNull()
+    /* The list leaves with focus inside it: focus goes back to the count that opened it, never to the page's top. */
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "2 requests waiting" }))
+  })
+
+  test("a press outside that closes the list while a row's Refuse holds focus hands focus back to the count", async () => {
+    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests })
+    const view = render(
+      <StationPage
+        station={station({ requests: { waiting: 2, asked: 0 } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        now={() => NOW}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    await view.findByText("from backlog")
+    view.getByRole("button", { name: "Refuse babysit from backlog" }).focus()
+    fireEvent.pointerDown(view.getByText("the body"))
+    expect(document.querySelector("[data-request-list]")).toBeNull()
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "2 requests waiting" }))
+  })
+})

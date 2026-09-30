@@ -18,9 +18,9 @@ import {
   type Procedure,
 } from "../transport/daemon-server"
 import {
-  createRemoteContextCoordinator,
+  createRemoteStationCoordinator,
   type RemoteMachineGateway,
-} from "./remote-contexts"
+} from "./remote-stations"
 import { createRemoteProcedureRouter } from "./remote-routing"
 import { createInstallationView } from "../bootstrap/installation-view"
 import type { SnapshotSource } from "../state/snapshot-merge"
@@ -31,7 +31,7 @@ import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limi
 const localSource: SnapshotSource = {
   current: () => ({
     revision: 1,
-    contexts: [
+    stations: [
       {
         id: "local",
         title: "Local",
@@ -47,7 +47,7 @@ const localSource: SnapshotSource = {
             machine: "local",
             terminal: "fake",
             mail: { revision: 0, count: 0 },
-            card: { context: null, agent: null },
+            card: { station: null, agent: null },
           },
         ],
         frame: null,
@@ -68,10 +68,10 @@ const world = (options?: {
 }) => {
   const merger = createInstallationView({ local: localSource })
   const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
-  remoteMachine.registerContext("workers", "Workers")
+  remoteMachine.registerStation("workers", "Workers")
   remoteMachine.beginStream("daemon", "stream").publish({
     revision: 4,
-    contexts: [
+    stations: [
       {
         id: "workers",
         title: "Workers",
@@ -87,7 +87,7 @@ const world = (options?: {
             machine: "brian@dev.internal",
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
-            card: { context: null, agent: null },
+            card: { station: null, agent: null },
           },
         ],
         frame: null,
@@ -123,7 +123,7 @@ const world = (options?: {
       if (name === "sessions.archived") {
         return {
           sessions: options?.remoteArchived ?? [
-            { contextId: "workers", id: "archived-remote", displayName: "Old" },
+            { stationId: "workers", id: "archived-remote", displayName: "Old" },
           ],
         }
       }
@@ -166,11 +166,11 @@ const world = (options?: {
       "sessions.attach",
       "tools",
       "host.reload",
-      "contexts.configure",
+      "stations.configureDefaults",
       "requests.list",
       "requests.settle",
-      "contexts.programs",
-      "contexts.start",
+      "stations.programs",
+      "stations.start",
       "stations.models",
       "board.patch",
       "board.read",
@@ -207,16 +207,16 @@ const world = (options?: {
     ]),
   ) as Record<string, Procedure>
   const remote = {
-    activate: async (contextId: string, fingerprint: string) => ({
+    activate: async (stationId: string, fingerprint: string) => ({
       fingerprint,
-      revision: contextId === "workers" ? 9 : 0,
+      revision: stationId === "workers" ? 9 : 0,
     }),
-    clientForContext: (contextId: string) =>
-      contextId === "workers" ? client : undefined,
+    clientForStation: (stationId: string) =>
+      stationId === "workers" ? client : undefined,
     clientForMachine: (machineId: string) =>
       machineId === "brian@dev.internal" ? client : undefined,
-    terminalForContext: (contextId: string) =>
-      contextId === "workers" ? "zellij" : undefined,
+    terminalForStation: (stationId: string) =>
+      stationId === "workers" ? "zellij" : undefined,
     machineIds: () => [
       "brian@dev.internal",
       ...(options?.additionalMachineIds ?? []),
@@ -231,8 +231,8 @@ const world = (options?: {
       name === "actions.local.run" ? local["draw"] : undefined,
     view: merger,
     remote,
-    localFacts: (contextId) =>
-      contextId === "local" ? { machine: "local", terminal: "fake" } : undefined,
+    localFacts: (stationId) =>
+      stationId === "local" ? { machine: "local", terminal: "fake" } : undefined,
   })
   return { localCalls, merger, remoteCalls, routed }
 }
@@ -241,27 +241,27 @@ test("an explicitly suspended remote owner keeps session routing while a local r
   const local: SnapshotSource = {
     current: () => ({
       revision: 1,
-      contexts: [{ ...contextForRouting("workers", "Local workers", "local"), sessions: [] }],
+      stations: [{ ...stationForRouting("workers", "Local workers", "local"), sessions: [] }],
     }),
     subscribe: () => () => {},
   }
   const view = createInstallationView({ local })
   const remoteMachine = view.machine("brian@dev.internal", "dev-brian")
-  remoteMachine.registerContext("workers", "Remote workers")
+  remoteMachine.registerStation("workers", "Remote workers")
   const stream = remoteMachine.beginStream("daemon", "stream")
   stream.publish({
     revision: 1,
-    contexts: [
+    stations: [
       {
-        ...contextForRouting("workers", "Remote workers", "brian@dev.internal"),
+        ...stationForRouting("workers", "Remote workers", "brian@dev.internal"),
         frame: {
-          kind: "context-unavailable",
+          kind: "station-unavailable",
           detail: 'No directory declares "workers" anymore.',
         },
       },
     ],
   })
-  remoteMachine.suspendContext("workers")
+  remoteMachine.suspendStation("workers")
 
   const localCalls: string[] = []
   const remoteCalls: string[] = []
@@ -291,26 +291,26 @@ test("an explicitly suspended remote owner keeps session routing while a local r
       : undefined,
     view,
     remote: {
-      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
-      clientForContext: () => undefined,
+      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForStation: () => undefined,
       clientForMachine: (machineId) =>
         machineId === "brian@dev.internal" ? remoteClient : undefined,
-      terminalForContext: () => undefined,
+      terminalForStation: () => undefined,
       machineIds: () => ["brian@dev.internal"],
       wrapAttach: (_machineId, command) => command,
     },
-    localFacts: (contextId) =>
-      contextId === "workers" ? { machine: "local", terminal: "fake" } : undefined,
+    localFacts: (stationId) =>
+      stationId === "workers" ? { machine: "local", terminal: "fake" } : undefined,
   })
 
-  expect(view.contextOwner("workers")).toEqual({ kind: "machine", machineId: "local" })
+  expect(view.stationOwner("workers")).toEqual({ kind: "machine", machineId: "local" })
   expect(view.sessionOwner("workers-session")).toEqual({
     kind: "machine",
     machineId: "brian@dev.internal",
   })
 
   await routed.procedures["sessions.spawn"]!({
-    contextId: "workers",
+    stationId: "workers",
     displayName: "New local work",
     launch: { executable: "sh" },
   })
@@ -321,7 +321,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
   expect(remoteCalls).toEqual(["sessions.archived", "sessions.kill"])
 })
 
-const contextForRouting = (
+const stationForRouting = (
   id: string,
   title: string,
   machine: string,
@@ -340,7 +340,7 @@ const contextForRouting = (
       machine,
       terminal: "fake",
       mail: { revision: 0, count: 0 },
-      card: { context: null, agent: null },
+      card: { station: null, agent: null },
     },
   ],
   frame: null,
@@ -397,10 +397,10 @@ const expectLostResponseReplay = async (options: {
   })
   const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
-  machine.registerContext("workers", "Workers")
+  machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    contexts: [
+    stations: [
       {
         id: "workers",
         title: "Workers",
@@ -416,7 +416,7 @@ const expectLostResponseReplay = async (options: {
             machine: machineId,
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
-            card: { context: null, agent: null },
+            card: { station: null, agent: null },
           },
         ],
         frame: null,
@@ -438,12 +438,12 @@ const expectLostResponseReplay = async (options: {
     },
     view: merger,
     remote: {
-      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
-      clientForContext: (contextId) =>
-        contextId === "workers" ? client : undefined,
+      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForStation: (stationId) =>
+        stationId === "workers" ? client : undefined,
       clientForMachine: (candidate) =>
         candidate === machineId ? client : undefined,
-      terminalForContext: () => "zellij",
+      terminalForStation: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
@@ -491,27 +491,27 @@ const expectLostResponseReplay = async (options: {
   }
 }
 
-test("a spawn's link must be homed with the spawn's context; across machines it refuses before routing", async () => {
+test("a spawn's link must be homed with the spawn's station; across machines it refuses before routing", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const user = { caller: { kind: "user" as const } }
-  const spawn = (contextId: string, session: string) =>
+  const spawn = (stationId: string, session: string) =>
     routed.procedures["sessions.spawn"]!(
-      { contextId, displayName: "W", launch: { executable: "sh" }, link: { session, board: "plan", shape: "w" } },
+      { stationId, displayName: "W", launch: { executable: "sh" }, link: { session, board: "plan", shape: "w" } },
       user,
     )
   /* workers is held on dev.internal; session-local is the reading daemon's. */
-  await expect(spawn("workers", "session-local")).rejects.toThrow(/held on local and the context "workers" on brian@dev.internal/)
-  await expect(spawn("planner", "session-remote")).rejects.toThrow(/held on brian@dev.internal and the context "planner" on local/)
+  await expect(spawn("workers", "session-local")).rejects.toThrow(/held on local and the station "workers" on brian@dev.internal/)
+  await expect(spawn("planner", "session-remote")).rejects.toThrow(/held on brian@dev.internal and the station "planner" on local/)
   expect(remoteCalls.filter(({ name }) => name === "sessions.spawn")).toEqual([])
   expect(localCalls.filter(({ name }) => name === "sessions.spawn")).toEqual([])
-  /* Same machine either way: the spawn goes where the context is, link and all. */
+  /* Same machine either way: the spawn goes where the station is, link and all. */
   await spawn("workers", "session-remote")
   await spawn("planner", "session-local")
   expect(remoteCalls.filter(({ name }) => name === "sessions.spawn").map((call) => call.input)).toMatchObject([
-    { contextId: "workers", link: { session: "session-remote", board: "plan", shape: "w" } },
+    { stationId: "workers", link: { session: "session-remote", board: "plan", shape: "w" } },
   ])
   expect(localCalls.filter(({ name }) => name === "sessions.spawn").map((call) => call.input)).toMatchObject([
-    { contextId: "planner", link: { session: "session-local" } },
+    { stationId: "planner", link: { session: "session-local" } },
   ])
 })
 
@@ -523,7 +523,7 @@ test("board.patch follows the session it names; an agent's own is always local",
   await routed.procedures["board.patch"]!({ session: "session-local", board: "plan", ops }, user)
   await routed.procedures["board.patch"]!(
     { board: "plan", ops },
-    { caller: { kind: "agent", sessionId: "session-remote", contextId: "workers", token: "t" } },
+    { caller: { kind: "agent", sessionId: "session-remote", stationId: "workers", token: "t" } },
   )
   expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
     { name: "board.patch", input: { session: "session-remote", board: "plan", ops } },
@@ -551,7 +551,7 @@ test("a board's comments follow the session that holds the board, like a patch; 
   }
   await routed.procedures["board.comments.reply"]!(
     { board: "plan", comment: "bc-1", body: "done" },
-    { caller: { kind: "agent", sessionId: "session-remote", contextId: "workers", token: "t" } },
+    { caller: { kind: "agent", sessionId: "session-remote", stationId: "workers", token: "t" } },
   )
   expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual(
     names.map((name) => ({ name, input: { session: "session-remote", board: "plan" } })),
@@ -595,76 +595,76 @@ test("a forwarded hand carries the name the reading daemon settled on", async ()
   ])
 })
 
-test("contexts.configure follows the context to the machine holding it", async () => {
+test("stations.configureDefaults follows the station to the machine holding it", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const execution = { caller: { kind: "user" as const } }
-  await routed.procedures["contexts.configure"]!(
-    { contextId: "workers", model: { provider: "litellm", modelId: "gpt-5.6" } },
+  await routed.procedures["stations.configureDefaults"]!(
+    { stationId: "workers", model: { provider: "litellm", modelId: "gpt-5.6" } },
     execution,
   )
   expect(localCalls).toEqual([])
-  expect(remoteCalls.map((call) => call.name)).toEqual(["contexts.configure"])
+  expect(remoteCalls.map((call) => call.name)).toEqual(["stations.configureDefaults"])
   expect(remoteCalls[0]?.input).toMatchObject({
-    contextId: "workers",
+    stationId: "workers",
     model: { provider: "litellm", modelId: "gpt-5.6" },
   })
-  /* A context nobody pins stays a local write. */
-  await routed.procedures["contexts.configure"]!(
-    { contextId: "planner", model: null },
+  /* A station nobody pins stays a local write. */
+  await routed.procedures["stations.configureDefaults"]!(
+    { stationId: "planner", model: null },
     execution,
   )
-  expect(localCalls.map((call) => call.name)).toEqual(["contexts.configure"])
+  expect(localCalls.map((call) => call.name)).toEqual(["stations.configureDefaults"])
 })
 
 test("a remote station's requests are read where the station is held; the rest stay local", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const execution = { caller: { kind: "user" as const } }
-  await routed.procedures["requests.list"]!({ contextId: "workers" }, execution)
+  await routed.procedures["requests.list"]!({ stationId: "workers" }, execution)
   expect(localCalls).toEqual([])
-  expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.list", { contextId: "workers" }]])
-  await routed.procedures["requests.list"]!({ contextId: "planner" }, execution)
+  expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.list", { stationId: "workers" }]])
+  await routed.procedures["requests.list"]!({ stationId: "planner" }, execution)
   await routed.procedures["requests.list"]!({ id: "req-1" }, execution)
   /* A session reads from its own daemon, whatever it names. */
-  await routed.procedures["requests.list"]!({}, { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "tok-s-1" } })
-  expect(localCalls.map(({ input }) => input)).toEqual([{ contextId: "planner" }, { id: "req-1" }, {}])
+  await routed.procedures["requests.list"]!({}, { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "tok-s-1" } })
+  expect(localCalls.map(({ input }) => input)).toEqual([{ stationId: "planner" }, { id: "req-1" }, {}])
   expect(remoteCalls).toHaveLength(1)
 })
 
 test("the person's Refuse on a remote station's row is answered where the station is held; a settle naming no station, or a local one, stays local", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const execution = { caller: { kind: "user" as const } }
-  await routed.procedures["requests.settle"]!({ id: "file-l-1", contextId: "workers", refusal: "Later." }, execution)
+  await routed.procedures["requests.settle"]!({ id: "file-l-1", stationId: "workers", refusal: "Later." }, execution)
   expect(localCalls).toEqual([])
-  expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.settle", { id: "file-l-1", contextId: "workers", refusal: "Later." }]])
-  await routed.procedures["requests.settle"]!({ id: "file-l-2", contextId: "planner", refusal: "Later." }, execution)
+  expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.settle", { id: "file-l-1", stationId: "workers", refusal: "Later." }]])
+  await routed.procedures["requests.settle"]!({ id: "file-l-2", stationId: "planner", refusal: "Later." }, execution)
   await routed.procedures["requests.settle"]!({ id: "file-l-3", refusal: "Later." }, execution)
   /* A session settles on its own daemon, whatever it names. */
-  await routed.procedures["requests.settle"]!({ id: "file-l-4", contextId: "workers", result: {} }, { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "tok-s-1" } })
+  await routed.procedures["requests.settle"]!({ id: "file-l-4", stationId: "workers", result: {} }, { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "tok-s-1" } })
   expect(localCalls.map(({ name, input }) => [name, input])).toEqual([
-    ["requests.settle", { id: "file-l-2", contextId: "planner", refusal: "Later." }],
+    ["requests.settle", { id: "file-l-2", stationId: "planner", refusal: "Later." }],
     ["requests.settle", { id: "file-l-3", refusal: "Later." }],
-    ["requests.settle", { id: "file-l-4", contextId: "workers", result: {} }],
+    ["requests.settle", { id: "file-l-4", stationId: "workers", result: {} }],
   ])
   expect(remoteCalls).toHaveLength(1)
 })
 
-test("a session started through a context's action on a picked program, and the picker's read, follow the context to the machine holding it (AG-03)", async () => {
+test("a session started through a station's action on a picked program, and the picker's read, follow the station to the machine holding it (AG-03)", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const execution = { caller: { kind: "user" as const } }
-  await routed.procedures["contexts.start"]!(
-    { contextId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" },
+  await routed.procedures["stations.start"]!(
+    { stationId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" },
     execution,
   )
-  await routed.procedures["contexts.programs"]!({ contextId: "workers" }, execution)
-  await routed.procedures["stations.models"]!({ contextId: "workers", program: "claude-code" }, execution)
+  await routed.procedures["stations.programs"]!({ stationId: "workers" }, execution)
+  await routed.procedures["stations.models"]!({ stationId: "workers", program: "claude-code" }, execution)
   expect(localCalls).toEqual([])
-  expect(remoteCalls.map((call) => call.name)).toEqual(["contexts.start", "contexts.programs", "stations.models"])
-  expect(remoteCalls[0]?.input).toMatchObject({ contextId: "workers", action: "delegate", program: "codex" })
-  /* A context nobody pins stays local. */
-  await routed.procedures["contexts.start"]!({ contextId: "planner", action: "delegate", program: "pi" }, execution)
-  await routed.procedures["contexts.programs"]!({ contextId: "planner" }, execution)
-  await routed.procedures["stations.models"]!({ contextId: "planner", program: "pi" }, execution)
-  expect(localCalls.map((call) => call.name)).toEqual(["contexts.start", "contexts.programs", "stations.models"])
+  expect(remoteCalls.map((call) => call.name)).toEqual(["stations.start", "stations.programs", "stations.models"])
+  expect(remoteCalls[0]?.input).toMatchObject({ stationId: "workers", action: "delegate", program: "codex" })
+  /* A station nobody pins stays local. */
+  await routed.procedures["stations.start"]!({ stationId: "planner", action: "delegate", program: "pi" }, execution)
+  await routed.procedures["stations.programs"]!({ stationId: "planner" }, execution)
+  await routed.procedures["stations.models"]!({ stationId: "planner", program: "pi" }, execution)
+  expect(localCalls.map((call) => call.name)).toEqual(["stations.start", "stations.programs", "stations.models"])
 })
 
 test("remote verbs and actions cross the tunnel with the retained invocation id", async () => {
@@ -675,7 +675,7 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
   }
 
   await routed.procedures["sessions.spawn"]!(
-    { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
+    { stationId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
     execution,
   )
   await routed.resolveProcedure("actions.workers.run")!({ value: 1 }, execution)
@@ -685,7 +685,7 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
     {
       name: "sessions.spawn",
       input: {
-        contextId: "workers",
+        stationId: "workers",
         displayName: "Ticket",
         launch: { executable: "pi" },
         invocationId: "invocation-1",
@@ -727,7 +727,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
                   caller: {
                     kind: "agent",
                     sessionId: caller.sessionId,
-                    contextId: caller.contextId,
+                    stationId: caller.stationId,
                   },
                 }
               : { caller: { kind: "user" } }
@@ -740,10 +740,10 @@ test("a forwarded remote action keeps the originating agent identity", async () 
   })
   const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
-  machine.registerContext("workers", "Workers")
+  machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    contexts: [
+    stations: [
       {
         id: "workers",
         title: "Workers",
@@ -761,15 +761,15 @@ test("a forwarded remote action keeps the originating agent identity", async () 
     localAction: () => undefined,
     view: merger,
     remote: {
-      activate: async (_contextId, fingerprint) => ({
+      activate: async (_stationId, fingerprint) => ({
         fingerprint,
         revision: 1,
       }),
-      clientForContext: (contextId) =>
-        contextId === "workers" ? client : undefined,
+      clientForStation: (stationId) =>
+        stationId === "workers" ? client : undefined,
       clientForMachine: (candidate) =>
         candidate === machineId ? client : undefined,
-      terminalForContext: () => "zellij",
+      terminalForStation: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
@@ -784,7 +784,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
     resolveProcedure: routed.resolveProcedure,
     resolveAgent: (candidate) =>
       candidate === token
-        ? { sessionId: "session-local", contextId: "local" }
+        ? { sessionId: "session-local", stationId: "local" }
         : undefined,
   })
   const unixFetch = fetch as typeof fetch & {
@@ -813,7 +813,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
       caller: {
         kind: "agent",
         sessionId: "session-local",
-        contextId: "local",
+        stationId: "local",
       },
     })
     const remoteInvocationKeys = Object.keys(
@@ -840,7 +840,7 @@ test("ordinary replay-capable remote calls carry their stable invocation identit
   }
 
   await routed.procedures["sessions.spawn"]!(
-    { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
+    { stationId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
     execution,
   )
   await routed.resolveProcedure("actions.workers.run")!({ value: 1 }, execution)
@@ -861,7 +861,7 @@ test("an ambiguous remote response stays an infrastructure failure for replay, c
 
   await expect(
     routed.procedures["sessions.spawn"]!(
-      { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
+      { stationId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
       { invocationId: '["user","lost-1"]', caller: { kind: "user" } },
     ),
   ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
@@ -871,7 +871,7 @@ test("a lost ordinary remote spawn response replays without spawning twice", asy
   await expectLostResponseReplay({
     name: "sessions.spawn",
     input: {
-      contextId: "workers",
+      stationId: "workers",
       displayName: "Ticket",
       launch: { executable: "pi" },
     },
@@ -883,7 +883,7 @@ test("a lost retained remote spawn response replays without spawning twice", asy
   await expectLostResponseReplay({
     name: "sessions.spawn",
     input: {
-      contextId: "workers",
+      stationId: "workers",
       displayName: "Ticket",
       launch: { executable: "pi" },
     },
@@ -926,11 +926,11 @@ test("a lost retained remote action response replays without running twice", asy
   })
 })
 
-test("an unreachable declared remote context never falls through to local execution", async () => {
+test("an unreachable declared remote station never falls through to local execution", async () => {
   const machineId = "brian@dev.internal"
   let localCalls = 0
   const view = createInstallationView({ local: localSource })
-  view.machine(machineId, "dev-brian").registerContext("workers", "Workers")
+  view.machine(machineId, "dev-brian").registerStation("workers", "Workers")
   const unavailable = createRemoteProcedureRouter({
     local: {
       "sessions.spawn": async () => {
@@ -944,9 +944,9 @@ test("an unreachable declared remote context never falls through to local execut
       activate: async () => {
         throw new MachineUnavailable({ machineId })
       },
-      clientForContext: () => undefined,
+      clientForStation: () => undefined,
       clientForMachine: () => undefined,
-      terminalForContext: () => "zellij",
+      terminalForStation: () => "zellij",
       machineIds: () => [],
       wrapAttach: (_machineId, command) => command,
     },
@@ -955,7 +955,7 @@ test("an unreachable declared remote context never falls through to local execut
 
   await expect(
     unavailable.procedures["sessions.spawn"]!({
-      contextId: "workers",
+      stationId: "workers",
       displayName: "Ticket",
       launch: { executable: "pi" },
     }),
@@ -967,10 +967,10 @@ test("an unreachable retained remote session never falls through to local execut
   const machineId = "brian@dev.internal"
   const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
-  machine.registerContext("workers", "Workers")
+  machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    contexts: [
+    stations: [
       {
         id: "workers",
         title: "Workers",
@@ -986,7 +986,7 @@ test("an unreachable retained remote session never falls through to local execut
             machine: machineId,
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
-            card: { context: null, agent: null },
+            card: { station: null, agent: null },
           },
         ],
         frame: null,
@@ -1006,9 +1006,9 @@ test("an unreachable retained remote session never falls through to local execut
       activate: async () => {
         throw new MachineUnavailable({ machineId })
       },
-      clientForContext: () => undefined,
+      clientForStation: () => undefined,
       clientForMachine: () => undefined,
-      terminalForContext: () => "zellij",
+      terminalForStation: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
@@ -1042,10 +1042,10 @@ test("a live local session routes local while an archive-owning machine is unrea
     localAction: () => undefined,
     view: createInstallationView({ local: localSource }),
     remote: {
-      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
-      clientForContext: () => undefined,
+      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForStation: () => undefined,
       clientForMachine: () => undefined,
-      terminalForContext: () => undefined,
+      terminalForStation: () => undefined,
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
@@ -1074,10 +1074,10 @@ test("a session live only on an unreachable machine still refuses, never falling
   const machineId = "brian@unavailable.internal"
   const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
-  machine.registerContext("workers", "Workers")
+  machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    contexts: [
+    stations: [
       {
         id: "workers",
         title: "Workers",
@@ -1093,7 +1093,7 @@ test("a session live only on an unreachable machine still refuses, never falling
             machine: machineId,
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
-            card: { context: null, agent: null },
+            card: { station: null, agent: null },
           },
         ],
         frame: null,
@@ -1117,9 +1117,9 @@ test("a session live only on an unreachable machine still refuses, never falling
       activate: async () => {
         throw new MachineUnavailable({ machineId })
       },
-      clientForContext: () => undefined,
+      clientForStation: () => undefined,
       clientForMachine: () => undefined,
-      terminalForContext: () => "zellij",
+      terminalForStation: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
@@ -1135,18 +1135,18 @@ test("a session live only on an unreachable machine still refuses, never falling
   expect(localCalls).toBe(0)
 })
 
-test("a local context reload stays local through the installation view", async () => {
+test("a local station reload stays local through the installation view", async () => {
   const { localCalls, remoteCalls, routed } = world()
 
   await expect(
     routed.procedures["host.reload"]!({
-      contextId: "local",
+      stationId: "local",
       expectedFingerprint: "fp-local",
     }),
   ).resolves.toEqual({ local: "host.reload" })
   expect(localCalls).toContainEqual({
     name: "host.reload",
-    input: { contextId: "local", expectedFingerprint: "fp-local" },
+    input: { stationId: "local", expectedFingerprint: "fp-local" },
   })
   expect(remoteCalls).toEqual([])
 })
@@ -1228,24 +1228,24 @@ test("a retained remote reload replays its exact remote activation after a lost 
     stop: async () => {},
   }
   const ownershipDirectory = join(root, "ownership")
-  const remote = createRemoteContextCoordinator({ runtime,
+  const remote = createRemoteStationCoordinator({ runtime,
     gateway,
     merger,
     stateDirectory: ownershipDirectory,
     collectFiles: async () => [
-      { path: "tend.context.ts", contents: "Ynl0ZXM=" },
+      { path: "tend.station.ts", contents: "Ynl0ZXM=" },
     ],
   })
   const declaration = {
     directoryName: "workers",
-    directory: "/contexts/workers",
-    contextId: "workers",
+    directory: "/stations/workers",
+    stationId: "workers",
     title: "Workers",
     host: "dev-brian",
     terminalId: "fake",
   }
-  await remote.syncContext({ ...declaration, fingerprint: "fp-1" })
-  await remote.syncContext({ ...declaration, fingerprint: "fp-2" })
+  await remote.syncStation({ ...declaration, fingerprint: "fp-1" })
+  await remote.syncStation({ ...declaration, fingerprint: "fp-2" })
   const routed = createRemoteProcedureRouter({
     local: {
       "host.reload": async () => {
@@ -1271,7 +1271,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        contextId: "workers",
+        stationId: "workers",
         expectedFingerprint: "fp-2",
         invocationId: "remote-reload-1",
         retainAnswer: true,
@@ -1279,17 +1279,17 @@ test("a retained remote reload replays its exact remote activation after a lost 
     })
 
   try {
-    expect(merger.current().contexts[1]?.pendingVersion).toEqual({
+    expect(merger.current().stations[1]?.pendingVersion).toEqual({
       fingerprint: "fp-2",
     })
     expect((await reload()).status).toBe(500)
-    expect(merger.current().contexts[1]?.pendingVersion).toEqual({
+    expect(merger.current().stations[1]?.pendingVersion).toEqual({
       fingerprint: "fp-2",
     })
     const ambiguousLedger = await Bun.file(
-      join(ownershipDirectory, "remote-context-ownership-v1.json"),
+      join(ownershipDirectory, "remote-station-ownership-v1.json"),
     ).json()
-    expect(ambiguousLedger.contexts[0].confirmed).toBe(false)
+    expect(ambiguousLedger.stations[0].confirmed).toBe(false)
     const retried = await reload()
     expect(retried.status).toBe(200)
     expect(await retried.json()).toEqual({ fingerprint: "fp-2", revision: 9 })
@@ -1306,11 +1306,11 @@ test("a retained remote reload replays its exact remote activation after a lost 
     ])
     expect(activationInputs[2]?.acknowledgeAnswer).toBe(true)
     expect(retainedActivation).toBeUndefined()
-    expect(merger.current().contexts[1]?.pendingVersion).toBeNull()
+    expect(merger.current().stations[1]?.pendingVersion).toBeNull()
     const confirmedLedger = await Bun.file(
-      join(ownershipDirectory, "remote-context-ownership-v1.json"),
+      join(ownershipDirectory, "remote-station-ownership-v1.json"),
     ).json()
-    expect(confirmedLedger.contexts[0].confirmed).toBe(true)
+    expect(confirmedLedger.stations[0].confirmed).toBe(true)
     expect(writer.current().retainedInvocations).toHaveLength(1)
   } finally {
     await server.stop()
@@ -1321,23 +1321,23 @@ test("a retained remote reload replays its exact remote activation after a lost 
   }
 })
 
-test("ambiguous context and action routes execute on neither claimant", async () => {
+test("ambiguous station and action routes execute on neither claimant", async () => {
   const { localCalls, merger, remoteCalls, routed } = world()
-  merger.setContextCollision(
+  merger.setStationCollision(
     "workers",
-    'The context "workers" has duplicate declarations.',
+    'The station "workers" has duplicate declarations.',
   )
 
   await expect(
     routed.procedures["sessions.spawn"]!({
-      contextId: "workers",
+      stationId: "workers",
       displayName: "Ticket",
       launch: { executable: "pi" },
     }),
-  ).rejects.toThrow('The context "workers" has duplicate declarations.')
+  ).rejects.toThrow('The station "workers" has duplicate declarations.')
   await expect(
     routed.resolveProcedure("actions.workers.run")!({}),
-  ).rejects.toThrow('The context "workers" has duplicate declarations.')
+  ).rejects.toThrow('The station "workers" has duplicate declarations.')
   await expect(
     routed.procedures["sessions.kill"]!({ id: "session-remote" }),
   ).rejects.toThrow(
@@ -1431,7 +1431,7 @@ test("every session-addressed route refuses a remote live session colliding with
   const { localCalls, remoteCalls, routed } = world({
     localArchived: [
       {
-        contextId: "local",
+        stationId: "local",
         id: "session-remote",
         displayName: "Archived duplicate",
       },
@@ -1450,7 +1450,7 @@ test("every session-addressed route refuses a remote live session colliding with
     await expect(
       routed.procedures[name]!({
         id: "session-remote",
-        ...(name === "sessions.move" ? { contextId: "workers" } : {}),
+        ...(name === "sessions.move" ? { stationId: "workers" } : {}),
       }),
     ).rejects.toThrow(
       'More than one machine claims the session "session-remote".',
@@ -1473,10 +1473,10 @@ test("every session-addressed route refuses a remote live session colliding with
 test("a session id present on multiple machines executes nowhere", async () => {
   const { localCalls, merger, remoteCalls, routed } = world()
   const second = merger.machine("brian@two.internal", "dev-two")
-  second.registerContext("reviewers", "Reviewers")
+  second.registerStation("reviewers", "Reviewers")
   second.beginStream("daemon-two", "stream-two").publish({
     revision: 1,
-    contexts: [
+    stations: [
       {
         id: "reviewers",
         title: "Reviewers",
@@ -1492,7 +1492,7 @@ test("a session id present on multiple machines executes nowhere", async () => {
             machine: "brian@two.internal",
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
-            card: { context: null, agent: null },
+            card: { station: null, agent: null },
           },
         ],
         frame: null,
@@ -1513,25 +1513,25 @@ test("sessions move within their machine and never cross the machine boundary", 
   const { localCalls, remoteCalls, routed } = world()
   await routed.procedures["sessions.move"]!({
     id: "session-remote",
-    contextId: "workers",
+    stationId: "workers",
   })
   expect(remoteCalls.at(-1)).toEqual({
     name: "sessions.move",
-    input: { id: "session-remote", contextId: "workers" },
+    input: { id: "session-remote", stationId: "workers" },
   })
 
   await expect(
     routed.procedures["sessions.move"]!({
       id: "session-local",
-      contextId: "workers",
+      stationId: "workers",
     }),
-  ).rejects.toThrow("a move is legal only between contexts declaring the same machine and terminal")
+  ).rejects.toThrow("a move is legal only between stations declaring the same machine and terminal")
   await expect(
     routed.procedures["sessions.move"]!({
       id: "session-remote",
-      contextId: "local",
+      stationId: "local",
     }),
-  ).rejects.toThrow("a move is legal only between contexts declaring the same machine and terminal")
+  ).rejects.toThrow("a move is legal only between stations declaring the same machine and terminal")
   expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual(
     [],
   )
@@ -1559,7 +1559,7 @@ test("remote archives merge into the global read and restore routes back to thei
   const { remoteCalls, routed } = world()
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
     sessions: [
-      { contextId: "workers", id: "archived-remote", displayName: "Old" },
+      { stationId: "workers", id: "archived-remote", displayName: "Old" },
     ],
     unreachable: [],
   })
@@ -1655,7 +1655,7 @@ test("archive refresh starts every remote read together and collects in stable m
         return {
           sessions: [
             {
-              contextId: machineId,
+              stationId: machineId,
               id: `archive-${machineId}`,
               displayName: machineId,
             },
@@ -1674,10 +1674,10 @@ test("archive refresh starts every remote read together and collects in stable m
     localAction: () => undefined,
     view: merger,
     remote: {
-      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
-      clientForContext: () => undefined,
+      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForStation: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
-      terminalForContext: () => undefined,
+      terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,
     },
@@ -1697,12 +1697,12 @@ test("archive refresh starts every remote read together and collects in stable m
   await expect(reading).resolves.toEqual({
     sessions: [
       {
-        contextId: "brian@one.internal",
+        stationId: "brian@one.internal",
         id: "archive-brian@one.internal",
         displayName: "brian@one.internal",
       },
       {
-        contextId: "brian@two.internal",
+        stationId: "brian@two.internal",
         id: "archive-brian@two.internal",
         displayName: "brian@two.internal",
       },
@@ -1748,10 +1748,10 @@ test("tool discovery starts every remote read together and preserves machine ord
     localAction: () => undefined,
     view: merger,
     remote: {
-      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
-      clientForContext: () => undefined,
+      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForStation: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
-      terminalForContext: () => undefined,
+      terminalForStation: () => undefined,
       machineIds: () => machineIds,
       wrapAttach: (_machineId, command) => command,
     },
@@ -1823,10 +1823,10 @@ test("archive refresh drains every started machine read before reporting the fir
     localAction: () => undefined,
     view: merger,
     remote: {
-      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
-      clientForContext: () => undefined,
+      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForStation: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
-      terminalForContext: () => undefined,
+      terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,
     },
@@ -1870,12 +1870,12 @@ test("distinct archive identities on one machine block every session-addressed r
   const { localCalls, remoteCalls, routed } = world({
     remoteArchived: [
       {
-        contextId: "alpha",
+        stationId: "alpha",
         id: "shared-archive",
         displayName: "Archived from alpha",
       },
       {
-        contextId: "beta",
+        stationId: "beta",
         id: "shared-archive",
         displayName: "Archived from beta",
       },
@@ -1896,7 +1896,7 @@ test("distinct archive identities on one machine block every session-addressed r
     await expect(
       routed.procedures[name]!({
         id: "shared-archive",
-        ...(name === "sessions.move" ? { contextId: "workers" } : {}),
+        ...(name === "sessions.move" ? { stationId: "workers" } : {}),
       }),
     ).rejects.toThrow(
       'More than one machine claims the session "shared-archive".',
@@ -1913,13 +1913,13 @@ test("distinct archive identities on one machine block every session-addressed r
 test("duplicate rows of one archive identity keep a stable drawer representative and one owner", async () => {
   const remoteArchived = [
     {
-      contextId: "workers",
+      stationId: "workers",
       id: "duplicate-archive",
       displayName: "Same copy",
       subtitle: "Zulu detail",
     },
     {
-      contextId: "workers",
+      stationId: "workers",
       id: "duplicate-archive",
       displayName: "Same copy",
       subtitle: "Alpha detail",
@@ -1927,7 +1927,7 @@ test("duplicate rows of one archive identity keep a stable drawer representative
   ]
   const { remoteCalls, routed } = world({ remoteArchived })
   const representative = {
-    contextId: "workers",
+    stationId: "workers",
     id: "duplicate-archive",
     displayName: "Same copy",
     subtitle: "Alpha detail",
@@ -1980,7 +1980,7 @@ for (const collision of [
 ] as const) {
   test(`archive verbs refuse a ${collision.label} collision`, async () => {
     const archived = {
-      contextId: collision.localArchived ? "local" : "workers",
+      stationId: collision.localArchived ? "local" : "workers",
       id: collision.sessionId,
       displayName: "Archived duplicate",
     }
@@ -2025,7 +2025,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
             sessions: remoteClaims
               ? [
                   {
-                    contextId: `${machineId}-context`,
+                    stationId: `${machineId}-station`,
                     id: "duplicate-archive",
                     displayName: `Archived on ${machineId}`,
                   },
@@ -2045,7 +2045,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
       "sessions.archived": async () => ({
         sessions: [
           {
-            contextId: "local-context",
+            stationId: "local-station",
             id: "duplicate-archive",
             displayName: "Archived locally",
           },
@@ -2059,10 +2059,10 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
     localAction: () => undefined,
     view: createInstallationView({ local: localSource }),
     remote: {
-      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
-      clientForContext: () => undefined,
+      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForStation: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
-      terminalForContext: () => undefined,
+      terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,
     },
@@ -2072,7 +2072,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
     sessions: [
       {
-        contextId: "local-context",
+        stationId: "local-station",
         id: "duplicate-archive",
         displayName: "Archived locally",
       },
@@ -2144,7 +2144,7 @@ test("a forwarded archive, kill or restore outlives the owner's bounded lifecycl
 test("a forwarded spawn or revive waits for the agent to stand, not five seconds (CS-14)", async () => {
   const { remoteCalls, routed } = world()
 
-  await routed.procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Stood remotely", conversation: {} })
+  await routed.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Stood remotely", conversation: {} })
   await routed.procedures["sessions.revive"]!({ id: "session-remote" })
 
   /* Standing a conversation on the devbox evaluates a Nix shell, launches
@@ -2307,7 +2307,7 @@ test("board.read follows the session it names, like the patch; an agent's own is
   await routed.procedures["board.read"]!({ session: "session-local", board: "plan", since: 2 }, user)
   await routed.procedures["board.read"]!(
     {},
-    { caller: { kind: "agent", sessionId: "session-remote", contextId: "workers", token: "t" } },
+    { caller: { kind: "agent", sessionId: "session-remote", stationId: "workers", token: "t" } },
   )
   expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
     { name: "board.read", input: { session: "session-remote" } },
@@ -2335,7 +2335,7 @@ test("boards.archived follows the conversation it reads; an agent's own is local
       caller: {
         kind: "agent",
         sessionId: "session-remote",
-        contextId: "workers",
+        stationId: "workers",
         token: "t",
       },
     },
@@ -2352,7 +2352,7 @@ test("boards.archived follows the conversation it reads; an agent's own is local
 test("the archive lists what it can reach and names the machine it cannot (h8)", async () => {
   const machineId = "brian@dev.internal"
   const { routed } = world({
-    localArchived: [{ contextId: "local", id: "archived-local", displayName: "Kept" }],
+    localArchived: [{ stationId: "local", id: "archived-local", displayName: "Kept" }],
     remoteRpc: async (name) => {
       if (name === "sessions.archived") throw new MachineUnavailable({ machineId })
       return { remote: name }
@@ -2360,7 +2360,7 @@ test("the archive lists what it can reach and names the machine it cannot (h8)",
   })
 
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
-    sessions: [{ contextId: "local", id: "archived-local", displayName: "Kept" }],
+    sessions: [{ stationId: "local", id: "archived-local", displayName: "Kept" }],
     unreachable: [{ machineId, detail: `The machine "${machineId}" is unreachable.` }],
   })
 })
@@ -2435,7 +2435,7 @@ test("credentials.list names a host it cannot reach beside the hosts it can (h8)
 
 test("credentials.list from an agent stays local, where the user-only procedure refuses it", async () => {
   const { routed, remoteCalls } = world()
-  const agent = { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "t" } }
+  const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
 
   await routed.procedures["credentials.list"]!({}, agent)
 

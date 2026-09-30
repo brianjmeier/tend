@@ -6,7 +6,7 @@
  *
  * "Region" is the desk's own word for these (the spec: "A desk is peer
  * regions — conversation, file, board, web, terminal"). It is not the
- * `RegionProps` / `RegionStage` of `view.tsx`, which are a *context view's*
+ * `RegionProps` / `RegionStage` of `view.tsx`, which are a *station view's*
  * props: that region is a whole page, this one is a column inside one desk.
  * Both words are the product's; neither is renamed to spare the other.
  *

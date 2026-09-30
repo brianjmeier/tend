@@ -18,7 +18,7 @@ import { join } from "node:path"
 
 import {
   emptyStateDocument,
-  type ContextRecord,
+  type StationRecord,
   type StateDocument,
 } from "./state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "./state-writer"
@@ -39,8 +39,8 @@ afterRuntimeTest(async () => { await runtime.dispose() })
 
 const temporaryStateDirectory = () => mkdtemp(join(tmpdir(), "tend-state-"))
 
-/** A bare context record for tests that need somewhere to write. */
-const bareContext = (id: string): ContextRecord => ({
+/** A bare station record for tests that need somewhere to write. */
+const bareStation = (id: string): StationRecord => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -60,13 +60,13 @@ const bareSession = () => ({
   terminalSessionId: "fake-sess-1",
   token: "private-one",
   launch: { executable: "sh" },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
 })
 
-const withContexts = (
+const withStations = (
   document: StateDocument,
-  contexts: ContextRecord[],
-): StateDocument => ({ ...document, contexts })
+  stations: StationRecord[],
+): StateDocument => ({ ...document, stations })
 
 describe("openStateWriter", () => {
   test("an empty directory opens to the empty document", async () => {
@@ -130,7 +130,7 @@ describe("openStateWriter", () => {
   test("a well-formed file of the wrong shape is set aside with the decoder's reason", async () => {
     const directory = await temporaryStateDirectory()
     const path = join(directory, STATE_DOCUMENT_FILENAME)
-    await writeFile(path, JSON.stringify({ revision: 0, contexts: [], invocations: {}, extra: 1 }))
+    await writeFile(path, JSON.stringify({ revision: 0, stations: [], invocations: {}, extra: 1 }))
     const log = recordingLog()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW })
     try {
@@ -144,12 +144,12 @@ describe("openStateWriter", () => {
   test("a truncated file is set aside like any other undecodable one", async () => {
     const directory = await temporaryStateDirectory()
     const path = join(directory, STATE_DOCUMENT_FILENAME)
-    const whole = encodeStateDocumentFile(withContexts(emptyStateDocument(), [bareContext("c")]), "0.0.1-alpha.1")
+    const whole = encodeStateDocumentFile(withStations(emptyStateDocument(), [bareStation("c")]), "0.0.1-alpha.1")
     await writeFile(path, whole.slice(0, Math.floor(whole.length / 2)))
     const log = recordingLog()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW })
     try {
-      expect(writer.current().contexts).toEqual([])
+      expect(writer.current().stations).toEqual([])
       expect(log.lines[0]).toMatchObject({ level: "error", detail: `The state document at ${path} is not valid JSON.` })
     } finally {
       await writer.close()
@@ -241,7 +241,7 @@ describe("the kept generations", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
     try {
       for (let step = 1; step <= 5; step += 1) {
-        await writer.write((document) => withContexts(document, [bareContext(`c${step}`)]))
+        await writer.write((document) => withStations(document, [bareStation(`c${step}`)]))
       }
       expect(STATE_DOCUMENT_KEPT_GENERATIONS).toBe(3)
       const current = await readGeneration(directory, 0)
@@ -251,7 +251,7 @@ describe("the kept generations", () => {
       for (let generation = 1; generation <= 3; generation += 1) {
         const kept = await readGeneration(directory, generation)
         expect(kept.document.revision).toBe(5 - generation)
-        expect(kept.document.contexts[0]?.id).toBe(`c${5 - generation}`)
+        expect(kept.document.stations[0]?.id).toBe(`c${5 - generation}`)
       }
       expect((await readdir(directory)).filter((name) => name.startsWith(STATE_DOCUMENT_FILENAME)).sort()).toEqual([
         STATE_DOCUMENT_FILENAME,
@@ -281,7 +281,7 @@ describe("the kept generations", () => {
     const current = stateDocumentGenerationPath(directory, 0)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
     try {
-      await writer.write((document) => withContexts(document, [bareContext("first")]))
+      await writer.write((document) => withStations(document, [bareStation("first")]))
       let absences = 0
       let probes = 0
       let probing = true
@@ -296,13 +296,13 @@ describe("the kept generations", () => {
         }
       })()
       for (let step = 2; step <= 40; step += 1) {
-        await writer.write((document) => withContexts(document, [bareContext(`c${step}`)]))
+        await writer.write((document) => withStations(document, [bareStation(`c${step}`)]))
       }
       probing = false
       await probe
       expect(probes).toBeGreaterThan(0)
       expect(absences).toBe(0)
-      await writer.write((document) => withContexts(document, [bareContext("last")]))
+      await writer.write((document) => withStations(document, [bareStation("last")]))
       const kept = await lstat(stateDocumentGenerationPath(directory, 1))
       /* Nothing that stood at the current name ever moved into a slot: the
          standing file and the kept copy exist side by side under their own
@@ -312,8 +312,8 @@ describe("the kept generations", () => {
       expect(kept.nlink).toBe(1)
       expect(kept.mode & 0o777).toBe(0o600)
       /* A copy is the previous accepted document, byte for byte. */
-      expect((await readGeneration(directory, 1)).document.contexts[0]!.id).toBe("c40")
-      expect((await readGeneration(directory, 0)).document.contexts[0]!.id).toBe("last")
+      expect((await readGeneration(directory, 1)).document.stations[0]!.id).toBe("c40")
+      expect((await readGeneration(directory, 0)).document.stations[0]!.id).toBe("last")
     } finally {
       await writer.close()
     }
@@ -323,12 +323,12 @@ describe("the kept generations", () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     try {
-      await writer.write((document) => withContexts(document, [bareContext("c1")]))
-      await writer.write((document) => withContexts(document, [bareContext("c2")]))
+      await writer.write((document) => withStations(document, [bareStation("c1")]))
+      await writer.write((document) => withStations(document, [bareStation("c2")]))
       /* A document the file cannot hold: a BigInt refuses to serialize. */
-      await expect(writer.write((document) => ({ ...document, contexts: [{ ...bareContext("c3"), draw: { big: 1n } as unknown as null }] }))).rejects.toThrow()
-      expect((await readGeneration(directory, 0)).document.contexts[0]?.id).toBe("c2")
-      expect((await readGeneration(directory, 1)).document.contexts[0]?.id).toBe("c1")
+      await expect(writer.write((document) => ({ ...document, stations: [{ ...bareStation("c3"), draw: { big: 1n } as unknown as null }] }))).rejects.toThrow()
+      expect((await readGeneration(directory, 0)).document.stations[0]?.id).toBe("c2")
+      expect((await readGeneration(directory, 1)).document.stations[0]?.id).toBe("c1")
       expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`])
     } finally {
       await writer.close()
@@ -340,18 +340,18 @@ describe("the kept generations", () => {
     const log = recordingLog()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log })
     try {
-      await writer.write((document) => withContexts(document, [bareContext("c1")]))
-      await writer.write((document) => withContexts(document, [bareContext("c2")]))
+      await writer.write((document) => withStations(document, [bareStation("c1")]))
+      await writer.write((document) => withStations(document, [bareStation("c2")]))
       /* A directory stands where the document goes: nobody in this daemon
          put it there, so it is not a generation to keep — the replacement
          must refuse it, not park it under `.1` and carry on. */
       const current = stateDocumentGenerationPath(directory, 0)
       await rename(current, `${current}.saved`)
       await mkdir(current)
-      await expect(writer.write((document) => withContexts(document, [bareContext("c3")]))).rejects.toThrow()
-      expect(writer.current().contexts[0]?.id).toBe("c2")
+      await expect(writer.write((document) => withStations(document, [bareStation("c3")]))).rejects.toThrow()
+      expect(writer.current().stations[0]?.id).toBe("c2")
       expect((await lstat(current)).isDirectory()).toBe(true)
-      expect((await readGeneration(directory, 1)).document.contexts[0]?.id).toBe("c1")
+      expect((await readGeneration(directory, 1)).document.stations[0]?.id).toBe("c1")
       expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`, `${STATE_DOCUMENT_FILENAME}.saved`])
       expect(log.lines.map((line) => line.level)).toEqual(["warn"])
       expect(log.lines[0]?.message).toContain("is not a regular file")
@@ -365,15 +365,15 @@ describe("the kept generations", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     try {
       for (let step = 1; step <= 3; step += 1) {
-        await writer.write((document) => withContexts(document, [bareContext(`c${step}`)]))
+        await writer.write((document) => withStations(document, [bareStation(`c${step}`)]))
       }
       /* The instant between two renames, frozen: the current name is gone
          and `.1` already is the previous accepted document. */
       await rm(stateDocumentGenerationPath(directory, 0))
-      await writer.write((document) => withContexts(document, [bareContext("c4")]))
-      expect((await readGeneration(directory, 0)).document.contexts[0]?.id).toBe("c4")
-      expect((await readGeneration(directory, 1)).document.contexts[0]?.id).toBe("c2")
-      expect((await readGeneration(directory, 2)).document.contexts[0]?.id).toBe("c1")
+      await writer.write((document) => withStations(document, [bareStation("c4")]))
+      expect((await readGeneration(directory, 0)).document.stations[0]?.id).toBe("c4")
+      expect((await readGeneration(directory, 1)).document.stations[0]?.id).toBe("c2")
+      expect((await readGeneration(directory, 2)).document.stations[0]?.id).toBe("c1")
       expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`, `${STATE_DOCUMENT_FILENAME}.2`])
     } finally {
       await writer.close()
@@ -384,7 +384,7 @@ describe("the kept generations", () => {
     const directory = await temporaryStateDirectory()
     const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     for (let step = 1; step <= 3; step += 1) {
-      await first.write((document) => withContexts(document, [bareContext(`c${step}`)]))
+      await first.write((document) => withStations(document, [bareStation(`c${step}`)]))
     }
     await first.close()
     const current = stateDocumentGenerationPath(directory, 0)
@@ -397,7 +397,7 @@ describe("the kept generations", () => {
     try {
       /* Revision 1 (`c1`) was the newest that decoded; the recovery is a
          commit of its own, so the current file exists again. */
-      expect(writer.current().contexts[0]?.id).toBe("c1")
+      expect(writer.current().stations[0]?.id).toBe("c1")
       expect(writer.current().revision).toBe(2)
       expect((await readGeneration(directory, 0)).document).toEqual(writer.current())
       const rejected = [`${current}.rejected-${STAMP}`, `${newest}.rejected-${STAMP}`]
@@ -415,11 +415,11 @@ describe("the kept generations", () => {
 
   test("a missing current file with kept generations boots from the newest of them", async () => {
     const directory = await temporaryStateDirectory()
-    await writeFile(stateDocumentGenerationPath(directory, 2), encodeStateDocumentFile({ ...withContexts(emptyStateDocument(), [bareContext("older")]), revision: 4 }, "0.0.1-alpha.1"))
+    await writeFile(stateDocumentGenerationPath(directory, 2), encodeStateDocumentFile({ ...withStations(emptyStateDocument(), [bareStation("older")]), revision: 4 }, "0.0.1-alpha.1"))
     const log = recordingLog()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log })
     try {
-      expect(writer.current().contexts[0]?.id).toBe("older")
+      expect(writer.current().stations[0]?.id).toBe("older")
       expect(log.lines).toEqual([{ level: "warn", message: `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 4); set aside: nothing.` }])
       /* The recovery commit stands the current file back up and leaves the
          generation it came from where it was: nothing was shifted past a
@@ -434,7 +434,7 @@ describe("the kept generations", () => {
 
 describe("migration at open", () => {
   /** The document as every build before versioning wrote it: no envelope,
-   *  no session clocks, no context recency, no kept attention. */
+   *  no session clocks, no station recency, no kept attention. */
   const oldest = () => `${JSON.stringify({
     revision: 9,
     contexts: [{
@@ -458,15 +458,15 @@ describe("migration at open", () => {
     const log = recordingLog()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW, buildId: "0.0.5" })
     try {
-      const session = writer.current().contexts[0]!.sessions[0]!
+      const session = writer.current().stations[0]!.sessions[0]!
       expect(session).toMatchObject({ createdAt: new Date(NOW).toISOString(), lastActiveAt: new Date(NOW).toISOString() })
-      expect(writer.current().contexts[0]!.updatedRevision).toBe(0)
+      expect(writer.current().stations[0]!.updatedRevision).toBe(0)
       /* The retired Inbox record the oldest document carried is dropped. */
       expect(writer.current()).not.toHaveProperty("inbox")
       expect(writer.current().revision).toBe(10)
       expect(log.lines).toEqual([{
         level: "info",
-        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION}: 0 → 1: context recency stamps, session clocks, writer build into the envelope; 1 → 2: failed launches name their caller; 2 → 3: the retired Inbox feed and its failed-launch records leave the document; 3 → 4: requests arrive: none standing; 4 → 5: legacy ask option labels dropped, the desk re-asks until replay; 5 → 6: conversation launches record only authored overrides; 6 → 7: conversations record the read roots captured at spawn or revive; 7 → 8: switched conversations record their portable handoff prefix and retired directories.`,
+        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION}: 0 → 1: context recency stamps, session clocks, writer build into the envelope; 1 → 2: failed launches name their caller; 2 → 3: the retired Inbox feed and its failed-launch records leave the document; 3 → 4: requests arrive: none standing; 4 → 5: legacy ask option labels dropped, the desk re-asks until replay; 5 → 6: conversation launches record only authored overrides; 6 → 7: conversations record the read roots captured at spawn or revive; 7 → 8: switched conversations record their portable handoff prefix and retired directories; 8 → 9: the station rename: every field naming the Tend unit takes the station spelling.`,
       }])
       const saved = JSON.parse(await readFile(path, "utf8"))
       expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.5", revision: 10 })
@@ -479,7 +479,7 @@ describe("migration at open", () => {
     const later = recordingLog()
     const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: later, now: () => NOW + 60_000, buildId: "0.0.5" })
     try {
-      expect(reopened.current().contexts[0]!.sessions[0]!.createdAt).toBe(new Date(NOW).toISOString())
+      expect(reopened.current().stations[0]!.sessions[0]!.createdAt).toBe(new Date(NOW).toISOString())
       expect(reopened.current().revision).toBe(10)
       expect(later.lines).toEqual([])
     } finally {
@@ -499,11 +499,11 @@ describe("a document the writerBuild build wrote (#101)", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW, buildId: "0.0.1-alpha.17" })
     try {
       expect(writer.current().revision).toBe(43)
-      expect(writer.current().contexts[0]!.sessions[0]!.id).toBe("sess-1")
+      expect(writer.current().stations[0]!.sessions[0]!.id).toBe("sess-1")
       expect(writer.current()).not.toHaveProperty("writerBuild")
       expect(log.lines).toEqual([{
         level: "info",
-        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION} (written by build 0.0.1-alpha.16): 0 → 1: context recency stamps, session clocks, writer build into the envelope; 1 → 2: failed launches name their caller; 2 → 3: the retired Inbox feed and its failed-launch records leave the document; 3 → 4: requests arrive: none standing; 4 → 5: legacy ask option labels dropped, the desk re-asks until replay; 5 → 6: conversation launches record only authored overrides; 6 → 7: conversations record the read roots captured at spawn or revive; 7 → 8: switched conversations record their portable handoff prefix and retired directories.`,
+        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION} (written by build 0.0.1-alpha.16): 0 → 1: context recency stamps, session clocks, writer build into the envelope; 1 → 2: failed launches name their caller; 2 → 3: the retired Inbox feed and its failed-launch records leave the document; 3 → 4: requests arrive: none standing; 4 → 5: legacy ask option labels dropped, the desk re-asks until replay; 5 → 6: conversation launches record only authored overrides; 6 → 7: conversations record the read roots captured at spawn or revive; 7 → 8: switched conversations record their portable handoff prefix and retired directories; 8 → 9: the station rename: every field naming the Tend unit takes the station spelling.`,
       }])
       const saved = JSON.parse(await readFile(path, "utf8"))
       expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.17", revision: 43 })
@@ -541,7 +541,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
       buildId: "0.0.1-alpha.16",
     })
     const applied = await writer.write((document) =>
-      withContexts(document, [bareContext("c")]),
+      withStations(document, [bareStation("c")]),
     )
     /* The build is the file's envelope, not a document field. */
     expect("buildId" in applied).toBe(false)
@@ -561,7 +561,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
       stateDirectory: directory,
       buildId: "0.0.1-alpha.15",
     })
-    await older.write((document) => withContexts(document, [bareContext("c")]))
+    await older.write((document) => withStations(document, [bareStation("c")]))
     await older.close()
 
     const newer = await openStateWriter({
@@ -570,7 +570,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
       buildId: "0.0.1-alpha.16",
     })
     expect((await envelopeOnDisk(directory)).buildId).toBe("0.0.1-alpha.15")
-    expect(newer.current().contexts.map((context) => context.id)).toEqual(["c"])
+    expect(newer.current().stations.map((station) => station.id)).toEqual(["c"])
     await newer.write((document) => document)
     expect((await envelopeOnDisk(directory)).buildId).toBe("0.0.1-alpha.16")
     await newer.close()
@@ -584,7 +584,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
       stateDirectory: directory,
       buildId: "0.0.1-alpha.16",
     })
-    await newer.write((document) => withContexts(document, [bareContext("c")]))
+    await newer.write((document) => withStations(document, [bareStation("c")]))
     await newer.close()
     const before = await readFile(path, "utf8")
 
@@ -633,69 +633,69 @@ describe("write", () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const applied = await writer.write((document) =>
-      withContexts(document, [bareContext("c")]),
+      withStations(document, [bareStation("c")]),
     )
     expect(applied.revision).toBe(1)
-    expect(applied.contexts.map((context) => context.id)).toEqual(["c"])
+    expect(applied.stations.map((station) => station.id)).toEqual(["c"])
     expect(writer.current()).toEqual(applied)
     await writer.close()
   })
 
-  test("context recency advances only for user-visible context changes", async () => {
+  test("station recency advances only for user-visible station changes", async () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) =>
-      withContexts(document, [
-        { ...bareContext("a"), sessions: [bareSession()] },
-        bareContext("b"),
+      withStations(document, [
+        { ...bareStation("a"), sessions: [bareSession()] },
+        bareStation("b"),
       ]),
     )
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([
       1, 1,
     ])
 
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "a"
+      stations: document.stations.map((station) =>
+        station.id === "a"
           ? {
-              ...context,
-              sessions: context.sessions.map((session) => ({
+              ...station,
+              sessions: station.sessions.map((session) => ({
                 ...session,
                 token: "private-two",
                 terminalSessionId: "fake-sess-1-replaced",
                 launch: { executable: "zsh" },
               })),
             }
-          : context,
+          : station,
       ),
     }))
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([
       1, 1,
     ])
 
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) =>
-        context.id === "b" ? { ...context, draw: { stage: "active" } } : context,
+      stations: document.stations.map((station) =>
+        station.id === "b" ? { ...station, draw: { stage: "active" } } : station,
       ),
     }))
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([
       1, 3,
     ])
 
     await writer.write((document) => {
-      const session = document.contexts[0]!.sessions[0]!
+      const session = document.stations[0]!.sessions[0]!
       return {
         ...document,
-        contexts: document.contexts.map((context) =>
-          context.id === "a"
-            ? { ...context, sessions: [] }
-            : { ...context, sessions: [session] },
+        stations: document.stations.map((station) =>
+          station.id === "a"
+            ? { ...station, sessions: [] }
+            : { ...station, sessions: [session] },
         ),
       }
     })
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([
       4, 4,
     ])
     await writer.close()
@@ -704,10 +704,10 @@ describe("write", () => {
   test("a station's request counts are part of what the board observes, so they move its recency", async () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => withContexts(document, [bareContext("a"), bareContext("b")]))
+    await writer.write((document) => withStations(document, [bareStation("a"), bareStation("b")]))
     const pending = {
       id: "r-1",
-      from: { kind: "context" as const, contextId: "a" },
+      from: { kind: "station" as const, stationId: "a" },
       to: "b",
       kind: "errand",
       input: null,
@@ -717,15 +717,15 @@ describe("write", () => {
     }
     await writer.write((document) => ({ ...document, requests: [pending] }))
     /* a asked one, b has one waiting: both counts moved. */
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([2, 2])
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([2, 2])
     await writer.write((document) => ({
       ...document,
       requests: [{ ...pending, outcome: { state: "settled", result: 1, at: "2026-09-23T10:01:00.000Z" } }],
     }))
     /* Answered: b's waiting count fell; a still holds one asked. */
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([2, 3])
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([2, 3])
     await writer.write((document) => ({ ...document, requests: [] }))
-    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([4, 3])
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([4, 3])
     await writer.close()
   })
 
@@ -733,9 +733,9 @@ describe("write", () => {
     const directory = await temporaryStateDirectory()
     const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) =>
-      withContexts(document, [
+      withStations(document, [
         {
-          ...bareContext("c"),
+          ...bareStation("c"),
           draw: { stage: "active", detail: { one: 1, two: 2 } },
         },
       ]),
@@ -753,25 +753,25 @@ describe("write", () => {
     })
     await restored.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
+      stations: document.stations.map((station) => ({
+        ...station,
         draw: nullPrototypeDraw,
       })),
     }))
 
-    expect(restored.current().contexts[0]?.updatedRevision).toBe(1)
+    expect(restored.current().stations[0]?.updatedRevision).toBe(1)
     await restored.close()
   })
 
   test("a resolved write is on disk — accept means committed", async () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    await writer.write((document) => withStations(document, [bareStation("c")]))
     const onDisk = JSON.parse(
       await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8"),
     )
     expect(onDisk.revision).toBe(1)
-    expect(onDisk.contexts[0].id).toBe("c")
+    expect(onDisk.stations[0].id).toBe("c")
     await writer.close()
   })
 
@@ -781,7 +781,7 @@ describe("write", () => {
     await writeFile(outside, "keep me")
     await symlink(outside, join(directory, `${STATE_DOCUMENT_FILENAME}.tmp`))
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    await writer.write((document) => withStations(document, [bareStation("c")]))
     expect(await readFile(outside, "utf8")).toBe("keep me")
     expect((await lstat(join(directory, STATE_DOCUMENT_FILENAME))).mode & 0o777).toBe(0o600)
     await writer.close()
@@ -807,7 +807,7 @@ describe("write", () => {
     const applied = await writer.write((document) => {
       serializedRevision = document.revision
       derivedRevision = document.revision + 1
-      return withContexts(document, [bareContext("c")])
+      return withStations(document, [bareStation("c")])
     })
 
     expect(serializedRevision).toBe(0)
@@ -822,9 +822,9 @@ describe("write", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const writes = Array.from({ length: 10 }, (_, index) =>
       writer.write((document) =>
-        withContexts(document, [
-          ...document.contexts,
-          bareContext(`c${index}`),
+        withStations(document, [
+          ...document.stations,
+          bareStation(`c${index}`),
         ]),
       ),
     )
@@ -832,7 +832,7 @@ describe("write", () => {
     expect(results.map((document) => document.revision)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
     ])
-    expect(writer.current().contexts.map((context) => context.id)).toEqual([
+    expect(writer.current().stations.map((station) => station.id)).toEqual([
       "c0",
       "c1",
       "c2",
@@ -850,7 +850,7 @@ describe("write", () => {
   test("a conditional no-op is serialized without persistence or revision churn", async () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    await writer.write((document) => withStations(document, [bareStation("c")]))
     const standing = writer.current()
 
     const answered = await writer.writeIfChanged(() => undefined)
@@ -863,13 +863,13 @@ describe("write", () => {
   test("the current document is immutable — mutation throws", async () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    await writer.write((document) => withStations(document, [bareStation("c")]))
     const document = writer.current()
     expect(() => {
-      ;(document.contexts as ContextRecord[]).push(bareContext("d"))
+      ;(document.stations as StationRecord[]).push(bareStation("d"))
     }).toThrow(TypeError)
     expect(() => {
-      ;(document.contexts[0] as { title: string }).title = "mutated"
+      ;(document.stations[0] as { title: string }).title = "mutated"
     }).toThrow(TypeError)
     await writer.close()
   })
@@ -883,7 +883,7 @@ describe("write", () => {
       }),
     ).rejects.toThrow("The update could not decide.")
     const applied = await writer.write((document) =>
-      withContexts(document, [bareContext("after")]),
+      withStations(document, [bareStation("after")]),
     )
     expect(applied.revision).toBe(1)
     await writer.close()
@@ -901,7 +901,7 @@ describe("write", () => {
   test("persistence leaves no temporary files behind", async () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    await writer.write((document) => withStations(document, [bareStation("c")]))
     await writer.close()
     expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
   })
@@ -917,7 +917,7 @@ describe("write", () => {
     writer.subscribe((document) => seen.push(document.revision))
 
     const applied = await writer.write(
-      (document) => withContexts(document, [bareContext("c")]),
+      (document) => withStations(document, [bareStation("c")]),
       () => {
         throw new Error("activation handoff defect")
       },
@@ -940,11 +940,11 @@ describe("subscribe", () => {
     const unsubscribe = writer.subscribe((document) => {
       seen.push(document.revision)
     })
-    await writer.write((document) => withContexts(document, [bareContext("a")]))
-    await writer.write((document) => withContexts(document, [bareContext("b")]))
+    await writer.write((document) => withStations(document, [bareStation("a")]))
+    await writer.write((document) => withStations(document, [bareStation("b")]))
     expect(seen).toEqual([1, 2])
     unsubscribe()
-    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    await writer.write((document) => withStations(document, [bareStation("c")]))
     expect(seen).toEqual([1, 2])
     await writer.close()
   })
@@ -962,7 +962,7 @@ describe("subscribe isolation", () => {
       seen.push(document.revision)
     })
     const applied = await writer.write((document) =>
-      withContexts(document, [bareContext("c")]),
+      withStations(document, [bareStation("c")]),
     )
     expect(applied.revision).toBe(1)
     expect(seen).toEqual([1])
@@ -975,15 +975,15 @@ describe("restore", () => {
     const directory = await temporaryStateDirectory()
     const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) =>
-      withContexts(document, [
-        { ...bareContext("c"), draw: { survives: true } },
+      withStations(document, [
+        { ...bareStation("c"), draw: { survives: true } },
       ]),
     )
     await first.close()
 
     const second = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     expect(second.current().revision).toBe(1)
-    expect(second.current().contexts[0].draw).toEqual({ survives: true })
+    expect(second.current().stations[0].draw).toEqual({ survives: true })
 
     const applied = await second.write((document) => document)
     expect(applied.revision).toBe(2)

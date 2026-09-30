@@ -1,6 +1,6 @@
 /**
  * The real-socket variant of the fault harness (CS-07): a real Tend daemon
- * (the sidecar, as a process, with a real context hosted) behind a real
+ * (the sidecar, as a process, with a real station hosted) behind a real
  * forwarded Unix socket, read by the real channel client, supervisor and
  * merger. The master, the forward and the daemon are killed in turn, and
  * each time the `reconnecting` frame must appear and clear within the
@@ -30,7 +30,7 @@ import { CONVERGENCE_BACKOFF_CAP_MS } from "../../../apps/daemon/src/runtime/bac
 import type { ConnectionState } from "../../../packages/protocol/src/connection-state"
 
 const machineId = "brian@dev.internal"
-const empty: SnapshotSource = { current: () => ({ revision: 0, contexts: [] }), subscribe: () => () => {} }
+const empty: SnapshotSource = { current: () => ({ revision: 0, stations: [] }), subscribe: () => () => {} }
 const sidecar = new URL("../../../apps/daemon/src/bootstrap/daemon-sidecar.ts", import.meta.url).pathname
 const standIn = join(import.meta.dir, "forward-stand-in.ts")
 const unixFetch = fetch as unknown as (url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>
@@ -50,8 +50,8 @@ const until = async (condition: () => boolean, what: string, ms = RECOVERY_BOUND
 
 /** A real remote daemon — the one Tend puts on a machine — with its
  *  durable state apart from its runtime socket, hosting nothing: the desk
- *  declares the context it expects there, and the merger narrates the
- *  machine's state on it, as it does for every declared context whose
+ *  declares the station it expects there, and the merger narrates the
+ *  machine's state on it, as it does for every declared station whose
  *  machine has not answered. (A hub daemon's merged stream carries its
  *  own `machinePins`, which the strict channel client rightly refuses.) */
 const daemonProcess = (root: string) => {
@@ -62,7 +62,7 @@ const daemonProcess = (root: string) => {
   const logPath = daemonLogPathFor(stateDirectory)
   let child: Bun.Subprocess | undefined
   const start = async () => {
-    for (const directory of [runtimeDirectory, stateDirectory, join(root, "contexts"), join(root, "active")]) {
+    for (const directory of [runtimeDirectory, stateDirectory, join(root, "stations"), join(root, "active")]) {
       await mkdir(directory, { recursive: true, mode: 0o700 })
     }
     await writeFile(manifestPath, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
@@ -71,7 +71,7 @@ const daemonProcess = (root: string) => {
       process.execPath, sidecar,
       "--socket-path", socketPath,
       "--state-directory", stateDirectory,
-      "--contexts-directory", join(root, "contexts"),
+      "--stations-directory", join(root, "stations"),
       "--machine-id", machineId,
       "--artifact-manifest-path", manifestPath,
     ], { stdin: "ignore", stdout: logFd, stderr: logFd })
@@ -214,13 +214,13 @@ const sshTunnel = (root: string, daemonSocket: string): Tunnel => {
 const readingSide = (runtime: DaemonRuntime, forwardPath: string) => {
   const merger: SnapshotMerger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
-  snapshots.registerContext("workers", "Workers")
+  snapshots.registerStation("workers", "Workers")
   const states: ConnectionState[] = []
   const frames: Array<{ at: number; frame: string }> = []
   merger.subscribe((current) => {
     const state = snapshots.connectionState()
     if (JSON.stringify(states.at(-1)) !== JSON.stringify(state)) states.push(state)
-    const frame = current.contexts.find((context) => context.id === "workers")?.frame
+    const frame = current.stations.find((station) => station.id === "workers")?.frame
     const word = frame === undefined ? "absent" : frame === null ? "clear" : `${frame.kind}: ${frame.detail}`
     if (frames.at(-1)?.frame !== word) frames.push({ at: Date.now(), frame: word })
   })
@@ -246,7 +246,7 @@ const readingSide = (runtime: DaemonRuntime, forwardPath: string) => {
     supervisor,
     states,
     frames,
-    frame: () => merger.current().contexts.find((context) => context.id === "workers")?.frame ?? null,
+    frame: () => merger.current().stations.find((station) => station.id === "workers")?.frame ?? null,
   }
 }
 
@@ -301,7 +301,7 @@ const variant = (name: string, tunnelOf: (root: string, daemonSocket: string) =>
     test("the daemon's snapshot reaches the desk through the forward, frame clear", () => {
       expect(desk.frame()).toBeNull()
       expect(desk.states).toEqual([{ kind: "connected" }])
-      expect(desk.merger.current().contexts.find((context) => context.id === "workers")).toMatchObject({ title: "Workers", sessions: [], frame: null })
+      expect(desk.merger.current().stations.find((station) => station.id === "workers")).toMatchObject({ title: "Workers", sessions: [], frame: null })
     })
 
     test("killing the daemon shows reconnecting; a restarted daemon clears it within the schedule", async () => {

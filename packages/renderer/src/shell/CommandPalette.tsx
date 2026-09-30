@@ -6,12 +6,12 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 
-import { Kbd, Palette, type PaletteRowProps, type ContextSearchPreview } from "../../../kit/src/index"
+import { Kbd, Palette, type PaletteRowProps, type StationSearchPreview } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 
 type PaletteItem = Pick<PaletteRowProps, "icon" | "label" | "sub" | "kbd" | "state" | "disabled" | "checked"> & {
   readonly id: string
-  readonly preview?: ContextSearchPreview
+  readonly preview?: StationSearchPreview
 }
 
 type ShortcutEvent = Pick<globalThis.KeyboardEvent, "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey">
@@ -228,7 +228,7 @@ export function CommandPalette<Entry extends PaletteItem>({
                 <Kbd>⌘↵</Kbd> open beside
               </span> : null}
               <span className="flex-1" />
-              <span>{title ?? "Search across contexts"}</span>
+              <span>{title ?? "Search across stations"}</span>
             </>
           }
         />

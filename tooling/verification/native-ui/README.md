@@ -80,7 +80,7 @@ bun test tooling/verification/native-ui/
 an owned `127.0.0.1` relay on an allocated port, prepares a separate QA bootstrap
 flavor, builds the runner and native app, and then invokes the signed packaged
 daemon verifier with a bounded exercise. The daemon uses its own private state,
-contexts, and Unix socket. Its gateway starts disabled on port zero and is enabled
+stations, and Unix socket. Its gateway starts disabled on port zero and is enabled
 through the ordinary `gateway.configure` RPC. Each test receives a newly minted
 `devices.pair` code after compilation, enters it through the native launcher,
 and asserts empty Home and Settings, with no Inbox entry. Within that same XCTest invocation,
@@ -201,7 +201,7 @@ accessibility values did not prove the rendered colours changed.
 Native L adds a rendered-surface regression to each running-app OS transition.
 After OS readback, foreground state, and System selection agree, it crops the
 opaque central content pixel from the app screenshot and renders that 1×1 image
-into an explicit sRGB RGBA context. The sample must match the candidate surface
+into an explicit sRGB RGBA station. The sample must match the candidate surface
 token: Light `(255, 255, 255)` or Dark `(28, 28, 31)`, with alpha 255 and at most
 two levels of per-channel conversion tolerance. The centre lies in empty content
 on both observed form factors. Each predicate has a ten-second bound, with no

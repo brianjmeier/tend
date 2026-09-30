@@ -36,31 +36,31 @@ test("every test file in this tree belongs to exactly one shard or to the gate, 
 test("the longest root claims a file, the gate claims its named files and every .gate.ts, and the rest is refused", () => {
   const assignment = assign([
     "apps/daemon/src/state/state-document.test.ts",
-    "apps/daemon/src/contexts/context-hosting.test.ts",
+    "apps/daemon/src/stations/station-hosting.test.ts",
     "apps/daemon/src/machines/machine-ssh.test.ts",
     "tooling/visual/src/visual-client.test.ts",
     "tooling/check-boundaries.test.ts",
     "poc/dynamic-station/decider.test.ts",
-    "examples/contexts/command.test.ts",
-    "apps/daemon/src/contexts/context-view.gate.ts",
+    "examples/stations/command.test.ts",
+    "apps/daemon/src/stations/station-view.gate.ts",
     "apps/daemon/src/transport/daemon-server.gate.ts",
     "tooling/verification/packaged-daemon.behavior.test.ts",
     "native/tend-shell/escaped.test.ts",
   ])
   expect(assignment.targets.core).toEqual(["apps/daemon/src/state/state-document.test.ts", "tooling/check-boundaries.test.ts", "poc/dynamic-station/decider.test.ts"])
-  expect(assignment.targets.contexts).toEqual(["apps/daemon/src/contexts/context-hosting.test.ts"])
+  expect(assignment.targets.stations).toEqual(["apps/daemon/src/stations/station-hosting.test.ts"])
   expect(assignment.targets.machines).toEqual(["apps/daemon/src/machines/machine-ssh.test.ts"])
   expect(assignment.targets.ui).toEqual(["tooling/visual/src/visual-client.test.ts"])
-  expect(assignment.targets.examples).toEqual(["examples/contexts/command.test.ts"])
-  expect(assignment.targets.gate).toEqual(["apps/daemon/src/contexts/context-view.gate.ts", "apps/daemon/src/transport/daemon-server.gate.ts", "tooling/verification/packaged-daemon.behavior.test.ts"])
+  expect(assignment.targets.examples).toEqual(["examples/stations/command.test.ts"])
+  expect(assignment.targets.gate).toEqual(["apps/daemon/src/stations/station-view.gate.ts", "apps/daemon/src/transport/daemon-server.gate.ts", "tooling/verification/packaged-daemon.behavior.test.ts"])
   expect(assignment.unclaimed).toEqual(["native/tend-shell/escaped.test.ts"])
   expect(assignment.missingGate).toEqual(gateFiles.filter((file) => file !== "tooling/verification/packaged-daemon.behavior.test.ts"))
 })
 
 test("the default run covers all five shards, and the typed shard map carries the two new roots", () => {
-  expect(SHARD_TARGETS).toEqual(["core", "contexts", "machines", "ui", "examples"])
+  expect(SHARD_TARGETS).toEqual(["core", "stations", "machines", "ui", "examples"])
   expect(Object.keys(shards)).toEqual([...SHARD_TARGETS])
-  expect(shards.contexts.roots).toEqual(["apps/daemon/src/contexts/"])
+  expect(shards.stations.roots).toEqual(["apps/daemon/src/stations/"])
   expect(shards.machines.roots).toEqual(["apps/daemon/src/machines/"])
   expect(shards.core.roots).toEqual([
     "apps/daemon/", "apps/cli/", "apps/relay/", "apps/site/",
@@ -116,26 +116,26 @@ test("discovery does not enter the ignored agent worktrees, and an ordinary uncl
   }
 })
 
-test("discovery omits only packaged context-source copies while retaining nearby and original tests", async () => {
+test("discovery omits only packaged station-source copies while retaining nearby and original tests", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-shards-packaged-sources-"))
   try {
-    await mkdir(join(root, "native/tend-shell/binaries/tend-context-sources"), { recursive: true })
-    await mkdir(join(root, "apps/daemon/src/contexts"), { recursive: true })
+    await mkdir(join(root, "native/tend-shell/binaries/tend-station-sources"), { recursive: true })
+    await mkdir(join(root, "apps/daemon/src/stations"), { recursive: true })
     await mkdir(join(root, "tooling/build"), { recursive: true })
-    await writeFile(join(root, "native/tend-shell/binaries/tend-context-sources/copied.test.ts"), "")
-    await writeFile(join(root, "native/tend-shell/binaries/tend-context-sources/copied.gate.ts"), "")
+    await writeFile(join(root, "native/tend-shell/binaries/tend-station-sources/copied.test.ts"), "")
+    await writeFile(join(root, "native/tend-shell/binaries/tend-station-sources/copied.gate.ts"), "")
     await writeFile(join(root, "native/tend-shell/binaries/neighbor.test.ts"), "")
-    await writeFile(join(root, "apps/daemon/src/contexts/original.test.ts"), "")
-    await writeFile(join(root, "tooling/build/context-source-bundle.test.ts"), "")
+    await writeFile(join(root, "apps/daemon/src/stations/original.test.ts"), "")
+    await writeFile(join(root, "tooling/build/station-source-bundle.test.ts"), "")
     const files = await discoverTestFiles(root)
     expect(files).toEqual([
-      "apps/daemon/src/contexts/original.test.ts",
+      "apps/daemon/src/stations/original.test.ts",
       "native/tend-shell/binaries/neighbor.test.ts",
-      "tooling/build/context-source-bundle.test.ts",
+      "tooling/build/station-source-bundle.test.ts",
     ])
     const assignment = assign(files)
-    expect(assignment.targets.contexts).toEqual(["apps/daemon/src/contexts/original.test.ts"])
-    expect(assignment.targets.core).toEqual(["tooling/build/context-source-bundle.test.ts"])
+    expect(assignment.targets.stations).toEqual(["apps/daemon/src/stations/original.test.ts"])
+    expect(assignment.targets.core).toEqual(["tooling/build/station-source-bundle.test.ts"])
     expect(assignment.unclaimed).toEqual(["native/tend-shell/binaries/neighbor.test.ts"])
   } finally { await rm(root, { recursive: true, force: true }) }
 })
@@ -183,7 +183,7 @@ test("every target is spawned at once with its own files as ./paths from its own
   const spawned: { command: readonly string[]; cwd: string }[] = []
   const scripts: Record<Exclude<TargetName, "gate">, { stdout?: string[]; stderr?: string[]; exitCode: number; ticks: number[] }> = {
     core: { stdout: ["bun test v1\n"], stderr: [" 3 pass\n", "Ran 3 tests across 2 files. [1.00s]\n"], exitCode: 0, ticks: [1_500] },
-    contexts: { stderr: [" 2 pass\nRan 2 tests across 1 file. [1.50s]\n"], exitCode: 0, ticks: [1_200] },
+    stations: { stderr: [" 2 pass\nRan 2 tests across 1 file. [1.50s]\n"], exitCode: 0, ticks: [1_200] },
     machines: { stderr: [" 1 pass\n 1 skip\nRan 2 tests across 1 file. [0.25s]\n"], exitCode: 0, ticks: [250] },
     ui: { stderr: ["(fail) broke\n", " 1 fail\n 1 pass\nRan 2 tests across 1 file. [2.00s]\n"], exitCode: 1, ticks: [2_000] },
     examples: { stderr: [" 2 pass\nRan 2 tests acr", "oss 1 file. [0.50s]\n"], exitCode: 0, ticks: [500] },
@@ -191,7 +191,7 @@ test("every target is spawned at once with its own files as ./paths from its own
   const nameOf = (options: { command: readonly string[]; cwd: string }): Exclude<TargetName, "gate"> => {
     if (options.cwd.endsWith("/examples")) return "examples"
     if (options.command.includes("./packages/kit/k.test.ts")) return "ui"
-    if (options.command.includes("./apps/daemon/src/contexts/context-hosting.test.ts")) return "contexts"
+    if (options.command.includes("./apps/daemon/src/stations/station-hosting.test.ts")) return "stations"
     if (options.command.includes("./apps/daemon/src/machines/machine-ssh.test.ts")) return "machines"
     return "core"
   }
@@ -203,13 +203,13 @@ test("every target is spawned at once with its own files as ./paths from its own
   const err: string[] = []
   const { results, exitCode } = await runShards({
     root: "/repo",
-    targets: ["core", "contexts", "machines", "ui", "examples"],
+    targets: ["core", "stations", "machines", "ui", "examples"],
     files: {
       core: ["apps/daemon/a.test.ts", "tooling/t.test.ts"],
-      contexts: ["apps/daemon/src/contexts/context-hosting.test.ts"],
+      stations: ["apps/daemon/src/stations/station-hosting.test.ts"],
       machines: ["apps/daemon/src/machines/machine-ssh.test.ts"],
       ui: ["packages/kit/k.test.ts"],
-      examples: ["examples/contexts/c.test.ts"],
+      examples: ["examples/stations/c.test.ts"],
       gate: ["tooling/verification/packaged-daemon.behavior.test.ts"],
     },
     spawn,
@@ -220,20 +220,20 @@ test("every target is spawned at once with its own files as ./paths from its own
   expect(spawned.length).toBe(5)
   expect(spawned.map((call) => [call.cwd, ...call.command.slice(2)])).toEqual([
     ["/repo", "--timeout=30000", "./apps/daemon/a.test.ts", "./tooling/t.test.ts"],
-    ["/repo", "--timeout=30000", "./apps/daemon/src/contexts/context-hosting.test.ts"],
+    ["/repo", "--timeout=30000", "./apps/daemon/src/stations/station-hosting.test.ts"],
     ["/repo", "--timeout=30000", "./apps/daemon/src/machines/machine-ssh.test.ts"],
     ["/repo", "--timeout=30000", "./packages/kit/k.test.ts"],
-    ["/repo/examples", "--timeout=30000", "./contexts/c.test.ts"],
+    ["/repo/examples", "--timeout=30000", "./stations/c.test.ts"],
   ])
   expect(spawned.every((call) => call.command[0] === process.execPath && call.command[1] === "test")).toBe(true)
   expect(out).toEqual(["[core] bun test v1"])
   expect(err).toContain("[ui] (fail) broke")
-  expect(err).toContain("[contexts] Ran 2 tests across 1 file. [1.50s]")
+  expect(err).toContain("[stations] Ran 2 tests across 1 file. [1.50s]")
   expect(err).toContain("[examples] Ran 2 tests across 1 file. [0.50s]")
   expect(exitCode).toBe(1)
   expect(results.map((result) => [result.name, result.exitCode, result.summary.pass, result.summary.fail, result.summary.files])).toEqual([
     ["core", 0, 3, 0, 2],
-    ["contexts", 0, 2, 0, 1],
+    ["stations", 0, 2, 0, 1],
     ["machines", 0, 1, 0, 1],
     ["ui", 1, 1, 1, 1],
     ["examples", 0, 2, 0, 1],
@@ -302,15 +302,15 @@ test("a real bun test collects every file it is handed, a .gate.ts included, fro
   const root = await mkdtemp(join(tmpdir(), "tend-shards-run-"))
   try {
     await mkdir(join(root, "apps/x"), { recursive: true })
-    await mkdir(join(root, "examples/contexts"), { recursive: true })
+    await mkdir(join(root, "examples/stations"), { recursive: true })
     const suite = (name: string) => `import { test } from "bun:test"\ntest(${JSON.stringify(name)}, () => {})\n`
     await writeFile(join(root, "apps/x/d.gate.ts"), suite("gate"))
     await writeFile(join(root, "apps/x/a.test.ts"), suite("core"))
-    await writeFile(join(root, "examples/contexts/c.test.ts"), suite("example"))
+    await writeFile(join(root, "examples/stations/c.test.ts"), suite("example"))
     const { results, exitCode } = await runShards({
       root,
       targets: ["gate", "examples"],
-      files: { gate: ["apps/x/d.gate.ts", "apps/x/a.test.ts"], examples: ["examples/contexts/c.test.ts"] },
+      files: { gate: ["apps/x/d.gate.ts", "apps/x/a.test.ts"], examples: ["examples/stations/c.test.ts"] },
       spawn: bunSpawn,
       now: () => 0,
       stdout: () => {},

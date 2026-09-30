@@ -54,8 +54,8 @@ export const isIsoStamp = (value: unknown): value is string =>
   typeof value === "string" && !Number.isNaN(Date.parse(value))
 
 /**
- * The icons a context may wear (ledger 177): the lucide glyphs the Stage 2
- * kit ships, by name. A `tend.context.ts` declares `icon: "users"`; the kit
+ * The icons a station may wear (ledger 177): the lucide glyphs the Stage 2
+ * kit ships, by name. A `tend.station.ts` declares `icon: "users"`; the kit
  * pins its `ICONS` record to this list in both directions, so a name here is
  * always drawable and a glyph there is always declarable.
  */
@@ -111,7 +111,7 @@ export const ICON_NAMES = Object.freeze([
 
 export type IconName = (typeof ICON_NAMES)[number]
 
-/** A context id — and an action name beside it on the `actions.<id>.<name>`
+/** A station id — and an action name beside it on the `actions.<id>.<name>`
  *  route: one line, no dots, no spaces, at most 80 characters. Mechanical,
  *  not aesthetic: a dotted id cannot be parsed back off the wire. */
 export const STATION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
@@ -153,7 +153,7 @@ export const isVersionFingerprint = (value: unknown): value is string =>
 // ---------------------------------------------------------------------------
 
 export const FRAME_KINDS = Object.freeze([
-  "context-unavailable",
+  "station-unavailable",
   "duplicate-id",
   "provisioning",
   "reconnecting",
@@ -296,7 +296,7 @@ export type ConversationInterruption = {
   readonly observedAt: string
 }
 
-/** A context's requests as the snapshot carries them: two counts, never a
+/** A station's requests as the snapshot carries them: two counts, never a
  *  body (SDK-08) — how many wait for it, and how many it asked that it has
  *  not forgotten. Absent when both are zero. */
 export interface WireRequestCounts {
@@ -312,12 +312,12 @@ export interface WireSessionRef {
   readonly kind: string
   readonly id: string
   readonly url?: string
-  readonly target?: { readonly context: string; readonly desk: string }
+  readonly target?: { readonly station: string; readonly desk: string }
 }
 
 export const SESSION_REF_REQUIRED_KEYS = Object.freeze(["kind", "id"] as const)
 export const SESSION_REF_OPTIONAL_KEYS = Object.freeze(["url", "target"] as const)
-export const SESSION_REF_TARGET_KEYS = Object.freeze(["context", "desk"] as const)
+export const SESSION_REF_TARGET_KEYS = Object.freeze(["station", "desk"] as const)
 
 /** Where a candidate program stands on the machine that would launch it
  *  (C8), as `sessions.programs` answers it: `ready` — its status command
@@ -481,12 +481,12 @@ export const CONVERSATION_PROGRAM_FACE_KEYS = Object.freeze([
   "programIcon",
 ] as const)
 
-/** The keys a context's snapshot adds for its declared agent's face, beside
+/** The keys a station's snapshot adds for its declared agent's face, beside
  *  `agent` (the catalog id, AG-03): the program's name and, for an authored
  *  program that supplied one, its mark — so the start picker wears the
  *  station's agent by its own name and mark before any read, exactly as a
  *  conversation's glance carries its program. */
-export const CONTEXT_AGENT_FACE_KEYS = Object.freeze([
+export const STATION_AGENT_FACE_KEYS = Object.freeze([
   "agentLabel",
   "agentIcon",
 ] as const)

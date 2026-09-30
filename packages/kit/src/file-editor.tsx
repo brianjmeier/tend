@@ -260,14 +260,14 @@ const safeShare = (state: FileEditorState, range: FileRange | null): FileEditorS
 export type FileEditorCue = {
   readonly range: FileRange
   readonly note?: string
-  readonly by: "agent" | "context"
+  readonly by: "agent" | "station"
   /** A new value is a new cue; the same one is never re-applied. Whatever
    *  the host already uses to tell one cue from the next — the moment it
    *  was set, an id — serves, so nothing has to mint a number for this. */
   readonly nonce: string
 }
 
-type CueMarks = { readonly from: number; readonly to: number; readonly note?: string; readonly by: "agent" | "context" } | null
+type CueMarks = { readonly from: number; readonly to: number; readonly note?: string; readonly by: "agent" | "station" } | null
 
 const setCue = StateEffect.define<CueMarks>()
 
@@ -281,7 +281,7 @@ const setCue = StateEffect.define<CueMarks>()
 class LensWidget extends WidgetType {
   constructor(
     private readonly note: string | undefined,
-    private readonly by: "agent" | "context",
+    private readonly by: "agent" | "station",
     private readonly lines: string,
     private readonly field: StateField<CueMarks>,
     private readonly dismissed: () => void,
@@ -298,7 +298,7 @@ class LensWidget extends WidgetType {
     row.className = "cm-tend-lens"
     row.setAttribute("data-file-editor-lens", "")
     const who = document.createElement("span")
-    who.textContent = `${this.by === "agent" ? "The agent" : "The context"} points at ${this.lines}`
+    who.textContent = `${this.by === "agent" ? "The agent" : "The station"} points at ${this.lines}`
     row.append(who)
     if (this.note !== undefined) {
       const note = document.createElement("span")
@@ -534,7 +534,7 @@ export function FileEditor({
   onStatus,
   className,
 }: {
-  /** Who holds the buffer — the session or context id the draft is kept under. */
+  /** Who holds the buffer — the session or station id the draft is kept under. */
   readonly owner: string
   readonly resource: FileEditorResource
   readonly transport: FileEditorTransport
@@ -1016,12 +1016,12 @@ function CodeMirrorHost({
   const cueOwn = cueParts.current
 
   const makeState = (text: string, grammarNow: Extension): EditorState => {
-    const complete = async (context: CompletionContext) => {
-      const asked = textOf(context.state)
+    const complete = async (station: CompletionContext) => {
+      const asked = textOf(station.state)
       const { controller: current } = latest.current
-      context.addEventListener("abort", () => current.cancelCompletion(), { onDocChange: true })
-      const items = await current.complete(positionAt(context.state, context.pos))
-      if (items === null || context.aborted) return null
+      station.addEventListener("abort", () => current.cancelCompletion(), { onDocChange: true })
+      const items = await current.complete(positionAt(station.state, station.pos))
+      if (items === null || station.aborted) return null
       const options: Completion[] = items.map((item) => ({
         label: item.label,
         detail: item.detail,
@@ -1037,7 +1037,7 @@ function CodeMirrorHost({
           editor.dispatch(insertCompletionText(editor.state, item.text, from, to))
         },
       }))
-      const from = context.matchBefore(/[\w$]*$/)?.from ?? context.pos
+      const from = station.matchBefore(/[\w$]*$/)?.from ?? station.pos
       return { from, options }
     }
     const extensions: Extension[] = [

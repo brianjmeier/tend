@@ -1,0 +1,85 @@
+/**
+ * The files station's shapes — declared once, imported type-only by
+ * `tend.station.ts` and `backend.ts`, so the compiler checks the contract
+ * Tend refuses to know (§5, §8). A copy-owner writing a view against these
+ * actions imports them here too.
+ *
+ * Positions follow the file-authoring precedent: lines 1-based, columns
+ * 0-based UTF-16 code units excluding the terminator, ranges start-inclusive
+ * and end-exclusive. See backend-contract.md for every action's shape.
+ */
+
+export type FilesPosition = { readonly line: number; readonly column: number }
+export type FilesRange = { readonly start: FilesPosition; readonly end: FilesPosition }
+
+/** A configured root as the draw labels it: `name` is the key every action
+ *  takes, `label` the word people see. */
+export type FilesRoot = { readonly name: string; readonly label: string }
+
+/** Whether `filesComplete` is served by a real configured language server.
+ *  Explicit: an absent server is `off` with its reason, never pretended. */
+export type FilesLsp = { readonly kind: "on" } | { readonly kind: "off"; readonly reason: string }
+
+/** The agent's cue for one session: where it is pointing. A cue is shown
+ *  with an explicit Reveal press; it never moves the human on its own. */
+export type FilesReveal = {
+  readonly root: string
+  readonly path: string
+  readonly range?: FilesRange
+  readonly note?: string
+  /** The saved revision the agent looked at, when it knows it. */
+  readonly revision?: string
+  /** ISO time — a new `at` is a new cue even for the same path. */
+  readonly at: string
+  readonly by: "agent" | "station"
+}
+
+export type FilesDraw = {
+  readonly roots: readonly FilesRoot[]
+  readonly lsp: FilesLsp
+  /** Per-session reveal cue, keyed by session id. */
+  readonly reveal: Readonly<Record<string, FilesReveal>>
+}
+
+/** The default card shape (`tend/kit`'s default card reads this subset). */
+export type FilesCard = {
+  readonly title?: string
+  readonly chips?: readonly string[]
+  readonly tone?: "neutral" | "active" | "warning" | "critical"
+}
+
+/* ————— action inputs and answers (backend-contract.md) ————— */
+
+export type FilesListInput = { readonly sessionId: string; readonly root: string; readonly path: string }
+export type FilesListEntry = { readonly name: string; readonly kind: "file" | "directory" | "link" | "other"; readonly bytes?: number }
+export type FilesListAnswer = {
+  readonly root: string
+  readonly path: string
+  readonly entries: readonly FilesListEntry[]
+  readonly truncated: boolean
+  readonly limit: number
+}
+
+export type FilesReadInput = { readonly sessionId: string; readonly machine: string; readonly root: string; readonly path: string }
+export type FilesReadAnswer = { readonly revision: string; readonly text: string }
+
+export type FilesSaveInput = FilesReadInput & { readonly expectedRevision: string; readonly text: string }
+export type FilesSaveAnswer =
+  | { readonly kind: "saved"; readonly revision: string }
+  | { readonly kind: "conflict"; readonly saved: FilesReadAnswer }
+
+export type FilesCompleteInput = FilesReadInput & {
+  readonly editorId: string
+  readonly version: number
+  readonly text: string
+  readonly line: number
+  readonly column: number
+}
+export type FilesCompleteItem = {
+  readonly label: string
+  readonly text: string
+  readonly start: FilesPosition
+  readonly end: FilesPosition
+  readonly detail?: string
+}
+export type FilesCompleteAnswer = { readonly version: number; readonly items: readonly FilesCompleteItem[] }

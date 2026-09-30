@@ -9,79 +9,79 @@ import {
 } from "./board-stream"
 import type { TendBoardSnapshot } from "../../../protocol/src/client"
 
-test("a context's defaults ride the snapshot exactly, and a stray key inside them refuses the frame", () => {
-  const decodeOne = (context: unknown) => {
+test("a station's defaults ride the snapshot exactly, and a stray key inside them refuses the frame", () => {
+  const decodeOne = (station: unknown) => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, contexts: [context] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, stations: [station] }, 2))
     return world
   }
   const withModel = decodeOne(
-    wireContext({ defaults: { model: { provider: "litellm", modelId: "gpt-5.6" } } }),
+    wireStation({ defaults: { model: { provider: "litellm", modelId: "gpt-5.6" } } }),
   )
-  expect(withModel.snapshots[0]?.contexts[0]?.defaults).toEqual({
+  expect(withModel.snapshots[0]?.stations[0]?.defaults).toEqual({
     model: { provider: "litellm", modelId: "gpt-5.6" },
   })
-  expect("defaults" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
-  expect(decodeOne(wireContext({ defaults: { thinking: "high" } })).snapshots).toEqual([])
+  expect("defaults" in (decodeOne(wireStation()).snapshots[0]?.stations[0] ?? {})).toBe(false)
+  expect(decodeOne(wireStation({ defaults: { thinking: "high" } })).snapshots).toEqual([])
   expect(
-    decodeOne(wireContext({ defaults: { model: { provider: "litellm" } } })).snapshots,
+    decodeOne(wireStation({ defaults: { model: { provider: "litellm" } } })).snapshots,
   ).toEqual([])
 })
 
-test("a context's declared agent rides the snapshot as a program id (AG-03); an empty or non-string one refuses the frame", () => {
-  const decodeOne = (context: unknown) => {
+test("a station's declared agent rides the snapshot as a program id (AG-03); an empty or non-string one refuses the frame", () => {
+  const decodeOne = (station: unknown) => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, contexts: [context] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, stations: [station] }, 2))
     return world
   }
-  expect(decodeOne(wireContext({ agent: "claude-code" })).snapshots[0]?.contexts[0]?.agent).toBe("claude-code")
-  expect("agent" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
-  expect(decodeOne(wireContext({ agent: "" })).snapshots).toEqual([])
-  expect(decodeOne(wireContext({ agent: 7 })).snapshots).toEqual([])
+  expect(decodeOne(wireStation({ agent: "claude-code" })).snapshots[0]?.stations[0]?.agent).toBe("claude-code")
+  expect("agent" in (decodeOne(wireStation()).snapshots[0]?.stations[0] ?? {})).toBe(false)
+  expect(decodeOne(wireStation({ agent: "" })).snapshots).toEqual([])
+  expect(decodeOne(wireStation({ agent: 7 })).snapshots).toEqual([])
   /* The agent's face beside its id — its name and an authored mark — so
      the start picker wears it before any read; a face without the id, a
      name that is not one glance line and a mark that is not path data
      refuse the frame. */
   const face = { agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" }
-  expect(decodeOne(wireContext(face)).snapshots[0]?.contexts[0]).toMatchObject(face)
-  expect(decodeOne(wireContext({ agentLabel: "Acme agent" })).snapshots).toEqual([])
-  expect(decodeOne(wireContext({ agent: "acme-agent", agentLabel: "Acme\nagent" })).snapshots).toEqual([])
-  expect(decodeOne(wireContext({ agent: "acme-agent", agentIcon: "<svg/>" })).snapshots).toEqual([])
+  expect(decodeOne(wireStation(face)).snapshots[0]?.stations[0]).toMatchObject(face)
+  expect(decodeOne(wireStation({ agentLabel: "Acme agent" })).snapshots).toEqual([])
+  expect(decodeOne(wireStation({ agent: "acme-agent", agentLabel: "Acme\nagent" })).snapshots).toEqual([])
+  expect(decodeOne(wireStation({ agent: "acme-agent", agentIcon: "<svg/>" })).snapshots).toEqual([])
 })
 
-test("a context's owner rides the snapshot as its session id; a non-string owner refuses the frame", () => {
-  const decodeOne = (context: unknown) => {
+test("a station's owner rides the snapshot as its session id; a non-string owner refuses the frame", () => {
+  const decodeOne = (station: unknown) => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, contexts: [context] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, stations: [station] }, 2))
     return world
   }
-  expect(decodeOne(wireContext({ ownerSessionId: "sess-owner" })).snapshots[0]?.contexts[0]?.ownerSessionId).toBe("sess-owner")
-  expect("ownerSessionId" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
-  expect(decodeOne(wireContext({ ownerSessionId: 7 })).snapshots).toEqual([])
+  expect(decodeOne(wireStation({ ownerSessionId: "sess-owner" })).snapshots[0]?.stations[0]?.ownerSessionId).toBe("sess-owner")
+  expect("ownerSessionId" in (decodeOne(wireStation()).snapshots[0]?.stations[0] ?? {})).toBe(false)
+  expect(decodeOne(wireStation({ ownerSessionId: 7 })).snapshots).toEqual([])
 })
 
-test("a context's request counts ride the snapshot as two counts; anything else refuses the frame", () => {
-  const decodeOne = (context: unknown) => {
+test("a station's request counts ride the snapshot as two counts; anything else refuses the frame", () => {
+  const decodeOne = (station: unknown) => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, contexts: [context] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, stations: [station] }, 2))
     return world
   }
-  expect(decodeOne(wireContext({ requests: { waiting: 2, asked: 0 } })).snapshots[0]?.contexts[0]?.requests).toEqual({ waiting: 2, asked: 0 })
-  expect("requests" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
-  expect(decodeOne(wireContext({ requests: { waiting: 1 } })).snapshots).toEqual([])
-  expect(decodeOne(wireContext({ requests: { waiting: -1, asked: 0 } })).snapshots).toEqual([])
-  expect(decodeOne(wireContext({ requests: { waiting: 1, asked: 0, bodies: [] } })).snapshots).toEqual([])
+  expect(decodeOne(wireStation({ requests: { waiting: 2, asked: 0 } })).snapshots[0]?.stations[0]?.requests).toEqual({ waiting: 2, asked: 0 })
+  expect("requests" in (decodeOne(wireStation()).snapshots[0]?.stations[0] ?? {})).toBe(false)
+  expect(decodeOne(wireStation({ requests: { waiting: 1 } })).snapshots).toEqual([])
+  expect(decodeOne(wireStation({ requests: { waiting: -1, asked: 0 } })).snapshots).toEqual([])
+  expect(decodeOne(wireStation({ requests: { waiting: 1, asked: 0, bodies: [] } })).snapshots).toEqual([])
 })
 
-const wireContext = (overrides: Record<string, unknown> = {}) => ({
+const wireStation = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
   updatedRevision: 12,
@@ -96,7 +96,7 @@ const wireContext = (overrides: Record<string, unknown> = {}) => ({
       machine: "local",
       terminal: "zellij",
       mail: { revision: 0, count: 0 },
-      card: { context: { title: "PR #15" }, agent: null },
+      card: { station: { title: "PR #15" }, agent: null },
     },
   ],
   frame: null,
@@ -169,16 +169,16 @@ describe("createBoardStreamConsumer", () => {
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
-      snapshotLine({ revision: 1, contexts: [wireContext()] }, 2),
+      snapshotLine({ revision: 1, stations: [wireStation()] }, 2),
     )
     expect(world.failures).toEqual([])
     expect(world.snapshots.length).toBe(1)
     const [snapshot] = world.snapshots
     expect(snapshot.revision).toBe(1)
-    expect(snapshot.contexts[0].id).toBe("pr-babysitters")
-    expect(snapshot.contexts[0].updatedRevision).toBe(12)
-    expect(snapshot.contexts[0].draw).toEqual({ anything: ["opaque"] })
-    expect(snapshot.contexts[0].sessions[0].card.context).toEqual({
+    expect(snapshot.stations[0].id).toBe("pr-babysitters")
+    expect(snapshot.stations[0].updatedRevision).toBe(12)
+    expect(snapshot.stations[0].draw).toEqual({ anything: ["opaque"] })
+    expect(snapshot.stations[0].sessions[0].card.station).toEqual({
       title: "PR #15",
     })
   })
@@ -209,8 +209,8 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [
-            wireContext({
+          stations: [
+            wireStation({
               sessions: [
                 {
                   id: "sess-a1",
@@ -219,7 +219,7 @@ describe("createBoardStreamConsumer", () => {
                   machine: "local",
                   terminal: "zellij",
                   mail: { revision: 0, count: 0 },
-                  card: { context: null, agent: null },
+                  card: { station: null, agent: null },
                   conversation,
                 },
               ],
@@ -230,14 +230,14 @@ describe("createBoardStreamConsumer", () => {
       ),
     )
     expect(world.failures).toEqual([])
-    expect(world.snapshots[0].contexts[0].sessions[0].conversation).toEqual(
+    expect(world.snapshots[0].stations[0].sessions[0].conversation).toEqual(
       conversation,
     )
 
-    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(
-      Object.hasOwn(world.snapshots[1].contexts[0].sessions[0], "conversation"),
+      Object.hasOwn(world.snapshots[1].stations[0].sessions[0], "conversation"),
     ).toBe(false)
   })
 
@@ -247,8 +247,8 @@ describe("createBoardStreamConsumer", () => {
   test("a session's remembered desk rides the snapshot as bytes, unread; a desk that is not a string refuses the frame, named", () => {
     const withDesk = (desk: unknown) => ({
       revision: 1,
-      contexts: [
-        wireContext({
+      stations: [
+        wireStation({
           sessions: [
             {
               id: "sess-a1",
@@ -257,7 +257,7 @@ describe("createBoardStreamConsumer", () => {
               machine: "local",
               terminal: "zellij",
               mail: { revision: 0, count: 0 },
-              card: { context: null, agent: null },
+              card: { station: null, agent: null },
               desk,
             },
           ],
@@ -270,12 +270,12 @@ describe("createBoardStreamConsumer", () => {
     const bytes = 'not json { "opened": \u27e8desk\u27e9'
     consumer.receive(snapshotLine(withDesk(bytes), 2))
     expect(world.failures).toEqual([])
-    expect(world.snapshots[0].contexts[0].sessions[0].desk).toBe(bytes)
+    expect(world.snapshots[0].stations[0].sessions[0].desk).toBe(bytes)
 
     /* Absent is the ordinary case — a Worker nobody has arranged. */
-    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
-    expect(Object.hasOwn(world.snapshots[1].contexts[0].sessions[0], "desk")).toBe(false)
+    expect(Object.hasOwn(world.snapshots[1].stations[0].sessions[0], "desk")).toBe(false)
 
     const refusing = collect()
     const other = createBoardStreamConsumer(refusing.handlers)
@@ -293,8 +293,8 @@ describe("createBoardStreamConsumer", () => {
         snapshotLine(
           {
             revision: 1,
-            contexts: [
-              wireContext({
+            stations: [
+              wireStation({
                 sessions: [
                   {
                     id: "sess-plan",
@@ -303,7 +303,7 @@ describe("createBoardStreamConsumer", () => {
                     machine: "local",
                     terminal: "zellij",
                     mail: { revision: 0, count: 0 },
-                    card: { context: null, agent: null },
+                    card: { station: null, agent: null },
                     conversation,
                   },
                 ],
@@ -329,9 +329,9 @@ describe("createBoardStreamConsumer", () => {
     }
     const drawn = receive({ ...summary, boards: { plan: board } })
     expect(drawn.failures).toEqual([])
-    expect(drawn.snapshots[0].contexts[0].sessions[0].conversation?.boards).toEqual({ plan: board })
+    expect(drawn.snapshots[0].stations[0].sessions[0].conversation?.boards).toEqual({ plan: board })
     expect(
-      Object.hasOwn(receive(summary).snapshots[0].contexts[0].sessions[0].conversation!, "boards"),
+      Object.hasOwn(receive(summary).snapshots[0].stations[0].sessions[0].conversation!, "boards"),
     ).toBe(false)
 
     const stray = receive({
@@ -343,12 +343,12 @@ describe("createBoardStreamConsumer", () => {
     expect(receive({ ...summary, boards: {} }).failures[0]).toMatch(/at least one board/)
   })
 
-  test("a context's own boards ride the context whole; a stray key inside refuses the frame, named", () => {
-    const receive = (context: Record<string, unknown>) => {
+  test("a station's own boards ride the station whole; a stray key inside refuses the frame, named", () => {
+    const receive = (station: Record<string, unknown>) => {
       const world = collect()
       const consumer = createBoardStreamConsumer(world.handlers)
       opening(consumer)
-      consumer.receive(snapshotLine({ revision: 1, contexts: [wireContext(context)] }, 2))
+      consumer.receive(snapshotLine({ revision: 1, stations: [wireStation(station)] }, 2))
       return world
     }
     const board = {
@@ -361,14 +361,14 @@ describe("createBoardStreamConsumer", () => {
     }
     const drawn = receive({ boards: { "pr:3075": board } })
     expect(drawn.failures).toEqual([])
-    expect(drawn.snapshots[0].contexts[0].boards).toEqual({ "pr:3075": board })
-    expect(Object.hasOwn(receive({}).snapshots[0].contexts[0], "boards")).toBe(false)
+    expect(drawn.snapshots[0].stations[0].boards).toEqual({ "pr:3075": board })
+    expect(Object.hasOwn(receive({}).snapshots[0].stations[0], "boards")).toBe(false)
 
     const stray = receive({
       boards: { "pr:3075": { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } },
     })
     expect(stray.snapshots).toEqual([])
-    expect(stray.failures[0]).toMatch(/contexts\[0\]\.boards\.pr:3075\.shapes\[0\] carries an unknown key "fill"/)
+    expect(stray.failures[0]).toMatch(/stations\[0\]\.boards\.pr:3075\.shapes\[0\] carries an unknown key "fill"/)
   })
 
   test("a conversation glance outside the vocabulary is refused, named", () => {
@@ -380,8 +380,8 @@ describe("createBoardStreamConsumer", () => {
         snapshotLine(
           {
             revision: 1,
-            contexts: [
-              wireContext({
+            stations: [
+              wireStation({
                 sessions: [
                   {
                     id: "sess-a1",
@@ -390,7 +390,7 @@ describe("createBoardStreamConsumer", () => {
                     machine: "local",
                     terminal: "zellij",
                     mail: { revision: 0, count: 0 },
-                    card: { context: null, agent: null },
+                    card: { station: null, agent: null },
                     conversation,
                   },
                 ],
@@ -462,10 +462,10 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [wireContext()],
+          stations: [wireStation()],
           machinePins: [
             {
-              contextId: "pr-babysitters",
+              stationId: "pr-babysitters",
               pinned: "dev-brian",
               declared: "local",
             },
@@ -476,10 +476,10 @@ describe("createBoardStreamConsumer", () => {
     )
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].machinePins).toEqual([
-      { contextId: "pr-babysitters", pinned: "dev-brian", declared: "local" },
+      { stationId: "pr-babysitters", pinned: "dev-brian", declared: "local" },
     ])
 
-    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(world.snapshots[1].machinePins).toEqual([])
   })
@@ -490,7 +490,7 @@ describe("createBoardStreamConsumer", () => {
     opening(consumer)
     consumer.receive(
       snapshotLine(
-        { revision: 1, contexts: [wireContext()], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
+        { revision: 1, stations: [wireStation()], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
         2,
       ),
     )
@@ -508,10 +508,10 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [wireContext()],
+          stations: [wireStation()],
           machinePins: [
             {
-              contextId: "pr-babysitters",
+              stationId: "pr-babysitters",
               pinned: "dev-brian",
               declared: "local",
               since: "yesterday",
@@ -525,13 +525,13 @@ describe("createBoardStreamConsumer", () => {
     expect(world.failures[0]).toContain('machinePins[0] carries an unknown key "since"')
   })
 
-  test("a context without its live recency stamp is a protocol failure", () => {
+  test("a station without its live recency stamp is a protocol failure", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
-    const { updatedRevision: _, ...legacyContext } = wireContext()
+    const { updatedRevision: _, ...legacyStation } = wireStation()
     opening(consumer)
     consumer.receive(
-      snapshotLine({ revision: 12, contexts: [legacyContext] }, 2),
+      snapshotLine({ revision: 12, stations: [legacyStation] }, 2),
     )
     expect(world.snapshots).toEqual([])
     expect(world.failures[0]).toContain("updatedRevision")
@@ -544,11 +544,11 @@ describe("createBoardStreamConsumer", () => {
       const consumer = createBoardStreamConsumer(world.handlers)
       opening(consumer)
       consumer.receive(
-        snapshotLine({ revision: 12, contexts: [wireContext({ updatedRevision })] }, 2),
+        snapshotLine({ revision: 12, stations: [wireStation({ updatedRevision })] }, 2),
       )
       expect(world.snapshots).toEqual([])
       expect(world.failures[0]).toContain(
-        "contexts[0].updatedRevision must be a non-negative integer",
+        "stations[0].updatedRevision must be a non-negative integer",
       )
     },
   )
@@ -601,13 +601,13 @@ describe("createBoardStreamConsumer", () => {
     ])
   })
 
-  test("an unknown key on a context is a labeled protocol failure, never a silent skip", () => {
+  test("an unknown key on a station is a labeled protocol failure, never a silent skip", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
       snapshotLine(
-        { revision: 1, contexts: [wireContext({ surprise: true })] },
+        { revision: 1, stations: [wireStation({ surprise: true })] },
         2,
       ),
     )
@@ -625,8 +625,8 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [
-            wireContext({
+          stations: [
+            wireStation({
               sessions: [
                 {
                   id: "sess-a1",
@@ -635,7 +635,7 @@ describe("createBoardStreamConsumer", () => {
                   machine: "local",
                   terminal: "zellij",
                   mail: { revision: 4, count: 3 },
-                  card: { context: null, agent: null },
+                  card: { station: null, agent: null },
                 },
               ],
             }),
@@ -645,27 +645,27 @@ describe("createBoardStreamConsumer", () => {
       ),
     )
     expect(world.failures).toEqual([])
-    expect(world.snapshots[0]!.contexts[0]!.sessions[0]!.mail).toEqual({
+    expect(world.snapshots[0]!.stations[0]!.sessions[0]!.mail).toEqual({
       revision: 4,
       count: 3,
     })
 
-    const withoutMail = wireContext()
+    const withoutMail = wireStation()
     delete (withoutMail.sessions[0] as Record<string, unknown>).mail
     consumer.receive(
-      snapshotLine({ revision: 2, contexts: [withoutMail] }, 3),
+      snapshotLine({ revision: 2, stations: [withoutMail] }, 3),
     )
     expect(world.snapshots).toHaveLength(1)
-    expect(world.failures[0]).toContain('contexts[0].sessions[0] is missing "mail"')
+    expect(world.failures[0]).toContain('stations[0].sessions[0] is missing "mail"')
 
-    const negative = wireContext()
+    const negative = wireStation()
     ;(negative.sessions[0] as Record<string, unknown>).mail = {
       revision: -1,
       count: 0,
     }
-    consumer.receive(snapshotLine({ revision: 3, contexts: [negative] }, 4))
+    consumer.receive(snapshotLine({ revision: 3, stations: [negative] }, 4))
     expect(world.failures[1]).toContain(
-      "contexts[0].sessions[0].mail.revision must be a non-negative integer",
+      "stations[0].sessions[0].mail.revision must be a non-negative integer",
     )
   })
 
@@ -673,54 +673,54 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const titled = wireContext()
+    const titled = wireStation()
     ;(titled.sessions[0] as Record<string, unknown>).subtitle = "Kimi K2 · Modal"
-    consumer.receive(snapshotLine({ revision: 1, contexts: [titled] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, stations: [titled] }, 2))
     expect(world.failures).toEqual([])
-    expect(world.snapshots[0]!.contexts[0]!.sessions[0]!.subtitle).toBe("Kimi K2 · Modal")
-    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    expect(world.snapshots[0]!.stations[0]!.sessions[0]!.subtitle).toBe("Kimi K2 · Modal")
+    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
-    expect(world.snapshots[1]!.contexts[0]!.sessions[0]).not.toHaveProperty("subtitle")
-    const empty = wireContext()
+    expect(world.snapshots[1]!.stations[0]!.sessions[0]).not.toHaveProperty("subtitle")
+    const empty = wireStation()
     ;(empty.sessions[0] as Record<string, unknown>).subtitle = 7
-    consumer.receive(snapshotLine({ revision: 3, contexts: [empty] }, 4))
-    expect(world.failures[0]).toContain("contexts[0].sessions[0].subtitle must be a string")
+    consumer.receive(snapshotLine({ revision: 3, stations: [empty] }, 4))
+    expect(world.failures[0]).toContain("stations[0].sessions[0].subtitle must be a string")
   })
 
   test("a session's refs ride the board; a line without them decodes the same; a ref the board cannot read is refused by name", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { context: "backlog", desk: "TEN-12" } }
-    const onSubject = wireContext()
+    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { station: "backlog", desk: "TEN-12" } }
+    const onSubject = wireStation()
     ;(onSubject.sessions[0] as Record<string, unknown>).refs = [onTicket, { kind: "pr", id: "41" }]
-    consumer.receive(snapshotLine({ revision: 1, contexts: [onSubject] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, stations: [onSubject] }, 2))
     expect(world.failures).toEqual([])
-    expect(world.snapshots[0]!.contexts[0]!.sessions[0]!.refs).toEqual([onTicket, { kind: "pr", id: "41" }])
-    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    expect(world.snapshots[0]!.stations[0]!.sessions[0]!.refs).toEqual([onTicket, { kind: "pr", id: "41" }])
+    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
-    expect(world.snapshots[1]!.contexts[0]!.sessions[0]).not.toHaveProperty("refs")
-    const nameless = wireContext()
+    expect(world.snapshots[1]!.stations[0]!.sessions[0]).not.toHaveProperty("refs")
+    const nameless = wireStation()
     ;(nameless.sessions[0] as Record<string, unknown>).refs = [{ id: "41" }]
-    consumer.receive(snapshotLine({ revision: 3, contexts: [nameless] }, 4))
-    expect(world.failures[0]).toContain('contexts[0].sessions[0].refs[0] is missing "kind"')
-    const strayTarget = wireContext()
-    ;(strayTarget.sessions[0] as Record<string, unknown>).refs = [{ kind: "pr", id: "41", target: { context: "prs", desk: "41", tab: "x" } }]
-    consumer.receive(snapshotLine({ revision: 4, contexts: [strayTarget] }, 5))
-    expect(world.failures[1]).toContain('contexts[0].sessions[0].refs[0].target carries an unknown key "tab"')
+    consumer.receive(snapshotLine({ revision: 3, stations: [nameless] }, 4))
+    expect(world.failures[0]).toContain('stations[0].sessions[0].refs[0] is missing "kind"')
+    const strayTarget = wireStation()
+    ;(strayTarget.sessions[0] as Record<string, unknown>).refs = [{ kind: "pr", id: "41", target: { station: "prs", desk: "41", tab: "x" } }]
+    consumer.receive(snapshotLine({ revision: 4, stations: [strayTarget] }, 5))
+    expect(world.failures[1]).toContain('stations[0].sessions[0].refs[0].target carries an unknown key "tab"')
   })
 
   test("a session's input revision reaches views, while an invalid one refuses the frame", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const changed = wireContext()
+    const changed = wireStation()
     ;(changed.sessions[0] as Record<string, unknown>).inputRevision = 4
-    consumer.receive(snapshotLine({ revision: 1, contexts: [changed] }, 2))
-    expect(world.snapshots[0]?.contexts[0]?.sessions[0]?.inputRevision).toBe(4)
-    const invalid = wireContext()
+    consumer.receive(snapshotLine({ revision: 1, stations: [changed] }, 2))
+    expect(world.snapshots[0]?.stations[0]?.sessions[0]?.inputRevision).toBe(4)
+    const invalid = wireStation()
     ;(invalid.sessions[0] as Record<string, unknown>).inputRevision = -1
-    consumer.receive(snapshotLine({ revision: 2, contexts: [invalid] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, stations: [invalid] }, 3))
     expect(world.failures[0]).toContain("inputRevision must be a non-negative integer")
   })
 
@@ -733,8 +733,8 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [
-            wireContext({
+          stations: [
+            wireStation({
               draw: oddDraw,
               sessions: [
                 {
@@ -744,7 +744,7 @@ describe("createBoardStreamConsumer", () => {
                   machine: "local",
                   terminal: "tmux",
                   mail: { revision: 0, count: 0 },
-                  card: { context: oddDraw, agent: oddDraw },
+                  card: { station: oddDraw, agent: oddDraw },
                 },
               ],
             }),
@@ -754,8 +754,8 @@ describe("createBoardStreamConsumer", () => {
       ),
     )
     expect(world.failures).toEqual([])
-    expect(world.snapshots[0].contexts[0].draw).toEqual(oddDraw)
-    expect(world.snapshots[0].contexts[0].sessions[0].card.agent).toEqual(
+    expect(world.snapshots[0].stations[0].draw).toEqual(oddDraw)
+    expect(world.snapshots[0].stations[0].sessions[0].card.agent).toEqual(
       oddDraw,
     )
   })
@@ -768,8 +768,8 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [
-            wireContext({ frame: { kind: "vibes-off", detail: "no" } }),
+          stations: [
+            wireStation({ frame: { kind: "vibes-off", detail: "no" } }),
           ],
         },
         2,
@@ -787,8 +787,8 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [
-            wireContext({
+          stations: [
+            wireStation({
               frame: { kind: "loop-failing", detail: "poll: gh timeout" },
             }),
           ],
@@ -796,7 +796,7 @@ describe("createBoardStreamConsumer", () => {
         2,
       ),
     )
-    expect(world.snapshots[0].contexts[0].frame).toEqual({
+    expect(world.snapshots[0].stations[0].frame).toEqual({
       kind: "loop-failing",
       detail: "poll: gh timeout",
     })
@@ -806,9 +806,9 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 5, contexts: [] }, 2))
-    consumer.receive(snapshotLine({ revision: 3, contexts: [] }, 3))
-    consumer.receive(snapshotLine({ revision: 6, contexts: [] }, 4))
+    consumer.receive(snapshotLine({ revision: 5, stations: [] }, 2))
+    consumer.receive(snapshotLine({ revision: 3, stations: [] }, 3))
+    consumer.receive(snapshotLine({ revision: 6, stations: [] }, 4))
     expect(world.snapshots.map((snapshot) => snapshot.revision)).toEqual([
       5, 6,
     ])
@@ -819,7 +819,7 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, contexts: [] }, 5))
+    consumer.receive(snapshotLine({ revision: 1, stations: [] }, 5))
     expect(world.failures.length).toBe(1)
   })
 
@@ -843,15 +843,15 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [
-            wireContext({
+          stations: [
+            wireStation({
               sessions: [
                 {
                   id: "s",
                   displayName: "S",
                   alive: true,
                   machine: "local",
-                  card: { context: null, agent: null },
+                  card: { station: null, agent: null },
                 },
               ],
             }),
@@ -872,8 +872,8 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [
-            wireContext({
+          stations: [
+            wireStation({
               view: { href: "/v1/views/x/abc", fingerprint: "abc" },
             }),
           ],
@@ -881,7 +881,7 @@ describe("createBoardStreamConsumer", () => {
         2,
       ),
     )
-    expect(world.snapshots[0].contexts[0].view).toEqual({
+    expect(world.snapshots[0].stations[0].view).toEqual({
       href: "/v1/views/x/abc",
       fingerprint: "abc",
     })
@@ -895,14 +895,14 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          contexts: [
-            wireContext({ pendingVersion: { fingerprint: "ready456" } }),
+          stations: [
+            wireStation({ pendingVersion: { fingerprint: "ready456" } }),
           ],
         },
         2,
       ),
     )
-    expect(world.snapshots[0].contexts[0].pendingVersion).toEqual({
+    expect(world.snapshots[0].stations[0].pendingVersion).toEqual({
       fingerprint: "ready456",
     })
   })
@@ -911,7 +911,7 @@ describe("createBoardStreamConsumer", () => {
 test("a framed board larger than the old line cap publishes its opaque draw atomically", async () => {
   const world = collect(); const consumer = createBoardStreamByteConsumer(world.handlers)
   opening({ receive: event => { consumer.receive(new TextEncoder().encode(JSON.stringify(event) + "\n")) } })
-  const snapshot = { revision: 1, contexts: [wireContext({ draw: { opaque: "x".repeat(5 * 1024 * 1024) } })] }
+  const snapshot = { revision: 1, stations: [wireStation({ draw: { opaque: "x".repeat(5 * 1024 * 1024) } })] }
   const records = await Array.fromAsync(encodeStreamObject(snapshotLine(snapshot, 2), { maxObjectBytes: STREAM_BOARD_MAX_BYTES }))
   for (const record of records.slice(0,-1)) { await consumer.receive(record); expect(world.snapshots).toHaveLength(0) }
   await consumer.receive(records.at(-1)!); expect(world.snapshots[0]).toEqual({ ...snapshot, machinePins: [] }); expect(world.failures).toEqual([]); consumer.cancel()

@@ -5,15 +5,15 @@
  * One verb, an ordered list of ops, both hands alike: the user drags a
  * rect, the agent adds one, a linked worker draws its child — all arrive
  * here as the same ops. The scope rule is the only place a caller's
- * identity matters: a board is patched by the user, by context code, by
+ * identity matters: a board is patched by the user, by station code, by
  * the conversation that owns it, and by any session currently linked on
  * it (so a worker can draw where it was drawn). Anyone else is refused.
  *
  * A board has one of two owners. A conversation's boards live on its run
- * and follow it into the archive; a context's own boards (prs draws one
- * per PR) live on the context record, outlive every lane that drew on
- * them, and keep no history — a context patches its own, and so does any
- * session hosted in that context.
+ * and follow it into the archive; a station's own boards (prs draws one
+ * per PR) live on the station record, outlive every lane that drew on
+ * them, and keep no history — a station patches its own, and so does any
+ * session hosted in that station.
  *
  * The bounds live in the pure update so the writer's serialized queue is
  * what makes a board's revision monotonic. Over any bound the patch refuses
@@ -25,7 +25,7 @@ import {
   BOARD_MAX_NAME_CHARS,
   BOARD_MAX_OPS_PER_PATCH,
   BOARD_MAX_SHAPES,
-  BOARDS_MAX_PER_CONTEXT,
+  BOARDS_MAX_PER_STATION,
   BOARDS_MAX_PER_SESSION,
   cloneBoard,
   decodeBoardShape,
@@ -42,7 +42,7 @@ import { fitBoxToText } from "../../../../packages/boards/src/board-text"
 import { routeBoard } from "../../../../packages/boards/src/board-route"
 import type { MailCaller } from "./session-mail"
 import type {
-  ContextRecord,
+  StationRecord,
   ConversationRunRecord,
   RunRecord,
   SessionRecord,
@@ -92,8 +92,8 @@ export const findLive = (
   document: StateDocument,
   id: string,
 ): SessionRecord | undefined => {
-  for (const context of document.contexts) {
-    const session = context.sessions.find((candidate) => candidate.id === id)
+  for (const station of document.stations) {
+    const session = station.sessions.find((candidate) => candidate.id === id)
     if (session !== undefined) return session
   }
   return undefined
@@ -268,7 +268,7 @@ const assertExpectedBoardRevision = (
   }
 }
 
-/** The scope rule (Q12b), in one place: the user and context code draw
+/** The scope rule (Q12b), in one place: the user and station code draw
  *  anywhere; a session draws on its own boards and on any board it is
  *  linked on. */
 export const assertMayDraw = (
@@ -288,44 +288,44 @@ export const assertMayDraw = (
   }
 }
 
-/** The context a session is hosted in right now, or undefined when it is
- *  not on the board — a session's reach onto its context's boards follows
+/** The station a session is hosted in right now, or undefined when it is
+ *  not on the board — a session's reach onto its station's boards follows
  *  the document, never the input. */
-const hostingContextOf = (document: StateDocument, sessionId: string): string | undefined =>
-  document.contexts.find((context) =>
-    context.sessions.some((session) => session.id === sessionId),
+const hostingStationOf = (document: StateDocument, sessionId: string): string | undefined =>
+  document.stations.find((station) =>
+    station.sessions.some((session) => session.id === sessionId),
   )?.id
 
-/** The scope rule for a context's own boards: the user and the owning
- *  context draw; a session draws when it is hosted in that context or
- *  linked on the board. Any other context or session is refused. */
-export const assertMayDrawContextBoard = (
+/** The scope rule for a station's own boards: the user and the owning
+ *  station draw; a session draws when it is hosted in that station or
+ *  linked on the board. Any other station or session is refused. */
+export const assertMayDrawStationBoard = (
   document: StateDocument,
-  context: ContextRecord,
+  station: StationRecord,
   boardId: string,
   caller: BoardCaller,
 ): void => {
   if (caller.kind === "user") return
-  if (caller.kind === "context") {
-    if (caller.contextId === context.id) return
+  if (caller.kind === "station") {
+    if (caller.stationId === station.id) return
     speakably(
-      `A context draws on its own boards; "${caller.contextId}" does not hold "${context.id}/${boardId}".`,
+      `A station draws on its own boards; "${caller.stationId}" does not hold "${station.id}/${boardId}".`,
     )
   }
   /* A paired phone is the user's own hand, like the socket. */
   if (caller.kind !== "agent") return
-  if (hostingContextOf(document, caller.sessionId) === context.id) return
-  if (linkedOn(ownBoard(context.boards, boardId), caller.sessionId)) return
+  if (hostingStationOf(document, caller.sessionId) === station.id) return
+  if (linkedOn(ownBoard(station.boards, boardId), caller.sessionId)) return
   speakably(
-    `A session draws on its own boards, on a board it is linked on, or on its context's boards; "${caller.sessionId}" is none of those for "${context.id}/${boardId}".`,
+    `A session draws on its own boards, on a board it is linked on, or on its station's boards; "${caller.sessionId}" is none of those for "${station.id}/${boardId}".`,
   )
 }
 
 /** A close is the person's to make while the board holds the person's
  *  unsent drafts: to any other hand the drafts are unreadable, and a drop
  *  would take them out of the person's reach — into a session's history no
- *  surface lists, or, for a context board that keeps no history, gone. The
- *  refusal says only that drafts stand, never a word of them. A context
+ *  surface lists, or, for a station board that keeps no history, gone. The
+ *  refusal says only that drafts stand, never a word of them. A station
  *  board's drop is also permanent for the person's sent threads, so another
  *  hand closes it only once each one is resolved. */
 const assertMayClose = (
@@ -345,30 +345,30 @@ const assertMayClose = (
   const open = comments.filter((comment) => comment.state === "sent").length
   if (permanent && open > 0) {
     speakably(
-      `The board "${boardId}" holds ${open} open comment${open === 1 ? "" : "s"} of the person's, and a context board keeps no history; resolve ${open === 1 ? "it" : "them"} before closing the board.`,
+      `The board "${boardId}" holds ${open} open comment${open === 1 ? "" : "s"} of the person's, and a station board keeps no history; resolve ${open === 1 ? "it" : "them"} before closing the board.`,
     )
   }
 }
 
 /** The holder a patch or read names: a conversation (the caller's own for
- *  a session credential) or a context. Never both. */
+ *  a session credential) or a station. Never both. */
 export type BoardHolder =
   | { kind: "session"; sessionId: string; run: Extract<RunRecord, { kind: "conversation" }> }
-  | { kind: "context"; context: ContextRecord }
+  | { kind: "station"; station: StationRecord }
 
 export const resolveHolder = (
   document: StateDocument,
-  asked: { session?: string; context?: string },
+  asked: { session?: string; station?: string },
   caller: BoardCaller,
   missing: string,
 ): BoardHolder => {
-  if (asked.session !== undefined && asked.context !== undefined) {
-    speakably("A board belongs to a session or to a context — name one, not both.")
+  if (asked.session !== undefined && asked.station !== undefined) {
+    speakably("A board belongs to a session or to a station — name one, not both.")
   }
-  if (asked.context !== undefined) {
-    const context = document.contexts.find((candidate) => candidate.id === asked.context)
-    if (context === undefined) speakably(`The context "${asked.context}" is not on the board.`)
-    return { kind: "context", context }
+  if (asked.station !== undefined) {
+    const station = document.stations.find((candidate) => candidate.id === asked.station)
+    if (station === undefined) speakably(`The station "${asked.station}" is not on the board.`)
+    return { kind: "station", station }
   }
   let sessionId: string
   if (asked.session !== undefined) sessionId = asked.session
@@ -424,9 +424,9 @@ export const linkShapeInDocument = (
   const ownerId = validateSpawnLink(document, link, caller)
   return {
     ...document,
-    contexts: document.contexts.map((context) => ({
-      ...context,
-      sessions: context.sessions.map((session) => {
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session) => {
         if (session.id !== ownerId || session.run?.kind !== "conversation") return session
         const run = session.run
         const board = run.boards![link.board]!
@@ -455,9 +455,9 @@ export const unlinkSessionInDocument = (
   sessionId: string,
 ): StateDocument => ({
   ...document,
-  contexts: document.contexts.map((context) => ({
-    ...context,
-    sessions: context.sessions.map((session) => {
+  stations: document.stations.map((station) => ({
+    ...station,
+    sessions: station.sessions.map((session) => {
       const run = session.run
       if (run?.kind !== "conversation") return session
       let touched = false
@@ -504,7 +504,7 @@ export const unlinkSessionInDocument = (
 })
 
 /** The hand behind a patch, for the selection it may set: a session's
- *  credential is that session; the user and context code are the user. */
+ *  credential is that session; the user and station code are the user. */
 export const selectorOf = (caller: BoardCaller): BoardSelector =>
   caller.kind === "agent" ? { session: caller.sessionId } : "user"
 
@@ -797,12 +797,12 @@ export const createSessionBoards = (options: {
     const boardId = decoded.board as string
     const asked = {
       session: decoded.session as string | undefined,
-      context: decoded.context as string | undefined,
+      station: decoded.station as string | undefined,
     }
     /* A session credential implies its own conversation; the user and
-       context code hold the socket, not a conversation, so they name one —
-       or a context — before the ops are even read. */
-    if (asked.session === undefined && asked.context === undefined && caller.kind !== "agent") {
+       station code hold the socket, not a conversation, so they name one —
+       or a station — before the ops are even read. */
+    if (asked.session === undefined && asked.station === undefined && caller.kind !== "agent") {
       speakably("board.patch needs the session whose board to draw on.")
     }
     const ops = decodeOps(decoded.ops as unknown[])
@@ -827,30 +827,30 @@ export const createSessionBoards = (options: {
         caller,
         "board.patch needs the session whose board to draw on.",
       )
-      if (holder.kind === "context") {
-        const { context } = holder
-        assertMayDrawContextBoard(document, context, boardId, caller)
-        assertExpectedBoardRevision(context.boards, boardId, expectedRevision)
+      if (holder.kind === "station") {
+        const { station } = holder
+        assertMayDrawStationBoard(document, station, boardId, caller)
+        assertExpectedBoardRevision(station.boards, boardId, expectedRevision)
         if (ops.some((op) => op.op === "restore")) {
-          speakably("A context's boards keep no history; there is nothing to restore.")
+          speakably("A station's boards keep no history; there is nothing to restore.")
         }
-        assertMayClose(ownBoard(context.boards, boardId), boardId, ops, caller, true)
+        assertMayClose(ownBoard(station.boards, boardId), boardId, ops, caller, true)
         const boards = applyBoardPatch(
-          context.boards,
+          station.boards,
           boardId,
           ops,
           (id) => findLive(document, id) !== undefined,
           {
             selector: selectorOf(caller),
-            shelf: { limit: BOARDS_MAX_PER_CONTEXT, holder: `The context "${context.id}"` },
+            shelf: { limit: BOARDS_MAX_PER_STATION, holder: `The station "${station.id}"` },
             create,
           },
         )
-        const { boards: _old, ...rest } = context
+        const { boards: _old, ...rest } = station
         return {
           ...document,
-          contexts: document.contexts.map((candidate) =>
-            candidate.id === context.id
+          stations: document.stations.map((candidate) =>
+            candidate.id === station.id
               ? { ...rest, ...(boards === undefined ? {} : { boards }) }
               : candidate,
           ),
@@ -862,8 +862,8 @@ export const createSessionBoards = (options: {
       /* Judged here, inside the write, because this is where the document —
          and so the session's machine — is in hand. A retried write simply
          answers again from the document it was handed. */
-      const on = document.contexts
-        .flatMap((context) => context.sessions)
+      const on = document.stations
+        .flatMap((station) => station.sessions)
         .find((candidate) => candidate.id === sessionId)?.machine
       const cards = on === undefined ? undefined : cardsOf(ops, on)
       answer = cards === undefined ? {} : { cards }
@@ -944,9 +944,9 @@ export const createSessionBoards = (options: {
       }
       return {
         ...document,
-        contexts: document.contexts.map((context) => ({
-          ...context,
-          sessions: context.sessions.map((candidate) =>
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((candidate) =>
             candidate.id === sessionId ? withConversationRun(candidate, nextRun) : candidate,
           ),
         })),
@@ -968,7 +968,7 @@ export const createSessionBoards = (options: {
       document,
       {
         session: decoded.session as string | undefined,
-        context: decoded.context as string | undefined,
+        station: decoded.station as string | undefined,
       },
       caller,
       "board.read needs the session whose boards to read.",
@@ -976,18 +976,18 @@ export const createSessionBoards = (options: {
     /* The two holders read alike; only who may look, and how the holder is
        named, differ. */
     const held: BoardsRecord =
-      holder.kind === "context" ? (holder.context.boards ?? {}) : (holder.run.boards ?? {})
+      holder.kind === "station" ? (holder.station.boards ?? {}) : (holder.run.boards ?? {})
     const owner: BoardOwnerRef =
-      holder.kind === "context"
-        ? { context: holder.context.id }
+      holder.kind === "station"
+        ? { station: holder.station.id }
         : { session: holder.sessionId }
     const holderName =
-      holder.kind === "context"
-        ? `The context "${holder.context.id}"`
+      holder.kind === "station"
+        ? `The station "${holder.station.id}"`
         : `The session "${holder.sessionId}"`
     const assertMayLook = (id: string): void => {
-      if (holder.kind === "context") {
-        assertMayDrawContextBoard(document, holder.context, id, caller)
+      if (holder.kind === "station") {
+        assertMayDrawStationBoard(document, holder.station, id, caller)
       } else {
         assertMayDraw(holder.run, holder.sessionId, id, caller)
       }
@@ -1031,7 +1031,7 @@ export const createSessionBoards = (options: {
   const archived: SessionBoards["archived"] = async (input, caller) => {
     if (!isRecord(input)) speakably("boards.archived input must be an object.")
     for (const key of Object.keys(input)) {
-      if (key === "context") speakably("A context's boards keep no history.")
+      if (key === "station") speakably("A station's boards keep no history.")
       if (key !== "session") speakably(`boards.archived does not know the key "${key}".`)
     }
     const asked = input.session

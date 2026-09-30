@@ -11,7 +11,7 @@ import { join } from "node:path"
 import { startRelay } from "../../../relay/relay"
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
-import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { mintSealKey } from "./seal"
 import { digestSecret } from "./device-sessions"
 import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
@@ -96,11 +96,11 @@ const spawnSidecar = async (options: {
   readonly machineCredential?: object
 }): Promise<Sidecar> => {
   const stateDirectory = join(options.root, "state")
-  const contextsDirectory = join(options.root, "contexts")
+  const stationsDirectory = join(options.root, "stations")
   const socketPath = join(stateDirectory, "tend.sock")
   await Promise.all([
     mkdir(stateDirectory, { recursive: true, mode: 0o700 }),
-    mkdir(contextsDirectory, { recursive: true, mode: 0o700 }),
+    mkdir(stationsDirectory, { recursive: true, mode: 0o700 }),
   ])
   if (options.gatewayDocument !== undefined) {
     await writeFile(
@@ -150,8 +150,8 @@ const spawnSidecar = async (options: {
       new URL("../bootstrap/daemon-sidecar.ts", import.meta.url).pathname,
       "--socket-path",
       socketPath,
-      "--contexts-directory",
-      contextsDirectory,
+      "--stations-directory",
+      stationsDirectory,
       ...(options.phoneHomeMachineId === undefined
         ? []
         : ["--phone-home-machine-id", options.phoneHomeMachineId]),
@@ -215,7 +215,7 @@ const homeLine = async (sidecar: Sidecar, relayPort: number, home: string): Prom
 }
 
 const readBoardSnapshot = async (response: Response): Promise<{
-  readonly contexts: ReadonlyArray<{
+  readonly stations: ReadonlyArray<{
     readonly id?: unknown
     readonly sessions?: ReadonlyArray<{ readonly id?: unknown }>
   }>
@@ -235,15 +235,15 @@ const readBoardSnapshot = async (response: Response): Promise<{
         const line = JSON.parse(buffered.slice(0, newline)) as {
           readonly type?: unknown
           readonly snapshot?: {
-            readonly contexts?: ReadonlyArray<{
+            readonly stations?: ReadonlyArray<{
               readonly id?: unknown
               readonly sessions?: ReadonlyArray<{ readonly id?: unknown }>
             }>
           }
         }
         buffered = buffered.slice(newline + 1)
-        if (line.type === "snapshot" && Array.isArray(line.snapshot?.contexts)) {
-          return { contexts: line.snapshot.contexts }
+        if (line.type === "snapshot" && Array.isArray(line.snapshot?.stations)) {
+          return { stations: line.snapshot.stations }
         }
       }
     }
@@ -252,9 +252,9 @@ const readBoardSnapshot = async (response: Response): Promise<{
   }
 }
 
-const remoteContext = () => {
+const remoteStation = () => {
   const source = `
-import { defineContext, ssh, type Terminal } from "tend"
+import { defineStation, ssh, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
   spawn: () => ({ result: Promise.resolve("remote-1"), retire: async () => {} }),
@@ -262,7 +262,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake", "attach"] }),
 }
-export default defineContext({
+export default defineStation({
   id: "workers",
   title: "Remote workers",
   machine: ssh({ host: "dev-brian", terminal }),
@@ -270,15 +270,15 @@ export default defineContext({
 `
   const files = [
     {
-      path: "tend.context.ts",
+      path: "tend.station.ts",
       contents: Buffer.from(source).toString("base64"),
     },
   ]
   const identity = {
     machineId: REMOTE_MACHINE,
-    contextId: "workers",
+    stationId: "workers",
     fingerprint: "fp-phone-home-characterization",
-    transferDigest: digestEncodedContextTransferFiles(files),
+    transferDigest: digestEncodedStationTransferFiles(files),
   }
   return { ...identity, files }
 }
@@ -310,7 +310,7 @@ test("without an explicit remote selection, the Mac remains the only phone home"
       root: join(root, "remote"),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       machineId: REMOTE_MACHINE,
-      /* Even enabled latent state cannot turn a hosted context into B. */
+      /* Even enabled latent state cannot turn a hosted station into B. */
       gatewayDocument: {
         enabled: true,
         port: 0,
@@ -319,14 +319,14 @@ test("without an explicit remote selection, the Mac remains the only phone home"
       },
     })
 
-    const context = remoteContext()
-    const synced = await rpc(remote, "host.sync", context)
+    const station = remoteStation()
+    const synced = await rpc(remote, "host.sync", station)
     expect(synced.status).toBe(200)
     const activated = await rpc(remote, "host.activate", {
-      machineId: context.machineId,
-      contextId: context.contextId,
-      fingerprint: context.fingerprint,
-      transferDigest: context.transferDigest,
+      machineId: station.machineId,
+      stationId: station.stationId,
+      fingerprint: station.fingerprint,
+      transferDigest: station.transferDigest,
     })
     expect(activated.status).toBe(200)
 
@@ -381,20 +381,20 @@ test("an explicitly selected devbox is reachable straight through the relay with
       },
     })
 
-    const context = remoteContext()
+    const station = remoteStation()
     await eventually(() => {
       expect(relay.connectedHomes()).toEqual([MAC_HOME])
     })
     const line = await homeLine(remote, relay.port, MAC_HOME)
     for (const [name, input] of [
-      ["host.sync", context],
+      ["host.sync", station],
       [
         "host.activate",
         {
-          machineId: context.machineId,
-          contextId: context.contextId,
-          fingerprint: context.fingerprint,
-          transferDigest: context.transferDigest,
+          machineId: station.machineId,
+          stationId: station.stationId,
+          fingerprint: station.fingerprint,
+          transferDigest: station.transferDigest,
         },
       ],
     ] as const) {
@@ -402,19 +402,19 @@ test("an explicitly selected devbox is reachable straight through the relay with
       expect(refused.status, name).toBe(400)
       expect(await refused.json(), name).toEqual({
         error: {
-          message: "Remote context deployment is the desktop's alone.",
+          message: "Remote station deployment is the desktop's alone.",
         },
       })
     }
 
-    expect((await rpc(remote, "host.sync", context)).status).toBe(200)
+    expect((await rpc(remote, "host.sync", station)).status).toBe(200)
     expect(
       (
         await rpc(remote, "host.activate", {
-          machineId: context.machineId,
-          contextId: context.contextId,
-          fingerprint: context.fingerprint,
-          transferDigest: context.transferDigest,
+          machineId: station.machineId,
+          stationId: station.stationId,
+          fingerprint: station.fingerprint,
+          transferDigest: station.transferDigest,
         })
       ).status,
     ).toBe(200)
@@ -431,7 +431,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
       line,
       "sessions.spawn",
       {
-        contextId: "workers",
+        stationId: "workers",
         displayName: "From the phone",
         launch: { executable: "sh" },
       },
@@ -447,7 +447,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
       },
     })
     expect(stream.status).toBe(200)
-    expect((await readBoardSnapshot(stream)).contexts).toContainEqual(
+    expect((await readBoardSnapshot(stream)).stations).toContainEqual(
       expect.objectContaining({
         id: "workers",
         sessions: expect.arrayContaining([
@@ -634,7 +634,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
       },
     })
     expect(board.status).toBe(200)
-    expect((await readBoardSnapshot(board)).contexts).toEqual([])
+    expect((await readBoardSnapshot(board)).stations).toEqual([])
     expect((await line!.fetch("/v1/machines/seal-binding", { method: "POST", headers: { cookie: cookie!, "content-type": "application/json" }, body: JSON.stringify({ version: 1, machineId: REMOTE_MACHINE, installationId: MAC_HOME, machineRouteId: REMOTE_ROUTE }) })).status).toBe(403)
 
     expect(await stopSidecar(remote)).toEqual({ exitCode: 0, forced: false })
@@ -660,7 +660,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     const reopenedCookie = await authenticate(line!)
     const reopenedBoard = await line!.fetch("/v1/board/stream", { headers: { cookie: reopenedCookie } })
     expect(reopenedBoard.status).toBe(200)
-    expect((await readBoardSnapshot(reopenedBoard)).contexts).toEqual([])
+    expect((await readBoardSnapshot(reopenedBoard)).stations).toEqual([])
 
     // A durable rekey invalidates the cached pin. A new trusted handoff is required.
     expect(await stopSidecar(remote)).toEqual({ exitCode: 0, forced: false })

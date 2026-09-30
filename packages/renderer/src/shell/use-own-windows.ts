@@ -1,8 +1,8 @@
 /**
- * Windows of their own, as the main window keeps them: a context tab
- * carried past the edge opens as a window showing that context alone; a
+ * Windows of their own, as the main window keeps them: a station tab
+ * carried past the edge opens as a window showing that station alone; a
  * board tab the same, or — let go inside a standing board window's frame —
- * joins that window. A context tab leaves the strip and returns when its
+ * joins that window. A station tab leaves the strip and returns when its
  * window closes. A carried board puts its main workspace away; the app-bar
  * pen opens it again independently of the detached window. The board
  * remembers every window it carried out, so a quit reopens them. A board
@@ -28,7 +28,7 @@ import {
 import type { TendBoardSnapshot } from "../../../protocol/src/client"
 import {
   DETACHED_BOARD_SIZE,
-  DETACHED_CONTEXT_SIZE,
+  DETACHED_STATION_SIZE,
   detachedSubjectFromLabel,
   detachedWindowLabel,
   detachedWindowPort,
@@ -42,8 +42,8 @@ import {
 type ScreenPoint = { readonly x: number; readonly y: number }
 
 export interface OwnWindows {
-  /** A context tab carried out at a screen point. */
-  readonly detachContext: (contextId: string, screen: ScreenPoint) => void
+  /** A station tab carried out at a screen point. */
+  readonly detachStation: (stationId: string, screen: ScreenPoint) => void
   /** A board tab let go on the screens — from this window or from a board
    *  window (`from`). */
   readonly carryBoard: (ref: BoardRef, screen: ScreenPoint, from?: string) => Promise<void>
@@ -59,7 +59,7 @@ export interface OwnWindows {
 export const useOwnWindows = ({
   active,
   snapshot,
-  allContextIds,
+  allStationIds,
   tabsOf,
   closeTab,
   returnTab,
@@ -68,13 +68,13 @@ export const useOwnWindows = ({
   /** False in a window of its own: it keeps no memories and opens none. */
   readonly active: boolean
   readonly snapshot: TendBoardSnapshot | undefined
-  readonly allContextIds: readonly string[]
-  /** The tabs the workspace holds right now, for a returning context. */
+  readonly allStationIds: readonly string[]
+  /** The tabs the workspace holds right now, for a returning station. */
   readonly tabsOf: () => readonly string[] | null
   /** The tab leaves the strip once its window stands. */
-  readonly closeTab: (contextId: string) => void
+  readonly closeTab: (stationId: string) => void
   /** The tab returns where it stood when its window closes. */
-  readonly returnTab: (contextId: string, held: boolean) => void
+  readonly returnTab: (stationId: string, held: boolean) => void
   /** A board window asked for a session in this window's focused pane (a
    *  tab with ⌘). */
   readonly openSession?: (sessionId: string, how: "replace" | "tab") => void
@@ -99,16 +99,16 @@ export const useOwnWindows = ({
     else updateDetachedBoards(subject.id, left)
     void port.tellBoards(detachedWindowLabel(subject), left)
   }
-  const detachContext = (contextId: string, screen: ScreenPoint) => {
+  const detachStation = (stationId: string, screen: ScreenPoint) => {
     const port = detachedWindowPort()
     if (port === null || !active) return
-    const subject: DetachedSubject = { kind: "context", contextId }
-    const frame = frameForDrop(screen, DETACHED_CONTEXT_SIZE)
+    const subject: DetachedSubject = { kind: "station", stationId }
+    const frame = frameForDrop(screen, DETACHED_STATION_SIZE)
     rememberDetachedWindow({ subject, frame })
     /* The tab leaves only once the window stands; a refused window leaves
        the tab where it was. */
     void port.open(subject, frame).then(
-      () => closeTab(contextId),
+      () => closeTab(stationId),
       () => forgetDetachedWindow(subject),
     )
   }
@@ -186,7 +186,7 @@ export const useOwnWindows = ({
     }
   }, [active])
 
-  /* A window closed: a context's tab returns to the strip; a board window
+  /* A window closed: a station's tab returns to the strip; a board window
      closing — Bring back, ×, or the OS — brings its sheet back to the
      pane, silently (h8). */
   const returnTabRef = useRef(returnTab)
@@ -208,15 +208,15 @@ export const useOwnWindows = ({
         const opening = detachedSubjectFromLabel(label)
         if (opening === undefined) return
         const subject: DetachedSubject =
-          opening.kind === "context" ? opening : { ...opening, boards: [] }
-        const heldBoards = subject.kind === "context" ? [] : heldBoardsOf(label)
+          opening.kind === "station" ? opening : { ...opening, boards: [] }
+        const heldBoards = subject.kind === "station" ? [] : heldBoardsOf(label)
         forgetDetachedWindow(subject)
-        if (subject.kind !== "context") {
+        if (subject.kind !== "station") {
           for (const ref of heldBoards) openBoardWorkspace(ref.sessionId)
           return
         }
         const tabs = tabsOfRef.current()
-        returnTabRef.current(subject.contextId, tabs !== null && tabs.includes(subject.contextId))
+        returnTabRef.current(subject.stationId, tabs !== null && tabs.includes(subject.stationId))
       })
       .then((stop) => {
         if (cancelled) stop()
@@ -236,11 +236,11 @@ export const useOwnWindows = ({
     reopened.current = true
     const port = detachedWindowPort()
     const sessionIds = new Set(
-      snapshot.contexts.flatMap((context) => context.sessions.map((session) => session.id)),
+      snapshot.stations.flatMap((station) => station.sessions.map((session) => session.id)),
     )
     const boardsOf = new Map(
-      snapshot.contexts.flatMap((context) =>
-        context.sessions.map((session) => [session.id, session.conversation?.boards] as const),
+      snapshot.stations.flatMap((station) =>
+        station.sessions.map((session) => [session.id, session.conversation?.boards] as const),
       ),
     )
     for (const memory of readBoardPreferences().detached ?? []) {
@@ -258,8 +258,8 @@ export const useOwnWindows = ({
         }
       }
       const stands =
-        subject.kind === "context"
-          ? allContextIds.includes(subject.contextId)
+        subject.kind === "station"
+          ? allStationIds.includes(subject.stationId)
           : subject.boards.length > 0
       if (!stands || port === null) {
         forgetDetachedWindow(subject)
@@ -274,7 +274,7 @@ export const useOwnWindows = ({
         () => forgetDetachedWindow(subject),
       )
     }
-  }, [snapshot, active, allContextIds])
+  }, [snapshot, active, allStationIds])
 
-  return { detachContext, carryBoard, bringBack, monitorOf }
+  return { detachStation, carryBoard, bringBack, monitorOf }
 }

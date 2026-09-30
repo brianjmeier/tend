@@ -18,14 +18,14 @@ afterEach(cleanup)
 const noop = () => {}
 const handlersWith = (over: Partial<SidebarHandlers> = {}): SidebarHandlers => ({
   onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-  onSettings: noop, onMachines: noop, onAddContext: noop, onRow: noop,
+  onSettings: noop, onMachines: noop, onAddStation: noop, onRow: noop,
   onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
   onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
   onSectionMenu: noop, onRetryFrame: noop, ...over,
 })
 
-const section = (contextId: string, title: string): SidebarSectionModel => ({
-  contextId,
+const section = (stationId: string, title: string): SidebarSectionModel => ({
+  stationId,
   title,
   icon: "users",
   count: 0,
@@ -45,7 +45,7 @@ const stations = (): readonly SidebarSectionModel[] => [
   section("review", "Review"),
 ]
 
-const mount = (over: { readonly phone?: boolean; readonly onSortStations?: (contextIds: readonly string[]) => void } = {}) =>
+const mount = (over: { readonly phone?: boolean; readonly onSortStations?: (stationIds: readonly string[]) => void } = {}) =>
   render(
     <Sidebar
       sections={stations()}
@@ -77,7 +77,7 @@ describe("sorting the stations", () => {
 
   test("the keyboard moves a station down: Space picks it up, ArrowDown walks it, Enter leaves it there", () => {
     const orders: (readonly string[])[] = []
-    const view = mount({ onSortStations: (contextIds) => orders.push(contextIds) })
+    const view = mount({ onSortStations: (stationIds) => orders.push(stationIds) })
     const grip = grips(view.container)[0]!
     fireEvent.keyDown(grip, { key: " " })
     fireEvent.keyDown(grip, { key: "ArrowDown" })
@@ -87,7 +87,7 @@ describe("sorting the stations", () => {
 
   test("Escape puts the station back and reports no move", () => {
     const orders: (readonly string[])[] = []
-    const view = mount({ onSortStations: (contextIds) => orders.push(contextIds) })
+    const view = mount({ onSortStations: (stationIds) => orders.push(stationIds) })
     const grip = grips(view.container)[0]!
     fireEvent.keyDown(grip, { key: " " })
     fireEvent.keyDown(grip, { key: "ArrowDown" })

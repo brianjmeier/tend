@@ -9,7 +9,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import type { AgentProgram } from "../../packages/tend/src/index"
 import { piSessionFileOf } from "../../packages/tend/src/pi-transport"
 import { verifyLaunchFiles } from "../../apps/daemon/src/conversations/launch-files"
-import { digestContextTransferBytes } from "../../apps/daemon/src/contexts/context-transfer"
+import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { bootIdentity } from "../../apps/daemon/src/conversations/process-groups"
 import { saveStateDocumentFile } from "../../apps/daemon/src/state/state-document-store"
 import { syncOwnerDirectory, writeOwnerFile } from "../../apps/daemon/src/state/owner-file"
@@ -57,32 +57,32 @@ const privateStatus = async (path: string, kind: "file" | "directory", mode: num
 }
 
 const sourcesOf = (programs: OfflinePiMigrationInput["programs"]): PiMigrationIntent["targetFiles"] =>
-  Object.fromEntries(Object.entries(programs).map(([contextId, program]) => {
-    if (program.id !== "pi") throw new Error(`The authored program for ${contextId} is not pi.`)
-    return [contextId, program.files ?? {}]
+  Object.fromEntries(Object.entries(programs).map(([stationId, program]) => {
+    if (program.id !== "pi") throw new Error(`The authored program for ${stationId} is not pi.`)
+    return [stationId, program.files ?? {}]
   }))
 
-const oldRecords = (document: StateDocument): Array<{ contextId: string; session: SessionRecord }> => [
-  ...document.contexts.flatMap((context) => context.sessions.map((session) => ({ contextId: context.id, session }))),
-  ...document.archived.map(({ contextId, session }) => ({ contextId, session })),
+const oldRecords = (document: StateDocument): Array<{ stationId: string; session: SessionRecord }> => [
+  ...document.stations.flatMap((station) => station.sessions.map((session) => ({ stationId: station.id, session }))),
+  ...document.archived.map(({ stationId, session }) => ({ stationId, session })),
 ].filter(({ session }) => session.run?.kind === "conversation" && OLD.has(session.run.program))
 
-const checkActiveSource = async (stateDirectory: string, contextId: string, machineId: string, proof: ActivePiSourceProof, shellAgentSha256: string): Promise<void> => {
-  await privateStatus(join(stateDirectory, "contexts"), "directory", 0o700)
-  const directory = join(stateDirectory, "contexts", contextId)
+const checkActiveSource = async (stateDirectory: string, stationId: string, machineId: string, proof: ActivePiSourceProof, shellAgentSha256: string): Promise<void> => {
+  await privateStatus(join(stateDirectory, "hosted-stations"), "directory", 0o700)
+  const directory = join(stateDirectory, "hosted-stations", stationId)
   await privateStatus(directory, "directory", 0o700)
   const path = join(directory, ".tend-host.json")
   await privateStatus(path, "file", 0o600)
   const raw = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>
-  if (raw.version !== 1 || raw.contextId !== contextId || raw.machineId !== machineId || raw.removed === true ||
+  if (raw.version !== 1 || (raw.stationId ?? raw.contextId) !== stationId || raw.machineId !== machineId || raw.removed === true ||
     raw.fingerprint !== proof.fingerprint || raw.transferDigest !== proof.transferDigest ||
     !Number.isSafeInteger(raw.activatedRevision) || Number(raw.activatedRevision) < 0) {
-    throw new Error(`The active authored Pi source for ${contextId} differs from its activation proof.`)
+    throw new Error(`The active authored Pi source for ${stationId} differs from its activation proof.`)
   }
   const shellAgent = join(directory, "lib", "shell-agent.ts")
   await privateStatus(shellAgent, "file", 0o600)
   if (sha(await readFile(shellAgent)) !== shellAgentSha256) {
-    throw new Error(`The active authored Pi shell agent for ${contextId} differs from its reviewed bytes.`)
+    throw new Error(`The active authored Pi shell agent for ${stationId} differs from its reviewed bytes.`)
   }
   const files: Array<{ path: string; bytes: Uint8Array }> = []
   let totalBytes = 0
@@ -90,26 +90,26 @@ const checkActiveSource = async (stateDirectory: string, contextId: string, mach
     for (const name of await readdir(at)) {
       if (prefix === "" && name === ".tend-host.json") continue
       const logical = prefix === "" ? name : `${prefix}/${name}`
-      if (logical.includes("..") || logical.includes("\\") || logical.includes("\0")) throw new Error(`The active authored Pi source for ${contextId} has an unsafe path.`)
+      if (logical.includes("..") || logical.includes("\\") || logical.includes("\0")) throw new Error(`The active authored Pi source for ${stationId} has an unsafe path.`)
       const path = join(at, name)
       const found = await lstat(path)
-      if (found.isSymbolicLink() || found.uid !== process.getuid?.() || (found.mode & 0o077) !== 0) throw new Error(`The active authored Pi source for ${contextId} is unsafe.`)
+      if (found.isSymbolicLink() || found.uid !== process.getuid?.() || (found.mode & 0o077) !== 0) throw new Error(`The active authored Pi source for ${stationId} is unsafe.`)
       if (found.isDirectory()) { await walk(path, logical); continue }
       if (!found.isFile() || found.nlink !== 1 || files.length >= 4_096 || totalBytes + found.size > 64 * 1024 * 1024) {
-        throw new Error(`The active authored Pi source for ${contextId} exceeds its file custody bound.`)
+        throw new Error(`The active authored Pi source for ${stationId} exceeds its file custody bound.`)
       }
       const bytes = await readFile(path)
       const after = await lstat(path)
       if (after.dev !== found.dev || after.ino !== found.ino || after.size !== found.size || after.mtimeMs !== found.mtimeMs || after.ctimeMs !== found.ctimeMs) {
-        throw new Error(`The active authored Pi source for ${contextId} changed during inspection.`)
+        throw new Error(`The active authored Pi source for ${stationId} changed during inspection.`)
       }
       totalBytes += bytes.byteLength
       files.push({ path: logical, bytes })
     }
   }
   await walk(directory, "")
-  if (digestContextTransferBytes(files) !== proof.transferDigest) {
-    throw new Error(`The active authored Pi source for ${contextId} differs from its transferred bytes.`)
+  if (digestStationTransferBytes(files) !== proof.transferDigest) {
+    throw new Error(`The active authored Pi source for ${stationId} differs from its transferred bytes.`)
   }
 }
 
@@ -204,7 +204,7 @@ const proveNoConversationWriter = async (conversations: string): Promise<void> =
 }
 
 /** Derive the actual target argv for every old record without starting it. */
-const checkTargetCommand = (conversations: string, contextId: string, session: SessionRecord, program: AgentProgram, manifest: Readonly<Record<string, string>>): void => {
+const checkTargetCommand = (conversations: string, stationId: string, session: SessionRecord, program: AgentProgram, manifest: Readonly<Record<string, string>>): void => {
   const run = session.run
   if (run?.kind !== "conversation") throw new Error("A target Pi derivation has no conversation.")
   const stateDir = run.stateDir ?? join(conversations, session.id)
@@ -215,7 +215,7 @@ const checkTargetCommand = (conversations: string, contextId: string, session: S
     environment: { ...(session.launch.env ?? {}), PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: process.env.HOME ?? "/" },
   })
   if (launch.executable !== "/bin/sh" || !launch.args.some((arg) => arg.includes("nix develop --command"))) {
-    throw new Error(`The authored Pi program for ${contextId} does not derive the reviewed dev-shell launch.`)
+    throw new Error(`The authored Pi program for ${stationId} does not derive the reviewed dev-shell launch.`)
   }
 }
 
@@ -243,7 +243,7 @@ export const inspectOfflinePiMigration = async (input: OfflinePiMigrationInput):
   await proveNoConversationWriter(conversations)
   const transcriptOwners = new Map<string, string>()
   const everySession = [
-    ...restored.document.contexts.flatMap((context) => context.sessions),
+    ...restored.document.stations.flatMap((station) => station.sessions),
     ...restored.document.archived.map((entry) => entry.session),
   ]
   for (const session of everySession) {
@@ -256,19 +256,19 @@ export const inspectOfflinePiMigration = async (input: OfflinePiMigrationInput):
     if (prior !== undefined) throw new Error(`The old Pi sessions ${prior} and ${session.id} name the same transcript.`)
     transcriptOwners.set(path, session.id)
   }
-  for (const contextId of Object.keys(plan.manifests)) {
-    const proof = input.activeSources[contextId]
-    if (proof === undefined) throw new Error(`The authored Pi source for ${contextId} has no activation proof.`)
-    await checkActiveSource(input.stateDirectory, contextId, input.expectedMachineId, proof, input.expectedShellAgentSha256 ?? SHELL_AGENT_SHA256)
+  for (const stationId of Object.keys(plan.manifests)) {
+    const proof = input.activeSources[stationId]
+    if (proof === undefined) throw new Error(`The authored Pi source for ${stationId} has no activation proof.`)
+    await checkActiveSource(input.stateDirectory, stationId, input.expectedMachineId, proof, input.expectedShellAgentSha256 ?? SHELL_AGENT_SHA256)
   }
-  if (Object.keys(input.activeSources).some((contextId) => !Object.hasOwn(plan.manifests, contextId))) throw new Error("An activation proof names an unrelated context.")
-  for (const { contextId, session } of oldRecords(restored.document)) {
-    if (plan.skipped.some((entry) => entry.contextId === contextId && entry.id === session.id)) {
+  if (Object.keys(input.activeSources).some((stationId) => !Object.hasOwn(plan.manifests, stationId))) throw new Error("An activation proof names an unrelated station.")
+  for (const { stationId, session } of oldRecords(restored.document)) {
+    if (plan.skipped.some((entry) => entry.stationId === stationId && entry.id === session.id)) {
       await checkMissingHome(conversations, session)
       continue
     }
     await checkOldRecord(conversations, session)
-    checkTargetCommand(conversations, contextId, session, input.programs[contextId]!, plan.manifests[contextId]!)
+    checkTargetCommand(conversations, stationId, session, input.programs[stationId]!, plan.manifests[stationId]!)
   }
   const next = encodeStateDocumentFile(plan.document, input.expectedBuildId)
   return { original, originalSha, next, nextSha: sha(next), plan, stateDirectory: input.stateDirectory }
@@ -283,8 +283,8 @@ const run = async (argv: readonly string[]): Promise<void> => {
 const stageSources = async (checked: Checked, programs: OfflinePiMigrationInput["programs"]): Promise<void> => {
   const conversations = join(checked.stateDirectory, "conversations")
   const source = restoreStateDocument(JSON.parse(checked.original), { buildId: JSON.parse(checked.original).buildId, now: Date.now() }).document
-  for (const { contextId, session } of oldRecords(source)) {
-    if (checked.plan.skipped.some((entry) => entry.contextId === contextId && entry.id === session.id)) continue
+  for (const { stationId, session } of oldRecords(source)) {
+    if (checked.plan.skipped.some((entry) => entry.stationId === stationId && entry.id === session.id)) continue
     const directory = join(conversations, `${session.id}.launch-files`)
     try { await privateStatus(directory, "directory", 0o700) }
     catch (error) {
@@ -293,7 +293,7 @@ const stageSources = async (checked: Checked, programs: OfflinePiMigrationInput[
       await syncOwnerDirectory(conversations)
       await privateStatus(directory, "directory", 0o700)
     }
-    for (const [name, text] of Object.entries(programs[contextId]!.files ?? {})) {
+    for (const [name, text] of Object.entries(programs[stationId]!.files ?? {})) {
       const path = join(directory, `${sha(text)}-${name}`)
       try {
         const found = await privateStatus(path, "file", 0o600)
@@ -305,7 +305,7 @@ const stageSources = async (checked: Checked, programs: OfflinePiMigrationInput[
         await syncOwnerDirectory(directory)
       }
     }
-    await verifyLaunchFiles(conversations, session.id, checked.plan.manifests[contextId])
+    await verifyLaunchFiles(conversations, session.id, checked.plan.manifests[stationId])
   }
 }
 
@@ -358,11 +358,11 @@ export const applyOfflinePiMigration = async (
         manifests: planned.manifests, activeSources: input.activeSources,
       }
       if (JSON.stringify(receipt) !== JSON.stringify(expectedReceipt) || receipt.newSha256 !== expectedNew) throw new Error("The retained migration receipt differs from its backup and reviewed sources.")
-      for (const contextId of Object.keys(planned.manifests)) await checkActiveSource(input.stateDirectory, contextId, input.expectedMachineId, input.activeSources[contextId]!, input.expectedShellAgentSha256 ?? SHELL_AGENT_SHA256)
+      for (const stationId of Object.keys(planned.manifests)) await checkActiveSource(input.stateDirectory, stationId, input.expectedMachineId, input.activeSources[stationId]!, input.expectedShellAgentSha256 ?? SHELL_AGENT_SHA256)
       const conversations = join(input.stateDirectory, "conversations")
-      for (const { contextId, session } of oldRecords(before)) {
-        if (planned.skipped.some((entry) => entry.contextId === contextId && entry.id === session.id)) continue
-        await verifyLaunchFiles(conversations, session.id, planned.manifests[contextId])
+      for (const { stationId, session } of oldRecords(before)) {
+        if (planned.skipped.some((entry) => entry.stationId === stationId && entry.id === session.id)) continue
+        await verifyLaunchFiles(conversations, session.id, planned.manifests[stationId])
       }
       restoreStateDocument(JSON.parse(current), { buildId: input.expectedBuildId, now: Date.now() })
       return undefined

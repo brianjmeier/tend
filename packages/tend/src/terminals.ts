@@ -97,7 +97,7 @@ type TerminalRuntime = {
 }
 
 /* These globals belong to the adapter implementation, not the public author
- * contract installed beside a context. Naming their shape here keeps copied
+ * contract installed beside a station. Naming their shape here keeps copied
  * default source honest without leaking every Bun/Node ambient to authors. */
 const terminalRuntime = globalThis as unknown as TerminalRuntime
 

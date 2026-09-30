@@ -16,12 +16,12 @@ const world = async () => {
   const runtime = createDaemonRuntime()
   cleanup.push(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write(document => ({ ...document, contexts: [{
+  await writer.write(document => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
     pendingVersion: null, conditions: [], sessions: [{
       id: "conversation", displayName: "Conversation", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
-      launch: { executable: "test" }, card: { context: null, agent: null },
+      launch: { executable: "test" }, card: { station: null, agent: null },
       run: { kind: "conversation", program: "pi", sessionFile: join(directory, "history.jsonl"),
         summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
     }],
@@ -56,12 +56,12 @@ test("catalogued session reads share stream cursors and keep a 5.3MB history bou
   expect(JSON.parse(Buffer.from(detail.data, "base64").toString())).toEqual(rows[250]!.item)
 })
 
-test("history/detail reads retain context ownership and fail after removal", async () => {
+test("history/detail reads retain station ownership and fail after removal", async () => {
   const { host, writer } = await world()
   const recent = await host.userVerbs().transcript({ id: "conversation" })
   const input = { id: "conversation", read: "content" as const, contentId: recent.page!.entries[0]!.content!.id }
-  await expect(host.verbsFor("another-context").transcript(input)).rejects.toThrow(/own sessions/)
-  await writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context, sessions: [] })) }))
+  await expect(host.verbsFor("another-station").transcript(input)).rejects.toThrow(/own sessions/)
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [] })) }))
   await expect(host.userVerbs().transcript(input)).rejects.toThrow()
 })
 

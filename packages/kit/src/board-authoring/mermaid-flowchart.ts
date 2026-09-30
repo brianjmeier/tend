@@ -17,8 +17,8 @@ export type { Direction, Edge, Graph, Node } from "./mermaid-reader"
 export type Point = { x: number; y: number }
 export type Extent = { x: number; y: number; w: number; h: number }
 export type Destination = { board: string } & (
-  | { context: string; session?: never }
-  | { session: string; context?: never }
+  | { station: string; session?: never }
+  | { session: string; station?: never }
 )
 
 export type FlowchartInput = {
@@ -235,11 +235,11 @@ function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserv
 }
 
 export function checkDestination(destination: Destination): void {
-  const owner = "context" in destination ? destination.context : destination.session
-  if ((destination.context !== undefined) === (destination.session !== undefined) ||
+  const owner = "station" in destination ? destination.station : destination.session
+  if ((destination.station !== undefined) === (destination.session !== undefined) ||
     typeof owner !== "string" || owner.length === 0 ||
     typeof destination.board !== "string" || destination.board.length === 0 || destination.board.length > BOARD_MAX_ID_CHARS) {
-    refuse(`select exactly one context or session and a board ID of 1–${BOARD_MAX_ID_CHARS} characters.`)
+    refuse(`select exactly one station or session and a board ID of 1–${BOARD_MAX_ID_CHARS} characters.`)
   }
 }
 

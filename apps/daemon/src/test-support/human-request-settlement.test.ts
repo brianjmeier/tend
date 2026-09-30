@@ -13,7 +13,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 /** The pending revisions on the station's own draw, as the board stream
  *  carries it — where the person sees an open request. */
 const pendingOn = (board: TendBoardSnapshot): unknown[] => {
-  const draw = board.contexts.find((context) => context.id === "human-request-settlement")?.draw as
+  const draw = board.stations.find((station) => station.id === "human-request-settlement")?.draw as
     { requests?: Array<{ status: string }> } | undefined
   if (draw?.requests === undefined) throw new Error("The settlement station drew no requests.")
   return draw.requests.filter((record) => record.status === "pending")
@@ -59,13 +59,13 @@ async function openProof(withDestination = false) {
       await rm(root, { recursive: true, force: true })
     }
   })
-  const contextsRoot = join(root, "contexts")
+  const stationsRoot = join(root, "stations")
   const installFixture = async (id: string) => {
-    const directory = join(contextsRoot, id)
+    const directory = join(stationsRoot, id)
     await mkdir(directory, { recursive: true })
     await copyFile(
-      new URL(`../../../../tests/acceptance/fixtures/${id}/tend.context.ts`, import.meta.url),
-      join(directory, "tend.context.ts"),
+      new URL(`../../../../tests/acceptance/fixtures/${id}/tend.station.ts`, import.meta.url),
+      join(directory, "tend.station.ts"),
     )
   }
   await installFixture("human-request-settlement")
@@ -76,7 +76,7 @@ async function openProof(withDestination = false) {
   let sessions: TestHostingWorld["sessions"]
   let host: TestHostingWorld["host"]
   const boot = async () => {
-    const world = await bootTestHosting({ runtime, contextsRoot, stateDirectory, socketPath })
+    const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath })
     ;({ writer, sessions, host } = world)
     await serveTestDaemon(runtime, world, socketPath)
     await host.tick()
@@ -91,10 +91,10 @@ async function openProof(withDestination = false) {
     })
     return { status: response.status, body: await response.json() as unknown }
   }
-  const session = (id: string) => writer.current().contexts.flatMap((context) => context.sessions).find((record) => record.id === id)!
-  const spawn = async (contextId = "human-request-settlement") => {
+  const session = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((record) => record.id === id)!
+  const spawn = async (stationId = "human-request-settlement") => {
     const result = await rpc("sessions.spawn", {
-      contextId, displayName: "Requesting agent", launch: { executable: "fixture" },
+      stationId, displayName: "Requesting agent", launch: { executable: "fixture" },
     })
     expect(result.status).toBe(200)
     const { id } = result.body as { id: string }
@@ -141,13 +141,13 @@ async function openProof(withDestination = false) {
       }
     },
     reload: async () => {
-      await appendFile(join(contextsRoot, "human-request-settlement", "tend.context.ts"), "\n// Controlled overlap generation.\n")
+      await appendFile(join(stationsRoot, "human-request-settlement", "tend.station.ts"), "\n// Controlled overlap generation.\n")
       await host.tick()
-      const fingerprint = (await snapshot()).contexts.find((context) => context.id === "human-request-settlement")?.pendingVersion?.fingerprint
+      const fingerprint = (await snapshot()).stations.find((station) => station.id === "human-request-settlement")?.pendingVersion?.fingerprint
       expect(fingerprint).toBeDefined()
-      expect((await rpc("host.reload", { contextId: "human-request-settlement", expectedFingerprint: fingerprint })).status).toBe(200)
+      expect((await rpc("host.reload", { stationId: "human-request-settlement", expectedFingerprint: fingerprint })).status).toBe(200)
     },
-    move: async (id: string, contextId: string) => { expect((await rpc("sessions.move", { id, contextId })).status).toBe(200) },
+    move: async (id: string, stationId: string) => { expect((await rpc("sessions.move", { id, stationId })).status).toBe(200) },
     tools: async (token: string) => {
       const result = await rpc("tools", {}, token)
       expect(result.status).toBe(200)
@@ -315,15 +315,15 @@ describe("authored human request settlement", () => {
     expect((await world.act("request", { ...input, invocationId: "after-release" }, owner.token)).status).toBe(200)
   })
 
-  test("a moved requester can recover its result across contexts without granting other agents ownership", async () => {
+  test("a moved requester can recover its result across stations without granting other agents ownership", async () => {
     const world = await openProof(true)
     const owner = await world.spawn()
     const stranger = await world.spawn("human-request-destination")
     const key = { requestId: request.requestId, version: 1 }
     expect(await world.act("request", request, owner.token)).toEqual({ status: 200, body: pending })
     await world.move(owner.id, "human-request-destination")
-    const contexts = (await world.snapshot()).contexts
-    expect(contexts.filter((context) => context.sessions.some((session) => session.id === owner.id)).map((context) => context.id)).toEqual(["human-request-destination"])
+    const stations = (await world.snapshot()).stations
+    expect(stations.filter((station) => station.sessions.some((session) => session.id === owner.id)).map((station) => station.id)).toEqual(["human-request-destination"])
     expect(await world.act("result", key, owner.token)).toEqual({ status: 200, body: pending })
     const names = await world.tools(owner.token)
     expect(names).toContain("actions.human-request-settlement.result")

@@ -100,7 +100,7 @@ struct Destination {
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum DestinationRoot {
-    Contexts,
+    Stations,
     Examples,
 }
 
@@ -138,7 +138,9 @@ enum ReceiptStatus {
 struct Receipt {
     version: u8,
     status: ReceiptStatus,
-    contexts_root: String,
+    /// Receipts written before the station rename name it `contextsRoot`.
+    #[serde(alias = "contextsRoot")]
+    stations_root: String,
     bundle_digest: String,
     destinations: Vec<String>,
 }
@@ -221,8 +223,8 @@ impl InitialSources {
         })
     }
 
-    pub(crate) fn initialize(&self, settings_path: &Path, contexts_root: &Path) {
-        let outcome = match self.initialize_inner(settings_path, contexts_root) {
+    pub(crate) fn initialize(&self, settings_path: &Path, stations_root: &Path) {
+        let outcome = match self.initialize_inner(settings_path, stations_root) {
             Ok(outcome) => outcome,
             Err(error) => InitialSourcesOutcome::Failed(error.to_string()),
         };
@@ -237,7 +239,7 @@ impl InitialSources {
     fn initialize_inner(
         &self,
         settings_path: &Path,
-        contexts_root: &Path,
+        stations_root: &Path,
     ) -> io::Result<InitialSourcesOutcome> {
         if let Some(receipt) = read_receipt(&self.receipt_path)? {
             return Ok(match receipt.status {
@@ -255,7 +257,7 @@ impl InitialSources {
             .map_err(|error| invalid_data(format!("source bundle is invalid: {error}")))?;
         validate_bundle(&bundle)?;
         let digest = bundle_digest(&self.bundle_directory, &bundle_bytes, &bundle)?;
-        let roots = Roots::new(contexts_root)?;
+        let roots = Roots::new(stations_root)?;
         let destinations = destination_labels(&bundle, &roots)?;
 
         if installation_exists(
@@ -268,7 +270,7 @@ impl InitialSources {
                 &self.receipt_path,
                 &Receipt::new(
                     ReceiptStatus::SkippedExisting,
-                    contexts_root,
+                    stations_root,
                     digest,
                     destinations,
                 ),
@@ -280,7 +282,7 @@ impl InitialSources {
             &self.receipt_path,
             &Receipt::new(
                 ReceiptStatus::Attempted,
-                contexts_root,
+                stations_root,
                 digest.clone(),
                 destinations.clone(),
             ),
@@ -288,7 +290,7 @@ impl InitialSources {
         deliver(&self.bundle_directory, &bundle, &roots, settings_path)?;
         write_receipt(
             &self.receipt_path,
-            &Receipt::new(ReceiptStatus::Complete, contexts_root, digest, destinations),
+            &Receipt::new(ReceiptStatus::Complete, stations_root, digest, destinations),
         )?;
         Ok(InitialSourcesOutcome::Complete)
     }
@@ -297,14 +299,14 @@ impl InitialSources {
 impl Receipt {
     fn new(
         status: ReceiptStatus,
-        contexts_root: &Path,
+        stations_root: &Path,
         bundle_digest: String,
         destinations: Vec<String>,
     ) -> Self {
         Self {
             version: 1,
             status,
-            contexts_root: contexts_root.to_string_lossy().into_owned(),
+            stations_root: stations_root.to_string_lossy().into_owned(),
             bundle_digest,
             destinations,
         }
@@ -312,21 +314,21 @@ impl Receipt {
 }
 
 struct Roots {
-    contexts: PathBuf,
+    stations: PathBuf,
     examples: PathBuf,
     drafts: PathBuf,
     configuration: PathBuf,
 }
 
 impl Roots {
-    fn new(contexts: &Path) -> io::Result<Self> {
-        require_absolute_clean(contexts, "contexts root")?;
-        let configuration = contexts
+    fn new(stations: &Path) -> io::Result<Self> {
+        require_absolute_clean(stations, "stations root")?;
+        let configuration = stations
             .parent()
-            .ok_or_else(|| invalid_data("contexts root has no configuration parent"))?
+            .ok_or_else(|| invalid_data("stations root has no configuration parent"))?
             .to_path_buf();
         Ok(Self {
-            contexts: contexts.to_path_buf(),
+            stations: stations.to_path_buf(),
             examples: configuration.join("examples"),
             drafts: configuration.join("drafts"),
             configuration,
@@ -336,7 +338,7 @@ impl Roots {
     fn destination(&self, destination: &Destination) -> io::Result<PathBuf> {
         let relative = clean_relative(&destination.path, "destination")?;
         Ok(match destination.root {
-            DestinationRoot::Contexts => self.contexts.join(relative),
+            DestinationRoot::Stations => self.stations.join(relative),
             DestinationRoot::Examples => self.examples.join(relative),
         })
     }
@@ -401,7 +403,7 @@ fn installation_exists(
     receipt_path: &Path,
     roots: &Roots,
 ) -> io::Result<bool> {
-    if path_exists(settings_path)? || tree_has_entries(&roots.contexts)? {
+    if path_exists(settings_path)? || tree_has_entries(&roots.stations)? {
         return Ok(true);
     }
     if tree_has_entries(&roots.examples)? || tree_has_entries(&roots.drafts)? {
@@ -419,7 +421,7 @@ fn installation_exists(
         for entry in entries {
             let path = entry?.path();
             if path != settings_path
-                && path != roots.contexts
+                && path != roots.stations
                 && path != roots.examples
                 && path != roots.drafts
             {
@@ -462,7 +464,7 @@ fn deliver(
         for (copy, destination) in bundle.initial_copies.iter().zip(&destinations) {
             let staged = stage
                 .join(match copy.destination.root {
-                    DestinationRoot::Contexts => "contexts",
+                    DestinationRoot::Stations => "stations",
                     DestinationRoot::Examples => "examples",
                 })
                 .join(clean_relative(&copy.destination.path, "destination")?);
@@ -476,7 +478,7 @@ fn deliver(
         for (copy, destination) in bundle.initial_copies.iter().zip(&destinations) {
             let staged = stage
                 .join(match copy.destination.root {
-                    DestinationRoot::Contexts => "contexts",
+                    DestinationRoot::Stations => "stations",
                     DestinationRoot::Examples => "examples",
                 })
                 .join(clean_relative(&copy.destination.path, "destination")?);
@@ -825,60 +827,70 @@ mod tests {
         let data = root.join("data");
         fs::create_dir_all(&data).expect("data directory");
         let bundle = root.join("bundle");
-        fs::create_dir_all(bundle.join("context-builder")).expect("builder directory");
+        fs::create_dir_all(bundle.join("station-builder")).expect("builder directory");
         fs::create_dir_all(bundle.join("shells")).expect("shells directory");
         let configuration_source =
             "export const examples = \"__EXAMPLES__\"; export const drafts = \"__DRAFTS__\";";
         fs::write(
-            bundle.join("context-builder/configuration.ts"),
+            bundle.join("station-builder/configuration.ts"),
             configuration_source,
         )
         .expect("configuration source");
         fs::write(
-            bundle.join("context-builder/tend.context.ts"),
+            bundle.join("station-builder/tend.station.ts"),
             "export default {};",
         )
         .expect("builder source");
         fs::write(
-            bundle.join("context-builder/prepare-source.ts"),
+            bundle.join("station-builder/prepare-source.ts"),
             "export {};",
         )
         .expect("preparation source");
-        fs::write(bundle.join("shells/tend.context.ts"), "export default {};")
+        fs::write(bundle.join("shells/tend.station.ts"), "export default {};")
             .expect("shell source");
         fs::write(bundle.join("manifest.json"), serde_json::to_vec(&serde_json::json!({
             "version": 1,
             "files": [
-                {"path":"context-builder/configuration.ts","utf8":configuration_source},
-                {"path":"context-builder/prepare-source.ts","utf8":"export {};"},
-                {"path":"context-builder/tend.context.ts","utf8":"export default {};"},
-                {"path":"shells/tend.context.ts","utf8":"export default {};"}
+                {"path":"station-builder/configuration.ts","utf8":configuration_source},
+                {"path":"station-builder/prepare-source.ts","utf8":"export {};"},
+                {"path":"station-builder/tend.station.ts","utf8":"export default {};"},
+                {"path":"shells/tend.station.ts","utf8":"export default {};"}
             ],
             "initialCopies": [
-                {"sourcePrefix":"context-builder","destination":{"root":"contexts","path":"context-builder"}},
+                {"sourcePrefix":"station-builder","destination":{"root":"stations","path":"station-builder"}},
                 {"sourcePrefix":"shells","destination":{"root":"examples","path":"shells"}}
             ],
-            "configuration":{"path":"context-builder/configuration.ts","slots":[
+            "configuration":{"path":"station-builder/configuration.ts","slots":[
                 {"placeholder":"__EXAMPLES__","value":"examplesRoot"},
                 {"placeholder":"__DRAFTS__","value":"draftsRoot"}
             ]},
-            "preparation":{"script":"context-builder/prepare-source.ts"}
+            "preparation":{"script":"station-builder/prepare-source.ts"}
         })).expect("bundle json")).expect("bundle manifest");
         let receipt = data.join("initial-sources.json");
         let initial = InitialSources::new(bundle, receipt, data);
         let settings = config.join("settings.json");
-        let contexts = config.join("contexts");
-        (root, initial, settings, contexts)
+        let stations = config.join("stations");
+        (root, initial, settings, stations)
+    }
+
+    #[test]
+    fn a_receipt_written_before_the_station_rename_still_reads() {
+        let receipt: super::Receipt = serde_json::from_str(
+            r#"{"version":1,"status":"complete","contextsRoot":"/Users/brian/.config/tend/contexts","bundleDigest":"d","destinations":[]}"#,
+        )
+        .expect("a pre-rename receipt decodes");
+        assert_eq!(receipt.stations_root, "/Users/brian/.config/tend/contexts");
+        assert!(serde_json::to_string(&receipt).expect("encode").contains(r#""stationsRoot":"#));
     }
 
     #[test]
     fn fresh_install_publishes_owned_sources_once_and_records_complete() {
-        let (root, initial, settings, contexts) = fixture("fresh");
-        initial.initialize(&settings, &contexts);
+        let (root, initial, settings, stations) = fixture("fresh");
+        initial.initialize(&settings, &stations);
         assert_eq!(initial.outcome(), InitialSourcesOutcome::Complete);
-        assert!(contexts.join("context-builder/tend.context.ts").is_file());
+        assert!(stations.join("station-builder/tend.station.ts").is_file());
         assert!(
-            root.join("config/examples/shells/tend.context.ts")
+            root.join("config/examples/shells/tend.station.ts")
                 .is_file()
         );
         let metadata = initial.metadata().expect("source metadata");
@@ -890,68 +902,68 @@ mod tests {
             metadata.preparation,
             Some(InitialSourcePreparation {
                 script: root
-                    .join("bundle/context-builder/prepare-source.ts")
+                    .join("bundle/station-builder/prepare-source.ts")
                     .to_string_lossy()
                     .into_owned(),
                 source_directory: root.join("bundle").to_string_lossy().into_owned(),
             })
         );
-        let configuration = fs::read_to_string(contexts.join("context-builder/configuration.ts"))
+        let configuration = fs::read_to_string(stations.join("station-builder/configuration.ts"))
             .expect("configuration");
         assert!(configuration.contains(
             &serde_json::to_string(&root.join("config/examples").to_string_lossy()).unwrap()
         ));
         fs::write(
-            contexts.join("context-builder/tend.context.ts"),
+            stations.join("station-builder/tend.station.ts"),
             "user edit",
         )
         .expect("edit");
-        initial.initialize(&settings, &contexts);
+        initial.initialize(&settings, &stations);
         assert_eq!(
-            fs::read_to_string(contexts.join("context-builder/tend.context.ts")).unwrap(),
+            fs::read_to_string(stations.join("station-builder/tend.station.ts")).unwrap(),
             "user edit"
         );
         fs::rename(
-            contexts.join("context-builder"),
-            contexts.join("renamed-builder"),
+            stations.join("station-builder"),
+            stations.join("renamed-builder"),
         )
         .expect("rename owned source");
-        initial.initialize(&settings, &root.join("config/other-contexts"));
-        assert!(!contexts.join("context-builder").exists());
-        assert!(!root.join("config/other-contexts").exists());
-        fs::remove_dir_all(contexts.join("renamed-builder")).expect("delete owned source");
-        initial.initialize(&settings, &contexts);
-        assert!(!contexts.join("context-builder").exists());
+        initial.initialize(&settings, &root.join("config/other-stations"));
+        assert!(!stations.join("station-builder").exists());
+        assert!(!root.join("config/other-stations").exists());
+        fs::remove_dir_all(stations.join("renamed-builder")).expect("delete owned source");
+        initial.initialize(&settings, &stations);
+        assert!(!stations.join("station-builder").exists());
         fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
-    fn existing_settings_are_never_looked_up_under_the_default_contexts_root() {
+    fn existing_settings_are_never_looked_up_under_the_default_stations_root() {
         use crate::desktop::settings::{SettingsStore, TendSettings};
-        let (root, initial, settings, default_contexts) = fixture("custom-contexts");
-        let chosen = root.join("preview/contexts");
+        let (root, initial, settings, default_stations) = fixture("custom-stations");
+        let chosen = root.join("preview/stations");
         fs::create_dir_all(settings.parent().unwrap()).expect("settings parent");
         fs::write(&settings, serde_json::to_vec(&serde_json::json!({
-            "contextsDirectory": chosen,
+            "stationsDirectory": chosen,
         })).unwrap()).expect("preview settings");
         let defaults = TendSettings {
-            contexts_directory: default_contexts.to_string_lossy().into_owned(),
+            stations_directory: default_stations.to_string_lossy().into_owned(),
             ..TendSettings::defaults(&root.join("home"))
         };
         let store = SettingsStore::new(settings, defaults).with_initial_sources(initial.clone());
-        assert_eq!(store.load_or_create().unwrap().contexts_directory, chosen.to_string_lossy());
+        assert_eq!(store.load_or_create().unwrap().stations_directory, chosen.to_string_lossy());
         let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&initial.receipt_path).unwrap()).unwrap();
-        assert_eq!(receipt["contextsRoot"], chosen.to_string_lossy().as_ref());
-        assert!(!default_contexts.exists());
+        assert_eq!(receipt["stationsRoot"], chosen.to_string_lossy().as_ref());
+        assert!(!default_stations.exists());
         fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn settings_initialization_serializes_the_one_delivery() {
         use crate::desktop::settings::{SettingsStore, TendSettings};
-        let (root, initial, settings, contexts) = fixture("serialized");
+        let (root, initial, settings, stations) = fixture("serialized");
         let defaults = TendSettings {
-            contexts_directory: contexts.to_string_lossy().into_owned(),
+            stations_directory: stations.to_string_lossy().into_owned(),
             ..TendSettings::defaults(&root.join("home"))
         };
         let store = Arc::new(
@@ -967,52 +979,52 @@ mod tests {
             assert_eq!(thread.join().expect("initialization thread"), Ok(defaults.clone()));
         }
         assert_eq!(initial.outcome(), InitialSourcesOutcome::Complete);
-        assert!(contexts.join("context-builder/tend.context.ts").is_file());
+        assert!(stations.join("station-builder/tend.station.ts").is_file());
         fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn existing_install_is_receipted_without_copy_and_never_reconsidered() {
-        let (root, initial, settings, contexts) = fixture("existing");
-        fs::create_dir_all(&contexts).expect("contexts");
+        let (root, initial, settings, stations) = fixture("existing");
+        fs::create_dir_all(&stations).expect("stations");
         fs::write(&settings, "existing").expect("settings");
-        initial.initialize(&settings, &contexts);
+        initial.initialize(&settings, &stations);
         assert_eq!(initial.outcome(), InitialSourcesOutcome::SkippedExisting);
         fs::remove_file(settings).expect("remove settings");
-        initial.initialize(&root.join("config/settings.json"), &contexts);
+        initial.initialize(&root.join("config/settings.json"), &stations);
         assert_eq!(initial.outcome(), InitialSourcesOutcome::SkippedExisting);
-        assert!(!contexts.join("context-builder").exists());
+        assert!(!stations.join("station-builder").exists());
         fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn attempted_receipt_never_replays_after_delete_or_root_change() {
-        let (root, initial, settings, contexts) = fixture("attempted");
+        let (root, initial, settings, stations) = fixture("attempted");
         write_receipt(
             &initial.receipt_path,
-            &Receipt::new(ReceiptStatus::Attempted, &contexts, "digest".into(), vec![]),
+            &Receipt::new(ReceiptStatus::Attempted, &stations, "digest".into(), vec![]),
         )
         .expect("attempted");
-        initial.initialize(&settings, &root.join("other-contexts"));
+        initial.initialize(&settings, &root.join("other-stations"));
         assert_eq!(initial.outcome(), InitialSourcesOutcome::Attempted);
-        assert!(!root.join("other-contexts").exists());
+        assert!(!root.join("other-stations").exists());
         fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn collisions_symlinks_and_malformed_receipts_never_overwrite() {
-        let (root, initial, settings, contexts) = fixture("unsafe");
-        fs::create_dir_all(contexts.join("context-builder")).expect("collision");
-        initial.initialize(&settings, &contexts);
+        let (root, initial, settings, stations) = fixture("unsafe");
+        fs::create_dir_all(stations.join("station-builder")).expect("collision");
+        initial.initialize(&settings, &stations);
         assert_eq!(initial.outcome(), InitialSourcesOutcome::SkippedExisting);
         fs::remove_file(&initial.receipt_path).expect("receipt");
         fs::write(&initial.receipt_path, "bad").expect("bad receipt");
-        initial.initialize(&settings, &contexts);
+        initial.initialize(&settings, &stations);
         assert!(matches!(
             initial.outcome(),
             InitialSourcesOutcome::Failed(_)
         ));
-        assert!(contexts.join("context-builder").is_dir());
+        assert!(stations.join("station-builder").is_dir());
         fs::remove_dir_all(root).expect("cleanup");
     }
 
@@ -1020,11 +1032,11 @@ mod tests {
     #[test]
     fn symlinked_destination_root_is_skipped_as_existing_source() {
         use std::os::unix::fs::symlink;
-        let (root, initial, settings, contexts) = fixture("symlink");
+        let (root, initial, settings, stations) = fixture("symlink");
         fs::create_dir_all(root.join("elsewhere")).expect("target");
-        fs::create_dir_all(contexts.parent().unwrap()).expect("config");
-        symlink(root.join("elsewhere"), &contexts).expect("symlink");
-        initial.initialize(&settings, &contexts);
+        fs::create_dir_all(stations.parent().unwrap()).expect("config");
+        symlink(root.join("elsewhere"), &stations).expect("symlink");
+        initial.initialize(&settings, &stations);
         assert_eq!(initial.outcome(), InitialSourcesOutcome::SkippedExisting);
         assert!(
             fs::read_dir(root.join("elsewhere"))
@@ -1039,15 +1051,15 @@ mod tests {
     #[test]
     fn failed_attempt_receipt_write_prevents_all_publication() {
         use std::os::unix::fs::PermissionsExt;
-        let (root, initial, settings, contexts) = fixture("receipt-failure");
+        let (root, initial, settings, stations) = fixture("receipt-failure");
         fs::set_permissions(&initial.data_directory, fs::Permissions::from_mode(0o500))
             .expect("make receipt directory read-only");
-        initial.initialize(&settings, &contexts);
+        initial.initialize(&settings, &stations);
         assert!(matches!(
             initial.outcome(),
             InitialSourcesOutcome::Failed(_)
         ));
-        assert!(!contexts.exists());
+        assert!(!stations.exists());
         fs::set_permissions(&initial.data_directory, fs::Permissions::from_mode(0o700))
             .expect("restore receipt directory");
         fs::remove_dir_all(root).expect("cleanup");
@@ -1055,22 +1067,22 @@ mod tests {
 
     #[test]
     fn a_missing_packaged_bundle_is_visible_after_initialization_fails() {
-        let (root, initial, settings, contexts) = fixture("missing-bundle");
+        let (root, initial, settings, stations) = fixture("missing-bundle");
         fs::remove_dir_all(&initial.bundle_directory).expect("remove bundle");
         assert!(initial.metadata().is_none(), "an uninitialized development tree omits metadata");
-        initial.initialize(&settings, &contexts);
+        initial.initialize(&settings, &stations);
         let metadata = initial.metadata().expect("failed delivery metadata");
         assert!(metadata.available.is_empty());
         assert!(metadata.preparation.is_none());
         assert_eq!(metadata.outcome.status, "incomplete");
         assert_eq!(metadata.outcome.detail, Some("Initial source delivery failed."));
-        assert!(!contexts.exists());
+        assert!(!stations.exists());
         fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn preparation_metadata_refuses_paths_outside_the_manifest_inventory() {
-        let (root, initial, settings, contexts) = fixture("unsafe-preparation");
+        let (root, initial, settings, stations) = fixture("unsafe-preparation");
         let manifest_path = initial.bundle_directory.join("manifest.json");
         let mut manifest: serde_json::Value = serde_json::from_slice(
             &fs::read(&manifest_path).expect("read manifest"),
@@ -1083,12 +1095,12 @@ mod tests {
         )
         .expect("write malformed manifest");
         assert!(initial.metadata().is_none());
-        initial.initialize(&settings, &contexts);
+        initial.initialize(&settings, &stations);
         let metadata = initial.metadata().expect("failed delivery remains visible");
         assert!(metadata.available.is_empty());
         assert!(metadata.preparation.is_none());
         assert_eq!(metadata.outcome.status, "incomplete");
-        assert!(!contexts.exists());
+        assert!(!stations.exists());
         fs::remove_dir_all(root).expect("cleanup");
     }
 }

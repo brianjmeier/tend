@@ -33,9 +33,9 @@ export const startBoard = (
  *  session's, the way every caller before the desk spoke. */
 export const selectorOf = (
   address: BoardAddress | string,
-): { session: string } | { context: string } =>
+): { session: string } | { station: string } =>
   typeof address === "string"
     ? { session: address }
     : "session" in address
       ? { session: address.session }
-      : { context: address.context }
+      : { station: address.station }

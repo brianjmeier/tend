@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import { Sidebar, type SidebarHandlers } from "./Sidebar"
 import type { SidebarSectionModel } from "./sidebar-model"
-import { validPresentation } from "../contexts/presentation-validation"
+import { validPresentation } from "../stations/presentation-validation"
 
 afterEach(cleanup)
 
@@ -13,12 +13,12 @@ for (const phone of [false, true]) {
   const noop = () => {}
   const handlers: SidebarHandlers = {
    onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-   onSettings: noop, onMachines: noop, onAddContext: noop, onRow: row => opened.push(row.tab),
+   onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab),
    onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
    onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
    onSectionMenu: noop, onRetryFrame: noop,
   }
-  const section: SidebarSectionModel = { contextId: "custom", title: "Custom", icon: "leaf", count: 1, needsYou: 0,
+  const section: SidebarSectionModel = { stationId: "custom", title: "Custom", icon: "leaf", count: 1, needsYou: 0,
    hidden: 0, add: false, pending: false, frame: null, open: true, expanded: false,
    rows: [{ tab: "d:custom/p", name: "Parent", state: "working", children: [
     { tab: "d:custom/c", name: "Child", state: "working", children: [
@@ -56,19 +56,19 @@ test("presentation validates explicit session identity without interpreting desk
 
 /* L1: the section header wears what needs Brian under it — the amber dot
    with a count beside the row count — and a section with nothing to ask
-   wears no dot. A landed session from another context is drawn under its
+   wears no dot. A landed session from another station is drawn under its
    subject's row, nested, and opens its own desk. */
 test("the Backlog header counts what needs Brian under it, and a landed Workers row opens its own desk from under the ticket", () => {
   const opened: string[] = []
   const noop = () => {}
   const handlers: SidebarHandlers = {
     onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-    onSettings: noop, onMachines: noop, onAddContext: noop, onRow: row => opened.push(row.tab),
+    onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab),
     onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
     onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
     onSectionMenu: noop, onRetryFrame: noop,
   }
-  const backlog: SidebarSectionModel = { contextId: "backlog", title: "Backlog", icon: "leaf", count: 2, needsYou: 2,
+  const backlog: SidebarSectionModel = { stationId: "backlog", title: "Backlog", icon: "leaf", count: 2, needsYou: 2,
     hidden: 0, add: false, pending: false, frame: null, open: true, expanded: false,
     rows: [
       { tab: "d:backlog/TEN-12", name: "TEN-12 · Deadline notifications", state: "needs", children: [
@@ -77,7 +77,7 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
       { tab: "d:backlog/TEN-13", name: "TEN-13", state: "settled" },
     ],
   }
-  const workers: SidebarSectionModel = { contextId: "workers", title: "Workers", icon: "users", count: 1, needsYou: 0,
+  const workers: SidebarSectionModel = { stationId: "workers", title: "Workers", icon: "users", count: 1, needsYou: 0,
     hidden: 0, add: true, pending: false, frame: null, open: true, expanded: false,
     rows: [{ tab: "d:workers/session:b2", name: "Other builder", state: "working", sessionId: "b2" }],
   }
@@ -93,20 +93,20 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
   expect(opened).toEqual(["d:workers/session:b1"])
 })
 
-/* Session-owned contexts: the row under its owner wears `word · title`; an
+/* Session-owned stations: the row under its owner wears `word · title`; an
    idle child joins its connector directly to the name without a silent dot.
    Folding the owner folds them, as any children. */
-test("an owned context's idle child has no dot beside its connector and folds with the owner", () => {
+test("an owned station's idle child has no dot beside its connector and folds with the owner", () => {
   const opened: string[] = []
   const noop = () => {}
   const handlers: SidebarHandlers = {
     onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-    onSettings: noop, onMachines: noop, onAddContext: noop, onRow: row => opened.push(row.tab),
+    onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab),
     onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
     onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
     onSectionMenu: noop, onRetryFrame: noop,
   }
-  const workers: SidebarSectionModel = { contextId: "workers", title: "Workers", icon: "users", count: 1, needsYou: 0,
+  const workers: SidebarSectionModel = { stationId: "workers", title: "Workers", icon: "users", count: 1, needsYou: 0,
     hidden: 0, add: false, pending: false, frame: null, open: true, expanded: false,
     rows: [{ tab: "d:workers/session:w-extract", name: "Extract", state: "working", sessionId: "w-extract", children: [
       { tab: "review", name: "working · Review", state: "working" },

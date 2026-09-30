@@ -63,7 +63,7 @@ describe("check-runtime-ownership", () => {
       'import { Effect } from "effect"',
       "export const runtime = Effect.runSync(Effect.runtime<never>())",
     ].join("\n"))
-    const scoped = source("apps/daemon/src/contexts/fine.ts", [
+    const scoped = source("apps/daemon/src/stations/fine.ts", [
       'import { Effect } from "effect"',
       'import type { DaemonScope } from "../runtime/daemon-runtime"',
       "export const start = (scope: DaemonScope) => scope.runFork(Effect.void)",

@@ -17,7 +17,7 @@
  *
  * **Nothing here is on the served `tend/kit` catalogue**, for the same
  * reason `installScreenMark` is not: `host` is one mutable module-level
- * slot, and a context view that could write it would suppress the selection
+ * slot, and a station view that could write it would suppress the selection
  * bubble in every editor in the app and quietly receive every selection's
  * verbs. A shell reaches this module by its path, as the renderer's own
  * bootstrap reaches `screen.ts`.

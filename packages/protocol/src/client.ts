@@ -43,10 +43,10 @@ import type { ConversationAsk, ConversationInterruption, ConversationStatus, Fra
 
 export interface TendSettings {
   readonly appearance: "light" | "dark" | "system"
-  readonly contextsDirectory: string
+  readonly stationsDirectory: string
 }
 
-/** The native shell's one-time account of bundled context sources offered at
+/** The native shell's one-time account of bundled station sources offered at
  * first install. It is connection metadata only: clients display the result
  * and never treat it as settings or execute work from it. */
 export interface TendInitialSources {
@@ -172,14 +172,14 @@ export interface TendBoardSession {
    *  fetched through `sessions.messages` when someone opens the drawer. */
   readonly mail: { readonly revision: number; readonly count: number }
   /** Two independent draws; both opaque paint. */
-  readonly card: { readonly context: unknown; readonly agent: unknown }
+  readonly card: { readonly station: unknown; readonly agent: unknown }
   /** Present exactly when this session runs an agent conversation. */
   readonly conversation?: TendBoardConversation
   /** When it was spawned / last moved (ISO) — the ages rows print
    *  (ledger 18 a). Absent for a moment on records from before the clock. */
   readonly createdAt?: string
   readonly lastActiveAt?: string
-  /** The session that delegated this one (same context): the tether. */
+  /** The session that delegated this one (same station): the tether. */
   readonly parentId?: string
   /** How this session's desk was left, exactly as the desk wrote it down
    *  (DK-08). **Opaque**: the shell carries these bytes from the daemon to
@@ -189,9 +189,9 @@ export interface TendBoardSession {
   readonly desk?: string
 }
 
-/** One titled action a context declares (ledger 177): its route name, the
+/** One titled action a station declares (ledger 177): its route name, the
  *  verb people see, whether it is the + and whether it needs a form. */
-export interface TendContextAction {
+export interface TendStationAction {
   readonly name: string
   readonly title: string
   readonly primary?: true
@@ -216,21 +216,21 @@ export interface TendSessionStart {
   readonly program: string
 }
 
-/** The user's defaults on a context: what its new sessions wear when the
+/** The user's defaults on a station: what its new sessions wear when the
  *  spawn names nothing. Absent means the agent profile decides. */
-export interface TendContextDefaults {
+export interface TendStationDefaults {
   readonly model?: TendModelRef
 }
 
 export interface TendBoardStation {
   /** Renderer-local output of this view’s explicit present export; never decoded from the wire. */
-  readonly presentation?: import("./presentation").ContextPresentation
+  readonly presentation?: import("./presentation").StationPresentation
   readonly id: string
   readonly title: string
-  /** One reading-daemon clock shared by every context in this snapshot. */
+  /** One reading-daemon clock shared by every station in this snapshot. */
   readonly updatedRevision: number
-  readonly defaults?: TendContextDefaults
-  /** The context's region draw — opaque. */
+  readonly defaults?: TendStationDefaults
+  /** The station's region draw — opaque. */
   readonly draw: unknown
   readonly view: { readonly href: string; readonly fingerprint: string } | null
   readonly pendingVersion: { readonly fingerprint: string } | null
@@ -240,10 +240,10 @@ export interface TendBoardStation {
    *  absent = the renderer's fallback (ledger 177). */
   readonly icon?: string
   /** The definition's titled actions, for ⌘K and the +. */
-  readonly actions?: readonly TendContextAction[]
+  readonly actions?: readonly TendStationAction[]
   /** The catalog id of the agent program the definition declares (AG-03):
    *  what a new conversation starts on, and the start picker's default.
-   *  Absent when the context declares no agent, so nothing here offers one. */
+   *  Absent when the station declares no agent, so nothing here offers one. */
   readonly agent?: string
   /** That program's name — the picker's tooltip and accessible name before
    *  any read — and, for an authored program that brought one, its mark
@@ -252,41 +252,41 @@ export interface TendBoardStation {
    *  mark the renderer finds by `agent`. */
   readonly agentLabel?: string
   readonly agentIcon?: string
-  /** The context's own whiteboards, by id — a drawing that outlives any one
+  /** The station's own whiteboards, by id — a drawing that outlives any one
    *  of its conversations (a PR's board), exactly as a conversation carries
-   *  its own. Absent when the context holds none. */
+   *  its own. Absent when the station holds none. */
   readonly boards?: Readonly<Record<string, BoardRecord>>
-  /** The session this context was activated for and dies with — a
-   *  session-owned context nests under that session's row instead of
-   *  standing in the rail. Absent for an ordinary declared context. */
+  /** The session this station was activated for and dies with — a
+   *  session-owned station nests under that session's row instead of
+   *  standing in the rail. Absent for an ordinary declared station. */
   readonly ownerSessionId?: string
-  /** How many requests wait for this context and how many it asked —
+  /** How many requests wait for this station and how many it asked —
    *  counts only; the rows are read through `listRequests`. Absent when
    *  both are zero. */
   readonly requests?: { readonly waiting: number; readonly asked: number }
 }
 
-/** Where a board lives: on a conversation, or on a context — the two owners
+/** Where a board lives: on a conversation, or on a station — the two owners
  *  `board.patch` knows. The canvas and the desk address boards by this. */
 export type BoardAddress =
   | { readonly session: string }
-  | { readonly context: string }
+  | { readonly station: string }
 
 /** `board.patch` as the renderer sends it: the session form the daemon has
- *  always taken, or a context owner beside it. */
-export type BoardPatchRequest = BoardPatchInput & { readonly context?: string }
+ *  always taken, or a station owner beside it. */
+export type BoardPatchRequest = BoardPatchInput & { readonly station?: string }
 
-/** Where a context is held, beside the machine its definition declares.
- *  Absent for a context two machines claim — the frame carries that. */
+/** Where a station is held, beside the machine its definition declares.
+ *  Absent for a station two machines claim — the frame carries that. */
 export interface TendBoardMachinePin {
-  readonly contextId: string
+  readonly stationId: string
   readonly pinned: string
   readonly declared: string | null
 }
 
 export interface TendBoardSnapshot {
   readonly revision: number
-  readonly contexts: readonly TendBoardStation[]
+  readonly stations: readonly TendBoardStation[]
   /** Absent only from a board built by hand: the stream always decodes a
    *  list, empty included. */
   readonly machinePins?: readonly TendBoardMachinePin[]
@@ -403,7 +403,7 @@ export type TendClientState =
 export type TendMessageAuthor =
   | { readonly kind: "user" }
   | { readonly kind: "agent"; readonly sessionId: string }
-  | { readonly kind: "context"; readonly contextId: string }
+  | { readonly kind: "station"; readonly stationId: string }
 
 /** Where a request stands, exactly as `requests.list` answers it. `by` is
  *  who answered — absent only on the refusal Tend writes when the receiver
@@ -413,9 +413,9 @@ export type TendRequestOutcome =
   | { readonly state: "settled"; readonly result: unknown; readonly at: string; readonly by?: TendMessageAuthor }
   | { readonly state: "refused"; readonly refusal: string; readonly at: string; readonly by?: TendMessageAuthor }
 
-/** One request between contexts (SDK-08), whole: `kind` is the sender's
+/** One request between stations (SDK-08), whole: `kind` is the sender's
  *  label and `input`/`result` its JSON — carried and shown, never read. */
-export interface TendContextRequest {
+export interface TendStationRequest {
   readonly id: string
   readonly from: TendMessageAuthor
   readonly to: string
@@ -444,7 +444,7 @@ export interface TendMailboxPage {
 
 /** One archived record, as the read procedure answers it (amendment 01). */
 export interface TendArchivedSession {
-  readonly contextId: string
+  readonly stationId: string
   readonly id: string
   readonly displayName: string
   readonly subtitle?: string
@@ -504,12 +504,12 @@ export interface TendReloadReceipt {
   readonly revision: number
 }
 
-/** The user's hand on `contexts.load` (CB-01): a local source directory
- *  copied — never linked — under the contexts directory as
+/** The user's hand on `stations.load` (CB-01): a local source directory
+ *  copied — never linked — under the stations directory as
  *  `destinationName`, then activated. `create` refuses an existing
  *  destination; the same `requestId` recovers the same operation, so a
  *  retry of unchanged input reuses it and changed input takes a fresh one. */
-export interface TendContextLoadRequest {
+export interface TendStationLoadRequest {
   readonly requestId: string
   readonly source: { readonly machine: "local"; readonly directory: string }
   readonly destinationName: string
@@ -517,25 +517,25 @@ export interface TendContextLoadRequest {
 }
 
 /** What the daemon answers once the copy is admitted and activated. */
-export interface TendContextLoadReceipt {
+export interface TendStationLoadReceipt {
   readonly requestId: string
-  readonly contextId: string
+  readonly stationId: string
   readonly destinationName: string
   readonly activation: { readonly machine: string; readonly fingerprint: string; readonly revision: number }
   readonly viewStatus: "absent" | "built" | "failed"
 }
 
-/** One entry of a context's change log (WC-08): who changed it in place,
+/** One entry of a station's change log (WC-08): who changed it in place,
  *  when, between which digests, which files, and the commit message the
- *  change carried — `contexts.history`, newest first. */
+ *  change carried — `stations.history`, newest first. */
 export interface TendStationChange {
   readonly at: string
   readonly requestId: string
-  readonly contextId: string
+  readonly stationId: string
   readonly from: string | null
   readonly to: string | null
   readonly files: { readonly added: readonly string[]; readonly changed: readonly string[]; readonly removed: readonly string[]; readonly omitted: number }
-  readonly author: { readonly kind: "session"; readonly id: string; readonly machine: string } | { readonly kind: "user" } | { readonly kind: "context"; readonly id: string }
+  readonly author: { readonly kind: "session"; readonly id: string; readonly machine: string } | { readonly kind: "user" } | { readonly kind: "station"; readonly id: string }
   readonly subject: string
   readonly body: string
 }
@@ -544,7 +544,7 @@ export interface TendStationChange {
 export interface TendSessionVerbsPort {
   readonly kill: (id: string) => Promise<void>
   readonly revive: (id: string) => Promise<void>
-  readonly move: (id: string, contextId: string) => Promise<void>
+  readonly move: (id: string, stationId: string) => Promise<void>
   readonly archive: (id: string) => Promise<void>
   readonly restore: (id: string) => Promise<void>
   readonly delete: (id: string) => Promise<void>
@@ -716,7 +716,7 @@ export interface TendGatewayPort {
 export interface TendStation {
   readonly name: string
   readonly origin: "native" | "written"
-  readonly contextId?: string
+  readonly stationId?: string
   readonly title?: string
   readonly settings?: {
     readonly schema: Readonly<Record<string, SettingField>>
@@ -732,17 +732,17 @@ export interface TendClientPort {
   readonly start: () => Promise<void>
   readonly retry: () => Promise<void>
   readonly updateSettings: (settings: TendSettings) => Promise<void>
-  /** Promote one context's newest passing version and prove its exact commit.
+  /** Promote one station's newest passing version and prove its exact commit.
    *  The App separately owns waiting for that fingerprint to be presented. */
-  readonly reloadContext: (
-    contextId: string,
+  readonly reloadStation: (
+    stationId: string,
     expectedFingerprint: string,
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
-  /** The user's default model on one context — `null` clears it. Lands
+  /** The user's default model on one station — `null` clears it. Lands
    *  on the record and rides the next snapshot; rejects speakably. */
-  readonly configureContext: (
-    contextId: string,
+  readonly configureStationDefaults: (
+    stationId: string,
     change: { readonly model: TendModelRef | null },
   ) => Promise<void>
   /** Draw on a conversation's whiteboard — `board.patch`, the user's hand.
@@ -753,9 +753,9 @@ export interface TendClientPort {
   /** The person's comments on a board: draft, send, reply, resolve, delete. */
   readonly boardComments: TendBoardCommentsPort
   readonly presence: TendBoardPresencePort
-  /** Drop one context's machine pin so the next load honors its
+  /** Drop one station's machine pin so the next load honors its
    *  definition. Rejects with the daemon's speakable refusal. */
-  readonly releaseStation: (contextId: string) => Promise<void>
+  readonly releaseStation: (stationId: string) => Promise<void>
   /** The stations the board lists. */
   readonly listStations: () => Promise<readonly TendStation[]>
   /** Copy a shipped station into the user's stations directory under its own
@@ -780,21 +780,21 @@ export interface TendClientPort {
    *  host declares; the value goes to that host's store and nowhere else.
    *  Rejects with the daemon's speakable refusal. */
   readonly enterCredential: (name: string, value: string) => Promise<void>
-  /** Copy a local source directory under the contexts directory and
-   *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
+  /** Copy a local source directory under the stations directory and
+   *  activate it — `stations.load`, the user's hand (CB-01). Rejects with
    *  the daemon's speakable refusal. */
-  readonly loadContext: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
-  /** A context's change log, newest first — `contexts.history`. */
-  readonly stationHistory: (contextId: string) => Promise<readonly TendStationChange[]>
-  /** The requests addressed to or opened by a context, whole, oldest first
+  readonly loadStation: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
+  /** A station's change log, newest first — `stations.history`. */
+  readonly stationHistory: (stationId: string) => Promise<readonly TendStationChange[]>
+  /** The requests addressed to or opened by a station, whole, oldest first
    *  — `requests.list`. */
-  readonly listRequests: (contextId: string) => Promise<readonly TendContextRequest[]>
+  readonly listRequests: (stationId: string) => Promise<readonly TendStationRequest[]>
   /** Refuse a pending request by hand, as the person, saying why in one
    *  line — `requests.settle` with a refusal (Brian, 2026-09-24). The
-   *  request is one read among `contextId`'s: the settle goes to the
-   *  machine that holds that context. Rejects with the daemon's speakable
+   *  request is one read among `stationId`'s: the settle goes to the
+   *  machine that holds that station. Rejects with the daemon's speakable
    *  refusal. */
-  readonly refuseRequest: (contextId: string, id: string, refusal: string) => Promise<void>
+  readonly refuseRequest: (stationId: string, id: string, refusal: string) => Promise<void>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   /** Files already copied into their destination machine's Tend store. */
@@ -808,21 +808,21 @@ export interface TendClientPort {
   /** Native machine selection: source is fetched as inert data and imported
    * only by an opaque-origin frame. Parent view imports are refused. */
   readonly isolatedViews?: { readonly frameUrl: string; readonly fetchBundle: (href: string) => Promise<string> }
-  /** A view's hand on its own context's actions (§8): rides
-   *  `actions.<contextId>.<action>` and rejects with the daemon's
+  /** A view's hand on its own station's actions (§8): rides
+   *  `actions.<stationId>.<action>` and rejects with the daemon's
    *  speakable sentence. With `start`, the same action rides
-   *  `contexts.start` (AG-03): a conversation it spawns without naming a
+   *  `stations.start` (AG-03): a conversation it spawns without naming a
    *  program starts on the picked one. */
   readonly dispatchAction: (
-    contextId: string,
+    stationId: string,
     action: string,
     input: object,
     start?: TendSessionStart,
   ) => Promise<object>
-  /** The start picker's read (AG-03): `contexts.programs` — every program
-   *  the context's machine offers a session that does not exist yet, each
+  /** The start picker's read (AG-03): `stations.programs` — every program
+   *  the station's machine offers a session that does not exist yet, each
    *  with where it stands, and the declared agent as `currentProgram`. */
-  readonly contextPrograms: (contextId: string, signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
+  readonly stationPrograms: (stationId: string, signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
   /** The phone gateway's governance (mobile §1). */
   readonly gateway: TendGatewayPort
   /** The composer's recents (ledger 59). */
@@ -837,12 +837,12 @@ export interface FakeTendClientOptions {
   readonly start?: () => Promise<void>
   readonly retry?: () => Promise<void>
   readonly updateSettings?: (settings: TendSettings) => Promise<void>
-  readonly reloadContext?: (
-    contextId: string,
+  readonly reloadStation?: (
+    stationId: string,
     expectedFingerprint: string,
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
-  readonly releaseContext?: (contextId: string) => Promise<void>
+  readonly releaseStation?: (stationId: string) => Promise<void>
   readonly listStations?: () => Promise<readonly TendStation[]>
   readonly customizeStation?: (name: string) => Promise<void>
   readonly configureStation?: (
@@ -852,12 +852,12 @@ export interface FakeTendClientOptions {
   readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
   readonly listCredentials?: () => Promise<CredentialListing>
   readonly enterCredential?: (name: string, value: string) => Promise<void>
-  readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
-  readonly stationHistory?: (contextId: string) => Promise<readonly TendStationChange[]>
-  readonly listRequests?: (contextId: string) => Promise<readonly TendContextRequest[]>
-  readonly refuseRequest?: (contextId: string, id: string, refusal: string) => Promise<void>
-  readonly configureContext?: (
-    contextId: string,
+  readonly loadStation?: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
+  readonly stationHistory?: (stationId: string) => Promise<readonly TendStationChange[]>
+  readonly listRequests?: (stationId: string) => Promise<readonly TendStationRequest[]>
+  readonly refuseRequest?: (stationId: string, id: string, refusal: string) => Promise<void>
+  readonly configureStationDefaults?: (
+    stationId: string,
     change: { readonly model: TendModelRef | null },
   ) => Promise<void>
   readonly patchBoard?: (input: BoardPatchRequest) => Promise<void>
@@ -870,12 +870,12 @@ export interface FakeTendClientOptions {
   readonly chat?: TendChatPort
   readonly fetchViewBundle?: (href: string) => Promise<string>
   readonly dispatchAction?: (
-    contextId: string,
+    stationId: string,
     action: string,
     input: object,
     start?: TendSessionStart,
   ) => Promise<object>
-  readonly contextPrograms?: TendClientPort["contextPrograms"]
+  readonly stationPrograms?: TendClientPort["stationPrograms"]
   readonly gateway?: TendGatewayPort
   /** The composer verbs; absent, the fake moves the model to the head of
    *  its own snapshot's recents and republishes. */
@@ -1053,19 +1053,19 @@ export const createFakeTendClient = (
     /* The reads a view rides refuse the same way the verbs do: no daemon, no
        bundle, no action route — a test that renders a custom view passes its
        own. */
-    reloadContext: options.reloadContext ?? noDaemon,
-    releaseStation: options.releaseContext ?? noDaemon,
+    reloadStation: options.reloadStation ?? noDaemon,
+    releaseStation: options.releaseStation ?? noDaemon,
     listStations: options.listStations ?? noDaemon,
     customizeStation: options.customizeStation ?? noDaemon,
     configureStation: options.configureStation ?? noDaemon,
     repairStation: options.repairStation ?? noDaemon,
     listCredentials: options.listCredentials ?? noDaemon,
     enterCredential: options.enterCredential ?? noDaemon,
-    loadContext: options.loadContext ?? noDaemon,
+    loadStation: options.loadStation ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
     listRequests: options.listRequests ?? noDaemon,
     refuseRequest: options.refuseRequest ?? noDaemon,
-    configureContext: options.configureContext ?? noDaemon,
+    configureStationDefaults: options.configureStationDefaults ?? noDaemon,
     patchBoard: options.patchBoard ?? noDaemon,
     boardArchive: options.boardArchive ?? boardArchiveUnavailable,
     boardComments: options.boardComments ?? boardCommentsUnavailable,
@@ -1076,7 +1076,7 @@ export const createFakeTendClient = (
     chat: options.chat ?? chatUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
     dispatchAction: options.dispatchAction ?? noDaemon,
-    contextPrograms: options.contextPrograms ?? chatUnavailableRefusal,
+    stationPrograms: options.stationPrograms ?? chatUnavailableRefusal,
     gateway: options.gateway ?? gatewayUnavailable,
     composer: options.composer ?? {
       recent: (model) => {

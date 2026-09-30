@@ -15,7 +15,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { startDaemonServer, type DaemonServer, type Procedure } from "../transport/daemon-server"
-import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import {
   createPhoneGateway,
   gatewayDocumentAt,
@@ -88,10 +88,10 @@ const world = async (
     procedures: {
       ...buildProcedures({
         sessions,
-        drawContext: async () => {},
+        drawStation: async () => {},
         actionTools: () => [],
         releaseMachinePin: async () => {},
-        reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
+        reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
         gateway,
         ...(options.remoteHosting === undefined
           ? {}
@@ -276,7 +276,7 @@ describe("the gateway arm", () => {
     expect((await rpcOn(base, "tools", {}, bearer(paired.token))).status).toBe(401)
     await it.writer.write((document) => ({
       ...document,
-      contexts: [...document.contexts],
+      stations: [...document.stations],
     }))
     expect((await reader.read()).done).toBe(true)
   })
@@ -361,17 +361,17 @@ describe("the gateway arm", () => {
     const it = await world({ remoteHosting })
     const base = await it.enable()
     const paired = await pairPhone(it, base)
-    const files = [{ path: "tend.context.ts", contents: "c291cmNl" }]
+    const files = [{ path: "tend.station.ts", contents: "c291cmNl" }]
     const sync = {
       machineId: "brian@dev.internal",
-      contextId: "workers",
+      stationId: "workers",
       fingerprint: "fp-1",
-      transferDigest: digestEncodedContextTransferFiles(files),
+      transferDigest: digestEncodedStationTransferFiles(files),
       files,
     }
     const activate = {
       machineId: sync.machineId,
-      contextId: sync.contextId,
+      stationId: sync.stationId,
       fingerprint: sync.fingerprint,
       transferDigest: sync.transferDigest,
     }
@@ -385,7 +385,7 @@ describe("the gateway arm", () => {
       const response = await rpcOn(base, name, input, bearer(paired.token))
       expect(response.status).toBe(400)
       expect(((await response.json()) as { error: { message: string } }).error.message).toBe(
-        "Remote context deployment is the desktop's alone.",
+        "Remote station deployment is the desktop's alone.",
       )
     }
     expect(hosted).toEqual([])

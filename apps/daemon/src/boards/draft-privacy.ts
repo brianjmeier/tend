@@ -27,18 +27,18 @@ const withoutDrafts = (boards: BoardsRecord): BoardsRecord =>
 
 /** The snapshot as a hand that is not the person's reads it: no draft. */
 export const withoutDraftCommentsInSnapshot = (snapshot: WireSnapshot): WireSnapshot => {
-  const anywhere = snapshot.contexts.some(
-    (context) =>
-      holdsDraft(context.boards) ||
-      context.sessions.some((session) => holdsDraft(session.conversation?.boards)),
+  const anywhere = snapshot.stations.some(
+    (station) =>
+      holdsDraft(station.boards) ||
+      station.sessions.some((session) => holdsDraft(session.conversation?.boards)),
   )
   if (!anywhere) return snapshot
   return {
     ...snapshot,
-    contexts: snapshot.contexts.map((context) => ({
-      ...context,
-      ...(context.boards === undefined ? {} : { boards: withoutDrafts(context.boards) }),
-      sessions: context.sessions.map((session) =>
+    stations: snapshot.stations.map((station) => ({
+      ...station,
+      ...(station.boards === undefined ? {} : { boards: withoutDrafts(station.boards) }),
+      sessions: station.sessions.map((session) =>
         session.conversation?.boards === undefined
           ? session
           : { ...session, conversation: { ...session.conversation, boards: withoutDrafts(session.conversation.boards) } },

@@ -5,7 +5,7 @@
  * milliseconds on an injected grace ("an owner drain that never settles is
  * abandoned at the grace, and the endpoints still go"); this file keeps the
  * one witness an injected grace cannot give — a real daemon process, holding
- * admitted context code that never settles, exits on SIGTERM within the
+ * admitted station code that never settles, exits on SIGTERM within the
  * product's own budget and removes its socket and lock.
  */
 
@@ -20,11 +20,11 @@ const blockingDrawWasSaved = async (statePath: string): Promise<boolean> => {
   const source = await readFile(statePath, "utf8").catch(() => undefined)
   if (source === undefined) return false
   try {
-    const document = JSON.parse(source) as { contexts?: Array<{ id?: unknown; draw?: unknown }> }
-    return document.contexts?.some(
-      (context) =>
-        context.id === "blocked" &&
-        (context.draw as { phase?: unknown } | null)?.phase === "blocking",
+    const document = JSON.parse(source) as { stations?: Array<{ id?: unknown; draw?: unknown }> }
+    return document.stations?.some(
+      (station) =>
+        station.id === "blocked" &&
+        (station.draw as { phase?: unknown } | null)?.phase === "blocking",
     ) === true
   } catch {
     return false
@@ -45,23 +45,23 @@ const waitForBlockingDraw = async (
       Bun.sleep(10).then(() => undefined),
     ])
     if (exitCode !== undefined) {
-      throw new Error(`The daemon exited ${exitCode} before its context run began: ${await stderr}`)
+      throw new Error(`The daemon exited ${exitCode} before its station run began: ${await stderr}`)
     }
   }
 }
 
-test("SIGTERM bounds a real daemon even when admitted context code never settles", async () => {
+test("SIGTERM bounds a real daemon even when admitted station code never settles", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-term-bound-"))
   const stateDirectory = join(root, "state")
-  const contextsDirectory = join(root, "contexts")
-  const contextDirectory = join(contextsDirectory, "blocked")
+  const stationsDirectory = join(root, "stations")
+  const stationDirectory = join(stationsDirectory, "blocked")
   const socketPath = join(stateDirectory, "tend.sock")
   const lockPath = `${socketPath}.lock`
-  await mkdir(contextDirectory, { recursive: true })
+  await mkdir(stationDirectory, { recursive: true })
   await writeFile(
-    join(contextDirectory, "tend.context.ts"),
+    join(stationDirectory, "tend.station.ts"),
     `
-import { defineContext, local, type Terminal } from "tend"
+import { defineStation, local, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
   spawn: () => ({ result: Promise.resolve("unused"), retire: async () => {} }),
@@ -69,7 +69,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineContext({
+export default defineStation({
   id: "blocked",
   title: "Blocked",
   machine: local({ terminal }),
@@ -91,8 +91,8 @@ export default defineContext({
       new URL("./daemon-sidecar.ts", import.meta.url).pathname,
       "--socket-path",
       socketPath,
-      "--contexts-directory",
-      contextsDirectory,
+      "--stations-directory",
+      stationsDirectory,
       "--linux-runtime-path",
       join(root, "unused-linux-runtime.gz"),
       "--linux-daemon-bundle-path",

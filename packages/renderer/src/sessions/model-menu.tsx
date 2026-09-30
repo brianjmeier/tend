@@ -1,7 +1,7 @@
 /**
- * The model menu and the thinking slider (h3 composer; h5 context ⋯
+ * The model menu and the thinking slider (h3 composer; h5 station ⋯
  * 'Default model' reuses both): rows = recents first, the upstream route and
- * input/output rates under each name, ★ per row sets the context's default; the slider stands over
+ * input/output rates under each name, ★ per row sets the station's default; the slider stands over
  * its level words. Presentational; the callers own what a choice does.
  */
 
@@ -51,12 +51,12 @@ export function ModelMenu({
 }: {
   readonly ref?: Ref<HTMLDivElement>
   readonly rows: readonly ModelChoice[]
-  /** The model the conversation is on (none on a context page). */
+  /** The model the conversation is on (none on a station page). */
   readonly current: string | null
-  /** The context's default, as `provider/id`. */
+  /** The station's default, as `provider/id`. */
   readonly defaultKey: string | null
   readonly onChoose: (choice: ModelChoice) => void
-  /** null clears the context's default. Omit when these rows cannot set it. */
+  /** null clears the station's default. Omit when these rows cannot set it. */
   readonly onDefault?: (choice: ModelChoice | null) => void
   /** The menu's name: the program's own label for its model setting, as
    *  given ("Model (next turn)" where a change applies from the next turn
@@ -96,7 +96,7 @@ export function ModelMenu({
           </span>
         </button>
         {onDefault === undefined ? null : <button type="button" aria-pressed={isDefault} aria-disabled={disabled || undefined}
-          aria-label={isDefault ? `${choice.name} (${provider}) is the context's default` : `Make ${choice.name} (${provider}) the context's default`}
+          aria-label={isDefault ? `${choice.name} (${provider}) is the station's default` : `Make ${choice.name} (${provider}) the station's default`}
           className={cx("size-6 flex-none cursor-pointer rounded-chip border-0 bg-transparent text-[13px] hover:bg-hover phone:size-11", isDefault ? "text-accent" : "text-faint", FOCUS_RING)}
           onClick={() => { if (!disabled) onDefault(isDefault ? null : choice) }}>
           {isDefault ? "★" : "☆"}

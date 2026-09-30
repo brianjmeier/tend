@@ -22,12 +22,12 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
   const completionTest = completionUnavailable ? test.skip : test
   const setup = async (lsp = false) => {
     const world = await openWorld()
-    const directory = join(world.contextsRoot, 'files')
+    const directory = join(world.stationsRoot, 'files')
     const root = join(world.root, 'sources')
-    await mkdir(root); await mkdir(join(directory, 'source/contexts/files'), {recursive:true})
+    await mkdir(root); await mkdir(join(directory, 'source/stations/files'), {recursive:true})
     await mkdir(join(directory,'source/file-authoring'),{recursive:true})
     const terminal = await installTerminal(world, directory)
-    await Promise.all(['tend.context.ts','backend.ts','types.ts'].map(file => cp(join(import.meta.dir,'../../examples/contexts/files',file),join(directory,'source/contexts/files',file))))
+    await Promise.all(['tend.station.ts','backend.ts','types.ts'].map(file => cp(join(import.meta.dir,'../../examples/stations/files',file),join(directory,'source/stations/files',file))))
     await Promise.all(['rooted-read.ts','file-reference.ts','typescript-completion.ts'].map(file => cp(join(import.meta.dir,'../../examples/file-authoring',file),join(directory,'source/file-authoring',file))))
     let typescript
     if (lsp) {
@@ -35,12 +35,12 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
       if (completionUnavailable || !node || !server) throw new Error(completionUnavailable ?? 'Existing Node and TypeScript language server are required; no installation is performed')
       typescript = {roots:{project:root},root:'project',executable:'/bin/sh',args:['-c','printf "%s\\n" "$$" >> "$1"; shift; exec "$@"','files-lsp',join(root,'lsp-pids'),await realpath(node),await realpath(server),'--stdio'],tsserverPath:await realpath(join(import.meta.dir,'../../node_modules/typescript/lib/tsserver.js'))}
     }
-    await writeFile(join(directory,'tend.context.ts'), `${terminal.import}
-import { filesContext } from './source/contexts/files/tend.context'
-export default filesContext({terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:${JSON.stringify(typescript)}})
+    await writeFile(join(directory,'tend.station.ts'), `${terminal.import}
+import { filesStation } from './source/stations/files/tend.station'
+export default filesStation({terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:${JSON.stringify(typescript)}})
 `)
     await world.host.tick()
-    const session = await expectOk(world,'sessions.spawn',{contextId:'files',displayName:'Pair',launch:{executable:'/bin/sleep',args:['60']}})
+    const session = await expectOk(world,'sessions.spawn',{stationId:'files',displayName:'Pair',launch:{executable:'/bin/sleep',args:['60']}})
     const recorded = sessionById(world, session.id)
     return {world,root,input:{sessionId:session.id,machine:'local',root:'project',path:'a.ts'},token:recorded.token}
   }
@@ -63,7 +63,7 @@ export default filesContext({terminal:${terminal.terminal},roots:${JSON.stringif
     for (const [name,body] of [['filesRead',input],['filesSave',save],['filesList',{sessionId:input.sessionId,root:'project',path:''}],['filesComplete',{...input,editorId:'a',version:1,text:'',line:1,column:0}]] as const) {
       expect((await rpc(world,`actions.files.${name}`,body,token)).status).toBe(400)
     }
-    expect(world.host.actionTools({kind:'agent',contextId:'files'}).map(tool=>tool.name)).toEqual(['actions.files.filesReveal'])
+    expect(world.host.actionTools({kind:'agent',stationId:'files'}).map(tool=>tool.name)).toEqual(['actions.files.filesReveal'])
     const cue = {root:'project',path:'a.ts',note:'Look here'}
     expect((await rpc(world,'actions.files.filesReveal',cue)).status).toBe(400)
     expect((await rpc(world,'actions.files.filesReveal',{...cue,sessionId:'forged'},token)).status).toBe(400)

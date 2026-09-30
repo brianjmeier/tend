@@ -17,7 +17,7 @@ afterEach(cleanup)
 const noop = () => {}
 const handlersWith = (over: Partial<SidebarHandlers> = {}): SidebarHandlers => ({
   onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-  onSettings: noop, onMachines: noop, onAddContext: noop, onRow: noop,
+  onSettings: noop, onMachines: noop, onAddStation: noop, onRow: noop,
   onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
   onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
   onSectionMenu: noop, onRetryFrame: noop, ...over,
@@ -26,7 +26,7 @@ const handlersWith = (over: Partial<SidebarHandlers> = {}): SidebarHandlers => (
 const row = (tab: string, name: string): SidebarSectionModel["rows"][number] => ({ tab, name, state: "working" })
 
 const section = (): SidebarSectionModel => ({
-  contextId: "workers",
+  stationId: "workers",
   title: "Workers",
   icon: "users",
   count: 3,
@@ -40,7 +40,7 @@ const section = (): SidebarSectionModel => ({
   expanded: false,
 })
 
-const mount = (over: { readonly folded?: boolean; readonly peeking?: boolean; readonly onSortStations?: (contextIds: readonly string[]) => void } = {}) =>
+const mount = (over: { readonly folded?: boolean; readonly peeking?: boolean; readonly onSortStations?: (stationIds: readonly string[]) => void } = {}) =>
   render(
     <Sidebar
       sections={[section()]}

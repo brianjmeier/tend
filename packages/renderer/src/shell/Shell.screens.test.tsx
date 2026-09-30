@@ -44,11 +44,11 @@ const session = (id: string, displayName: string): TendBoardSession => ({
   machine: "dev-brian",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: null, agent: null },
+  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
 })
 
-const context = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardStation => ({
+const station = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardStation => ({
   id,
   title,
   updatedRevision: 0,
@@ -61,11 +61,11 @@ const context = (id: string, title: string, sessions: readonly TendBoardSession[
 
 const world = (): TendClientState => ({
   status: "ready",
-  settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" },
+  settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" },
   snapshot: {
     revision: 1,
-    contexts: [context("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline")]), context("planner", "Planner")],
-    machinePins: [{ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
+    stations: [station("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline")]), station("planner", "Planner")],
+    machinePins: [{ stationId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
   },
 })
 
@@ -110,8 +110,8 @@ const mount = () => render(standKit(<TendApp client={createFakeTendClient(world(
 const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
   kill: async () => {},
   revive: async () => {},
-  move: async (id, contextId) => {
-    moved.push([id, contextId])
+  move: async (id, stationId) => {
+    moved.push([id, stationId])
   },
   archive: async () => {},
   restore: async () => {},
@@ -183,7 +183,7 @@ describe("the phone (390px)", () => {
   /* Ledger 297/299: the phone installs no machine-file port, so a file link
      in the words has nothing to open it. The press is not silence — it names
      the machine the file lives on, and that machine is the pin's HOLDER,
-     not what the context's definition still declares. */
+     not what the station's definition still declares. */
   test("a file link on the phone says where it opens, naming the pin's holder rather than its declaration", async () => {
     setScreenWidth(390)
     installMachineFileLinkPort()
@@ -193,9 +193,9 @@ describe("the phone (390px)", () => {
         ...base,
         snapshot: {
           ...base.snapshot!,
-          contexts: [context("workers", "Workers", [{ ...session("w1", "Extract Sprint"), machine: "brian@10.0.0.7" }])],
+          stations: [station("workers", "Workers", [{ ...session("w1", "Extract Sprint"), machine: "brian@10.0.0.7" }])],
           /* Mid-migration: dev-brian holds it, the definition still says local. */
-          machinePins: [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
+          machinePins: [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
         },
       },
       { chat: wordsChat("[worker](/home/brian/tend/src/worker.ts:42)") },
@@ -213,10 +213,10 @@ describe("the phone (390px)", () => {
     )
   })
 
-  test("the phone's Home with no context says so, and its one press lands on Settings › Stations, where the shipped builder is offered as a copy (TDA-04, CB-01)", () => {
+  test("the phone's Home with no station says so, and its one press lands on Settings › Stations, where the shipped builder is offered as a copy (TDA-04, CB-01)", () => {
     setScreenWidth(390)
     const state = world()
-    const view = render(<TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [], machinePins: [] } })} />)
+    const view = render(<TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: [], machinePins: [] } })} />)
     const screen = home(view) as HTMLElement
     expect(screen).not.toBeNull()
     expect(within(screen).getByText("No stations yet")).toBeDefined()
@@ -262,7 +262,7 @@ describe("the phone (390px)", () => {
 
   test("a sidebar frame row waits with the S leaf in amber beside its word, in its 28px row (Loaders rows 05/16)", () => {
     setScreenWidth(1440)
-    const provisioning = { ...world(), snapshot: { ...world().snapshot!, contexts: [{ ...context("remote", "Remote"), frame: { kind: "provisioning" as const, detail: "Uploading the Tend daemon to dev-brian…" } }] } }
+    const provisioning = { ...world(), snapshot: { ...world().snapshot!, stations: [{ ...station("remote", "Remote"), frame: { kind: "provisioning" as const, detail: "Uploading the Tend daemon to dev-brian…" } }] } }
     const view = render(<TendApp client={createFakeTendClient(provisioning)} />)
     const row = view.container.querySelector("[data-sidebar-section='remote'] [role='status']") as HTMLElement
     expect(row).not.toBeNull()
@@ -298,7 +298,7 @@ describe("the phone (390px)", () => {
   /* UX-20: the sheet is portaled to the body, so a finger on its rows lands
      outside the pane's menuRef — the dismiss must not read that as a press
      outside the menu. */
-  test("the pane's ⋯ → Move to… lists the other contexts in the sheet, and a tap on one sends the move (UX-20)", async () => {
+  test("the pane's ⋯ → Move to… lists the other stations in the sheet, and a tap on one sends the move (UX-20)", async () => {
     setScreenWidth(390)
     const moved: [string, string][] = []
     const view = render(<TendApp client={createFakeTendClient(world(), { sessions: movingSessions(moved) })} />)
@@ -311,7 +311,7 @@ describe("the phone (390px)", () => {
 
     tap(within(sheet()!).getByRole("menuitem", { name: "Move to…" }))
     /* The sheet stays, now listing the destinations: Planner, never Workers
-       (the session's own context). Its header says what the rows are, and
+       (the session's own station). Its header says what the rows are, and
        the first destination has focus (the overlay contract). */
     expect(sheet()).not.toBeNull()
     expect(within(sheet()!).getByText("· Move to…")).toBeDefined()
@@ -325,32 +325,32 @@ describe("the phone (390px)", () => {
     expect(sheet()).toBeNull()
   })
 
-  test("the pane's ⋯ → Move to… with no other context says so in the sheet (UX-20)", () => {
+  test("the pane's ⋯ → Move to… with no other station says so in the sheet (UX-20)", () => {
     setScreenWidth(390)
     const state = world()
     const alone: TendClientState = {
       ...state,
-      snapshot: { ...state.snapshot!, contexts: [context("workers", "Workers", [session("w1", "Extract Sprint")])] },
+      snapshot: { ...state.snapshot!, stations: [station("workers", "Workers", [session("w1", "Extract Sprint")])] },
     }
     const view = render(<TendApp client={createFakeTendClient(alone)} />)
     fireEvent.click(rowOf(view, "Extract Sprint"))
     tap(within(header(view)).getByRole("button", { name: "More" }))
     tap(within(sheet()!).getByRole("menuitem", { name: "Move to…" }))
-    const none = within(sheet()!).getByRole("menuitem", { name: "No other context" })
+    const none = within(sheet()!).getByRole("menuitem", { name: "No other station" })
     expect((none as HTMLButtonElement).disabled).toBe(true)
   })
 
-  /* UX-20's general case, in the whole app: the context page's ⋯ is the
+  /* UX-20's general case, in the whole app: the station page's ⋯ is the
      same portaled sheet, past the page's menuRef — a finger on its History
      row must run the row, not dismiss the sheet under it. */
-  test("the context page's ⋯ → History opens the change log in place of the sheet's rows (UX-20)", async () => {
+  test("the station page's ⋯ → History opens the change log in place of the sheet's rows (UX-20)", async () => {
     setScreenWidth(390)
     const asked: string[] = []
     const view = render(
       <TendApp
         client={createFakeTendClient(world(), {
-          stationHistory: async (contextId) => {
-            asked.push(contextId)
+          stationHistory: async (stationId) => {
+            asked.push(stationId)
             return []
           },
         })}
@@ -510,8 +510,8 @@ describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 25
   })
 
   test("Home shows four top-level rows and '+ N more' on the phone (h2, M2), six on the desktop", () => {
-    const many = context("workers", "Workers", ["a", "b", "c", "d", "e", "f"].map((id) => session(id, `Goal ${id}`)))
-    const state: TendClientState = { ...world(), snapshot: { ...world().snapshot!, contexts: [many] } }
+    const many = station("workers", "Workers", ["a", "b", "c", "d", "e", "f"].map((id) => session(id, `Goal ${id}`)))
+    const state: TendClientState = { ...world(), snapshot: { ...world().snapshot!, stations: [many] } }
     setScreenWidth(390)
     const phone = render(<TendApp client={createFakeTendClient(state)} />)
     expect(phone.queryByRole("button", { name: /^Goal d/ })).toBeDefined()
@@ -539,7 +539,7 @@ describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 25
     expect(view.container.querySelector("[data-settings-index]")).not.toBeNull()
   })
 
-  test("the phone's Settings › Stations lists the contexts with Open, and offers New station… (TDA-18, CB-01)", () => {
+  test("the phone's Settings › Stations lists the stations with Open, and offers New station… (TDA-18, CB-01)", () => {
     setScreenWidth(390)
     const view = mount()
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
@@ -565,7 +565,7 @@ describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 25
     setScreenWidth(1440)
     const shell: TendBoardSession = { ...session("sh1", "Shell"), conversation: undefined } as unknown as TendBoardSession
     const { conversation: _gone, ...bare } = shell
-    const state: TendClientState = { ...world(), snapshot: { ...world().snapshot!, contexts: [context("shells", "Shells", [bare as TendBoardSession])] } }
+    const state: TendClientState = { ...world(), snapshot: { ...world().snapshot!, stations: [station("shells", "Shells", [bare as TendBoardSession])] } }
     const lostPort: TendAttachmentPort = {
       attach: async ({ onEvent }) => {
         onEvent({ kind: "chunk", bytes: [...new TextEncoder().encode("$ tail -f log")] })

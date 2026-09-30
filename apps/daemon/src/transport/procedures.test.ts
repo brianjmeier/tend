@@ -18,13 +18,13 @@ import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
-import type { ContextRecord } from "../state/state-document"
+import type { StationRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import {
@@ -34,7 +34,7 @@ import {
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
 
-const bareContext = (id: string): ContextRecord => ({
+const bareStation = (id: string): StationRecord => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -58,7 +58,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
-    contexts: [bareContext("workers")],
+    stations: [bareStation("workers")],
   }))
   const grantStore = grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
   const grantJournal = grants ? await openGrantJournal({ path: join(directory, "grant-calls.json") }) : undefined
@@ -66,7 +66,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
     ...(grantStore === undefined ? {} : { grantStore }), ...(grantJournal === undefined ? {} : { grantJournal }) })
   sessions.registerAdapter("workers", quietTerminal)
   const reloads: Array<{
-    contextId: string
+    stationId: string
     expectedFingerprint: string
     retainedInvocationId?: string
   }> = []
@@ -103,24 +103,24 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
           machineDiscards.push(file)
         },
       },
-      drawContext: async (contextId, view) => {
+      drawStation: async (stationId, view) => {
         await writer.write((document) => ({
           ...document,
-          contexts: document.contexts.map((context) =>
-            context.id === contextId ? { ...context, draw: view } : context,
+          stations: document.stations.map((station) =>
+            station.id === stationId ? { ...station, draw: view } : station,
           ),
         }))
       },
       actionTools: extra.actionTools ?? (() => []),
-      releaseMachinePin: async (contextId: string) => {
-        releases.push(contextId)
+      releaseMachinePin: async (stationId: string) => {
+        releases.push(stationId)
       },
-      reloadContext: async (
-        contextId: string,
+      reloadStation: async (
+        stationId: string,
         expectedFingerprint: string,
         retainedInvocationId?: string,
       ) => {
-        reloads.push({ contextId, expectedFingerprint, retainedInvocationId })
+        reloads.push({ stationId, expectedFingerprint, retainedInvocationId })
         return { fingerprint: "ready-workers", revision: 7 }
       },
       remoteHosting: {
@@ -153,8 +153,8 @@ describe("the hosted action procedure namespace", () => {
   test("one resolver owns the grammar and forwards local or remote agent authority", async () => {
     const calls: unknown[][] = []
     const resolve = makeActionProcedureResolver(
-      async (contextId, actionName, input, agentToken) => {
-        calls.push([contextId, actionName, input, agentToken])
+      async (stationId, actionName, input, agentToken) => {
+        calls.push([stationId, actionName, input, agentToken])
         return "ran"
       },
     )
@@ -177,7 +177,7 @@ describe("the hosted action procedure namespace", () => {
           caller: {
             kind: "agent",
             sessionId: "sess-1",
-            contextId: "workers",
+            stationId: "workers",
             token: "0123456789abcdef0123456789abcdef",
           },
         },
@@ -199,7 +199,7 @@ describe("the hosted action procedure namespace", () => {
           caller: {
             kind: "agent",
             sessionId: "sess-remote",
-            contextId: "planner",
+            stationId: "planner",
             forwarded: true,
           },
         },
@@ -209,7 +209,7 @@ describe("the hosted action procedure namespace", () => {
       "workers",
       "run",
       { value: 4 },
-      { sessionId: "sess-remote", contextId: "planner" },
+      { sessionId: "sess-remote", stationId: "planner" },
     ])
   })
 })
@@ -247,7 +247,7 @@ describe("the user's session procedures", () => {
     })
     await expect(procedures["diagnostics.read"]({ verbose: true })).rejects.toThrow(/takes no input/)
     await expect(
-      procedures["diagnostics.read"]({}, { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } }),
+      procedures["diagnostics.read"]({}, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } }),
     ).rejects.toThrow(/cannot reach that procedure/)
     await expect(
       procedures["diagnostics.read"]({}, { caller: { kind: "device", id: "phone-1", label: "phone" } as never }),
@@ -264,35 +264,35 @@ describe("the user's session procedures", () => {
   test("spawn, kill, revive round-trip through the table", async () => {
     const { writer, procedures } = await openWorld()
     const spawned = (await procedures["sessions.spawn"]({
-      contextId: "workers",
+      stationId: "workers",
       displayName: "From the app",
       subtitle: "Initial subtitle",
       launch: { executable: "sh" },
     })) as { id: string }
-    expect(writer.current().contexts[0].sessions[0].id).toBe(spawned.id)
+    expect(writer.current().stations[0].sessions[0].id).toBe(spawned.id)
     await procedures["sessions.rename"]({ id: spawned.id, displayName: "Preserved" })
-    expect(writer.current().contexts[0].sessions[0]).toMatchObject({ displayName: "Preserved", subtitle: "Initial subtitle" })
+    expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "Preserved", subtitle: "Initial subtitle" })
     await procedures["sessions.rename"]({ id: spawned.id, displayName: "Set", subtitle: "Replacement" })
-    expect(writer.current().contexts[0].sessions[0]).toMatchObject({ displayName: "Set", subtitle: "Replacement" })
+    expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "Set", subtitle: "Replacement" })
     await procedures["sessions.rename"]({ id: spawned.id, displayName: "Cleared", subtitle: null })
-    expect(writer.current().contexts[0].sessions[0]).not.toHaveProperty("subtitle")
-    const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { context: "prs", desk: "41" } }
+    expect(writer.current().stations[0].sessions[0]).not.toHaveProperty("subtitle")
+    const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { station: "prs", desk: "41" } }
     await procedures["sessions.rename"]({ id: spawned.id, displayName: "On a PR", refs: [onPr] })
-    expect(writer.current().contexts[0].sessions[0]).toMatchObject({ displayName: "On a PR", refs: [onPr] })
+    expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "On a PR", refs: [onPr] })
     await procedures["sessions.rename"]({ id: spawned.id, displayName: "Still on it" })
-    expect(writer.current().contexts[0].sessions[0]).toMatchObject({ refs: [onPr] })
+    expect(writer.current().stations[0].sessions[0]).toMatchObject({ refs: [onPr] })
     await procedures["sessions.rename"]({ id: spawned.id, displayName: "Off it", refs: null })
-    expect(writer.current().contexts[0].sessions[0]).not.toHaveProperty("refs")
+    expect(writer.current().stations[0].sessions[0]).not.toHaveProperty("refs")
     const born = (await procedures["sessions.spawn"]({
-      contextId: "workers",
+      stationId: "workers",
       displayName: "Born on it",
       refs: [onPr],
       launch: { executable: "sh" },
     })) as { id: string }
-    expect(writer.current().contexts[0].sessions.find((session) => session.id === born.id)).toMatchObject({ refs: [onPr] })
+    expect(writer.current().stations[0].sessions.find((session) => session.id === born.id)).toMatchObject({ refs: [onPr] })
     await procedures["sessions.kill"]({ id: born.id })
     await procedures["sessions.kill"]({ id: spawned.id })
-    expect(writer.current().contexts[0].sessions).toEqual([])
+    expect(writer.current().stations[0].sessions).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -300,7 +300,7 @@ describe("the user's session procedures", () => {
     const { writer, procedures } = await openWorld()
     const spawnArchived = async (displayName: string): Promise<string> => {
       const spawned = (await procedures["sessions.spawn"]({
-        contextId: "workers",
+        stationId: "workers",
         displayName,
         launch: { executable: "sh" },
       })) as { id: string }
@@ -330,8 +330,8 @@ describe("the user's session procedures", () => {
     const { writer, procedures, drafts } = await openWorld()
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
+      stations: document.stations.map((station) => ({
+        ...station,
         sessions: [
           {
             id: "sess-draft",
@@ -342,7 +342,7 @@ describe("the user's session procedures", () => {
             terminalSessionId: null,
             token: "draft-token",
             launch: { executable: "pi" },
-            card: { context: null, agent: null },
+            card: { station: null, agent: null },
             run: {
               kind: "conversation" as const,
               program: "pi",
@@ -379,7 +379,7 @@ describe("the user's session procedures", () => {
     const { writer, procedures } = await openWorld()
     await expect(
       procedures["sessions.spawn"]({
-        contextId: "workers",
+        stationId: "workers",
         displayName: "X",
         launch: { executable: "sh" },
         surprise: 1,
@@ -397,12 +397,12 @@ describe("the user's session procedures", () => {
 
     await expect(
       procedures["sessions.spawn"]({
-        contextId: "workers",
+        stationId: "workers",
         displayName: "Array env",
         launch: { executable: "sh", env: ["array-value"] },
       }),
     ).rejects.toThrow(/env/)
-    expect(writer.current().contexts[0]!.sessions).toEqual([])
+    expect(writer.current().stations[0]!.sessions).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -421,9 +421,9 @@ describe("the user's session procedures", () => {
   ] as const)("sessions.spawn rejects %s from its advertised schema", async (_label, spawn, message) => {
     const { writer, procedures } = await openWorld()
     await expect(
-      procedures["sessions.spawn"]({ contextId: "workers", ...spawn }),
+      procedures["sessions.spawn"]({ stationId: "workers", ...spawn }),
     ).rejects.toThrow(message)
-    expect(writer.current().contexts[0]!.sessions).toEqual([])
+    expect(writer.current().stations[0]!.sessions).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -433,12 +433,12 @@ describe("the user's session procedures", () => {
       '{"__proto__":"proto","constructor":"ctor","toString":"string"}',
     )
     await procedures["sessions.spawn"]({
-      contextId: "workers",
+      stationId: "workers",
       displayName: "Prototype env",
       launch: { executable: "sh", env },
     })
 
-    const stored = writer.current().contexts[0]!.sessions[0]!.launch.env!
+    const stored = writer.current().stations[0]!.sessions[0]!.launch.env!
     expect(Object.keys(stored)).toEqual(["__proto__", "constructor", "toString"])
     expect(Object.getPrototypeOf(stored)).toBeNull()
     expect({}.constructor).toBe(Object)
@@ -456,7 +456,7 @@ describe("the user's session procedures", () => {
   ] as const)("sessions.spawn preserves its established nested refusal copy %#", async (spawn, message) => {
     const { writer, procedures } = await openWorld()
     await expect(
-      procedures["sessions.spawn"]({ contextId: "workers", ...spawn }),
+      procedures["sessions.spawn"]({ stationId: "workers", ...spawn }),
     ).rejects.toThrow(message)
     await runtime.dispose(); await writer.close()
   })
@@ -464,7 +464,7 @@ describe("the user's session procedures", () => {
   test("card is an explicit draw choice: omission refuses and null clears", async () => {
     const { writer, procedures } = await openWorld()
     const spawned = (await procedures["sessions.spawn"]({
-      contextId: "workers",
+      stationId: "workers",
       displayName: "Card",
       launch: { executable: "sh" },
     })) as { id: string }
@@ -475,7 +475,7 @@ describe("the user's session procedures", () => {
     await expect(
       procedures["sessions.draw"]({ id: spawned.id, card: null }),
     ).resolves.toBeUndefined()
-    expect(writer.current().contexts[0].sessions[0].card.context).toBeNull()
+    expect(writer.current().stations[0].sessions[0].card.station).toBeNull()
     await runtime.dispose(); await writer.close()
   })
 })
@@ -524,7 +524,7 @@ describe("the mail procedures", () => {
       caller: {
         kind: "agent" as const,
         sessionId,
-        contextId: "workers",
+        stationId: "workers",
         token: "0123456789abcdef0123456789abcdef",
       },
     })
@@ -535,7 +535,7 @@ describe("the mail procedures", () => {
   ) =>
     (
       (await procedures["sessions.spawn"]!({
-        contextId: "workers",
+        stationId: "workers",
         displayName,
         launch: { executable: "sh" },
       })) as { id: string }
@@ -571,9 +571,9 @@ describe("the mail procedures", () => {
     const id = await spawned(procedures, "Worker")
     await procedures["sessions.send"]({ id, body: "first", requestId: "wire-first", expectedInputRevision: 0 })
     await procedures["sessions.send"]({ id, body: "first", requestId: "wire-first", expectedInputRevision: 0 })
-    expect(writer.current().contexts[0]!.sessions[0]!.mail!.revision).toBe(1)
+    expect(writer.current().stations[0]!.sessions[0]!.mail!.revision).toBe(1)
     await expect(procedures["sessions.send"]({ id, body: "answer", advanceInputRevision: true }))
-      .rejects.toThrow("Only trusted context code")
+      .rejects.toThrow("Only trusted station code")
     await expect(procedures["sessions.send"]({ id, body: "answer", advanceInputRevision: true }, agentCaller(id)))
       .rejects.toThrow('does not know the key "advanceInputRevision"')
     await runtime.dispose(); await writer.close()
@@ -622,13 +622,13 @@ describe("the mail procedures", () => {
 })
 
 describe("the request procedures", () => {
-  const agentIn = (sessionId: string, contextId = "workers") => ({
-    caller: { kind: "agent" as const, sessionId, contextId, token: "0123456789abcdef0123456789abcdef" },
+  const agentIn = (sessionId: string, stationId = "workers") => ({
+    caller: { kind: "agent" as const, sessionId, stationId, token: "0123456789abcdef0123456789abcdef" },
   })
 
   test("agents are served only request tools granted to their session", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
-    const sessionId = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Requester", launch: { executable: "sh" } })) as { id: string }).id
+    const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Requester", launch: { executable: "sh" } })) as { id: string }).id
     const hidden = (await procedures.tools!({}, agentIn(sessionId))) as { tools: Array<{ name: string; input: unknown }> }
     expect(hidden.tools.filter(({ name }) => name.startsWith("requests."))).toEqual([])
     await sessions.verbsFor("workers").mintGrant!({ sessionId, for: "session", resources: ["@tool"],
@@ -642,20 +642,20 @@ describe("the request procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("the person opens, a session of the receiving context settles, and a session of another context may not", async () => {
+  test("the person opens, a session of the receiving station settles, and a session of another station may not", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
     const planner = "sess-planner"
     await writer.write((document) => ({
       ...document,
-      contexts: [...document.contexts, {
-        ...bareContext("backlog"),
+      stations: [...document.stations, {
+        ...bareStation("backlog"),
         sessions: [{
           id: planner, displayName: "Planner", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: "tok-planner", launch: { executable: "sh" }, card: { context: null, agent: null },
+          token: "tok-planner", launch: { executable: "sh" }, card: { station: null, agent: null },
         }],
       }],
     }))
-    const worker = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+    const worker = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
 
     const { id } = (await procedures["requests.open"]!({ to: "workers", kind: "errand", input: { goal: "tidy" } })) as { id: string }
     await sessions.verbsFor("backlog").mintGrant!({ sessionId: planner, for: "session", resources: [id, "workers"],
@@ -693,8 +693,8 @@ describe("the request procedures", () => {
 
   test("Refuse by hand (Brian, 2026-09-24): the person, from the desk or a paired phone, refuses a pending request addressed to any station; a session on another station may not", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
-    await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("backlog"), bareContext("prs")] }))
-    const planner = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Planner", launch: { executable: "sh" } })) as { id: string }).id
+    await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("backlog"), bareStation("prs")] }))
+    const planner = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Planner", launch: { executable: "sh" } })) as { id: string }).id
     await sessions.verbsFor("workers").mintGrant!({ sessionId: planner, for: "session", resources: ["backlog", "prs", "to-backlog", "to-prs"],
       operations: ["requests.open", "requests.settle"], epoch: "planner-requests" })
     await procedures["requests.open"]!({ to: "backlog", kind: "build", input: { ticket: 118 }, id: "to-backlog" }, agentIn(planner))
@@ -703,7 +703,7 @@ describe("the request procedures", () => {
     /* The app's Refuse is the settle verb with a one-line reason: a
        session on another station is refused, the person is not — for a
        request to any station, and a paired phone is the person. */
-    const refusal = "A request is settled by the context it is addressed to, by a session that context holds, or by the person."
+    const refusal = "A request is settled by the station it is addressed to, by a session that station holds, or by the person."
     await expect(procedures["requests.settle"]!({ id: "to-backlog", refusal: "Not today." }, agentIn(planner)))
       .rejects.toThrow(`${refusal} Request "to-backlog" is addressed to backlog.`)
     await procedures["requests.settle"]!({ id: "to-backlog", refusal: "The Backlog is closed this week." })
@@ -718,10 +718,10 @@ describe("the request procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("a session's request is stamped as its session, and it reads only its own context's", async () => {
+  test("a session's request is stamped as its session, and it reads only its own station's", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
-    await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("backlog")] }))
-    const worker = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+    await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("backlog")] }))
+    const worker = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
     await sessions.verbsFor("workers").mintGrant!({ sessionId: worker, for: "session", resources: ["backlog", "@tool"],
       operations: ["requests.open", "requests.list"], epoch: "worker-requests" })
     await procedures["requests.open"]!({ to: "backlog", kind: "note", input: "hello", id: "from-worker" }, agentIn(worker))
@@ -732,14 +732,14 @@ describe("the request procedures", () => {
     ])
     const seen = (await procedures["requests.list"]!({}, agentIn(worker))) as { requests: Array<{ id: string }> }
     expect(seen.requests.map(({ id }) => id)).toEqual(["from-worker"])
-    await expect(procedures["requests.list"]!({ contextId: "backlog" }, agentIn(worker)))
-      .rejects.toThrow("A session reads the requests of the context that holds it.")
+    await expect(procedures["requests.list"]!({ stationId: "backlog" }, agentIn(worker)))
+      .rejects.toThrow("A session reads the requests of the station that holds it.")
     await runtime.dispose(); await writer.close()
   })
 
   test("an agent identity forwarded from another daemon reaches no request", async () => {
     const { writer, procedures } = await openWorld()
-    const forwarded = { caller: { kind: "agent" as const, sessionId: "far", contextId: "workers", forwarded: true as const } }
+    const forwarded = { caller: { kind: "agent" as const, sessionId: "far", stationId: "workers", forwarded: true as const } }
     for (const name of ["requests.open", "requests.list"]) {
       await expect(procedures[name]!({ to: "workers", kind: "note", input: 1 }, forwarded)).rejects.toThrow()
     }
@@ -752,10 +752,10 @@ describe("the request procedures", () => {
 
 test("an agent sees and calls mail tools only while its exact session grant is current", async () => {
   const { writer, sessions, procedures, grantJournal } = await openWorld({}, true)
-  const sender = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id
-  const recipient = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
-  const other = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Other", launch: { executable: "sh" } })) as { id: string }).id
-  const caller = { caller: { kind: "agent" as const, sessionId: sender, contextId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const sender = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id
+  const recipient = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
+  const other = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Other", launch: { executable: "sh" } })) as { id: string }).id
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const menu = async () => (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
   expect(await menu()).toContain("sessions.messages")
   expect(await menu()).not.toContain("sessions.send")
@@ -770,14 +770,14 @@ test("an agent sees and calls mail tools only while its exact session grant is c
   await expect(procedures["sessions.send"]!({ id: recipient, body: "again" }, caller)).rejects.toThrow("no current grant")
   await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient], operations: ["sessions.send"], epoch: "mail-two" })
   await writer.write((document) => {
-    const source = document.contexts.find((context) => context.id === "workers")!
+    const source = document.stations.find((station) => station.id === "workers")!
     const moved = source.sessions.find((session) => session.id === sender)!
-    return { ...document, contexts: [
+    return { ...document, stations: [
       { ...source, sessions: source.sessions.filter((session) => session.id !== sender) },
-      { ...bareContext("day"), sessions: [moved] },
+      { ...bareStation("day"), sessions: [moved] },
     ] }
   })
-  const movedCaller = { caller: { ...caller.caller, contextId: "day" } }
+  const movedCaller = { caller: { ...caller.caller, stationId: "day" } }
   expect((await procedures.tools!({}, movedCaller) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).not.toContain("sessions.send")
   await expect(procedures["sessions.send"]!({ id: recipient, body: "after move" }, movedCaller)).rejects.toThrow("no current grant")
   await runtime.dispose(); await writer.close()
@@ -785,16 +785,16 @@ test("an agent sees and calls mail tools only while its exact session grant is c
 
 test("a persisted session bootstraps and its next call sees a changed target declaration", async () => {
   const { writer, procedures, sessions } = await openWorld({}, true)
-  const sender = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Existing", launch: { executable: "sh" } })) as { id: string }).id
-  const recipient = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
-  const replacement = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Replacement", launch: { executable: "sh" } })) as { id: string }).id
+  const sender = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Existing", launch: { executable: "sh" } })) as { id: string }).id
+  const recipient = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
+  const replacement = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Replacement", launch: { executable: "sh" } })) as { id: string }).id
   let declaredRecipient = recipient
   let declarations = 0
   sessions.wireHosting({
     sessionCapabilityGeneration: () => "workers-one",
     runSessionCapabilities: async () => { declarations += 1; return [{ resources: [declaredRecipient], operations: ["sessions.send"] }] },
   } as never)
-  const caller = { caller: { kind: "agent" as const, sessionId: sender, contextId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   await procedures["sessions.send"]!({ id: recipient, body: "ready" }, caller)
   const menu = (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools
   expect(menu.map((tool) => tool.name)).toContain("sessions.send")
@@ -812,10 +812,10 @@ test("an action menu matches the grant principal for the exact session", async (
     { name: "actions.workers.delegated", description: "Delegated", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "user" as const },
   ]
   const { writer, procedures, sessions } = await openWorld({ actionTools: () => tools as never }, true)
-  const first = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "First", launch: { executable: "sh" } })) as { id: string }).id
-  const second = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Second", launch: { executable: "sh" } })) as { id: string }).id
+  const first = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "First", launch: { executable: "sh" } })) as { id: string }).id
+  const second = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Second", launch: { executable: "sh" } })) as { id: string }).id
   const menu = async (sessionId: string) => (await procedures.tools!({}, { caller: {
-    kind: "agent" as const, sessionId, contextId: "workers", token: "0123456789abcdef0123456789abcdef",
+    kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef",
   } }) as { tools: Array<{ name: string; grantFor?: string }> }).tools
   await sessions.verbsFor("workers").mintGrant!({ sessionId: first, for: "session", resources: ["@action"],
     operations: ["actions.workers.local", "actions.workers.delegated"], epoch: "first-session" })
@@ -833,28 +833,28 @@ test("the app and agents cannot mint, revoke, or inspect session grants", async 
   const { writer, procedures } = await openWorld()
   try {
     const user = await procedures.tools!({}) as { tools: Array<{ name: string }> }
-    const agent = await procedures.tools!({}, { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "0123456789abcdef0123456789abcdef" } }) as { tools: Array<{ name: string }> }
+    const agent = await procedures.tools!({}, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }) as { tools: Array<{ name: string }> }
     expect(user.tools.some((tool) => tool.name.startsWith("grants."))).toBe(false)
     expect(agent.tools.some((tool) => tool.name.startsWith("grants."))).toBe(false)
     const input = { sessionId: "s-1", for: "user", resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
-    await expect(procedures["grants.mint"]!(input)).rejects.toThrow("only by trusted context code")
-    await expect(procedures["grants.revoke"]!({ id: "grant-one" })).rejects.toThrow("only by trusted context code")
-    await expect(procedures["grants.calls"]!({})).rejects.toThrow("only by trusted context code")
+    await expect(procedures["grants.mint"]!(input)).rejects.toThrow("only by trusted station code")
+    await expect(procedures["grants.revoke"]!({ id: "grant-one" })).rejects.toThrow("only by trusted station code")
+    await expect(procedures["grants.calls"]!({})).rejects.toThrow("only by trusted station code")
   } finally { await writer.close() }
 })
 
 describe("the hosting procedures", () => {
-  test("host.reload carries one strict contextId and expected fingerprint to the host", async () => {
+  test("host.reload carries one strict stationId and expected fingerprint to the host", async () => {
     const { writer, procedures, reloads } = await openWorld()
     expect(
       await procedures["host.reload"]({
-        contextId: "workers",
+        stationId: "workers",
         expectedFingerprint: "ready-workers",
       }),
     ).toEqual({ fingerprint: "ready-workers", revision: 7 })
     expect(reloads).toEqual([
       {
-        contextId: "workers",
+        stationId: "workers",
         expectedFingerprint: "ready-workers",
         retainedInvocationId: undefined,
       },
@@ -862,44 +862,44 @@ describe("the hosting procedures", () => {
     expect(
       await procedures["host.reload"](
         {
-          contextId: "workers",
+          stationId: "workers",
           expectedFingerprint: "ready-workers",
         },
         { retainedInvocationId: "retained-reload" },
       ),
     ).toEqual({ fingerprint: "ready-workers", revision: 7 })
     expect(reloads[1]).toEqual({
-      contextId: "workers",
+      stationId: "workers",
       expectedFingerprint: "ready-workers",
       retainedInvocationId: "retained-reload",
     })
     await expect(
       procedures["host.reload"]({
-        contextId: "workers",
+        stationId: "workers",
         expectedFingerprint: "ready-workers",
         all: true,
       }),
     ).rejects.toThrow(/all/)
     await expect(
-      procedures["host.reload"]({ contextId: "workers" }),
+      procedures["host.reload"]({ stationId: "workers" }),
     ).rejects.toThrow(/expectedFingerprint/)
     await runtime.dispose(); await writer.close()
   })
 
-  test("host.release carries one strict contextId and is the user's alone", async () => {
+  test("host.release carries one strict stationId and is the user's alone", async () => {
     const { writer, procedures, releases } = await openWorld()
     expect(
-      await procedures["host.release"]({ contextId: "workers" }),
+      await procedures["host.release"]({ stationId: "workers" }),
     ).toBeUndefined()
     expect(releases).toEqual(["workers"])
     await expect(
-      procedures["host.release"]({ contextId: "workers", force: true }),
+      procedures["host.release"]({ stationId: "workers", force: true }),
     ).rejects.toThrow(/force/)
-    await expect(procedures["host.release"]({})).rejects.toThrow(/contextId/)
+    await expect(procedures["host.release"]({})).rejects.toThrow(/stationId/)
     await expect(
       procedures["host.release"](
-        { contextId: "workers" },
-        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+        { stationId: "workers" },
+        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     expect(releases).toEqual(["workers"])
@@ -911,7 +911,7 @@ describe("the hosting procedures", () => {
       {
         name: "workers",
         origin: "native" as const,
-        contextId: "workers",
+        stationId: "workers",
         title: "Workers",
       },
     ]
@@ -930,7 +930,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.list"](
         {},
-        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -971,7 +971,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.customize"](
         { name: "shells" },
-        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -1016,7 +1016,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.configure"](
         { name: "alpha", values: {} },
-        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -1032,7 +1032,7 @@ describe("the hosting procedures", () => {
         enter: async (input) => { entered.push(input) },
       },
     })
-    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", contextId: "workers", token: "t" } }
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
 
     expect(await procedures["credentials.list"]({})).toEqual({
       hosts: [{ machine: "brian@dev-brian", local: true, credentials: rows }],
@@ -1095,82 +1095,82 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.repair"](
         { name: "alpha" },
-        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })
 
-  test("contexts.configure writes the user's default model onto the context, and null clears it", async () => {
+  test("stations.configureDefaults writes the user's default model onto the station, and null clears it", async () => {
     const { writer, procedures } = await openWorld()
     const defaultsOf = () =>
-      writer.current().contexts.find((context) => context.id === "workers")?.defaults
+      writer.current().stations.find((station) => station.id === "workers")?.defaults
     expect(
-      await procedures["contexts.configure"]({
-        contextId: "workers",
+      await procedures["stations.configureDefaults"]({
+        stationId: "workers",
         model: { provider: "litellm", modelId: "gpt-5.6-sol" },
       }),
     ).toBeUndefined()
     expect(defaultsOf()).toEqual({ model: { provider: "litellm", modelId: "gpt-5.6-sol" } })
-    await procedures["contexts.configure"]({ contextId: "workers", model: null })
+    await procedures["stations.configureDefaults"]({ stationId: "workers", model: null })
     expect(defaultsOf()).toBeUndefined()
-    expect("defaults" in writer.current().contexts[0]!).toBe(false)
+    expect("defaults" in writer.current().stations[0]!).toBe(false)
 
-    await expect(procedures["contexts.configure"]({ model: null })).rejects.toThrow(/contextId/)
+    await expect(procedures["stations.configureDefaults"]({ model: null })).rejects.toThrow(/stationId/)
     await expect(
-      procedures["contexts.configure"]({ contextId: "workers" }),
+      procedures["stations.configureDefaults"]({ stationId: "workers" }),
     ).rejects.toThrow(/model/)
     await expect(
-      procedures["contexts.configure"]({ contextId: "workers", model: { provider: "x" } }),
+      procedures["stations.configureDefaults"]({ stationId: "workers", model: { provider: "x" } }),
     ).rejects.toThrow(/modelId/)
     await expect(
-      procedures["contexts.configure"]({ contextId: "workers", model: null, thinking: "high" }),
+      procedures["stations.configureDefaults"]({ stationId: "workers", model: null, thinking: "high" }),
     ).rejects.toThrow(/thinking/)
     await expect(
-      procedures["contexts.configure"]({ contextId: "nowhere", model: null }),
+      procedures["stations.configureDefaults"]({ stationId: "nowhere", model: null }),
     ).rejects.toThrow(/not on the board/)
     await expect(
-      procedures["contexts.configure"](
-        { contextId: "workers", model: null },
-        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      procedures["stations.configureDefaults"](
+        { stationId: "workers", model: null },
+        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })
 
-  test("contexts.start runs the context's action bound to the picked program, for the user alone (AG-03)", async () => {
-    const started: Array<{ contextId: string; action: string; input: unknown; program: string }> = []
+  test("stations.start runs the station's action bound to the picked program, for the user alone (AG-03)", async () => {
+    const started: Array<{ stationId: string; action: string; input: unknown; program: string }> = []
     const { writer, procedures } = await openWorld({
-      startAction: async (contextId, action, input, program) => {
-        started.push({ contextId, action, input, program })
+      startAction: async (stationId, action, input, program) => {
+        started.push({ stationId, action, input, program })
         return { id: "sess-new" }
       },
     })
     expect(
-      await procedures["contexts.start"]({ contextId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" }),
+      await procedures["stations.start"]({ stationId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" }),
     ).toEqual({ id: "sess-new" })
     /* No input is an empty input, as the action route has it. */
-    await procedures["contexts.start"]({ contextId: "workers", action: "delegate", program: "pi" })
+    await procedures["stations.start"]({ stationId: "workers", action: "delegate", program: "pi" })
     expect(started).toEqual([
-      { contextId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" },
-      { contextId: "workers", action: "delegate", input: {}, program: "pi" },
+      { stationId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" },
+      { stationId: "workers", action: "delegate", input: {}, program: "pi" },
     ])
-    await expect(procedures["contexts.start"]({ action: "delegate", program: "pi" })).rejects.toThrow(/contextId/)
-    await expect(procedures["contexts.start"]({ contextId: "workers", program: "pi" })).rejects.toThrow(/action/)
-    await expect(procedures["contexts.start"]({ contextId: "workers", action: "delegate" })).rejects.toThrow(/program/)
-    await expect(procedures["contexts.start"]({ contextId: "workers", action: "delegate", program: "" })).rejects.toThrow(/program must be a non-empty string/)
-    await expect(procedures["contexts.start"]({ contextId: "workers", action: "delegate", program: "pi", goal: "x" })).rejects.toThrow(/goal/)
+    await expect(procedures["stations.start"]({ action: "delegate", program: "pi" })).rejects.toThrow(/stationId/)
+    await expect(procedures["stations.start"]({ stationId: "workers", program: "pi" })).rejects.toThrow(/action/)
+    await expect(procedures["stations.start"]({ stationId: "workers", action: "delegate" })).rejects.toThrow(/program/)
+    await expect(procedures["stations.start"]({ stationId: "workers", action: "delegate", program: "" })).rejects.toThrow(/program must be a non-empty string/)
+    await expect(procedures["stations.start"]({ stationId: "workers", action: "delegate", program: "pi", goal: "x" })).rejects.toThrow(/goal/)
     await expect(
-      procedures["contexts.start"](
-        { contextId: "workers", action: "delegate", program: "pi" },
-        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      procedures["stations.start"](
+        { stationId: "workers", action: "delegate", program: "pi" },
+        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     expect(started).toHaveLength(2)
     await runtime.dispose(); await writer.close()
   })
 
-  test("contexts.programs answers the start picker from the context's catalog, for the user alone (AG-03)", async () => {
+  test("stations.programs answers the start picker from the station's catalog, for the user alone (AG-03)", async () => {
     const { writer, procedures, sessions } = await openWorld()
     const program = (id: string) => ({
       id,
@@ -1189,31 +1189,31 @@ describe("the hosting procedures", () => {
       runSessionRestore: async () => {},
     })
     sessions.wireConversations({
-      contextPrograms: async (programs: Array<{ id: string }>, defaultProgram: string) => ({
+      stationPrograms: async (programs: Array<{ id: string }>, defaultProgram: string) => ({
         currentProgram: defaultProgram,
         programs: programs.map((entry) => ({ id: entry.id, label: entry.id, state: "installed", available: true })),
       }),
     } as never)
-    expect(await procedures["contexts.programs"]({ contextId: "workers" })).toEqual({
+    expect(await procedures["stations.programs"]({ stationId: "workers" })).toEqual({
       currentProgram: "pi",
       programs: [
         { id: "pi", label: "pi", state: "installed", available: true },
         { id: "codex", label: "codex", state: "installed", available: true },
       ],
     })
-    await expect(procedures["contexts.programs"]({})).rejects.toThrow(/contextId/)
-    await expect(procedures["contexts.programs"]({ contextId: "workers", id: "x" })).rejects.toThrow(/id/)
+    await expect(procedures["stations.programs"]({})).rejects.toThrow(/stationId/)
+    await expect(procedures["stations.programs"]({ stationId: "workers", id: "x" })).rejects.toThrow(/id/)
     await expect(
-      procedures["contexts.programs"](
-        { contextId: "workers" },
-        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      procedures["stations.programs"](
+        { stationId: "workers" },
+        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })
 
-  test("stations.models reads a cache with zero sessions and walls an agent to its station", async () => {
-    const { writer, sessions, procedures } = await openWorld()
+  test("stations.models reads a cache with zero sessions and walls a granted agent to its station", async () => {
+    const { writer, sessions, procedures } = await openWorld({}, true)
     let reads = 0
     const program = { id: "claude-code", label: "Claude", command: () => ({ executable: "claude", args: [] }),
       transport: { kind: "child", framing: "ndjson", probe: [], encode: () => [], decode: () => ({ events: [], memo: null }) },
@@ -1222,16 +1222,19 @@ describe("the hosting procedures", () => {
     sessions.wireHosting({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), agentProgram: () => program as never,
       agentPrograms: () => [program] as never, catalogGeneration: () => program, runArrival: async () => {}, declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {}, runSessionRestore: async () => {} })
-    const input = { contextId: "workers", program: "claude-code" }
+    const input = { stationId: "workers", program: "claude-code" }
     expect(await procedures["stations.models"]!(input)).toMatchObject({ status: "ok", models: { models: [{ value: "sonnet" }] } })
     expect(reads).toBe(1)
-    await writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context, sessions: [{
-      id: "sess-worker", displayName: "Worker", alive: false, machine: "local", terminal: "fake", terminalSessionId: null,
-      token: "test-token", launch: { executable: "sh" }, card: { context: null, agent: null },
+    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [{
+      id: "sess-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+      token: "test-token", launch: { executable: "sh" }, card: { station: null, agent: null },
     }] })) }))
-    const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", contextId: "workers", token: "test-token" } }
+    const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", stationId: "workers", token: "test-token" } }
+    await expect(procedures["stations.models"]!(input, agent)).rejects.toThrow(/no current grant/)
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-worker", for: "session", resources: ["@tool"],
+      operations: ["stations.models"], epoch: "models" })
     expect(await procedures["stations.models"]!(input, agent)).toMatchObject({ status: "ok" })
-    await expect(procedures["stations.models"]!({ contextId: "other", program: "claude-code" }, agent)).rejects.toThrow(/own context/)
+    await expect(procedures["stations.models"]!({ stationId: "other", program: "claude-code" }, agent)).rejects.toThrow(/own station/)
     expect(reads).toBe(2)
     await runtime.dispose(); await writer.close()
   })
@@ -1247,7 +1250,7 @@ describe("the hosting procedures", () => {
       terminalSessionId: null,
       token: `tok-${id}`,
       launch: { executable: "sh" },
-      card: { context: null, agent: null },
+      card: { station: null, agent: null },
       run: {
         kind: "conversation" as const,
         program: "pi",
@@ -1257,8 +1260,8 @@ describe("the hosting procedures", () => {
     })
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
+      stations: document.stations.map((station) => ({
+        ...station,
         sessions: [conversation("sess-plan"), conversation("sess-worker")],
       })),
     }))
@@ -1267,11 +1270,11 @@ describe("the hosting procedures", () => {
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-worker", for: "session", resources: ["sess-plan"],
       operations: ["board.patch"], epoch: "worker-board" })
     const boardsOf = (id: string) => {
-      const session = writer.current().contexts[0]!.sessions.find((held) => held.id === id)
+      const session = writer.current().stations[0]!.sessions.find((held) => held.id === id)
       return session?.run?.kind === "conversation" ? session.run.boards : undefined
     }
     const agent = (sessionId: string) => ({
-      caller: { kind: "agent" as const, sessionId, contextId: "workers", token: "t" },
+      caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "t" },
     })
     const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
 
@@ -1320,16 +1323,16 @@ describe("the hosting procedures", () => {
     const { writer, procedures, hosted } = await openWorld()
     const files = [
       {
-        path: "tend.context.ts",
+        path: "tend.station.ts",
         contents: Buffer.from("source").toString("base64"),
       },
     ]
-    const transferDigest = digestEncodedContextTransferFiles(files)
-    const removedTransferDigest = digestEncodedContextTransferFiles([])
+    const transferDigest = digestEncodedStationTransferFiles(files)
+    const removedTransferDigest = digestEncodedStationTransferFiles([])
     expect(
       await procedures["host.sync"]({
         machineId: "brian@dev.internal",
-        contextId: "workers",
+        stationId: "workers",
         fingerprint: "fp-1",
         transferDigest,
         files,
@@ -1342,7 +1345,7 @@ describe("the hosting procedures", () => {
     expect(
       await procedures["host.activate"]({
         machineId: "brian@dev.internal",
-        contextId: "workers",
+        stationId: "workers",
         fingerprint: "fp-1",
         transferDigest,
       }),
@@ -1350,7 +1353,7 @@ describe("the hosting procedures", () => {
     expect(
       await procedures["host.sync"]({
         machineId: "brian@dev.internal",
-        contextId: "workers",
+        stationId: "workers",
         fingerprint: "removed-fp-1",
         transferDigest: removedTransferDigest,
         removed: true,
@@ -1365,7 +1368,7 @@ describe("the hosting procedures", () => {
         name: "host.sync",
         input: {
           machineId: "brian@dev.internal",
-          contextId: "workers",
+          stationId: "workers",
           fingerprint: "fp-1",
           transferDigest,
           files,
@@ -1375,7 +1378,7 @@ describe("the hosting procedures", () => {
         name: "host.activate",
         input: {
           machineId: "brian@dev.internal",
-          contextId: "workers",
+          stationId: "workers",
           fingerprint: "fp-1",
           transferDigest,
         },
@@ -1384,7 +1387,7 @@ describe("the hosting procedures", () => {
         name: "host.sync",
         input: {
           machineId: "brian@dev.internal",
-          contextId: "workers",
+          stationId: "workers",
           fingerprint: "removed-fp-1",
           transferDigest: removedTransferDigest,
           removed: true,
@@ -1395,16 +1398,16 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["host.sync"]({
         machineId: "brian@dev.internal",
-        contextId: "workers",
+        stationId: "workers",
         fingerprint: "fp-1",
         transferDigest,
-        files: [{ path: "tend.context.ts", contents: "c291cmNl", mode: 0o777 }],
+        files: [{ path: "tend.station.ts", contents: "c291cmNl", mode: 0o777 }],
       }),
     ).rejects.toThrow(/mode/)
     await expect(
       procedures["host.activate"]({
         machineId: "brian@dev.internal",
-        contextId: "workers",
+        stationId: "workers",
         fingerprint: "fp-1",
         transferDigest,
         newest: true,
@@ -1426,7 +1429,7 @@ describe("the board read", () => {
       terminalSessionId: null,
       token: `tok-${id}`,
       launch: { executable: "sh" },
-      card: { context: null, agent: null },
+      card: { station: null, agent: null },
       run: {
         kind: "conversation" as const,
         program: "pi",
@@ -1436,8 +1439,8 @@ describe("the board read", () => {
     })
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
+      stations: document.stations.map((station) => ({
+        ...station,
         sessions: [conversation("sess-plan"), conversation("sess-worker")],
       })),
     }))
@@ -1446,7 +1449,7 @@ describe("the board read", () => {
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-worker", for: "session", resources: ["sess-plan"],
       operations: ["board.read"], epoch: "worker-read" })
     const agent = (sessionId: string) => ({
-      caller: { kind: "agent" as const, sessionId, contextId: "workers", token: "t" },
+      caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "t" },
     })
     const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
     await procedures["board.patch"]!(
@@ -1483,21 +1486,21 @@ describe("the board read", () => {
   })
 })
 
-test("an authored action's pending context publication remains infrastructure-pending", async () => {
-  const { ContextLoadPendingError } = await import("../contexts/context-load")
+test("an authored action's pending station publication remains infrastructure-pending", async () => {
+  const { StationLoadPendingError } = await import("../stations/station-load")
   const { ProcedureInfrastructureFailure } = await import("./daemon-server")
-  const resolve = makeActionProcedureResolver(async () => { throw new ContextLoadPendingError("publication pending") })
+  const resolve = makeActionProcedureResolver(async () => { throw new StationLoadPendingError("publication pending") })
   await expect(resolve("actions.author.publish")!({})).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
 })
 
-test("contexts.start answers a pending context publication as the action route does — infrastructure, never a retained refusal (AG-03)", async () => {
-  const { ContextLoadPendingError } = await import("../contexts/context-load")
+test("stations.start answers a pending station publication as the action route does — infrastructure, never a retained refusal (AG-03)", async () => {
+  const { StationLoadPendingError } = await import("../stations/station-load")
   const { ProcedureInfrastructureFailure } = await import("./daemon-server")
   const { writer, procedures } = await openWorld({
-    startAction: async () => { throw new ContextLoadPendingError("publication pending") },
+    startAction: async () => { throw new StationLoadPendingError("publication pending") },
   })
   await expect(
-    procedures["contexts.start"]({ contextId: "workers", action: "delegate", program: "pi" }),
+    procedures["stations.start"]({ stationId: "workers", action: "delegate", program: "pi" }),
   ).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
   await runtime.dispose(); await writer.close()
 })
@@ -1513,7 +1516,7 @@ describe("connections.rearm", () => {
     expect(rearmed).toEqual(["wake", "manual"])
     await expect(procedures["connections.rearm"]({ reason: "weather" })).rejects.toThrow(/wake, network-path or manual/)
     await expect(
-      procedures["connections.rearm"]({}, { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } }),
+      procedures["connections.rearm"]({}, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } }),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })

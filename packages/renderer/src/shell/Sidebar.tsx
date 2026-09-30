@@ -1,6 +1,6 @@
 /**
  * The sidebar (h2; gen_s2.py sidebar) — 244px, paper-deep: wordmark +
- * collapse, Jump to… (⌘K), Home, one section per context with its
+ * collapse, Jump to… (⌘K), Home, one section per station with its
  * rows, '+ N more', the foot (archive · settings · machines). Collapsed
  * (⌘B, or a session pane on a compact screen) it is the 84px icon rail
  * (page 5 G18-A). ONE component for every screen (h7, ledger 178): on the
@@ -28,7 +28,7 @@ import {
   useCarry,
 } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { FRAME_WORD, frameBusy } from "./ContextPage"
+import { FRAME_WORD, frameBusy } from "./StationPage"
 import { Opening } from "./Opening"
 import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
 import { RAIL_WIDTH } from "./window-chrome"
@@ -40,28 +40,28 @@ export type SidebarHandlers = {
   readonly onArchive: () => void
   readonly onSettings: () => void
   readonly onMachines: () => void
-  /** The phone's Home with no context at all (TDA-04): its one press is
+  /** The phone's Home with no station at all (TDA-04): its one press is
    *  New station… (CB-01) — Settings › Stations, where installing the
    *  shipped builder is offered; the press adds nothing itself. */
-  readonly onAddContext: () => void
+  readonly onAddStation: () => void
   readonly onRow: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowPointerDown: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
   /** Held under a finger: the same menu the right-click opens (h7). */
   readonly onRowLongPress: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
-  readonly onToggleSection: (contextId: string) => void
-  readonly onExpandSection: (contextId: string, expanded: boolean) => void
-  readonly onAdd: (contextId: string) => void
-  readonly onOpenPage: (contextId: string) => void
-  readonly onSectionMore: (contextId: string, anchor: HTMLElement) => void
-  readonly onSectionMenu: (contextId: string, event: MouseEvent<HTMLElement>) => void
-  readonly onRetryFrame: (contextId: string) => void
+  readonly onToggleSection: (stationId: string) => void
+  readonly onExpandSection: (stationId: string, expanded: boolean) => void
+  readonly onAdd: (stationId: string) => void
+  readonly onOpenPage: (stationId: string) => void
+  readonly onSectionMore: (stationId: string, anchor: HTMLElement) => void
+  readonly onSectionMenu: (stationId: string, event: MouseEvent<HTMLElement>) => void
+  readonly onRetryFrame: (stationId: string) => void
 }
 
 /**
- * A context's own group inside its section (folders, decided): quieter than
+ * A station's own group inside its section (folders, decided): quieter than
  * the section above it and aligned with the rows under it, so the column
- * reads section › group › row. The shell draws the words the context
+ * reads section › group › row. The shell draws the words the station
  * published and reads nothing else out of them.
  */
 function GroupHeader({ label, count, phone }: { readonly label: string; readonly count: number; readonly phone: boolean }) {
@@ -98,7 +98,7 @@ function FrameRow({
       role="status"
     >
       {/* The S leaf in the wind while busy, in the word's amber (Loaders
-          rows 05/16, the LoaderMotion in-context card: a 20px box in the
+          rows 05/16, the LoaderMotion in-station card: a 20px box in the
           28px row); the red dot when lost. */}
       {busy ? (
         <span aria-hidden="true" className="inline-flex flex-none text-amber" data-busy="">
@@ -273,10 +273,10 @@ export function Sidebar({
   /** Where the hand left the edge. Absent = no edge is drawn (the phone's
    *  Home, a slide-over drawer: neither is a column beside anything). */
   readonly onWidth?: (width: number) => void
-  /** Where the hand left the stations: the context ids in their new
+  /** Where the hand left the stations: the station ids in their new
    *  order. Absent = a column whose stations cannot be sorted (the
    *  phone's Home, which is stack navigation and not a column). */
-  readonly onSortStations?: (contextIds: readonly string[]) => void
+  readonly onSortStations?: (stationIds: readonly string[]) => void
   readonly handlers: SidebarHandlers
 }) {
   /* The column's own width, bounded: a document written by an older build
@@ -303,11 +303,11 @@ export function Sidebar({
      would do, so it draws no handles. */
   const sortable = onSortStations !== undefined && !phone && !rail
   const carry = useCarry({
-    zones: [{ zone: STATION_ZONE, label: "Stations", keys: sections.map((section) => section.contextId) }],
+    zones: [{ zone: STATION_ZONE, label: "Stations", keys: sections.map((section) => section.stationId) }],
     enabled: sortable,
     onDrop: ({ key, before }) => {
       if (onSortStations === undefined) return
-      const rest = sections.map((section) => section.contextId).filter((contextId) => contextId !== key)
+      const rest = sections.map((section) => section.stationId).filter((stationId) => stationId !== key)
       const at = before === null ? rest.length : rest.indexOf(before)
       onSortStations([...rest.slice(0, at), key, ...rest.slice(at)])
     },
@@ -346,13 +346,13 @@ export function Sidebar({
       {...(sortable ? carry.zoneProps(STATION_ZONE) : {})}
     >
       {sections.map((section) => {
-        const props = sortable ? carry.rowProps(STATION_ZONE, section.contextId) : null
+        const props = sortable ? carry.rowProps(STATION_ZONE, section.stationId) : null
         return (
-          <Fragment key={section.contextId}>
+          <Fragment key={section.stationId}>
             {props?.insertBefore === true ? <DropLine /> : null}
             <div
               className={cx(phone ? "" : "mt-[6px]", props?.lifted === true && "opacity-40")}
-              data-sidebar-section={section.contextId}
+              data-sidebar-section={section.stationId}
               {...(props === null
                 ? {}
                 : { onPointerEnter: props.onPointerEnter, onPointerMove: props.onPointerMove, "data-carry-key": props["data-carry-key"] })}
@@ -367,17 +367,17 @@ export function Sidebar({
                 add={section.add}
                 pending={section.pending}
                 {...(section.cue === undefined ? {} : { cue: section.cue })}
-                {...(sortable ? { grip: carry.grip(STATION_ZONE, section.contextId, section.title) } : {})}
-                menuOpen={openMenu === section.contextId}
+                {...(sortable ? { grip: carry.grip(STATION_ZONE, section.stationId, section.title) } : {})}
+                menuOpen={openMenu === section.stationId}
                 phone={phone}
-                onToggle={() => h.onToggleSection(section.contextId)}
-                onAdd={() => h.onAdd(section.contextId)}
-                onOpen={() => h.onOpenPage(section.contextId)}
-                onMore={(anchor) => h.onSectionMore(section.contextId, anchor)}
-                onContextMenu={(event) => h.onSectionMenu(section.contextId, event)}
+                onToggle={() => h.onToggleSection(section.stationId)}
+                onAdd={() => h.onAdd(section.stationId)}
+                onOpen={() => h.onOpenPage(section.stationId)}
+                onMore={(anchor) => h.onSectionMore(section.stationId, anchor)}
+                onContextMenu={(event) => h.onSectionMenu(section.stationId, event)}
               />
               {section.frame === null ? null : (
-                <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.contextId)} />
+                <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
               )}
               {section.open
                 ? section.groups === undefined
@@ -397,7 +397,7 @@ export function Sidebar({
                     phone ? "pb-1 pl-11 text-[13px]" : "pl-[26px] pt-[2px] text-meta",
                     FOCUS_RING,
                   )}
-                  onClick={() => h.onExpandSection(section.contextId, !section.expanded)}
+                  onClick={() => h.onExpandSection(section.stationId, !section.expanded)}
                 >
                   {section.expanded ? "show less" : `+ ${section.hidden} more`}
                 </button>
@@ -504,13 +504,13 @@ export function Sidebar({
         {opening ? (
           <Opening phone />
         ) : sections.length === 0 ? (
-        /* No context at all (TDA-04): the same empty voice as the desktop's
+        /* No station at all (TDA-04): the same empty voice as the desktop's
             resting stage; a populated Home is the sections, untouched. */
           <div data-phone-home-empty="">
             <EmptyState
               icon="leaf"
               verb={
-                <Press kind="primary" size="touch" icon="plus" onClick={h.onAddContext}>
+                <Press kind="primary" size="touch" icon="plus" onClick={h.onAddStation}>
                   New station…
                 </Press>
               }
@@ -526,7 +526,7 @@ export function Sidebar({
   }
   /* What the hand is holding, read once for the ghost's label. */
   const carried = carry.carried
-  const carriedSection = carried === null ? undefined : sections.find((section) => section.contextId === carried.key)
+  const carriedSection = carried === null ? undefined : sections.find((section) => section.stationId === carried.key)
   return (
     <>
       {column}
@@ -542,7 +542,7 @@ export function Sidebar({
 }
 
 /** The rail (⌘B; page 5 G18-A): the leaf alone at the top under the lights'
- *  inset, then 40px cells centred in the 84px column — one per context,
+ *  inset, then 40px cells centred in the 84px column — one per station,
  *  settings and expand — so every icon
  *  sits on the open sidebar's column, x 42. */
 function RailBody({
@@ -568,8 +568,8 @@ function RailBody({
       </span>
       <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-hidden pt-1">
         {sections.map((section) => (
-          <span key={section.contextId} data-sidebar-section={section.contextId}>
-            {cell(section.icon, section.title, () => h.onOpenPage(section.contextId), activeTab === section.contextId)}
+          <span key={section.stationId} data-sidebar-section={section.stationId}>
+            {cell(section.icon, section.title, () => h.onOpenPage(section.stationId), activeTab === section.stationId)}
           </span>
         ))}
       </div>
