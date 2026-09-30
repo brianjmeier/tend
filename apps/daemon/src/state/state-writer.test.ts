@@ -5,7 +5,6 @@ import {
   chmod,
   lstat,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rename,
@@ -13,7 +12,6 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -32,12 +30,15 @@ import {
   restoreStateDocument,
   STATE_DOCUMENT_SCHEMA_VERSION,
 } from "./state-document-version"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
 afterRuntimeTest(async () => { await runtime.dispose() })
 
-const temporaryStateDirectory = () => mkdtemp(join(tmpdir(), "tend-state-"))
+const temporaryStateDirectory = () => temporary.create("tend-state-")
 
 /** A bare station record for tests that need somewhere to write. */
 const bareStation = (id: string): StationRecord => ({
