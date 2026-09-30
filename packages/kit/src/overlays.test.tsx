@@ -115,6 +115,30 @@ describe("a suggestion", () => {
     expect(bar()).not.toBe(held)
   })
 
+  test("with no ttl it stands until pressed or dismissed, and draws no hairline", () => {
+    let dismissed = 0
+    const { view, advance } = renderOnClock(
+      <Suggestion ttl={null} action={{ label: "Open", icon: "external", onPress: () => {} }} onDismiss={() => { dismissed += 1 }}>
+        A worker is blocked on you
+      </Suggestion>,
+    )
+    advance(24 * 60 * 60 * 1000)
+    expect(view.getByRole("status").getAttribute("data-phase")).toBe("standing")
+    expect(view.getByRole("status").querySelector("[data-countdown]")).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
+    advance(SUGGESTION_LEAVE_MS)
+    expect(dismissed).toBe(1)
+  })
+
+  test("at rest it stands in its container's flow, so several can stack", () => {
+    const { view } = renderOnClock(
+      <Suggestion rest action={{ label: "Open", icon: "external", onPress: () => {} }} onDismiss={() => {}}>
+        Landed
+      </Suggestion>,
+    )
+    expect(view.getByRole("status").className).not.toContain("fixed")
+  })
+
   test("under reduced motion nothing slides: the card stands at once and the x dismisses at once", () => {
     reducedMotion()
     let dismissed = 0

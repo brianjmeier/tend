@@ -116,6 +116,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
 }
 
 export type SessionOpening = "replace" | "beside" | "tab"
+export type SessionCompose = { readonly compose: string }
 
 export type IntakePrefill = {
   readonly prompt?: string
@@ -188,8 +189,10 @@ export type RegionStage = {
    *  desk are the same surface now — so a row that opens a session and a
    *  row that opens its desk land on one tab. A view whose desk key already
    *  IS a session (the Workers page) calls `open` below with `sessionKey`
-   *  and reaches the same tab. Absent in a harness or on the phone. */
-  readonly openSession?: (sessionId: string, how: SessionOpening) => void
+   *  and reaches the same tab. Absent in a harness or on the phone.
+   *  `compose` puts words in the session's composer, unsent — they replace
+   *  its draft, and the person reads, edits and sends them. */
+  readonly openSession?: (sessionId: string, how: SessionOpening, options?: SessionCompose) => void
   /** Take me to a desk in another station (the desk a session's ref
    *  targets, say): `open` above lands on this station's desks alone, and
    *  `openSession` on a session's, so this is the hand for a desk that is

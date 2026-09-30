@@ -1,4 +1,10 @@
-import { MENU_REASON_MAX, type StationPresentation } from "../../../protocol/src/presentation"
+import {
+  MENU_REASON_MAX,
+  NOTICE_HEADLINE_MAX,
+  NOTICE_ID_MAX,
+  NOTICES_MAX,
+  type StationPresentation,
+} from "../../../protocol/src/presentation"
 import { isIconName } from "../../../protocol/src/wire-vocabulary"
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -18,8 +24,19 @@ const navigationRow = (row: unknown): row is Record<string, unknown> => record(r
 const press = (verb: unknown): verb is Record<string, unknown> => record(verb) && typeof verb.id === "string" &&
   typeof verb.label === "string" && typeof verb.action === "string" && (verb.input === undefined || record(verb.input))
 
-const isOneLineReason = (reason: unknown): boolean => typeof reason === "string" && reason.length > 0 &&
-  reason.length <= MENU_REASON_MAX && !/[\r\n]/.test(reason)
+const isOneLine = (text: unknown, max: number): boolean => typeof text === "string" && text.length > 0 &&
+  text.length <= max && !/[\r\n]/.test(text)
+
+const isOneLineReason = (reason: unknown): boolean => isOneLine(reason, MENU_REASON_MAX)
+
+const isCount = (value: unknown): boolean => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+
+const isNotice = (notice: unknown): boolean => record(notice) && isOneLine(notice.id, NOTICE_ID_MAX) &&
+  isOneLine(notice.headline, NOTICE_HEADLINE_MAX) && (notice.severity === "info" || notice.severity === "needs") &&
+  (notice.opens === undefined || (record(notice.opens) && isOneLine(notice.opens.sessionId, NOTICE_ID_MAX)))
+
+const hasValidNotices = (notices: unknown): boolean => Array.isArray(notices) && notices.length <= NOTICES_MAX &&
+  notices.every(isNotice) && new Set(notices.map((notice: Record<string, unknown>) => notice.id)).size === notices.length
 
 const hasValidDisabled = (entry: Record<string, unknown>): boolean =>
   entry.disabled === undefined || (record(entry.disabled) && isOneLineReason(entry.disabled.reason))
@@ -76,6 +93,8 @@ export const validPresentation = (value: unknown): value is StationPresentation 
       optionalString(row.summary) && optionalString(row.model))) return false
   }
   if (value.icon !== undefined && !isIconName(value.icon)) return false
+  if (value.count !== undefined && !isCount(value.count)) return false
+  if (value.notices !== undefined && !hasValidNotices(value.notices)) return false
   if (value.menu !== undefined) {
     if (!Array.isArray(value.menu) || !value.menu.every((action: unknown) => {
       if (record(action) && "opens" in action) return isOpening(action)

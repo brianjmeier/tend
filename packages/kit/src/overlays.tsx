@@ -855,6 +855,7 @@ export function Suggestion({
   action,
   onDismiss,
   ttl = 8000,
+  rest = false,
 }: {
   readonly children: ReactNode
   readonly action: { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
@@ -862,8 +863,12 @@ export function Suggestion({
    *  the caller lets go of it here, never in `onPress`. */
   readonly onDismiss: () => void
   /** How long it stands unattended, ms; the pointer over it holds it, and
-   *  the bar along its foot says how much of the stand is left. */
-  readonly ttl?: number
+   *  the bar along its foot says how much of the stand is left. Null: it
+   *  stands until pressed or dismissed, with no bar. */
+  readonly ttl?: number | null
+  /** Drawn in its container's flow instead of floating at the corner, so
+   *  a caller can stack several. */
+  readonly rest?: boolean
 }) {
   const animated = useMotion()
   /* The stand and the slide out run on the kit's timers (clock.ts). */
@@ -876,7 +881,7 @@ export function Suggestion({
   dismiss.current = onDismiss
   const leaving = useRef<unknown>(undefined)
   const leaveMs = animated ? SUGGESTION_LEAVE_MS : 0
-  const drainMs = Math.max(0, ttl - leaveMs)
+  const drainMs = ttl === null ? null : Math.max(0, ttl - leaveMs)
 
   const leave = useCallback(() => {
     if (leaveMs === 0) { dismiss.current(); return }
@@ -885,7 +890,7 @@ export function Suggestion({
   }, [leaveMs, timers])
   useEffect(() => () => timers.clearTimeout(leaving.current), [timers])
   useEffect(() => {
-    if (isHovered || isLeaving) return
+    if (isHovered || isLeaving || drainMs === null) return
     const timer = timers.setTimeout(leave, drainMs)
     return () => timers.clearTimeout(timer)
   }, [isHovered, isLeaving, drainMs, leave, stand, timers])
@@ -898,24 +903,25 @@ export function Suggestion({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => { setHovered(false); setStand((count) => count + 1) }}
       className={cx(
-        "fixed bottom-4 right-4 z-[var(--z-drag)] inline-flex h-10 items-center gap-3 overflow-hidden whitespace-nowrap rounded-card bg-surface pl-3 pr-1 text-ui text-ink shadow-pop phone:bottom-[calc(16px+env(safe-area-inset-bottom))] motion-reduce:animate-none",
+        "inline-flex h-10 max-w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-card bg-surface pl-3 pr-1 text-ui text-ink shadow-pop motion-reduce:animate-none",
+        rest ? "relative" : "fixed bottom-4 right-4 z-[var(--z-drag)] phone:bottom-[calc(16px+env(safe-area-inset-bottom))]",
         isLeaving ? "animate-suggestion-out" : "animate-suggestion-in",
       )}
     >
-      <span>{children}</span>
+      <span className="min-w-0 truncate">{children}</span>
       <Press kind="primary" size="sm" icon={action.icon} onClick={() => { action.onPress(); leave() }}>
         {action.label}
       </Press>
       <IconButton name="x" label="Dismiss" size={13} box={28} onClick={leave} />
       {/* The time left, along the foot: a hairline that drains over the
           stand and holds still under the pointer, paint only. */}
-      <span
+      {drainMs === null ? null : <span
         key={stand}
         aria-hidden="true"
         data-countdown={isHovered ? "paused" : "running"}
         style={{ animationDuration: `${drainMs}ms`, animationPlayState: isHovered ? "paused" : "running" }}
         className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-full animate-suggestion-drain bg-accent"
-      />
+      />}
     </div>
   )
 }

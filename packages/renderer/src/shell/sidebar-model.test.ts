@@ -607,6 +607,15 @@ describe("what a session is on", () => {
     expect(plainSection!.needsYou).toBe(1)
   })
 
+  test("a station's authored count is its badge, over the rows that say needs — zero included", () => {
+    const asking = session("p1", "Needs a word", { conversation: glance("waiting", 1) })
+    const counted = context("day", "Day", [asking], { presentation: { count: 7 } })
+    const silenced = context("quiet", "Quiet", [session("q1", "Needs a word", { conversation: glance("waiting", 1) })], { presentation: { count: 0 } })
+    const [daySection, quietSection] = sections([counted, silenced])
+    expect(daySection!.needsYou).toBe(7)
+    expect(quietSection!.needsYou).toBe(0)
+  })
+
   test("the phone budget of 4 still counts top-level rows alone; a landed child rides under its row for free", () => {
     const builders = ["b1", "b2", "b3"].map((id) => session(id, id, { refs: [onTicket("TEN-1")] }))
     const workers = station("workers", "Workers", builders)

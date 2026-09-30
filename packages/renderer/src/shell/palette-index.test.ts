@@ -193,6 +193,16 @@ describe("⌘K's index", () => {
     expect(rows.map((row) => row.sub)).toEqual(["1 session", "0 sessions"])
   })
 
+  test("a station row says the station's own needs-you number beside its sessions, the one its sidebar badge says", () => {
+    const stations = [
+      station("day", "Day", [session("d1", "Assistant")], { presentation: { count: 3 } }),
+      station("backlog", "Backlog", [], { presentation: { count: 1 } }),
+      station("prs", "PRs", [], { presentation: { count: 0 } }),
+    ]
+    const rows = paletteSections("", world({ stations })).find((section) => section.label === "Stations")!.rows
+    expect(rows.map((row) => row.sub)).toEqual(["1 session · 3 need you", "0 sessions · 1 needs you", "0 sessions"])
+  })
+
   test("a station a session owns is listed as `<owner> › <title>`, never as a station of its own; its owner gone from the snapshot, it is not listed (session-owned stations)", () => {
     const owned = (id: string, title: string, owner: string): TendBoardStation =>
       ({ ...station(id, title, [session("c-1", "reviewer")]), ownerSessionId: owner })

@@ -284,6 +284,9 @@ export const STATION_VIEW_MODULES: Readonly<
     "SubagentDeck",
     "TOOLS",
     "Suggestion",
+    /* A station's notices (Needs you): the bounds its presentation keeps to. */
+    "NOTICES_MAX",
+    "NOTICE_HEADLINE_MAX",
     "Toast",
     "Tip",
     "ToolGlyph",

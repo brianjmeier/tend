@@ -217,6 +217,7 @@ export {
   type SelectionGesture,
   type SelectionState,
   type SessionAffordances,
+  type SessionCompose,
   type SessionOpening,
   type TendViewRuntime,
   type BoardAddress,
@@ -239,7 +240,8 @@ export {
   type S2ColourName,
 } from "./tokens"
 
-export type { StationPresenter, StationPresentation, StationNavigationRow, StationSessionGroup, StationSearchRow, StationSearchSection, StationSearchPreview, StationSearchVerb, ContextMenuAction, ContextMenuEntry, ContextMenuOpening, RelatedSession } from "../../protocol/src/presentation"
+export type { StationPresenter, StationPresentation, StationNavigationRow, StationSessionGroup, StationSearchRow, StationSearchSection, StationSearchPreview, StationSearchVerb, ContextMenuAction, ContextMenuEntry, ContextMenuOpening, StationNotice, RelatedSession } from "../../protocol/src/presentation"
+export { NOTICE_HEADLINE_MAX, NOTICES_MAX } from "../../protocol/src/presentation"
 export { readWidgetHeading, readWidgetLine, type WidgetHeading, type WidgetLine, type WidgetReading } from "./widget-lines"
 export {
   boardActions,

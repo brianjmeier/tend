@@ -73,6 +73,22 @@ test.each([
   { menu: [{ id: "x", label: "X", action: "run", disabled: { reason: "two\nlines" } }] },
   { menu: [{ id: "x", label: "X", action: "run", disabled: { reason: "x".repeat(121) } }] },
   { menu: [{ id: "x", label: "X", opens: "sheet", disabled: { reason: 1 } }] },
+  { count: -1 },
+  { count: 1.5 },
+  { count: "3" },
+  { count: Number.POSITIVE_INFINITY },
+  { notices: {} },
+  { notices: [null] },
+  { notices: [{ id: "", headline: "A", severity: "info" }] },
+  { notices: [{ id: "x".repeat(201), headline: "A", severity: "info" }] },
+  { notices: [{ id: "a", headline: "", severity: "info" }] },
+  { notices: [{ id: "a", headline: "x".repeat(121), severity: "info" }] },
+  { notices: [{ id: "a", headline: "two\nlines", severity: "info" }] },
+  { notices: [{ id: "a", headline: "A", severity: "urgent" }] },
+  { notices: [{ id: "a", headline: "A", severity: "needs", opens: {} }] },
+  { notices: [{ id: "a", headline: "A", severity: "needs", opens: { sessionId: "" } }] },
+  { notices: [{ id: "a", headline: "A", severity: "info" }, { id: "a", headline: "B", severity: "needs" }] },
+  { notices: Array.from({ length: 51 }, (_, index) => ({ id: `n${index}`, headline: "A", severity: "info" })) },
 ])("malformed authored presentation falls back without breaking navigation: %j", (answer) => {
   const value = station()
   const present = (() => answer) as unknown as import("../../../protocol/src/presentation").StationPresenter
@@ -108,6 +124,17 @@ test("a menu entry, action or opening, may stand disabled with a one-line reason
     { id: "b", label: "Settings", opens: "settings", disabled: { reason: "x".repeat(120) } },
   ]
   expect(presentContext(value, () => ({ menu })).presentation?.menu).toEqual(menu)
+})
+
+test("a count and bounded notices stand as the author gave them", () => {
+  const value = context()
+  const notices = [
+    { id: "held:THE-1", headline: "A worker is blocked on you", severity: "needs", opens: { sessionId: "s1" } },
+    ...Array.from({ length: 49 }, (_, index) => ({ id: `n${index}`, headline: "x".repeat(120), severity: "info" })),
+  ]
+  const presented = presentContext(value, () => ({ count: 0, notices }) as never).presentation
+  expect(presented?.count).toBe(0)
+  expect(presented?.notices).toEqual(notices as never)
 })
 
 test("navigation accepts an optional literal subtitle", () => {

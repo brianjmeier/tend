@@ -15,6 +15,10 @@ import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } f
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
 import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
+import { manualClock } from "../../../kit/test-support/manual-timers"
+import { standKit } from "../../../kit/test-support/render-on-clock"
+import { INFO_NOTICE_MS } from "./station-notices"
+import type { ContextNotice } from "../../../protocol/src/presentation"
 import { manualTimers } from "./manual-timers.test-support"
 import { resetViewFailures } from "../stations/view-failures"
 import { installExternalLinkPort } from "../platform/external-links"
@@ -1732,5 +1736,161 @@ describe("a station's presentation speaks through the shell's own furniture", ()
     fireEvent.click(view.getByRole("button", { name: "Context menu" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Open the sheet" }))
     await waitFor(() => expect(view.container.querySelector("[data-opened]")?.getAttribute("data-opened")).toBe("sheet,sheet"))
+  })
+})
+
+describe("a view opens a session with words waiting in its composer", () => {
+  const composingChat = (drafts: [string, string][], prompts: string[]): TendChatPort => {
+    const held = new Map<string, string>()
+    return {
+      subscribe: (sessionId, handlers) => {
+        queueMicrotask(() => {
+          handlers.onLine({ kind: "hello", epoch: 1 })
+          handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: held.get(sessionId) ?? "", items: [] } })
+        })
+        return () => {}
+      },
+      transcript: async () => ({}),
+      draft: async (sessionId, text) => {
+        drafts.push([sessionId, text])
+        held.set(sessionId, text)
+      },
+      prompt: async (_sessionId, input) => {
+        prompts.push(input.message)
+      },
+      fork: async () => ({ cancelled: true, text: "" }),
+      abort: async () => {},
+      respond: async () => {},
+      configure: async () => {},
+      programs: async () => ({ currentProgram: "pi", programs: [] }),
+    }
+  }
+
+  test("openSession with compose puts the words in the session's composer beside the page, and sends nothing", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.contexts[0]!, view: { href: "/v1/views/workers/composefp", fingerprint: "composefp" } }
+    const drafts: [string, string][] = []
+    const prompts: string[] = []
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, contexts: [workers, ...state.snapshot!.contexts.slice(1)] } },
+      {
+        chat: composingChat(drafts, prompts),
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default ({ stage }) => runtime.createElement("button", {`,
+            `  onClick: () => stage.openSession("w1", "beside", { compose: "About THE-12: why is it held?" }),`,
+            `}, "Talk to the worker")`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Talk to the worker" }))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"]))
+    expect(drafts).toEqual([["w1", "About THE-12: why is it held?"]])
+    await waitFor(() => expect(view.getByRole("region", { name: "Extract Sprint on stage" }).querySelector("textarea")?.value).toBe("About THE-12: why is it held?"))
+    expect(prompts).toEqual([])
+  })
+
+  test("openSession without compose leaves the session's draft alone", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.contexts[0]!, view: { href: "/v1/views/workers/plainfp", fingerprint: "plainfp" } }
+    const drafts: [string, string][] = []
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, contexts: [workers, ...state.snapshot!.contexts.slice(1)] } },
+      {
+        chat: composingChat(drafts, []),
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default ({ stage }) => runtime.createElement("button", { onClick: () => stage.openSession("w1", "beside") }, "Open the worker")`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Open the worker" }))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"]))
+    expect(drafts).toEqual([])
+  })
+})
+
+describe("a station's notice reaches the person from another screen", () => {
+  const withDay = (notices: readonly ContextNotice[], revision = 1): TendClientState => {
+    const state = world()
+    return {
+      ...state,
+      snapshot: {
+        ...state.snapshot!,
+        revision,
+        contexts: [...state.snapshot!.contexts, context("day", "Day", [], { icon: "sun", presentation: { notices } })],
+      },
+    }
+  }
+  const notices = (view: RenderResult) => [...view.container.querySelectorAll<HTMLElement>("[data-station-notice]")]
+  const startOnWorkers = (initial: readonly ContextNotice[] = []) => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const clock = manualClock()
+    const client = createFakeTendClient(withDay(initial))
+    const view = render(standKit(<TendApp client={client} />, { timers: clock.timers }))
+    const publish = (next: readonly ContextNotice[], revision: number) => act(() => { client.publish(withDay(next, revision)) })
+    return { view, clock, publish }
+  }
+
+  test("a new needs notice raises bottom-right while Day is out of view, stands until pressed, and the press opens Day's page", async () => {
+    const { view, clock, publish } = startOnWorkers()
+    expect(notices(view)).toHaveLength(0)
+    publish([{ id: "held:THE-12", headline: "THE-12 is blocked on you", severity: "needs" }], 2)
+    await waitFor(() => expect(notices(view)).toHaveLength(1))
+    expect(notices(view)[0]!.textContent).toContain("THE-12 is blocked on you")
+    expect(notices(view)[0]!.querySelector("svg.lucide-sun")).not.toBeNull()
+    act(() => clock.advance(24 * 60 * MINUTE_MS))
+    expect(notices(view)).toHaveLength(1)
+    fireEvent.click(within(notices(view)[0]!).getByRole("button", { name: "Open" }))
+    await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("day"))
+    await waitFor(() => expect(notices(view)).toHaveLength(0))
+    publish([{ id: "held:THE-12", headline: "THE-12 is blocked on you", severity: "needs" }], 3)
+    expect(notices(view)).toHaveLength(0)
+  })
+
+  test("an info notice fades after 15 s; a dismissed one never comes back for the same id", async () => {
+    const { view, clock, publish } = startOnWorkers()
+    publish([{ id: "landed:3480", headline: "#3480 Landed", severity: "info" }, { id: "held:THE-4", headline: "THE-4 is blocked", severity: "needs" }], 2)
+    await waitFor(() => expect(notices(view)).toHaveLength(2))
+    act(() => clock.advance(INFO_NOTICE_MS))
+    await waitFor(() => expect(notices(view).map((notice) => notice.textContent)).toEqual([expect.stringContaining("THE-4 is blocked")]))
+    fireEvent.click(within(notices(view)[0]!).getByRole("button", { name: "Dismiss" }))
+    act(() => clock.advance(1_000))
+    await waitFor(() => expect(notices(view)).toHaveLength(0))
+    publish([{ id: "landed:3480", headline: "#3480 Landed", severity: "info" }, { id: "held:THE-4", headline: "THE-4 is blocked", severity: "needs" }], 3)
+    expect(notices(view)).toHaveLength(0)
+  })
+
+  test("a notice that opens a session puts that session beside what is in front", async () => {
+    const { view, publish } = startOnWorkers()
+    publish([{ id: "ask:w1", headline: "Extract Sprint asks", severity: "needs", opens: { sessionId: "w1" } }], 2)
+    await waitFor(() => expect(notices(view)).toHaveLength(1))
+    fireEvent.click(within(notices(view)[0]!).getByRole("button", { name: "Open" }))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"]))
+  })
+
+  test("while Day's page is in view nothing is raised, and the facts it showed stay seen", async () => {
+    leftAs({ active: "day", tree: { kind: "tile", tabs: ["day"], active: "day" } })
+    const client = createFakeTendClient(withDay([]))
+    const view = render(<TendApp client={client} />)
+    act(() => { client.publish(withDay([{ id: "held:THE-12", headline: "THE-12 is blocked on you", severity: "needs" }], 2)) })
+    await waitFor(() => expect(view.getAllByRole("tab", { name: /Day/ }).length).toBeGreaterThan(0))
+    expect(notices(view)).toHaveLength(0)
+  })
+
+  test("what stood at the last launch does not raise again at this one", async () => {
+    const standing = [{ id: "held:THE-12", headline: "THE-12 is blocked on you", severity: "needs" as const }]
+    const first = startOnWorkers(standing)
+    await waitFor(() => expect(notices(first.view)).toHaveLength(1))
+    cleanup()
+    const second = startOnWorkers(standing)
+    await waitFor(() => expect(second.view.getByRole("complementary", { name: "Sidebar" })).toBeDefined())
+    expect(notices(second.view)).toHaveLength(0)
   })
 })

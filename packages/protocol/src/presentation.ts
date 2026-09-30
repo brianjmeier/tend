@@ -142,6 +142,24 @@ export type ContextMenuEntry = ContextMenuAction | ContextMenuOpening
 
 export const isMenuOpening = (entry: ContextMenuEntry): entry is ContextMenuOpening => "opens" in entry
 
+/** How many notices one presentation may stand, and how long a headline may
+ *  run: one line, a toast's worth. Past either, the presentation is refused. */
+export const NOTICES_MAX = 50
+export const NOTICE_HEADLINE_MAX = 120
+export const NOTICE_ID_MAX = 200
+
+/** A standing fact a station wants seen even from another screen. It stands
+ *  while it is in the list; the shell raises a new id once, and never reads
+ *  the id or the headline. */
+export type StationNotice = {
+  readonly id: string
+  readonly headline: string
+  /** `needs` stands until pressed or dismissed; `info` fades by itself. */
+  readonly severity: "info" | "needs"
+  /** Pressing opens this session beside; absent, the station's page. */
+  readonly opens?: { readonly sessionId: string }
+}
+
 export type StationPresentation = {
   /** Opaque active configuration identity for a station-owned view. */
   readonly configurationKey?: string
@@ -156,6 +174,9 @@ export type StationPresentation = {
    *  definition declares — so an icon can follow the station's state. */
   readonly icon?: IconName
   readonly menu?: readonly ContextMenuEntry[]
+  /** The station's badge, over the count of its rows that say `needs`. */
+  readonly count?: number
+  readonly notices?: readonly ContextNotice[]
   readonly relatedSessions?: readonly RelatedSession[]
   /** A board's station action prefills the author's own intake vocabulary. */
   readonly boardIntake?: (source: { readonly session: string; readonly board: string; readonly shape: BoardShape }) => Readonly<Record<string, unknown>>

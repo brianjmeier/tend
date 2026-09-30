@@ -139,6 +139,13 @@ export const homeLayoutSub = (homeSaved: boolean): string =>
 /** 'N sessions', with the one-session case spelled right. */
 export const sessionCount = (count: number): string => `${count} ${count === 1 ? "session" : "sessions"}`
 
+/** A station's row: its sessions, then the number its sidebar badge says. */
+const stationSub = (context: TendBoardStation): string => {
+  const count = context.presentation?.count ?? 0
+  if (count === 0) return sessionCount(context.sessions.length)
+  return `${sessionCount(context.sessions.length)} · ${count} need${count === 1 ? "s" : ""} you`
+}
+
 export { addVerbOf }
 
 /** A row's sub (CK-03), the one grammar for a session row and an authored
@@ -349,7 +356,7 @@ export const paletteSections = (
       id: `page-${station.id}`,
       icon: stationIcon(station),
       label,
-      sub: sessionCount(station.sessions.length),
+      sub: stationSub(station),
       run: { kind: "open" as const, tab: pageTab(station.id) },
     }]
   })

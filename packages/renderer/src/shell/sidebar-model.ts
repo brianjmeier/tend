@@ -85,7 +85,8 @@ export type SidebarSectionModel = {
   /** How many rows under this section — its own and the ones that landed
    *  here from other stations, nested children included — need the
    *  person: the author's word where a station publishes rows, the
-   *  session's state where it publishes none. */
+   *  session's state where it publishes none — unless the station says
+   *  its own number (`presentation.count`), which stands instead. */
   readonly needsYou: number
   readonly rows: readonly SidebarRowModel[]
   /** The rows filed under the station's own groups, when it publishes
@@ -588,7 +589,7 @@ const sectionOf = (
       icon: stationIcon(station),
       ...(pin === undefined ? {} : { machine: pin.pinned }),
       count: rows.length,
-      needsYou: needsYouOf(ordered),
+      needsYou: context.presentation?.count ?? needsYouOf(ordered),
       rows: shown,
       ...(groups === undefined ? {} : { groups }),
       hidden: ordered.length - shown.length,

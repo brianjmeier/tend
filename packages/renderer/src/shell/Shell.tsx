@@ -68,6 +68,7 @@ import {
   PageHeader,
   Press,
   StateDot,
+  Suggestion,
   Toast,
   type MenuEntry,
   type MenuItem,
@@ -127,6 +128,8 @@ import { RenameSessionDialog } from "./RenameSessionDialog"
 import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
+import { dismissNotice, INFO_NOTICE_MS, readNoticeMemory, settleNotices, writeNoticeMemory, type NoticeState } from "./station-notices"
+import type { ContextNotice } from "../../../protocol/src/presentation"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
 import { PHONE_SIDEBAR_ROW_BUDGET, stationIcon, primaryActionOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
@@ -817,6 +820,38 @@ export function Shell({
     [writeTree, focusTab, split, show, onePane],
   )
   useImperativeHandle(ref, () => ({ openTab }), [openTab])
+
+  /* ————— a station's notices (Needs you, 2026-09-30) —————
+     A window of its own raises none: the main window already does. */
+  const inViewKey = visibleTabs()
+    .flatMap((tabId) => {
+      const tabRef = decodeTab(tabId)
+      return tabRef.kind === "page" ? [tabRef.contextId] : []
+    })
+    .sort()
+    .join("\n")
+  function visibleTabs(): readonly string[] {
+    if (tree === null || (phone && atHome)) return []
+    if (onePane) return active === null ? [] : [active]
+    return tilePaths(tree).flatMap((path) => {
+      const shown = tileAtPath(tree, path)?.active
+      return shown === undefined ? [] : [shown]
+    })
+  }
+  const [noticeState, setNoticeState] = useState<NoticeState>(() => ({ memory: readNoticeMemory(), raised: [] }))
+  useEffect(() => {
+    if (fixed !== undefined) return
+    const inView = new Set(inViewKey.split("\n"))
+    setNoticeState((held) => settleNotices(held, contexts, (contextId) => inView.has(contextId)))
+  }, [contexts, inViewKey, fixed])
+  useEffect(() => {
+    if (fixed === undefined) writeNoticeMemory(noticeState.memory)
+  }, [noticeState.memory, fixed])
+  const openNotice = (contextId: string, notice: ContextNotice) => {
+    const place = notice.opens === undefined ? null : sessionPlace(notice.opens.sessionId)
+    if (place === null) openTab(pageTab(contextId))
+    else openTab(place, "beside")
+  }
   /* A conversation a surface names before the board holds it — the branch
      "Fork from here" just made, answered before the snapshot that lists it
      — opens on its own desk once it arrives (DK-09): the same tab a row, ⌘K
@@ -1106,9 +1141,11 @@ export function Shell({
          in whichever placement was asked for. A PR's lane worker, a shell,
          a subagent card and the default interior's rows all land where the
          Workers row lands — the desk — and no row chooses any more. */
-      openSession: (sessionId, how) => {
+      openSession: (sessionId, how, options) => {
         const place = sessionPlace(sessionId)
-        if (place !== null) openTab(place, how)
+        if (place === null) return
+        if (options !== undefined) void client.chat.draft(sessionId, options.compose).catch(refuse)
+        openTab(place, how)
       },
       openDesk: (target, how = "replace") => openTab(deskTab(target.station, target.desk), how),
       ...(settings === undefined ? {} : { settings }),
@@ -2398,6 +2435,25 @@ export function Shell({
       {toasts.map((entry) => (
         <Toast key={entry.id}>{entry.text}</Toast>
       ))}
+      {noticeState.raised.length === 0 ? null : (
+        <div className="fixed bottom-4 right-4 z-[var(--z-drag)] flex max-w-[min(480px,calc(100vw-32px))] flex-col items-end gap-2 phone:bottom-[calc(16px+env(safe-area-inset-bottom))]">
+          {noticeState.raised.map(({ contextId, notice }) => (
+            <div key={`${contextId}\n${notice.id}`} data-station-notice={notice.severity} className="max-w-full">
+              <Suggestion
+                rest
+                ttl={notice.severity === "needs" ? null : INFO_NOTICE_MS}
+                action={{ label: "Open", icon: "arrow_ur", onPress: () => openNotice(contextId, notice) }}
+                onDismiss={() => setNoticeState((held) => dismissNotice(held, contextId, notice.id))}
+              >
+                <span className="mr-2 inline-flex align-[-2px] text-muted">
+                  <Icon name={contextIcon(contextsById.get(contextId) ?? { id: contextId, title: contextId })} size={13} />
+                </span>
+                {notice.headline}
+              </Suggestion>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
