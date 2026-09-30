@@ -18,7 +18,6 @@ import { decodeTendToolInput, type StationChange, type StationChangeAuthor, type
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createSerialWorker } from "../runtime/serial-worker"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
-import { decodePreRename } from "../state/pre-rename-spelling"
 import { decodeStationSourceManifest } from "./station-source-snapshot"
 
 export const stationChangeLimits = {
@@ -237,7 +236,7 @@ export const createStationChangeLog = (options: { scope: DaemonScope; stateDirec
   const read = async (stationId: string): Promise<LogFile> => {
     await prepare()
     const path = pathOf(stationId)
-    try { return decodeLog(decodePreRename(await readFile(path, "utf8")), stationId) }
+    try { return decodeLog(JSON.parse(await readFile(path, "utf8")), stationId) }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyLog(stationId)
       throw error

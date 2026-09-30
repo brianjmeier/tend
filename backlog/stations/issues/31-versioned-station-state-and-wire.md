@@ -47,4 +47,4 @@ lossless transition with explicit compatibility and refusal rules.
 2026-09-26 — This is distinct from a source-folder rename. It needs state and
 wire evidence before the daily-driver upgrade in ST-32.
 
-2026-09-30 — State schema 8 → 9 rung, a one-time state-directory layout migration, tolerant readers for the change log, host manifests, receipts, board preferences and the Workers roster, and one build across desktop, phone and remote. Source publication grants and load journals keep their hashed pre-rename spelling behind one codec. See ADR `docs/adr/2026-09-30-station-rename.md`.
+2026-09-30 — State schema 8 → 9 rung, a one-time state-directory layout migration (which also rewrites change logs and host manifests), tolerant readers only where the daemon cannot migrate (the shell receipt, browser-stored preferences, the Workers roster), and one build across desktop, phone and remote. Source publication grants and load journals keep their hashed pre-rename spelling behind one codec. See ADR `docs/adr/2026-09-30-station-rename.md`.

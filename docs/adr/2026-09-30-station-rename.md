@@ -27,15 +27,19 @@ Old data is migrated once, where it is opened:
   daemon lock, before any store opens. It renames `context-pins`,
   `context-changes`, `context-builds`, `context-loads` and each pin's
   `context.mjs` in place (same inode), rewrites the two ownership ledgers
-  under their station names, and moves a remote daemon's hosted sources
-  from `contexts/` to `hosted-stations/`. That last directory needed a
-  new name: `stations/` already holds the composed native trees. A step
-  that finds both the old and the new name refuses by name and moves
-  nothing.
-- **Readers that stay tolerant**: the change log, the remote host
-  manifests, the initial-sources receipt, the renderer's stored board
-  preferences and Brian's Workers roster read the old spelling and write
-  the new one.
+  under their station names, moves a remote daemon's hosted sources from
+  `contexts/` to `hosted-stations/`, and rewrites the change logs and the
+  hosted source manifests in place, so those stores read only the station
+  spelling. `hosted-stations/` needed a new name: `stations/` already holds
+  the composed native trees. A step that finds two different records under
+  the old and the new name refuses by name and moves nothing; an
+  interrupted pass resumes, and a finished one leaves a marker so later
+  boots skip it.
+- **Readers that stay tolerant** are the ones the daemon cannot migrate:
+  the initial-sources receipt (the shell's), the renderer's stored board
+  preferences and pending New-station attempts (the browser's), and
+  Brian's Workers roster and replacements (userland). Each reads the old
+  spelling and writes the new one.
 - **Settings**: `stationsDirectory`, with `contextsDirectory` read as an
   alias. A file with both is refused. The default root is
   `~/.config/tend/stations`, unless only a `contexts` root exists. An
