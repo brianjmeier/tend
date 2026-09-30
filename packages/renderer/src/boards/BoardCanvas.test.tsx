@@ -598,6 +598,22 @@ describe("the Board", () => {
     expect(state()).toBe("working")
   })
 
+  test("the state row lays out by priority: the word, then what runs in it, then where it sits — a card too narrow for both keeps the program and gives up the place", () => {
+    const it = world()
+    const codex: TendBoardSession = { ...worker, conversation: { ...conversation(undefined, "running"), program: "codex", model: "openai/gpt-6-sol" } }
+    const sized = (w: number): BoardRecord => ({ ...board, shapes: board.shapes.map((shape) => (shape.id === "w" && shape.kind === "rect" ? { ...shape, w, h: 100 } : shape)) })
+    const owned = [
+      { id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }] },
+      { id: "review", title: "Review", ownerSessionId: "w-extract", sessions: [codex] },
+    ] as unknown as readonly TendBoardStation[]
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: sized(200) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} contexts={owned} />)
+    const state = () => view.container.querySelector('[data-glance="w"] [data-card="state"] text')?.textContent
+    const face = () => view.container.querySelector('[data-glance="w"] [data-card="state"] [data-program-face]')?.textContent
+    expect([state(), face()]).toEqual(["working", "gpt-6-sol"])
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: sized(320) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} contexts={owned} />)
+    expect([state(), face()]).toEqual(["working · Review", "gpt-6-sol"])
+  })
+
   test("a link whose session left the snapshot prints the last name seen, greyed, and `gone`; never seen, its word alone — never the id — and the link stands (TDA-14)", () => {
     const it = world()
     const reviewer: TendBoardSession = { ...worker, id: "sess-gone", displayName: "old reviewer" }
