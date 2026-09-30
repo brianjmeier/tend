@@ -236,6 +236,16 @@ describe("decodeStateDocument", () => {
     session.inputRevision = 1.5
     expect(() => decodeStateDocument(raw)).toThrow(/inputRevision/)
   })
+  test("a session remembers its prompt request ids as keys and digests, and nothing else", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    const session = raw.contexts[0].sessions[0]
+    session.promptRequests = [{ key: "k", digest: "d" }]
+    expect(decodeStateDocument(raw).contexts[0]!.sessions[0]!.promptRequests).toEqual([{ key: "k", digest: "d" }])
+    session.promptRequests = [{ key: "k", digest: "d", message: "words" }]
+    expect(() => decodeStateDocument(raw)).toThrow(/promptRequests/)
+    session.promptRequests = "k"
+    expect(() => decodeStateDocument(raw)).toThrow(/promptRequests/)
+  })
   test("a valid document round-trips through its own JSON", () => {
     const document = populatedDocument()
     expect(decodeStateDocument(JSON.parse(JSON.stringify(document)))).toEqual(

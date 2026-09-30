@@ -108,6 +108,13 @@ export type FrameCondition = { kind: FrameKind; detail: string }
  * the retained UTF-8 weight the bound is judged on, kept beside the messages
  * so a send never has to re-measure the whole mailbox.
  */
+/** One prompt admitted under a caller's request id: the key scopes the id
+ *  to its caller, the digest is the prompt's own bytes. */
+export type PromptRequestRecord = { key: string; digest: string }
+
+/** The newest request ids a session remembers; an older one's retry is a new prompt. */
+export const PROMPT_REQUESTS_KEPT = 64
+
 export type MailboxRecord = {
   /** Per-mailbox, monotonic from 1 — the revision of the newest message. */
   revision: number
@@ -376,6 +383,8 @@ type SessionRecordCommon = {
   mail?: MailboxRecord
   /** Conversation input and session-directed mail admitted here. Absent in older records = zero. */
   inputRevision?: number
+  /** Prompts admitted under a request id, oldest first. Absent = none. */
+  promptRequests?: PromptRequestRecord[]
   /** The station recorded at spawn when it declared a `sessionLifecycle`
    *  section (§6) — the durable dispatch address archive, kill and restore
    *  reach. Absent means no owner: those verbs behave as they always did.
@@ -1146,6 +1155,17 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
   }
 }
 
+const decodePromptRequests = (value: unknown, where: string): PromptRequestRecord[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  if (value.length > PROMPT_REQUESTS_KEPT) refuse(`${where} keeps at most ${PROMPT_REQUESTS_KEPT} entries`)
+  return value.map((entry: unknown, index: number) => {
+    const at = `${where}[${index}]`
+    if (!isRecord(entry)) refuse(`${at} must be an object`)
+    expectExactKeys(entry, ["key", "digest"], at)
+    return { key: expectString(entry.key, `${at}.key`), digest: expectString(entry.digest, `${at}.digest`) }
+  })
+}
+
 const decodeMailbox = (value: unknown, where: string): MailboxRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -1568,6 +1588,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     [
       "mail",
       "inputRevision",
+      "promptRequests",
       "lifecycleOwner",
       "run",
       "createdAt",
@@ -1603,6 +1624,9 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       : {}),
     ...(Object.hasOwn(record, "inputRevision")
       ? { inputRevision: expectRevision(record.inputRevision, `${where}.inputRevision`) }
+      : {}),
+    ...(Object.hasOwn(record, "promptRequests")
+      ? { promptRequests: decodePromptRequests(record.promptRequests, `${where}.promptRequests`) }
       : {}),
     ...(Object.hasOwn(record, "lifecycleOwner")
       ? {

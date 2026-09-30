@@ -328,6 +328,13 @@ export type ConversationPromptInput = {
    *  are kept whether or not it is given — `message` stands in; a station
    *  prompt is kept only when it gives one. */
   recall?: string
+  /** The same id with the same prompt again is a no-op, so an uncertain
+   *  prompt can be retried without saying it twice; the same id with a
+   *  different prompt is refused. A prompt the program refused frees its id. */
+  requestId?: string
+  /** Checked against the session's inputRevision in the same durable write
+   *  that admits the prompt; a moved revision refuses it, as sessions.send. */
+  expectedInputRevision?: number
 }
 
 /** The unsent words in one conversation's composer. Kept deliberately
@@ -820,7 +827,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  Never polls, never holds the state writer. */
     await(input: SessionAwaitInput): Promise<SessionAwaitAnswer>
     /** Verb: speak into a conversation session — a prompt, a steer, or a
-     *  queued follow-up. Refused for terminal sessions and resting ones. */
+     *  queued follow-up. Refused for terminal sessions and resting ones.
+     *  `requestId` makes a retry say nothing twice; `expectedInputRevision`
+     *  is checked in the same durable write that admits the prompt. */
     prompt(input: ConversationPromptInput): Promise<void>
     /** Verb: replace the conversation's durable unsent composer text.
      *  Empty text clears it. */

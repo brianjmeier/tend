@@ -469,9 +469,12 @@ side of it.
 7. **A double's reply reaches the worker as Brian's own prompt.** Workers'
    `replyToWorker` prompts the worker with the text alone, with no
    `The person answered:` prefix, the same as the person's reply. The daemon
-   journal still records the double as the caller. An exact retry (same
-   worker, claim and words) is not prompted twice. A timed default is sent
-   only while the worker's input revision is still the one it named. An
+   journal still records the double as the caller. The prompt carries
+   `requestId: reply-<claimId>`, so the daemon, not Workers' memory, turns an
+   exact retry into a no-op and refuses the same claim with other words. A
+   timed default carries `expectedInputRevision`, checked in the same write
+   that admits the prompt; a revive the double makes itself counts as its own
+   input, not newer input. An
    ask's answer mail already reads `The person answered your ask …` for
    either of them.
 8. **The post-hoc checker is removed.** Before the gate, a checker ran after

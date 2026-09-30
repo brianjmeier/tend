@@ -1,0 +1,124 @@
+import { afterEach, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { openStateWriter, type StateWriter } from "../state/state-writer"
+import type { ConversationPromptInput } from "../../../../packages/tend/src/index"
+import { createSessionHost, type ConversationCustody } from "./session-host"
+
+const cleanup: Array<() => Promise<void>> = []
+afterEach(async () => {
+  for (const close of cleanup.splice(0).reverse()) await close()
+})
+
+const ID = "sess-conversation"
+
+type Delivered = { id: string; message: string }
+
+const seed = (writer: StateWriter, directory: string) =>
+  writer.write((document) => ({
+    ...document,
+    contexts: [{
+      id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
+      pendingVersion: null, conditions: [], sessions: [{
+        id: ID, displayName: "Conversation", alive: true, machine: "local",
+        terminal: "conversation", terminalSessionId: null, token: "test-token",
+        launch: { kind: "configured-agent" }, card: { context: null, agent: null },
+        run: {
+          kind: "conversation", program: "fake", stateDir: join(directory, "conversations", ID),
+          summary: { status: "idle", revision: 3, epoch: 1, pendingRequests: 0 },
+        },
+      }],
+    }],
+  }))
+
+const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}) => {
+  const runtime = createDaemonRuntime()
+  cleanup.push(() => runtime.dispose())
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused" })
+  host.wireConversations({
+    prompt: async (id: string, input: { message: string }) => {
+      const refusal = refuse.next
+      refuse.next = undefined
+      if (refusal !== undefined) throw new Error(refusal)
+      delivered.push({ id, message: input.message })
+    },
+  } as unknown as ConversationCustody)
+  const revision = () => writer.current().contexts[0]!.sessions[0]!.inputRevision ?? 0
+  return { host, writer, revision, dispose: () => runtime.dispose() }
+}
+
+const world = async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-prompt-"))
+  cleanup.push(() => rm(directory, { recursive: true, force: true }))
+  const delivered: Delivered[] = []
+  const refuse: { next?: string } = {}
+  const daemon = await daemonOver(directory, delivered, refuse)
+  await seed(daemon.writer, directory)
+  return { ...daemon, directory, delivered, refuse }
+}
+
+const prompt = (host: Awaited<ReturnType<typeof world>>["host"], input: Omit<ConversationPromptInput, "id">) =>
+  host.userVerbs().prompt({ id: ID, ...input })
+
+test("a prompt carrying a request id reaches the program exactly as a bare one, once for any number of exact retries", async () => {
+  const { host, delivered, revision } = await world()
+  await prompt(host, { message: "Keep the existing name.", requestId: "reply-one" })
+  await prompt(host, { message: "Keep the existing name.", requestId: "reply-one" })
+  expect(delivered).toEqual([{ id: ID, message: "Keep the existing name." }])
+  expect(revision()).toBe(1)
+})
+
+test("the same request id with different words is refused, and nothing reaches the program", async () => {
+  const { host, delivered, revision } = await world()
+  await prompt(host, { message: "Keep the existing name.", requestId: "reply-one" })
+  await expect(prompt(host, { message: "Rename it.", requestId: "reply-one" })).rejects.toThrow("changed on retry")
+  expect(delivered).toHaveLength(1)
+  expect(revision()).toBe(1)
+})
+
+test("a prompt expecting an input revision is admitted only while that revision stands", async () => {
+  const { host, delivered, revision } = await world()
+  await prompt(host, { message: "Default.", expectedInputRevision: 0 })
+  expect(revision()).toBe(1)
+  await expect(prompt(host, { message: "Stale default.", expectedInputRevision: 0 })).rejects.toThrow("input revision changed; expected 0, current 1")
+  expect(delivered).toEqual([{ id: ID, message: "Default." }])
+  expect(revision()).toBe(1)
+})
+
+test("an exact retry answers from the first prompt before the revision is checked again", async () => {
+  const { host, delivered } = await world()
+  const input = { message: "Default.", requestId: "reply-two", expectedInputRevision: 0 }
+  await prompt(host, input)
+  await prompt(host, input)
+  expect(delivered).toHaveLength(1)
+})
+
+test("a request id outlives the daemon that admitted it", async () => {
+  const { host, directory, delivered, dispose } = await world()
+  await prompt(host, { message: "Keep the existing name.", requestId: "reply-one" })
+  await dispose()
+  const next = await daemonOver(directory, delivered)
+  await next.host.userVerbs().prompt({ id: ID, message: "Keep the existing name.", requestId: "reply-one" })
+  expect(delivered).toHaveLength(1)
+})
+
+test("a prompt the program refused frees its request id, and its revision stays advanced", async () => {
+  const { host, delivered, refuse, revision } = await world()
+  refuse.next = "The conversation is compacting; wait for it to finish before sending a message."
+  await expect(prompt(host, { message: "Keep the existing name.", requestId: "reply-one", expectedInputRevision: 0 })).rejects.toThrow("compacting")
+  expect(revision()).toBe(1)
+  await expect(prompt(host, { message: "Keep the existing name.", requestId: "reply-one", expectedInputRevision: 0 })).rejects.toThrow("input revision changed")
+  await prompt(host, { message: "Keep the existing name.", requestId: "reply-one" })
+  expect(delivered).toEqual([{ id: ID, message: "Keep the existing name." }])
+})
+
+test("a malformed request id or expected revision is refused before anything is admitted", async () => {
+  const { host, delivered, revision } = await world()
+  await expect(prompt(host, { message: "Hi.", requestId: "no spaces" })).rejects.toThrow("requestId")
+  await expect(prompt(host, { message: "Hi.", expectedInputRevision: -1 })).rejects.toThrow("expectedInputRevision")
+  expect(delivered).toEqual([])
+  expect(revision()).toBe(0)
+})

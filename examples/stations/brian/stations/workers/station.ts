@@ -159,11 +159,9 @@ export const createWorkersStation = (
 			return [];
 		}
 	};
-	const sentDoubleReplies = new Set<string>();
 	const interactionFor = (ctx: ActionProps) => workerInteractionFor(ctx, {
 		openAsks: asks.openAsks,
 		isRostered: async (sessionId) => (await workerNamed({ sessionId })) !== null,
-		sentDoubleReplies,
 	});
 	/* A request the record does not know is pi's dialog (R10): the row's
 	   answer rides `sessions.respond`, the verb the desk's cards and

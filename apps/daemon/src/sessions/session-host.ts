@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
@@ -32,8 +33,8 @@ import { mapConcurrent } from "../runtime/map-concurrent"
  */
 
 import { narrateCondition } from "../stations/condition-narration"
-import { SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
-import type { StationRecord } from "../state/state-document"
+import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
+import type { PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -100,7 +101,7 @@ import type {
   SessionRemovalReason,
   Terminal,
 } from "../../../../packages/tend/src/index"
-import { decodeTendToolInput, modelValueOf, type AgentModel } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
   baseStatusOf,
@@ -158,6 +159,32 @@ const reviewRefusal = (operation: string, review: Exclude<GrantCallReview, { ver
   review.verdict === "refused"
     ? `CALL_REFUSED\nOperation: ${operation}\nReason: ${review.reason}\n\nDo not retry this call or variants to route around the decision; other calls are still fine.`
     : `CALL_REVIEW_UNAVAILABLE\nOperation: ${operation}\nDiagnostics: ${review.reason}\n\nThis is not a decision about the call: its review could not answer, so the call was refused. Say so instead of retrying variants of this call.`
+
+type PromptAdmission = { request?: PromptRequestRecord; expectedInputRevision?: number }
+
+const sha256Of = (value: unknown): string =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex")
+
+/** A request id is scoped to whoever prompts — the person, or one context —
+ *  and remembers the whole prompt, so a retry that changed is refused. */
+const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: string | undefined): PromptAdmission => {
+  const { requestId, expectedInputRevision } = input
+  if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId))) {
+    speakably("A sessions.prompt requestId is letters, digits, dot, dash and underscore, at most 128 characters.")
+  }
+  if (expectedInputRevision !== undefined && (!Number.isSafeInteger(expectedInputRevision) || expectedInputRevision < 0)) {
+    speakably("expectedInputRevision must be a nonnegative safe integer.")
+  }
+  return {
+    ...(requestId === undefined
+      ? {}
+      : { request: {
+          key: sha256Of([withinStationId ?? null, requestId]),
+          digest: sha256Of([input.message, input.attachments ?? [], input.mode ?? null]),
+        } }),
+    ...(expectedInputRevision === undefined ? {} : { expectedInputRevision }),
+  }
+}
 
 /* The explicit annotation lets a `speakably(...)` branch end control flow
    for the checker — the guards after it narrow on their own. */
@@ -1259,24 +1286,61 @@ export const createSessionHost = (options: {
     id: string,
     withinStationId: string | undefined,
     clause: string,
-  ): Promise<void> => {
+    admission: PromptAdmission = {},
+  ): Promise<boolean> => {
+    let admitted = true
     await writer.writeIfChanged((document) => {
+      admitted = true
       const station = document.stations.find(candidate =>
         candidate.sessions.some(session => session.id === id))
       if (station === undefined) speakably(`The session "${id}" does not exist.`)
       requireOwnership(id, station.id, withinStationId, clause)
       const session = station.sessions.find(candidate => candidate.id === id)!
       if (session.run?.kind !== "conversation") speakably(`The session "${id}" is not a conversation.`)
-      if ((session.inputRevision ?? 0) >= Number.MAX_SAFE_INTEGER) {
+      const { request, expectedInputRevision } = admission
+      const previous = request === undefined ? undefined : session.promptRequests?.find(entry => entry.key === request.key)
+      if (previous !== undefined) {
+        if (previous.digest !== request!.digest) speakably("The sessions.prompt request changed on retry.")
+        admitted = false
+        return undefined
+      }
+      const current = session.inputRevision ?? 0
+      if (expectedInputRevision !== undefined && expectedInputRevision !== current) {
+        speakably(`The session "${id}" input revision changed; expected ${expectedInputRevision}, current ${current}.`)
+      }
+      if (current >= Number.MAX_SAFE_INTEGER) {
         speakably(`The session "${id}" input revision cannot advance further.`)
       }
+      const remembered = request === undefined
+        ? {}
+        : { promptRequests: [...(session.promptRequests ?? []), request].slice(-PROMPT_REQUESTS_KEPT) }
       return {
         ...document,
         stations: document.stations.map(candidate => candidate.id === station.id
           ? { ...candidate, sessions: candidate.sessions.map(held => held.id === id
-            ? { ...held, inputRevision: (held.inputRevision ?? 0) + 1 }
+            ? { ...held, inputRevision: current + 1, ...remembered }
             : held) }
           : candidate),
+      }
+    })
+    return admitted
+  }
+
+  /** A refused prompt was never said, so its request id is free again; the
+   *  revision it advanced stays advanced (§5, input admission). */
+  const forgetPromptRequest = async (id: string, key: string): Promise<void> => {
+    await writer.writeIfChanged((document) => {
+      const holds = document.contexts.some(context => context.sessions.some(session =>
+        session.id === id && session.promptRequests?.some(entry => entry.key === key) === true))
+      if (!holds) return undefined
+      return {
+        ...document,
+        contexts: document.contexts.map(context => ({
+          ...context,
+          sessions: context.sessions.map(session => session.id === id
+            ? { ...session, promptRequests: (session.promptRequests ?? []).filter(entry => entry.key !== key) }
+            : session),
+        })),
       }
     })
   }
@@ -1291,16 +1355,23 @@ export const createSessionHost = (options: {
       withinStationId,
       clause,
     )
-    await advanceInputRevision(input.id, withinStationId, clause)
+    const admission = promptAdmissionOf(input, withinStationId)
+    const admitted = await advanceInputRevision(input.id, withinStationId, clause, admission)
+    if (!admitted) return
     const recall = recallOf(input, withinStationId)
-    await conversationsOr().prompt(input.id, {
-      message: input.message,
-      ...(input.attachments === undefined
-        ? {}
-        : { attachments: input.attachments }),
-      ...(input.mode === undefined ? {} : { mode: input.mode }),
-      ...(recall === undefined ? {} : { recall }),
-    })
+    try {
+      await conversationsOr().prompt(input.id, {
+        message: input.message,
+        ...(input.attachments === undefined
+          ? {}
+          : { attachments: input.attachments }),
+        ...(input.mode === undefined ? {} : { mode: input.mode }),
+        ...(recall === undefined ? {} : { recall }),
+      })
+    } catch (error) {
+      if (admission.request !== undefined) await forgetPromptRequest(input.id, admission.request.key)
+      throw error
+    }
   }
 
   const conversationDraft = async (

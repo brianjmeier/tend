@@ -11,8 +11,6 @@ type ReplyInput = InferActionInput<typeof replyToWorkerInput>
 type Ports = {
   openAsks(): readonly Ask[]
   isRostered(sessionId: string): Promise<boolean>
-  /** A double's replies already prompted, by Worker, claim and words: its exact retry says nothing twice. */
-  sentDoubleReplies?: Set<string>
 }
 
 /** Workers presents one conversation to either audience. The Worker hears a
@@ -78,13 +76,11 @@ const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
 	},
 })
 
-const NO_SENT_REPLIES = new Set<string>()
-
-/** A timed default goes only while the Worker has had no newer input than the one it named. */
-const assertNoNewerInput = (ctx: ActionProps, input: ReplyInput): void => {
-  if (input.expectedInputRevision === undefined) return
-  const current = ctx.sessions.find((session) => session.id === input.workerId)?.inputRevision ?? 0
-  if (current !== input.expectedInputRevision) throw new Error("The Worker has had newer input since that revision; the reply was not sent.")
+/** The revision the prompt must still find: a revive the double does itself
+ * is one admitted input of its own, not newer input from anyone else. */
+const expectedAfterRevive = (input: ReplyInput, revived: boolean): { expectedInputRevision?: number } => {
+  if (input.expectedInputRevision === undefined) return {}
+  return { expectedInputRevision: input.expectedInputRevision + (revived ? 1 : 0) }
 }
 
 const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
@@ -96,13 +92,14 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
 		if ((input.attachments?.length ?? 0) > 0 || input.mode !== undefined) throw new Error("A double reply cannot include attachments or choose a delivery mode.")
 		const claimId = doubleClaim(input)
 		const text = replyText(input.text)
-		const sent = ports.sentDoubleReplies ?? NO_SENT_REPLIES
-		const key = JSON.stringify([input.workerId, claimId, text])
-		if (sent.has(key)) return { claimId }
-		assertNoNewerInput(ctx, input)
-		if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId)
-		await tend.sessions.prompt({ id: input.workerId, message: text })
-		sent.add(key)
+		const isResting = !ctx.sessions.find((session) => session.id === input.workerId)?.alive
+		if (isResting) await tend.sessions.revive(input.workerId)
+		await tend.sessions.prompt({
+			id: input.workerId,
+			message: text,
+			requestId: `reply-${claimId}`,
+			...expectedAfterRevive(input, isResting),
+		})
 		return { claimId }
 	},
 })

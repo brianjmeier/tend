@@ -473,7 +473,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.prompt",
     kind: "verb",
     description:
-      "Speak into a conversation session: a prompt, a steer, or a queued follow-up.",
+      "Speak into a conversation session: a prompt, a steer, or a queued follow-up. It reads to the session exactly as the person's own prompt. Every admitted prompt advances inputRevision; expectedInputRevision checks that counter in the same write, and the same requestId with the same prompt is a no-op rather than a second prompt.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -502,6 +502,8 @@ export const TEND_TOOL_DEFINITIONS = [
         mode: { type: "string", minLength: 1, maxLength: 80 },
         /* The typed words, kept for the composer's ↑ / ↓. */
         recall: { type: "string", maxLength: CONVERSATION_DRAFT_MAX_BYTES },
+        requestId: requestIdToolSchema,
+        expectedInputRevision: { type: "number" },
       },
     },
     /* No agent projection: the agent credential gets no conversation

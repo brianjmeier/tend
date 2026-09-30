@@ -650,7 +650,13 @@ export type ManagedWork<T> = {
   may mark a human answer with `advanceInputRevision: true`; an agent may not,
   and the marker does not affect the counter. A program-side refusal after
   input admission may leave the revision advanced, conservatively preventing
-  a conditional send based on an earlier view. Station props and the snapshot
+  a conditional send based on an earlier view. `sessions.prompt` takes the
+  same two guards (amendment, 2026-09-30) and still reads to the session as
+  the person's own prompt: `expectedInputRevision` is checked in the write
+  that admits the prompt, and a `requestId`, scoped to the person or the
+  prompting station and kept durably on the session (the newest 64), makes an
+  exact retry a no-op and refuses changed words. A prompt the program refuses
+  frees its id; its revision stays advanced. Station props and the snapshot
   expose the revision, without interpreting why an input arrived.
 - **Requests are durable, addressed asks** (amendment, 2026-09-23;
   SDK-08). `requests.open` commits through the one writer and is durable at

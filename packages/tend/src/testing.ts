@@ -90,6 +90,11 @@ export type TestConversation = {
   forks: { entryId: string }[]
   aborts: number
   revives: number
+  /** The daemon's input admission counter: every prompt, response,
+   *  session-directed send and revive advances it. */
+  inputRevision: number
+  /** Request ids a prompt was admitted under, with the words they carried. */
+  promptRequests: Map<string, string>
 }
 
 export type ConversationTestKit = {
@@ -117,11 +122,15 @@ export type ConversationTestKit = {
      *  every time, as the daemon requires; the answer is the delivery
      *  asked, since the fake program steers. */
     send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; tags?: MessageTag[] }): Promise<SessionSendAnswer>
+    /** The daemon's prompt: an exact `requestId` retry is a no-op, a changed
+     *  one refused; `expectedInputRevision` refuses a moved revision. */
     prompt(input: {
       id: string
       message: string
       attachments?: UploadedFile[]
       mode?: string
+      requestId?: string
+      expectedInputRevision?: number
     }): Promise<void>
     fork(input: { id: string; entryId: string }): Promise<{
       cancelled: boolean
@@ -150,6 +159,7 @@ export type ConversationTestKit = {
     subtitle?: string
     refs?: SessionRef[]
     alive: boolean
+    inputRevision: number
     conversation: ConversationGlance
     unlisted?: true
   }[]
@@ -177,6 +187,7 @@ export const conversationTestKit = (): ConversationTestKit => {
   const reviveLane = (lane: TestConversation): void => {
     if (lane.alive) return
     lane.revives += 1
+    lane.inputRevision += 1
     lane.alive = true
     lane.glance.epoch += 1
     lane.glance.status = "idle"
@@ -227,6 +238,8 @@ export const conversationTestKit = (): ConversationTestKit => {
           forks: [],
           aborts: 0,
           revives: 0,
+          inputRevision: 0,
+          promptRequests: new Map(),
         })
         onBoard.add(id)
         return { id }
@@ -241,9 +254,20 @@ export const conversationTestKit = (): ConversationTestKit => {
         if (refs.length === 0) delete lane.refs
         else lane.refs = refs.map((ref) => ({ ...ref }))
       },
-      prompt: async ({ id, ...rest }) => {
+      prompt: async ({ id, requestId, expectedInputRevision, ...rest }) => {
         const lane = get(id)
         if (!lane.alive) speakably(`The conversation "${id}" is resting.`)
+        const words = JSON.stringify(rest)
+        const previous = requestId === undefined ? undefined : lane.promptRequests.get(requestId)
+        if (previous !== undefined) {
+          if (previous !== words) speakably("The sessions.prompt request changed on retry.")
+          return
+        }
+        if (expectedInputRevision !== undefined && expectedInputRevision !== lane.inputRevision) {
+          speakably(`The session "${id}" input revision changed; expected ${expectedInputRevision}, current ${lane.inputRevision}.`)
+        }
+        if (requestId !== undefined) lane.promptRequests.set(requestId, words)
+        lane.inputRevision += 1
         lane.prompts.push(rest)
         lane.glance.status = "running"
         lane.glance.revision += 1
@@ -254,6 +278,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         }
         const lane = get(id)
         lane.sends.push(message)
+        if (message.to === undefined) lane.inputRevision += 1
         reviveLane(lane)
         return { delivery: message.delivery }
       },
@@ -274,6 +299,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       respond: async ({ id, requestId, answer }) => {
         const lane = get(id)
         lane.responses.push({ requestId, answer })
+        lane.inputRevision += 1
         lane.glance.pendingRequests = Math.max(
           0,
           lane.glance.pendingRequests - 1,
@@ -340,6 +366,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           displayName: lane.displayName,
           ...identityOf(lane),
           alive: lane.alive,
+          inputRevision: lane.inputRevision,
           conversation: { ...lane.glance },
           ...(lane.unlisted === undefined ? {} : { unlisted: lane.unlisted }),
         })),

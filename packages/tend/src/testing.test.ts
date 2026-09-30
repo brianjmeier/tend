@@ -26,6 +26,7 @@ describe("the conversation test kit", () => {
         displayName: "worker:one · fix the loop",
         subtitle: "fix the loop",
         alive: true,
+        inputRevision: 0,
         conversation: {
           program: "test",
           status: "running",
@@ -54,6 +55,18 @@ describe("the conversation test kit", () => {
     await kit.sessions.rename(id, { displayName: "builder", subtitle: "on 41", refs: null })
     expect(kit.props()[0]).toMatchObject({ subtitle: "on 41" })
     expect(kit.props()[0]).not.toHaveProperty("refs")
+  })
+
+  test("a prompt keeps the daemon's admission: an exact request id retry says nothing twice, a changed one or a moved revision is refused", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: {} })
+    await kit.sessions.prompt({ id, message: "Keep it.", requestId: "reply-one", expectedInputRevision: 0 })
+    await kit.sessions.prompt({ id, message: "Keep it.", requestId: "reply-one", expectedInputRevision: 0 })
+    expect(kit.get(id).prompts).toEqual([{ message: "Keep it." }])
+    expect(kit.props()[0]!.inputRevision).toBe(1)
+    await expect(kit.sessions.prompt({ id, message: "Rename it.", requestId: "reply-one" })).rejects.toThrow("changed on retry")
+    await expect(kit.sessions.prompt({ id, message: "Default.", expectedInputRevision: 0 })).rejects.toThrow("input revision changed")
+    expect(kit.get(id).prompts).toHaveLength(1)
   })
 
   test("settle and rest script a lane's life; revive raises the epoch", async () => {
