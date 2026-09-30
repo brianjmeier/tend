@@ -256,6 +256,8 @@ test("generic grant calls are station-only and carry exact opaque scopes", () =>
   expect(() => decodeTendToolInput("grants.mint", { ...grant, resources: [] })).toThrow(/resources/)
   expect(() => decodeTendToolInput("grants.mint", { ...grant, operations: ["x".repeat(129)] })).toThrow(/operations/)
   expect(() => decodeTendToolInput("grants.mint", { ...grant, issuer: "forged" })).toThrow(/issuer/)
+  expect(decodeTendToolInput("grants.mint", { ...grant, review: "issuer" })).toEqual({ ...grant, review: "issuer" })
+  expect(() => decodeTendToolInput("grants.mint", { ...grant, review: "someone-else" })).toThrow(/review/)
   expect(decodeTendToolInput("grants.revoke", { id: "grant-1" })).toEqual({ id: "grant-1" })
   expect(decodeTendToolInput("grants.revoke", { sessionId: "double-1", epoch: "afk-one" })).toEqual({ sessionId: "double-1", epoch: "afk-one" })
   expect(() => decodeTendToolInput("grants.revoke", { id: "grant-1", epoch: "afk-one" })).toThrow("either an id or a sessionId and epoch")
@@ -721,6 +723,17 @@ describe("defineStation", () => {
     expect(() => defineStation({ ...minimalConfig(), sessionCapabilities: {
       forSession: () => [], key: 1,
     } } as never)).toThrow('sessionCapabilities does not know the key "key"')
+  })
+
+  test("a station may review every call made under the grants it issues", () => {
+    expect(() => defineStation({ ...minimalConfig(), grantReview: {
+      review: () => ({ allow: false, reason: "Not while the person is away." }),
+    } })).not.toThrow()
+    expect(() => defineStation({ ...minimalConfig(), grantReview: { review: 1 } } as never))
+      .toThrow("grantReview must be an object")
+    expect(() => defineStation({ ...minimalConfig(), grantReview: {
+      review: () => ({ allow: true }), key: 1,
+    } } as never)).toThrow('grantReview does not know the key "key"')
   })
 
   test("an action name with a dot cannot ride the route namespace", () => {

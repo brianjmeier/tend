@@ -56,7 +56,7 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
-import type { GrantJournal } from "./grant-journal"
+import type { GrantCall, GrantCallReview, GrantJournal } from "./grant-journal"
 import { grantCallPageSize, projectGrantCallPage } from "./grant-call-projection"
 import { clampDetail } from "../stations/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../stations/program-preflight"
@@ -91,6 +91,7 @@ import type {
   ConversationContentAnswer,
   ConversationTransport,
   GrantMintInput,
+  GrantReviewRequest,
   GrantCallsInput,
   Launch,
   UploadedFile,
@@ -135,6 +136,28 @@ const ADAPTER_CALL_TIMEOUT_MESSAGE =
 export const SESSION_LIFECYCLE_HOOK_TIMEOUT_MS = 60_000
 const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
   "the hook did not answer within 60 seconds"
+/** The bound on one issuer review of a call under a reviewed grant: room for
+ *  a checker that reads two transcripts and makes one model call. A late
+ *  answer is never observed. */
+export const GRANT_REVIEW_TIMEOUT_MS = 120_000
+const GRANT_REVIEW_TIMEOUT_MESSAGE = "The review did not answer within 2 minutes."
+const GRANT_REVIEW_REASON_LENGTH = 2_000
+const MALFORMED_GRANT_REVIEW = "The review answered neither { allow: true } nor { allow: false, reason }."
+const clampReviewReason = (reason: string): string =>
+  reason.length <= GRANT_REVIEW_REASON_LENGTH ? reason : `${reason.slice(0, GRANT_REVIEW_REASON_LENGTH - 1)}…`
+const verdictOf = (answer: unknown): GrantCallReview => {
+  if (answer === null || typeof answer !== "object" || Array.isArray(answer)) return { verdict: "failed", reason: MALFORMED_GRANT_REVIEW }
+  const { allow, reason } = answer as { allow?: unknown; reason?: unknown }
+  if (allow === true) return { verdict: "allowed" }
+  if (allow === false && typeof reason === "string" && reason.trim().length > 0) return { verdict: "refused", reason: clampReviewReason(reason.trim()) }
+  return { verdict: "failed", reason: MALFORMED_GRANT_REVIEW }
+}
+/* Mirrors how Brian's pi permission checker speaks to an agent: a marker
+   line, the call, the reason, and what not to do next. */
+const reviewRefusal = (operation: string, review: Exclude<GrantCallReview, { verdict: "allowed" }>): string =>
+  review.verdict === "refused"
+    ? `CALL_REFUSED\nOperation: ${operation}\nReason: ${review.reason}\n\nDo not retry this call or variants to route around the decision; other calls are still fine.`
+    : `CALL_REVIEW_UNAVAILABLE\nOperation: ${operation}\nDiagnostics: ${review.reason}\n\nThis is not a decision about the call: its review could not answer, so the call was refused. Say so instead of retrying variants of this call.`
 
 /* The explicit annotation lets a `speakably(...)` branch end control flow
    for the checker — the guards after it narrow on their own. */
@@ -342,6 +365,9 @@ export type HostingPort = {
   runSessionCapabilities?(stationId: string, session: {
     id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
   }): Promise<readonly { resources: string[]; operations: string[] }[]>
+  /** The issuer's authored answer on one call under its reviewed grant;
+   *  throws when the issuer is not running or declares no review. */
+  runGrantReview?(issuer: string, request: GrantReviewRequest): Promise<unknown>
   /** The destination's declared facts, when it is running. `agent` is the
    *  declared agent program's id: the default a new conversation starts on,
    *  never a wall a moving conversation must match. */
@@ -891,19 +917,50 @@ export const createSessionHost = (options: {
     return options.grantStore?.resolve(use)
   }
 
+  /** Runs outside the session's grant order: a reviewer may mint or
+   *  revoke, and a slow one must not hold other admissions. */
+  const reviewGrantCall = async (grant: SessionGrant, use: GrantUse & { input: unknown }): Promise<GrantCallReview> => {
+    const port = hostingPort
+    if (port?.runGrantReview === undefined) return { verdict: "failed", reason: `The context "${use.issuer}" cannot review calls on this daemon.` }
+    const pending = Promise.resolve().then(() => port.runGrantReview!(use.issuer, {
+      grant: { id: grant.id, epoch: grant.epoch, resources: [...grant.resources], operations: [...grant.operations] },
+      call: { sessionId: use.sessionId, operation: use.operation, resource: use.resource, input: use.input },
+    }))
+    pending.catch(() => undefined)
+    const timeout = new Error(GRANT_REVIEW_TIMEOUT_MESSAGE)
+    try {
+      return verdictOf(await withDeadline(pending, { ms: GRANT_REVIEW_TIMEOUT_MS, timers, expired: () => { throw timeout } }))
+    } catch (error) {
+      return { verdict: "failed", reason: clampReviewReason(error instanceof Error ? error.message : String(error)) }
+    }
+  }
+
   const admitGrantedCall = async <T>(
     use: GrantUse & { input: unknown; for: "user" | "session" },
     run: () => Promise<T>,
   ): Promise<T> => {
     await ensureAgentCapabilities(use.sessionId, use.issuer)
-    const { journal, call } = await withGrantTransition(use.sessionId, async () => {
+    const journalOr = (): GrantJournal => options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
+    const admission = (grant: SessionGrant) => ({ grantId: grant.id, sessionId: use.sessionId,
+      operation: use.operation, resource: use.resource, input: use.input, at: new Date().toISOString() })
+    const admitReviewed = async (reviewed: SessionGrant): Promise<GrantCall> => {
+      const review = await reviewGrantCall(reviewed, use)
+      const call = await withGrantTransition(use.sessionId, async () => {
+        const grant = await resolveCurrentGrant(use)
+        if (grant?.id !== reviewed.id) speakably("The Tend session credential has no current grant for that procedure.")
+        return journalOr().admit({ ...admission(grant), review }, review.verdict === "allowed" ? "admitted" : "refused")
+      })
+      if (review.verdict !== "allowed") speakably(reviewRefusal(use.operation, review))
+      return call
+    }
+    const resolved = await withGrantTransition(use.sessionId, async () => {
       const grant = await resolveCurrentGrant(use)
       if (grant === undefined) speakably("The Tend session credential has no current grant for that procedure.")
-      const journal = options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
-      const call = await journal.admit({ grantId: grant.id, sessionId: use.sessionId,
-        operation: use.operation, resource: use.resource, input: use.input, at: new Date().toISOString() })
-      return { journal, call }
+      if (grant.review !== undefined) return { reviewed: grant }
+      return { call: await journalOr().admit(admission(grant)) }
     })
+    const call = resolved.reviewed === undefined ? resolved.call : await admitReviewed(resolved.reviewed)
+    const journal = journalOr()
     try {
       const result = await run()
       await journal.finish(call.id, "succeeded")
@@ -922,6 +979,7 @@ export const createSessionHost = (options: {
       resources: [...(decoded.resources as string[])],
       operations: [...(decoded.operations as string[])],
       epoch: decoded.epoch as string,
+      ...(decoded.review === "issuer" ? { review: "issuer" as const } : {}),
     }
     return afterStationMove(stationId, () => withGrantTransition(mint.sessionId, async () => {
       lease?.assertLive()

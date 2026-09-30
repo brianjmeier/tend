@@ -13,6 +13,7 @@ const summaryOf = (call: GrantCall, epoch: string): GrantCallSummary => ({
   id: call.id, grantId: call.grantId, epoch, sessionId: call.sessionId,
   operation: call.operation, resource: call.resource, at: call.at, outcome: call.outcome,
   inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"),
+  ...(call.review === undefined ? {} : { review: { ...call.review } }),
 })
 
 /** Project only the already isolated page. Grant identity is immutable after

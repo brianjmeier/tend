@@ -207,3 +207,20 @@ test("revokes a grant in an exact 256 KiB legacy document without enlarging it",
   const restarted = await openSessionGrantStore({ path })
   expect((await restarted.list()).at(-1)).toMatchObject({ id: last.id, state: "revoked" })
 })
+
+test("a reviewed grant keeps its review across restart and gates every call it covers", async () => {
+  const path = await setup()
+  let n = 0
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++n}` })
+  const scope = { issuer: "day", sessionId: "double", for: "session" as const, resources: ["worker"], operations: ["sessions.send"] }
+  const reviewed = await store.mint({ ...scope, epoch: "afk-one", review: "issuer" })
+  expect(await store.mint({ ...scope, epoch: "afk-one", review: "issuer" })).toEqual(reviewed)
+  await expect(store.mint({ ...scope, epoch: "afk-one" })).rejects.toThrow("different scope")
+  await store.mint({ ...scope, epoch: "declared:later" })
+  const use = { issuer: "day", sessionId: "double", for: "session" as const, operation: "sessions.send", resource: "worker" }
+  const restarted = await openSessionGrantStore({ path })
+  expect(await restarted.resolve(use)).toMatchObject({ id: reviewed.id, review: "issuer" })
+  expect((await restarted.list()).map((grant) => grant.review)).toEqual(["issuer", undefined])
+  await restarted.revoke({ issuer: "day", id: reviewed.id })
+  expect(await restarted.resolve(use)).not.toHaveProperty("review")
+})

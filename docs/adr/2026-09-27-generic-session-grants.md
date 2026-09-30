@@ -88,7 +88,11 @@ act outside Tend's authenticated procedure boundary.
 - Each invocation journal entry is a daemon fact, not agent-supplied state.
 
 ## Amendment 2026-09-30: `stations.models` is base reach
+## Amendment 2026-09-30
 
+A grant may carry `review: "issuer"`: each call admitted under it is first
+judged by the issuing station's `grantReview`, transparently to the grantee,
+failing closed. See [reviewed grants](2026-09-30-reviewed-grants.md).
 An agent reads its own station's cached model catalogue without a grant
 (`isAgentBaseCall` in `packages/tend/src/catalogue.ts`). The procedure itself
 still refuses any other station's models to an agent credential, so the

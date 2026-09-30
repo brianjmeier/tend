@@ -24,6 +24,7 @@ export type SessionGrant = {
   operations: string[]
   epoch: string
   state: "active" | "revoked"
+  review?: "issuer"
 }
 
 type GrantEpoch = { issuer: string; sessionId: string; epoch: string }
@@ -57,12 +58,14 @@ const decode = (text: string, legacy = true): Document => {
   const grants = document.grants.map((entry): SessionGrant => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw refused()
     const grant = entry as Record<string, unknown>
-    if (!exactKeys(grant, ["id", "issuer", "sessionId", "for", "resources", "operations", "epoch", "state"]) ||
+    const keys = ["id", "issuer", "sessionId", "for", "resources", "operations", "epoch", "state"]
+    if (!(exactKeys(grant, keys) || (exactKeys(grant, [...keys, "review"]) && grant.review === "issuer")) ||
       !validLabel(grant.id) || ids.has(grant.id) || !validLabel(grant.issuer) || !validLabel(grant.sessionId) || (grant.for !== "user" && grant.for !== "session") ||
       !validLabels(grant.resources) || !validLabels(grant.operations) || !validLabel(grant.epoch) ||
       (grant.state !== "active" && grant.state !== "revoked")) throw refused()
     ids.add(grant.id)
-    return { id: grant.id, issuer: grant.issuer, sessionId: grant.sessionId, for: grant.for, resources: grant.resources, operations: grant.operations, epoch: grant.epoch, state: grant.state }
+    return { id: grant.id, issuer: grant.issuer, sessionId: grant.sessionId, for: grant.for, resources: grant.resources, operations: grant.operations, epoch: grant.epoch, state: grant.state,
+      ...(grant.review === "issuer" ? { review: "issuer" as const } : {}) }
   })
   const revokedEpochs = rawEpochs.map((value: unknown): GrantEpoch => {
     if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -201,13 +204,12 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     }
     document.grants[index] = grant
   }
+  // A reviewed grant gates every call it covers, even beside an unreviewed one.
   const currentGrant = (use: GrantUse): SessionGrant | undefined => {
-    for (let index = document.grants.length - 1; index >= 0; index -= 1) {
-      const entry = document.grants[index]!
-      if (entry.state === "active" && entry.sessionId === use.sessionId && entry.issuer === use.issuer && entry.for === (use.for ?? "user") &&
-          entry.operations.includes(use.operation) && entry.resources.includes(use.resource)) return entry
-    }
-    return undefined
+    const matching = document.grants.filter((entry) => entry.state === "active" && entry.sessionId === use.sessionId &&
+      entry.issuer === use.issuer && entry.for === (use.for ?? "user") &&
+      entry.operations.includes(use.operation) && entry.resources.includes(use.resource)).reverse()
+    return matching.find((entry) => entry.review !== undefined) ?? matching[0]
   }
   const resolve = (use: GrantUse): Promise<SessionGrant | undefined> => serialize(async () => {
     if (fenced) return undefined
@@ -215,19 +217,21 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     return grant === undefined ? undefined : { ...grant, resources: [...grant.resources], operations: [...grant.operations] }
   })
   return {
-    mint: (input: { issuer: string; sessionId: string; for: "user" | "session"; resources: string[]; operations: string[]; epoch: string }): Promise<{ id: string }> => serialize(async () => {
+    mint: (input: { issuer: string; sessionId: string; for: "user" | "session"; resources: string[]; operations: string[]; epoch: string; review?: "issuer" }): Promise<{ id: string }> => serialize(async () => {
       if (fenced) throw refused()
-      if (!validLabel(input.issuer) || !validLabel(input.sessionId) || (input.for !== "user" && input.for !== "session") || !validLabels(input.resources) || !validLabels(input.operations) || !validLabel(input.epoch)) throw new Error("Invalid session grant.")
+      if (!validLabel(input.issuer) || !validLabel(input.sessionId) || (input.for !== "user" && input.for !== "session") || !validLabels(input.resources) || !validLabels(input.operations) || !validLabel(input.epoch) ||
+        (input.review !== undefined && input.review !== "issuer")) throw new Error("Invalid session grant.")
       const previous = document.grants.find((grant) => grant.issuer === input.issuer && grant.sessionId === input.sessionId && grant.epoch === input.epoch)
       if (previous !== undefined) {
-        if (previous.for !== input.for || !sameLabels(previous.resources, input.resources) || !sameLabels(previous.operations, input.operations)) throw new Error("This grant epoch already has a different scope.")
+        if (previous.for !== input.for || previous.review !== input.review || !sameLabels(previous.resources, input.resources) || !sameLabels(previous.operations, input.operations)) throw new Error("This grant epoch already has a different scope.")
         if (previous.state === "revoked") throw new Error("This grant epoch was already revoked.")
         return { id: previous.id }
       }
       if (document.revokedEpochs.some((entry) => entry.issuer === input.issuer && entry.sessionId === input.sessionId && entry.epoch === input.epoch)) throw new Error("This grant epoch was already revoked.")
       const id = options.id?.() ?? randomUUID()
       if (!validLabel(id) || document.grants.some((grant) => grant.id === id)) throw new Error("Grant id must be fresh.")
-      const grant: SessionGrant = { id, issuer: input.issuer, sessionId: input.sessionId, for: input.for, resources: [...input.resources], operations: [...input.operations], epoch: input.epoch, state: "active" }
+      const grant: SessionGrant = { id, issuer: input.issuer, sessionId: input.sessionId, for: input.for, resources: [...input.resources], operations: [...input.operations], epoch: input.epoch, state: "active",
+        ...(input.review === undefined ? {} : { review: input.review }) }
       const path = await append({ kind: "grant", grant })
       stored.grantPaths.push(path)
       document.grants.push(grant)

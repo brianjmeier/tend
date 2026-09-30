@@ -18,6 +18,7 @@ import type {
   LoopSection,
   SessionLifecycleSection,
   SessionCapabilitiesSection,
+  GrantReviewSection,
   StationConfig,
   StationMailSection,
 } from "./station-config"
@@ -45,6 +46,7 @@ const CONFIG_KEYS = Object.keys({
   loop: true,
   actions: true,
   sessionCapabilities: true,
+  grantReview: true,
   arrival: true,
   sessionLifecycle: true,
   handoffs: true,
@@ -70,6 +72,7 @@ const SESSION_LIFECYCLE_KEYS = Object.keys({
   restore: true,
 } satisfies Record<keyof SessionLifecycleSection<unknown, unknown>, true>)
 const SESSION_CAPABILITIES_KEYS = Object.keys({ forSession: true } satisfies Record<keyof SessionCapabilitiesSection, true>)
+const GRANT_REVIEW_KEYS = Object.keys({ review: true } satisfies Record<keyof GrantReviewSection<unknown, unknown>, true>)
 const ACTION_ACCESSES = Object.keys({
   all: true,
   station: true,
@@ -204,6 +207,13 @@ const expectSessionCapabilitiesSection = (section: unknown): void => {
   refuseUnknownKeys(section, SESSION_CAPABILITIES_KEYS, "sessionCapabilities")
 }
 
+const expectGrantReviewSection = (section: unknown): void => {
+  if (!isNonNullObject(section) || typeof section.review !== "function") {
+    speakably("grantReview must be an object with a review(tend, call, ctx) closure.")
+  }
+  refuseUnknownKeys(section, GRANT_REVIEW_KEYS, "grantReview")
+}
+
 const expectSessionLifecycleSection = (section: unknown): void => {
   if (!isNonNullObject(section) || typeof section.remove !== "function") {
     speakably(
@@ -281,6 +291,7 @@ export const admitStation = (config: unknown): void => {
   if (config.loop !== undefined) expectLoopSection(config.loop)
   if (config.actions !== undefined) expectActionsSection(config.actions)
   if (config.sessionCapabilities !== undefined) expectSessionCapabilitiesSection(config.sessionCapabilities)
+  if (config.grantReview !== undefined) expectGrantReviewSection(config.grantReview)
   if (config.arrival !== undefined) expectArrivalSection(config.arrival)
   if (config.sessionLifecycle !== undefined) {
     expectSessionLifecycleSection(config.sessionLifecycle)

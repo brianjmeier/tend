@@ -1020,7 +1020,7 @@ export const TEND_TOOL_DEFINITIONS = [
     kind: "verb",
     user: false,
     description:
-      "Mint an exact, revocable grant for one session. `for: session` grants ordinary agent tools/actions; `for: user` delegates an opted-in user action. The daemon derives the issuer from the authenticated station and verifies that the session belongs to it. This trusted-station verb is never available to agents.",
+      "Mint an exact, revocable grant for one session. `for: session` grants ordinary agent tools/actions; `for: user` delegates an opted-in user action. `review: issuer` has the issuing station's grantReview judge every call admitted under the grant before it runs. The daemon derives the issuer from the authenticated station and verifies that the session belongs to it. This trusted-station verb is never available to agents.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1031,6 +1031,7 @@ export const TEND_TOOL_DEFINITIONS = [
         resources: grantLabelsToolSchema,
         operations: grantLabelsToolSchema,
         epoch: { type: "string", minLength: 1, maxLength: 128 },
+        review: { type: "string", enum: ["issuer"] },
       },
     },
   },

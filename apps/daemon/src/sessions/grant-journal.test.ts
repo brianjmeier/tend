@@ -131,3 +131,21 @@ test("rejects a duplicate invocation id across old and new storage", async () =>
   await writeFile(path, JSON.stringify({ version: 1, calls: [{ ...oldCall, id: "new" }] }), { mode: 0o600 })
   await expect(openGrantJournal({ path })).rejects.toThrow("invalid or unsafe")
 })
+
+test("a reviewed call keeps its verdict beside the call, and a refusal is recorded as refused at once", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}` })
+  const allowed = await journal.admit({ ...admission({ body: "hello" }), review: { verdict: "allowed" } })
+  await journal.finish(allowed.id, "succeeded")
+  const refused = await journal.admit({ ...admission({ body: "merge it" }), review: { verdict: "refused", reason: "Merging is the person's call." } }, "refused")
+  expect(refused.outcome).toBe("refused")
+  await expect(journal.finish(refused.id, "succeeded")).rejects.toThrow("not unfinished")
+  await journal.admit({ ...admission(), review: { verdict: "failed", reason: "The review did not answer within 2 minutes." } }, "refused")
+  await expect(journal.admit({ ...admission(), review: { verdict: "refused" } } as never, "refused")).rejects.toThrow("Invalid grant invocation")
+  expect(await (await openGrantJournal({ path })).list()).toMatchObject([
+    { id: "call-1", outcome: "succeeded", review: { verdict: "allowed" } },
+    { id: "call-2", outcome: "refused", review: { verdict: "refused", reason: "Merging is the person's call." } },
+    { id: "call-3", outcome: "refused", review: { verdict: "failed" } },
+  ])
+})

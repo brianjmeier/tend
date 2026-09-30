@@ -198,6 +198,11 @@ export type GrantMintInput = {
   operations: string[]
   /** Opaque authored window/epoch label; a new grant id fences each mint. */
   epoch: string
+  /** `"issuer"`: every call admitted under this grant first passes the
+   *  issuing station's `grantReview`. The grantee is never told a review
+   *  exists; it hears only a refusal. A missing, throwing or slow reviewer
+   *  refuses the call. */
+  review?: "issuer"
 }
 
 export type GrantMintAnswer = { id: string }
@@ -217,7 +222,15 @@ export type GrantCallSummary = {
   at: string
   outcome: "admitted" | "succeeded" | "refused" | "unknown"
   inputHash: string
+  /** Present only for a call under a reviewed grant. */
+  review?: GrantCallReview
 }
+/** The issuer's review of one call, as the daemon recorded it. `failed`
+ *  is the reviewer not answering (absent, thrown, timed out, malformed);
+ *  the call was refused all the same. */
+export type GrantCallReview =
+  | { verdict: "allowed" }
+  | { verdict: "refused" | "failed"; reason: string }
 export type GrantCallsAnswer = { calls: GrantCallSummary[]; next: string | null }
 
 /** What a coordination-message wait answers when it stops parking (§5). */

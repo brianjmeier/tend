@@ -22,6 +22,7 @@ import { join } from "node:path"
 import {
   createSessionHost,
   recallOf,
+  GRANT_REVIEW_TIMEOUT_MS,
   type HostingPort,
   type StartingAgentIdentity,
 } from "./session-host"
@@ -227,6 +228,98 @@ test("a paused admission serializes journal commit with revocation and move", as
   expect(await grantStore!.authorize(use)).toBe(false)
   await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow("no current grant")
   expect((await journal.list())).toHaveLength(1)
+})
+
+describe("a reviewed grant", () => {
+  const reviewedWorld = async (review: HostingPort["runGrantReview"], timers?: Timers) => {
+    const world = await openWorld({ grants: true, ...(timers === undefined ? {} : { timers }) })
+    world.host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), runGrantReview: review }))
+    const double = await world.host.verbsFor("workers").spawn({ displayName: "Double", launch: { executable: "sh" } })
+    const grant = await world.host.verbsFor("workers").mintGrant!({ sessionId: double.id, for: "session", resources: ["worker"],
+      operations: ["sessions.send"], epoch: "afk-one", review: "issuer" })
+    const use = { issuer: "workers", sessionId: double.id, for: "session" as const,
+      operation: "sessions.send", resource: "worker", input: { id: "worker", body: "merge it" } }
+    return { ...world, double, grant, use }
+  }
+
+  test("an allowed call runs and its verdict is journaled beside it", async () => {
+    const heard: unknown[] = []
+    const { host, grantJournal, grant, use, double } = await reviewedWorld(async (issuer, call) => { heard.push({ issuer, call }); return { allow: true } })
+    expect(await host.admitGrantedCall(use, async () => "sent")).toBe("sent")
+    expect(heard).toEqual([{ issuer: "workers", call: {
+      grant: { id: grant.id, epoch: "afk-one", resources: ["worker"], operations: ["sessions.send"] },
+      call: { sessionId: double.id, operation: "sessions.send", resource: "worker", input: { id: "worker", body: "merge it" } },
+    } }])
+    expect(await grantJournal!.list()).toMatchObject([{ grantId: grant.id, outcome: "succeeded", review: { verdict: "allowed" } }])
+  })
+
+  test("a refusal never runs the call and tells the caller the reason in plain words", async () => {
+    const { writer, host, grantJournal, use } = await reviewedWorld(async () => ({ allow: false, reason: "Merging is the person's call." }))
+    let ran = false
+    const refusal = await host.admitGrantedCall(use, async () => { ran = true }).catch((error: Error) => error.message)
+    expect(ran).toBe(false)
+    expect(refusal).toContain("CALL_REFUSED")
+    expect(refusal).toContain("Operation: sessions.send")
+    expect(refusal).toContain("Reason: Merging is the person's call.")
+    expect(refusal).toContain("Do not retry this call or variants")
+    expect(await grantJournal!.list()).toMatchObject([{ outcome: "refused", review: { verdict: "refused", reason: "Merging is the person's call." } }])
+    const issuer = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+    const [call] = (await issuer.grants.calls()).calls
+    expect(call).toMatchObject({ outcome: "refused", epoch: "afk-one", review: { verdict: "refused", reason: "Merging is the person's call." } })
+    expect(JSON.stringify(call)).not.toContain("merge it")
+  })
+
+  test("a reviewer that throws, answers nonsense, or is absent fails closed", async () => {
+    for (const [review, diagnostic] of [
+      [async () => { throw new Error("model route down") }, "model route down"],
+      [async () => ({ allow: false }), "The review answered neither { allow: true } nor { allow: false, reason }."],
+      [async () => { throw new Error('The context "workers" declares no grantReview.') }, "declares no grantReview"],
+    ] as const) {
+      const { host, grantJournal, use } = await reviewedWorld(review as HostingPort["runGrantReview"])
+      let ran = false
+      const refusal = await host.admitGrantedCall(use, async () => { ran = true }).catch((error: Error) => error.message)
+      expect(ran).toBe(false)
+      expect(refusal).toContain("CALL_REVIEW_UNAVAILABLE")
+      expect(refusal).toContain(diagnostic)
+      expect(await grantJournal!.list()).toMatchObject([{ outcome: "refused", review: { verdict: "failed" } }])
+    }
+    const { host, use } = await reviewedWorld(undefined)
+    await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow("CALL_REVIEW_UNAVAILABLE")
+  })
+
+  test("a reviewer that outlasts its bound fails closed", async () => {
+    const scheduled: Array<{ callback: () => void; delayMs: number }> = []
+    const timers: Timers = { setTimeout: (callback, delayMs) => { scheduled.push({ callback, delayMs }); return callback }, clearTimeout: () => {} }
+    let reached!: () => void
+    const reviewing = new Promise<void>((resolve) => { reached = resolve })
+    const { host, grantJournal, use } = await reviewedWorld(() => { reached(); return new Promise(() => {}) }, timers)
+    const admission = host.admitGrantedCall(use, async () => {}).catch((error: Error) => error.message)
+    await reviewing
+    await Promise.resolve()
+    const deadline = scheduled.find((entry) => entry.delayMs === GRANT_REVIEW_TIMEOUT_MS)!
+    expect(GRANT_REVIEW_TIMEOUT_MS).toBe(120_000)
+    deadline.callback()
+    expect(await admission).toContain("did not answer within 2 minutes")
+    expect(await grantJournal!.list()).toMatchObject([{ outcome: "refused", review: { verdict: "failed", reason: "The review did not answer within 2 minutes." } }])
+  })
+
+  test("a grant revoked while its review runs admits nothing", async () => {
+    let revoke!: () => Promise<void>
+    const { host, grantJournal, use } = await reviewedWorld(async () => { await revoke(); return { allow: true } })
+    revoke = () => host.verbsFor("workers").revokeGrant!({ sessionId: use.sessionId, epoch: "afk-one" })
+    let ran = false
+    await expect(host.admitGrantedCall(use, async () => { ran = true })).rejects.toThrow("no current grant")
+    expect(ran).toBe(false)
+    expect(await grantJournal!.list()).toEqual([])
+  })
+
+  test("an unreviewed grant never asks the reviewer", async () => {
+    let asked = 0
+    const { host, double } = await reviewedWorld(async () => { asked += 1; return { allow: true } })
+    await host.verbsFor("workers").mintGrant!({ sessionId: double.id, for: "session", resources: ["other"], operations: ["sessions.send"], epoch: "plain" })
+    await host.admitGrantedCall({ issuer: "workers", sessionId: double.id, for: "session", operation: "sessions.send", resource: "other", input: {} }, async () => {})
+    expect(asked).toBe(0)
+  })
 })
 
 test("a revocation that wins the session order refuses later admission", async () => {

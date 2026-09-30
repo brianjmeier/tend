@@ -46,6 +46,10 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  Tend re-evaluates it on every agent SDK tool or action admission and
    *  durably replaces its grants only when the exact scopes change. */
   sessionCapabilities?: SessionCapabilitiesSection
+  /** Judges each call an agent makes under a grant this station minted with
+   *  `review: "issuer"`, before the call runs. The agent never sees the
+   *  review; a refusal reaches it as the call's error, with the reason. */
+  grantReview?: GrantReviewSection<Region, Card>
   /** Runs after a session is moved in (a spawn is not an arrival); its
    *  failure lands on the frame, never on the mover. */
   arrival?: ArrivalSection<Region, Card>
@@ -123,6 +127,18 @@ export type ArrivalSection<Region, Card> = {
 export type SessionCapabilityScope = { resources: string[]; operations: string[] }
 export type SessionCapabilitiesSection = {
   forSession(session: SessionSummary, ctx: StationProps): readonly SessionCapabilityScope[] | Promise<readonly SessionCapabilityScope[]>
+}
+
+/** One call awaiting review: the grant it rides, whole, and the call with
+ *  its validated input. `call.sessionId` is the caller — a session the
+ *  issuing station owns, so its transcript is the station's to read. */
+export type GrantReviewRequest = {
+  grant: { id: string; epoch: string; resources: string[]; operations: string[] }
+  call: { sessionId: string; operation: string; resource: string; input: unknown }
+}
+export type GrantReviewVerdict = { allow: true } | { allow: false; reason: string }
+export type GrantReviewSection<Region, Card> = {
+  review(tend: Tend<Region, Card>, request: GrantReviewRequest, ctx: StationProps): GrantReviewVerdict | Promise<GrantReviewVerdict>
 }
 
 export type SessionLifecycleSection<Region, Card> = {

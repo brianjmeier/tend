@@ -613,6 +613,8 @@ export type StationHost = {
   /** The owning station's declarative session capability provider. */
   sessionCapabilityGeneration(stationId: string): string | undefined
   runSessionCapabilities(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<readonly import("../../../../packages/tend/src/station-config").SessionCapabilityScope[]>
+  /** The issuing station's authored review of one call under its reviewed grant. */
+  runGrantReview(stationId: string, request: import("../../../../packages/tend/src/station-config").GrantReviewRequest): Promise<unknown>
   /** A running station's declared facts, for move legality (§5). `agent`
    *  is the declared agent program's id, when one is declared — the program
    *  its new conversations start on; a moving conversation keeps its own. */
@@ -1195,6 +1197,17 @@ export const startStationHosting = (options: {
     const activation = stopped ? undefined : activationOf(stationId)
     if (activation === undefined) throw new Error(`The station "${stationId}" is not running.`)
     return await activation.config.sessionCapabilities?.forSession(session, stationProps(activation.config)()) ?? []
+  }
+
+  const runGrantReview = async (
+    stationId: string,
+    request: import("../../../../packages/tend/src/station-config").GrantReviewRequest,
+  ): Promise<unknown> => {
+    const activation = stopped ? undefined : activationOf(stationId)
+    if (activation === undefined) throw new Error(`The station "${stationId}" is not running to review this call.`)
+    const section = activation.config.grantReview
+    if (section === undefined) throw new Error(`The station "${stationId}" declares no grantReview.`)
+    return await section.review(activation.handle, request, stationProps(activation.config)())
   }
 
   const declaresSessionLifecycle = (stationId: string): boolean =>
@@ -4189,6 +4202,7 @@ export const startStationHosting = (options: {
     handoffStrategies,
     sessionCapabilityGeneration,
     runSessionCapabilities,
+    runGrantReview,
     catalogGeneration,
     catalogReadScope,
     runArrival,

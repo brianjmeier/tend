@@ -326,6 +326,12 @@ reach; `for: "user"` carries explicit user delegation. Neither form can
 impersonate another actor. Grant resource and operation labels are opaque,
 bounded strings that core matches exactly. The daemon checks current grant
 state on every scoped call; a stale tool description carries no authority.
+A grant minted with `review: "issuer"` is gated: before each call under it the
+daemon asks the issuing station's `grantReview` for a verdict, runs the call
+only on allow, returns the reason to the caller on refuse, fails closed on
+error or timeout, and journals the verdict beside the call; the caller sees
+nothing of the review but a refusal (amendment, 2026-09-30; ADR
+`2026-09-30-reviewed-grants.md`).
 A station may declare `sessionCapabilities.forSession(session, ctx)`: Tend
 calls it before serving or admitting each agent operation, reconciles its
 answer against daemon-owned declaration grants after an activation change,

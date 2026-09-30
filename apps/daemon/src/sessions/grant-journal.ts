@@ -10,11 +10,15 @@ const MAX_LEGACY_ENTRIES = 2_000
 const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
 const MAX_LABEL_LENGTH = 256
+const MAX_REASON_LENGTH = 2_000
 const VERSION = 1
 const CALL_FILE = /^([0-9]{16})-([0-9a-f]{64})\.json$/u
 const TEMP_FILE = /^[0-9]{16}-[0-9a-f]{64}\.json\.[0-9a-f-]{36}\.tmp$/u
 
 export type GrantCallOutcome = "admitted" | "succeeded" | "refused" | "unknown"
+export type GrantCallReview =
+  | { verdict: "allowed" }
+  | { verdict: "refused" | "failed"; reason: string }
 export type GrantCall = {
   id: string
   grantId: string
@@ -24,6 +28,7 @@ export type GrantCall = {
   input: unknown
   at: string
   outcome: GrantCallOutcome
+  review?: GrantCallReview
 }
 type Document = { version: 1; calls: GrantCall[] }
 type JournalOptions = {
@@ -41,17 +46,26 @@ const exactKeys = (value: Record<string, unknown>, keys: string[]): boolean => O
 const validInput = (value: unknown): boolean => {
   try { return Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_INPUT_BYTES } catch { return false }
 }
+const validReview = (value: unknown): value is GrantCallReview => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false
+  const review = value as Record<string, unknown>
+  if (review.verdict === "allowed") return exactKeys(review, ["verdict"])
+  return (review.verdict === "refused" || review.verdict === "failed") && exactKeys(review, ["verdict", "reason"]) &&
+    typeof review.reason === "string" && review.reason.length > 0 && review.reason.length <= MAX_REASON_LENGTH
+}
 const parse = (text: string): unknown => {
   try { return JSON.parse(text) as unknown } catch { throw invalid() }
 }
 const decodeCall = (entry: unknown): GrantCall => {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw invalid()
   const call = entry as Record<string, unknown>
-  if (!exactKeys(call, ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]) ||
+  const keys = ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]
+  if (!(exactKeys(call, keys) || (exactKeys(call, [...keys, "review"]) && validReview(call.review))) ||
     !validLabel(call.id) || !validLabel(call.grantId) || !validLabel(call.sessionId) ||
     !validLabel(call.operation) || !validLabel(call.resource) || !validLabel(call.at) || !validInput(call.input) ||
     (call.outcome !== "admitted" && call.outcome !== "succeeded" && call.outcome !== "refused" && call.outcome !== "unknown")) throw invalid()
-  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome }
+  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome,
+    ...(call.review === undefined ? {} : { review: { ...call.review as GrantCallReview } }) }
 }
 const privateFile = async (path: string, maximumSize: number): Promise<string> => {
   const bytes = await readStableRegularFile({ path, maximumSize,
@@ -159,14 +173,17 @@ export const openGrantJournal = async (options: JournalOptions) => {
         throw error
       }
     },
-    admit: (input: Admission): Promise<GrantCall> => serialize(async () => {
+    /** A reviewed refusal is recorded `refused` in the same write: it never ran. */
+    admit: (input: Admission, outcome: "admitted" | "refused" = "admitted"): Promise<GrantCall> => serialize(async () => {
       if (fenced) throw invalid()
-      if (!validLabel(input.grantId) || !validLabel(input.sessionId) || !validLabel(input.operation) || !validLabel(input.resource) || !validLabel(input.at) || !validInput(input.input)) throw new Error("Invalid grant invocation.")
+      if (!validLabel(input.grantId) || !validLabel(input.sessionId) || !validLabel(input.operation) || !validLabel(input.resource) || !validLabel(input.at) || !validInput(input.input) ||
+        (input.review !== undefined && !validReview(input.review))) throw new Error("Invalid grant invocation.")
       const id = options.id?.() ?? randomUUID()
       if (!validLabel(id) || ids.has(id)) throw new Error("Invocation id must be fresh.")
       const identity = issuerOfGrant?.(input.grantId)
       if (issuerOfGrant !== undefined && identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${input.grantId}.`)
-      const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome: "admitted" }
+      const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome,
+        ...(input.review === undefined ? {} : { review: { ...input.review } }) }
       const text = JSON.stringify(call)
       if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
       try {
