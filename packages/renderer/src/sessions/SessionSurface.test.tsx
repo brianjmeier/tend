@@ -567,6 +567,27 @@ describe("the composer", () => {
     fireEvent.keyDown(field(view), { key: "Escape" })
     await waitFor(() => expect(spoken.aborts).toBe(1))
   })
+
+  test("↑ / ↓ walk the sent messages, and past the newest the draft comes back", async () => {
+    window.localStorage.removeItem("tend.chat.history.s1")
+    const { view, spoken } = mount({ status: "idle", items: [] })
+    await ready(view)
+    for (const words of ["first", "second"]) {
+      fireEvent.input(field(view), { target: { value: words } })
+      fireEvent.keyDown(field(view), { key: "Enter" })
+      await waitFor(() => expect(field(view).value).toBe(""))
+    }
+    await waitFor(() => expect(spoken.prompts).toHaveLength(2))
+    fireEvent.input(field(view), { target: { value: "half typed" } })
+    fireEvent.keyDown(field(view), { key: "ArrowUp" })
+    await waitFor(() => expect(field(view).value).toBe("second"))
+    fireEvent.keyDown(field(view), { key: "ArrowUp" })
+    await waitFor(() => expect(field(view).value).toBe("first"))
+    fireEvent.keyDown(field(view), { key: "ArrowDown" })
+    await waitFor(() => expect(field(view).value).toBe("second"))
+    fireEvent.keyDown(field(view), { key: "ArrowDown" })
+    await waitFor(() => expect(field(view).value).toBe("half typed"))
+  })
 })
 
 describe("an ask as option cards", () => {

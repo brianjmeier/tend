@@ -33,6 +33,15 @@ describe("the composer's keys", () => {
     expect(composerCommandOf(key("Escape"), { running: false, draft: "" })).toBeNull()
   })
 
+  test("↑ / ↓ walk the history only from the draft's first / last line", () => {
+    expect(composerCommandOf(key("ArrowUp"), { running: false, draft: "", onFirstLine: true })).toEqual({ kind: "history", delta: -1 })
+    expect(composerCommandOf(key("ArrowDown"), { running: true, draft: "", onLastLine: true })).toEqual({ kind: "history", delta: 1 })
+    expect(composerCommandOf(key("ArrowUp"), { running: false, draft: "a\nb", onFirstLine: false })).toBeNull()
+    expect(composerCommandOf(key("ArrowDown"), { running: false, draft: "a\nb", onLastLine: false })).toBeNull()
+    expect(composerCommandOf(key("ArrowUp", { shift: true }), { running: false, draft: "", onFirstLine: true })).toBeNull()
+    expect(composerCommandOf(key("ArrowUp", { meta: true }), { running: false, draft: "", onFirstLine: true })).toBeNull()
+  })
+
   test("a key mid-composition is never a verb", () => {
     expect(composerCommandOf({ ...key("Enter"), composing: true }, { running: false, draft: "日本" })).toBeNull()
   })

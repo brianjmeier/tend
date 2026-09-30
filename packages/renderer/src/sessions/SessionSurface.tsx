@@ -75,6 +75,7 @@ import { printFactsOf } from "./print-line"
 import { LevelSlider, modelKey } from "./model-menu"
 import { CombinedModelPicker } from "./combined-model-picker"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
+import { historyRecord, historyStep, loadHistory as loadSentHistory, saveHistory as saveSentHistory, type HistoryBrowse } from "./composer-history"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
 import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
 import { catalogAgeFromInfo, modelsFromInfo, splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelCatalogAge, type ModelChoice, type PaletteCommand } from "./use-chat"
@@ -169,6 +170,31 @@ function useStash(sessionId: string): {
     setStash: (next) => {
       hold(next)
       saveStash(sessionId, next)
+    },
+  }
+}
+
+/** The session's sent words (↑ / ↓), written through to local storage,
+ *  and where the walk through them stands. */
+function useSentHistory(sessionId: string): {
+  readonly record: (words: string) => void
+  readonly step: (draft: string, delta: 1 | -1) => string | null
+} {
+  const [history, hold] = useState<readonly string[]>(() => loadSentHistory(sessionId))
+  const browse = useRef<HistoryBrowse | null>(null)
+  return {
+    record: (words) => {
+      const next = historyRecord(history, words)
+      browse.current = null
+      if (next === history) return
+      hold(next)
+      saveSentHistory(sessionId, next)
+    },
+    step: (draft, delta) => {
+      const next = historyStep(history, browse.current, draft, delta)
+      if (next === null) return null
+      browse.current = next.browse
+      return next.draft
     },
   }
 }
@@ -376,6 +402,7 @@ function Connected({
   const sendingBoardFile = useRef(false)
   const { isDraggingFiles, dropHandlers } = useFileDrop(attachFiles)
   const { stash, setStash } = useStash(sessionId)
+  const sentHistory = useSentHistory(sessionId)
   const [slashIndex, setSlashIndex] = useState(0)
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
   const [fork, setFork] = useState<{ readonly index: number } | null>(null)
@@ -591,6 +618,7 @@ function Connected({
     if (sendingBoardFile.current) return
     const words = draft.trim()
     if (words === "" && attachments.length === 0) return
+    sentHistory.record(words)
     if (runLocalCommand(words)) {
       setDraft("")
       return
@@ -855,10 +883,24 @@ function Connected({
         return
       }
     }
+    const field = event.currentTarget
+    const isCaretCollapsed = field.selectionStart === field.selectionEnd
     const command = composerCommandOf(
       { key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, composing: event.nativeEvent.isComposing },
-      { running, draft },
+      {
+        running,
+        draft,
+        onFirstLine: isCaretCollapsed && !draft.slice(0, field.selectionStart).includes("\n"),
+        onLastLine: isCaretCollapsed && !draft.slice(field.selectionEnd).includes("\n"),
+      },
     )
+    if (command?.kind === "history") {
+      const recalled = sentHistory.step(draft, command.delta)
+      if (recalled === null) return
+      event.preventDefault()
+      setDraft(recalled)
+      return
+    }
     if (command === null) return
     event.preventDefault()
     switch (command.kind) {
