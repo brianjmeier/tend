@@ -43,7 +43,7 @@ describe("the one assistant", () => {
     const brief = assistantBriefOf("day", "workers")
     expect(brief).not.toContain("granted")
     expect(brief).toContain("Folders are Workers'")
-    expect(brief).toContain("by the name Brian sees")
+    expect(brief).toContain("Name a folder exactly as actions.day.workers lists it")
     expect(brief).toContain("kind fresh")
     expect(brief).toContain("actions.day.proposeTidy")
     expect(brief).toContain("actions.day.fileAndSpec")
@@ -122,6 +122,17 @@ test("the workers read as one line each: id · title · state · Day block · ne
   expect(workersProseOf(feedOf([], "missing"), state)).toContain("no workers are known")
   expect(workersProseOf(feedOf([fact("w-3", { tidy: [{ id: "archive:w-3", kind: "archive", state: "pending" }, { id: "fresh:w-3", kind: "fresh", state: "dismissed" }] })]), state).split("\n")[1])
     .toBe("w-3 · Worker w-3 · running · no block · your archive waits on Brian · your fresh start Brian dismissed")
+})
+
+test("the workers read with each one's folder, and the folders Workers has listed by name", () => {
+  const feed: DayWorkerFeed = { ...feedOf([fact("w-1", { folder: "Reviews" }), fact("w-2")]), folders: [{ id: "f-1", name: "Reviews", workers: ["slot-w-1"] }, { id: "f-2", name: "Chores", workers: [] }] }
+  expect(workersProseOf(feed, EMPTY_STATE).split("\n")).toEqual([
+    "2 workers.",
+    "Folders (name one exactly so in proposeTidy): Reviews · 1 worker; Chores · empty",
+    "w-1 · Worker w-1 · running · no block · folder Reviews",
+    "w-2 · Worker w-2 · running · no block · unfiled",
+  ])
+  expect(workersProseOf({ ...feed, folders: [] }, EMPTY_STATE).split("\n")[1]).toBe("Folders: none yet.")
 })
 
 test("the day reads what is left to close: back-burner blocks past a day and Later rows older than yesterday", () => {

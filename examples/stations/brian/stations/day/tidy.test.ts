@@ -63,6 +63,29 @@ describe("a tidy Day asks of Workers", () => {
   })
 })
 
+describe("a folder a tidy names (Brian's ruling: Workers publishes its folders to Day)", () => {
+  const FOLDERED: DayWorkerFeed = { ...FEED, folders: [{ id: "f-1", name: "Reviews", workers: ["slot-w-1"] }] }
+
+  test("files into and renames only a folder the feed lists, by its name or id, any case", () => {
+    expect(tidyAskOf(FOLDERED, [{ kind: "file", workerId: "w-2", folder: "reviews", reason: "x" }]).input.proposals).toHaveLength(1)
+    expect(tidyAskOf(FOLDERED, [{ kind: "renameFolder", folder: "f-1", name: "Review", reason: "x" }]).input.proposals).toHaveLength(1)
+    expect(() => tidyAskOf(FOLDERED, [{ kind: "file", workerId: "w-2", folder: "Chores", reason: "x" }])).toThrow("No folder is called Chores; Workers has Reviews.")
+    expect(() => tidyAskOf(FOLDERED, [{ kind: "renameFolder", folder: "Misc", name: "Chores", reason: "x" }])).toThrow("No folder is called Misc")
+  })
+
+  test("a folder the same tidy makes first may be filed into; one made after may not", () => {
+    const made = { kind: "newFolder", name: "Chores", reason: "x" }
+    const filing = { kind: "file", workerId: "w-2", folder: "Chores", reason: "x" }
+    expect(tidyAskOf(FOLDERED, [made, filing]).input.proposals).toHaveLength(2)
+    expect(() => tidyAskOf(FOLDERED, [filing, made])).toThrow("No folder is called Chores")
+  })
+
+  test("with no folders listed the refusal says so; a feed from before folders were published is left to Workers", () => {
+    expect(() => tidyAskOf({ ...FEED, folders: [] }, [{ kind: "file", workerId: "w-2", folder: "Reviews", reason: "x" }])).toThrow("Workers has no folders yet; make one first with newFolder.")
+    expect(tidyAskOf(FEED, [{ kind: "file", workerId: "w-2", folder: "Reviews", reason: "x" }]).input.proposals).toHaveLength(1)
+  })
+})
+
 describe("Workers' answer to a tidy (ruling 12)", () => {
   const ask = tidyAskOf(FEED, [
     { kind: "file", workerId: "w-1", folder: "Reviews", reason: "x" },

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { WorkersProjection, WorkerSummary } from "./controller"
-import { dayFactsOf } from "./day-feed"
+import { dayFactsOf, dayFoldersOf } from "./day-feed"
 import { publishDayWorkerFeed, readDayWorkerFeed } from "./lib/day-worker-feed"
 import { projectWorkers } from "./lib/worker-projection"
 import type { RosterEntry } from "./lib/worker-roster"
@@ -102,4 +102,18 @@ test("Day can see when a Worker received newer input after a double's signal", a
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("each filed Worker carries its folder's name, and the folders publish with the slots they hold", () => {
+  const record = {
+    folders: [{ id: "f-1", label: "Reviews" }, { id: "f-2", label: "Chores" }],
+    filed: { "w-2": { folder: "f-1", place: 1, lastSeen: "" }, "w-1": { folder: "f-1", place: 0, lastSeen: "" }, "w-gone": { folder: "f-9", place: 0, lastSeen: "" } },
+    sort: {},
+  }
+  const roster = [entry({ sessionId: "s-1" }), entry({ slot: "w-2", root: "w-2", goal: "Chase CI" })]
+  const rows = dayFactsOf(projectWorkers(roster, [session("running")]), [session("running")] as ScreenSession[], [], NOW, [], record)
+  expect(rows.find((row) => row.slot === "w-1")?.folder).toBe("Reviews")
+  expect(rows.find((row) => row.slot === "w-2")?.folder).toBe("Reviews")
+  expect(dayFactsOf(projectWorkers(roster, []), [], [], NOW).every((row) => row.folder === undefined)).toBe(true)
+  expect(dayFoldersOf(record)).toEqual([{ id: "f-1", name: "Reviews", workers: ["w-1", "w-2"] }, { id: "f-2", name: "Chores", workers: [] }])
 })

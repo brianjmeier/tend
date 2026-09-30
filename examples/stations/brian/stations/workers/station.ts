@@ -53,7 +53,7 @@ import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "tend/kit";
-import { dayFactsOf } from "./day-feed";
+import { dayFactsOf, dayFoldersOf } from "./day-feed";
 import { dayWorkerFeedRoot, publishDayWorkerFeed } from "./lib/day-worker-feed";
 import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
@@ -331,7 +331,10 @@ export const createWorkersStation = (
 	/** Every draw of the region carries the pairing facts and the monitors. */
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
 		standing = projection;
-		await publishDayWorkerFeed(dayFeedRoot, dayFactsOf(projection, ctx.sessions, openAsksOrNone(), Date.now(), (await quietly(tidy.held())) ?? []));
+		/* An unreadable folder record publishes no folders at all, so Day reads them as unknown rather than as none. */
+		const [held, filed] = await Promise.all([quietly(tidy.held()), quietly(folders.read())]);
+		const facts = dayFactsOf(projection, ctx.sessions, openAsksOrNone(), Date.now(), held ?? [], filed ?? NO_FOLDERS);
+		await publishDayWorkerFeed(dayFeedRoot, facts, Date.now(), filed === undefined ? undefined : dayFoldersOf(filed));
 		await tend.draw(await regionOf(tend, projection, ctx));
 	};
 	/** The page with the roster as it stands, its drafts included, without a reconcile pass: a draft is answered at once.

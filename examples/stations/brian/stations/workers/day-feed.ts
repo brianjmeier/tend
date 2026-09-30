@@ -1,6 +1,7 @@
 import type { WorkerSummary, WorkersProjection } from "./controller"
 import type { Ask } from "./lib/asks"
-import type { DayWorkerLifecycle, DayWorkerLifecycleFact, DayWorkerTidy } from "./lib/day-worker-feed"
+import { NO_FOLDERS, slotsIn, type FolderRecord } from "./folders/worker-folders"
+import type { DayWorkerFolder, DayWorkerLifecycle, DayWorkerLifecycleFact, DayWorkerTidy } from "./lib/day-worker-feed"
 import type { HeldProposal } from "./tidy-proposals"
 import type { ScreenSession } from "./view-model"
 import { workersScreen } from "./view-model"
@@ -88,12 +89,24 @@ const tidyBySlot = (proposals: readonly HeldProposal[]): Map<string, DayWorkerTi
   return bySlot
 }
 
+/** Each fact wearing the name of the folder it is filed in, all the way down. */
+const withFolder = (facts: readonly DayWorkerLifecycleFact[], record: FolderRecord): DayWorkerLifecycleFact[] =>
+  facts.map((fact) => {
+    const filing = record.filed[fact.slot]
+    const folder = filing === undefined ? undefined : record.folders.find((each) => each.id === filing.folder)
+    return { ...fact, ...(folder === undefined ? {} : { folder: folder.label }), children: withFolder(fact.children, record) }
+  })
+
+/** Brian's ruling (2026-09-30): Workers publishes its folders to Day — each by the name Brian sees, with the slots it holds in order. */
+export const dayFoldersOf = (record: FolderRecord): DayWorkerFolder[] =>
+  record.folders.map((folder) => ({ id: folder.id, name: folder.label, workers: [...slotsIn(record, folder.id)] }))
+
 /** The same row rules Workers uses on its own page, before any Day placement. */
-export const dayFactsOf = (projection: WorkersProjection, sessions: readonly ScreenSession[], asks: readonly Ask[], now: number, proposals: readonly HeldProposal[] = []): DayWorkerLifecycleFact[] => {
+export const dayFactsOf = (projection: WorkersProjection, sessions: readonly ScreenSession[], asks: readonly Ask[], now: number, proposals: readonly HeldProposal[] = [], folders: FolderRecord = NO_FOLDERS): DayWorkerLifecycleFact[] => {
   const workers = new Map(projection.workers.map((worker) => [worker.slot, worker]))
   const bySession = new Map(sessions.map((session) => [session.id, session]))
   const seen = new Set<string>()
   const rows = topRowsOf(workersScreen(projection, sessions), projection.workers, sessions, {}, {}, now, null, asks)
     .flatMap((row) => factOf(row, workers, bySession, seen))
-  return withTidy([...rows, ...projection.workers.filter((worker) => !seen.has(worker.slot)).map(unseenFactOf)], tidyBySlot(proposals))
+  return withFolder(withTidy([...rows, ...projection.workers.filter((worker) => !seen.has(worker.slot)).map(unseenFactOf)], tidyBySlot(proposals)), folders)
 }

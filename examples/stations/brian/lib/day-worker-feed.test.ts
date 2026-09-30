@@ -91,3 +91,25 @@ test("the tidy proposals Workers holds for a Worker ride its fact: a fresh sessi
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("Workers publishes its folders and each filed worker's folder name; a feed without them reads as folders unknown", async () => {
+  const root = await mkdtemp(join(tmpdir(), "day-workers-folders-"))
+  const filed: DayWorkerLifecycleFact = {
+    slot: "w-1", sessionId: "s-1", title: "Review the plan", work: "working", ownNeeds: false,
+    word: "working", hand: "", at: null, children: [], lifecycle: "running", folder: "Reviews",
+  }
+  const folders = [{ id: "f-1", name: "Reviews", workers: ["w-1"] }, { id: "f-2", name: "Chores", workers: [] }]
+  try {
+    await publishDayWorkerFeed(root, [filed], 1_000_000)
+    expect((await readDayWorkerFeed(root, 1_000_001)).folders).toBeUndefined()
+    await publishDayWorkerFeed(root, [filed], 1_000_002, folders)
+    const feed = await readDayWorkerFeed(root, 1_000_003)
+    expect(feed.folders).toEqual(folders)
+    expect(feed.workers[0]?.folder).toBe("Reviews")
+    expect(JSON.parse(await readFile(join(root, "day-workers.json"), "utf8")).workers[0].folder).toBeUndefined()
+    await publishDayWorkerFeed(root, [filed], 1_000_004, [{ id: "f-1", name: 3 as never, workers: [] }])
+    await expect(readDayWorkerFeed(root, 1_000_005)).rejects.toThrow()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

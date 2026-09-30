@@ -1,6 +1,6 @@
 // tidy.ts — Day's side of tidying the workers (Q9; rulings 9, 10 and 12, 2026-09-30). Folders are Workers': the assistant files a worker, makes a folder or renames one by proposing it, and Workers applies each at once; a fresh start, an archive and a clone's deletion wait on Workers' page for Brian's confirmation, row by row — Day draws none of them. Day asks Workers once with a `tidy` request and writes to its Log what it asked and, from the answer, what became of each. Each proposal's id is its kind and what it names, and the request's id is its input's, so a retried proposal reopens the request Workers already holds and a proposal Brian dismissed is not raised again. Imports lib/day-worker-feed, lib/tidy-requests, stable-id; types from lib/request-pass. No Tend import; nothing here reaches node.
 
-import type { DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
+import type { DayWorkerFeed, DayWorkerFolder, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { decodeTidied, decodeTidy, tidyOf, TIDY_KINDS, type ConfirmedKind, type ConfirmedProposal, type Tidy, type TidyKind, type TidyProposal, type TidyResult } from "./lib/tidy-requests"
 import type { Outcome } from "./lib/request-pass"
 import { stableIdOf } from "./stable-id"
@@ -90,6 +90,33 @@ const titlesIn = (feed: DayWorkerFeed): Titles => {
   return (workerId) => facts.find(isNamedBy(workerId))?.title ?? workerId
 }
 
+type KnownFolder = Pick<DayWorkerFolder, "id" | "name">
+
+const oneLine = (value: string): string => value.replace(/\s+/gu, " ").trim()
+
+/** Workers matches a folder by its id, or by its name ignoring case; Day's check reads a name the same way. */
+const isFolderNamed = (named: string) => (folder: KnownFolder): boolean =>
+  folder.id === named || oneLine(folder.name).localeCompare(oneLine(named), undefined, { sensitivity: "accent" }) === 0
+
+const namedFolderOf = (proposal: TidyProposal): string | null => ("folder" in proposal ? proposal.folder : null)
+const madeFolderOf = (proposal: TidyProposal): string | null => ("name" in proposal ? proposal.name : null)
+
+const noFolderReason = (named: string, known: readonly KnownFolder[]): string =>
+  known.length === 0
+    ? `No folder is called ${named}: Workers has no folders yet; make one first with newFolder.`
+    : `No folder is called ${named}; Workers has ${known.map((folder) => folder.name).join(", ")}. To use a new one, make it first with newFolder in the same tidy.`
+
+/** Brian's ruling (Workers publishes its folders): a folder a proposal names must be one the feed lists, or one this tidy made or renamed to before it. A feed from before folders were published leaves the check to Workers. */
+const checkFolders = (listed: readonly DayWorkerFolder[] | undefined, proposals: readonly TidyProposal[]): void => {
+  if (listed === undefined) return
+  proposals.reduce((known: KnownFolder[], proposal) => {
+    const named = namedFolderOf(proposal)
+    if (named !== null && !known.some(isFolderNamed(named))) refuse(noFolderReason(named, known))
+    const made = madeFolderOf(proposal)
+    return made === null ? known : [...known, { id: made, name: made }]
+  }, listed.map(({ id, name }) => ({ id, name })))
+}
+
 /** The assistant's proposals as one `tidy` request, each checked by an `if`: a kind Workers takes, what it names standing or given. */
 export const tidyAskOf = (feed: DayWorkerFeed, proposals: readonly TidyInput[]): TidyAsk => {
   const named = proposals.map((proposal) => {
@@ -97,6 +124,7 @@ export const tidyAskOf = (feed: DayWorkerFeed, proposals: readonly TidyInput[]):
     return PROPOSALS[proposal.kind](proposal, feed)
   })
   const input = tidyOf(named)
+  checkFolders(feed.folders, input.proposals)
   const titleOf = titlesIn(feed)
   return { requestId: `tidy-${stableIdOf(JSON.stringify(input))}`, input, words: `Day proposed a tidy · ${input.proposals.map((proposal) => wordsOf(proposal, titleOf)).join(" · ")}` }
 }
