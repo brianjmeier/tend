@@ -794,7 +794,7 @@ const CARD_LINE = (px: number): number => Math.round(px * 1.4 * 10) / 10
 /* fitLine counts in the glance's mono units (GLANCE_CHAR_PX per char). */
 const cutTo = (text: string, px: number, room: number): string => fitLine(text, Math.max(0, (room * 6.3) / (px * 0.6)))
 
-type CardLine = { readonly kind: "title" | "name" | "subtitle" | "state" | "program" | "hand"; readonly text: string; readonly px: number; readonly gap: number }
+type CardLine = { readonly kind: "title" | "name" | "subtitle" | "state" | "hand"; readonly text: string; readonly px: number; readonly gap: number }
 
 const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly CardLine[] => {
   const room = box.w - CARD_PAD_X * 2
@@ -805,10 +805,9 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
   if (glance.name.length > 0) lines.push({ kind: "name", text: cutTo(glance.name, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
   if (glance.subtitle !== undefined) lines.push({ kind: "subtitle", text: cutTo(glance.subtitle, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
   lines.push({ kind: "state", text: cutTo(glance.eyebrow, CARD_STATE_PX, room - GLANCE_DOT_R * 2 - GLANCE_GAP), px: CARD_STATE_PX, gap: 3 })
-  if (glance.program !== undefined) lines.push({ kind: "program", text: "", px: CARD_STATE_PX, gap: 3 })
   if (glance.hand !== undefined) lines.push({ kind: "hand", text: cutTo(glance.hand, CARD_HAND_PX, room), px: CARD_HAND_PX, gap: 4 })
-  /* The program face goes first, then the hand, then subtitle, then the
-     existing name/state priority. Full secondary text remains in the accessible title. */
+  /* The hand goes first, then subtitle, then the existing name/state
+     priority. Full secondary text remains in the accessible title. */
   const height = (held: readonly CardLine[]) => held.reduce((sum, line) => sum + CARD_LINE(line.px) + line.gap, 0)
   const room_ = box.h - CARD_PAD_Y * 2
   let held: CardLine[] = lines
@@ -816,7 +815,6 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
     const at = held.map((line) => line.kind).lastIndexOf(kind)
     if (at !== -1) held = [...held.slice(0, at), ...held.slice(at + 1)]
   }
-  if (height(held) > room_) drop("program")
   if (height(held) > room_) drop("hand")
   if (height(held) > room_) drop("subtitle")
   /* A gone card keeps the last name seen over the word (page 4). */
@@ -825,6 +823,29 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
   // a text edit grows the card to keep every authored title line.
   while (height(held) > room_ && held.filter((line) => line.kind === "title").length > 1) drop("title")
   return held
+}
+
+const CARD_FACE_GAP = 6
+/** Below this the face would print its mark alone, cut: the row keeps the word. */
+const CARD_FACE_MIN_W = 28
+
+/** What runs in the linked session, at the state row's end before the open
+ *  glyph: the program face the app shows a program by anywhere — mark,
+ *  model, effort — cut to the room the word leaves; short of room, the
+ *  effort goes before the model is cut. */
+const CardProgram = ({ glance, x, right, mid, height, px }: { readonly glance: Glance; readonly x: number; readonly right: number; readonly mid: number; readonly height: number; readonly px: number }) => {
+  const width = right - x
+  if (glance.program === undefined || width < CARD_FACE_MIN_W) return null
+  const { program, label, icon, model, effort } = glance.program
+  const textWidth = (text: string | undefined): number => (text === undefined ? 0 : text.length * px * 0.56 + CARD_FACE_GAP)
+  const shown = width >= px + textWidth(model) + textWidth(effort) ? effort : undefined
+  return (
+    <foreignObject data-card="program" x={x} y={mid - height / 2} width={width} height={height} style={{ pointerEvents: "none" }}>
+      <div className="flex justify-end font-sans text-muted" style={{ fontSize: px, lineHeight: `${height}px` }}>
+        <ProgramFace program={program} label={label} icon={icon} model={model} effort={shown} size={px} className="max-w-full" />
+      </div>
+    </foreignObject>
+  )
 }
 
 /** Lucide's external-link, 11px, at the state row's end (gen_links.py). */
@@ -881,16 +902,6 @@ const LinkedCard = ({
         const mid = y + height / 2
         y += height
         if (editing && line.kind === "title") return null
-        if (line.kind === "program" && glance.program !== undefined) {
-          const { program, label, icon, model, effort } = glance.program
-          return (
-            <foreignObject key={index} data-card={line.kind} x={left} y={mid - height / 2} width={shape.w - CARD_PAD_X * 2} height={height} style={{ pointerEvents: "none" }}>
-              <div className="flex font-sans text-muted" style={{ fontSize: line.px, lineHeight: `${height}px` }}>
-                <ProgramFace program={program} label={label} icon={icon} model={model} effort={effort} size={line.px} className="max-w-full" />
-              </div>
-            </foreignObject>
-          )
-        }
         if (line.kind === "state") {
           return (
             <g key={index} data-card={line.kind}>
@@ -898,6 +909,7 @@ const LinkedCard = ({
               <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={mid} dominantBaseline="middle" className="fill-muted font-sans stroke-none" style={{ fontSize: line.px }}>
                 {line.text}
               </text>
+              <CardProgram glance={glance} x={left + GLANCE_DOT_R * 2 + GLANCE_GAP + line.text.length * line.px * 0.56 + CARD_FACE_GAP} right={shape.x + shape.w - CARD_PAD_X - (glance.gone ? 0 : 11 + CARD_FACE_GAP)} mid={mid} height={height} px={line.px} />
               {/* A gone card is no door — its click only selects — so it
                   wears no open glyph (ledger 185 a). */}
               {glance.gone ? null : (

@@ -221,19 +221,21 @@ describe("the Board", () => {
     view.unmount()
   })
 
-  test("a linked card shows what runs in it — the program's mark, model and effort — and a card short of room gives that line up first", () => {
+  test("a linked card shows what runs in it — the program's mark, model and effort — at its state row's end, and a card too narrow for it keeps the word", () => {
     const it = world()
     const claude = { ...worker, conversation: { ...worker.conversation!, program: "claude-code", programLabel: "Claude Code", model: "anthropic/claude-opus-5", thinkingLevel: "high" } }
     const shapes: BoardShape[] = [
       { id: "roomy", kind: "rect", x: 0, y: 0, w: 260, h: 150, text: "Build", link: { session: worker.id } },
-      { id: "tight", kind: "rect", x: 300, y: 0, w: 120, h: 44, text: "Build", link: { session: worker.id } },
+      { id: "tight", kind: "rect", x: 300, y: 0, w: 72, h: 96, text: "Build", link: { session: worker.id } },
     ]
     const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => claude} />)
-    const face = view.container.querySelector('[data-glance="roomy"] [data-card="program"] [data-program-face]')!
+    const face = view.container.querySelector('[data-glance="roomy"] [data-card="state"] [data-card="program"] [data-program-face]')!
     expect(face.getAttribute("data-program-face")).toBe("claude-code")
     expect(face.getAttribute("title")).toBe("Claude Code")
     expect(face.textContent).toBe("claude-opus-5high")
     expect(view.container.querySelector('[data-glance="tight"] [data-card="program"]')).toBeNull()
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, shapes: [{ ...shapes[0]!, w: 190 }], selection: [] } })} resolveSession={() => claude} />)
+    expect(view.container.querySelector('[data-glance="roomy"] [data-program-face]')?.textContent).toBe("claude-opus-5")
     view.unmount()
   })
 
