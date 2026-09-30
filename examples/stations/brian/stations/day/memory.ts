@@ -1,6 +1,8 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the calendar snapshot and consumed meeting starts, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, and the norths workers proposed that Brian has not yet agreed or dismissed. Every time in it is an instant; a planning day is a key, never a time. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the calendar snapshot and consumed meeting starts, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, the norths workers proposed that Brian has not yet agreed or dismissed, and Day's assistant: its session, its read grant, and what it proposed that Brian has not taken or dropped. Every time in it is an instant; a planning day is a key, never a time. No Tend import; nothing here reaches node.
 
 import { decodeWindow, encodeWindow, type AfkWindow } from "./afk"
+import { decodeAssistant, encodeAssistant, NO_ASSISTANT, type AssistantRecord } from "./assistant"
+import { decodeProposal as decodeDayProposal, encodeProposal as encodeDayProposal, type DayProposal } from "./assistant-proposal"
 import { decodeName, encodeName, type Block } from "./block"
 import { decodeCalendar, encodeCalendar, EMPTY_CALENDAR, type CalendarMemory } from "./calendar/state"
 import { decodeCalendarOutbox, encodeCalendarOutbox, EMPTY_CALENDAR_OUTBOX, type CalendarOutbox } from "./calendar/outbox"
@@ -18,9 +20,9 @@ import { EMPTY_UNDO, FOCUS_UNTOUCHED, LATER_UNTOUCHED, type Entry, type Last, ty
 
 export type { Block } from "./block"
 export type { LogLine } from "./log"
-export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; calendar: CalendarMemory; calendarOutbox: CalendarOutbox; goals: Goal[]; goalProposals: GoalProposal[]; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[] }
+export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; calendar: CalendarMemory; calendarOutbox: CalendarOutbox; goals: Goal[]; goalProposals: GoalProposal[]; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[]; assistant: AssistantRecord; assistantProposals: DayProposal[] }
 
-export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, calendar: EMPTY_CALENDAR, calendarOutbox: EMPTY_CALENDAR_OUTBOX, goals: [], goalProposals: [], norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [] }
+export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, calendar: EMPTY_CALENDAR, calendarOutbox: EMPTY_CALENDAR_OUTBOX, goals: [], goalProposals: [], norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [], assistant: NO_ASSISTANT, assistantProposals: [] }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -62,6 +64,8 @@ export const encodeState = (state: State) => ({
   closure: state.closure.map(encodeClosing),
   afk: state.afk.map(encodeWindow),
   proposals: state.proposals.map(encodeProposal),
+  assistant: encodeAssistant(state.assistant),
+  assistantProposals: state.assistantProposals.map(encodeDayProposal),
 })
 
 const REPOSITORY_AT_MOST = 200
@@ -152,5 +156,7 @@ export const decodeState = (value: unknown): State => {
     closure: listOf(value.closure).map(decodeClosing),
     afk: listOf(value.afk).map(decodeWindow),
     proposals: listOf(value.proposals).map(decodeProposal),
+    assistant: decodeAssistant(value.assistant),
+    assistantProposals: listOf(value.assistantProposals).map(decodeDayProposal),
   }
 }

@@ -154,6 +154,7 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
     if (action === "listCalendars") return { calendars: [{ id: "work", label: "Team" }, { id: "personal", label: "Personal" }] }
     if (action === "beginCalendarAuthorization") return { url: "https://accounts.google.com/o/oauth2/v2/auth?state=transient" }
     if (action === "completeCalendarAuthorization") return { connected: true }
+    if (action === "openAssistant" || action === "planWithDay") return { id: "s-day" }
     if (action === "editReportDraft" && reportAnswer !== undefined) return { draft: { ...reportAnswer, ...input, revision: reportAnswer.revision + 1 } }
     return {}
   }
@@ -1786,5 +1787,70 @@ describe("the AFK rail and its band (A13)", () => {
     const { slot, view } = mount(draw, "AFK is already on since 12:00. Only Back ends it.")
     fireEvent.click(within(railOf(slot)).getByRole("radio", { name: "on" }))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("AFK is already on since 12:00. Only Back ends it."))
+  })
+})
+
+describe("Day's assistant (Q1, Q4)", () => {
+  const assistant = {
+    isWired: true,
+    proposals: [
+      { id: "dp-1", title: "Review the intake", word: "block", headline: "Two workers wait on it.", spanLabel: "10:00 – 11:00", press: { action: "takeDayProposal", label: "Take", icon: "check" as const }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }] },
+      { id: "dp-2", title: "Plan from Later", word: "block", headline: "from Later · It fits after lunch.", spanLabel: "13:00 – 14:00", press: { action: "takeDayProposal", label: "Take", icon: "check" as const, reason: "Its Later row is gone." }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }] },
+    ],
+  }
+  const opening = () => {
+    const opened: { id: string; how: string }[] = []
+    return { opened, staged: { ...stage, openSession: (id: string, how: string) => { opened.push({ id, how }) } } as RegionStage }
+  }
+
+  test("the sun in the header, Talk to Day, opens the assistant beside the page", async () => {
+    const { opened, staged } = opening()
+    const { slot, dispatched } = mount({ ...draw, assistant }, "", staged)
+    fireEvent.click(slot.querySelector('button[aria-label="Talk to Day"]') as HTMLElement)
+    await waitFor(() => expect(opened).toEqual([{ id: "s-day", how: "beside" }]))
+    expect(dispatched).toEqual([{ action: "openAssistant", input: {} }])
+  })
+
+  test("a Day without an assistant draws the sun disabled and asks nothing", () => {
+    const { slot, dispatched } = mount(draw)
+    const sun = slot.querySelector('button[aria-label="Talk to Day"]') as HTMLButtonElement
+    expect(sun.disabled).toBe(true)
+    fireEvent.click(sun)
+    expect(dispatched).toEqual([])
+  })
+
+  test("the station's ⋯ offers Talk to Day and Plan with Day; Plan with Day asks for a re-cut and opens the assistant", async () => {
+    expect(present({ draw: { ...draw, assistant }, sessions: [] }).menu?.map((entry) => entry.label)).toEqual(["Talk to Day", "Plan with Day", "Wrap up now", "Calendars", "Settings"])
+    const { opened, staged } = opening()
+    const { dispatched, openThroughMenu } = mount({ ...draw, assistant }, "", staged)
+    openThroughMenu("planWithDay", staged)
+    await waitFor(() => expect(opened).toEqual([{ id: "s-day", how: "beside" }]))
+    expect(dispatched).toEqual([{ action: "planWithDay", input: {} }])
+  })
+
+  test("a refused opening says why on the page", async () => {
+    const { view, slot } = mount({ ...draw, assistant }, "This Day has no assistant configured.")
+    fireEvent.click(slot.querySelector('button[aria-label="Talk to Day"]') as HTMLElement)
+    await waitFor(() => expect(view.getByText("This Day has no assistant configured.")).toBeTruthy())
+  })
+
+  test("the proposal plate: Take leads each row, Take all stands beside the fold, Drop waits in ⋯", async () => {
+    const { view, dispatched } = mount({ ...draw, assistant })
+    const plate = q(view, "[data-day-proposals]")
+    expect(plate.textContent).toContain("Proposed by Day")
+    expect(q(view, '[data-day-proposal="dp-1"]').textContent).toContain("Two workers wait on it.")
+    fireEvent.click(q(view, '[data-day-proposal="dp-1"]').querySelector('button[aria-label="Take"]') as HTMLElement)
+    await waitFor(() => expect(dispatched).toEqual([{ action: "takeDayProposal", input: { id: "dp-1" } }]))
+    expect((q(view, '[data-day-proposal="dp-2"]').querySelector('button[aria-label="Take"]') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(plate).getByRole("button", { name: "Take all" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "takeAllDayProposals", input: {} }))
+    fireEvent.click(q(view, '[data-day-proposal="dp-1"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Drop" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "dropDayProposal", input: { id: "dp-1" } }))
+  })
+
+  test("no proposals, no plate", () => {
+    const { view } = mount({ ...draw, assistant: { isWired: true, proposals: [] } })
+    expect(view.container.querySelector("[data-day-proposals]")).toBeNull()
   })
 })

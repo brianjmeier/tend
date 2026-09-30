@@ -125,6 +125,13 @@ describe("what the shell reads", () => {
     ])
   })
 
+  test("a Day with an assistant leads its entries with Talk to Day and Plan with Day, both opened by the page (Q1)", () => {
+    expect(dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset" }, true).slice(0, 2)).toEqual([
+      { id: "assistant", label: "Talk to Day", opens: "assistant", group: "assistant" },
+      { id: "planWithDay", label: "Plan with Day", opens: "planWithDay", group: "assistant" },
+    ])
+  })
+
   test("Wrap up now leaves the menu while the band's press waits; the band says why", () => {
     const menu = dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset", reason: "The day is already wrapped up: it ran at 17:00." })
     expect(menu.map((item) => item.label)).toEqual(["Calendars", "Settings"])

@@ -160,6 +160,14 @@ export type DrawnGoalProposal =
       readonly ticket: DrawnTicket
     }
 
+/** A proposal of Day's assistant on the page: its words, the kind word beside them, `span · reason` under them, Take as its lead press — disabled with the reason once what it names is gone — and Drop in its ⋯. */
+export type DrawnDayProposal = { readonly id: string; readonly title: string; readonly word: string; readonly headline: string; readonly spanLabel: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[] }
+/** Day's assistant as the page sees it: whether this Day has one, and what it proposed. */
+export type DrawnAssistant = { readonly isWired: boolean; readonly proposals: readonly DrawnDayProposal[] }
+export const NO_DRAWN_ASSISTANT: DrawnAssistant = { isWired: false, proposals: [] }
+export const TAKE_PRESS: DrawnPress = { action: "takeDayProposal", label: "Take", icon: "check" }
+export const DROP_PROPOSAL: DrawnMenuItem = { label: "Drop", action: "dropDayProposal", danger: true }
+
 export type DayDrawLike = {
   readonly day: {
     /** `Mon 21 Sep`, in Day's zone. */
@@ -200,6 +208,8 @@ export type DayDrawLike = {
   readonly wrapUp: DrawnWrapUp
   readonly corner: DrawnCorner
   readonly log: DrawnLog
+  /** Absent on a draw from before the assistant (Q1). */
+  readonly assistant?: DrawnAssistant
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
@@ -235,11 +245,15 @@ export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly l
 
 export const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", action: "openReport", reason: "Open reports from Log; a direct last-night shortcut is not built yet." }
 
-/** What Day's entries in the station's one ⋯ ask the view to open (q41, q42). */
-export const DAY_OPENS = { calendars: "calendars", settings: "settings" } as const
+/** What Day's entries in the station's one ⋯ ask the view to open (q41, q42); the assistant opens beside the page. */
+export const DAY_OPENS = { calendars: "calendars", settings: "settings", assistant: "assistant", planWithDay: "planWithDay" } as const
 
-/** Day's entries in the station's one ⋯ (q41): what Day does — Wrap up now, while the band's press would run —, then what it reads, opened in place. Re-cut and last night's report stand nowhere until built (q43). */
-export const dayMenuOf = (wrapUp: DrawnPress): ContextMenuEntry[] => [
+/** Day's entries in the station's one ⋯ (q41): talking to the assistant first where this Day has one — Talk to Day, and Plan with Day in Re-cut's old place —, then what Day does — Wrap up now, while the band's press would run —, then what it reads, opened in place. Last night's report stands nowhere until built (q43). */
+export const dayMenuOf = (wrapUp: DrawnPress, hasAssistant = false): ContextMenuEntry[] => [
+  ...(hasAssistant ? [
+    { id: "assistant", label: "Talk to Day", opens: DAY_OPENS.assistant, group: "assistant" },
+    { id: "planWithDay", label: "Plan with Day", opens: DAY_OPENS.planWithDay, group: "assistant" },
+  ] : []),
   ...(wrapUp.reason === undefined ? [{ id: "wrapUp", label: "Wrap up now", action: wrapUp.action, group: "acts" }] : []),
   { id: "calendars", label: "Calendars", opens: DAY_OPENS.calendars, group: "reads" },
   { id: "settings", label: "Settings", opens: DAY_OPENS.settings, group: "reads" },
@@ -251,5 +265,5 @@ const DAY_ICON: IconName = "sun"
 export const presentDay: StationPresenter = ({ draw }) => {
   const drawn = dayDrawOf(draw)
   if (drawn === null) return {}
-  return { subtitle: crumbOf(drawn).crumb, icon: DAY_ICON, menu: dayMenuOf(drawn.wrapUp.press) }
+  return { subtitle: crumbOf(drawn).crumb, icon: DAY_ICON, menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired) }
 }

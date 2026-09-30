@@ -1,0 +1,139 @@
+/**
+ * What Day's assistant proposes and Brian takes. A proposal is checked when
+ * it is filed; taking it is Brian's own act — a cut, a plan from Later, a row
+ * put in Later, a Goal written — and lands in the edit history like one.
+ */
+
+import { describe, expect, test } from "bun:test"
+
+import { decodeProposal, drawnProposalOf, dropProposal, encodeProposal, proposeBlock, proposeCut, proposeGoalLine, proposeLater, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import { textName } from "./block"
+import type { LaterRow } from "./later"
+import type { Items } from "./lib/published-items"
+import { EMPTY_STATE, type State } from "./memory"
+import { planningClockOf } from "./time"
+import { stepOf, steppedState } from "./undo"
+
+const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
+const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
+const ITEMS: Items = { source: "Tracker · ONE", publishedAt: at("08:00"), items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "" } as Items["items"][number]] }
+const ROW: LaterRow = { id: "l-idea", name: textName("A richer station layout", false), at: at("08:40"), isParked: false, isFiling: false, reason: "" }
+const GOAL = { id: "g-1", line: "Ship Day's assistant", agreedAt: at("08:00"), revision: 1, history: [{ line: "Ship Day's assistant", at: at("08:00") }] }
+const day: State = { ...EMPTY_STATE, later: [ROW], goals: [GOAL] }
+
+const counter = (prefix: string) => {
+  let next = 0
+  return () => `${prefix}-${(next += 1)}`
+}
+const filing = (): FilingPorts => ({ clock, now: at("08:05"), items: ITEMS, newId: counter("dp") })
+const taking = (): TakingPorts => ({ clock, items: ITEMS, newId: counter("b"), newGoalId: counter("g-new"), at: at("08:10") })
+const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("08:20"))
+
+const BLOCK = { title: "Review the intake", start: at("10:00"), end: at("11:00"), reason: "The intake is blocking two workers." }
+
+describe("filing a proposal", () => {
+  test("a block inside today is filed with its reason and logged; nothing in the day moves", () => {
+    const filed = proposeBlock(day, { ...BLOCK, goalId: "g-1" }, filing())
+    expect(filed.state.assistantProposals).toEqual([{ id: "dp-1", kind: "block", title: "Review the intake", start: at("10:00"), end: at("11:00"), later: "", goalId: "g-1", reason: "The intake is blocking two workers.", at: at("08:05"), cut: "" }])
+    expect(filed.state.blocks).toEqual([])
+    expect(filed.state.log.at(-1)?.what).toBe("Day proposed · Review the intake")
+  })
+
+  test("a block outside today, backwards, or naming what does not stand is refused", () => {
+    expect(() => proposeBlock(day, { ...BLOCK, start: at("11:00"), end: at("10:00") }, filing())).toThrow("ends after it starts")
+    expect(() => proposeBlock(day, { ...BLOCK, end: Date.parse("2026-09-22T12:00:00-03:00") }, filing())).toThrow("inside today")
+    expect(() => proposeBlock(day, { ...BLOCK, later: "l-gone" }, filing())).toThrow("no row l-gone")
+    expect(() => proposeBlock(day, { ...BLOCK, goalId: "g-gone" }, filing())).toThrow("no Goal g-gone")
+    expect(() => proposeBlock(day, { ...BLOCK, item: { kind: "ticket", id: "t-gone" } }, filing())).toThrow("no longer among the items")
+    expect(() => proposeBlock(day, { ...BLOCK, later: "l-idea", item: { kind: "ticket", id: "t-10" } }, filing())).toThrow("not both")
+    expect(() => proposeBlock(day, { ...BLOCK, reason: "" }, filing())).toThrow("reason")
+  })
+
+  test("a cut replaces the earlier cut's rows Brian has not taken, and keeps the lone proposals", () => {
+    const lone = proposeLater(day, { title: "Try the moon icon", reason: "Night will want it." }, filing()).state
+    const first = proposeCut(lone, [BLOCK], filing()).state
+    const second = proposeCut(first, [{ ...BLOCK, title: "Plan the evening" }, { ...BLOCK, title: "Close the loop", start: at("11:00"), end: at("12:00") }], filing())
+    expect(second.state.assistantProposals.map((proposal) => proposal.kind === "goal" ? proposal.line : proposal.title)).toEqual(["Try the moon icon", "Plan the evening", "Close the loop"])
+    expect(second.state.log.at(-1)?.what).toBe("Day proposed a cut · 2 blocks")
+    expect(() => proposeCut(day, [], filing())).toThrow("1 to 24")
+  })
+
+  test("a Goal is a new line or a revision of a standing one", () => {
+    expect(proposeGoalLine(day, { line: "Keep review clear", reason: "Three PRs wait." }, filing()).state.assistantProposals[0]).toMatchObject({ kind: "goal", goalId: "", line: "Keep review clear" })
+    expect(() => proposeGoalLine(day, { line: "x", goalId: "g-gone", reason: "why" }, filing())).toThrow("no Goal g-gone")
+  })
+})
+
+describe("taking a proposal is Brian's own act", () => {
+  test("a block is cut into the day, and one undo takes it back", () => {
+    const filed = proposeBlock(day, { ...BLOCK, item: { kind: "ticket", id: "t-10" }, goalId: "g-1" }, filing()).state
+    const taken = takeProposal(filed, "dp-1", taking())
+    expect(taken.state.blocks).toMatchObject([{ id: "b-1", name: { kind: "ticket", key: "ONE-10" }, start: at("10:00"), end: at("11:00"), goalId: "g-1" }])
+    expect(taken.cut.map((block) => block.id)).toEqual(["b-1"])
+    expect(taken.state.assistantProposals).toEqual([])
+    expect(undo(taken.state).blocks).toEqual([])
+  })
+
+  test("a block naming a Later row plans that row at the proposed span", () => {
+    const filed = proposeBlock(day, { ...BLOCK, later: "l-idea" }, filing()).state
+    const taken = takeProposal(filed, "dp-1", taking())
+    expect(taken.state.later).toEqual([])
+    expect(taken.state.blocks).toMatchObject([{ id: "l-idea", start: at("10:00"), end: at("11:00") }])
+    expect(undo(taken.state).later.map((row) => row.id)).toEqual(["l-idea"])
+  })
+
+  test("a Later row is put in Later; a Goal is agreed outside the edit history", () => {
+    const filed = proposeGoalLine(proposeLater(day, { title: "Try the moon icon", reason: "Night." }, filing()).state, { line: "Keep review clear", reason: "Why." }, { ...filing(), newId: () => "dp-goal" }).state
+    const row = takeProposal(filed, "dp-1", taking()).state
+    expect(row.later.map((each) => each.name)).toContainEqual(textName("Try the moon icon", true))
+    const goal = takeProposal(row, "dp-goal", taking()).state
+    expect(goal.goals.map((each) => each.line)).toEqual(["Ship Day's assistant", "Keep review clear"])
+    expect(goal.undo.entries).toHaveLength(row.undo.entries.length)
+  })
+
+  test("a proposal whose Later row went since is refused on Take, and draws Take disabled saying why", () => {
+    const filed = proposeBlock(day, { ...BLOCK, later: "l-idea" }, filing()).state
+    const gone = { ...filed, later: [] }
+    expect(() => takeProposal(gone, "dp-1", taking())).toThrow("no row l-idea")
+    expect(drawnProposalOf(gone, clock)(gone.assistantProposals[0]!).press).toMatchObject({ action: "takeDayProposal", reason: "Its Later row is gone." })
+  })
+
+  test("Take all lands every proposal as one entry; one undo takes the day back whole", () => {
+    const filed = proposeCut(day, [BLOCK, { ...BLOCK, title: "Plan from Later", later: "l-idea", start: at("11:00"), end: at("12:00") }], filing()).state
+    const taken = takeAllProposals(filed, taking())
+    expect(taken.state.blocks.map((block) => block.id)).toEqual(["b-1", "l-idea"])
+    expect(taken.state.undo.entries).toHaveLength(1)
+    expect(taken.state.undo.last.what).toBe("took 2 proposals from Day")
+    const back = undo(taken.state)
+    expect(back.blocks).toEqual([])
+    expect(back.later.map((row) => row.id)).toEqual(["l-idea"])
+  })
+
+  test("Take all lands nothing when one proposal cannot be taken", () => {
+    const filed = proposeCut(day, [BLOCK, { ...BLOCK, later: "l-idea" }], filing()).state
+    expect(() => takeAllProposals({ ...filed, later: [] }, taking())).toThrow("no row l-idea")
+  })
+
+  test("Drop takes the proposal off and leaves the day as it was", () => {
+    const filed = proposeBlock(day, BLOCK, filing()).state
+    const dropped = dropProposal(filed, "dp-1", at("08:30"))
+    expect(dropped.assistantProposals).toEqual([])
+    expect(dropped.blocks).toEqual([])
+    expect(dropped.undo).toEqual(filed.undo)
+    expect(dropped.log.at(-1)?.what).toBe("Day's proposal dropped · Review the intake")
+  })
+})
+
+test("a proposal draws with its kind, span and reason, Take leading and Drop in its ⋯", () => {
+  const filed = proposeBlock(day, { ...BLOCK, later: "l-idea" }, filing()).state
+  expect(drawnProposalOf(filed, clock)(filed.assistantProposals[0]!)).toEqual({
+    id: "dp-1", title: "Review the intake", word: "block", headline: "from Later · The intake is blocking two workers.", spanLabel: "10:00 – 11:00",
+    press: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }],
+  })
+})
+
+test("every kind reads back as written", () => {
+  const filed = proposeGoalLine(proposeLater(proposeBlock(day, { ...BLOCK, item: { kind: "ticket", id: "t-10" } }, filing()).state, { title: "Idea", reason: "Why." }, { ...filing(), newId: () => "dp-l" }).state, { line: "Goal", goalId: "g-1", reason: "Why." }, { ...filing(), newId: () => "dp-g" }).state
+  for (const proposal of filed.assistantProposals) expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(proposal))))).toEqual(proposal)
+  expect(() => decodeProposal({ kind: "night" })).toThrow("not one")
+})

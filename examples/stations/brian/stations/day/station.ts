@@ -1,10 +1,13 @@
-// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act.
+// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, mails workers under a grant that follows Workers' feed, and changes the day only through proposals Brian takes.
 
 import { randomUUID } from "node:crypto"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
+import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantScopesOf, dayProseOf, grantedWorkersOf, grantStepOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, readOperationsOf, RECUT_PROMPT, standingAssistant, workersProseOf } from "./assistant"
+import { assistantMemoryAt } from "./assistant-memory"
+import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLater, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
 import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, retireCalendarWrites, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
@@ -44,7 +47,7 @@ import { pickedName, textNameOf } from "./names"
 import { agreeNorth, SCOPE_KINDS } from "./north"
 import { agreedProposalState, dismissedState, proposedState, ticketAskedState, ticketsFiledState, type Seat } from "./proposal"
 import { EMPTY_CATCH_UP, type DayDrawLike, type DrawnCatchUp } from "./presentation"
-import type { State } from "./memory"
+import { hasRunOn, ranOn, type State } from "./memory"
 import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
 import { claimReport, editReportDraft as editedReportDraft, finishReport, isStandupTitle, proposedChangesOf, reportInputsOf, resumeReport, withSweepSession, type ProposedBacklogChange, type ReportBook, type ReportDraft, type ReportInputs, type ReportRun, type ReportSignal, type ReportTrigger } from "./report"
@@ -149,6 +152,7 @@ const agreeProposalInput = {
 } as const
 
 const PROPOSED = "Proposed to Brian. He agrees it, edits it or dismisses it on Day; read the north again once he has."
+const ASSISTANT_PROPOSED = "Proposed to Brian on the Day page; he takes it or drops it. Read the day again to see what he did."
 const GOAL_PROPOSED = "Suggested to Brian on Day. The Goal and its ticket stay suggestions until Brian chooses what to do."
 
 const ITEM_KINDS: readonly Item["kind"][] = ["ticket", "project"]
@@ -238,6 +242,52 @@ const reportEditInput = {
 } as const
 const reportApplyInput = { id: { type: "string", description: "The saved report draft to apply." }, expectedRevision: { type: "number", description: "The saved report revision shown when Apply was pressed." } } as const
 
+const rememberInput = {
+  text: { type: "string", description: "Your whole memory, as markdown, at most 64 KiB. It replaces what was there: recall first, keep what will matter tomorrow." },
+} as const
+
+const readReportInput = {
+  fresh: { type: "boolean", optional: true, description: "Run a new sweep of every worker first — it takes minutes; otherwise read the latest report Day already has." },
+} as const
+
+const ITEM_INPUT = {
+  type: "object",
+  optional: true,
+  description: "A published Backlog item to name it by, by its kind and id as read gives them; without one, the title is a line of text.",
+  properties: { kind: { type: "string", enum: ITEM_KINDS }, id: "string" },
+} as const
+
+const proposedBlockFields = {
+  title: { type: "string", description: "The block's name, one line." },
+  start: { type: "number", description: "Where it starts: an instant inside today, milliseconds since the epoch, as read prints them." },
+  end: { type: "number", description: "Where it ends: an instant after the start, inside today." },
+  later: { type: "string", optional: true, description: "The Later row it plans into today, by the id read gives; taking it moves that row." },
+  item: ITEM_INPUT,
+  goalId: { type: "string", optional: true, description: "A standing Goal's id the block serves." },
+  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
+} as const
+
+const proposeLaterInput = {
+  title: { type: "string", description: "What goes on Brian's radar, one line." },
+  item: ITEM_INPUT,
+  goalId: { type: "string", optional: true, description: "A standing Goal's id it serves." },
+  reason: { type: "string", description: "Why, in one line." },
+} as const
+
+const proposeCutInput = {
+  blocks: { type: "array", description: "The blocks you would put in today, in order; this cut replaces your earlier one Brian has not taken.", items: {
+    type: "object", properties: {
+      title: "string", start: "number", end: "number",
+      later: { type: "string", optional: true }, item: ITEM_INPUT, goalId: { type: "string", optional: true }, reason: "string",
+    },
+  } },
+} as const
+
+const assistantGoalInput = {
+  ...proposeGoalInput,
+  reason: { type: "string", optional: true, description: "Day's assistant only: why, in one line Brian reads beside the proposal." },
+} as const
+
 /** Where Day's names come from: the items the publisher last wrote. Words that matched none of them are asked of the publisher through tend.requests. */
 export type DayNames = { read: () => Promise<Items> }
 /** The evening report Wrap up triggers (B9). Until it is built none is wired, and the band does not promise one. */
@@ -272,6 +322,8 @@ export type DaySeams = {
   report?: DayReport
   sweep?: DayReportSweep
   sleep?: (ms: number) => ManagedWork<void>
+  /** Day's standing assistant (Q1). Off unless the station asks for it: it needs an agent on Day's machine. */
+  assistant?: boolean
 }
 
 /** The kinds Day asks the publisher; it reads no request of its own. */
@@ -550,7 +602,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const feed = workers ?? await currentWorkers()
     const record = await doubleRecordFor(tend, state, feed)
     await tend.draw({ ...dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover, calendarMode),
-      calendarConnection: calendarEnabled ? calendarFor(tend).authorization?.label ?? null : null })
+      calendarConnection: calendarEnabled ? calendarFor(tend).authorization?.label ?? null : null,
+      assistant: { isWired: assistantOn, proposals: state.assistantProposals.map(drawnProposalOf(state, clock)) } })
   }
   /** A fresh Workers publication moves only stamps it explicitly accounts for. */
   const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
@@ -835,7 +888,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await recoverReportLogs()
     const claimed = (await readReportBook(reportRoot)).runs.filter((run) => run.status === "claimed")
     for (const run of claimed) startManagedReport(tend, sessions, { kind: "resume", key: run.key })
-    startManagedReport(tend, sessions, { kind: "morning", opening: openingReport })
+    startMorning(tend, sessions, openingReport)
     openingReport = false
     const state = await store.load()
     const meetings = eligibleMeetings(state.calendar.occurrences, state.calendar.selectedCalendarIds, [])
@@ -846,12 +899,94 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const startManagedReport = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], signal: ReportRequest): void => {
     void tend.manage(() => ({ result: runReport(tend, sessions, signal), teardown: () => {} })).catch(() => {})
   }
+  const assistantOn = seams.assistant === true
+  const workersId = profile.state.contextId("workers")
+  const assistantMemory = assistantMemoryAt(reportRoot)
+  let assistantTurn: Promise<unknown> = Promise.resolve()
+  /** The one assistant, found by its ref or spawned with its brief; a spawn is one at a time, so two presses never make two. */
+  const ensureAssistant = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<string> => {
+    const next = assistantTurn.then(() => standingOrSpawned(tend, sessions), () => standingOrSpawned(tend, sessions))
+    assistantTurn = quietly(next)
+    return next
+  }
+  const standingOrSpawned = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<string> => {
+    if (!assistantOn) throw new Error("This Day has no assistant configured.")
+    const standing = standingAssistant(sessions, (await store.load()).assistant, now())
+    if (standing !== null) {
+      if (!standing.alive) await tend.sessions.revive(standing.id)
+      return standing.id
+    }
+    const spawned = await tend.sessions.spawn({ displayName: ASSISTANT_NAME, refs: [{ kind: ASSISTANT_REF_KIND, id: dayId }], conversation: { prompt: assistantBriefOf(dayId, workersId) } })
+    await inTurn(async () => {
+      const state = await store.load()
+      const at = now()
+      await store.save({ ...state, assistant: { ...state.assistant, sessionId: spawned.id, spawnedAt: at }, log: [...state.log, lineOf(at, "Day's assistant started")] })
+    })
+    return spawned.id
+  }
+  /** Q3/slice 4: the assistant reads every worker in the feed. Its grant follows the set — a fresh epoch minted, the old one revoked — and is saved before it is minted, so a retry after a crash mints the same one. */
+  const observeAssistant = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
+    if (!assistantOn) return
+    const granted = grantedWorkersOf(workers).workers
+    const step = await inTurn(async () => {
+      const state = await store.load()
+      const standing = standingAssistant(sessions, state.assistant, now())
+      const next = grantStepOf(state.assistant, standing === null ? null : standing.id, granted)
+      if (next.kind !== "none") await store.save({ ...state, assistant: next.record })
+      return next
+    })
+    if (step.kind === "none") return
+    const revoked = step.revoke
+    if (revoked !== null) await quietly(tend.grants.revoke({ sessionId: revoked.sessionId, epoch: revoked.epoch }))
+    if (step.kind === "revoke") return
+    await tend.grants.mint({ sessionId: step.grant.sessionId, for: "user", resources: [...step.grant.resources], operations: readOperationsOf(workersId), epoch: step.grant.epoch })
+    await inTurn(async () => {
+      const state = await store.load()
+      if (state.assistant.grant === null || state.assistant.grant.epoch !== step.grant.epoch) return
+      await store.save({ ...state, assistant: { ...state.assistant, grant: { ...state.assistant.grant, isMinted: true } } })
+    })
+  }
+  /** Q4, plan B8: once the 08:00 report stands, the assistant is asked — once per planning day, the mark and the send's request id both keyed by it — to plan today and file a cut. */
+  const planTheMorning = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], draft: ReportDraft | null): Promise<void> => {
+    if (!assistantOn || draft === null) return
+    const day = clock.dayOf(now())
+    if (hasRunOn(await store.load(), MORNING_PLAN_RULE, day)) return
+    const id = await ensureAssistant(tend, sessions)
+    await tend.sessions.send({ id, body: morningPlanOf(day, draft.id), requestId: `day-assistant-plan-${day}` })
+    await inTurn(async () => {
+      const state = await store.load()
+      await store.save({ ...ranOn(state, MORNING_PLAN_RULE, day), log: [...state.log, lineOf(now(), "Day's assistant asked to plan today")] })
+    })
+  }
+  const startMorning = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], opening: boolean): void => {
+    void tend.manage(() => ({ result: runReport(tend, sessions, { kind: "morning", opening }).then((draft) => planTheMorning(tend, sessions, draft)), teardown: () => {} })).catch(() => {})
+  }
+  const onlyTheAssistant = (ctx: ActionProps): void => {
+    if (!isAssistantCaller(ctx.caller, ctx.sessions)) throw new Error(ONLY_THE_ASSISTANT)
+  }
+  const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${randomUUID()}` })
+  const takingPorts = (items: Items, at: Instant): TakingPorts => ({ clock, items, newId, newGoalId, at })
+  /** An assistant's proposal filed in its turn and drawn: what it proposed, and what it answers the assistant. */
+  const proposing = async <T>(tend: Tend<DayDraw>, ctx: ActionProps, file: (state: State, ports: FilingPorts) => { state: State } & T): Promise<T & { proposed: string }> => {
+    onlyTheAssistant(ctx)
+    return inTurn(async () => {
+      const filed = file(await store.load(), await filingPorts())
+      await store.save(filed.state)
+      await drawn(tend)
+      const { state: _state, ...answer } = filed
+      return { ...(answer as T), proposed: ASSISTANT_PROPOSED }
+    })
+  }
   return defineStation<DayDraw>({
     id: dayId,
     title: "Day",
     icon: "sun",
     settings: seams.settingsSchema ?? DAY_CORE_SETTINGS,
-    machine: profile.execution.machine(sweep !== undefined),
+    machine: profile.execution.machine(sweep !== undefined || assistantOn),
+    /* The assistant reaches Day's own verbs and, by mail, exactly the workers in the feed; every other session Day owns — doubles, sweeps, checkers — declares nothing here and holds only what Day mints it. */
+    sessionCapabilities: {
+      forSession: async (session) => (assistantOn && isAssistantSession(session) ? assistantScopesOf(dayId, grantedWorkersOf(await currentWorkers()).workers) : []),
+    },
     loop: {
       every: "30s",
       run: async (tend, ctx) => {
@@ -867,6 +1002,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         const workers = await observeWorkers()
         await observeMeetings(tend)
         await observeDoubles(tend, ctx.sessions, workers)
+        await quietly(observeAssistant(tend, ctx.sessions, workers))
         await scheduleDoubleEscalations(tend)
         await scheduleDoubleChecks(tend, ctx.sessions)
         await listClosures()
@@ -985,13 +1121,14 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         }),
       },
       read: {
-        description: "Read the current instant and, for a Worker Day started, only that Worker's attached Goal and block. An outside agent gets the instant alone.",
+        description: "Read the current instant and, for a Worker Day started, only that Worker's attached Goal and block. Day's assistant reads the whole day as prose: Goals, blocks, meetings, Later, Backlog's items and its own waiting proposals. An outside agent gets the instant alone.",
         input: {}, title: "Read Day", access: "all",
         run: async (_tend, _input, ctx) => {
           const at = now()
           const caller = callerOf(ctx.caller)
           if (caller.kind === "user") return { now: at }
           const state = await store.load()
+          if (isAssistantCaller(ctx.caller, ctx.sessions)) return { now: at, day: dayProseOf(state, clock, at, await names.read(), state.assistantProposals.map((proposal) => proposalLineOf(proposal, clock))) }
           const seat = (await seats()).find((entry) => entry.sessionId === caller.sessionId)
           const start = seat === undefined ? undefined : state.starts.filter((entry) => (entry.state === "accepted" || entry.state === "started") && (entry.requestId === seat.requestId || entry.slot === seat.slot)).at(-1)
           const block = start === undefined ? undefined : state.blocks.find((entry) => entry.id === start.block)
@@ -1097,9 +1234,12 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: (tend) => meetingChoice(tend, { kind: "not-now" }),
       },
       proposeGoal: {
-        description: "Suggest a new Goal, an existing Goal revision or attachment, and optionally a ticket. Day stamps the authenticated Worker and its source block; only Brian can approve.",
-        input: proposeGoalInput, title: "Suggest a Goal", access: "all",
-        run: (tend, input: InferActionInput<typeof proposeGoalInput>, ctx) => inTurn(async () => {
+        description: "Suggest a new Goal, an existing Goal revision or attachment, and optionally a ticket. Day stamps the authenticated Worker and its source block; only Brian can approve. Day's assistant proposes a new Goal line or a revised one, with its reason, and no ticket.",
+        input: assistantGoalInput, title: "Suggest a Goal", access: "all",
+        run: (tend, input: InferActionInput<typeof assistantGoalInput>, ctx) => isAssistantCaller(ctx.caller, ctx.sessions) ? proposing(tend, ctx, (state, ports) => {
+          if (input.ticket !== undefined) throw new Error("Day's assistant proposes Goals without tickets; propose the ticket as a Later row.")
+          return proposeGoalLine(state, { line: input.line ?? "", ...(input.kind === "existing" && input.goalId !== undefined ? { goalId: input.goalId } : {}), ...(input.repository === undefined ? {} : { repository: input.repository }), reason: input.reason ?? "" }, ports)
+        }) : inTurn(async () => {
           const caller = callerOf(ctx.caller)
           if (caller.kind === "user") throw new Error("Create or revise your Goal directly; suggestions come from Workers.")
           const state = await store.load()
@@ -1361,6 +1501,101 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           const record = await doubleRecordFor(tend, state, await currentWorkers(), input.day)
           return { log: dayLogOf(state, clock, now(), input.day, record.log, record.logDays) }
         },
+      },
+      openAssistant: {
+        description: "Open Day's assistant: the one standing conversation Day owns, started with its brief if there is none or the last one is gone. Answers its session id.",
+        input: {}, title: "Talk to Day", access: "user",
+        run: async (tend, _input, ctx) => ({ id: await ensureAssistant(tend, ctx.sessions) }),
+      },
+      planWithDay: {
+        description: "Ask Day's assistant to re-cut the rest of today into a proposal, and answer its session id so the page opens it.",
+        input: {}, title: "Plan with Day", access: "user",
+        run: async (tend, _input, ctx) => {
+          const id = await ensureAssistant(tend, ctx.sessions)
+          await tend.sessions.send({ id, body: RECUT_PROMPT, requestId: `day-assistant-recut-${randomUUID()}` })
+          return { id }
+        },
+      },
+      recall: {
+        description: "Day's assistant only: read your memory, the markdown you last wrote with remember; empty the first time.",
+        input: {}, title: "Recall", access: "all",
+        run: async (_tend, _input, ctx) => {
+          onlyTheAssistant(ctx)
+          return { memory: await assistantMemory.recall() }
+        },
+      },
+      remember: {
+        description: "Day's assistant only: replace your whole memory with this markdown, at most 64 KiB.",
+        input: rememberInput, title: "Remember", access: "all",
+        run: async (_tend, input: InferActionInput<typeof rememberInput>, ctx) => {
+          onlyTheAssistant(ctx)
+          await assistantMemory.remember(input.text)
+          return { remembered: "Saved. It replaced what you remembered before." }
+        },
+      },
+      workers: {
+        description: "Day's assistant only: every worker in Workers' feed, one a line — session id · title · state · Day block · needs you.",
+        input: {}, title: "Read the workers", access: "all",
+        run: async (_tend, _input, ctx) => {
+          onlyTheAssistant(ctx)
+          const feed = await currentWorkers()
+          return { workers: workersProseOf(feed, await store.load(), grantedWorkersOf(feed).leftOut) }
+        },
+      },
+      readReport: {
+        description: "Day's assistant only: read the latest report's recap, or with fresh run a new sweep of every worker first. The sweep is its own job; its words come back here.",
+        input: readReportInput, title: "Read the report", access: "all",
+        run: async (tend, input: InferActionInput<typeof readReportInput>, ctx) => {
+          onlyTheAssistant(ctx)
+          if (input.fresh === true) {
+            if (sweep === undefined) throw new Error("Day has no report sweep configured.")
+            await runReport(tend, ctx.sessions, { kind: "on-demand", requestId: `assistant-${randomUUID()}` })
+          }
+          const latest = [...(await readReportBook(reportRoot)).drafts].sort((left, right) => right.updatedAt - left.updatedAt)[0]
+          if (latest === undefined) return { report: "No report yet today." }
+          return { report: [`Report ${latest.id}, revision ${latest.revision}.`, latest.recap, `${latest.changes.length} proposed ticket ${latest.changes.length === 1 ? "change" : "changes"}.`].join("\n\n") }
+        },
+      },
+      proposeBlock: {
+        description: "Day's assistant only: propose one block for today — title, start and end inside today, optionally the Later row it plans, the Backlog item it is named by, the Goal it serves — with a one-line reason. Brian takes it or drops it.",
+        input: proposedBlockFields, title: "Propose a block", access: "all",
+        run: (tend, input: InferActionInput<typeof proposedBlockFields>, ctx) => proposing(tend, ctx, (state, ports) => proposeBlock(state, input, ports)),
+      },
+      proposeLater: {
+        description: "Day's assistant only: propose a row for Later — on Brian's radar, not today — with a one-line reason.",
+        input: proposeLaterInput, title: "Propose for Later", access: "all",
+        run: (tend, input: InferActionInput<typeof proposeLaterInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeLater(state, input, ports)),
+      },
+      proposeCut: {
+        description: "Day's assistant only: propose a whole plan for today (the morning cut), 1 to 24 blocks each with its reason. It replaces your earlier cut Brian has not taken; he takes blocks one by one or all at once.",
+        input: proposeCutInput, title: "Propose a cut", access: "all",
+        run: (tend, input: InferActionInput<typeof proposeCutInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeCut(state, input.blocks, ports)),
+      },
+      takeDayProposal: {
+        description: "Take one of the assistant's proposals: the same act as Brian's own cut, plan, Later or Goal press, undoable like it.",
+        input: proposalInput, title: "Take", access: "user",
+        run: async (tend, input: InferActionInput<typeof proposalInput>) => {
+          const items = await names.read()
+          return acting(tend, (state, at) => ({ ...takeProposal(state, input.id, takingPorts(items, at)), dropped: [] }))
+        },
+      },
+      takeAllDayProposals: {
+        description: "Take every waiting proposal of the assistant in one press: all land or none, and one Undo takes them back.",
+        input: {}, title: "Take all", access: "user",
+        run: async (tend) => {
+          const items = await names.read()
+          return acting(tend, (state, at) => ({ ...takeAllProposals(state, takingPorts(items, at)), dropped: [] }))
+        },
+      },
+      dropDayProposal: {
+        description: "Drop one of the assistant's proposals; the day stands as it was.",
+        input: proposalInput, title: "Drop the proposal", access: "user",
+        run: (tend, input: InferActionInput<typeof proposalInput>) => inTurn(async () => {
+          const state = await store.load()
+          await store.save(dropProposal(state, input.id, now()))
+          await drawn(tend)
+          return {}
+        }),
       },
       redo: {
         description: calendarWritable ? "Walk the edit history forward one act again, told to the calendar first like any other change." : "Walk the local Day edit history forward one act; calendars are read-only.",

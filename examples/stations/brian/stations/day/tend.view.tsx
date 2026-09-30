@@ -15,7 +15,7 @@ import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPA
 import { matchesOf, type Pick } from "./names";
 import { needingYouOf, openingsOf, plannedGroupsOf, workersLaneOf, type PlannedEntry, type PlannedGroup } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, DAY_OPENS, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
+import { AFK_MODES, crumbOf, DAY_OPENS, LEGEND, NO_DRAWN_ASSISTANT, presentDay, type DayDrawLike, type DrawnBlock, type DrawnDayProposal, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
 /* Day renders one timed plan: personal blocks and blocks with Workers share the clock. Worker desks open beside Day, and the shared command center supplies attention and planning actions. The drawn words and lifecycle facts come from the trusted stations; this view keeps only selection, menus, and gestures. */
@@ -1003,6 +1003,29 @@ function NeedsYou({ workers, proposals, goalProposals, openWorker, focusProposal
 	);
 }
 
+/** What Day's assistant proposed (Q1, Q4): a plate like Later's, a row per proposal with Take leading and Drop in its ⋯, and Take all beside the fold. */
+function DayProposalPlate({ proposals, controls, more }: { readonly proposals: readonly DrawnDayProposal[]; readonly controls: Controls; readonly more: More }) {
+	const [isOpen, setIsOpen] = useState(true);
+	if (proposals.length === 0) return null;
+	const takingAll = controls.state("takeAllDayProposals");
+	return (
+		<div data-day-proposals="" className="mb-2 ml-[60px] phone:ml-0">
+			<Plate label="Proposed by Day" count={proposals.length} open={isOpen} onToggle={() => setIsOpen(!isOpen)}
+				verbs={<Press kind="quiet" size="sm" icon="check" busy={takingAll.busy === true} onClick={() => controls.run("takeAllDayProposals", "takeAllDayProposals", {})}>Take all</Press>} />
+			{isOpen ? proposals.map((proposal) => (
+				<div key={proposal.id} data-day-proposal={proposal.id}>
+					<Row name={proposal.title} state="resting" word={proposal.word} age="" hand={proposal.headline} trailing={spanCell(proposal.spanLabel)}
+						lead={leadOf(proposal.id, proposal.press, controls)} atRest="more" onMore={more(proposal.id, proposal.menu)} />
+				</div>
+			)) : null}
+			<div data-day-proposal-refusals="" className="pl-3 empty:hidden">
+				<Refusal text={takingAll.failure} />
+				{proposals.map((proposal) => [proposal.press.action, ...proposal.menu.map((item) => item.action)].map((action) => <Refusal key={`${proposal.id}:${action}`} text={controls.state(controlKey(action, proposal.id)).failure} />))}
+			</div>
+		</div>
+	);
+}
+
 function LateWrapUp({ controls }: { readonly controls: Controls }) {
 	return <div data-late-wrap-up="" className="mb-2 ml-[60px] flex flex-wrap items-center gap-3 rounded-card border border-line bg-paper-deep px-3 py-2 text-note">
 		<strong className="text-ink">Wrap up needs review</strong>
@@ -1131,7 +1154,28 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		setCalendarPickerOpen(false);
 		setIsConfiguring(true);
 	};
-	const opensOf: Readonly<Record<string, () => void>> = { [DAY_OPENS.calendars]: openCalendars, [DAY_OPENS.settings]: openSettings };
+	const [talking, setTalking] = useState(false);
+	const [assistantRefusal, setAssistantRefusal] = useState("");
+	/** Talk to Day and Plan with Day: the daemon finds or starts the one assistant, and it opens beside the page. */
+	const talkToDay = async (action: "openAssistant" | "planWithDay") => {
+		setTalking(true);
+		setAssistantRefusal("");
+		try {
+			const answer = await dispatch(action, {});
+			if (!("id" in answer) || typeof answer.id !== "string") throw new Error("Day returned no assistant session.");
+			stage?.openSession?.(answer.id, "beside");
+		} catch (error) {
+			setAssistantRefusal(messageOf(error));
+		} finally {
+			setTalking(false);
+		}
+	};
+	const opensOf: Readonly<Record<string, () => void>> = {
+		[DAY_OPENS.calendars]: openCalendars,
+		[DAY_OPENS.settings]: openSettings,
+		[DAY_OPENS.assistant]: () => { void talkToDay("openAssistant"); },
+		[DAY_OPENS.planWithDay]: () => { void talkToDay("planWithDay"); },
+	};
 	const openRequest = stage?.openRequest;
 	useEffect(() => {
 		if (openRequest === undefined || draw === null) return;
@@ -1337,6 +1381,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const linkedBlocks = new Set(shownWorkers.map((worker) => worker.blockId).filter((id): id is string => id !== undefined));
 	const shownBlocks = onlyNeeds ? draw.blocks.filter((block) => linkedBlocks.has(block.id)) : draw.blocks;
 	const shownMeetings = onlyNeeds ? [] : draw.calendar.meetings;
+	const assistant = draw.assistant ?? NO_DRAWN_ASSISTANT;
 	const planned = plannedGroupsOf(shownBlocks, shownWorkers, shownMeetings);
 	const isVisibleOnRail = (span: Span): boolean => span.end > draw.day.rail.start && span.start < draw.day.rail.end;
 	const visiblePlanned = planned.filter((group) => isVisibleOnRail(group.span));
@@ -1377,7 +1422,8 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				</span>
 				<IconButton name="refresh" label="Sync Day now" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
 				<IconButton name="search" label="Day commands" size={14} disabled={stage?.openCommandCenter === undefined} reason="The command center is unavailable here." onClick={openDayCommands} />
-				{/* Q1: Talk to Day, the sun, stands last here once the assistant is built; Day's ⋯ is the station's one (q41). */}
+				{/* Q1: Talk to Day, the sun, stands last; Day's ⋯ is the station's one (q41). */}
+				<IconButton name="sun" label="Talk to Day" size={14} busy={talking} disabled={!assistant.isWired} reason="This Day has no assistant configured." onClick={() => { void talkToDay("openAssistant"); }} />
 			</RegionActions>
 			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} onClose={() => setIsConfiguring(false)} /> : null}
 			{calendarPickerOpen ? <CalendarPicker selected={calendarSelected} choices={calendarChoices} busy={calendarBusy} error={calendarError} connection={calendarConnection}
@@ -1400,6 +1446,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				{draw.calendar.prompt !== null && draw.afk === "off" ? <MeetingPrompt prompt={draw.calendar.prompt} controls={controls} /> : null}
 				{draw.day.now > draw.wrapUp.span.start + 60 * 60 * 1000 && draw.wrapUp.state !== "settled" && draw.wrapUp.press.reason === undefined ? <LateWrapUp controls={controls} /> : null}
 				<NeedsYou workers={needs} proposals={draw.proposals} goalProposals={draw.goalProposals} openWorker={openWorker} focusProposal={focusProposal} focusGoalProposal={focusGoalProposal} />
+				<DayProposalPlate proposals={assistant.proposals} controls={controls} more={more} />
 				{onlyNeeds ? <div data-needs-filter="" className="mb-2 ml-[60px] flex items-center gap-2 text-note text-warning-text">Showing blocks whose Workers need you <Press kind="quiet" size="sm" onClick={() => setOnlyNeeds(false)}>Show all</Press></div> : null}
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
@@ -1408,6 +1455,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				<AllDayShelf allDay={draw.calendar.allDay} />
 				<div data-refusals="" className="pb-2 pl-[60px] empty:hidden">
 					<Refusal text={openRefusal} />
+					<Refusal text={assistantRefusal} />
 					<Refusal text={cutting.failure} />
 					<Refusal text={arranging.failure} />
 					<Refusal text={undoing.failure} />

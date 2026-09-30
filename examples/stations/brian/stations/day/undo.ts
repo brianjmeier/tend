@@ -137,3 +137,41 @@ export const outboundOf = (blocks: readonly Block[], step: Step): Outbound[] => 
   const drops = blocks.filter((block) => touched.has(block.id) && !staying.has(block.id)).map((block): Outbound => ({ kind: "blockDropped", block }))
   return [...puts, ...drops]
 }
+
+/** Many entries' sides as one: each thing as the first entry that touched it found it, and as the last one left it. */
+const mergedSides = <T>(sides: readonly Sides<T>[], idOf: (each: T) => string): Sides<T> => {
+  const firstBefore = new Map<string, T | null>()
+  const lastAfter = new Map<string, T | null>()
+  for (const side of sides) {
+    const touched = new Set([...side.before, ...side.after].map(idOf))
+    const was = new Map(side.before.map((each) => [idOf(each), each]))
+    const is = new Map(side.after.map((each) => [idOf(each), each]))
+    for (const id of touched) {
+      if (!firstBefore.has(id)) firstBefore.set(id, was.get(id) ?? null)
+      lastAfter.set(id, is.get(id) ?? null)
+    }
+  }
+  const standing = (values: Map<string, T | null>): T[] => [...values.values()].filter((each): each is T => each !== null)
+  return { before: standing(firstBefore), after: standing(lastAfter) }
+}
+
+const byId = (each: { id: string }): string => each.id
+
+/** The last `count` acts, taken in one press, as one entry ⌘Z walks back whole. */
+export const squashedLast = (state: State, count: number, what: string): State => {
+  if (count < 2) return state
+  const end = state.undo.position
+  const taken = state.undo.entries.slice(Math.max(0, end - count), end)
+  const blocks = mergedSides(taken.map((entry) => ({ before: entry.before, after: entry.after })), byId)
+  const entry: Entry = {
+    what,
+    before: blocks.before,
+    after: blocks.after,
+    later: mergedSides(taken.map((each) => each.later), byId),
+    focus: mergedSides(taken.map((each) => each.focus), (stamp) => stamp.block),
+    ...(taken.some((each) => each.rules !== undefined) ? { rules: mergedSides(taken.map((each) => each.rules ?? { before: [], after: [] }), (stamp) => stamp.rule) } : {}),
+    ...(taken.some((each) => each.afk !== undefined) ? { afk: mergedSides(taken.map((each) => each.afk ?? { before: [], after: [] }), byId) } : {}),
+  }
+  const entries = [...state.undo.entries.slice(0, end - taken.length), entry]
+  return { ...state, undo: { entries, position: entries.length, last: { ...state.undo.last, what, ids: idsOf(entry) } } }
+}

@@ -17,4 +17,5 @@ export default createDayStation(profile, settings, {
     createGogDayCalendar({ account: settings.googleAccount, now: Date.now,
       client: process.env.GOG_CLIENT, home: process.env.GOG_HOME }, tend),
   sweep: createReportSweep(),
+  assistant: true,
 })

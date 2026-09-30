@@ -69,6 +69,14 @@ export const parkBlock = (state: State, id: string, clock: PlanningClock, at: In
   return intoLater(state, block, laterRowOf(block, at, true), { what: `parked ${title} at ${time}`, log: `block parked · ${title} · ${time}` }, at)
 }
 
+/** A new row straight into Later, one act: an idea Brian took from a proposal. */
+export const addLaterRow = (state: State, row: LaterRow, at: Instant): State => {
+  if (state.later.some((each) => each.id === row.id) || state.blocks.some((each) => each.id === row.id)) throw new Error(`${row.id} already stands in the day or in Later.`)
+  const title = titleOf(row.name)
+  const added = { ...state, later: [...state.later, row], log: logged(state, at, `into Later · ${title}`, row.id) }
+  return acted(state, added, { what: `put ${title} in Later`, before: [], after: [], later: { before: [], after: [row] } }, at)
+}
+
 const withRow = (state: State, row: LaterRow): LaterRow[] => state.later.map((each) => (each.id === row.id ? row : each))
 
 export const parkRow = (state: State, id: string, at: Instant): State => {
@@ -85,7 +93,16 @@ export const planRow = (state: State, id: string, rail: Span, clock: PlanningClo
     ? freeForDuration(state.blocks, rail, at, row.durationMs)
     : cutByPlus(state.blocks, rail, at)
   if (!hasLength(span)) throw new Error(row.purpose === "afk" ? `There is no free span long enough today to plan ${title} into.` : `There is no empty time left today to plan ${title} into.`)
-  const block: Block = { id: row.id, name: row.name, start: span.start, end: span.end, reason: "", repository: row.repository ?? "", ...(row.purpose === undefined ? {} : { purpose: row.purpose }), ...(row.goalId === undefined ? {} : { goalId: row.goalId }) }
+  return planRowAt(state, id, span, clock, at)
+}
+
+/** A row of Later put into today at a span already chosen — by the rule Plan cuts by, or in a proposal Brian took. */
+export const planRowAt = (state: State, id: string, span: Span, clock: PlanningClock, at: Instant, goalId = ""): Planned => {
+  const row = rowIn(state, id)
+  const title = titleOf(row.name)
+  if (!hasLength(span)) throw new Error("A block ends after it starts.")
+  const goal = goalId === "" ? row.goalId : goalId
+  const block: Block = { id: row.id, name: row.name, start: span.start, end: span.end, reason: "", repository: row.repository ?? "", ...(row.purpose === undefined ? {} : { purpose: row.purpose }), ...(goal === undefined ? {} : { goalId: goal }) }
   const label = `${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}`
   const planned = { ...state, blocks: [...state.blocks, block], later: state.later.filter((each) => each.id !== id), log: logged(state, at, `planned · ${title} · ${label}`, id) }
   return { state: acted(state, planned, { what: `planned ${title} ${label}`, before: [], after: [block], later: { before: [row], after: [] } }, at), cut: [block] }

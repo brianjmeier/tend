@@ -25,6 +25,9 @@ for you. Everything a double does is journalled, and **Catch up** is where you r
 ## Non-negotiables (rulings, not preferences)
 
 1. **No agent on the page.** Day is decided render: rules, timers and a decider fill the words.
+   *Reversed 2026-09-30 (Q1):* Day owns one standing assistant session, opened beside the page. It
+   changes the day only through proposals Brian takes, and it may mail workers directly (Q3). The
+   page itself is still decided render. See `docs/adr/2026-09-30-day-assistant.md` and plan §9.
 2. **Agents never learn where you are.** No presence in any worker's context. AFK changes *who
    hears a question*, nothing else. A worker is never told, never briefed, never pushed at
    except its own block ending or a north change it was named in.
