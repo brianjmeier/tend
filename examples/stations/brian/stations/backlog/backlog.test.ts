@@ -97,6 +97,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
       },
+      remove: async (id) => { listed = listed.filter((candidate) => candidate.id !== id) },
     },
     workers: {
       findOrCreate: async (remembered, input) => {

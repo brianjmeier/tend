@@ -1,4 +1,4 @@
-// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, a ticket's spec state and blockers when the publisher says, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, `file-ticket` asks it to file some words as a ticket, and `file-and-spec` asks it to file one and open a spec conversation with Brian about it. Imports decode, durable-file, private-state, text.
+// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, a ticket's spec state and blockers when the publisher says, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, `file-ticket` asks it to file some words as a ticket, `file-and-spec` asks it to file one and open a spec conversation with Brian about it, and `withdraw-ticket` asks it to take back a ticket it filed for the asker. Imports decode, durable-file, private-state, text.
 
 import { join } from "node:path";
 
@@ -44,6 +44,10 @@ const NOT_RESOLVED: Resolved = { item: null, source: "" };
 export const FILE_AND_SPEC = "file-and-spec";
 export type FileAndSpec = { title: string; notes?: string; repository?: string };
 export type FiledAndSpeccing = Resolved & { sessionId: string };
+/** The request a reader opens with the publisher (tend.requests) once Brian undid there what had it filed: withdraw the ticket the publisher filed for this reader, by the key it printed. The publisher alone says which tickets it filed for whom; the answer names the ticket withdrawn. */
+export const WITHDRAW_TICKET = "withdraw-ticket";
+export type WithdrawTicket = { key: string };
+export type Withdrawn = { withdrawn: string };
 /** A request's input is at most 16 KiB of JSON (tend.requests). */
 export const REQUEST_AT_MOST_BYTES = 16 * 1024;
 const SESSION_ID_AT_MOST = 200;
@@ -157,3 +161,11 @@ export const decodeFiledAndSpeccing = (value: unknown): FiledAndSpeccing | null 
 	const resolved = decodeResolved(value);
 	return resolved.item === null ? null : { ...resolved, sessionId: value.sessionId };
 };
+
+/** A `withdraw-ticket` input as the publisher reads it: exactly one key; anything else is none. */
+export const decodeWithdrawTicket = (value: unknown): WithdrawTicket | null =>
+	isRecord(value) && Object.keys(value).length === 1 && boundedLine(value.key, KEY_AT_MOST) ? { key: value.key } : null;
+
+/** A publisher's answer to `withdraw-ticket`; one that is not one is none. */
+export const decodeWithdrawn = (value: unknown): Withdrawn | null =>
+	isRecord(value) && boundedLine(value.withdrawn, KEY_AT_MOST) ? { withdrawn: value.withdrawn } : null;

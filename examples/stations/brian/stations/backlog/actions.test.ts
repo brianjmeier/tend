@@ -79,6 +79,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
       },
+      remove: async (id) => { listed = listed.filter((candidate) => candidate.id !== id) },
     },
     workers: {
       findOrCreate: async (remembered) => {

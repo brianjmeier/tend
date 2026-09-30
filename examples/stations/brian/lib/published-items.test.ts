@@ -17,6 +17,8 @@ import {
 	BLOCKERS_AT_MOST,
 	boundedItems,
 	decodeFiledAndSpeccing,
+	decodeWithdrawn,
+	decodeWithdrawTicket,
 	decodeFileAndSpec,
 	decodeResolved,
 	FILE_AND_SPEC,
@@ -30,6 +32,7 @@ import {
 	REQUEST_AT_MOST_BYTES,
 	TICKETS_AT_MOST,
 	TITLE_AT_MOST,
+	WITHDRAW_TICKET,
 	type Item,
 	type Items,
 } from "./published-items";
@@ -205,6 +208,24 @@ describe("file-and-spec", () => {
 		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE" })).toBeNull();
 		expect(decodeFiledAndSpeccing({ item: null, source: "Tracker · ONE", sessionId: "sess-4" })).toBeNull();
 		expect(decodeFiledAndSpeccing({ item: PROJECT, source: "Tracker · ONE", sessionId: "sess-4" })).toBeNull();
+	});
+});
+
+describe("withdraw-ticket", () => {
+	test("asks the publisher to withdraw a ticket it filed for the asker, by the key it printed; anything else is none", () => {
+		expect(WITHDRAW_TICKET).toBe("withdraw-ticket");
+		expect(decodeWithdrawTicket({ key: "ONE-8" })).toEqual({ key: "ONE-8" });
+		expect(decodeWithdrawTicket({ key: "" })).toBeNull();
+		expect(decodeWithdrawTicket({ key: "ONE\n8" })).toBeNull();
+		expect(decodeWithdrawTicket({ key: "k".repeat(65) })).toBeNull();
+		expect(decodeWithdrawTicket({ key: "ONE-8", also: "ONE-9" })).toBeNull();
+		expect(decodeWithdrawTicket("ONE-8")).toBeNull();
+	});
+
+	test("its answer names the ticket withdrawn; an answer that is not one reads as none", () => {
+		expect(decodeWithdrawn({ withdrawn: "ONE-8" })).toEqual({ withdrawn: "ONE-8" });
+		expect(decodeWithdrawn({ withdrawn: "" })).toBeNull();
+		expect(decodeWithdrawn({ key: "ONE-8" })).toBeNull();
 	});
 });
 

@@ -47,6 +47,7 @@ const linear = (answers: Partial<Record<string, (variables: Record<string, unkno
     BacklogComment: () => ({ data: { commentCreate: { success: true, comment: { id: "comment-new-1" } } } }),
     BacklogCreate: () => ({ data: { issueCreate: { success: true, issue: { id: "issue-new-1", identifier: "THE-100" } } } }),
     BacklogUpdate: () => ({ data: { issueUpdate: { success: true } } }),
+    BacklogDelete: () => ({ data: { issueDelete: { success: true } } }),
   }
   const runner: ManagedCommandRunner = {
     run: async (argv) => {
@@ -239,6 +240,16 @@ describe("what a write costs and carries", () => {
     const world = linear()
     await world.source.create({ title: "A thought", body: "" })
     expect(world.last("BacklogCreate")).toEqual({ input: { teamId: "team-the", title: "A thought", description: "", assigneeId: VIEWER } })
+  })
+
+  test("a ticket removed goes to Linear's trash — one issueDelete on the UUID the create remembered, never permanently; a refusal is thrown", async () => {
+    const world = linear()
+    await world.source.create({ title: "A thought", body: "" })
+    await world.source.remove("THE-100")
+    expect(world.calls.at(-1)).toEqual({ op: "BacklogDelete", variables: { id: "issue-new-1" } })
+    const refusing = linear({ BacklogDelete: () => ({ data: { issueDelete: { success: false } } }) })
+    await refusing.source.create({ title: "A thought", body: "" })
+    await expect(refusing.source.remove("THE-100")).rejects.toThrow("Linear returned an invalid response.")
   })
 
   const written = async (patch: Patch) => {

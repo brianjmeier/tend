@@ -26,7 +26,7 @@ import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
-import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
+import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME, WITHDRAW_TICKET } from "./lib/published-items"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
@@ -60,7 +60,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   process.env.XDG_STATE_HOME = state
   let clock = NOW
   let listed = tickets.map(ticket)
-  const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
+  const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch } | { kind: "removed"; ticket: string })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   /* A spec session's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
@@ -86,6 +86,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       },
       create: source.create ?? (async () => "THE-100"),
       update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
+      remove: async (id) => { listed = listed.filter((candidate) => candidate.id !== id); happened.push({ kind: "removed", ticket: id }) },
     }),
   })
   const kit = conversationTestKit()
@@ -93,6 +94,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const requests = requestTestKit({ stations: ["backlog", "day", "workers"] })
   const draws: BacklogDraw[] = []
   const mail: { id: string; body: string }[] = []
+  const archived: string[] = []
   const tend = {
     draw: async (draw: BacklogDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
@@ -100,6 +102,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     sessions: {
       ...kit.sessions,
       send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
+      /* Archived: off the board, recorded. */
+      archive: async (id: string) => { archived.push(id); await kit.sessions.kill(id) },
       /* Where a session stands: on the board while the kit lists it. */
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
@@ -114,7 +118,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: {} })
   return {
-    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed,
+    station, kit, requests, draws, mail, happened, archived, invoke, loop, worker, state, workspaces, readied, warmed,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
@@ -180,7 +184,7 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
   expect(f.lastDraw().filter.saved).toHaveLength(2)
   /* Another Backlog over the same state root reads the same selection: the file is the memory. */
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async () => {} }) })
   const draws: BacklogDraw[] = []
   await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null })
   expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
@@ -217,6 +221,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
       },
       create: async () => "x",
       update: async () => {},
+      remove: async () => {},
     }),
   })
   const draws: BacklogDraw[] = []
@@ -451,7 +456,7 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
     now: () => NOW + 60_000,
     entries: async () => entries,
     workers: { workspacesFor: () => f.workspaces },
-    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c1", create: async () => "x", update: async () => {} }),
+    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c1", create: async () => "x", update: async () => {}, remove: async () => {} }),
   })
   const draws: BacklogDraw[] = []
   const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
@@ -650,6 +655,68 @@ test("a file-and-spec request that is no request, or names a repository Backlog 
   expect(refusalOf("spec-x-2")).toMatchObject({ state: "refused", refusal: expect.stringContaining("elsewhere is not a repository Backlog specs in; it specs in monorepo") })
   expect(created).toBe(0)
   expect(f.kit.conversations.filter((each) => each.displayName.startsWith("Spec ·"))).toEqual([])
+})
+
+const outcomeOf = (f: Awaited<ReturnType<typeof fixture>>, asker: string, id: string) => f.requests.props(asker).asked.find((request) => request.id === id)!.outcome
+
+test("Day's withdraw-ticket deletes a ticket Backlog filed for it through file-and-spec, archives the spec conversation on it, and is settled naming the ticket; asked again, it answers the same and deletes nothing twice", async () => {
+  const f = await fixture()
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header" }, id: "spec-h-1" })
+  await f.loop()
+  const { sessionId } = (outcomeOf(f, "day", "spec-h-1") as { result: { sessionId: string } }).result
+  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-h-1" })
+  await f.loop()
+  expect(outcomeOf(f, "day", "undo-h-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
+  expect(f.happened).toEqual([{ kind: "removed", ticket: "THE-100" }])
+  expect(f.archived).toEqual([sessionId])
+  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-h-2" })
+  await f.loop()
+  expect(outcomeOf(f, "day", "undo-h-2")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
+  expect(f.happened).toEqual([{ kind: "removed", ticket: "THE-100" }])
+})
+
+test("a ticket Day had filed through file-ticket is withdrawn the same way, with no conversation to archive", async () => {
+  const f = await fixture()
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A thought" }, id: "file-1" })
+  await f.loop()
+  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-1" })
+  await f.loop()
+  expect(outcomeOf(f, "day", "undo-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
+  expect(f.happened).toEqual([{ kind: "removed", ticket: "THE-100" }])
+  expect(f.archived).toEqual([])
+})
+
+test("withdraw-ticket is Day's alone, of a ticket Backlog filed for Day: another station's ask, a ticket Backlog never filed, one it filed for another station, and a shape that is not one are refused saying why, and nothing is deleted", async () => {
+  const f = await fixture()
+  const day = f.requests.handle("day")
+  const workers = f.requests.handle("workers")
+  await workers.open({ to: "backlog", kind: FILE_TICKET, input: { title: "Workers' thought" }, id: "file-w" })
+  await f.loop()
+  await workers.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-w" })
+  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-other" })
+  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-1" }, id: "undo-never" })
+  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { id: "THE-1" }, id: "undo-shape" })
+  await f.loop()
+  expect(outcomeOf(f, "workers", "undo-w")).toMatchObject({ state: "refused", refusal: "Only day withdraws a ticket, on Brian's undo there." })
+  expect(outcomeOf(f, "day", "undo-other")).toMatchObject({ state: "refused", refusal: "Backlog withdraws only a ticket it filed for day, and it did not file THE-100 for day." })
+  expect(outcomeOf(f, "day", "undo-never")).toMatchObject({ state: "refused", refusal: "Backlog withdraws only a ticket it filed for day, and it did not file THE-1 for day." })
+  expect(outcomeOf(f, "day", "undo-shape")).toMatchObject({ state: "refused", refusal: "A withdraw-ticket request names one ticket by its key, { key }." })
+  expect(f.happened).toEqual([])
+})
+
+test("what Backlog filed for Day is a file of its own: a Backlog built again over the same state root still withdraws it", async () => {
+  const f = await fixture()
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A thought" }, id: "file-1" })
+  await f.loop()
+  const removed: string[] = []
+  const again = createBacklogContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { checkouts: { ready: async () => null, warm: async () => {}, settled: async () => {} }, tickets: () => ({ name: "Linear · THE", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async (id) => { removed.push(id) } }) })
+  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-1" })
+  await again.loop!.run({ draw: async () => {}, manage: () => ({ retire: async () => {} }), requests: f.requests.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], ...f.requests.props("backlog") })
+  expect(outcomeOf(f, "day", "undo-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
+  expect(removed).toEqual(["THE-100"])
 })
 
 test("each tick keeps the shared checkout of Backlog's repository warm", async () => {

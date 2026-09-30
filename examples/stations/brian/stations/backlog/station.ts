@@ -1,11 +1,11 @@
 // station.ts — the one that declares the station to Tend: Brian's presses, the agents' verbs (every one `access: "all"` — a builder is a Workers session, and the daemon reaches an agent of another station only at `all` — but `writeSpec`, a spec conversation's own), `report`, and `ask`/`answer` from lib/asks, over one store built once from the Io (`io.ts`) and drawn by `draw.ts`; the spec conversations (`conversation.ts`) read the repository through one shared checkout (lib/shared-checkout).
 //
 //   sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← station
-//   builders · filters · report · asks · io · draw · action-inputs beside (each imports only to its left)
+//   builders · filters · report · asks · io · draw · action-inputs · filed · withdraw beside (each imports only to its left)
 
 import { dirname, join } from "node:path"
 
-import { defineStation, type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend"
+import { defineStation, type ActionProps, type ActionSection, type ContextRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -13,6 +13,7 @@ import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
 import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, isSpecConversation, withConversations, type ConversationTicket, type Seed } from "./conversation"
 import { backlogDrawOf } from "./draw"
+import { filedRecord } from "./filed"
 import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { answerIn, askActions } from "./lib/asks-actions"
@@ -26,7 +27,7 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { isManagedRepository } from "./lib/managed-repositories"
-import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME, type FiledAndSpeccing } from "./lib/published-items"
+import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME, WITHDRAW_TICKET, type FiledAndSpeccing } from "./lib/published-items"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
@@ -43,6 +44,7 @@ import { settingsOf, type Settings } from "./settings"
 import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
+import { answerWithdraw } from "./withdraw"
 
 export type { Row } from "./view"
 export type BacklogDraw = BacklogDrawLike
@@ -60,16 +62,20 @@ export type BacklogSeams = {
 
 const FILTERS_FILE = "backlog.filters.json"
 const REPORT_APPLIES_FILE = "backlog.report-applies.json"
+const FILED_FILE = "backlog.filed.json"
 const RESOLVES_PER_TICK = 10
 
 const wordsOf = (input: unknown): string | null => (isRecord(input) && isString(input.words) ? input.words : null)
 const titleOf = (input: unknown): string => (isRecord(input) && isString(input.title) ? input.title : "")
 const conversationTicketOf = (ticket: Ticket): ConversationTicket => ({ id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url })
 const sessionIdOf = (caller: ActionProps["caller"]): string | null => (caller.kind === "agent" ? caller.sessionId : null)
+const NO_ASKER = ""
+const askerOf = (request: Pick<ContextRequest, "from">): string => (request.from.kind === "context" ? request.from.contextId : NO_ASKER)
 
 export const createBacklogStation = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: BacklogSeams = {}) => {
   const stationId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
+  const dayId = profile.state.stationId("day")
   const { delegation } = createProfileWorkers(profile, { namespace: "backlog", ...seams.workers })
   const now = seams.now ?? (() => Date.now())
   const stamp = () => new Date(now()).toISOString()
@@ -137,6 +143,16 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
+  /** Which tickets Backlog filed for which station: what a withdraw is checked against. */
+  const filed = filedRecord(join(dirname(settings.statePath), FILED_FILE))
+  /** A ticket filed on a station's ask, recorded as that station's. */
+  const fileFor = async (standing: Store, title: string, repository: string, request: Pick<ContextRequest, "from">) => {
+    const ticket = await fileTicket(title, { create: standing.actions.create, label: standing.io.tickets.name, repository })
+    const asker = askerOf(request)
+    if (asker !== NO_ASKER) await filed.file(ticket.item.key, asker)
+    return ticket
+  }
+
   /** A ticket another station asked Backlog to file on Brian's press there, filed with Backlog's own source. */
   const settleFiles = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, FILE_TICKET, carried)) {
@@ -144,7 +160,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       if (!(await isStillPending(pass.tend.requests, request.id))) continue
       let answer: Answer<unknown>
       try {
-        answer = { result: await fileTicket(titleOf(request.input), { create: standing.actions.create, label: standing.io.tickets.name, repository: settings.workspaceRepo }) }
+        answer = { result: await fileFor(standing, titleOf(request.input), settings.workspaceRepo, request) }
       } catch (error) {
         answer = { refusal: messageOf(error) }
       }
@@ -199,16 +215,16 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const ticketNamed = async (standing: Store, id: string): Promise<ConversationTicket> => conversationTicketOf(standing.subjectOf(id)?.ticket ?? (await standing.io.tickets.read(id)))
 
   /** A ticket another station asked Backlog to file and spec with Brian: filed as `file-ticket` files, then the conversation opened on it with the notes; the answer names both. */
-  const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, input: unknown): Promise<Answer<FiledAndSpeccing>> => {
-    const asked = decodeFileAndSpec(input)
+  const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, request: Pick<ContextRequest, "from" | "input">): Promise<Answer<FiledAndSpeccing>> => {
+    const asked = decodeFileAndSpec(request.input)
     if (asked === null) return { refusal: "A file-and-spec request carries a title, and at most notes and a repository, within 16 KiB." }
     const repository = asked.repository ?? settings.workspaceRepo
     if (!isManagedRepository(repository, profile.repositories.catalog)) return { refusal: `${repository} is not a repository Backlog specs in; it specs in ${Object.keys(profile.repositories.catalog).join(", ")}.` }
-    const filed = await fileTicket(asked.title, { create: standing.actions.create, label: standing.io.tickets.name, repository })
-    const ticket = { id: filed.item.id, title: filed.item.title, body: "", url: null }
+    const filing = await fileFor(standing, asked.title, repository, request)
+    const ticket = { id: filing.item.id, title: filing.item.title, body: "", url: null }
     try {
       const { sessionId } = await openConversation(tend, ctx, { ticket, notes: asked.notes ?? "" }, repository)
-      return { result: { ...filed, sessionId } }
+      return { result: { ...filing, sessionId } }
     } catch (error) {
       return { refusal: `Filed ${ticket.id} on ${standing.io.tickets.name}, but the spec conversation did not open: ${messageOf(error)}` }
     }
@@ -218,12 +234,38 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       if (await isStillPending(pass.tend.requests, request.id)) {
         let answer: Answer<unknown>
         try {
-          answer = await fileAndSpec(standing, pass.tend as BacklogTend, ctx, request.input)
+          answer = await fileAndSpec(standing, pass.tend as BacklogTend, ctx, request)
         } catch (error) {
           answer = { refusal: messageOf(error) }
         }
         const stands = await settle(pass, request.id, answer)
         if (!stands && "result" in answer) console.error(`[${contextId}] ${request.id} was answered while its ticket was filed and specced; both stand: ${JSON.stringify(answer.result)}`)
+      }
+    }
+  }
+
+  /** Day's undo of what had Backlog file a ticket: the ticket removed from the source and the spec conversation on it archived, only when Backlog filed it for Day (withdraw.ts). */
+  const settleWithdraws = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {
+    const tend = pass.tend as BacklogTend
+    const closeConversation = async (key: string) => {
+      const standingOn = conversationOn(ctx.sessions, key)
+      if (standingOn === undefined) return
+      try {
+        await tend.sessions.archive(standingOn.id)
+      } catch (error) {
+        throw new Error(`Deleted ${key} on ${standing.io.tickets.name}, but its spec conversation did not close: ${messageOf(error)}`)
+      }
+    }
+    for (const request of waiting(pass, WITHDRAW_TICKET, carried)) {
+      if (await isStillPending(pass.tend.requests, request.id)) {
+        let answer: Answer<unknown>
+        try {
+          answer = await answerWithdraw(request, { asker: dayId, filed, remove: (key) => standing.io.tickets.remove(key), closeConversation })
+        } catch (error) {
+          answer = { refusal: messageOf(error) }
+        }
+        if ("result" in answer) standing.quicken()
+        await settle(pass, request.id, answer)
       }
     }
   }
@@ -294,8 +336,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         await settleFiles(standing, pass, carried)
         await settleFileAndSpecs(standing, pass, ctx, carried)
         await settleReportApplies(standing, pass, ctx, carried)
+        await settleWithdraws(standing, pass, ctx, carried)
         /* Backlog reads no other request: one of any other kind is refused, saying so. */
-        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT], "Backlog"))
+        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, WITHDRAW_TICKET], "Backlog"))
         await quietly(checkouts.warm(settings.workspaceRepo))
         await tend.draw(drawOf(standing))
       },

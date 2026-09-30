@@ -88,4 +88,6 @@ export type TicketSource = {
   /** Makes the ticket and answers its id. */
   create: (draft: Draft) => Promise<string>
   update: (id: string, patch: Patch) => Promise<void>
+  /** Takes the ticket out of the source as the source deletes: Linear's trash, which a person can still restore from. */
+  remove: (id: string) => Promise<void>
 }

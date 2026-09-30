@@ -65,6 +65,11 @@ export const UPDATE_MUTATION = `mutation BacklogUpdate($id: String!, $input: Iss
   issueUpdate(id: $id, input: $input) { success }
 }`
 
+/** Linear's delete moves the issue to its trash, restorable there for 30 days; `permanentlyDelete` is an admin's and never sent. */
+export const DELETE_MUTATION = `mutation BacklogDelete($id: String!) {
+  issueDelete(id: $id) { success }
+}`
+
 const invalid = (): never => { throw new Error("Linear returned an invalid response.") }
 
 type Node = Record<string, unknown>
@@ -336,6 +341,12 @@ export const linearSource = ({ runner, team, now = Date.now }: LinearOptions): T
     if (!isRecord(data.issueUpdate) || data.issueUpdate.success !== true) return invalid()
   }
 
+  const remove = async (id: string): Promise<void> => {
+    const data = await api(DELETE_MUTATION, { id: await uuidOf(id) })
+    if (!isRecord(data.issueDelete) || data.issueDelete.success !== true) return invalid()
+    uuids.delete(id)
+  }
+
   return {
     name: `Linear · ${team}`,
     list,
@@ -345,5 +356,6 @@ export const linearSource = ({ runner, team, now = Date.now }: LinearOptions): T
     comment,
     create,
     update,
+    remove,
   }
 }
