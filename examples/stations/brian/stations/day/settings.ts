@@ -1,4 +1,4 @@
-// settings.ts — what Day is told: the zone it keeps time in (its own setting until the daemon holds one for every station), the working hours the rail draws, the time Wrap up runs at (the end of the working hours unless set), the repository a named block's worker starts in when what was published places it nowhere, and where its store lives. Imports lib/private-state, memory and time.
+// settings.ts — what Day is told: the zone it keeps time in (its own setting until the daemon holds one for every station), the working hours the rail draws, the time Wrap up runs at (the end of the working hours unless set), the hour Night ends itself (07:00 unless set), the repository a named block's worker starts in when what was published places it nowhere, and where its store lives. Imports lib/private-state, memory, night and time.
 
 import { join } from "node:path"
 
@@ -6,6 +6,7 @@ import { setting, settingsOf, type SettingsOf } from "tend"
 
 import { stateRoot } from "./lib/private-state"
 import { STATE } from "./memory"
+import { DEFAULT_NIGHT_ENDS } from "./night"
 import { isLocalTime, planningClockOf, type LocalTime } from "./time"
 
 export const DAY_CORE_SETTINGS = {
@@ -13,6 +14,7 @@ export const DAY_CORE_SETTINGS = {
   hours: setting.text({ title: "Working hours — HH:MM–HH:MM in that zone", default: "09:00–17:00" }),
   wrapUp: setting.text({ title: "Wrap up — HH:MM; empty ends with the working hours", default: "" }),
   repository: setting.text({ title: "Default repository — one Workers manages", default: "" }),
+  nightEnds: setting.text({ title: "Night ends — HH:MM in that zone", default: DEFAULT_NIGHT_ENDS }),
 }
 
 /** The shipped station offers gog; Day's core accepts other calendar ports. */
@@ -25,7 +27,7 @@ export const DAY_SETTINGS = {
 /** The rail's edges, two local times on the planning day. */
 export type WorkingHours = { from: LocalTime; to: LocalTime }
 
-export type DaySettings = Omit<SettingsOf<typeof DAY_CORE_SETTINGS>, "hours" | "wrapUp"> & { hours: WorkingHours; wrapUp: LocalTime; statePath: string }
+export type DaySettings = Omit<SettingsOf<typeof DAY_CORE_SETTINGS>, "hours" | "wrapUp" | "nightEnds"> & { hours: WorkingHours; wrapUp: LocalTime; nightEnds: LocalTime; statePath: string }
 export type GogDaySettings = DaySettings & Pick<SettingsOf<typeof DAY_SETTINGS>, "googleAccount" | "calendarId">
 
 const WORKING_HOURS = /^(\d{2}:\d{2})[–-](\d{2}:\d{2})$/
@@ -44,10 +46,15 @@ const wrapUpOf = (text: string, hours: WorkingHours): LocalTime => {
   return text
 }
 
+const nightEndsOf = (text: string): LocalTime => {
+  if (!isLocalTime(text)) throw new Error(`Day's Night end is HH:MM — got ${JSON.stringify(text)}.`)
+  return text
+}
+
 const withDayClock = <T extends SettingsOf<typeof DAY_CORE_SETTINGS>>(declared: T, environment: Readonly<Record<string, string | undefined>>) => {
   planningClockOf(declared)
   const hours = workingHoursOf(declared.hours)
-  return { ...declared, hours, wrapUp: wrapUpOf(declared.wrapUp, hours), statePath: join(stateRoot(environment, "day"), STATE.name) }
+  return { ...declared, hours, wrapUp: wrapUpOf(declared.wrapUp, hours), nightEnds: nightEndsOf(declared.nightEnds), statePath: join(stateRoot(environment, "day"), STATE.name) }
 }
 
 export const dayCoreSettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>> = process.env): DaySettings =>

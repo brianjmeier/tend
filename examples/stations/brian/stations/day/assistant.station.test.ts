@@ -84,9 +84,11 @@ const propsWith = (sessions: SessionSummary[], caller: { kind: "user" } | { kind
   ({ machine: "m", id: "day", title: "Day", sessions, requests: [], asked: [], caller }) as never
 const loopProps = (sessions: SessionSummary[]) => ({ machine: "m", id: "day", title: "Day", sessions, requests: [], asked: [] }) as never
 
+/* A deadline, not a count of turns: the report and the plan fsync their files, which a loaded machine makes slower than any fixed number of turns. */
 const waitFor = async (ready: () => boolean | Promise<boolean>): Promise<void> => {
-  for (let tries = 0; !(await ready()); tries += 1) {
-    if (tries > 2_000) throw new Error("waited too long")
+  const deadline = Date.now() + 5_000
+  while (!(await ready())) {
+    if (Date.now() > deadline) throw new Error("waited too long")
     await new Promise<void>((resolve) => setImmediate(resolve))
   }
 }

@@ -54,6 +54,13 @@ describe("Wrap up files what finished and moves what is left over to Later", () 
     expect(wrapped.state.starts).toEqual(day.starts)
   })
 
+  test("a block on tonight's list stays in the day for Night to start (slice 8)", () => {
+    const listed: State = { ...day, night: { ...day.night, list: [{ ref: { kind: "block", id: "b-loop" }, note: "", at: at("16:00") }] } }
+    const kept = wrapUp(listed, clock, NO_ITEMS, FIVE)
+    expect(kept.state.blocks.map((each) => each.id)).toContain("b-loop")
+    expect(kept.state.later.map((row) => row.id)).toEqual(["b-notes"])
+  })
+
   test("what finished is filed to the Log, and stays drawn where it stood today", () => {
     expect(wrapped.state.blocks).toContainEqual(WIRE)
     expect(wrapped.state.log).toEqual([

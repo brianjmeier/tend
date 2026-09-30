@@ -1,4 +1,4 @@
-// presentation.ts — the one drawn shape the page reads (`DayDrawLike`) — a worker's proposed north among it —, the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle, the icon, Day's entries in the station's one ⋯). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
+// presentation.ts — the one drawn shape the page reads (`DayDrawLike`) — a worker's proposed north among it —, the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle — Night's while it is on —, the icon — the sun, or the moon at night —, Day's entries in the station's one ⋯). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
 
 import type { ContextMenuEntry, StationPresenter, IconName, LifeState, RailBounds } from "tend/kit"
 
@@ -169,6 +169,12 @@ export const NO_DRAWN_ASSISTANT: DrawnAssistant = { isWired: false, proposals: [
 export const TAKE_PRESS: DrawnPress = { action: "takeDayProposal", label: "Take", icon: "check" }
 export const DROP_PROPOSAL: DrawnMenuItem = { label: "Drop", action: "dropDayProposal", danger: true }
 
+/** A thing on tonight's list: its title, its state word leading the line with why after it, and its ⋯. */
+export type DrawnTonight = { readonly id: string; readonly title: string; readonly state: LifeState; readonly headline: string; readonly headlineTone: Tone; readonly menu: readonly DrawnMenuItem[] }
+/** Night as the page sees it (slice 8): the rail's side, the hour it ends, what the shell's subtitle says while it is on, tonight's list, and Good night — Wrap up's second pill. */
+export type DrawnNight = { readonly mode: "day" | "night"; readonly untilLabel: string; readonly subtitle: string; readonly rows: readonly DrawnTonight[]; readonly goodNight: DrawnPress }
+export const NO_DRAWN_NIGHT: DrawnNight = { mode: "day", untilLabel: "", subtitle: "", rows: [], goodNight: { action: "night", label: "Good night", icon: "moon" } }
+
 export type DayDrawLike = {
   readonly day: {
     /** `Mon 21 Sep`, in Day's zone. */
@@ -211,6 +217,8 @@ export type DayDrawLike = {
   readonly log: DrawnLog
   /** Absent on a draw from before the assistant (Q1). */
   readonly assistant?: DrawnAssistant
+  /** Absent on a draw from before Night (slice 8). */
+  readonly night?: DrawnNight
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
@@ -224,6 +232,8 @@ export const dayDrawOf = (draw: unknown): DayDrawLike | null => {
 export const LEGEND = "↑↓ move · ↵ open ⌥↵ open beside · double-click a block: Open its workers · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up"
 
 export const AFK_MODES: readonly { readonly value: "off" | "on"; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
+
+export const NIGHT_MODES: readonly { readonly value: DrawnNight["mode"]; readonly label: string }[] = [{ value: "day", label: "Day" }, { value: "night", label: "Night" }]
 
 /** The words a count earns, none when it is zero. */
 const unlessNone = (count: number, words: string): string[] => (count === 0 ? [] : [words])
@@ -260,11 +270,14 @@ export const dayMenuOf = (wrapUp: DrawnPress, hasAssistant = false): ContextMenu
   { id: "settings", label: "Settings", opens: DAY_OPENS.settings, group: "reads" },
 ]
 
-/* Q10: Day wears the sun; Night will turn it to the moon. */
-const DAY_ICON: IconName = "sun"
+/* Q10: Day wears the sun, and the moon while Night is on. */
+export const NIGHT_ICON: Readonly<Record<DrawnNight["mode"], IconName>> = { day: "sun", night: "moon" }
+
+const subtitleOf = (drawn: DayDrawLike, night: DrawnNight): string => (night.mode === "night" ? night.subtitle : crumbOf(drawn).crumb)
 
 export const presentDay: StationPresenter = ({ draw }) => {
   const drawn = dayDrawOf(draw)
   if (drawn === null) return {}
-  return { subtitle: crumbOf(drawn).crumb, icon: DAY_ICON, menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired) }
+  const night = drawn.night ?? NO_DRAWN_NIGHT
+  return { subtitle: subtitleOf(drawn, night), icon: NIGHT_ICON[night.mode], menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired) }
 }

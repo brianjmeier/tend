@@ -70,6 +70,19 @@ function ChangeEditor({ change, onChange, onRemove, disabled }: {
 	)
 }
 
+/** Night's record (slice 8), listed by Day above the sweep's recap: what waits first, then what ran. */
+function LastNight({ lines }: { readonly lines: readonly string[] }) {
+	if (lines.length === 0) return null
+	return (
+		<section aria-labelledby="report-last-night-title" data-report-last-night="" className="flex flex-col gap-1">
+			<h3 id="report-last-night-title" className="text-row-title font-semibold">Last night</h3>
+			<ul className="flex flex-col gap-1 text-note text-ink">
+				{lines.map((line, index) => <li key={`${index}:${line}`}>{line}</li>)}
+			</ul>
+		</section>
+	)
+}
+
 export function ReportDraftView({ draft, onEdit, editingDisabled = false, onApply, applying = false, applyState, unsavedEdits = false }: ReportDraftViewProps) {
 	const phone = useScreen().kind === "phone"
 	const editRecap = (recap: string) => onEdit({ recap, changes: draft.changes })
@@ -102,6 +115,7 @@ export function ReportDraftView({ draft, onEdit, editingDisabled = false, onAppl
 				<span className="font-mono text-fact text-muted">Revision {draft.revision}</span>
 			</header>
 			<SourceFreshness draft={draft} />
+			<LastNight lines={draft.lastNight ?? []} />
 			<label className={LABEL}>Recap<textarea aria-label="Report recap" className={TEXTAREA} disabled={editingDisabled} value={draft.recap} onInput={(event) => editRecap(event.currentTarget.value)} /></label>
 			<section aria-labelledby="report-changes-title" className="flex flex-col gap-3">
 				<div className="flex items-baseline justify-between gap-2">

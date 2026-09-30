@@ -36,6 +36,11 @@ const STATE: State = {
   assistantProposals: [{ id: "dp-1", kind: "block", title: "Review the intake", start: utc("2026-09-23T19:00:00Z"), end: utc("2026-09-23T20:00:00Z"), later: "", goalId: "", reason: "It fits before Wrap up.", at: utc("2026-09-23T11:05:00Z"), cut: "cut-1" }],
   specs: [{ id: "spec-l1", title: "Intake notes", later: "l1", state: "speccing", key: "ONE-9", sessionId: "s-spec", reason: "", at: utc("2026-09-23T13:00:00Z") }],
   lands: [{ block: "b1", id: "land-b1", state: "accepted", reason: "", prs: [11, 12], at: utc("2026-09-23T13:10:00Z") }],
+  night: {
+    list: [{ ref: { kind: "ticket", id: "t-9" }, note: "", at: utc("2026-09-23T21:00:00Z") }],
+    window: { id: "n-1", epoch: "n-1", from: utc("2026-09-24T00:00:00Z"), until: utc("2026-09-24T10:00:00Z"), afkEpoch: "afk-1", endedAt: utc("2026-09-24T10:00:00Z"), endedBy: "the set hour" },
+    started: [{ epoch: "n-1", item: "ticket:t-9", title: "Intake notes", block: "b-9", requestId: "night-a-b", refusal: "", at: utc("2026-09-24T00:00:00Z") }],
+  },
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -69,8 +74,18 @@ describe("nothing in the store is a wall-clock string", () => {
       assistantProposals: [{ id: "dp-1", kind: "block", title: "Review the intake", start: "2026-09-23T19:00:00.000Z", end: "2026-09-23T20:00:00.000Z", later: "", goalId: "", reason: "It fits before Wrap up.", at: "2026-09-23T11:05:00.000Z", cut: "cut-1" }],
       specs: [{ id: "spec-l1", title: "Intake notes", later: "l1", state: "speccing", key: "ONE-9", sessionId: "s-spec", reason: "", at: "2026-09-23T13:00:00.000Z" }],
       lands: [{ block: "b1", id: "land-b1", state: "accepted", reason: "", prs: [11, 12], at: "2026-09-23T13:10:00.000Z" }],
+      night: {
+        list: [{ ref: { kind: "ticket", id: "t-9" }, note: "", at: "2026-09-23T21:00:00.000Z" }],
+        window: { id: "n-1", epoch: "n-1", from: "2026-09-24T00:00:00.000Z", until: "2026-09-24T10:00:00.000Z", afkEpoch: "afk-1", endedAt: "2026-09-24T10:00:00.000Z", endedBy: "the set hour" },
+        started: [{ epoch: "n-1", item: "ticket:t-9", title: "Intake notes", block: "b-9", requestId: "night-a-b", refusal: "", at: "2026-09-24T00:00:00.000Z" }],
+      },
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
+  })
+
+  test("a Day file written before Night reads back with an empty list and no night", () => {
+    const { night: _older, ...legacy } = encodeState(STATE)
+    expect(decodeState(legacy).night).toEqual({ list: [], started: [] })
   })
 
   test("queued Calendar writes survive restart and an older Day store starts with an empty outbox", () => {

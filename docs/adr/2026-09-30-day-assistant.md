@@ -128,3 +128,104 @@ Brian ruled on 2026-09-30:
   the assistant proposes Goal lines instead. A worker's `proposeGoal` keeps
   its roster-stamped path, and the assistant's `proposeGoal` files a Day
   proposal.
+
+## Night (slice 8, Q5–Q7 and Q10)
+
+Brian ruled on 2026-09-30 that Night is Day turned into a full-AFK mode
+that works, without him, only the items he agreed for the night:
+
+- Q5: Night does not merge.
+- Q6: Only the items Brian pressed **Tonight** on run. The assistant may
+  propose candidates, and each must first pass a deterministic check.
+- Q7: There is no concurrency limit. Everything he chose runs at once.
+- Q10: The station's icon becomes the moon while Night is on.
+
+### Decision
+
+1. **Tonight's list lives in `day.json`** as `night.list`. Each item
+   references a block, a Later row or a Backlog ticket or project
+   (`{kind, id}`), and it may carry a brief. A Day file written before
+   Night reads back with an empty list. The list sits outside the edit
+   history, as Goals do.
+2. **One `if` decides eligibility** (`tonightRefusalOf`). The checks run in
+   order, and the first that fails gives the reason:
+   - it is not an AFK break;
+   - it is not a Land block, because PRs lands those and Night never
+     merges;
+   - it is not done;
+   - it is named by a ticket or project, or it carries a brief;
+   - its repository resolves the way Start resolves it;
+   - Backlog is not still filing it;
+   - no spec asked of Backlog about it is still unanswered;
+   - its worker is not already running.
+
+   The same check runs on Brian's **Tonight** press (a block's or Later
+   row's ⋯), when the assistant files `proposeTonight` (a new kind in the
+   TAKES table), when Brian takes that proposal, and again when Night starts
+   the item.
+3. **Good night opens a window.** Brian presses **Good night** on the Wrap
+   up band, or **Night** on the header rail `Day · Night`. Day saves
+   `night.window` as `{id, epoch, from, until, afkEpoch}`. `until` is the
+   next occurrence of the `nightEnds` setting (default 07:00 in Day's
+   zone). Day turns AFK on through `turnAfkOn`, so doubles answer every
+   worker as they do on any AFK. If AFK is already on, that window is kept.
+4. **Day's code starts the items, never a double.** In one pass,
+   `nightStartsOf` stamps every item not yet started this night:
+   - a block keeps its place;
+   - a Later row, or a Backlog item, is placed as a block spanning the
+     night.
+
+   Each item is stamped `asked` under the request id
+   `night-<epoch hash>-<item hash>` and recorded in `night.started`. The
+   pass runs on the press and on every tick, so an item added during the
+   night starts on the next tick, and it is idempotent per item per night.
+   A request that never reached Workers is asked again by `hearStarts`
+   under the same id, with the same brief. Night's own placements stay out
+   of the edit history.
+5. **The builder hears only task instructions.** The delegate brief gains
+   the item's brief (quoted as data) and one line: "Leave the pull request
+   open for review; do not merge it or turn on auto merge." Nothing tells a
+   worker that it is night or where Brian is (v9).
+6. **Night ends itself (v23).** Every tick checks `now >= until`, and a
+   managed timer armed for `until` checks it too, so a daemon restarted
+   past the hour ends the night on its first tick. The window is recorded
+   as ending at the hour, not at the restart. **Day** on the rail or
+   **Back** ends it at once. Ending does four things:
+   - it closes the window (`endedAt`, `endedBy`);
+   - it closes AFK through `back`, and the doubles hand over as they do on
+     any Back;
+   - it takes what started off the list, and keeps what did not start for
+     another night;
+   - it starts nothing more. Workers already running keep running.
+7. **Night never merges (Q5).** No Night path opens a `land` request. While
+   Night is on, the `land` action refuses any caller that is not Brian
+   (`landRefusalOf`), and Brian's own press still lands. Land blocks are
+   not eligible for Tonight.
+8. **The moon (Q10).** Day's draw carries `night: {mode, untilLabel,
+   subtitle, rows, goodNight}`. `presentDay` returns icon `moon` and the
+   subtitle `Night until 07:00 · N running` while Night is on, and the sun
+   and the crumb otherwise.
+9. **The morning reads last night.** `lastNightLinesOf` builds the lines
+   deterministically from the last window, if it ended less than a day ago.
+   It lists, in this order:
+   - the window;
+   - what waits on Brian;
+   - each item started, in the state words Waiting · Running · Held · Done
+     · Not started, taken from Workers' feed;
+   - the PRs whose head moved inside the window, from `pr-items`;
+   - the doubles' answered, held and declined counts, which Catch up
+     verifies against the grant ledger for the night's AFK epoch.
+
+   The 08:00 report keeps these lines as `lastNight` beside the sweep's
+   recap. The assistant's morning prompt and its `read` carry the same
+   lines, and the assistant puts them into its own words.
+
+### Not chosen
+
+- **A concurrency number on the list** (the proposal's lean). Q7 ruled it
+  out: everything on the list runs at once.
+- **Night starting at a set time without a press.** Only Good night or the
+  rail turns it on, so the night's list is always something Brian agreed
+  to that evening.
+- **Moving Tonight blocks to Later at Wrap up.** Wrap up keeps a block that
+  is on tonight's list in the day, so Night can start it where it stands.

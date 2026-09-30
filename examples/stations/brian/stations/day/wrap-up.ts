@@ -1,4 +1,4 @@
-// wrap-up.ts — the day's end, once per planning day, on Brian's press or in the hour after the scheduled Wrap up time. A later return leaves the choice to Brian on Day. Unfinished blocks without a running Worker go to Later; running work stays. No Tend import.
+// wrap-up.ts — the day's end, once per planning day, on Brian's press or in the hour after the scheduled Wrap up time. A later return leaves the choice to Brian on Day. Unfinished blocks without a running Worker go to Later; running work stays, and so does a block on tonight's list (slice 8). No Tend import.
 
 import { isNameDone, overlaps, titleOf, type Block } from "./block"
 import { laterRowOf } from "./later"
@@ -6,6 +6,7 @@ import type { Items } from "./lib/published-items"
 import { lineOf, refersTo, type LogLine } from "./log"
 import { hasRunOn, ranOn, type State } from "./memory"
 import { latestName } from "./names"
+import { isOnTonight } from "./night"
 import { isStarting, startOf } from "./start"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
 import { acted } from "./undo"
@@ -36,9 +37,10 @@ export const wrapUp = (state: State, clock: PlanningClock, items: Items, at: Ins
   const today = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end))
   const isDone = (block: Block): boolean => isNameDone(latestName(block.name, items))
   const isRunning = (block: Block): boolean => isStarting(startOf(state.starts, block.id))
+  const isTonight = (block: Block): boolean => isOnTonight(state.night, { kind: "block", id: block.id })
   const previouslyLogged = new Set(state.log.filter((line) => line.what.startsWith("done · ") && line.refers.kind === "block" && clock.dayOf(line.at) === day).map((line) => line.refers.id))
   const finished = today.filter((block) => isDone(block) && !previouslyLogged.has(block.id))
-  const leftovers = today.filter((block) => !isDone(block) && !isRunning(block))
+  const leftovers = today.filter((block) => !isDone(block) && !isRunning(block) && !isTonight(block))
   const rows = leftovers.map((block) => laterRowOf(block, at, false))
   const leaving = new Set(leftovers.map((block) => block.id))
   const summary = `${WRAPPED_UP} · ${leftovers.length} to Later · ${finished.length} to the log`

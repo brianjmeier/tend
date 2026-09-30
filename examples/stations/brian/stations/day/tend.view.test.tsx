@@ -1878,3 +1878,53 @@ describe("a Land block (slice 7)", () => {
     expect(dispatched).toHaveLength(1)
   })
 })
+
+describe("Night (slice 8)", () => {
+  const nightRailOf = (slot: HTMLElement): HTMLElement => slot.querySelector("[data-night-rail]") as HTMLElement
+  const tonight = {
+    mode: "day" as const, untilLabel: "", subtitle: "",
+    rows: [
+      { id: "block:b-wire", title: "Wire the day cut", state: "resting" as const, headline: "Waiting", headlineTone: "none" as const, menu: [{ label: "Remove from Tonight", action: "untonight" }] },
+      { id: "later:l-idea", title: "Tidy the notes", state: "resting" as const, headline: "Waiting · Night needs a repository: attach one from its ⋯.", headlineTone: "warn" as const, menu: [{ label: "Remove from Tonight", action: "untonight" }] },
+    ],
+    goodNight: { action: "night", label: "Good night", icon: "moon" as const },
+  }
+  const on = { ...tonight, mode: "night" as const, untilLabel: "07:00", subtitle: "Night until 07:00 · 1 running", goodNight: { ...tonight.goodNight, reason: "Night is on until 07:00; Day or Back ends it." } }
+
+  test("the rail reads Day · Night: Night asks the daemon for Good night, and while on, Day ends it", async () => {
+    const off = mount({ ...draw, night: tonight })
+    fireEvent.click(within(nightRailOf(off.slot)).getByRole("radio", { name: "Night" }))
+    await waitFor(() => expect(off.dispatched).toEqual([{ action: "night", input: {} }]))
+    cleanup()
+    const night = mount({ ...draw, night: on })
+    expect(nightRailOf(night.slot).querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("Night")
+    fireEvent.click(within(nightRailOf(night.slot)).getByRole("radio", { name: "Day" }))
+    await waitFor(() => expect(night.dispatched).toEqual([{ action: "day", input: {} }]))
+  })
+
+  test("Wrap up's band carries Good night, with the moon; waiting with the reason while Night is on", () => {
+    const off = mount({ ...draw, night: tonight })
+    fireEvent.click(within(q(off.view, "[data-wrap-up]")).getByRole("button", { name: "Good night" }))
+    expect(off.dispatched).toEqual([{ action: "night", input: {} }])
+    cleanup()
+    const night = mount({ ...draw, night: on })
+    expect((within(q(night.view, "[data-wrap-up]")).getByRole("button", { name: "Good night" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("the Tonight plate lists each item with its state word leading, and Remove from Tonight waits in its ⋯", async () => {
+    const { view, dispatched } = mount({ ...draw, night: tonight })
+    expect(q(view, "[data-tonight]").textContent).toContain("Tonight")
+    expect(q(view, '[data-tonight-row="later:l-idea"]').textContent).toContain("Waiting · Night needs a repository")
+    fireEvent.click(q(view, '[data-tonight-row="block:b-wire"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Remove from Tonight" }))
+    await waitFor(() => expect(dispatched).toEqual([{ action: "untonight", input: { id: "block:b-wire" } }]))
+  })
+
+  test("an empty list draws no plate, and the shell wears the moon and Night's subtitle only while it is on", () => {
+    const { view } = mount({ ...draw, night: { ...tonight, rows: [] } })
+    expect(view.container.querySelector("[data-tonight]")).toBeNull()
+    expect(present({ draw: { ...draw, night: tonight }, sessions: [] })).toMatchObject({ icon: "sun" })
+    expect(present({ draw: { ...draw, night: on }, sessions: [] })).toMatchObject({ icon: "moon", subtitle: "Night until 07:00 · 1 running" })
+    expect(present({ draw, sessions: [] })).toMatchObject({ icon: "sun" })
+  })
+})

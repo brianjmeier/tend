@@ -97,7 +97,7 @@ const SHELF_VERBS = ["grantedFolders", "grantedFileWorker", "grantedNewFolder", 
 export const shelfOperationsOf = (workersId: string): string[] => SHELF_VERBS.map((verb) => `actions.${workersId}.${verb}`)
 
 /** Day's own verbs the assistant is granted as a session, by name. */
-export const ASSISTANT_VERBS = ["read", "recall", "remember", "workers", "readReport", "proposeBlock", "proposeLater", "proposeCut", "proposeGoal", "proposeLand", "proposeTidy", "fileAndSpec"] as const
+export const ASSISTANT_VERBS = ["read", "recall", "remember", "workers", "readReport", "proposeBlock", "proposeLater", "proposeCut", "proposeGoal", "proposeLand", "proposeTidy", "fileAndSpec", "proposeTonight"] as const
 
 /** What the assistant may reach as a session: Day's verbs above, and — Q3 — mail to exactly the workers in the feed, stamped by the daemon as the assistant's own. */
 export const assistantScopesOf = (dayId: string, workers: readonly string[]): { resources: string[]; operations: string[] }[] => [
@@ -117,13 +117,15 @@ export const assistantBriefOf = (dayId: string, workersId: string): string => [
   `Stopping a worker, archiving it or deleting its clone is never yours to do: propose it with actions.${dayId}.proposeTidy, each with the worker's session id and a one-line reason. Brian confirms each on Workers' page.`,
   `When Brian wants a ticket, ask Backlog with actions.${dayId}.fileAndSpec — a title and your notes: Backlog files it and opens a spec conversation with him. Pull requests are PRs'; read them in the day. To land one, propose a Land block with actions.${dayId}.proposeLand — its number, a span today and a reason; Brian presses Land on it. Never touch the tracker or GitHub yourself, and never ask for a land.`,
   "At Wrap up and when you plan the morning, read To close in the day: back-burner blocks past a day and Later rows older than yesterday. Name each to Brian with what you would do — Later, a tidy of its worker, a spec with Backlog, or letting it go — in one line each, and file the proposals that fit.",
-  "Never tell a worker where Brian is, whether he is at his desk, in a meeting or away, or that you are standing in for him.",
+  `Night runs, all at once, only what Brian put on tonight's list. Propose candidates with actions.${dayId}.proposeTonight — a block, a Later row or a Backlog item by its kind and id as read gives them, a one-line reason, and a brief when its name is only a line of text. Day files only what passes its check (named by a ticket or briefed, its repository known, not done, nothing asked of Backlog about it still unanswered, not already running) and tells you why when it refuses. Night never merges.`,
+  "Never tell a worker where Brian is, whether he is at his desk, in a meeting or away, that it is night, or that you are standing in for him.",
   "Write your replies and your tool inputs as short plain prose. Never paste JSON at Brian.",
 ].join("\n\n")
 
 /** The 08:00 planner's one prompt (Q4, plan B8): the cut is a conversation that ends in a proposal. */
-export const morningPlanOf = (day: PlanningDay, reportId: string): string => [
+export const morningPlanOf = (day: PlanningDay, reportId: string, lastNight: readonly string[] = []): string => [
   `Good morning. Plan today, ${day}.`,
+  ...(lastNight.length === 0 ? [] : [["Last night, as Day recorded it. Tell Brian in your own words, what waits on him first:", ...lastNight.map((line) => `  ${line}`)].join("\n")]),
   `Read the 08:00 report (actions readReport; its draft is ${reportId}), the day through read, and who is working through workers.`,
   "Then file one cut with proposeCut: the blocks you would put in today, each with a line saying why, pulling from Later and Backlog where they fit the Goals. Leave room for the meetings already on the calendar. Brian takes it or drops it on the Day page.",
   "Then tidy: go through To close and the workers, file what belongs in a folder, and propose a tidy for any worker that is done with.",
@@ -133,6 +135,7 @@ export const morningPlanOf = (day: PlanningDay, reportId: string): string => [
 export const wrapUpTidyOf = (day: PlanningDay): string => [
   `Brian wrapped up ${day}.`,
   "Read the day and the workers again. Go through To close: name each back-burner block past a day and each old Later row to Brian with what you would do, in one line each. File the workers that belong in a folder, and propose a tidy with proposeTidy for any worker that is done with.",
+  "Then propose tonight's candidates with proposeTonight, each with why in one line. Only what Brian takes runs tonight.",
 ].join("\n\n")
 
 /** The once-a-day mark Wrap up's tidy prompt is keyed by. */
@@ -176,8 +179,8 @@ const toCloseOf = (state: State, clock: PlanningClock, now: Instant): string[] =
   ...staleLaterOf(state, clock, now).map((row) => `${row.id} · ${titleOf(row.name)} · in Later since ${clock.dateOf(row.at)}`),
 ]
 
-/** The day as the assistant reads it: the time, Goals, blocks, Later, what is to close, meetings, Backlog's items, PRs' pull requests, the specs asked of Backlog and what it already proposed. Ids are there so proposals can name them. */
-export const dayProseOf = (state: State, clock: PlanningClock, now: Instant, items: Items, pending: readonly string[], prs: PrFeed): string => {
+/** The day as the assistant reads it: the time, Goals, blocks, Later, what is to close, meetings, Backlog's items, PRs' pull requests, the specs asked of Backlog, tonight's list and last night, and what it already proposed. Ids are there so proposals can name them. */
+export const dayProseOf = (state: State, clock: PlanningClock, now: Instant, items: Items, pending: readonly string[], prs: PrFeed, night: { tonight: readonly string[]; lastNight: readonly string[] } = { tonight: [], lastNight: [] }): string => {
   const today = clock.dayOf(now)
   const bounds = clock.boundsOf(today)
   const span = (from: Instant, to: Instant): string => `${clock.timeOf(from)}–${clock.timeOf(to)}`
@@ -194,6 +197,8 @@ export const dayProseOf = (state: State, clock: PlanningClock, now: Instant, ite
     ...section(`Backlog (${items.source || "no source"})`, items.items.slice(0, 80).map((item) => `${item.kind} ${item.id} · ${item.key === "" ? "" : `${item.key} `}${clipped(item.title, 120)}`)),
     ...section("Pull requests (PRs' words)", prLinesOf(prs)),
     ...section("Specs asked of Backlog", specLinesOf(state.specs)),
+    ...section("Tonight (keys name what proposeTonight takes)", night.tonight),
+    ...section("Last night", night.lastNight),
     ...section("Your proposals waiting on Brian", pending),
   ].join("\n")
 }

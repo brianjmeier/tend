@@ -24,7 +24,8 @@ export type ReportSources = {
   backlog: { source: string; publishedAt: Instant }
 }
 export type ReportInputs = ReportSources & { workers: readonly DayWorkerLifecycleFact[]; items: Items }
-export type ReportContent = { recap: string; changes: readonly ProposedBacklogChange[]; inputs: ReportInputs }
+/** `lastNight` is Night's own record, listed by Day for the morning report (slice 8); the recap stays the sweep's words. */
+export type ReportContent = { recap: string; changes: readonly ProposedBacklogChange[]; inputs: ReportInputs; lastNight?: readonly string[] }
 
 export type ReportRun = {
   key: string
@@ -47,6 +48,7 @@ export type ReportDraft = {
   recap: string
   sources: ReportSources
   changes: ProposedBacklogChange[]
+  lastNight?: string[]
 }
 export type ReportBook = { runs: ReportRun[]; drafts: ReportDraft[] }
 export const EMPTY_REPORT_BOOK: ReportBook = { runs: [], drafts: [] }
@@ -170,7 +172,12 @@ const draftFrom = (run: ReportRun, previous: ReportDraft | undefined, at: Instan
   recap: boundedProse(content.recap, "report recap", 16_000),
   sources: { workerFeed: content.inputs.workerFeed, backlog: content.inputs.backlog },
   changes: checkedChanges(content.changes, content.inputs.items),
+  ...lastNightOf(content.lastNight ?? previous?.lastNight ?? []),
 })
+
+const LAST_NIGHT_AT_MOST = 200
+
+const lastNightOf = (lines: readonly string[]): { lastNight?: string[] } => (lines.length === 0 ? {} : { lastNight: lines.slice(0, LAST_NIGHT_AT_MOST).map((line) => boundedProse(line, "last night line", 2_000)) })
 
 /** Accept externally supplied words and proposals as one draft revision. It
  * records them for review; applying anything is a separate Backlog action. */
@@ -256,6 +263,12 @@ export const proposedChangesOf = (value: unknown): ProposedBacklogChange[] => {
   return value.map(readChange)
 }
 
+const readLastNight = (value: unknown): { lastNight?: string[] } => {
+  if (value === undefined) return {}
+  if (!Array.isArray(value) || value.length > LAST_NIGHT_AT_MOST || !value.every((line) => typeof line === "string" && line.length <= 2_000)) throw new Error("A Day report's last night is malformed.")
+  return { lastNight: [...value] as string[] }
+}
+
 const readDraft = (value: unknown): ReportDraft => {
   if (!isRecord(value) || !boundedLine(value.id, ID_LIMIT * 3) || !isPlanningDay(value.day) ||
       !Number.isSafeInteger(value.revision) || (value.revision as number) < 1 ||
@@ -269,6 +282,7 @@ const readDraft = (value: unknown): ReportDraft => {
     createdAt: Date.parse(value.createdAt), updatedAt: Date.parse(value.updatedAt),
     latestRunKey: value.latestRunKey, sweepSessionId: value.sweepSessionId as string | null,
     recap: value.recap, sources: readSources(value.sources), changes: value.changes.map(readChange),
+    ...readLastNight(value.lastNight),
   }
 }
 

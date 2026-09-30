@@ -5,7 +5,7 @@ import { dayCoreSettingsOf, daySettingsOf } from "./settings"
 
 test("Day keeps its own zone, an IANA name, and its store under the state root", () => {
   const settings = daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/state" })
-  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00", repository: "", googleAccount: "", calendarId: "", statePath: join("/state", "tend", "day", "day.json") })
+  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00", repository: "", nightEnds: "07:00", googleAccount: "", calendarId: "", statePath: join("/state", "tend", "day", "day.json") })
 })
 
 test("Day without a zone does not stand: the zone is never guessed from the device", () => {
@@ -40,7 +40,7 @@ test("gog account is optional and an older Day event calendar ID remains admitte
 test("a Day station using another calendar connector has no gog settings", () => {
   expect(dayCoreSettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/state" })).toEqual({
     zone: "Europe/Madrid", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00",
-    repository: "", statePath: join("/state", "tend", "day", "day.json"),
+    repository: "", nightEnds: "07:00", statePath: join("/state", "tend", "day", "day.json"),
   })
 })
 
@@ -52,4 +52,10 @@ test("the Wrap up time is Day's own setting, a local time, by default the end of
 
 test("a Wrap up time that is not HH:MM is refused at load", () => {
   expect(() => daySettingsOf({ zone: "Europe/Madrid", wrapUp: "6pm" }, {})).toThrow("Day's Wrap up time is HH:MM — got \"6pm\".")
+})
+
+test("Night ends itself at a local time, 07:00 unless set, and one that is not HH:MM is refused at load", () => {
+  expect(daySettingsOf({ zone: "Europe/Madrid" }, {}).nightEnds).toBe("07:00")
+  expect(daySettingsOf({ zone: "Europe/Madrid", nightEnds: "06:30" }, {}).nightEnds).toBe("06:30")
+  expect(() => daySettingsOf({ zone: "Europe/Madrid", nightEnds: "dawn" }, {})).toThrow("Day's Night end is HH:MM — got \"dawn\".")
 })

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime, useScreen } from "tend/kit";
+import { ContextMenu, controlKey, type Controls, cx, HourRail, Icon, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime, useScreen } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
 import type { CalendarScreen, MeetingBand, MeetingPromptDraw } from "./calendar/screen";
@@ -15,7 +15,7 @@ import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPA
 import { matchesOf, type Pick } from "./names";
 import { needingYouOf, openingsOf, plannedGroupsOf, workersLaneOf, type PlannedEntry, type PlannedGroup } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, DAY_OPENS, LEGEND, NO_DRAWN_ASSISTANT, presentDay, type DayDrawLike, type DrawnBlock, type DrawnDayProposal, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
+import { AFK_MODES, crumbOf, DAY_OPENS, LEGEND, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnDayProposal, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
 /* Day renders one timed plan: personal blocks and blocks with Workers share the clock. Worker desks open beside Day, and the shared command center supplies attention and planning actions. The drawn words and lifecycle facts come from the trusted stations; this view keeps only selection, menus, and gestures. */
@@ -641,6 +641,7 @@ function DaySettings({ settings, onClose }: { readonly settings: NonNullable<Reg
 }
 
 const AFK_ACTION: Readonly<Record<DayDrawLike["afk"], string>> = { on: "afk", off: "back" };
+const NIGHT_ACTION: Readonly<Record<DrawnNight["mode"], string>> = { night: "night", day: "day" };
 
 /** A band's ⋯ as the kit draws it — the Wrap up band's, the AFK band's: an entry waiting on its story disabled with the reason, Settings (and Change the time) opening the settings sheet when the stage carries it, every other entry asking the daemon with nothing more. */
 const stationMenuOf = (menu: readonly DrawnMenuItem[], hasSettings: boolean, openSettings: () => void, run: (action: string) => void): MenuEntry[] =>
@@ -828,19 +829,20 @@ function BandPill({ press, controls, touch = false }: { readonly press: DrawnPre
 }
 
 /** The Wrap up band across both lanes, as the meeting band stands: the time, Wrap up, the headline, the worded pill with the sunset — a band's one-off — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
-function WrapUpBand({ band, controls, onMore }: { readonly band: DrawnWrapUp; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
+function WrapUpBand({ band, goodNight, controls, onMore }: { readonly band: DrawnWrapUp; readonly goodNight: DrawnPress; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
 	const phone = useScreen().kind === "phone";
 	if (phone) {
 		const compact = <div className="flex min-w-0 items-center gap-1 px-2 py-1">
 			<div className="min-w-0 flex-1 text-note"><span className="font-semibold text-ink">Wrap up</span><span className="block truncate text-muted" title={band.headline}>{band.headline}</span></div>
 			<BandPill press={band.press} controls={controls} />
+			<BandPill press={goodNight} controls={controls} />
 			<IconButton name="dots" label="More on Wrap up" size={13} box={28} tone="faint" onClick={onMore} />
 		</div>;
 		return band.isOnRail
 			? <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{compact}</TimeBand>
 			: <div data-wrap-up="" className={cx("mt-2 ml-[60px] overflow-hidden rounded-card border phone:ml-0", WRAP_UP_BAND)}>{compact}</div>;
 	}
-	const row = <Row name="Wrap up" state={band.state} word="" age="" hand={band.headline} trailing={spanCell(band.timeLabel)} lead={<BandPill press={band.press} controls={controls} />} atRest="more" onMore={onMore} />;
+	const row = <Row name="Wrap up" state={band.state} word="" age="" hand={band.headline} trailing={spanCell(band.timeLabel)} lead={<span className="inline-flex items-center gap-1"><BandPill press={band.press} controls={controls} /><BandPill press={goodNight} controls={controls} /></span>} atRest="more" onMore={onMore} />;
 	if (band.isOnRail) return <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{row}</TimeBand>;
 	return <div data-wrap-up="" className={cx("mt-2 ml-[60px] overflow-hidden rounded-card border", WRAP_UP_BAND)}>{row}</div>;
 }
@@ -1021,6 +1023,25 @@ function DayProposalPlate({ proposals, controls, more }: { readonly proposals: r
 			<div data-day-proposal-refusals="" className="pl-3 empty:hidden">
 				<Refusal text={takingAll.failure} />
 				{proposals.map((proposal) => [proposal.press.action, ...proposal.menu.map((item) => item.action)].map((action) => <Refusal key={`${proposal.id}:${action}`} text={controls.state(controlKey(action, proposal.id)).failure} />))}
+			</div>
+		</div>
+	);
+}
+
+/** Tonight's list (slice 8): a plate like Later's, a row per thing Brian agreed for the night, its state word leading the line — Waiting, Running, Held, Done, Not started — and Remove from Tonight in its ⋯. */
+function TonightPlate({ rows, controls, more }: { readonly rows: readonly DrawnTonight[]; readonly controls: Controls; readonly more: More }) {
+	const [isOpen, setIsOpen] = useState(true);
+	if (rows.length === 0) return null;
+	return (
+		<div data-tonight="" className="mb-2 ml-[60px] phone:ml-0">
+			<Plate label="Tonight" count={rows.length} open={isOpen} onToggle={() => setIsOpen(!isOpen)} />
+			{isOpen ? rows.map((row) => (
+				<div key={row.id} data-tonight-row={row.id}>
+					<Row name={row.title} state={row.state} word="" age="" hand={row.headline} atRest="more" onMore={more(row.id, row.menu)} />
+				</div>
+			)) : null}
+			<div data-tonight-refusals="" className="pl-3 empty:hidden">
+				{rows.map((row) => row.menu.map((item) => <Refusal key={`${row.id}:${item.action}`} text={controls.state(controlKey(item.action, row.id)).failure} />))}
 			</div>
 		</div>
 	);
@@ -1382,12 +1403,13 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const shownBlocks = onlyNeeds ? draw.blocks.filter((block) => linkedBlocks.has(block.id)) : draw.blocks;
 	const shownMeetings = onlyNeeds ? [] : draw.calendar.meetings;
 	const assistant = draw.assistant ?? NO_DRAWN_ASSISTANT;
+	const night = draw.night ?? NO_DRAWN_NIGHT;
 	const planned = plannedGroupsOf(shownBlocks, shownWorkers, shownMeetings);
 	const isVisibleOnRail = (span: Span): boolean => span.end > draw.day.rail.start && span.start < draw.day.rail.end;
 	const visiblePlanned = planned.filter((group) => isVisibleOnRail(group.span));
 	const outsidePlanned = planned.filter((group) => !isVisibleOnRail(group.span)).flatMap((group) => group.entries);
 	const wrapUpOnRail = draw.wrapUp.isOnRail && !visiblePlanned.some((group) => group.span.start < draw.wrapUp.span.end && draw.wrapUp.span.start < group.span.end);
-	const wrapUpBand = <WrapUpBand band={{ ...draw.wrapUp, isOnRail: wrapUpOnRail }} controls={controls} onMore={(event) => setBandAt({ x: event.clientX, y: event.clientY })} />;
+	const wrapUpBand = <WrapUpBand band={{ ...draw.wrapUp, isOnRail: wrapUpOnRail }} goodNight={night.goodNight} controls={controls} onMore={(event) => setBandAt({ x: event.clientX, y: event.clientY })} />;
 	const plannedCount = planned.reduce((count, group) => count + group.entries.filter((entry) => entry.kind !== "meeting").length, 0);
 	const foot = onlyNeeds ? workers.foot.filter(needsWork) : workers.foot;
 	const emptyFrom = Math.max(draw.day.now, draw.day.rail.start);
@@ -1416,6 +1438,10 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	return (
 		<>
 			<RegionActions>
+				<span data-night-rail="" className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
+					<Icon name={NIGHT_ICON[night.mode]} size={14} className="text-muted" />
+					<Segmented label="Day or Night" value={night.mode} options={NIGHT_MODES} onChange={(value) => walk(NIGHT_ACTION[value])} />
+				</span>
 				<span data-afk-rail="" className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
 					<span className="text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">AFK</span>
 					<Segmented label="AFK" value={draw.afk} options={AFK_MODES} onChange={(value) => walk(AFK_ACTION[value])} />
@@ -1447,6 +1473,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				{draw.day.now > draw.wrapUp.span.start + 60 * 60 * 1000 && draw.wrapUp.state !== "settled" && draw.wrapUp.press.reason === undefined ? <LateWrapUp controls={controls} /> : null}
 				<NeedsYou workers={needs} proposals={draw.proposals} goalProposals={draw.goalProposals} openWorker={openWorker} focusProposal={focusProposal} focusGoalProposal={focusGoalProposal} />
 				<DayProposalPlate proposals={assistant.proposals} controls={controls} more={more} />
+				<TonightPlate rows={night.rows} controls={controls} more={more} />
 				{onlyNeeds ? <div data-needs-filter="" className="mb-2 ml-[60px] flex items-center gap-2 text-note text-warning-text">Showing blocks whose Workers need you <Press kind="quiet" size="sm" onClick={() => setOnlyNeeds(false)}>Show all</Press></div> : null}
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
@@ -1464,6 +1491,8 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					<Refusal text={controls.state("skipTonight").failure} />
 					<Refusal text={controls.state("afk").failure} />
 					<Refusal text={controls.state("back").failure} />
+					<Refusal text={controls.state("night").failure} />
+					<Refusal text={controls.state("day").failure} />
 					{draw.blocks.map((block) => <RowRefusals key={block.id} row={block} controls={controls} />)}
 				</div>
 				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel} hourPx={hourPx}>

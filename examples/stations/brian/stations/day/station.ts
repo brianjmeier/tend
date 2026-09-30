@@ -1,4 +1,4 @@
-// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, mails workers under a grant that follows Workers' feed, keeps Workers' shelf under a second grant, and changes the day only through proposals Brian takes; stop, archive and delete-clone go to Workers as proposals, a ticket goes to Backlog to file and spec, and a land goes to PRs only on Brian's press.
+// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, mails workers under a grant that follows Workers' feed, keeps Workers' shelf under a second grant, and changes the day only through proposals Brian takes; stop, archive and delete-clone go to Workers as proposals, a ticket goes to Backlog to file and spec, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back.
 
 import { randomUUID } from "node:crypto"
 
@@ -7,7 +7,7 @@ import { defineStation, type ActionProps, type StationRequest, type InferActionI
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantScopesOf, dayProseOf, grantedWorkersOf, grantStepOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, readOperationsOf, RECUT_PROMPT, SHELF_RESOURCES, shelfOperationsOf, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf, type GrantSlot } from "./assistant"
 import { assistantMemoryAt } from "./assistant-memory"
-import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeTonight, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
 import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, retireCalendarWrites, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
@@ -42,6 +42,7 @@ import { LAND } from "./lib/land-requests"
 import { NO_PR_ITEMS, prItemsPath, readPrItems, type PrFeed } from "./lib/pr-items"
 import { TIDY, TIDY_KINDS } from "./lib/tidy-requests"
 import { askLand, heardLands, landDrawnOf } from "./land"
+import { addTonight, againDelegationOf, endNight, isNightEndDue, isNightOn, landRefusalOf, lastNightLinesOf, lastNightOf, nightDoublesOf, nightDrawnOf, nightStartsOf, pressedRefOf, removeTonight, tonightLinesOf, turnNightOn, TONIGHT_KINDS, withTonight, workBySlotOf, type Eligibility, type NightEnd } from "./night"
 import { askRowSpec, askSpec, heardSpecs, specRequestOfTitle } from "./spec"
 import { tidyAskOf, tidyHeardOf } from "./tidy"
 import { refuseUnread, type RequestPass } from "./lib/request-pass"
@@ -312,6 +313,20 @@ const proposeLandInput = {
   reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
 } as const
 
+const tonightInput = {
+  id: { type: "string", description: "The block in the day or the row in Later pressed on; on the list, its key or that id." },
+} as const
+
+const proposeTonightInput = {
+  ref: {
+    type: "object",
+    description: "What runs tonight: a block, a Later row or a Backlog item, by its kind and id as read gives them.",
+    properties: { kind: { type: "string", enum: TONIGHT_KINDS }, id: "string" },
+  },
+  note: { type: "string", optional: true, description: "The brief its worker gets, when its name is only a line of text: what to do, in a few lines." },
+  reason: { type: "string", description: "Why tonight, in one line Brian reads beside the proposal." },
+} as const
+
 const assistantGoalInput = {
   ...proposeGoalInput,
   reason: { type: "string", optional: true, description: "Day's assistant only: why, in one line Brian reads beside the proposal." },
@@ -472,6 +487,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     }, await readDoubleClaimBook(doubleRoot), window.epoch)
   }
   const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
+  const eligibility = async (): Promise<Eligibility> => ({ items: await names.read(), repositories })
   const goalApproval = (input: InferActionInput<typeof approveGoalInput>, state: State): GoalApproval => {
     if (input.targetKind === "existing") {
       return { target: { kind: "existing", id: input.goalId ?? "", expectedRevision: input.expectedRevision ?? 0 }, attachToBlock: input.attachToBlock, ...(input.line === undefined ? {} : { editedLine: input.line }) }
@@ -516,6 +532,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       return claim.book.drafts.find((draft) => draft.id === claim.run.draftId) ?? null
     }
     const inputs = reportInputsOf(await currentWorkers(), await names.read())
+    const lastNight = claim.run.trigger === "morning" ? await lastNightLines(tend, await store.load(), await currentWorkers()) : []
     const supplied = await sweep.run({ tend, run: claim.run, inputs, sessions, onSession: async (sessionId) => inTurn(async () => {
       const book = await readReportBook(reportRoot)
       const attached = withSweepSession(book, claim.run.key, sessionId)
@@ -525,7 +542,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       const book = await readReportBook(reportRoot)
       const attached = withSweepSession(book, claim.run.key, supplied.sessionId)
       if (attached !== book) await saveReportBook(reportRoot, attached)
-      const finished = finishReport(attached, claim.run.key, now(), { recap: supplied.recap, changes: supplied.changes, inputs })
+      const finished = finishReport(attached, claim.run.key, now(), { recap: supplied.recap, changes: supplied.changes, inputs, lastNight })
       if (finished.book !== attached) await saveReportBook(reportRoot, finished.book)
       await recordFinishedReportLogs(finished.book)
       return finished.draft
@@ -637,10 +654,13 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const feed = workers ?? await currentWorkers()
     const record = await doubleRecordFor(tend, state, feed)
     const at = now()
-    const base = dayDrawOf(state, clock, settings.hours, at, await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover, calendarMode)
-    await tend.draw({ ...base, blocks: base.blocks.map(landDrawnOf(state, await currentPrs(), at)),
+    const ports = await eligibility()
+    const base = dayDrawOf(state, clock, settings.hours, at, ports.items, repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover, calendarMode)
+    await tend.draw({ ...base, blocks: base.blocks.map(landDrawnOf(state, await currentPrs(), at)).map(withTonight(state, "block", ports)),
+      later: base.later.map(withTonight(state, "later", ports)),
       calendarConnection: calendarEnabled ? calendarFor(tend).authorization?.label ?? null : null,
-      assistant: { isWired: assistantOn, proposals: state.assistantProposals.map(drawnProposalOf(state, clock)) } })
+      assistant: { isWired: assistantOn, proposals: state.assistantProposals.map(drawnProposalOf(state, clock)) },
+      night: nightDrawnOf(state, clock, ports, workBySlotOf(feed)) })
   }
   /** A fresh Workers publication moves only stamps it explicitly accounts for. */
   const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
@@ -860,7 +880,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const hearStarts = (pass: RequestPass) => inTurn(async () => {
     const state = await store.load()
     const items = await names.read()
-    const heard = heardStarts(state, delegated.standing(pass, []), (block) => delegationOf(block, items, state.norths, repositories, state.goals), now())
+    const heard = heardStarts(state, delegated.standing(pass, []), (block, start) => againDelegationOf(state.night, start.requestId, delegationOf(block, items, state.norths, repositories, state.goals)), now())
     if (heard.state !== state) await store.save(heard.state)
     for (const id of heard.answered) await delegated.forget(pass, id)
     for (const request of heard.again) {
@@ -899,6 +919,58 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     return {}
   }
   const startWorker = (tend: Tend<DayDraw>, ctx: ActionProps, id: string): Promise<Record<string, never>> => inTurn(async () => askWorkers(tend, ctx, askStart(await store.load(), id, await names.read(), repositories, now())))
+  /** What Night leaves when it is over — on its hour, on Day or on Back: the doubles' grants closed and their escalations suppressed, as Back leaves them. */
+  const handOver = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
+    await closeDoubles(tend, sessions, await readDoubleClaimBook(doubleRoot))
+    await suppressClosedDoubleEscalations(doubleRoot, (await openDoubleWindow())?.epoch, new Date(now()).toISOString())
+  }
+  const endingNight = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], by: NightEnd): Promise<Record<string, never>> =>
+    inTurn(async () => store.save(endNight(await store.load(), now(), by))).then(async () => {
+      await handOver(tend, sessions)
+      await drawn(tend)
+      return {}
+    })
+  /** v23: Night ends itself at its hour, read again on every tick and by its timer, so a restart past the hour still ends it — at the hour, not at the restart. */
+  const endNightIfDue = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
+    const ended = await inTurn(async () => {
+      const state = await store.load()
+      if (!isNightEndDue(state.night, now())) return false
+      await store.save(endNight(state, now(), "the set hour"))
+      return true
+    })
+    if (ended) await handOver(tend, sessions)
+  }
+  /** Q7: every item on tonight's list not yet started this night, asked of Workers in one pass — each once per night, the stamp saved before its request opens; a request that never reached Workers is asked again by hearStarts under the same id. */
+  const startTonight = (pass: RequestPass & { tend: Tend<DayDraw> }): Promise<void> => inTurn(async () => {
+    const state = await store.load()
+    if (!isNightOn(state.night)) return
+    const ports = await eligibility()
+    const started = nightStartsOf(state, { ...ports, delegation: (block) => delegationOf(block, ports.items, state.norths, repositories, state.goals), newId }, now())
+    if (started.state === state) return
+    await saveWithCalendar(pass.tend, started.state, started.cut.map((block) => ({ kind: "blockCut", block })), now())
+    for (const request of started.requests) await quietly(delegated.open(pass, request.id, request.delegation))
+  })
+  let armedNight: Instant = 0
+  const armNight = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
+    const state = await store.load()
+    if (!isNightOn(state.night)) return
+    const until = state.night.window!.until
+    if (until === armedNight) return
+    armedNight = until
+    void tend.manage(() => sleep(Math.max(0, until - now()))).then(() => quietly(endNightIfDue(tend, sessions).then(() => drawn(tend))), () => undefined)
+  }
+  /** The morning's "last night": Night's own record, the doubles' calls verified against the grant ledger for its AFK epoch, and what PRs published; none when there was no night, or when a source will not read. */
+  const lastNightLines = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed): Promise<string[]> => {
+    const window = lastNightOf(state.night, now())
+    if (window === null) return []
+    const read = async (): Promise<string[]> => {
+      const book = await readDoubleClaimBook(doubleRoot)
+      if (book.claims.length > 0) await grantCalls.sync((input) => tend.grants.calls(input))
+      const catchUp = window.afkEpoch === "" ? EMPTY_CATCH_UP : catchUpOf(book, grantCalls.forEpoch(window.afkEpoch), workers, clock, now(), window.afkEpoch, workersId)
+      return lastNightLinesOf(state, clock, now(), workBySlotOf(workers), await currentPrs(), nightDoublesOf(catchUp))
+    }
+    return (await quietly(read())) ?? []
+  }
   /** An act of Brian's over the store: the day after it saved, what it cut or took out of the day told to the calendar, the day drawn again. */
   const acting = (tend: Tend<DayDraw>, act: (state: State, at: Instant) => Done): Promise<Record<string, never>> => inTurn(async () => {
     const state = await store.load()
@@ -1008,7 +1080,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const day = clock.dayOf(now())
     if (hasRunOn(await store.load(), MORNING_PLAN_RULE, day)) return
     const id = await ensureAssistant(tend, sessions)
-    await tend.sessions.send({ id, body: morningPlanOf(day, draft.id), requestId: `day-assistant-plan-${day}` })
+    const lastNight = await lastNightLines(tend, await store.load(), await currentWorkers())
+    await tend.sessions.send({ id, body: morningPlanOf(day, draft.id, lastNight), requestId: `day-assistant-plan-${day}` })
     await inTurn(async () => {
       const state = await store.load()
       await store.save({ ...ranOn(state, MORNING_PLAN_RULE, day), log: [...state.log, lineOf(now(), "Day's assistant asked to plan today")] })
@@ -1032,8 +1105,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const onlyTheAssistant = (ctx: ActionProps): void => {
     if (!isAssistantCaller(ctx.caller, ctx.sessions)) throw new Error(ONLY_THE_ASSISTANT)
   }
-  const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${randomUUID()}` })
-  const takingPorts = (items: Items, at: Instant): TakingPorts => ({ clock, items, newId, newGoalId, at })
+  const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${randomUUID()}`, repositories })
+  const takingPorts = (items: Items, at: Instant): TakingPorts => ({ clock, items, newId, newGoalId, at, repositories })
   /** An assistant's proposal filed in its turn and drawn: what it proposed, and what it answers the assistant. */
   const proposing = async <T>(tend: Tend<DayDraw>, ctx: ActionProps, file: (state: State, ports: FilingPorts) => { state: State } & T): Promise<T & { proposed: string }> => {
     onlyTheAssistant(ctx)
@@ -1069,6 +1142,9 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await quietly(hearStarts(pass))
         await quietly(hearOtherAsks(pass))
         const workers = await observeWorkers()
+        await quietly(endNightIfDue(tend, ctx.sessions))
+        await quietly(startTonight({ tend, ctx: pass.ctx }))
+        await quietly(armNight(tend, ctx.sessions))
         await observeMeetings(tend)
         await observeDoubles(tend, ctx.sessions, workers)
         await quietly(observeAssistant(tend, ctx.sessions, workers))
@@ -1192,12 +1268,17 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       read: {
         description: "Read the current instant and, for a Worker Day started, only that Worker's attached Goal and block. Day's assistant reads the whole day as prose: Goals, blocks, meetings, Later, Backlog's items and its own waiting proposals. An outside agent gets the instant alone.",
         input: {}, title: "Read Day", access: "all",
-        run: async (_tend, _input, ctx) => {
+        run: async (tend, _input, ctx) => {
           const at = now()
           const caller = callerOf(ctx.caller)
           if (caller.kind === "user") return { now: at }
           const state = await store.load()
-          if (isAssistantCaller(ctx.caller, ctx.sessions)) return { now: at, day: dayProseOf(state, clock, at, await names.read(), state.assistantProposals.map((proposal) => proposalLineOf(proposal, clock)), await currentPrs()) }
+          if (isAssistantCaller(ctx.caller, ctx.sessions)) {
+            const ports = await eligibility()
+            const workers = await currentWorkers()
+            const night = { tonight: tonightLinesOf(state, clock, ports, workBySlotOf(workers)), lastNight: await lastNightLines(tend, state, workers) }
+            return { now: at, day: dayProseOf(state, clock, at, ports.items, state.assistantProposals.map((proposal) => proposalLineOf(proposal, clock)), await currentPrs(), night) }
+          }
           const seat = (await seats()).find((entry) => entry.sessionId === caller.sessionId)
           const start = seat === undefined ? undefined : state.starts.filter((entry) => (entry.state === "accepted" || entry.state === "started") && (entry.requestId === seat.requestId || entry.slot === seat.slot)).at(-1)
           const block = start === undefined ? undefined : state.blocks.find((entry) => entry.id === start.block)
@@ -1484,8 +1565,11 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       land: {
         description: "Land a Land block's pull request — or the stack from it when it is a stack's root — on Brian's press: a request to PRs, which lands it in order or refuses saying why.",
         input: rowInput, title: "Land", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
-          const asked = askLand(await store.load(), input.id, await currentPrs(), now())
+        run: (tend, input: InferActionInput<typeof rowInput>, ctx) => inTurn(async () => {
+          const state = await store.load()
+          const refusal = landRefusalOf(state.night, ctx.caller.kind)
+          if (refusal !== "") throw new Error(refusal)
+          const asked = askLand(state, input.id, await currentPrs(), now())
           await tend.requests.open({ to: prsId, ...asked.request })
           await store.save(asked.state)
           await drawn(tend)
@@ -1569,15 +1653,60 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         }),
       },
       back: {
-        description: "Back: the one way AFK turns off — the open window ends now and the log says back.",
+        description: "Back: the one way AFK turns off — the open window ends now and the log says back. While Night is on, Back ends Night too.",
         input: {}, title: "Back", access: "user",
         run: async (tend, _input, ctx) => {
-          const result = await acting(tend, (state, at) => withinDay(back(state, at)))
+          const result = await acting(tend, (state, at) => withinDay(isNightOn(state.night) ? endNight(state, at, "Back") : back(state, at)))
           await closeDoubles(tend, ctx.sessions, await readDoubleClaimBook(doubleRoot))
           await suppressClosedDoubleEscalations(doubleRoot, (await openDoubleWindow())?.epoch, new Date(now()).toISOString())
           await drawn(tend)
           return result
         },
+      },
+      tonight: {
+        description: "Put a block or a Later row on tonight's list: only what is on it runs at Night. Refused, saying why, unless it is named by a ticket, its repository is known, it is not done, nothing asked of Backlog about it is unanswered, and its worker is not already running. While Night is on it starts at once.",
+        input: tonightInput, title: "Tonight", access: "user",
+        run: async (tend, input: InferActionInput<typeof tonightInput>, ctx) => {
+          const ports = await eligibility()
+          await inTurn(async () => {
+            const state = await store.load()
+            await store.save(addTonight(state, pressedRefOf(state, input.id), "", ports, now()))
+          })
+          await startTonight({ tend, ctx })
+          await drawn(tend)
+          return {}
+        },
+      },
+      untonight: {
+        description: "Take something off tonight's list; one whose worker already started tonight keeps running and stays.",
+        input: tonightInput, title: "Remove from Tonight", access: "user",
+        run: (tend, input: InferActionInput<typeof tonightInput>) => inTurn(async () => {
+          const state = await store.load()
+          await store.save(removeTonight(state, input.id, await names.read(), now()))
+          await drawn(tend)
+          return {}
+        }),
+      },
+      night: {
+        description: "Good night: Night on until the set hour. AFK turns on so doubles answer, and every item on tonight's list starts at once through Workers, each told to leave its pull request open. Night never merges. It ends itself at the set hour, or on Day or Back.",
+        input: {}, title: "Good night", access: "user",
+        run: async (tend, _input, ctx) => {
+          await inTurn(async () => store.save(turnNightOn(await store.load(), clock, now(), settings.nightEnds, () => `n-${randomUUID()}`)))
+          await startTonight({ tend, ctx })
+          await armNight(tend, ctx.sessions)
+          await drawn(tend)
+          return {}
+        },
+      },
+      day: {
+        description: "Day: Night over now. AFK closes as Back closes it, nothing new starts, and workers already running keep running.",
+        input: {}, title: "Day", access: "user",
+        run: (tend, _input, ctx) => endingNight(tend, ctx.sessions, "Day"),
+      },
+      proposeTonight: {
+        description: "Day's assistant only: propose something for tonight's list — a block, a Later row or a Backlog item by its kind and id — with a one-line reason, and a brief when its name is only a line of text. Day files it only when it passes Night's check, and says why when it does not. Brian takes it or drops it; only what he takes runs.",
+        input: proposeTonightInput, title: "Propose for tonight", access: "all",
+        run: (tend, input: InferActionInput<typeof proposeTonightInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeTonight(state, input, ports)),
       },
       undo: {
         description: calendarWritable ? "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it." : "Walk the local Day edit history back one act; calendars are read-only.",

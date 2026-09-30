@@ -115,11 +115,11 @@ const refusedFrom = (start: WorkerStart, refusal: string, title: string, at: Ins
 })
 
 /** A stamp whose request Workers does not hold: asked again under its id, or refused when it can no longer be. */
-const askedAgain = (state: State, start: WorkerStart, rebuild: (block: Block) => Delegation, at: Instant): Read => {
+const askedAgain = (state: State, start: WorkerStart, rebuild: (block: Block, start: WorkerStart) => Delegation, at: Instant): Read => {
   const block = blockIn(state, start.block)
   if (block === undefined) return { heard: [refusedFrom(start, "The block is no longer in the day.", start.block, at, false)], again: [] }
   try {
-    return { heard: [], again: [{ id: start.requestId, delegation: rebuild(block) }] }
+    return { heard: [], again: [{ id: start.requestId, delegation: rebuild(block, start) }] }
   } catch (error) {
     return { heard: [refusedFrom(start, messageOf(error), titleOf(block.name), at, false)], again: [] }
   }
@@ -138,7 +138,7 @@ const withHeard = (state: State, heard: readonly Heard[], at: Instant): State =>
 }
 
 /** One tick's reading of Workers' answers, where each request Day asked stands: every asked stamp accepted or refused as Workers answered, or asked again when Workers never got its request. Save the state, forget `answered`, then open `again`. An answer already heard is never read again: only an asked stamp reads what Day asked. */
-export const heardStarts = (state: State, standings: readonly Standing[], rebuild: (block: Block) => Delegation, at: Instant): { state: State; answered: string[]; again: StartRequest[] } => {
+export const heardStarts = (state: State, standings: readonly Standing[], rebuild: (block: Block, start: WorkerStart) => Delegation, at: Instant): { state: State; answered: string[]; again: StartRequest[] } => {
   const asked = state.starts.filter((start) => start.state === "asked")
   if (asked.length === 0) return { state, answered: [], again: [] }
   const byId = new Map(standings.map((standing) => [standing.id, standing]))
