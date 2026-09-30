@@ -517,7 +517,7 @@ const propsOf = (requests: RequestTestKit) => ({ ...props, ...requests.props("da
 const waitingOf = (requests: RequestTestKit, kind: string) => requests.props("backlog").requests.filter((request) => request.kind === kind)
 
 test("every half minute the loop draws the day from the store: the rail in the zone, today's blocks on it", async () => {
-  const root = await mkdtemp(join(tmpdir(), "day-station-"))
+  const root = await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-"))
   const path = join(root, "day.json")
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }] })
   const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
@@ -549,7 +549,7 @@ test("Day stays available without Backlog and asks to resolve a name when Backlo
 })
 
 test("Day reads Workers' published desk and need for the slot its block started", async () => {
-  const root = await mkdtemp(join(tmpdir(), "day-station-"))
+  const root = await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-"))
   const path = join(root, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const at = utc("2026-09-21T13:12:00Z")
@@ -847,7 +847,7 @@ describe("Workers' lifecycle publication", () => {
 })
 
 test("Sync now is Brian's press and draws the day again at once", async () => {
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json") }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json") }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   const draws: DayDraw[] = []
   expect(station.actions?.refresh).toMatchObject({ access: "user", title: "Sync Day now" })
   await station.actions!.refresh!.run(tendOf(draws), {} as never, { ...props, caller: { kind: "user" } })
@@ -857,7 +857,7 @@ test("Sync now is Brian's press and draws the day again at once", async () => {
 describe("✎ agrees a north", () => {
   const TEND = { kind: "project" as const, id: "p-tend", name: "Tend" }
   const stationAt = async (at: string) => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc(at), names: await namesOf() })
     return { station, path }
   }
@@ -908,7 +908,7 @@ describe("independent Goals", () => {
   const user = { ...props, caller: { kind: "user" as const } }
 
   test("Brian creates two Goals in one repository, revises one, and attaches it to a block", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-goal-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-")), "day.json")
     const at = utc("2026-09-21T13:00:00Z")
     const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block] })
@@ -930,7 +930,7 @@ describe("independent Goals", () => {
   })
 
   test("day.read gives a stamped Worker only its Goal and block; an outside agent gets the clock", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-goal-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-")), "day.json")
     const at = utc("2026-09-21T13:00:00Z")
     const goals = createGoal([], { id: "g-one", line: "Make Day useful", at })
     const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend", goalId: "g-one" }
@@ -948,7 +948,7 @@ describe("independent Goals", () => {
   })
 
   test("the first tick preserves a saved North as one Goal and attaches only matching existing project work", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-goal-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-")), "day.json")
     const at = utc("2026-09-21T13:00:00Z")
     const scope = { kind: "project" as const, id: "p-tend", name: "Tend" }
     const norths = agreeNorth([], { scope, line: "Make Day useful", steer: [], approver: { kind: "user" }, at }).norths
@@ -970,7 +970,7 @@ describe("independent Goals", () => {
 })
 
 test("a Worker suggests a Goal; Brian chooses the target and attachment, then separately files its ticket", async () => {
-  const path = join(await mkdtemp(join(tmpdir(), "day-goal-suggestion-")), "day.json")
+  const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-suggestion-")), "day.json")
   const at = utc("2026-09-21T13:00:00Z")
   const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block], starts: [{ state: "started", requestId: "start-one", slot: "w-one", sessionId: "s-one", via: "delegate", block: "b-one", at }] })
@@ -1008,7 +1008,7 @@ test("a Worker suggests a Goal; Brian chooses the target and attachment, then se
 })
 
 test("a Goal suggestion cannot write another Worker's block or silently revise a changed Goal", async () => {
-  const path = join(await mkdtemp(join(tmpdir(), "day-goal-suggestion-")), "day.json")
+  const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-suggestion-")), "day.json")
   const at = utc("2026-09-21T13:00:00Z")
   const blocks: Block[] = ["b-own", "b-other"].map((id) => ({ id, name: { kind: "text", line: id, isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }))
   const goals = createGoal([], { id: "g-standing", line: "Old Goal", at })
@@ -1041,7 +1041,7 @@ describe("meeting AFK prompt", () => {
   const calendar = { apply: async () => {}, meetings: async () => ({ occurrences: [occurrence], syncedAt: start - 60_000 }) }
 
   test("choosing calendars pulls the new selection without waiting on its own Day turn", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-selection-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-selection-")), "day.json")
     const pulls: string[][] = []
     const selectedCalendar = { ...calendar, meetings: async (input: { calendarIds: readonly string[] }) => {
       pulls.push([...input.calendarIds])
@@ -1056,7 +1056,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a forced new selection cannot publish an older in-flight calendar read", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-selection-race-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-selection-race-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     const oldPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
     const newPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
@@ -1087,7 +1087,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("selecting A again after an empty selection starts a new read", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-selection-return-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-selection-return-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     const oldPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
     const freshPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
@@ -1120,7 +1120,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("an empty saved selection stays empty even with a connected calendar", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-empty-selection-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-empty-selection-")), "day.json")
     const pulls: string[][] = []
     const selectedCalendar = { ...calendar, meetings: async (input: { calendarIds: readonly string[] }) => {
       pulls.push([...input.calendarIds])
@@ -1135,7 +1135,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a live 18-second timer starts AFK with meeting provenance and Back remains its end", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     let current = start
     const timers: { ms: number; fire: () => void }[] = []
@@ -1165,7 +1165,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a saved eligible meeting gets a managed wake-up exactly at its start", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-start-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-start-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 } })
     let current = start - 10_000
     const timers: { ms: number; fire: () => void }[] = []
@@ -1191,7 +1191,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a restart after the missed countdown asks manually and keeps AFK off", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-")), "day.json")
     const selected = { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 }
     const opened = stepCalendar(selected, { now: start, afkOn: false })
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: opened.calendar })
@@ -1238,7 +1238,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a Google sync checkpoint is acknowledged only after its snapshot is saved", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     const acknowledgments: unknown[] = []
     const checkpoint = { byCalendar: { work: { syncToken: "next-token" } } }
@@ -1270,7 +1270,7 @@ const PUBLISHED: Items = {
 describe("a block cut by hand", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const stationWith = async (seams: DaySeams = {}) => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     const written: Block[] = []
     const names = await namesOf(PUBLISHED)
     const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
@@ -1345,7 +1345,7 @@ describe("a block cut by hand", () => {
 describe("a text block whose words matched nothing is asked of the publisher once", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const cutText = async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     const requests = requestsOf()
     const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
     await station.actions!.cut!.run(tendOf([], requests), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "ONE-77" } as never, user)
@@ -1390,7 +1390,7 @@ describe("a text block whose words matched nothing is asked of the publisher onc
   })
 
   test("a text block Brian kept as his own words over a match is never asked", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     const requests = requestsOf()
     const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
     await station.actions!.cut!.run(tendOf([], requests), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "wire" } as never, user)
@@ -1403,7 +1403,7 @@ describe("a block carried by hand", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const LOOP: Block = { id: "b-loop", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }
   const stationWith = async (zone = "America/Argentina/Buenos_Aires", hours = "09:00–17:00", now = "2026-09-21T13:12:00Z", blocks: Block[] = [LOOP]) => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks })
     const moved: Block[] = []
     const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone, hours }, {}), statePath: path }, {
@@ -1589,7 +1589,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
     })
   }
   const cutAndMove = async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     const station = await stationOn(path, [])
     await station.actions!.cut!.run(tendOf([]), { start: THIRTEEN, end: FIFTEEN, name: "Close the loop" } as never, user)
     await station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: FOURTEEN, end: SIXTEEN } as never, user)
@@ -1604,7 +1604,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   const spansOf = async (path: string) => (await createDayStore(path).load()).blocks.map((block) => [block.start, block.end])
 
   test("undo and redo are Brian's presses and ask for nothing", async () => {
-    const station = await stationOn(join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json"), [])
+    const station = await stationOn(join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json"), [])
     expect(station.actions?.undo).toMatchObject({ access: "user", title: "Undo", input: {} })
     expect(station.actions?.redo).toMatchObject({ access: "user", title: "Redo", input: {} })
   })
@@ -1629,7 +1629,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   })
 
   test("with nothing to undo, undo writes nothing and tells the calendar nothing", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     const calls: Call[] = []
     await press(path, "undo", calls)
     expect(await createDayStore(path).load()).toEqual(EMPTY_STATE)
@@ -1719,7 +1719,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   })
 
   test("after each act the corner names it with undo, and after an undo with redo", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     const station = await stationOn(path, [])
     const draws: DayDraw[] = []
     await station.actions!.cut!.run(tendOf(draws), { start: THIRTEEN, end: FIFTEEN, name: "Close the loop" } as never, user)
@@ -1738,7 +1738,7 @@ describe("Later and Park", () => {
   const IDEA: LaterRow = { id: "l-idea", name: { kind: "text", line: "A richer station layout", isResolving: false }, at: utc("2026-09-21T12:40:00Z"), isParked: true, isFiling: false, reason: "" }
   type Call = [string, string]
   const stationWith = async (later: LaterRow[] = [IDEA]) => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [DAY, LOOP], later })
     const calls: Call[] = []
     const requests = requestsOf()
@@ -1901,14 +1901,14 @@ describe("Start needs a repository (A7a)", () => {
   const FREE: Block = { id: "b-free", name: { kind: "text", line: "Tidy the notes", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }
   const WIRE: Block = { ...FREE, id: "b-wire", name: { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the cut", isDone: false } }
   const stationWith = async (repository = "") => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [FREE, WIRE] })
     const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires", repository }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
     return { station, path }
   }
 
   test("with no managed repositories Start opens a conversation-only Worker request", async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [FREE] })
     const station = createDayStation(createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, repositories: [] }), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
@@ -1964,7 +1964,7 @@ describe("Start a worker from a block (A7)", () => {
   const DAY_NORTH = agreeNorth([], { scope: { kind: "project", id: "p-day", name: "Day" }, line: "One working station flow, end to end.", steer: [], approver: { kind: "user" }, at: utc("2026-09-21T12:05:00Z") }).norths
   const WITH_TICKET: Items = { ...PLACED, items: PLACED.items.map((item) => (item.kind === "project" ? { ...item, tickets: [...item.tickets, { id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }] } : item)) }
   const stationWith = async (over: { later?: LaterRow[]; now?: string } = {}) => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [WIRE, FREE], later: over.later ?? [], norths: DAY_NORTH })
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const calls: string[] = []
@@ -2081,7 +2081,7 @@ describe("Back-burner and Bring back (A8)", () => {
   const INTAKE: Block = { id: "b-intake", name: { kind: "text", line: "Backlog intake", isResolving: false }, start: utc("2026-09-21T14:00:00Z"), end: utc("2026-09-21T16:00:00Z"), reason: "", repository: "tend" }
   const ACCEPTED = { state: "accepted" as const, requestId: "start-b-intake-a", slot: "slot-7", block: "b-intake", at: utc("2026-09-21T12:30:00Z") }
   const stationWith = async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [INTAKE], starts: [ACCEPTED] })
     const clock = { at: utc("2026-09-21T13:12:00Z") }
     const calls: string[] = []
@@ -2172,7 +2172,7 @@ describe("Wrap up (A9)", () => {
   /** A timer the test fires by hand: each one armed, with how long it was set for, and whether it was let go. */
   type Armed = { ms: number; fire: () => void; isTornDown: boolean }
   const stationWith = async (path?: string) => {
-    const at = path ?? join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const at = path ?? join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     if (path === undefined) await createDayStore(at).save({ ...EMPTY_STATE, blocks: [LOOP, INTAKE], starts: [ACCEPTED] })
     const clock = { at: TEN }
     const calls: string[] = []
@@ -2338,7 +2338,7 @@ describe("Wrap up (A9)", () => {
 describe("Log, the record (A10)", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const stationWithLog = async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({
       ...EMPTY_STATE,
       log: [
@@ -2380,7 +2380,7 @@ describe("Log, the record (A10)", () => {
 describe("the AFK rail (A13)", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const stationAt = async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const clock = { at: utc("2026-09-21T15:00:00Z") }
     const calls: string[] = []
@@ -2472,7 +2472,7 @@ describe("a worker proposes its goal; Brian approves (A2a)", () => {
   const STARTED = { state: "accepted" as const, requestId: "start-b-notes-1", slot: "slot-3", block: "b-notes", at: utc("2026-09-21T13:00:00Z") }
   const TEND = { kind: "project" as const, id: "p-tend", name: "Tend" }
   const stationWith = async () => {
-    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [NOTES], starts: [STARTED] })
     const names = await namesOf(PUBLISHED)
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
