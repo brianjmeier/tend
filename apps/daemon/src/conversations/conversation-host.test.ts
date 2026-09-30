@@ -1933,6 +1933,18 @@ describe("the conversation host", () => {
     await until(() => said(host, id).includes("You said: a word mid-turn") ? true : undefined, "the queued mail's turn")
   })
 
+  test("mail asked to steer lands in the running turn through the program's steering mode", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Steered", program: fakeProgram })
+    expect(host.canSteer(id)).toBe(true)
+    await host.prompt(id, { message: "ask me first" })
+    await until(() => host.transcript(id)?.pendingRequests[0], "the blocking ask")
+    await host.deliverMail(id, "change course", "steer")
+    expect(host.transcript(id)?.queue).toEqual([{ mode: "steer", message: "change course" }])
+    await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "choice", value: "yes" })
+    await until(() => said(host, id).includes("You said: change course") ? true : undefined, "the steered mail's turn")
+  })
+
   /* A move commits through its own writer write, not this session's gate, so
      the source captured before a fork can move under it. The fork re-judges
      the source at the target record's own commit; a fork whose source moved
@@ -2087,6 +2099,19 @@ describe("the second program through the same host", () => {
     await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the exit")
     const last = [...lines].reverse().find((line) => line.type === "snapshot")
     expect(last?.type === "snapshot" ? last.state.exit : undefined).toEqual({ code: 3, reason: expect.stringContaining("fake agent quit") })
+  })
+
+  test("a steer asked of a program with no steering mode is queued instead", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Unsteerable", program })
+    expect(host.canSteer(id)).toBe(false)
+    await host.prompt(id, { message: "ask me now" })
+    await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
+    await host.deliverMail(id, "steer that falls back", "steer")
+    await until(() => host.transcript(id)?.queue.length ? true : undefined, "the queue on the snapshot")
+    expect(host.transcript(id)?.queue).toEqual([{ mode: "later", message: "steer that falls back" }])
+    await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "cancelled" })
+    await until(() => said(host, id).includes("You said: steer that falls back") ? true : undefined, "the queued mail")
   })
 
   test("fork branches into a new session whose first prompt carries the prefix once", async () => {

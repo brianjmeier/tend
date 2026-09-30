@@ -68,7 +68,29 @@ export type SessionMessage = {
   expectedInputRevision?: number
   /** Trusted station's human-answer delivery marker, retained for exact retries. */
   advanceInputRevision?: true
+  /** How the sender asked a recipient mid-turn to hear it; absent = queue,
+   *  and only a steer is ever written. */
+  delivery?: MessageDelivery
 }
+
+/** How committed mail enters a recipient mid-turn: `queue` waits for the
+ *  turn to end; `steer` speaks into it now through the program's steering
+ *  mode. A settled or resting recipient takes either as its next turn. */
+export type MessageDelivery = "queue" | "steer"
+
+export type SessionSendInput = {
+  id: string
+  body: string
+  to?: "user"
+  requestId?: string
+  expectedInputRevision?: number
+  advanceInputRevision?: true
+  delivery?: MessageDelivery
+}
+
+/** The delivery the recipient's program offers: a steer asked of a program
+ *  that declares no steering mode is queued instead, and says so here. */
+export type SessionSendAnswer = { delivery: MessageDelivery }
 
 export type MessageAddressee = { kind: "user" }
 
@@ -732,8 +754,11 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  to retry a send after uncertain delivery without saying it twice.
      *  A newly committed message to the session advances inputRevision;
      *  `to: "user"` mail does not. `expectedInputRevision` is checked in
-     *  the same durable write as the append. */
-    send(input: { id: string; body: string; to?: "user"; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true }): Promise<void>
+     *  the same durable write as the append. `delivery: "steer"` asks the
+     *  daemon to speak into the recipient's running turn now; it answers
+     *  the delivery the recipient's program offers, and a send without
+     *  `delivery` answers nothing, as before. */
+    send(input: SessionSendInput): Promise<SessionSendAnswer | void>
     /** Read: a page of coordination messages in revision order. An agent
      *  reads only its own mailbox (its `id` is implied and another is
      *  refused); the user and station code may address any session. */

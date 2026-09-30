@@ -416,6 +416,9 @@ test("coordination messages are served to agents with nothing implied away", () 
   expect(messageEntries[0]!.description).toContain(
     "Ordinary human conversation uses sessions.prompt",
   )
+  /* Steer is a delivery of the one mail verb, open to agents as queue is. */
+  expect(JSON.stringify(messageEntries[0]!.input)).toContain('"delivery":{"type":"string","enum":["queue","steer"]}')
+  expect(messageEntries[0]!.description).toContain('"queue" when a steer was asked of a program that cannot be steered')
   expect(messageEntries[1]!.description).toContain(
     "coordination messages in revision order",
   )

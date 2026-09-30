@@ -40,7 +40,7 @@
  * throttle, the record's clocks and every deadline beneath run on it.
  */
 
-import { linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
+import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import {
   expectConversationTransport,
   type AgentProgram,
@@ -153,7 +153,7 @@ import {
 import { report as defaultReport, type Report } from "../runtime/report"
 import { realTimers, type Timers } from "../runtime/timers"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import type { ConversationAgentInfoAnswer } from "../../../../packages/tend/src/index"
+import type { ConversationAgentInfoAnswer, MessageDelivery } from "../../../../packages/tend/src/index"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -1094,8 +1094,13 @@ export type ConversationHost = {
   ): Promise<void>
   /** Speak committed mail into a standing lane: a turn of its own when the
    *  agent has settled, through the program's queued mode when one is
-   *  running. Refuses when no child is standing — revive first. */
-  deliverMail(id: string, message: string): Promise<void>
+   *  running — or its steering mode, when the mail asked for it and the
+   *  program declares one. Refuses when no child is standing — revive first. */
+  deliverMail(id: string, message: string, delivery?: MessageDelivery): Promise<void>
+  /** Whether the session's program declares a mode that steers a running
+   *  turn: the live child's transport, else the one this daemon has seen
+   *  for the record's program. */
+  canSteer(id: string): boolean
   /** Replace the durable unsent composer words. Works while resting too;
    *  the next revive seeds them into the conversation stream. */
   draft(id: string, draft: string): Promise<void>
@@ -1156,6 +1161,11 @@ export type ConversationHost = {
 }
 
 // ---------------------------------------------------------------------------
+
+/** A declared mode not marked `queued` lands in the running turn instead of
+ *  after it (machines.ts `modes`): the program's own steering mode. */
+const steeringModeOf = (transport: ConversationTransport) =>
+  (transport.modes ?? []).find(mode => mode.queued !== true)
 
 type Running = {
   readonly scope: DaemonScope
@@ -3102,7 +3112,9 @@ export const createConversationHost = (options: {
   /** Mail delivery (§5). Committed mail is spoken into the lane by the
    *  daemon itself, never by whoever sent it: a settled agent takes it as
    *  its next turn, and one mid-turn takes it through the program's queued
-   *  mode, which runs the moment that turn ends. The glance can go stale
+   *  mode, which runs the moment that turn ends — or, when the mail asked
+   *  not to wait, through its steering mode, which speaks into the turn
+   *  now; a program without one takes it queued. The glance can go stale
    *  between the look and the word — a turn that started meanwhile refuses
    *  a plain prompt — so a refusal retries through the queued mode.
    *
@@ -3111,7 +3123,7 @@ export const createConversationHost = (options: {
    *  declares no queued mode while a turn runs leaves the message
    *  undelivered, and mail-delivery.ts keeps its watermark back and speaks
    *  it again on a later commit. */
-  const deliverMail = (id: string, message: string): Promise<void> =>
+  const deliverMail = (id: string, message: string, delivery: MessageDelivery = "queue"): Promise<void> =>
     withGateNow(id, async () => {
     const entry = requireRunning(id)
     if (entry.handoff !== undefined && entry.handoff.lifecycle !== "sent") {
@@ -3121,16 +3133,31 @@ export const createConversationHost = (options: {
       speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
     }
     const queued = (entry.transport.modes ?? []).find(mode => mode.queued === true)
+    const steering = delivery === "queue" ? undefined : steeringModeOf(entry.transport)
+    const midTurn = steering ?? queued
     let refusal: string | undefined
     if (entry.state.status !== "running") {
       const outcome = await sendPrompt(entry, { kind: "prompt", message })
       if (outcome.kind === "accepted") return
       refusal = outcome.message
     }
-    if (queued === undefined) speakably(refusal ?? "The conversation is mid-turn and its program declares no queued delivery mode.")
-    const outcome = await sendPrompt(entry, { kind: "prompt", message, mode: queued.id })
+    if (midTurn === undefined) speakably(refusal ?? "The conversation is mid-turn and its program declares no queued delivery mode.")
+    const outcome = await sendPrompt(entry, { kind: "prompt", message, mode: midTurn.id })
     if (outcome.kind === "refused") speakably(outcome.message)
     })
+
+  const transportOf = (id: string): ConversationTransport | undefined => {
+    const entry = running.get(id)
+    if (entry !== undefined) return entry.transport
+    const run = findLive(writer.current(), id)?.run
+    if (run?.kind !== "conversation") return undefined
+    return transportsById.get(run.program)
+  }
+
+  const canSteer = (id: string): boolean => {
+    const transport = transportOf(id)
+    return transport !== undefined && steeringModeOf(transport) !== undefined
+  }
 
   const draft = async (id: string, nextDraft: string): Promise<void> =>
     withGate(id, async () => {
@@ -4079,6 +4106,7 @@ export const createConversationHost = (options: {
     deleteArchived: admitted(deleteArchived),
     prompt: admittedStart(prompt),
     deliverMail: admittedStart(deliverMail),
+    canSteer,
     draft: admitted(draft),
     fork: admittedStart(fork),
     switchProgram: admittedStart(switchProgram),

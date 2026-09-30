@@ -14,7 +14,7 @@ import {
   BOARD_MAX_COMMENTS,
 } from "../../boards/src/board-comments"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
-import type { StationChangeMessage, Tend } from "./handle"
+import type { MessageDelivery, StationChangeMessage, Tend } from "./handle"
 import { wellFormedName } from "./refusals"
 
 /** JSON Schema carried by the wire's derived tool descriptions. Draw values
@@ -239,6 +239,8 @@ export const REQUEST_KIND_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
 /** A refusal is one line of at most this many characters. */
 export const REQUEST_REFUSAL_MAX_LENGTH = 1000
 
+export const MESSAGE_DELIVERIES = ["queue", "steer"] as const satisfies readonly MessageDelivery[]
+
 const requestIdToolSchema = {
   type: "string",
   minLength: 1,
@@ -420,7 +422,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to a session's mailbox. An agent needs a current session grant for this exact recipient id. The author is stamped from your credential. Once committed, the daemon delivers it to the recipient itself: a running agent hears it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Trusted station code may retain advanceInputRevision: true for human-answer delivery. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to a session's mailbox. An agent needs a current session grant for this exact recipient id. The author is stamped from your credential. Once committed, the daemon delivers it to the recipient itself: a running agent hears it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Trusted station code may retain advanceInputRevision: true for human-answer delivery. delivery chooses how a recipient mid-turn hears it: \"queue\" (the default) waits for its turn to end; \"steer\" speaks into the running turn now, through the recipient program's steering mode — a settled or resting recipient takes either as its next turn. ANSWERS nothing without delivery; with it, {delivery}: the delivery the recipient's program offers — \"queue\" when a steer was asked of a program that cannot be steered. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -433,6 +435,7 @@ export const TEND_TOOL_DEFINITIONS = [
         requestId: requestIdToolSchema,
         expectedInputRevision: { type: "number" },
         advanceInputRevision: { type: "boolean" },
+        delivery: { type: "string", enum: [...MESSAGE_DELIVERIES] },
       },
     },
     /* The target stays explicit: an agent may speak to any session on its

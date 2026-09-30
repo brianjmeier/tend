@@ -52,6 +52,7 @@ import {
   type StationLoadReceipt,
   type StationSourceReceipt,
   type Launch,
+  type MessageDelivery,
   type SessionRef,
   type SpawnLink,
   type TendReadName,
@@ -431,7 +432,7 @@ export const buildProcedures = (options: {
        else — the author is stamped here, from the verified credential. */
     "sessions.send": async (input, execution) => {
       const body = input as Record<string, unknown>
-      await options.sessions.mail.send(
+      return options.sessions.mail.send(
         {
           id: body.id as string,
           body: body.body as string,
@@ -439,6 +440,7 @@ export const buildProcedures = (options: {
           ...(body.requestId === undefined ? {} : { requestId: body.requestId as string }),
           ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision as number }),
           ...(body.advanceInputRevision === undefined ? {} : { advanceInputRevision: body.advanceInputRevision as true }),
+          ...(body.delivery === undefined ? {} : { delivery: body.delivery as MessageDelivery }),
         },
         execution?.caller?.kind === "agent"
           ? { kind: "agent", sessionId: execution.caller.sessionId }

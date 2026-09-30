@@ -36,6 +36,8 @@ import type {
   SessionAwaitState,
   SessionMessage,
   SessionMessagesAnswer,
+  SessionSendAnswer,
+  SessionSendInput,
 } from "../../../../packages/tend/src/index"
 import { decodeTendToolInput } from "../../../../packages/tend/src/index"
 import { reporterOf, type Report } from "../runtime/report"
@@ -71,12 +73,13 @@ export const messageBodyBytes = (body: string): number =>
 export type MailCaller = Caller
 
 export type SessionMail = {
-  /** Verb: commit one message to a session's mailbox. */
+  /** Verb: commit one message to a session's mailbox. A send that names
+   *  its delivery is answered with the one the recipient's program offers. */
   send(
-    input: { id: string; body: string; to?: "user"; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true },
+    input: SessionSendInput,
     author: MessageAuthor,
     options?: { assertLive?: () => void },
-  ): Promise<void>
+  ): Promise<SessionSendAnswer | void>
   /** Read: one page of a mailbox, ascending. */
   messages(
     input: unknown,
@@ -158,7 +161,8 @@ const isSameSend = (
       previous.from.stationId === next.from.stationId)) &&
   previous.to?.kind === next.to?.kind &&
   previous.expectedInputRevision === next.expectedInputRevision &&
-  previous.advanceInputRevision === next.advanceInputRevision
+  previous.advanceInputRevision === next.advanceInputRevision &&
+  previous.delivery === next.delivery
 
 /** The pure mailbox update — bounds and revision live here so the writer's
  *  serialized queue is what makes revisions monotonic. */
@@ -240,11 +244,15 @@ export const createSessionMail = (options: {
   /** Where a waiter's cleanup failure is spoken; the daemon log unless the
    *  owner (the session host) hands in its own. */
   report?: Report
+  /** Whether the session's program declares a mode that steers a running
+   *  turn — what a steer is answered with. None known answers no. */
+  canSteer?: (id: string) => boolean
 }): SessionMail => {
   const { writer } = options
   const report = reporterOf(options.report)
   const timers = options.timers ?? realTimers
   const now = options.now ?? (() => new Date())
+  const canSteer = options.canSteer ?? (() => false)
 
   type WaitOutcome =
     | { kind: "answer"; answer: SessionAwaitAnswer }
@@ -301,6 +309,7 @@ export const createSessionMail = (options: {
       ...(decoded.advanceInputRevision === true || author.kind === "user"
         ? { advanceInputRevision: true as const }
         : {}),
+      ...(decoded.delivery === "steer" ? { delivery: "steer" as const } : {}),
     }
     await writer.writeIfChanged((document: StateDocument) => {
       callOptions?.assertLive?.()
@@ -339,6 +348,9 @@ export const createSessionMail = (options: {
         })),
       }
     })
+    if (decoded.delivery === undefined) return
+    const isSteered = decoded.delivery === "steer" && canSteer(id)
+    return { delivery: isSteered ? "steer" : "queue" }
   }
 
   const messages: SessionMail["messages"] = async (input, caller) => {

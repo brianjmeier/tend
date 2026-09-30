@@ -47,7 +47,7 @@ import {
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import { REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentOverride, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { MESSAGE_DELIVERIES, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageDelivery, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentOverride, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
@@ -1041,13 +1041,20 @@ const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
   refuse(`${where}.kind must be "user", "agent", or "station"`)
 }
 
+const decodeDelivery = (record: Record<string, unknown>, where: string): { delivery?: MessageDelivery } => {
+  if (!Object.hasOwn(record, "delivery")) return {}
+  const delivery = MESSAGE_DELIVERIES.find((candidate) => candidate === record.delivery)
+  if (delivery === undefined) refuse(`${where}.delivery must be one of ${MESSAGE_DELIVERIES.join(", ")}`)
+  return { delivery }
+}
+
 const decodeMessage = (value: unknown, where: string): SessionMessage => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectKeys(
     record,
     ["id", "revision", "from", "body", "createdAt"],
-    ["to", "expectedInputRevision", "advanceInputRevision"],
+    ["to", "expectedInputRevision", "advanceInputRevision", "delivery"],
     where,
   )
   const revision = expectRevision(record.revision, `${where}.revision`)
@@ -1072,6 +1079,7 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
         ? { advanceInputRevision: true as const }
         : refuse(`${where}.advanceInputRevision must be true`)
       : {}),
+    ...decodeDelivery(record, where),
   }
 }
 

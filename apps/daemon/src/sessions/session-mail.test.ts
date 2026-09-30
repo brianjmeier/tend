@@ -594,6 +594,125 @@ describe("send", () => {
   })
 })
 
+describe("steer as a delivery", () => {
+  type Spoken = { id: string; message: string; delivery: string }
+
+  /** A session in the planner station, standing idle, and a custody that
+   *  records what it was asked to speak and how. */
+  const plannerLane = async (canSteer: boolean) => {
+    const world = await openWorld()
+    const { id } = await world.host
+      .verbsFor("planner")
+      .spawn({ displayName: "Planner lane", launch: { executable: "pi" } })
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const spoken: Spoken[] = []
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async (recipientId: string, message: string, delivery: string) => {
+        spoken.push({ id: recipientId, message, delivery })
+      },
+      canSteer: () => canSteer,
+    } as never)
+    return { world, id, spoken }
+  }
+
+  test("an agent in one station steers a session another station owns", async () => {
+    const { world, id, spoken } = await plannerLane(true)
+    const worker = await spawn(world, "Worker in workers")
+
+    const answer = await world.host.mail.send(
+      { id, body: "stop and rebase first", delivery: "steer" },
+      { kind: "agent", sessionId: worker },
+    )
+    await world.host.mailDelivery.settled()
+
+    expect(answer).toEqual({ delivery: "steer" })
+    expect(sessionRecord(world, id)!.mail!.messages[0]).toMatchObject({ delivery: "steer", from: { kind: "agent", sessionId: worker } })
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]).toMatchObject({ id, delivery: "steer" })
+    expect(spoken[0]!.message).toContain("stop and rebase first")
+  })
+
+  test("one station's code steers another station's session through its own handle", async () => {
+    const { world, id, spoken } = await plannerLane(true)
+
+    const answer = await world.host.verbsFor("workers").send({ id, body: "redirect now", delivery: "steer" })
+    await world.host.mailDelivery.settled()
+
+    expect(answer).toEqual({ delivery: "steer" })
+    expect(spoken.map((entry) => entry.delivery)).toEqual(["steer"])
+  })
+
+  test("a send that names no delivery is queued and answers nothing, as before", async () => {
+    const { world, id, spoken } = await plannerLane(true)
+
+    const answer = await world.host.mail.send({ id, body: "when you are done" }, asUser)
+    await world.host.mailDelivery.settled()
+
+    expect(answer).toBeUndefined()
+    expect(Object.hasOwn(sessionRecord(world, id)!.mail!.messages[0]!, "delivery")).toBe(false)
+    expect(spoken.map((entry) => entry.delivery)).toEqual(["queue"])
+  })
+
+  test("an explicit queue answers queue and stores nothing extra", async () => {
+    const { world, id, spoken } = await plannerLane(true)
+
+    const answer = await world.host.mail.send({ id, body: "a report", delivery: "queue" }, asUser)
+    await world.host.mailDelivery.settled()
+
+    expect(answer).toEqual({ delivery: "queue" })
+    expect(Object.hasOwn(sessionRecord(world, id)!.mail!.messages[0]!, "delivery")).toBe(false)
+    expect(spoken.map((entry) => entry.delivery)).toEqual(["queue"])
+  })
+
+  test("a steer asked of a program that cannot be steered is answered as queued", async () => {
+    const { world, id } = await plannerLane(false)
+
+    const answer = await world.host.mail.send({ id, body: "stop", delivery: "steer" }, asUser)
+
+    expect(answer).toEqual({ delivery: "queue" })
+  })
+
+  test("a terminal session has no program to steer, so a steer is answered as queued", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+
+    const answer = await world.host.mail.send({ id, body: "stop", delivery: "steer" }, asUser)
+
+    expect(answer).toEqual({ delivery: "queue" })
+  })
+
+  test("a steer with a queued message in the same batch steers the whole batch", async () => {
+    const { world, id, spoken } = await plannerLane(true)
+
+    await Promise.all([
+      world.host.mail.send({ id, body: "a finding" }, asUser),
+      world.host.mail.send({ id, body: "stop now", delivery: "steer" }, asUser),
+    ])
+    await world.host.mailDelivery.settled()
+
+    expect(spoken.flatMap((entry) => entry.delivery === "steer" ? [entry.message] : []).join("\n")).toContain("stop now")
+  })
+
+  test("a session's own steer is not spoken back to it", async () => {
+    const { world, id, spoken } = await plannerLane(true)
+
+    await world.host.mail.send({ id, body: "note to self", to: "user", delivery: "steer" }, { kind: "agent", sessionId: id })
+    await world.host.mailDelivery.settled()
+
+    expect(spoken).toEqual([])
+  })
+
+  test("a retry that changes its delivery is refused, and an unknown delivery is refused", async () => {
+    const { world, id } = await plannerLane(true)
+    const input = { id, body: "stop", requestId: "steer-1", delivery: "steer" as const }
+
+    await world.host.mail.send(input, asUser)
+    await expect(world.host.mail.send({ ...input, delivery: "queue" }, asUser)).rejects.toThrow("changed on retry")
+    await expect(world.host.mail.send({ id, body: "x", delivery: "sideways" as never }, asUser)).rejects.toThrow(/delivery/)
+  })
+})
+
 describe("messages", () => {
   const fill = async (world: World, id: string, count: number) => {
     for (let index = 1; index <= count; index += 1) {

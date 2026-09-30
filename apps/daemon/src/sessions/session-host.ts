@@ -67,6 +67,7 @@ import {
 } from "./tend-handle"
 import type {
   SpawnLink,
+  MessageDelivery,
   AgentProgram,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
@@ -380,8 +381,11 @@ export type ConversationCustody = {
     },
   ): Promise<void>
   /** Speak committed mail into a standing conversation: its own turn when
-   *  the agent settled, its queued mode when one is running. */
-  deliverMail(id: string, message: string): Promise<void>
+   *  the agent settled, its queued mode — or its steering mode, when asked —
+   *  when one is running. */
+  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<void>
+  /** Whether the session's program declares a mode that steers a turn. */
+  canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
   switchProgram(
@@ -583,7 +587,13 @@ export const createSessionHost = (options: {
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
     report,
   })
-  const mail = createSessionMail({ scope, writer, timers, report })
+  const mail = createSessionMail({
+    scope,
+    writer,
+    timers,
+    report,
+    canSteer: (id) => conversationCustody !== undefined && conversationCustody.canSteer(id),
+  })
   const requests = createStationRequests({ scope, writer })
   /* Getting a committed message to its recipient is the daemon's work, not
      the sender's (mail-delivery.ts). The closures run only after
@@ -594,7 +604,7 @@ export const createSessionHost = (options: {
     machineId,
     port: {
       revive: (id) => reviveSession(id),
-      deliverMail: (id, message) => conversationsOr().deliverMail(id, message),
+      deliverMail: (id, message, delivery) => conversationsOr().deliverMail(id, message, delivery),
     },
   })
   drainMail = () => mail.drain()

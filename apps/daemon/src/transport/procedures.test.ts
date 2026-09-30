@@ -557,6 +557,23 @@ describe("the mail procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("an agent steers another station's session through mail and still cannot prompt it", async () => {
+    const { writer, procedures, sessions } = await openWorld({}, true)
+    await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("prs")] }))
+    sessions.registerAdapter("prs", quietTerminal)
+    sessions.wireConversations({ canSteer: () => true } as never)
+    const sender = await spawned(procedures, "Sender")
+    const recipient = ((await procedures["sessions.spawn"]!({ contextId: "prs", displayName: "PR lane", launch: { executable: "sh" } })) as { id: string }).id
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient],
+      operations: ["sessions.send"], epoch: "steer-one" })
+
+    expect(await procedures["sessions.send"]({ id: recipient, body: "stop", delivery: "steer" }, agentCaller(sender)))
+      .toEqual({ delivery: "steer" })
+    expect(await procedures["sessions.send"]({ id: recipient, body: "later" }, agentCaller(sender))).toBeUndefined()
+    await expect(procedures["sessions.prompt"]({ id: recipient, message: "stop" }, agentCaller(sender))).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+    await runtime.dispose(); await writer.close()
+  })
+
   test("the wire carries conditional sends but refuses a revision marker from user or agent", async () => {
     const { writer, procedures } = await openWorld()
     const id = await spawned(procedures, "Worker")

@@ -9,7 +9,9 @@
  * into the lane:
  *
  *   - a conversation mid-turn takes it as a follow-up — it arrives the
- *     moment that turn ends, the way words sent to a busy agent always do;
+ *     moment that turn ends, the way words sent to a busy agent always do —
+ *     unless a message in the batch asked to steer, when the batch is
+ *     spoken into the running turn through the program's steering mode;
  *   - a conversation that settled takes it as its next turn;
  *   - a stopped session is revived first, and a conversation then hears the
  *     message it stood up for — a revived pi resumes its session file with
@@ -42,6 +44,7 @@
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type {
   MessageAuthor,
+  MessageDelivery,
   SessionMessage,
 } from "../../../../packages/tend/src/index"
 import type { SessionRecord } from "../state/state-document"
@@ -56,8 +59,9 @@ import { MAIL_DELIVERY_HEADER } from "../../../../packages/protocol/src/conversa
 export type MailDeliveryPort = {
   /** Stand a stopped session back up. A live one is a successful no-op. */
   revive(id: string): Promise<void>
-  /** Speak words into a standing conversation. Refuses when it cannot. */
-  deliverMail(id: string, message: string): Promise<void>
+  /** Speak words into a standing conversation, steering a running turn
+   *  when asked and the program can. Refuses when it cannot. */
+  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<void>
 }
 
 export type MailDelivery = {
@@ -94,6 +98,10 @@ export const mailDeliveryMessage = (
         `from ${spokenAuthor(message.from)} · message ${message.revision}\n${message.body}`,
     ),
   ].join("\n\n")
+
+/** One batch is one turn: it steers when any message in it asked to. */
+const deliveryOf = (messages: readonly SessionMessage[]): MessageDelivery =>
+  messages.some((message) => message.delivery === "steer") ? "steer" : "queue"
 
 /** The messages this session has not been handed yet, its own excluded. */
 const undelivered = (
@@ -154,7 +162,7 @@ export const createMailDelivery = (options: {
       try {
         if (!session.alive) await port.revive(id)
         if (session.run?.kind === "conversation") {
-          await port.deliverMail(id, mailDeliveryMessage(waiting))
+          await port.deliverMail(id, mailDeliveryMessage(waiting), deliveryOf(waiting))
         }
       } catch (error) {
         refused.set(id, session)

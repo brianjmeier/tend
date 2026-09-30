@@ -45,6 +45,8 @@ import type {
   RequestListInput,
   RequestOpenInput,
   RequestSettleInput,
+  SessionSendAnswer,
+  SessionSendInput,
   StationHostInput,
   StationHostReceipt,
   StationLoadInput,
@@ -106,7 +108,7 @@ export type SessionVerbs = {
   delete(id: string): Promise<void>
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
-  send(input: { id: string; body: string; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true }): Promise<void>
+  send(input: SessionSendInput): Promise<SessionSendAnswer | void>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(
     input: SessionAwaitInput,
