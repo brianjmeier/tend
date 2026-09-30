@@ -1,0 +1,310 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { chmod, mkdir, mkdtemp, readFile, readlink, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import {
+  openAgentAccounts,
+  SIGN_IN_DEADLINE_MS,
+  type AgentAccounts,
+} from "./agent-accounts"
+import { driven, manualTimers, type ManualTimers } from "./test-support/manual-timers"
+
+const CLAUDE_URL = "https://claude.ai/oauth/authorize?code=true&state=abc"
+const CODEX_URL = "https://auth.openai.com/codex/device"
+
+const CLAUDE_SCRIPT = `#!/bin/sh
+[ "$1 $2" = "auth login" ] || { echo "unexpected: $*" >&2; exit 64; }
+printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${CLAUDE_URL}\\n\\nPaste code here if prompted > '
+IFS= read -r code
+if [ "$code" = "good-code" ]; then echo '{}' > "$CLAUDE_CONFIG_DIR/.credentials.json"; echo "Login successful."; exit 0; fi
+echo "Invalid code: $code" >&2
+exit 1
+`
+
+const CODEX_SCRIPT = `#!/bin/sh
+[ "$1 $2" = "login --device-auth" ] || { echo "unexpected: $*" >&2; exit 64; }
+printf 'Follow these steps to sign in:\\n\\n1. Open this link in your browser\\n   ${CODEX_URL}\\n\\n2. Enter this one-time code (expires in 15 minutes)\\n   ABCD-12345\\n'
+while [ ! -f "$TRIGGER" ]; do sleep 0.02; done
+echo '{}' > "$CODEX_HOME/auth.json"
+echo "Successfully logged in"
+`
+
+const STUCK_CLAUDE_SCRIPT = `#!/bin/sh
+printf '${CLAUDE_URL}\\n'
+exec sleep 600
+`
+
+let runtime: DaemonRuntime
+let root: string
+let stateDirectory: string
+let fakeBin: string
+let primaryCodexHome: string
+let trigger: string
+
+beforeEach(async () => {
+  runtime = createDaemonRuntime()
+  root = await mkdtemp(join(tmpdir(), "tend-accounts-"))
+  stateDirectory = join(root, "state")
+  fakeBin = join(root, "bin")
+  primaryCodexHome = join(root, "home", ".codex")
+  trigger = join(root, "go")
+  await mkdir(stateDirectory, { recursive: true })
+  await mkdir(fakeBin, { recursive: true })
+  await mkdir(join(primaryCodexHome, "sessions"), { recursive: true })
+})
+
+afterEach(async () => {
+  try {
+    await runtime.dispose()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+const installFake = async (name: string, source: string): Promise<void> => {
+  const path = join(fakeBin, name)
+  await writeFile(path, source)
+  await chmod(path, 0o755)
+}
+
+const open = (options: { timers?: ManualTimers; path?: string; now?: () => Date } = {}): Promise<AgentAccounts> =>
+  openAgentAccounts({
+    stateDirectory,
+    scope: runtime.scope("services"),
+    environment: {
+      PATH: options.path ?? `${fakeBin}:/bin:/usr/bin`,
+      HOME: join(root, "home"),
+      TRIGGER: trigger,
+    },
+    ...(options.timers === undefined ? {} : { timers: options.timers.timers }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  })
+
+describe("the account registry", () => {
+  test("lists each program's own home first, and never lets it be removed", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+
+    expect(await accounts.list()).toEqual([
+      { program: "claude-code", name: "own", state: "own" },
+      { program: "claude-code", name: "work", state: "signed-out" },
+      { program: "codex", name: "own", state: "own" },
+    ])
+    await expect(accounts.remove("claude-code", "own")).rejects.toThrow("cannot be removed")
+    await expect(accounts.add("codex", "own")).rejects.toThrow("cannot be added")
+  })
+
+  test("refuses a program without accounts, a malformed name and a duplicate", async () => {
+    const accounts = await open()
+    await accounts.add("codex", "work")
+
+    await expect(accounts.add("pi", "work")).rejects.toThrow("has no accounts")
+    await expect(accounts.add("codex", "has space")).rejects.toThrow("letters, digits")
+    await expect(accounts.add("codex", "work")).rejects.toThrow("already exists")
+  })
+
+  test("keeps its accounts across a restart, in a private file", async () => {
+    const first = await open()
+    await first.add("claude-code", "work")
+    await first.add("codex", "personal")
+
+    const reopened = await open()
+
+    expect((await reopened.list()).map((row) => `${row.program}/${row.name}`)).toEqual([
+      "claude-code/own", "claude-code/work", "codex/own", "codex/personal",
+    ])
+    expect((await stat(join(stateDirectory, "accounts-v1.json"))).mode & 0o777).toBe(0o600)
+    expect((await stat(join(stateDirectory, "accounts", "codex", "personal"))).mode & 0o777).toBe(0o700)
+  })
+
+  test("refuses to open over a registry it cannot read rather than forgetting its accounts", async () => {
+    await writeFile(join(stateDirectory, "accounts-v1.json"), JSON.stringify({ accounts: [{ program: "pi" }], exhaustion: [] }))
+
+    await expect(open()).rejects.toThrow("not in the expected shape")
+  })
+})
+
+describe("the env overlay", () => {
+  test("is empty for the own home and names the account's home otherwise", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    await accounts.add("codex", "work")
+
+    expect(accounts.overlayOf("claude-code")).toEqual({})
+    expect(accounts.overlayOf("pi", "own")).toEqual({})
+    expect(accounts.overlayOf("claude-code", "work")).toEqual({
+      CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "work"),
+    })
+    expect(accounts.overlayOf("codex", "work")).toEqual({
+      CODEX_HOME: join(stateDirectory, "accounts", "codex", "work"),
+    })
+    expect(() => accounts.overlayOf("codex", "missing")).toThrow("No Codex account is named")
+  })
+
+  test("a Claude account is signed in once its home holds credentials, and unknown when only the Keychain could", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    await accounts.add("claude-code", "mac")
+    await writeFile(join(stateDirectory, "accounts", "claude-code", "work", ".credentials.json"), "{}")
+    await writeFile(join(stateDirectory, "accounts", "claude-code", "mac", ".claude.json"), JSON.stringify({ oauthAccount: {} }))
+
+    const states = (await accounts.list()).map((row) => `${row.name}:${row.state}`)
+
+    expect(states).toContain("work:signed-in")
+    expect(states).toContain("mac:unknown")
+  })
+})
+
+describe("the Codex shadow home", () => {
+  test("keeps its own auth.json slot and shares threads, config and skills with the primary home", async () => {
+    const accounts = await open()
+    await accounts.add("codex", "work")
+    const home = join(stateDirectory, "accounts", "codex", "work")
+
+    for (const entry of ["sessions", "archived_sessions", "config.toml", "skills"]) {
+      expect(await readlink(join(home, entry))).toBe(join(primaryCodexHome, entry))
+    }
+    expect(await Bun.file(join(home, "auth.json")).exists()).toBe(false)
+    expect(accounts.sharesThreads("codex")).toBe(true)
+    expect(accounts.sharesThreads("claude-code")).toBe(false)
+  })
+
+  test("removing the account leaves the primary home's threads in place", async () => {
+    const accounts = await open()
+    await writeFile(join(primaryCodexHome, "sessions", "rollout.jsonl"), "{}\n")
+    await accounts.add("codex", "work")
+
+    await accounts.remove("codex", "work")
+
+    expect(await readFile(join(primaryCodexHome, "sessions", "rollout.jsonl"), "utf8")).toBe("{}\n")
+    expect(await Bun.file(join(stateDirectory, "accounts", "codex", "work", "auth.json")).exists()).toBe(false)
+    expect((await accounts.list()).map((row) => row.name)).toEqual(["own", "own"])
+  })
+})
+
+describe("the exhaustion ledger", () => {
+  test("holds an account exhausted until its reset, across a restart, and shows it on the row", async () => {
+    let clock = new Date("2026-09-30T12:00:00Z")
+    const accounts = await open({ now: () => clock })
+    await accounts.add("claude-code", "work")
+    await accounts.markExhausted("claude-code", "work", { window: "five_hour", until: "2026-09-30T14:10:00Z" })
+    await accounts.markExhausted("codex", undefined, { window: "seven_day", until: "2026-10-03T00:00:00Z" })
+
+    const reopened = await open({ now: () => clock })
+
+    expect(reopened.isExhausted("claude-code", "work")).toBe(true)
+    expect(reopened.isExhausted("codex", "own")).toBe(true)
+    expect(reopened.isExhausted("claude-code", undefined)).toBe(false)
+    expect((await reopened.list()).find((row) => row.name === "work")?.exhausted)
+      .toEqual({ window: "five_hour", until: "2026-09-30T14:10:00Z" })
+    clock = new Date("2026-09-30T14:10:00Z")
+    expect(reopened.isExhausted("claude-code", "work")).toBe(false)
+    expect(reopened.exhaustedAt().map((entry) => `${entry.program}/${entry.account}`)).toEqual(["codex/own"])
+  })
+
+  test("refuses an exhaustion without a readable reset time", async () => {
+    const accounts = await open()
+
+    await expect(accounts.markExhausted("codex", "own", { window: "primary", until: "soon" })).rejects.toThrow("is not a time")
+  })
+})
+
+describe("signing in", () => {
+  test("Claude: reads the address off the output, feeds the code to stdin, and the account is signed in", async () => {
+    await installFake("claude", CLAUDE_SCRIPT)
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+
+    const started = await accounts.beginSignIn("claude-code", "work")
+
+    expect(started.url).toBe(CLAUDE_URL)
+    expect(accounts.signInStatus(started.key)).toEqual({ state: "pending" })
+    expect(await accounts.completeSignIn(started.key, " good-code \n")).toEqual({ state: "signed-in" })
+    expect((await accounts.list()).find((row) => row.name === "work")?.state).toBe("signed-in")
+  })
+
+  test("Claude: a refused code is reported without the code in it", async () => {
+    await installFake("claude", CLAUDE_SCRIPT)
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    const started = await accounts.beginSignIn("claude-code", "work")
+
+    const verdict = await accounts.completeSignIn(started.key, "secret-code")
+
+    expect(verdict.state).toBe("failed")
+    expect(JSON.stringify(verdict)).not.toContain("secret-code")
+    await expect(accounts.completeSignIn(started.key, "good-code")).rejects.toThrow("already ended")
+  })
+
+  test("Codex: offers the device address and code, then completes on its own", async () => {
+    await installFake("codex", CODEX_SCRIPT)
+    const accounts = await open()
+    await accounts.add("codex", "work")
+
+    const started = await accounts.beginSignIn("codex", "work")
+
+    expect(started).toMatchObject({ url: CODEX_URL, userCode: "ABCD-12345" })
+    await expect(accounts.completeSignIn(started.key, "anything")).rejects.toThrow("on its own")
+    await writeFile(trigger, "")
+    expect(await accounts.signInSettled(started.key)).toEqual({ state: "signed-in" })
+    expect(accounts.signInStatus(started.key)).toEqual({ state: "signed-in" })
+    expect((await accounts.list()).find((row) => row.program === "codex" && row.name === "work")?.state).toBe("signed-in")
+  })
+
+  test("a second sign-in for the same account replaces the first", async () => {
+    await installFake("claude", STUCK_CLAUDE_SCRIPT)
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    const first = await accounts.beginSignIn("claude-code", "work")
+
+    const second = await accounts.beginSignIn("claude-code", "work")
+
+    expect(await accounts.signInSettled(first.key)).toEqual({ state: "failed", detail: "A newer sign-in replaced this one." })
+    expect(accounts.signInStatus(second.key)).toEqual({ state: "pending" })
+  })
+
+  test("a sign-in not finished within ten minutes is stopped", async () => {
+    await installFake("claude", STUCK_CLAUDE_SCRIPT)
+    const clock = manualTimers()
+    const accounts = await open({ timers: clock })
+    await accounts.add("claude-code", "work")
+    const started = await accounts.beginSignIn("claude-code", "work")
+
+    expect(clock.pending()).toContain(SIGN_IN_DEADLINE_MS)
+    expect(await driven(clock, accounts.signInSettled(started.key))).toEqual({
+      state: "failed",
+      detail: "The Claude Code sign-in was not finished within 10 minutes.",
+    })
+  })
+
+  test("the daemon's drain stops a pending sign-in", async () => {
+    await installFake("claude", STUCK_CLAUDE_SCRIPT)
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    const started = await accounts.beginSignIn("claude-code", "work")
+
+    await runtime.dispose()
+
+    expect(await accounts.signInSettled(started.key)).toEqual({ state: "failed", detail: "The daemon stopped before the sign-in finished." })
+    await expect(accounts.beginSignIn("claude-code", "work")).rejects.toThrow("closed")
+  })
+
+  test("refuses the own home, an unknown account and a program that is not installed", async () => {
+    const accounts = await open({ path: fakeBin })
+    await accounts.add("codex", "work")
+
+    await expect(accounts.beginSignIn("codex", "own")).rejects.toThrow("your own home")
+    await expect(accounts.beginSignIn("codex", "missing")).rejects.toThrow("No Codex account")
+    await expect(accounts.beginSignIn("codex", "work")).rejects.toThrow("Codex is not installed")
+  })
+
+  test("a program that exits without an address refuses the sign-in", async () => {
+    await installFake("codex", "#!/bin/sh\necho 'Error: already logged in' >&2\nexit 1\n")
+    const accounts = await open()
+    await accounts.add("codex", "work")
+
+    await expect(accounts.beginSignIn("codex", "work")).rejects.toThrow("did not offer a sign-in address: Error: already logged in")
+  })
+})

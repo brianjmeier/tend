@@ -1,0 +1,467 @@
+/**
+ * The per-daemon account registry: the accounts a program may run under on
+ * this machine, the sign-in child that fills one, and the exhaustion ledger
+ * the agent policy reads. An account reaches a program only as an env
+ * overlay (`overlayOf`); no adapter learns the word, and the program's own
+ * words live in `packages/tend/src/program-accounts.ts`.
+ *
+ * `<state>/accounts-v1.json` holds the records and the ledger;
+ * `<state>/accounts/<program>/<name>/` is the account's home — a shadow home
+ * when the program shares parts of its primary home across accounts.
+ */
+
+import { randomUUID } from "node:crypto"
+import { lstat, mkdir, readFile, rm, symlink } from "node:fs/promises"
+import { join } from "node:path"
+
+import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import {
+  PROGRAM_ACCOUNTS,
+  type AccountProgramId,
+  type ProgramAccounts,
+} from "../../../../packages/tend/src/program-accounts"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+import { withDeadline } from "../runtime/deadline"
+import { stopByLadder } from "../runtime/disposable-subprocess"
+import { admitOperation } from "../runtime/owned-operation"
+import { reportFailure, reporterOf, type Report } from "../runtime/report"
+import { realTimers, type Timers } from "../runtime/timers"
+import { writeOwnerFile } from "../state/owner-file"
+
+export const OWN_ACCOUNT = "own"
+export const SIGN_IN_DEADLINE_MS = 10 * 60 * 1000
+
+export type Exhaustion = { readonly window: string; readonly until: string }
+
+export type AccountRecord = {
+  readonly program: AccountProgramId
+  readonly name: string
+  readonly addedAt: string
+}
+
+export type ExhaustionEntry = Exhaustion & { readonly program: string; readonly account: string }
+
+export type AccountState = "own" | "signed-in" | "signed-out" | "unknown"
+
+export type AccountRow = {
+  readonly program: AccountProgramId
+  readonly name: string
+  readonly state: AccountState
+  readonly exhausted?: Exhaustion
+}
+
+export type AccountOverlay = Readonly<Record<string, string>>
+
+export type SignInStarted = { readonly key: string; readonly url: string; readonly userCode?: string }
+
+export type SignInStatus =
+  | { readonly state: "pending" }
+  | { readonly state: "signed-in" }
+  | { readonly state: "failed"; readonly detail: string }
+
+export type AgentAccounts = {
+  list(at?: Date): Promise<readonly AccountRow[]>
+  add(program: string, name: string): Promise<AccountRow>
+  remove(program: string, name: string): Promise<void>
+  overlayOf(program: string, account?: string): AccountOverlay
+  sharesThreads(program: string): boolean
+  markExhausted(program: string, account: string | undefined, exhaustion: Exhaustion): Promise<void>
+  isExhausted(program: string, account: string | undefined, at?: Date): boolean
+  exhaustedAt(at?: Date): readonly ExhaustionEntry[]
+  beginSignIn(program: string, name: string): Promise<SignInStarted>
+  completeSignIn(key: string, code: string): Promise<SignInStatus>
+  signInStatus(key: string): SignInStatus
+  signInSettled(key: string): Promise<SignInStatus>
+}
+
+type RegistryFile = {
+  readonly accounts: readonly AccountRecord[]
+  readonly exhaustion: readonly ExhaustionEntry[]
+}
+
+const EMPTY_OVERLAY: AccountOverlay = Object.freeze({})
+const EMPTY_REGISTRY: RegistryFile = { accounts: [], exhaustion: [] }
+const OUTPUT_LIMIT = 64 * 1024
+const CODE_AT_MOST = 4096
+const ADDRESS = /https:\/\/[^\s"'<>]+/
+const USER_CODE = /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/
+const TERMINAL_CONTROL = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]/g
+const CLOSED_MESSAGE = "The account registry is closed; no sign-in can start."
+
+const refuse = (message: string): never => {
+  throw new Error(message)
+}
+
+const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
+const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"
+
+const accountsOf = (program: string): ProgramAccounts =>
+  PROGRAM_ACCOUNTS.find((candidate) => candidate.program === program) ??
+  refuse(`${JSON.stringify(program)} has no accounts; only ${PROGRAM_ACCOUNTS.map((each) => each.label).join(" and ")} do.`)
+
+const expectNewName = (name: string): string => {
+  if (name === OWN_ACCOUNT) refuse(`"${OWN_ACCOUNT}" is your own home; it is always there and cannot be added.`)
+  return STATION_ID.test(name)
+    ? name
+    : refuse(`The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`)
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const isAccountRecord = (value: unknown): value is AccountRecord =>
+  isRecord(value) &&
+  PROGRAM_ACCOUNTS.some((each) => each.program === value.program) &&
+  typeof value.name === "string" && STATION_ID.test(value.name) &&
+  typeof value.addedAt === "string"
+
+const isExhaustionEntry = (value: unknown): value is ExhaustionEntry =>
+  isRecord(value) &&
+  typeof value.program === "string" &&
+  typeof value.account === "string" &&
+  typeof value.window === "string" &&
+  typeof value.until === "string" && !Number.isNaN(Date.parse(value.until))
+
+const decodeRegistry = (text: string, path: string): RegistryFile => {
+  const parsed: unknown = JSON.parse(text)
+  const isRegistry = isRecord(parsed) &&
+    Array.isArray(parsed.accounts) && parsed.accounts.every(isAccountRecord) &&
+    Array.isArray(parsed.exhaustion) && parsed.exhaustion.every(isExhaustionEntry)
+  return isRegistry
+    ? { accounts: parsed.accounts as AccountRecord[], exhaustion: parsed.exhaustion as ExhaustionEntry[] }
+    : refuse(`The account registry at ${path} is not in the expected shape.`)
+}
+
+const readRegistry = async (path: string): Promise<RegistryFile> => {
+  try {
+    return decodeRegistry(await readFile(path, "utf8"), path)
+  } catch (error) {
+    if (isMissing(error)) return EMPTY_REGISTRY
+    throw error
+  }
+}
+
+const exists = async (path: string): Promise<boolean> => {
+  try {
+    await lstat(path)
+    return true
+  } catch (error) {
+    if (isMissing(error)) return false
+    throw error
+  }
+}
+
+const isHeldElsewhere = async (home: string, program: ProgramAccounts): Promise<boolean> => {
+  if (program.heldElsewhere === undefined) return false
+  try {
+    const parsed: unknown = JSON.parse(await readFile(join(home, program.heldElsewhere.file), "utf8"))
+    return isRecord(parsed) && isRecord(parsed[program.heldElsewhere.key])
+  } catch (error) {
+    if (isMissing(error)) return false
+    throw error
+  }
+}
+
+const signInStateOf = async (home: string, program: ProgramAccounts): Promise<AccountState> => {
+  if (await exists(join(home, program.credentialFile))) return "signed-in"
+  if (await isHeldElsewhere(home, program)) return "unknown"
+  return "signed-out"
+}
+
+const lastLineOf = (output: string): string => {
+  const lines = output.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "")
+  return lines[lines.length - 1] ?? "no output"
+}
+
+const redacted = (text: string, secret: string): string => secret === "" ? text : text.split(secret).join("•••")
+
+type SignInRun = {
+  readonly key: string
+  readonly kind: ProgramAccounts
+  readonly name: string
+  status: SignInStatus
+  readonly settled: Promise<SignInStatus>
+  answer(code: string): Promise<SignInStatus>
+  stop(detail: string): Promise<SignInStatus>
+}
+
+type Offer = { readonly url: string; readonly userCode?: string }
+
+const offerIn = (output: string, kind: ProgramAccounts): Offer | undefined => {
+  const plain = output.replace(TERMINAL_CONTROL, "")
+  const address = ADDRESS.exec(plain)
+  if (address === null) return undefined
+  if (!kind.isDeviceFlow) return { url: address[0] }
+  const userCode = USER_CODE.exec(plain.replace(ADDRESS, ""))
+  return userCode === null ? undefined : { url: address[0], userCode: userCode[0] }
+}
+
+export const openAgentAccounts = async (options: {
+  readonly stateDirectory: string
+  readonly scope: DaemonScope
+  readonly environment?: Readonly<Record<string, string | undefined>>
+  readonly timers?: Timers
+  readonly now?: () => Date
+  readonly report?: Report
+}): Promise<AgentAccounts> => {
+  const registryPath = join(options.stateDirectory, "accounts-v1.json")
+  const accountsDirectory = join(options.stateDirectory, "accounts")
+  const environment = options.environment ?? process.env
+  const timers = options.timers ?? realTimers
+  const now = options.now ?? (() => new Date())
+  const report = reporterOf(options.report)
+  const loaded = await readRegistry(registryPath)
+  let accounts: readonly AccountRecord[] = loaded.accounts
+  let exhaustion: readonly ExhaustionEntry[] = loaded.exhaustion
+  let queue: Promise<void> = Promise.resolve()
+  const runs = new Map<string, SignInRun>()
+  const pendingKeys = new Map<string, string>()
+
+  const homeOf = (kind: ProgramAccounts, name: string): string => join(accountsDirectory, kind.program, name)
+  const accountKeyOf = (kind: ProgramAccounts, name: string): string => `${kind.program}/${name}`
+
+  const serially = <T>(work: () => Promise<T>): Promise<T> => {
+    const result = queue.then(work, work)
+    queue = result.then(() => undefined, () => undefined)
+    return result
+  }
+
+  const isActive = (entry: ExhaustionEntry, at: Date): boolean => Date.parse(entry.until) > at.getTime()
+
+  const commit = (): Promise<void> => {
+    const at = now()
+    exhaustion = exhaustion.filter((entry) => isActive(entry, at))
+    return writeOwnerFile(registryPath, JSON.stringify({ accounts, exhaustion }, null, 2), 0o600)
+  }
+
+  const isAccount = (record: AccountRecord, kind: ProgramAccounts, name: string): boolean =>
+    record.program === kind.program && record.name === name
+
+  const expectRecord = (kind: ProgramAccounts, name: string): AccountRecord =>
+    accounts.find((record) => isAccount(record, kind, name)) ??
+    refuse(`No ${kind.label} account is named ${JSON.stringify(name)} on this machine.`)
+
+  const exhaustedEntry = (program: string, account: string | undefined, at: Date): ExhaustionEntry | undefined => {
+    const name = account ?? OWN_ACCOUNT
+    return exhaustion.find((entry) => entry.program === program && entry.account === name && isActive(entry, at))
+  }
+
+  const stateOf = async (kind: ProgramAccounts, name: string): Promise<AccountState> => {
+    if (name === OWN_ACCOUNT) return "own"
+    try {
+      return await signInStateOf(homeOf(kind, name), kind)
+    } catch {
+      return "unknown"
+    }
+  }
+
+  const rowOf = async (kind: ProgramAccounts, name: string, at: Date): Promise<AccountRow> => {
+    const row = { program: kind.program, name, state: await stateOf(kind, name) }
+    const entry = exhaustedEntry(kind.program, name, at)
+    return entry === undefined ? row : { ...row, exhausted: { window: entry.window, until: entry.until } }
+  }
+
+  const createShadowHome = async (kind: ProgramAccounts, home: string): Promise<void> => {
+    if (kind.sharedWithPrimary.length === 0) return
+    const primary = kind.primaryHome(environment)
+    for (const entry of kind.sharedWithPrimary) await symlink(join(primary, entry), join(home, entry))
+  }
+
+  const list = async (at: Date = now()): Promise<readonly AccountRow[]> => {
+    const rows: AccountRow[] = []
+    for (const kind of PROGRAM_ACCOUNTS) {
+      rows.push(await rowOf(kind, OWN_ACCOUNT, at))
+      for (const record of accounts.filter((candidate) => candidate.program === kind.program)) {
+        rows.push(await rowOf(kind, record.name, at))
+      }
+    }
+    return rows
+  }
+
+  const add = (program: string, requested: string): Promise<AccountRow> => serially(async () => {
+    const kind = accountsOf(program)
+    const name = expectNewName(requested)
+    if (accounts.some((record) => isAccount(record, kind, name))) refuse(`A ${kind.label} account named ${JSON.stringify(name)} already exists.`)
+    const home = homeOf(kind, name)
+    await rm(home, { recursive: true, force: true })
+    await mkdir(home, { recursive: true, mode: 0o700 })
+    await createShadowHome(kind, home)
+    accounts = [...accounts, { program: kind.program, name, addedAt: now().toISOString() }]
+    await commit()
+    return rowOf(kind, name, now())
+  })
+
+  const remove = async (program: string, name: string): Promise<void> => {
+    const kind = accountsOf(program)
+    if (name === OWN_ACCOUNT) refuse(`"${OWN_ACCOUNT}" is your own home; it cannot be removed.`)
+    expectRecord(kind, name)
+    await stopPending(kind, name, "The account was removed.")
+    await serially(async () => {
+      expectRecord(kind, name)
+      accounts = accounts.filter((record) => !isAccount(record, kind, name))
+      exhaustion = exhaustion.filter((entry) => !(entry.program === kind.program && entry.account === name))
+      await commit()
+      await rm(homeOf(kind, name), { recursive: true, force: true })
+    })
+  }
+
+  const overlayOf = (program: string, account?: string): AccountOverlay => {
+    if (account === undefined || account === OWN_ACCOUNT) return EMPTY_OVERLAY
+    const kind = accountsOf(program)
+    expectRecord(kind, account)
+    return { [kind.homeVariable]: homeOf(kind, account) }
+  }
+
+  const sharesThreads = (program: string): boolean =>
+    PROGRAM_ACCOUNTS.some((kind) => kind.program === program && kind.sharesThreads)
+
+  const markExhausted = (program: string, account: string | undefined, marked: Exhaustion): Promise<void> =>
+    serially(async () => {
+      if (Number.isNaN(Date.parse(marked.until))) refuse(`${JSON.stringify(marked.until)} is not a time.`)
+      const name = account ?? OWN_ACCOUNT
+      const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name))
+      exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until }]
+      await commit()
+    })
+
+  const isExhausted = (program: string, account: string | undefined, at: Date = now()): boolean =>
+    exhaustedEntry(program, account, at) !== undefined
+
+  const exhaustedAt = (at: Date = now()): readonly ExhaustionEntry[] =>
+    exhaustion.filter((entry) => isActive(entry, at))
+
+  const stopPending = async (kind: ProgramAccounts, name: string, detail: string): Promise<void> => {
+    const run = runs.get(pendingKeys.get(accountKeyOf(kind, name)) ?? "")
+    if (run === undefined) return
+    await run.stop(detail)
+  }
+
+  const startSignIn = (kind: ProgramAccounts, name: string, executable: string): { run: SignInRun; offered: Promise<Offer> } => {
+    const work = options.scope.child()
+    const child = Bun.spawn([executable, ...kind.signIn.slice(1)], {
+      env: { ...environment, [kind.homeVariable]: homeOf(kind, name) },
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    const sleep = (milliseconds: number): Promise<void> =>
+      new Promise((resolve) => { timers.setTimeout(resolve, milliseconds) })
+    const kill = async (): Promise<void> => {
+      const didExit = await stopByLadder((signal) => child.kill(signal), child.exited, { sleep })
+      if (!didExit) throw new Error(`The ${kind.label} sign-in could not be stopped.`)
+    }
+    let stoppedDetail: string | undefined
+    work.own(() => {
+      stoppedDetail ??= "The daemon stopped before the sign-in finished."
+      return kill()
+    })
+    let output = ""
+    let answered = ""
+    const offer = Promise.withResolvers<Offer>()
+    const read = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
+      const decoder = new TextDecoder()
+      for await (const chunk of stream) {
+        if (output.length < OUTPUT_LIMIT) output += decoder.decode(chunk, { stream: true })
+        const offered = offerIn(output, kind)
+        if (offered !== undefined) offer.resolve(offered)
+      }
+    }
+    const drained = Promise.all([read(child.stdout), read(child.stderr)])
+    const exited = child.exited.then(async (code) => { await drained; return code })
+    const expire = async (): Promise<number> => {
+      stoppedDetail = `The ${kind.label} sign-in was not finished within ${SIGN_IN_DEADLINE_MS / 60_000} minutes.`
+      await kill()
+      return exited
+    }
+    const verdictOf = (code: number): SignInStatus => {
+      if (code === 0) return { state: "signed-in" }
+      if (stoppedDetail !== undefined) return { state: "failed", detail: stoppedDetail }
+      return { state: "failed", detail: redacted(lastLineOf(output), answered) }
+    }
+    const lifetime = admitOperation(
+      work,
+      () => withDeadline(exited, { ms: SIGN_IN_DEADLINE_MS, timers, expired: expire }),
+      CLOSED_MESSAGE,
+    )
+    const settled = lifetime.then(
+      verdictOf,
+      (error: unknown): SignInStatus => ({ state: "failed", detail: redacted(messageOf(error), answered) }),
+    )
+    const run: SignInRun = {
+      key: randomUUID(),
+      kind,
+      name,
+      status: { state: "pending" },
+      settled,
+      answer: async (code) => {
+        if (answered !== "") refuse("That sign-in already has its code.")
+        answered = code
+        await child.stdin.write(`${code}\n`)
+        await child.stdin.end()
+        return settled
+      },
+      stop: async (detail) => {
+        stoppedDetail = detail
+        await kill()
+        return settled
+      },
+    }
+    void settled.then((status) => {
+      run.status = status
+      if (pendingKeys.get(accountKeyOf(kind, name)) === run.key) pendingKeys.delete(accountKeyOf(kind, name))
+      return work.close()
+    }).catch(reportFailure(`[tend] the ${kind.label} sign-in for "${name}" did not close cleanly:`, report))
+    return { run, offered: offer.promise }
+  }
+
+  const beginSignIn = async (program: string, name: string): Promise<SignInStarted> => {
+    const kind = accountsOf(program)
+    const [command] = kind.signIn
+    if (name === OWN_ACCOUNT) refuse(`Sign in to your own home with ${command} itself; Tend signs in only the accounts it added.`)
+    expectRecord(kind, name)
+    if (!options.scope.accepting) refuse(CLOSED_MESSAGE)
+    const executable = Bun.which(command, { PATH: environment.PATH ?? "" }) ??
+      refuse(`${kind.label} is not installed on this machine.`)
+    await stopPending(kind, name, "A newer sign-in replaced this one.")
+    const { run, offered } = startSignIn(kind, name, executable)
+    runs.set(run.key, run)
+    pendingKeys.set(accountKeyOf(kind, name), run.key)
+    const started = await Promise.race([offered, run.settled])
+    if ("url" in started) return { key: run.key, ...started }
+    runs.delete(run.key)
+    const detail = "detail" in started ? started.detail : "it ended before offering one"
+    return refuse(`${kind.label} did not offer a sign-in address: ${detail}`)
+  }
+
+  const runOf = (key: string): SignInRun =>
+    runs.get(key) ?? refuse("No sign-in is known under that key.")
+
+  const completeSignIn = async (key: string, code: string): Promise<SignInStatus> => {
+    const run = runOf(key)
+    if (run.kind.isDeviceFlow) refuse(`${run.kind.label} completes its device sign-in on its own; ask for its status.`)
+    if (run.status.state !== "pending") refuse("That sign-in has already ended.")
+    const trimmed = typeof code === "string" ? code.trim() : ""
+    if (trimmed === "" || trimmed.length > CODE_AT_MOST) refuse(`A sign-in code must be a non-empty string of at most ${CODE_AT_MOST} characters.`)
+    return run.answer(trimmed)
+  }
+
+  const signInStatus = (key: string): SignInStatus => runOf(key).status
+
+  const signInSettled = (key: string): Promise<SignInStatus> => runOf(key).settled
+
+  return {
+    list,
+    add,
+    remove,
+    overlayOf,
+    sharesThreads,
+    markExhausted,
+    isExhausted,
+    exhaustedAt,
+    beginSignIn,
+    completeSignIn,
+    signInStatus,
+    signInSettled,
+  }
+}
