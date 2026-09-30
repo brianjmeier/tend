@@ -23,6 +23,7 @@ import {
   Press,
   ProgramMenu,
   ProgramTrigger,
+  refusalOf,
   StateDot,
   useDismiss,
 } from "../../../kit/src/index"
@@ -40,16 +41,14 @@ const NO_OVERRIDE: AgentOverride = Object.freeze({})
 const DEFAULT_EFFORT = ""
 const OWN_ACCOUNT = "own"
 
-const refusalOf = (error: unknown, fallback: string): string => (error instanceof Error ? error.message : fallback)
-
 const modelValueOf = (model: NonNullable<AgentOverride["model"]>): string =>
   model.provider === "" ? model.modelId : `${model.provider}/${model.modelId}`
 
-/** Every program a host's stations offer, once each, the first station's
- *  row (and so its model catalog) standing for it. */
-export const programsOfHost = (host: AgentPolicyHost): readonly AgentStationProgram[] => {
+/** Every program the stations offer, once each, the first station's row
+ *  (and so its model catalog) standing for it. */
+const programsOf = (stations: readonly AgentStationRow[]): readonly AgentStationProgram[] => {
   const seen = new Map<string, AgentStationProgram>()
-  for (const station of host.stations) {
+  for (const station of stations) {
     for (const program of station.programs) {
       if (!seen.has(program.id)) seen.set(program.id, program)
     }
@@ -58,7 +57,7 @@ export const programsOfHost = (host: AgentPolicyHost): readonly AgentStationProg
 }
 
 /** A choice in words: program · model · effort · account, each only when named. */
-export const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
+const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
   const label = programs.find((program) => program.id === choice.program)?.label ?? choice.program
   return [
     label,
@@ -82,7 +81,7 @@ const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
  * belongs to its program. `inherited` is what an override stands on when it
  * names no program of its own.
  */
-export function AgentChoiceEditor({
+function AgentChoiceEditor({
   label,
   value,
   inherited,
@@ -226,7 +225,7 @@ export function AgentSettings({
   const pressSize = phone ? "touch" : "sm"
   const hosts = listing.hosts
   const policy = hosts.find((host) => host.local) ?? hosts[0]
-  const programs = hosts.flatMap(programsOfHost).filter((program, index, all) => all.findIndex((other) => other.id === program.id) === index)
+  const programs = programsOf(hosts.flatMap((host) => host.stations))
   const accounts = policy?.accounts ?? NO_ACCOUNTS
   const firstProgram = programs[0]?.id
   const labelOf = (program: string): string => programs.find((candidate) => candidate.id === program)?.label ?? program

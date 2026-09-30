@@ -2,8 +2,6 @@ import type { UsageLimit } from "../../tend/src/handle"
 import { untilOf } from "./age"
 import { Chip } from "./primitives"
 
-const windowWordOf = (window: string): string => window.replaceAll("_", "-")
-
 const resetWordsOf = (limit: UsageLimit, now: number): string => {
   const wait = untilOf(limit.resetsAt, now)
   if (wait === "") return ""
@@ -11,7 +9,7 @@ const resetWordsOf = (limit: UsageLimit, now: number): string => {
 }
 
 export const usageLimitWordsOf = (limit: UsageLimit, now: number): string => {
-  const window = windowWordOf(limit.window)
+  const window = limit.window.replaceAll("_", "-")
   if (limit.exhausted) return `${window} limit reached${resetWordsOf(limit, now)}`
   if (limit.utilization === undefined) return ""
   return `${window} limit ${Math.round(limit.utilization * 100)}% used`

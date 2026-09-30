@@ -300,6 +300,10 @@ export function StationPage({
     },
   )
   const defaultKey = station.defaults?.model === undefined ? null : `${station.defaults.model.provider}/${station.defaults.model.modelId}`
+  const setDefault = (choice: ModelChoice | null) => {
+    close()
+    void client.configureStationDefaults(station.id, stationDefaultChange(station.agent, choice)).catch(onRefuse)
+  }
   /* D-17 / TDA-01: the frame is the station's runtime state, so it stands
      in the header's state slot — the word and the machine, never the
      sentence (h1; the sentence is the word's detail) — with the verb that
@@ -379,14 +383,8 @@ export function StationPage({
                   rows={models}
                   current={null}
                   defaultKey={defaultKey}
-                  onChoose={(choice) => {
-                    close()
-                    void client.configureStationDefaults(station.id, stationDefaultChange(station.agent, choice)).catch(onRefuse)
-                  }}
-                  onDefault={(choice) => {
-                    close()
-                    void client.configureStationDefaults(station.id, stationDefaultChange(station.agent, choice)).catch(onRefuse)
-                  }}
+                  onChoose={setDefault}
+                  onDefault={setDefault}
                 />
               ),
             }[menu]}

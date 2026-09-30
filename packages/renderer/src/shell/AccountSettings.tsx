@@ -9,12 +9,12 @@
 
 import { useEffect, useState } from "react"
 
-import { Banner, cx, Icon, IconButton, Link, Press, SecretField, StateDot, type DotState } from "../../../kit/src/index"
-import type { AgentAccountRow, AgentSignInStarted } from "../../../protocol/src/agents-wire"
+import { Banner, cx, Icon, IconButton, Link, Press, refusalOf, SecretField, StateDot, type DotState } from "../../../kit/src/index"
+import type { AgentAccountRow, AgentSignInStarted, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 
-export const SIGN_IN_POLL_MS = 2_000
+const SIGN_IN_POLL_MS = 2_000
 
 const OWN_STATE = "own"
 
@@ -32,10 +32,8 @@ const WORD_OF: Readonly<Record<AgentAccountRow["state"], string>> = {
   unknown: "unknown",
 }
 
-const refusalOf = (error: unknown, fallback: string): string => (error instanceof Error ? error.message : fallback)
-
 /** When an exhausted account comes back: the clock time today, else the date too. */
-export const untilWords = (until: string, now: Date): string => {
+const untilWords = (until: string, now: Date): string => {
   const at = new Date(until)
   const time = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
   return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${time}`
@@ -90,15 +88,17 @@ export function AccountSettings({
     onChanged()
   }
 
+  const settleOn = (status: AgentSignInStatus) => {
+    if (status.state === "signed-in") settle("signed-in")
+    if (status.state === "failed") settle({ detail: status.detail })
+  }
+
   const waitingKey = signIn?.started.userCode === undefined ? null : signIn.started.key
   useEffect(() => {
     if (waitingKey === null) return
     const timer = setInterval(() => {
       void agents.signInStatus(machine, waitingKey).then(
-        (status) => {
-          if (status.state === "signed-in") settle("signed-in")
-          if (status.state === "failed") settle({ detail: status.detail })
-        },
+        settleOn,
         (error: unknown) => settle({ detail: refusalOf(error, "Tend could not read the sign-in.") }),
       )
     }, pollMs)
@@ -114,19 +114,7 @@ export function AccountSettings({
 
   const complete = async (code: string): Promise<boolean> => {
     if (signIn === null) return false
-    setBusy(`sign-in:${signIn.account}`)
-    setFailure(null)
-    try {
-      const status = await agents.completeSignIn(machine, signIn.started.key, code)
-      if (status.state === "signed-in") settle("signed-in")
-      if (status.state === "failed") settle({ detail: status.detail })
-      return true
-    } catch (error) {
-      setFailure(refusalOf(error, "Tend could not finish the sign-in."))
-      return false
-    } finally {
-      setBusy(null)
-    }
+    return run(`sign-in:${signIn.account}`, async () => settleOn(await agents.completeSignIn(machine, signIn.started.key, code)), "Tend could not finish the sign-in.")
   }
 
   const remove = (row: AgentAccountRow) =>
@@ -134,8 +122,10 @@ export function AccountSettings({
       if (removed) onChanged()
     })
 
+  const nameOf = (program: string): string => (names[program] ?? "").trim()
+
   const add = (program: string) => {
-    const name = (names[program] ?? "").trim()
+    const name = nameOf(program)
     if (name === "") return
     void run(`add:${program}`, () => agents.addAccount(machine, program, name), "Tend could not add the account.").then((added) => {
       if (!added) return
@@ -213,7 +203,7 @@ export function AccountSettings({
               }}
               className="h-6 w-[180px] min-w-0 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none placeholder:text-faint"
             />
-            <Press kind="quiet" size={pressSize} icon="plus" busy={busy === `add:${program}`} disabled={(names[program] ?? "").trim() === ""} onClick={() => add(program)}>
+            <Press kind="quiet" size={pressSize} icon="plus" busy={busy === `add:${program}`} disabled={nameOf(program) === ""} onClick={() => add(program)}>
               Add account
             </Press>
           </div>
