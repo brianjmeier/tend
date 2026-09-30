@@ -47,7 +47,7 @@ import {
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import { REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentOverride, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
@@ -165,6 +165,7 @@ export type ConversationConfigured = {
   model?: { provider: string; modelId: string }
   thinkingLevel?: string
   settings?: Readonly<Record<string, string>>
+  account?: string
 }
 
 /** The most rows one transcript read admits — a resting read, a live
@@ -465,8 +466,23 @@ export type SessionLifecycleOwner = { stationId: string }
  *  setting on the station, not the code's: it survives reloads and travels
  *  the wire so every renderer shows the same default. Absent means the
  *  agent profile decides, as it always did. */
-export type StationDefaults = {
+export type WireStationDefaults = {
   model?: { provider: string; modelId: string }
+}
+
+/** The user's agent override for the station rides the document only;
+ *  the wire keeps the model the ★ draws. */
+export type StationDefaults = WireStationDefaults & {
+  agent?: AgentOverride
+}
+
+/** The daemon's agent policy: the Tend-wide default choice, the fallback
+ *  ladder walked when a choice is exhausted, and the handoff strategy a
+ *  switch runs, by its id. */
+export type AgentPolicyRecord = {
+  default?: AgentChoice
+  fallback?: AgentChoice[]
+  handoff?: string
 }
 
 /** One declared action as the board lists it (ledger 177): its route name,
@@ -565,6 +581,7 @@ export type StateDocument = {
   /** The one user's composer state (ledger 59): the models chosen last,
    *  newest first, at most five — read by every renderer's model menu. */
   composer?: ComposerRecord
+  agents?: AgentPolicyRecord
 }
 
 export type ComposerRecord = {
@@ -653,7 +670,7 @@ export type WireStation = {
   id: string
   title: string
   updatedRevision: number
-  defaults?: StationDefaults
+  defaults?: WireStationDefaults
   icon?: string
   actions?: StationActionFacts[]
   agent?: string
@@ -699,8 +716,8 @@ export type WireSnapshot = {
  *  writer detect visible changes without teaching it the document internals
  *  that must remain private. */
 export const cloneStationDefaults = (
-  defaults: StationDefaults,
-): StationDefaults => ({
+  defaults: WireStationDefaults,
+): WireStationDefaults => ({
   ...(defaults.model === undefined ? {} : { model: { ...defaults.model } }),
 })
 
@@ -780,7 +797,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
   id: station.id,
   title: station.title,
   updatedRevision: station.updatedRevision,
-  ...(station.defaults === undefined
+  ...(station.defaults?.model === undefined
     ? {}
     : { defaults: cloneStationDefaults(station.defaults) }),
   ...(station.icon === undefined ? {} : { icon: station.icon }),
@@ -1163,8 +1180,9 @@ const decodeConversationConfigured = (
   where: string,
 ): ConversationConfigured => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["model", "thinkingLevel", "settings"], where)
+  expectKeys(value, [], ["model", "thinkingLevel", "settings", "account"], where)
   const configured: ConversationConfigured = {}
+  if (value.account !== undefined) configured.account = expectString(value.account, `${where}.account`)
   if (value.settings !== undefined) {
     if (!isRecord(value.settings)) refuse(`${where}.settings must be an object`)
     configured.settings = Object.fromEntries(
@@ -1665,6 +1683,46 @@ const decodePendingVersion = (
   }
 }
 
+const decodeAgentModel = (value: unknown, where: string): { provider: string; modelId: string } => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["provider", "modelId"], where)
+  return {
+    provider: expectString(value.provider, `${where}.provider`),
+    modelId: expectString(value.modelId, `${where}.modelId`),
+  }
+}
+
+const decodeAgentOverride = (value: unknown, where: string): AgentOverride => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, [], ["program", "model", "effort", "account"], where)
+  if (value.program === "") refuse(`${where}.program must name a program`)
+  return {
+    ...(Object.hasOwn(value, "program") ? { program: expectString(value.program, `${where}.program`) } : {}),
+    ...(Object.hasOwn(value, "model") ? { model: decodeAgentModel(value.model, `${where}.model`) } : {}),
+    ...(Object.hasOwn(value, "effort") ? { effort: expectString(value.effort, `${where}.effort`) } : {}),
+    ...(Object.hasOwn(value, "account") ? { account: expectString(value.account, `${where}.account`) } : {}),
+  }
+}
+
+const decodeAgentChoice = (value: unknown, where: string): AgentChoice => {
+  const override = decodeAgentOverride(value, where)
+  if (override.program === undefined) refuse(`${where}.program is required`)
+  return { ...override, program: override.program }
+}
+
+export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, [], ["default", "fallback", "handoff"], where)
+  if (Object.hasOwn(value, "fallback") && !Array.isArray(value.fallback)) refuse(`${where}.fallback must be an array`)
+  return {
+    ...(Object.hasOwn(value, "default") ? { default: decodeAgentChoice(value.default, `${where}.default`) } : {}),
+    ...(Object.hasOwn(value, "fallback")
+      ? { fallback: (value.fallback as unknown[]).map((entry, index) => decodeAgentChoice(entry, `${where}.fallback[${index}]`)) }
+      : {}),
+    ...(Object.hasOwn(value, "handoff") ? { handoff: expectString(value.handoff, `${where}.handoff`) } : {}),
+  }
+}
+
 /** The user's defaults on a station: only the keys the record knows, each
  *  in its exact shape — a stray key here is a document nobody wrote. */
 export const decodeStationDefaults = (
@@ -1672,16 +1730,10 @@ export const decodeStationDefaults = (
   where: string,
 ): StationDefaults => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["model"], where)
+  expectKeys(value, [], ["model", "agent"], where)
   const defaults: StationDefaults = {}
-  if (Object.hasOwn(value, "model")) {
-    if (!isRecord(value.model)) refuse(`${where}.model must be an object`)
-    expectKeys(value.model, ["provider", "modelId"], [], `${where}.model`)
-    defaults.model = {
-      provider: expectString(value.model.provider, `${where}.model.provider`),
-      modelId: expectString(value.model.modelId, `${where}.model.modelId`),
-    }
-  }
+  if (Object.hasOwn(value, "agent")) defaults.agent = decodeAgentOverride(value.agent, `${where}.agent`)
+  if (Object.hasOwn(value, "model")) defaults.model = decodeAgentModel(value.model, `${where}.model`)
   return defaults
 }
 
@@ -1836,7 +1888,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   expectKeys(
     record,
     ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests"],
-    ["composer"],
+    ["composer", "agents"],
     "the state document",
   )
   if (
@@ -1905,6 +1957,9 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     requests: decodeRequests(record.requests, record.revision),
     ...(Object.hasOwn(record, "composer")
       ? { composer: decodeComposer(record.composer, "composer") }
+      : {}),
+    ...(Object.hasOwn(record, "agents")
+      ? { agents: decodeAgentPolicy(record.agents, "agents") }
       : {}),
   }
 }

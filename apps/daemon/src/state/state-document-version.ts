@@ -422,6 +422,14 @@ const stationRename: StateDocumentRung = {
  *  composer's ↑ / ↓; an older document has none. */
 const sentWords = bumpOnly("conversations keep the person's sent words")
 
+/** The agent policy (docs/adr/2026-09-30-agent-policy.md). The document
+ *  gains the daemon's `agents` record, a station's defaults gain an `agent`
+ *  override, and a conversation's worn configuration gains its `account`. A
+ *  document written before carries none of them, which is exactly no policy:
+ *  the station's declared agent, its own account. The rung rewrites nothing;
+ *  the bump is what tells an older build to refuse a newer document by name. */
+const agentPolicy = bumpOnly("the agent policy, station agent overrides and worn accounts arrive")
+
 /** The ladder, oldest first. A rung's place is the version it lifts, and the
  *  ladder's length is the version this build writes: adding a migration is
  *  appending its rung here. */
@@ -436,6 +444,7 @@ const LADDER: readonly StateDocumentRung[] = [
   portableHandoffPrefix,
   stationRename,
   sentWords,
+  agentPolicy,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

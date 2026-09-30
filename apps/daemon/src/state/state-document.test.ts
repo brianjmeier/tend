@@ -1084,6 +1084,18 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument(partial)).toThrow(/modelId/)
   })
 
+  test("a station's agent override stays in the document and never rides the wire", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    raw.contexts[0].defaults = { agent: { program: "codex", effort: "high", account: "work" } }
+    const decoded = decodeStateDocument(raw)
+    expect(decoded.contexts[0].defaults).toEqual({ agent: { program: "codex", effort: "high", account: "work" } })
+    expect("defaults" in projectContext(decoded.contexts[0])).toBe(false)
+    raw.contexts[0].defaults.model = { provider: "litellm", modelId: "gpt-5.6" }
+    expect(projectContext(decodeStateDocument(raw).contexts[0]).defaults).toEqual({ model: { provider: "litellm", modelId: "gpt-5.6" } })
+    raw.contexts[0].defaults.agent.wear = "x"
+    expect(() => decodeStateDocument(raw)).toThrow(/"wear"/)
+  })
+
   test("a non-integer revision is refused", () => {
     expect(() =>
       decodeStateDocument({ revision: 1.5, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),

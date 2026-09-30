@@ -891,3 +891,54 @@ describe("version 8 → 9: the station rename", () => {
     expect(() => restore({ ...v8, stations: [] })).toThrow(/unknown key "contexts"/)
   })
 })
+
+describe("the agent-policy rung", () => {
+  const policyRung = STATE_DOCUMENT_MIGRATIONS.findIndex((rung) => rung.summary.startsWith("the agent policy"))
+  const worn = (account?: string) => configuredSession("talk", {
+    run: {
+      kind: "conversation",
+      program: "claude-code",
+      stateDir: "/state/conversations/talk",
+      summary: { status: "idle", revision: 2, epoch: 1, pendingRequests: 0 },
+      configured: { model: { provider: "anthropic", modelId: "claude-opus-5-5" }, thinkingLevel: "medium", ...(account === undefined ? {} : { account }) },
+    },
+  })
+
+  test("the rung adds nothing: a document written before it has no policy, no override and no worn account", () => {
+    const legacy = documentOf([worn()])
+    legacy.stations[0]!.defaults = { model: { provider: "anthropic", modelId: "claude-opus-5-5" } }
+    const raw = { ...JSON.parse(encodeStateDocumentFile(legacy, BUILD)), schemaVersion: policyRung }
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(policyRung))
+    expect(restored.document).not.toHaveProperty("agents")
+    expect(restored.document.stations[0]!.defaults).toEqual({ model: { provider: "anthropic", modelId: "claude-opus-5-5" } })
+    expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({ configured: { thinkingLevel: "medium" } })
+    expect((restored.document.stations[0]!.sessions[0]!.run as { configured: object }).configured).not.toHaveProperty("account")
+  })
+
+  test("a policy, a station override and a worn account written current reopen whole with no rung to climb", () => {
+    const document = documentOf([worn("work")])
+    document.stations[0]!.defaults = { agent: { program: "codex", effort: "high" } }
+    document.agents = {
+      default: { program: "claude-code", model: { provider: "anthropic", modelId: "claude-opus-5-5" }, effort: "medium" },
+      fallback: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }],
+      handoff: "compact-on-target",
+    }
+    const file = JSON.parse(encodeStateDocumentFile(document, BUILD))
+    expect(file.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
+    const again = restore(file)
+    expect(again.migrations).toEqual([])
+    expect(again.document.agents).toEqual(document.agents!)
+    expect(again.document.stations[0]!.defaults).toEqual({ agent: { program: "codex", effort: "high" } })
+    expect(again.document.stations[0]!.sessions[0]!.run).toMatchObject({ configured: { account: "work" } })
+  })
+
+  test("a malformed policy is refused for what it is", () => {
+    const bad = (agents: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents })
+    expect(() => restore(bad({ default: { model: { provider: "a", modelId: "b" } } }))).toThrow(/agents\.default\.program is required/)
+    expect(() => restore(bad({ fallback: { program: "codex" } }))).toThrow(/agents\.fallback must be an array/)
+    expect(() => restore(bad({ fallback: [{ program: "codex", wear: "x" }] }))).toThrow(/"wear"/)
+    expect(() => restore(bad({ default: { program: "" } }))).toThrow(/must name a program/)
+    expect(() => restore(bad({ ladder: [] }))).toThrow(/"ladder"/)
+  })
+})
