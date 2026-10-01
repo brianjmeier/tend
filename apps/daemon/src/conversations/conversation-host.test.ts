@@ -3412,7 +3412,7 @@ describe("configured agent launch storage", () => {
     expect(launches[1]!.env!.SHARED).toBe("authored")
     const worn = { wear: { model: "fancy", effort: "low" }, home: "/accounts/fake-pi/work" }
     expect(commands).toEqual([worn, worn])
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a setting the transport takes only at launch is worn on the command line and never asked of the standing child", async () => {
@@ -3432,7 +3432,7 @@ describe("configured agent launch storage", () => {
     if (record?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(record.run.configured).toEqual({ thinkingLevel: "low" })
     expect(summarizeConversation(host.transcript(id)!).thinkingLevel).not.toBe("low")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a daemon without accounts refuses a named account before anything launches", async () => {
@@ -7610,7 +7610,7 @@ describe("a usage limit", () => {
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is reached until") && note.endsWith("switched to fake-b."))).toBe(true)
     await settledAfterMove(host, writer, id, "after the move")
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a target that refuses to compact still takes the failed prompt, and the lane says compaction was skipped", async () => {
@@ -7628,7 +7628,7 @@ describe("a usage limit", () => {
     expect(lines[2]!.text).toBe(CUE)
     expect([...noted].some(note => note.includes("compaction was skipped: Nothing to compact (session too small)"))).toBe(true)
     expect([...noted].some(note => note.includes("did not finish"))).toBe(false)
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a conversation under the compaction floor hands over and takes the failed prompt again without compacting, and the lane says why", async () => {
@@ -7644,7 +7644,7 @@ describe("a usage limit", () => {
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "user", "agent"])
     expect(lines[2]!.text).toBe(CUE)
     expect([...noted].some(note => note.includes("fills 5% of its window, under the 20% floor, so compaction was skipped"))).toBe(true)
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a target that acknowledges compaction as it starts takes the failed prompt only once the compaction has settled", async () => {
@@ -7659,7 +7659,7 @@ describe("a usage limit", () => {
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
     expect(lines[3]!.text).toBe(CUE)
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes("did not finish"))).toBe(false)
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a snapshot that crosses the limit after a turn completed moves the conversation without running that turn again", async () => {
@@ -7677,7 +7677,7 @@ describe("a usage limit", () => {
     await settledAfterMove(host, writer, id, "after the move")
     const after = await sessionLinesOf(writer, id, "fake-b", 5)
     expect(after.filter(line => line.who === "user" && line.text === CUE)).toEqual([])
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("mail refused mid-turn never takes the place of the prompt the limit refused", async () => {
@@ -7695,7 +7695,7 @@ describe("a usage limit", () => {
     const lines = await sessionLinesOf(writer, id, "fake-b", 4)
     expect(lines[3]!.who).toBe("user")
     expect(lines[3]!.text).toBe(refused)
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a spent named account falls back to the same program's own account by relaunching onto it", async () => {
@@ -7712,7 +7712,7 @@ describe("a usage limit", () => {
     expect(runOf(writer, id).configured?.account).toBeUndefined()
     const lines = await sessionLinesOf(writer, id, "fake-a", 4)
     expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a spent limit that names no reset holds its program and account for the window's length", async () => {
@@ -7730,7 +7730,7 @@ describe("a usage limit", () => {
     const until = Date.parse(marks[0]!.until)
     expect(until).toBeGreaterThanOrEqual(before + week)
     expect(until).toBeLessThanOrEqual(after + week)
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a handoff strategy no running station supplies falls back to compactOnTarget and names the missing id on the lane", async () => {
@@ -7743,7 +7743,7 @@ describe("a usage limit", () => {
     const lines = await sessionLinesOf(writer, id, "fake-b", 5)
     expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes('"gone-strategy"') && note.includes("compactOnTarget"))).toBe(true)
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a warning runs its strategy once per window, and again once the limit has cleared", async () => {
@@ -7765,7 +7765,7 @@ describe("a usage limit", () => {
     await host.prompt(id, { message: CUE })
     await until(() => runs.length > 1 ? true : undefined, "the warning after the limit cleared")
     expect(runs).toEqual(["seven_day", "seven_day"])
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a strategy that moves on a warning moves a conversation once, never back on the warning of the program it moved to", async () => {
@@ -7789,7 +7789,7 @@ describe("a usage limit", () => {
     await settledAfterMove(host, writer, id, "after the warning")
     expect(runs).toEqual(["fake-a->fake-b"])
     expect(runOf(writer, id).program).toBe("fake-b")
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a warning under compactOnTarget stays on the source and marks nothing", async () => {
@@ -7813,7 +7813,7 @@ describe("a usage limit", () => {
     expect(marks).toEqual([])
     expect(runOf(writer, id).program).toBe("fake-a")
     await settledTurn(host, writer, id, () => host.prompt(id, { message: "still here" }), "You said: still here")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a strategy of the station's own asks the source to write what matters while it can, and hands the target that file", async () => {
@@ -7848,7 +7848,7 @@ describe("a usage limit", () => {
     expect(lines[0]!.text.endsWith(`Continue from ${finished!.path}`)).toBe(true)
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is nearly reached (92% used)") && note.endsWith("switched to fake-b."))).toBe(true)
     expect(runOf(writer, id).configured?.thinkingLevel).toBeUndefined()
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("a spent source refuses a strategy's prompt, and the conversation stays where the strategy leaves it", async () => {
@@ -7871,7 +7871,7 @@ describe("a usage limit", () => {
     expect(refusals[0]).toContain("seven_day limit is reached")
     expect(marks).toHaveLength(1)
     expect(runOf(writer, id).program).toBe("fake-a")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a spent limit with nothing left on the ladder says so on the lane and switches nothing", async () => {
@@ -7885,7 +7885,7 @@ describe("a usage limit", () => {
     expect(note.endsWith("no fallback agent is left to switch to.")).toBe(true)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     expect(runOf(writer, id).program).toBe("fake-a")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   describe("once the limit resets", () => {
@@ -7928,7 +7928,7 @@ describe("a usage limit", () => {
       expect(runOf(writer, id).fallbackFrom).toBeUndefined()
       await until(() => notesSaying(host, id, "seven_day limit has reset; switched to fake-a.").length > 0 ? true : undefined, "the note saying why")
       await settledAfterMove(host, writer, id, "home again")
-      await host.kill(id)
+      await host.rest(id)
     }, 20_000)
 
     test("a conversation mid-turn when the limit resets goes back only once that turn settles", async () => {
@@ -7940,7 +7940,7 @@ describe("a usage limit", () => {
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back after the turn")
       const onB = readFileSync(fakeSessionFileOf(runOf(writer, id).retired!.at(-1)!), "utf8")
       expect(onB).toContain("(stopped)")
-      await host.kill(id)
+      await host.rest(id)
     }, 20_000)
 
     test("a conversation the person moved after a fallback stays where they put it", async () => {
@@ -7950,7 +7950,7 @@ describe("a usage limit", () => {
       passReset()
       await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the reset" }), "after the reset")
       expect(runOf(writer, id).program).toBe("fake-b")
-      await host.kill(id)
+      await host.rest(id)
     }, 20_000)
 
     test("an agent that is still spent when the conversation goes back keeps it on the fallback, and is not tried again until its next reset", async () => {
@@ -7964,7 +7964,7 @@ describe("a usage limit", () => {
       await settledAfterMove(host, writer, id, "and again")
       expect(runOf(writer, id).program).toBe("fake-b")
       expect(notesSaying(host, id, "seven_day limit has reset")).toHaveLength(1)
-      await host.kill(id)
+      await host.rest(id)
     }, 30_000)
 
     test("a resting conversation a fallback moved still goes back after it is revived", async () => {
@@ -7974,7 +7974,7 @@ describe("a usage limit", () => {
       await clock.whenPending(pending => pending.includes(HOUR))
       passReset()
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back after the revive")
-      await host.kill(id)
+      await host.rest(id)
     }, 20_000)
   })
 
@@ -7994,6 +7994,6 @@ describe("a usage limit", () => {
     const record = JSON.stringify(recordOf(writer, id))
     await host.switchProgram(id, program)
     expect(JSON.stringify(recordOf(writer, id))).toBe(record)
-    await host.kill(id)
+    await host.rest(id)
   })
 })
