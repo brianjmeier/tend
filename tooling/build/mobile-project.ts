@@ -29,16 +29,11 @@ export function patchAndroid(gradle: string, activity: string, signingMode: "deb
     const end = release.index + release[0].length
     gradle = gradle.slice(0, end) + signing + gradle.slice(end)
   }
-  const compat = "import androidx.core.view.WindowCompat\n"
-  if (!activity.includes(compat)) {
-    const anchor = "import androidx.activity.enableEdgeToEdge\n"
-    activity = insertOnce(activity, anchor, anchor + compat)
-  }
-  const lightIcons = "    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false\n"
-  if (!activity.includes(lightIcons)) {
-    const anchor = "    super.onCreate(savedInstanceState)\n"
-    activity = insertOnce(activity, anchor, anchor + lightIcons)
-  }
+  if (!activity.includes("enableEdgeToEdge()")) drift("enableEdgeToEdge()")
+  /* The launcher and the app follow the system appearance, and so does
+     enableEdgeToEdge's status-bar style. A project patched while the
+     launcher was dark-only still forces white icons; drop that line. */
+  activity = activity.replace("    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false\n", "")
   return { gradle, activity }
 }
 

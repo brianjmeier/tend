@@ -126,7 +126,7 @@ for (const entrypoint of ["build-apk.sh", "build-ipa.sh"]) {
   });
 }
 
-test("the Android patch keeps light status-bar icons over Tend's dark shell", async () => {
+test("the Android patch lets status-bar icons follow the system appearance", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-android-patch-test-"));
   const java = join(root, "app/src/main/java/dev/michiadas/tend/mobile");
   await mkdir(java, { recursive: true });
@@ -154,6 +154,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
   }
 }
 `,
@@ -175,6 +176,6 @@ class MainActivity : TauriActivity() {
   expect(exitCode).toBe(0);
 
   const activity = await readFile(join(java, "MainActivity.kt"), "utf8");
-  expect(activity).toContain("import androidx.core.view.WindowCompat");
-  expect(activity.match(/isAppearanceLightStatusBars = false/g)).toHaveLength(1);
+  expect(activity).toContain("    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n  }");
+  expect(activity).not.toContain("isAppearanceLightStatusBars");
 });

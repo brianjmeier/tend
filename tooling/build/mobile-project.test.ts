@@ -15,6 +15,7 @@ const gradle = `android {
 const activity = `package dev.michiadas.tend.mobile
 import androidx.activity.enableEdgeToEdge
 class MainActivity {
+    enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 }
 `
@@ -31,12 +32,14 @@ targets:
 `
 
 describe("mobile project patches", () => {
-  test("Android permits LAN traffic, uses light status icons, and signs local APKs", () => {
+  test("Android permits LAN traffic, lets status icons follow the system, and signs local APKs", () => {
     const patched = patchAndroid(gradle, activity)
     expect(patched.gradle).toContain('manifestPlaceholders["usesCleartextTraffic"] = "true"')
     expect(patched.gradle).toContain('signingConfig = signingConfigs.getByName("debug")')
-    expect(patched.activity).toContain("import androidx.core.view.WindowCompat\n")
-    expect(patched.activity).toContain("isAppearanceLightStatusBars = false")
+    expect(patched.activity).toBe(activity)
+    const forced = activity.replace("    super.onCreate(savedInstanceState)\n",
+      "    super.onCreate(savedInstanceState)\n    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false\n")
+    expect(patchAndroid(gradle, forced).activity).toBe(activity)
     expect(patchAndroid(patched.gradle, patched.activity)).toEqual(patched)
   })
 
@@ -53,8 +56,7 @@ describe("mobile project patches", () => {
   test("Android template drift fails before producing patches", () => {
     expect(() => patchAndroid("", activity)).toThrow("usesCleartextTraffic")
     expect(() => patchAndroid(gradle.replace('getByName("release")', "release"), activity)).toThrow("release")
-    expect(() => patchAndroid(gradle, activity.replace("import androidx.activity.enableEdgeToEdge\n", ""))).toThrow("enableEdgeToEdge")
-    expect(() => patchAndroid(gradle, activity + "    super.onCreate(savedInstanceState)\n")).toThrow("super.onCreate")
+    expect(() => patchAndroid(gradle, activity.replace("    enableEdgeToEdge()\n", ""))).toThrow("enableEdgeToEdge")
   })
 
   test("Apple patches permissions, incoming URLs, external archives and optional team idempotently", () => {
