@@ -7532,14 +7532,16 @@ describe("a usage limit", () => {
 
   const plainAgent = (id: string, args: string[] = []): AgentProgram => ({ ...fakeAgent({ executable: process.execPath, args }), id })
 
-  /** A fake whose program reports `limit` on the turn the cue starts. */
-  const limitedAgent = (id: string, limit: UsageLimit): AgentProgram => {
+  /** A fake whose program reports `limit` on the turn the cue starts; a
+   *  spent limit refuses that turn unless `isTurnRefused` says otherwise. */
+  const limitedAgent = (id: string, limit: UsageLimit, isTurnRefused = limit.exhausted): AgentProgram => {
     const base = plainAgent(id)
     const decode: ChildTransport["decode"] = (frame, memo) => {
       const fold = base.transport.decode(frame, memo)
       const isCued = fold.events.some(event => event.kind === "item" && event.item.role === "user" &&
         event.item.parts.some(part => part.kind === "text" && part.text.endsWith(CUE)))
-      return isCued ? { ...fold, events: [...fold.events, { kind: "limit", limit }] } : fold
+      const heard: ConversationEvent = { kind: "limit", limit, ...(isTurnRefused ? { isTurnRefused } : {}) }
+      return isCued ? { ...fold, events: [...fold.events, heard] } : fold
     }
     return Object.freeze({ ...base, transport: { ...base.transport, decode } })
   }
@@ -7626,6 +7628,24 @@ describe("a usage limit", () => {
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
     expect(lines[3]!.text).toBe(CUE)
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes("did not finish"))).toBe(false)
+    await host.kill(id)
+  }, 20_000)
+
+  test("a snapshot that crosses the limit after a turn completed moves the conversation without running that turn again", async () => {
+    const source = limitedAgent("fake-a", SPENT, false)
+    const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Crossed", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    const lines = await sessionLinesOf(writer, id, "fake-b", 3)
+    await until(() => runOf(writer, id).handoff?.lifecycle === "sent" && host.transcript(id)?.status === "idle" ? true : undefined, "the settled move")
+    expect(marks).toHaveLength(1)
+    expect(lines.map(line => line.who)).toEqual(["user", "agent", "note"])
+    expect(lines[0]!.text).toContain(CUE)
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the move" }), "You said: after the move")
+    const after = await sessionLinesOf(writer, id, "fake-b", 5)
+    expect(after.filter(line => line.who === "user" && line.text === CUE)).toEqual([])
     await host.kill(id)
   }, 20_000)
 

@@ -44,6 +44,7 @@ describe("the seam's decoder", () => {
       { kind: "exited", code: null, reason: "gone" },
       { kind: "limit", limit: { window: "five_hour", resetsAt: "2026-09-16T16:20:00.000Z", utilization: 0.87, exhausted: false, detail: "87% used." } },
       { kind: "limit", limit: { window: "usage", exhausted: true, detail: "You've hit your usage limit." } },
+      { kind: "limit", limit: { window: "usage", exhausted: true, detail: "You've hit your usage limit." }, isTurnRefused: true },
     ]
     for (const event of events) expect(decode(event)).toEqual(event as ConversationEvent)
   })
@@ -96,6 +97,7 @@ describe("the seam's decoder", () => {
     expect(() => limit({ utilization: "87%" })).toThrow("event.limit.utilization must be a non-negative number")
     expect(() => limit({ plan: "pro" })).toThrow('event.limit carries an unknown key "plan"')
     expect(() => decode({ kind: "limit", limit: { window: "five_hour", exhausted: true } })).toThrow('event.limit is missing "detail"')
+    expect(() => decode({ kind: "limit", limit: { window: "five_hour", exhausted: true, detail: "spent" }, isTurnRefused: "yes" })).toThrow("event.isTurnRefused must be a boolean")
   })
 
   test("a partial description keeps only the keys it names", () => {

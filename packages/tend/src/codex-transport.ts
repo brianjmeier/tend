@@ -1350,7 +1350,7 @@ const decodeNotification = (memo: CodexMemo, method: string, params: Record<stri
       return {
         events: [
           ...(ending === undefined ? [] : [{ kind: "item" as const, item: ending }]),
-          ...(exhausted === undefined ? [] : [{ kind: "limit" as const, limit: exhausted }]),
+          ...(exhausted === undefined ? [] : [{ kind: "limit" as const, limit: exhausted, isTurnRefused: true }]),
           statusEvent(next),
           { kind: "settled", ...(typeof turn.id === "string" ? { cursor: turn.id } : {}) },
           chipsOf(next),

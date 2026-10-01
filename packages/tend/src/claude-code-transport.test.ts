@@ -266,19 +266,19 @@ describe("a rate_limit_event is a usage limit", () => {
     })
   })
 
-  test("rejected (UNVERIFIED: never recorded) is the limit exhausted", () => {
+  test("rejected (UNVERIFIED: never recorded) is the limit exhausted and the request it answered refused", () => {
     expect(of(transport.decode(CLAUDE_RATE_LIMIT_REJECTED_UNVERIFIED, CLAUDE_MEMO0).events, "limit")).toEqual([{ kind: "limit", limit: {
       window: "five_hour",
       resetsAt: "2026-09-16T16:20:00.000Z",
       utilization: 1,
       exhausted: true,
       detail: "Claude Code's five_hour limit is reached.",
-    } }])
+    }, isTurnRefused: true }])
   })
 
   test("a limit naming no window or reset still reports what it states", () => {
     expect(of(transport.decode({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }, CLAUDE_MEMO0).events, "limit")).toEqual([
-      { kind: "limit", limit: { window: "usage", exhausted: true, detail: "Claude Code's usage limit is reached." } },
+      { kind: "limit", limit: { window: "usage", exhausted: true, detail: "Claude Code's usage limit is reached." }, isTurnRefused: true },
     ])
   })
 })

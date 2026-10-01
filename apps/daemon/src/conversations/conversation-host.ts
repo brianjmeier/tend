@@ -1301,6 +1301,9 @@ type Running = {
   /** A usage limit the program reported that the policy has not acted on
    *  yet: acted on once the turn it arrived in settles. */
   heardLimit?: UsageLimit
+  /** Whether a limit heard since the last act refused the turn it arrived
+   *  in: only then is there a prompt to re-send. */
+  isTurnRefused?: boolean
   /** The person's last words to this incarnation, as sent: what a spent
    *  limit re-sends on the agent it moves to. */
   lastPrompt?: HandoffPrompt
@@ -2112,7 +2115,10 @@ export const createConversationHost = (options: {
          speaks must not replace what the turn delivered. */
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) entry.reconcileGeneration += 1
       if (event.kind === "settled") settled = true
-      if (event.kind === "limit") entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
+      if (event.kind === "limit") {
+        entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
+        entry.isTurnRefused = entry.isTurnRefused === true || event.isTurnRefused === true
+      }
       const reduction = reduceConversationEvent(entry.state, event)
       entry.state = reduction.state
       reportConversationDiagnostic(entry, reduction.diagnostic, diagnose, now())
@@ -3997,10 +4003,12 @@ export const createConversationHost = (options: {
     const limit = entry.heardLimit
     if (limit === undefined && entry.state.limit === undefined) warnedWindows.delete(entry.sessionId)
     if (limit === undefined || policy === undefined) return
+    const isTurnRefused = entry.isTurnRefused === true
     entry.heardLimit = undefined
+    entry.isTurnRefused = undefined
     report(operations, async () => {
       await after
-      await governLimit(policy, entry, limit)
+      await governLimit(policy, entry, limit, isTurnRefused)
     }, `[tend] the usage limit of "${entry.sessionId}" could not be acted on:`)
   }
 
@@ -4010,7 +4018,7 @@ export const createConversationHost = (options: {
    *  configured handoff strategy decides how it starts. A warning runs the
    *  strategy with the source still usable, and it may stay. Nothing ever
    *  moves back on its own. */
-  const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit): Promise<void> => {
+  const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean): Promise<void> => {
     const id = entry.sessionId
     if (running.get(id) !== entry || governing.has(id)) return
     const found = requireConversation(id)
@@ -4042,7 +4050,7 @@ export const createConversationHost = (options: {
     const targetProgram = agentPolicy.programOf(found.contextId, target.program)!
     const sourceProgram = agentPolicy.programOf(found.contextId, run.program)
     const sourceDir = run.stateDir ?? stateDirOf(id)
-    const failedPrompt = limit.exhausted ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
+    const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
     let hasStood = false
     const stand = async (): Promise<void> => {
       if (hasStood) return

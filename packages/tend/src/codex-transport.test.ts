@@ -323,12 +323,12 @@ describe("decode folds the protocol into Tend's events", () => {
 /* ————— asks ————— */
 
 describe("a usage limit is read from the rate-limit snapshot and the turn's error", () => {
-  test("the recorded exhaustion: a spent window, then the turn it refused, with the program's own words", () => {
+  test("the recorded exhaustion: a spent window, then the turn it refused, with the program's own words; only the refusal names a refused turn", () => {
     const { events, memo } = fold(CODEX_USAGE_EXHAUSTED_TAPE)
     const window = { window: "7_day", resetsAt: "2026-09-15T10:18:20.000Z" }
     expect(of(events, "limit")).toEqual([
       { kind: "limit", limit: { ...window, utilization: 1, exhausted: true, detail: "Codex's 7_day limit is reached." } },
-      { kind: "limit", limit: { ...window, exhausted: true, detail: "You've hit your usage limit. ... try again at Sep 15th, 2026 7:18 AM." } },
+      { kind: "limit", limit: { ...window, exhausted: true, detail: "You've hit your usage limit. ... try again at Sep 15th, 2026 7:18 AM." }, isTurnRefused: true },
     ])
     expect(kinds(events).slice(-5)).toEqual(["item", "limit", "status", "settled", "chips"])
     expect(memo.facts.limit?.exhausted).toBe(true)
@@ -347,7 +347,7 @@ describe("a usage limit is read from the rate-limit snapshot and the turn's erro
   test("a usage-limit failure with no snapshot before it names no window", () => {
     const failed = CODEX_USAGE_EXHAUSTED_TAPE[1]!
     expect(of(fold([failed]).events, "limit")).toEqual([
-      { kind: "limit", limit: { window: "usage", exhausted: true, detail: "You've hit your usage limit. ... try again at Sep 15th, 2026 7:18 AM." } },
+      { kind: "limit", limit: { window: "usage", exhausted: true, detail: "You've hit your usage limit. ... try again at Sep 15th, 2026 7:18 AM." }, isTurnRefused: true },
     ])
   })
 

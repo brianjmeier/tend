@@ -1151,7 +1151,7 @@ const decodeRateLimit = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
     utilization: numberOf(info.utilization),
     exhausted,
   })
-  return { events: [{ kind: "limit", limit }], memo }
+  return { events: [{ kind: "limit", limit, ...(exhausted ? { isTurnRefused: true } : {}) }], memo }
 }
 
 /** The program's own error-shaped answer to a control request: what it

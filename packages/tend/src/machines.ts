@@ -499,8 +499,10 @@ export type ConversationEvent =
   | { readonly kind: "accepted"; readonly commandId: string }
   | { readonly kind: "refused"; readonly commandId: string; readonly message: string }
   /** A usage limit the program reported, replace-whole. Decoded from
-   *  structured frames only; `exhausted` is the program refusing turns. */
-  | { readonly kind: "limit"; readonly limit: UsageLimit }
+   *  structured frames only; `exhausted` is the program refusing turns, and
+   *  `isTurnRefused` says the program refused the turn it arrived in — a
+   *  snapshot that crosses the limit after a turn completed never does. */
+  | { readonly kind: "limit"; readonly limit: UsageLimit; readonly isTurnRefused?: boolean }
   /** Minted by the daemon from the observed exit; an adapter may also decode
    *  one to supply `reason` before the pipe closes. */
   | { readonly kind: "exited"; readonly code: number | null; readonly reason?: string }

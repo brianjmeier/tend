@@ -26,7 +26,8 @@ export type HandoffInput = {
   readonly source: HandoffSource
   readonly target: AgentChoice
   readonly carried: CarriedConversation
-  /** The prompt whose turn the limit refused; absent on a warning. */
+  /** The prompt whose turn the limit refused; absent on a warning and on a
+   *  limit that refused no turn. */
   readonly failedPrompt?: HandoffPrompt
   readonly limit: UsageLimit
 }

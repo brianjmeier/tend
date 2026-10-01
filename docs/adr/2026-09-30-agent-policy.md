@@ -145,6 +145,13 @@ the state document, per hosting daemon.
      **UNVERIFIED**: only `"allowed_warning"` is recorded; `"rejected"` is the
      documented exhausted value. A warning is shown and handed to the
      strategy, never acted on by the daemon itself.
+   - **A refused turn is said, not inferred.** The `limit` event carries
+     `isTurnRefused` when the program refused the turn it arrived in: Codex's
+     usage-limit turn error, and Claude's `rejected` (a request refused).
+     Only then does the handoff carry a `failedPrompt` to re-send. A Codex
+     rate-limit snapshot crossing 100% marks the ledger and moves the
+     conversation with no `failedPrompt`, since the turn it rode may have
+     completed.
 
 7. **Accounts.** An account is a field of `AgentChoice`, handed to the
    program as an environment overlay (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) in the

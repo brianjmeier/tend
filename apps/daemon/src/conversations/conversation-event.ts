@@ -170,7 +170,11 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
       expectKeys(record, ["kind", "commandId", "message"], [], where, refuse)
       return { kind, commandId: expectString(record.commandId, `${where}.commandId`, refuse), message: expectString(record.message, `${where}.message`, refuse) }
     case "limit":
-      expectKeys(record, ["kind", "limit"], [], where, refuse)
-      return { kind, limit: decodeUsageLimit(record.limit, `${where}.limit`, refuse) }
+      expectKeys(record, ["kind", "limit"], ["isTurnRefused"], where, refuse)
+      return {
+        kind,
+        limit: decodeUsageLimit(record.limit, `${where}.limit`, refuse),
+        ...spread("isTurnRefused", record.isTurnRefused === undefined ? undefined : expectBoolean(record.isTurnRefused, `${where}.isTurnRefused`, refuse)),
+      }
   }
 }
