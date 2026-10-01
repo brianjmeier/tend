@@ -155,8 +155,8 @@ export const createRemoteDaemonPlan = (input: {
     ...(layout.stateDirectory === layout.runtimeDirectory
       ? []
       : ["--state-directory", layout.stateDirectory]),
-    "--stations-directory",
-    layout.stationsPath,
+    "--contexts-directory",
+    `${layout.stateDirectory}/contexts`,
     "--machine-id",
     input.machineId,
     "--artifact-manifest-path",

@@ -35,6 +35,11 @@ const RENAMED_DIRECTORIES = [
   ["contexts", "hosted-stations"],
 ] as const
 
+/** A launch written before the rename still names the hosted root by its old
+ *  name; the boot move put it under the new one. */
+export const stationsRootAfterRename = (root: string, stateDirectory: string): string =>
+  root === join(stateDirectory, "contexts") ? join(stateDirectory, "hosted-stations") : root
+
 const OWNED_RECORDS = ["owned-contexts-v1.json", "owned-stations-v1.json"] as const
 const REMOTE_OWNERSHIP = ["remote-context-ownership-v1.json", "remote-station-ownership-v1.json"] as const
 const PIN_BUNDLE = ["context.mjs", "station.mjs"] as const

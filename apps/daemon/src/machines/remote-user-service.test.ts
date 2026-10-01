@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { spawn, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import {
   chmod,
   link,
@@ -114,6 +115,18 @@ describe("remote systemd-user service plan", () => {
 
     expect(plan.service.unitText).toContain("\nOOMPolicy=continue\n")
     expect(plan.service.unitText).toContain("\nRestart=always\n")
+  })
+
+  test("renders, byte for byte, the unit every persistent devbox already holds", () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/home/brian",
+      machineId: "brian@dev.internal",
+    })
+
+    expect(createHash("sha256").update(plan.service.unitText).digest("hex")).toBe(
+      "1a0e4058b9a72250f987fcbe6a50d90b0beadbaf558ecaf91dfa86f3166ba0a0",
+    )
   })
 
   test("systemd signals only the daemon; the daemon's drain owns its children", () => {

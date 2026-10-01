@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "n
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { migratePreRenameLayout, StationLayoutConflictError } from "./station-layout-migration"
+import { migratePreRenameLayout, stationsRootAfterRename, StationLayoutConflictError } from "./station-layout-migration"
 
 const roots: string[] = []
 afterEach(async () => {
@@ -135,5 +135,10 @@ describe("the state a build before the station rename left", () => {
     await expect(refused).rejects.toBeInstanceOf(StationLayoutConflictError)
     await expect(refused).rejects.toThrow(`${join(root, "context-pins")} (written before the station rename) and ${join(root, "station-pins")}`)
     expect((await readdir(root)).sort()).toEqual(["context-loads", "context-pins", "station-pins"])
+  })
+
+  test("a root named before the rename inside the state directory is read where the move put it", () => {
+    expect(stationsRootAfterRename("/home/ada/state/contexts", "/home/ada/state")).toBe("/home/ada/state/hosted-stations")
+    expect(stationsRootAfterRename("/home/ada/.config/tend/contexts", "/home/ada/state")).toBe("/home/ada/.config/tend/contexts")
   })
 })

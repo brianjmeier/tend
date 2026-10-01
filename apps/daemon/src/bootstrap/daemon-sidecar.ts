@@ -84,7 +84,7 @@ import {
 } from "../machines/remote-stations"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
-import { migratePreRenameLayout } from "../state/station-layout-migration"
+import { migratePreRenameLayout, stationsRootAfterRename } from "../state/station-layout-migration"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
@@ -122,8 +122,8 @@ const socketPath = (() => {
   return value
 })()
 
-const stationsRoot = (() => {
-  /* A LaunchAgent written before the station rename still passes the old
+const launchedStationsRoot = (() => {
+  /* A LaunchAgent or remote unit written before the station rename passes the old
      flag; it names the same root. Both at once name two roots. */
   const current = argumentValue("--stations-directory")
   const legacy = argumentValue("--contexts-directory")
@@ -239,6 +239,7 @@ const stateDirectory = (() => {
   }
   return value
 })()
+const stationsRoot = stationsRootAfterRename(launchedStationsRoot, stateDirectory)
 
 /* The diagnostic sink, bound to the state directory now that it is known.
    The shell already points stderr at this file; a direct launch gets the
