@@ -1,13 +1,12 @@
 // meetings-store.ts — what Day keeps of meeting transcripts (meeting-transcripts.ts): the reads it asked Workers for and the meetings Brian set to be read every time, one durable file beside Day's store. A read or a setting that does not read as one is dropped; a file that does not read is none. Imports meeting-transcripts (types), lib/decode, lib/durable-file.
 
-import { boundedLine, isRecord } from "./lib/decode"
+import { boundedLine, isInstant, isRecord } from "./lib/decode"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { NO_MEETINGS, type AutomaticMeeting, type MeetingRead, type MeetingsRecord } from "./meeting-transcripts"
 
 const READ_STATES: readonly MeetingRead["state"][] = ["asked", "started", "refused"]
 const LINE_AT_MOST = 400
 
-const isInstant = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const isLine = (value: unknown): value is string => boundedLine(value, LINE_AT_MOST)
 
 const isRead = (value: unknown): value is MeetingRead =>

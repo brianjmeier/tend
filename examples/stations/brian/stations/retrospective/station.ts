@@ -9,6 +9,7 @@ import { type ActionProps, type ContextRequest, type StationProps, type InferAct
 
 import { dayWordOf, discussionBrief, frictionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
+import { replacementOperationsOf } from "./lib/context-replacement"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { quietly } from "./lib/errors"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
@@ -154,7 +155,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
 
   const workersId = profile.state.contextId("workers")
   /** Workers' context-replacement verbs: a friction run's worker drafts the station's source and stages a change behind the person's Allow (ADR 2026-09-16). */
-  const replacementOperations = ["contextSource", "replaceContext", "landReplacement"].map((verb) => `actions.${workersId}.${verb}`)
+  const replacementOperations = replacementOperationsOf(workersId)
 
   /** DAY-06: a station's request on its friction — the run it already started for that request, or one worker on those records, granted the replacement verbs, the run filed above the others. */
   const retrospect = async (tend: RetrospectiveTend, ctx: StationProps, requestId: string, asked: Retrospect): Promise<string> => {

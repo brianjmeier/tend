@@ -1,6 +1,7 @@
 // meeting-transcripts-station.ts — DAY-04 as Day's station runs it: the rows and settings drawn each draw, Brian's Check transcript, Always and Ask first, Workers' answers to each read heard and forgotten, the meetings set to be read every time asked for as they end, and whether a caller is one of Day's readers. station.ts wires these in; the decisions are meeting-transcripts.ts's. Imports meeting-transcripts, meetings-store, lib/*.
 
 import type { delegations } from "./lib/delegate-requests"
+import { inSeries } from "./lib/in-series"
 import type { StationIds } from "./lib/meeting-transcript"
 import type { RequestPass } from "./lib/request-pass"
 import { askFirst, askRead, automate, drawnMeetingsOf, dueAutomaticOf, endedOf, heardReads, isReaderOf, keptReads, meetingRowsOf, readIdOf, type EndedMeeting, type MeetingsRecord } from "./meeting-transcripts"
@@ -24,15 +25,6 @@ export type MeetingsWorld = {
 
 /** Where the meetings are read from: Day's calendar as it stands. */
 export type MeetingCalendar = { occurrences: readonly CalendarOccurrence[]; selectedCalendarIds: readonly string[] }
-
-const inSeries = () => {
-  let turn: Promise<unknown> = Promise.resolve()
-  return <T>(run: () => Promise<T>): Promise<T> => {
-    const next = turn.then(run, run)
-    turn = next.catch(() => undefined)
-    return next
-  }
-}
 
 export const meetingTranscripts = (world: MeetingsWorld) => {
   const store = meetingsStore(world.path)

@@ -2,7 +2,7 @@
 
 import type { ContextRequest } from "tend";
 
-import { boundedLine, isRecord, isString } from "./decode";
+import { boundedLine, isInstant, isRecord, isString } from "./decode";
 import { messageOf } from "./errors";
 import type { Answer } from "./request-pass";
 
@@ -15,7 +15,6 @@ export const RETROSPECT_RECORDS_AT_MOST = 24;
 export type FrictionEvidence = { ref: string; at: number; headline: string };
 export type FrictionRecord = { id: string; station: string; flow: string; step: string; what: string; why: string; evidence: FrictionEvidence[]; by: string; at: number };
 
-const isInstant = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const isLine = (value: unknown): value is string => boundedLine(value, LINE_AT_MOST) && value.trim() !== "";
 const isProse = (value: unknown): value is string => isString(value) && value.trim() !== "" && value.length <= PROSE_AT_MOST;
 

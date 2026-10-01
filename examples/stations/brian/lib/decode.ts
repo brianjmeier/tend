@@ -35,6 +35,8 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 export const isTimestamp = (value: unknown): value is string =>
 	typeof value === "string" && TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value));
 
+export const isInstant = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
 /** Control characters a single line may never carry — the C0/C1 sets and the
  *  two Unicode line separators. */
 export const CONTROLS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;

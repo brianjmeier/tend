@@ -7,7 +7,9 @@ import { defineStation, type ActionProps, type StationRequest, type InferActionI
 
 import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, noteFrictionInput, proposeRetrospectiveInput, retrospectiveInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput, undoStepInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
-import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf, replacementOperationsOf } from "./assistant-reach"
+import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
+import { replacementOperationsOf } from "./lib/context-replacement"
+import { inSeries } from "./lib/in-series"
 import { asksRecord } from "./lib/asks-record"
 import type { Ask } from "./lib/asks"
 import { ASSISTANT_NAME, ASSISTANT_REF_KIND, reachOf, assistantBriefOf, assistantOperationsOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
@@ -129,15 +131,6 @@ export type DayReportSweep = { run: (input: { tend: Tend<DayDraw>; run: ReportRu
 const NO_WORKERS: DayWorkerFeed = { status: "missing", at: null, workers: [] }
 
 const NO_REPORT: DayReport = { isWired: false, evening: async () => {} }
-
-const inSeries = () => {
-  let turn: Promise<unknown> = Promise.resolve()
-  return <T>(run: () => Promise<T>): Promise<T> => {
-    const next = turn.then(run, run)
-    turn = quietly(next)
-    return next
-  }
-}
 
 const sleepFor = (ms: number): ManagedWork<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined

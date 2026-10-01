@@ -2,13 +2,9 @@
 
 import type { StationActionListing } from "tend"
 
+import { REPLACEMENT_VERBS, replacementOperationsOf } from "./lib/context-replacement"
 import { boundedLine, isRecord, isStringArray } from "./lib/decode"
 import { clip, oneLine } from "./lib/text"
-
-/** Workers' replacement verbs: a draft of a station's source, staged behind the person's one press, landed after it. */
-export const REPLACEMENT_VERBS = ["stationSource", "replaceStation", "landReplacement"] as const
-
-export const replacementOperationsOf = (workersId: string): string[] => REPLACEMENT_VERBS.map((verb) => `actions.${workersId}.${verb}`)
 
 /** The one grant carrying the assistant's reach, as last minted — or saved before minting, `isMinted` false until the daemon answered. */
 export type ReachGrant = { sessionId: string; epoch: string; operations: string[]; isMinted: boolean }
