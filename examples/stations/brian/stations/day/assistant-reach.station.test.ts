@@ -168,8 +168,8 @@ describe("what the assistant may do", () => {
     asksRecord().open({ id: "ask:1", from: { kind: "session", id: "s-1" }, about: { kind: "context", id: "prs" }, to: { kind: "you" }, question: "Replace context prs: Mute quieter?\n\nbody", kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
     await station.loop!.run(tend, loopProps())
     const row = draws.at(-1)!.needsYou!.groups.flatMap((group) => group.rows).find((each) => each.id === "replacement:ask:1")!
-    expect(row).toMatchObject({ title: "Replace context prs: Mute quieter?", isBlocked: true, input: { sessionId: "s-1", confirmed: true },
+    expect(row).toMatchObject({ title: "Replace context prs: Mute quieter?", isBlocked: true, input: { sessionId: "s-1", requestId: "ask:1", confirmed: true },
       lead: { action: "answer", label: "Allow", elsewhere: { station: "workers" } } })
-    expect(row.menu).toEqual([{ label: "Refuse", action: "answer", danger: true, elsewhere: { station: "workers", input: { sessionId: "s-1", confirmed: false } } }])
+    expect(row.menu).toEqual([{ label: "Refuse", action: "answer", danger: true, elsewhere: { station: "workers", input: { sessionId: "s-1", requestId: "ask:1", confirmed: false } } }])
   })
 })

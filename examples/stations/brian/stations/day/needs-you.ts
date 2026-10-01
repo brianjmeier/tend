@@ -264,7 +264,7 @@ const replacementRowOf = (inputs: NeedInputs) => (ask: ReplacementAsk): Raw => {
   const station = inputs.stations.day
   const workers = inputs.stations.workers.id
   const title = clip(ask.question.split("\n")[0]!, 200)
-  const answer = (confirmed: boolean) => ({ sessionId: ask.sessionId, confirmed })
+  const answer = (confirmed: boolean) => ({ sessionId: ask.sessionId, requestId: ask.askId, confirmed })
   return {
     id: `replacement:${ask.askId}`, station, title, word: "Change asked", headline: "Day's assistant · lands only on your Allow", at: ask.at,
     isBlocked: true, target: "", input: answer(true),
