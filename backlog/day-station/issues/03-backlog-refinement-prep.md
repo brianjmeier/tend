@@ -103,3 +103,9 @@ agent's board/files/conversation, visual first; reminders, he starts it.
 2026-10-01 — Brian: the meeting's Fireflies transcript feeds back to turn
 grooming into proper planning; there are always useful action points in it
 (answer 6).
+
+2026-10-01 — PR #454 follow-ups, Brian: a project agent's spec goes straight
+through once he agrees in conversation (Post stays for splits, moves and
+planning fields); proposals on one ticket stack; no per-ticket sub-agents yet;
+Start prep picks several projects at once (multi-select menu choice);
+previous/current/next cycles are enough. Others' action points: open.
