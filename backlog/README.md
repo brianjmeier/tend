@@ -42,6 +42,14 @@ completed work can be removed once its history is committed, as Brian requested.
 | [AL-07 — A host update brings each enrolled remote daemon forward](alpha-launch/issues/07-remote-daemon-update-proof.md) | task | ready-for-agent |
 | [AL-08 — Reconcile the two backlog inventories without losing tickets](alpha-launch/issues/08-reconcile-backlog-branches.md) | task | done |
 
+## Pantry
+
+Shared and isolated databases leased to Workers ([design](pantry/design.md), tend#466).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [PN-01 — Should Pantry absorb tunnels and clones?](pantry/issues/01-absorb-tunnels-and-clones.md) | grilling | needs-triage |
+
 ## Calendar connector
 
 [Spec](calendar-connector/spec.md). Day alpha reads calendars without writing;
