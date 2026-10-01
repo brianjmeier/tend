@@ -7,7 +7,7 @@ import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { actionPointsInput, commentInput, createInput, filtersInput, idInput, modeInput, noteQuestionsInput, patchInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -44,6 +44,9 @@ import { settingsOf, type Settings } from "./settings"
 import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
+import { actionPointsOf, decodePrepareRefinement, NO_REFINEMENT, PREPARE_REFINEMENT, PROPOSE_ACTION_POINTS, publishRefinement, REFINEMENT_FILE, type Refinement } from "./lib/refinement-items"
+import { followedUp, followUpBrief, followUpDue, isPresenter, isRefinementAgent, prepClauses, preparedWith, presenterBrief, presenterRefs, projectAgentRefs, projectBrief, projectOfAgent, readFor, refinementGrants, refinementOf, withAgent, withPresenter, withQuestions, type Prep, type PrepProject } from "./refinement"
+import { refinementRecord } from "./refinement-record"
 import { answerBlocking } from "./unblock"
 import { answerWithdraw } from "./withdraw"
 
@@ -105,7 +108,16 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: createManagedCommandRunner(tend), team: settings.team }) : seams.tickets(tend))
 
   // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
-  const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
+  /* The refinement prep (DAY-03): read at each pass's start, so the read lists its projects beside the saved filter. */
+  const prepFile = refinementRecord(join(dirname(settings.statePath), "backlog.refinement-prep.json"))
+  let prep: Prep | null = null
+  let published: Refinement = NO_REFINEMENT
+  const savePrep = async (next: Prep): Promise<Prep> => {
+    await prepFile.save(next)
+    prep = next
+    return next
+  }
+  const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports, alsoListed: () => prepClauses(prep) }))
   let loaded: Promise<void> | null = null
   const storeOf = async (tend: BacklogTend, ctx: StationProps): Promise<Store> => {
     set({ tend, ctx })
@@ -113,7 +125,13 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await loaded
     return store
   }
-  const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
+  /** A session of the prep, by the refs the daemon says it wears: one of its agents only ever proposes. */
+  const refinementAgentOf = (sessions: StationProps["sessions"], caller: ActionProps["caller"]) => {
+    const sessionId = sessionIdOf(caller)
+    return sessions.find((session) => session.id === sessionId && isRefinementAgent(session))
+  }
+  const worldOf = (standing: Store, sessions: StationProps["sessions"] = []): verbs.World =>
+    ({ store: standing, io: standing.io, proposesOnly: (caller) => caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isRefinementAgent(session)) })
 
   /* The old queue's carry-over: the builders read on the same pass stand on their rows. */
   const carryOld = carriedEachPass(stationId, () => legacyQueue(workersId, legacyRequestsRoot()), [DELEGATE])
@@ -284,11 +302,74 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await settleEachPending(standing, pass, [...waiting(pass, UNBLOCK, carried), ...waiting(pass, REBLOCK, carried)], (request) => answerBlocking(request, { asker: dayId, unblock: tickets.unblock, block: tickets.block }))
   }
 
+  /* ——— the refinement prep (DAY-03) ——— */
+
+  /** An agent of the prep: the one remembered when it stands or comes back from the archive, else a new one with its brief, reading the shared checkout. */
+  const agentFor = async (tend: BacklogTend, remembered: string | null, displayName: string, refs: ReturnType<typeof presenterRefs>, briefOf: (checkout: string | null) => string, meeting: string) => {
+    const spawn = async () => {
+      const checkout = await checkouts.ready(settings.workspaceRepo)
+      return tend.sessions.spawn({ displayName, subtitle: meeting, refs, conversation: { prompt: briefOf(checkout), ...(checkout === null ? {} : { cwd: checkout }) } })
+    }
+    return (await findOrCreateSession(tend.sessions, remembered, spawn)).id
+  }
+  const projectAgentFor = (tend: BacklogTend, standing: Prep, project: PrepProject) =>
+    agentFor(tend, project.agent, `Refinement · ${project.name}`, projectAgentRefs(project.name), (checkout) => projectBrief(standing, project, { repository: settings.workspaceRepo, checkout }, contextId), standing.meeting.title)
+  const presenterFor = (tend: BacklogTend, standing: Prep) =>
+    agentFor(tend, standing.presenter, "Refinement · Presenter", presenterRefs(), () => presenterBrief(standing, contextId), standing.meeting.title)
+
+  /** Brian's start, asked by Day: the projects he chose join the prep for that meeting, each with its agent, and the presenting agent with them. */
+  const prepare = async (tend: BacklogTend, request: Pick<ContextRequest, "from" | "input">): Promise<Answer<unknown>> => {
+    if (askerOf(request) !== dayId) return { refusal: `Only ${dayId} asks Backlog to prepare a refinement, on Brian's press there.` }
+    const asked = decodePrepareRefinement(request.input)
+    if (asked === null) return { refusal: "A prepare-refinement request carries the meeting { title, start, end } and at least one project." }
+    let standing = await savePrep(preparedWith(prep, asked, now()))
+    for (const project of standing.projects) standing = await savePrep(withAgent(standing, project.name, await projectAgentFor(tend, standing, project)))
+    standing = await savePrep(withPresenter(standing, await presenterFor(tend, standing)))
+    return { result: { projects: standing.projects.map((project) => project.name) } }
+  }
+  const settlePrepares = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
+    const asked = waiting(pass, PREPARE_REFINEMENT, carried)
+    for (const request of asked) {
+      if (await isStillPending(pass.tend.requests, request.id)) {
+        let answer: Answer<unknown>
+        try {
+          answer = await prepare(pass.tend as BacklogTend, request)
+        } catch (error) {
+          answer = { refusal: messageOf(error) }
+        }
+        await settle(pass, request.id, answer)
+      }
+    }
+    if (asked.length === 0) return
+    standing.quicken()
+    await standing.tick()
+  }
+
+  /** Half an hour after the meeting ends, the presenting agent is told once to read it in Fireflies and turn it into proposals. */
+  const followUp = async (tend: BacklogTend) => {
+    const due = followUpDue(prep, now())
+    if (due === null) return
+    await tend.sessions.send({ id: due.presenter, body: followUpBrief(due.prep.meeting, contextId), requestId: `refinement-follow-up-${due.prep.meeting.start}` })
+    await savePrep(followedUp(due.prep))
+  }
+
+  /** What Day asked of the presenting agent's action points and has answered: forgotten, the points are Day's now. */
+  const forgetActionPoints = async (pass: RequestPass) => {
+    const answered = pass.ctx.asked.filter((request) => request.kind === PROPOSE_ACTION_POINTS && request.outcome.state !== "pending")
+    for (const request of answered) await pass.tend.requests.forget({ id: request.id })
+  }
+
+  const publishPrep = async (standing: Store, ctx: StationProps) => {
+    const alive = new Set(ctx.sessions.filter((session) => session.alive).map((session) => session.id))
+    published = refinementOf(prep, standing.read().subjects, alive, now())
+    await publishRefinement(join(dirname(settings.statePath), REFINEMENT_FILE), published)
+  }
+
   /** A spec conversation that wrote a new ticket wears it from now on: nested under its row, found again by Spec with me. */
   const wearTicket = async (tend: BacklogTend, sessionId: string, ticket: ConversationTicket) =>
     quietly(tend.sessions.rename(sessionId, { displayName: displayNameOf(ticket), subtitle: ticket.title, refs: conversationRefs(ticket, stationId, String(now())) }))
 
-  const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now })
+  const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now, refinement: published })
 
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
@@ -313,7 +394,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(standing, input))
   /** An agent's verb over the store, the Io and who called. */
   const verb = <I>(run: (world: verbs.World, caller: verbs.Caller, input: I) => Promise<unknown>) =>
-    (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(worldOf(standing), callerOf(ctx.caller), input))
+    (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(worldOf(standing, ctx.sessions), callerOf(ctx.caller), input))
 
   /** An ask or an answer redraws the moment it lands, so the row never waits for the loop. */
   const redrawn = (section: ActionSection<BacklogDraw, WorkerCard>): ActionSection<BacklogDraw, WorkerCard> => ({
@@ -337,6 +418,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
            through the verb, answered ones included (SDK-08 carry-over); the
            rest of the pass reads them among what Backlog asked. */
         const ctx = await carryOld(tend, props)
+        prep = await prepFile.read()
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()
@@ -352,14 +434,21 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         await settleReportApplies(standing, pass, ctx, carried)
         await settleWithdraws(standing, pass, ctx, carried)
         await settleBlocking(standing, pass, carried)
+        await settlePrepares(standing, pass, carried)
+        await quietly(followUp(tend as BacklogTend))
+        await quietly(forgetActionPoints(pass))
+        await publishPrep(standing, ctx)
         /* Backlog reads no other request: one of any other kind is refused, saying so. */
-        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, WITHDRAW_TICKET, UNBLOCK, REBLOCK], "Backlog"))
+        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, WITHDRAW_TICKET, UNBLOCK, REBLOCK, PREPARE_REFINEMENT], "Backlog"))
         await quietly(checkouts.warm(settings.workspaceRepo))
         await tend.draw(drawOf(standing))
       },
     },
     /* A spec conversation reaches what conversation.ts grants it; every other session is a lane worker's, and the delegation says what it reaches. */
-    sessionCapabilities: { forSession: (session, ctx) => (isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)) },
+    sessionCapabilities: { forSession: (session, ctx) => {
+      if (isRefinementAgent(session)) return refinementGrants(session.id, stationId, isPresenter(session))
+      return isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)
+    } },
     sessionLifecycle: {
       remove: (tend, event, ctx) => delegation.remove(tend as BacklogTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as BacklogTend, session),
@@ -479,6 +568,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "A spec conversation's one write, once the person agreed: with `id`, the spec is posted on that ticket as a comment and it is specced; with `title` (and `body`, `priority`), the ticket is filed first. Answers the ticket's id.",
         input: writeSpecInput, access: "station",
         run: async (tend, input: InferActionInput<typeof writeSpecInput>, ctx: ActionProps) => {
+          if (refinementAgentOf(ctx.sessions, ctx.caller) !== undefined) {
+            if (input.id === undefined) throw new Error("A refinement agent specs a ticket that is filed: give its id. A new ticket is a split of the one it comes from.")
+            const id = input.id
+            return acting(tend, ctx, (standing) => verbs.proposeSpec(worldOf(standing, ctx.sessions), id, input.spec))
+          }
           const sessionId = sessionIdOf(ctx.caller)
           const conversation = ctx.sessions.find((session) => session.id === sessionId)
           if (conversation === undefined || !isSpecConversation(conversation)) throw new Error("Only a spec conversation writes a spec this way; a spec worker files its report.")
@@ -487,6 +581,36 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
             await wearTicket(tend as BacklogTend, conversation.id, await ticketNamed(standing, written.id))
             return written
           })
+        },
+      },
+      refinement: {
+        description: "An agent of the refinement prep's read: its project — every project, for the presenting agent — with each ticket's spec state, blockers, open questions and the proposal waiting on it, and the meeting.",
+        input: {}, access: "context",
+        run: async (_tend, _input, ctx: ActionProps) => {
+          const agent = refinementAgentOf(ctx.sessions, ctx.caller)
+          if (agent === undefined) throw new Error("Only an agent of the refinement prep reads it this way.")
+          return readFor(published, projectOfAgent(prep, agent.id))
+        },
+      },
+      noteQuestions: {
+        description: "An agent of the refinement prep notes the questions still open on a ticket, so the person sees them before the meeting; an empty list once they are answered.",
+        input: noteQuestionsInput, access: "context",
+        run: async (tend, input: InferActionInput<typeof noteQuestionsInput>, ctx: ActionProps) => {
+          if (refinementAgentOf(ctx.sessions, ctx.caller) === undefined) throw new Error("Only an agent of the refinement prep notes open questions.")
+          if (prep === null) throw new Error("No refinement prep stands.")
+          const noted = await savePrep(withQuestions(prep, input.id, input.questions))
+          return acting(tend, ctx, async () => ({ noted: (noted.questions[input.id] ?? []).length }))
+        },
+      },
+      proposeActionPoints: {
+        description: "The presenting agent's proposal of the person's own action points from the meeting: each becomes a row Day proposes for them to take or drop.",
+        input: actionPointsInput, access: "context",
+        run: async (tend, input: InferActionInput<typeof actionPointsInput>, ctx: ActionProps) => {
+          const agent = refinementAgentOf(ctx.sessions, ctx.caller)
+          if (agent === undefined || !isPresenter(agent)) throw new Error("Only the presenting agent of the refinement prep proposes action points.")
+          if (prep === null) throw new Error("No refinement prep stands.")
+          await tend.requests.open({ to: dayId, kind: PROPOSE_ACTION_POINTS, input: actionPointsOf(prep.meeting, input.points) })
+          return { asked: "Day", words: "Day proposes each point to the person; they take or drop it there." }
         },
       },
       report: {

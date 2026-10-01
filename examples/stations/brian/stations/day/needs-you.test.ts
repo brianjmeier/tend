@@ -33,7 +33,7 @@ const NO_PRS: PrFeed = { repository: "", publishedAt: 0, items: [], lands: [], s
 const inputs = (over: Partial<NeedInputs> = {}): NeedInputs => ({
   state: EMPTY_STATE, clock, now: NOW, stations: STATIONS, blocks: [], proposals: [], goalProposals: [], dayProposals: [], wrapUp: WRAP_UP,
   catchUp: EMPTY_CATCH_UP, feed: feedOf([]), items: NO_ITEMS, prs: NO_PRS, reports: { drafts: [], runs: [], sent: new Set() }, assistant: null, standing: new Set(),
-  tonight: [], repositories: [],
+  tonight: [], repositories: [], refinement: [],
   ...over,
 })
 

@@ -47,7 +47,7 @@ export const TEAM_QUERY = `query BacklogTeam($team: String!) {
   team(id: $team) {
     id
     states(first: 20) { nodes { id name type position } }
-    cycles(first: 3, filter: { or: [{ isActive: { eq: true } }, { isNext: { eq: true } }, { isPrevious: { eq: true } }] }) { nodes { number name startsAt endsAt isActive isNext isPrevious } }
+    cycles(first: 3, filter: { or: [{ isActive: { eq: true } }, { isNext: { eq: true } }, { isPrevious: { eq: true } }] }) { nodes { id number name startsAt endsAt isActive isNext isPrevious } }
     members(first: 50) { nodes { id displayName isMe active } }
     projects(first: 100, filter: { state: { nin: ["completed", "canceled"] } }) { nodes { id name } }
   }
@@ -182,7 +182,8 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
 export const decodeTicket = (node: unknown): Ticket => decodeIssue(node).ticket
 
 export type TeamState = { id: string; name: string; type: string; status: Status; position: number }
-export type TeamFacts = { id: string; viewer: string; states: readonly TeamState[]; facets: Facets }
+/** `cycleIds` names each cycle by its number and `projectIds` each project by its name, as an update writes them. */
+export type TeamFacts = { id: string; viewer: string; states: readonly TeamState[]; facets: Facets; cycleIds: ReadonlyMap<number, string>; projectIds: ReadonlyMap<string, string> }
 
 const nodesOf = (connection: unknown): unknown[] => (isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes : invalid())
 
@@ -215,17 +216,22 @@ const decodeProject = (node: unknown): Facets["projects"][number] => {
   return { id: node.id, name: node.name }
 }
 
+const cycleIdOf = (node: unknown): [number, string][] => (isRecord(node) && typeof node.number === "number" && boundedLine(node.id, 64) ? [[node.number, node.id]] : [])
+
 export const decodeTeam = (data: unknown): TeamFacts => {
   if (!isRecord(data) || !isRecord(data.viewer) || !boundedLine(data.viewer.id, 64) || !isRecord(data.team) || !boundedLine(data.team.id, 64)) return invalid()
+  const projects = nodesOf(data.team.projects).map(decodeProject)
   return {
     id: data.team.id,
     viewer: data.viewer.id,
     states: nodesOf(data.team.states).map(decodeState).sort(byPosition),
     facets: {
       members: nodesOf(data.team.members).filter(isActiveMember).map(decodeMember),
-      projects: nodesOf(data.team.projects).map(decodeProject),
+      projects,
       cycles: nodesOf(data.team.cycles).map(decodeCycle).sort(byNumber),
     },
+    cycleIds: new Map(nodesOf(data.team.cycles).flatMap(cycleIdOf)),
+    projectIds: new Map(projects.map((project) => [project.name, project.id])),
   }
 }
 
@@ -335,9 +341,22 @@ export const linearSource = ({ runner, team, now = Date.now }: LinearOptions): T
     return issue.identifier
   }
 
+  const projectIdOf = (project: string | null | undefined, ids: ReadonlyMap<string, string>): string | null | undefined => {
+    if (project === undefined || project === null) return project
+    const id = ids.get(project)
+    if (id === undefined) throw new Error(`${team} has no open project named ${project}.`)
+    return id
+  }
+  const cycleIdOfNumber = (cycle: number | null | undefined, ids: ReadonlyMap<number, string>): string | null | undefined => {
+    if (cycle === undefined || cycle === null) return cycle
+    const id = ids.get(cycle)
+    if (id === undefined) throw new Error(`${team} has no cycle ${cycle} among the previous, current and next.`)
+    return id
+  }
+
   /** Each field of the patch in Linear's words, one mutation for all of them. */
   const inputOf = async (patch: Patch): Promise<Record<string, unknown>> => {
-    const { states, viewer } = await teamFacts()
+    const { states, viewer, cycleIds, projectIds } = await teamFacts()
     return {
       ...opt("stateId", patch.status === undefined ? undefined : stateFor(states, patch.status, team).id),
       ...opt("priority", patch.priority === undefined ? undefined : numberOfPriority(patch.priority)),
@@ -345,6 +364,9 @@ export const linearSource = ({ runner, team, now = Date.now }: LinearOptions): T
       ...opt("parentId", await parentIdOf(patch.parent)),
       ...opt("title", patch.title),
       ...opt("description", patch.body),
+      ...opt("projectId", projectIdOf(patch.project, projectIds)),
+      ...opt("cycleId", cycleIdOfNumber(patch.cycle, cycleIds)),
+      ...opt("estimate", patch.estimate),
     }
   }
 

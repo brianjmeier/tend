@@ -101,7 +101,7 @@ describe("what the shell reads", () => {
     expect(detailOf(building)).toBe("")
   })
 
-  test("⌘K's records carry the state word, the dot, the age, the verb and the fact card; the catalog adds one Filter… row", () => {
+  test("⌘K's records carry the state word, the dot, the age, the verb and the fact card; the catalog adds the Filter… row and the backlog by project", () => {
     const records = backlogSearchRecords(draw.rows)
     const asked = records.find((record) => record.id === "ticket:THE-2")!
     expect(asked.title).toBe("THE-2 Rename the relay")
@@ -113,7 +113,10 @@ describe("what the shell reads", () => {
     expect(records.find((record) => record.id === "ticket:THE-7")?.keywords).toContain("#212")
     const catalog = backlogSearchCatalog(records)
     expect(catalog.map((section) => section.label)).toEqual(["Tickets", "Backlog filters"])
-    expect(catalog[1]?.rows).toEqual([expect.objectContaining({ id: "filters", title: "Filter tickets…", target: { desk: "filters" } })])
+    expect(catalog[1]?.rows).toEqual([
+      expect.objectContaining({ id: "filters", title: "Filter tickets…", target: { desk: "filters" } }),
+      expect.objectContaining({ id: "refinement", title: "Backlog by project", target: { desk: "refinement" } }),
+    ])
   })
 
   test("the subtitle: the source, the count, the unspecced, the lanes' modes, the read", () => {

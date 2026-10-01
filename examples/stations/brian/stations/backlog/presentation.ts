@@ -2,6 +2,7 @@
 
 import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSearchSection, StationSearchVerb, IconName } from "tend/kit"
 
+import type { Refinement } from "./lib/refinement-items"
 import { DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
@@ -49,6 +50,8 @@ export type BacklogDrawLike = {
   readonly filter: FilterState
   readonly readAge: number | null
   readonly restingUntil?: number | null
+  /** The refinement prep as Backlog published it (DAY-03): the refinement desk reads it; absent before any. */
+  readonly refinement?: Refinement
 }
 
 const isRow = (value: unknown): value is DrawnRow => typeof value === "object" && value !== null && typeof (value as Row).id === "string" && typeof (value as Row).plate === "string"
@@ -208,10 +211,16 @@ export const backlogSearchRecords = (rows: readonly DrawnRow[]): StationSearchRo
     }
   })
 
-/** The catalog: every ticket once, and the one `Filter…` row that opens the authored mode. */
+/** The desk that reads the backlog by project: the refinement prep when one stands (DAY-03). Day's hop names it too. */
+export const REFINEMENT_DESK = "refinement"
+
+/** The catalog: every ticket once, the one `Filter…` row that opens the authored mode, and the backlog by project. */
 export const backlogSearchCatalog = (records: readonly StationSearchRow[]): readonly StationSearchSection[] => [
   { label: "Tickets", rows: records },
-  { label: "Backlog filters", rows: [{ id: "filters", title: "Filter tickets…", keywords: ["assignee", "cycle", "status", "project", "filter"], target: { desk: "filters" } }] },
+  { label: "Backlog filters", rows: [
+    { id: "filters", title: "Filter tickets…", keywords: ["assignee", "cycle", "status", "project", "filter"], target: { desk: "filters" } },
+    { id: REFINEMENT_DESK, title: "Backlog by project", keywords: ["refinement", "grooming", "project", "prep"], target: { desk: REFINEMENT_DESK } },
+  ] },
 ]
 
 /* ——— the subtitle and the menu ——— */

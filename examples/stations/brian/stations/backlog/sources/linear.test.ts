@@ -317,6 +317,15 @@ describe("what a write costs and carries", () => {
     expect(await written({ title: "Export as CSV", body: "One button.", priority: "low", status: "prioritized" })).toEqual({ id: "issue-3", input: { stateId: "state-prioritized", priority: 4, title: "Export as CSV", description: "One button." } })
   })
 
+  test("a project move is written by the project's id, a cycle by the cycle's id, an estimate as it is; a project or cycle the team does not have is refused by name", async () => {
+    expect(await written({ project: "Project 2" })).toEqual({ id: "issue-3", input: { projectId: "project-2" } })
+    expect(await written({ project: null })).toEqual({ id: "issue-3", input: { projectId: null } })
+    expect(await written({ cycle: 28, estimate: 3 })).toEqual({ id: "issue-3", input: { cycleId: "cycle-28", estimate: 3 } })
+    expect(await written({ cycle: null })).toEqual({ id: "issue-3", input: { cycleId: null } })
+    await expect(written({ project: "Nowhere" })).rejects.toThrow("THE has no open project named Nowhere.")
+    await expect(written({ cycle: 99 })).rejects.toThrow("THE has no cycle 99 among the previous, current and next.")
+  })
+
   test("an update Linear does not confirm is refused", async () => {
     const world = linear({ BacklogUpdate: () => ({ data: { issueUpdate: { success: false } } }) })
     await world.source.list(DEFAULT_FILTER)

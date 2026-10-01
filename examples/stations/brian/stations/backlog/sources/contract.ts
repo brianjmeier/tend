@@ -42,8 +42,8 @@ export type Ticket = {
   isGone: boolean
 }
 
-/** What one update may change; the adapter maps each field. Sorting is a write: between plates `status`, inside one `priority`. `assignee` is `me`, a member's id from the facets, or null to unassign. */
-export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string }>
+/** What one update may change; the adapter maps each field. Sorting is a write: between plates `status`, inside one `priority`. `assignee` is `me`, a member's id from the facets, or null to unassign. `project` is a project's name from the facets and `cycle` a cycle's number from them, each null to take it out; `estimate` is the team's points. */
+export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string; project: string | null; cycle: number | null; estimate: number }>
 
 /** A ticket Tend makes lands in the team's first state, assigned to Brian; a follow-up `update` moves it. */
 export type Draft = { title: string; body: string; parent?: string; priority?: Priority }

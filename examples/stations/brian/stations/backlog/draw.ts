@@ -6,6 +6,7 @@ import { wordsOf, type Ask } from "./lib/asks"
 import { isSameRef } from "./lib/lanes/memory"
 import type { WornRef } from "./memory"
 import type { BacklogDrawLike, DrawnRow } from "./presentation"
+import type { Refinement } from "./lib/refinement-items"
 import type { Facets } from "./sources/contract"
 import type { Store } from "./store"
 import type { Row } from "./view"
@@ -31,6 +32,8 @@ export type DrawWorld = {
   facets: Facets | null
   asks: readonly Ask[]
   now: () => number
+  /** The refinement prep as Backlog last published it (DAY-03). */
+  refinement: Refinement
 }
 
 export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLike => {
@@ -53,5 +56,6 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
     },
     readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
     restingUntil: standing.restingUntil(),
+    refinement: world.refinement,
   }
 }

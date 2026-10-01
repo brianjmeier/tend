@@ -24,7 +24,7 @@ import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./
 import type { Report } from "./memory"
 import type { BacklogDrawLike } from "./presentation"
 import type { Settings } from "./settings"
-import type { TicketSource } from "./sources/contract"
+import type { Clause, TicketSource } from "./sources/contract"
 
 export type BacklogTend = Tend<BacklogDrawLike, WorkerCard> & WorkerTend & ManagedCommandHost
 
@@ -52,6 +52,8 @@ export type IoWorld = {
   builders: ReturnType<typeof buildersOf>
   delegation: WorkerDelegation
   reports: Mailbox<Report>
+  /** What the read lists beside the saved filter: a refinement prep's projects (DAY-03). */
+  alsoListed: () => readonly Clause[]
 }
 
 export const backlogIo = (world: IoWorld): Io => {
@@ -84,7 +86,7 @@ export const backlogIo = (world: IoWorld): Io => {
         await writeFile(path, text)
       },
     },
-    filter: () => filters.selected(),
+    filter: () => ({ clauses: [...filters.selected().clauses, ...world.alsoListed()] }),
     asks: () => openAsksOf(asks),
     conversations: () => conversationsOf(current().ctx.sessions),
     tickets: {

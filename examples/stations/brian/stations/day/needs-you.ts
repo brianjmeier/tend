@@ -56,10 +56,13 @@ export type NeedInputs = {
   repositories: readonly string[]
   /** Proposals whose suggested ticket a double folded or found not needed (2026-10-01): off this list, still in Catch up. */
   setAside?: ReadonlySet<string>
+  /** The refinement prep's rows (refinement.ts, DAY-03), built where its inputs are read. */
+  refinement: readonly NeedRow[]
 }
 
 /** A row before Day's memory reads it: everything but whether it is new. */
 export type Raw = Omit<DrawnNeed, "isNew" | "age">
+export type NeedRow = Raw
 
 const isWritten = (words: string): boolean => words !== ""
 
@@ -511,6 +514,7 @@ const rawRowsOf = (inputs: NeedInputs): Raw[] => {
     ...specRefusedRowsOf(inputs),
     ...specWaitingRowsOf(inputs),
     ...unblockRowsOf(inputs),
+    ...inputs.refinement,
   ]
 }
 

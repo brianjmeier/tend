@@ -27,6 +27,7 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
 import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, REBLOCK, RESOLVE_NAME, UNBLOCK, WITHDRAW_TICKET } from "./lib/published-items"
+import { PREPARE_REFINEMENT, PROPOSE_ACTION_POINTS, readRefinement, refinementPath } from "./lib/refinement-items"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
@@ -744,4 +745,100 @@ test("Day's unblock takes away what makes one ticket block another, and its rebl
   expect(outcomeOf(f, "day", "unblock-shape")).toMatchObject({ state: "refused", refusal: "An unblock request names the ticket and the one blocking it, { key, blockedBy }." })
   expect(outcomeOf(f, "day", "reblock-self")).toMatchObject({ state: "refused", refusal: "A reblock request names the ticket and the one blocking it, { key, blockedBy }." })
   expect(f.happened).toHaveLength(before)
+})
+
+/* ——— refinement prep (DAY-03) ——— */
+
+const MEETING = { title: "Sprint Grooming", start: NOW + 26 * 3_600_000, end: NOW + 27 * 3_600_000 }
+const PREP_TICKETS = [{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Deadline digest", status: "backlog" as const, assignee: null, cycle: null, blockedBy: ["THE-1"] }, { id: "THE-7", title: "Invoice export", project: "Billing", status: "backlog" as const }]
+
+const prepared = async (projects: string[] = ["Deadlines"]) => {
+  const f = await fixture(PREP_TICKETS)
+  await f.requests.handle("day").open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { meeting: MEETING, projects }, id: "prep-1" })
+  await f.loop()
+  const published = await readRefinement(refinementPath(process.env, "backlog"))
+  const agentOf = (project: string) => published.projects.find((each) => each.name === project)!.agent!.sessionId
+  return { ...f, published, agentOf, presenter: published.presenter!.sessionId }
+}
+
+test("Day's prepare-refinement, on Brian's press there, sets up the prep he scoped: one agent per project and one presenting agent, each reading the shared checkout; settled naming the projects", async () => {
+  const f = await prepared()
+  expect(outcomeOf(f, "day", "prep-1")).toMatchObject({ state: "settled", result: { projects: ["Deadlines"] } })
+  const agent = conversationOf(f, f.agentOf("Deadlines"))
+  expect(agent.refs).toEqual([{ kind: "refinement-agent", id: "project:Deadlines" }])
+  expect(agent.displayName).toBe("Refinement · Deadlines")
+  expect(agent.details.prompt).toContain('Your project is "Deadlines"')
+  expect(agent.details.cwd).toBe(CHECKOUT)
+  const presenter = conversationOf(f, f.presenter)
+  expect(presenter.refs).toEqual([{ kind: "refinement-agent", id: "presenter" }])
+  expect(presenter.details.prompt).toContain("Your board is the meeting's material")
+  expect(f.published.meeting).toEqual(MEETING)
+  expect(f.published.projects[0]!.tickets.map((ticket) => ticket.key)).toEqual(["THE-1", "THE-2"])
+})
+
+test("starting again for the same meeting adds a project and keeps the agents standing; another station's ask, or one that is not one, is refused", async () => {
+  const f = await prepared()
+  const deadlines = f.agentOf("Deadlines")
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { meeting: MEETING, projects: ["Billing"] }, id: "prep-2" })
+  await f.requests.handle("workers").open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { meeting: MEETING, projects: ["Billing"] }, id: "prep-w" })
+  await day.open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { projects: [] }, id: "prep-x" })
+  await f.loop()
+  expect(outcomeOf(f, "day", "prep-2")).toMatchObject({ state: "settled", result: { projects: ["Deadlines", "Billing"] } })
+  expect(outcomeOf(f, "workers", "prep-w")).toMatchObject({ state: "refused", refusal: "Only day asks Backlog to prepare a refinement, on Brian's press there." })
+  expect(outcomeOf(f, "day", "prep-x")).toMatchObject({ state: "refused", refusal: "A prepare-refinement request carries the meeting { title, start, end } and at least one project." })
+  const published = await readRefinement(refinementPath(process.env, "backlog"))
+  expect(published.projects.map((project) => [project.name, project.agent?.sessionId === deadlines])).toEqual([["Deadlines", true], ["Billing", false]])
+  expect(f.kit.conversations.filter((each) => each.displayName === "Refinement · Presenter")).toHaveLength(1)
+})
+
+test("a project agent only proposes: its split, its move and its spec wait on the ticket for Brian's Post; the questions it notes are published; nobody else notes questions", async () => {
+  const f = await prepared()
+  const agent = { kind: "agent" as const, sessionId: f.agentOf("Deadlines") }
+  expect(await f.invoke("split", { id: "THE-2", children: [{ title: "Daily digest" }, { title: "Weekly digest" }] }, agent)).toMatchObject({ waits: true })
+  expect(await f.invoke("update", { id: "THE-1", patch: { project: "Billing" } }, agent)).toMatchObject({ waits: true })
+  await expect(f.invoke("writeSpec", { id: "THE-2", spec: "## Spec" }, agent)).rejects.toThrow("A proposal (create) already waits on THE-2")
+  expect(await f.invoke("noteQuestions", { id: "THE-2", questions: ["Daily or weekly?"] }, agent)).toEqual({ noted: 1 })
+  await expect(f.invoke("noteQuestions", { id: "THE-2", questions: ["?"] }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("Only an agent of the refinement prep notes open questions.")
+  expect(f.happened).toEqual([])
+  await f.loop()
+  const published = await readRefinement(refinementPath(process.env, "backlog"))
+  expect(published.projects[0]!.tickets.map((ticket) => [ticket.key, ticket.proposal, ticket.questions])).toEqual([["THE-1", "move", []], ["THE-2", "split", ["Daily or weekly?"]]])
+  await f.invoke("post", { id: "THE-1" })
+  expect(f.happened).toEqual([{ kind: "updated", ticket: "THE-1", patch: { project: "Billing" } }])
+})
+
+test("a refinement agent reads its project; the presenting agent reads every project", async () => {
+  const f = await prepared(["Deadlines", "Billing"])
+  const own = await f.invoke("refinement", {}, { kind: "agent", sessionId: f.agentOf("Deadlines") }) as { projects: { name: string }[] }
+  expect(own.projects.map((project) => project.name)).toEqual(["Deadlines"])
+  const every = await f.invoke("refinement", {}, { kind: "agent", sessionId: f.presenter }) as { projects: { name: string }[] }
+  expect(every.projects.map((project) => project.name)).toEqual(["Deadlines", "Billing"])
+})
+
+test("half an hour after the meeting ends, the presenting agent is asked once to read its Fireflies transcript into proposals", async () => {
+  const f = await prepared()
+  f.pass(27 * 60 + 29)
+  await f.loop()
+  expect(f.mail.filter((each) => each.id === f.presenter)).toEqual([])
+  f.pass(1)
+  await f.loop()
+  await f.loop()
+  const told = f.mail.filter((each) => each.id === f.presenter)
+  expect(told).toHaveLength(1)
+  expect(told[0]!.body).toContain("Fireflies")
+  expect((await readRefinement(refinementPath(process.env, "backlog"))).isFollowedUp).toBe(true)
+})
+
+test("the presenting agent's action points for Brian go to Day as one propose-action-points request; nobody else proposes them", async () => {
+  const f = await prepared()
+  expect(await f.invoke("proposeActionPoints", { points: [{ title: "Ask Alan about cycle 43", reason: "Brian took it in grooming" }] }, { kind: "agent", sessionId: f.presenter })).toMatchObject({ asked: "Day" })
+  const asked = f.requests.props("day").requests.filter((request) => request.kind === PROPOSE_ACTION_POINTS)
+  expect(asked.map((request) => request.input)).toEqual([{ meeting: MEETING, points: [{ title: "Ask Alan about cycle 43", reason: "Brian took it in grooming" }] }])
+  await expect(f.invoke("proposeActionPoints", { points: [{ title: "x", reason: "y" }] }, { kind: "agent", sessionId: f.agentOf("Deadlines") })).rejects.toThrow("Only the presenting agent of the refinement prep proposes action points.")
+})
+
+test("the draw carries the prep for the refinement desk", async () => {
+  const f = await prepared()
+  expect(f.lastDraw().refinement?.projects.map((project) => project.name)).toEqual(["Deadlines"])
 })

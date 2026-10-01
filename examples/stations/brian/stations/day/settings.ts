@@ -7,6 +7,7 @@ import { setting, settingsOf, type SettingsOf } from "tend"
 import { stateRoot } from "./lib/private-state"
 import { STATE } from "./memory"
 import { DEFAULT_NIGHT_ENDS } from "./night"
+import { DEFAULT_REFINEMENT_TITLE } from "./refinement"
 import { isLocalTime, planningClockOf, type LocalTime } from "./time"
 
 export const DAY_CORE_SETTINGS = {
@@ -15,6 +16,7 @@ export const DAY_CORE_SETTINGS = {
   wrapUp: setting.text({ title: "Wrap up — HH:MM; empty ends with the working hours", default: "" }),
   repository: setting.text({ title: "Default repository — one Workers manages", default: "" }),
   nightEnds: setting.text({ title: "Night ends — HH:MM in that zone", default: DEFAULT_NIGHT_ENDS }),
+  refinementMeeting: setting.text({ title: "Refinement meeting — its title, a pattern in any case", default: DEFAULT_REFINEMENT_TITLE }),
 }
 
 /** The shipped station offers gog; Day's core accepts other calendar ports. */

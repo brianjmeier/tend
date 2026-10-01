@@ -1,6 +1,7 @@
 // station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s.
 
 import { randomUUID } from "node:crypto"
+import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
@@ -10,7 +11,7 @@ import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantOperatio
 import { assistantMemoryAt } from "./assistant-memory"
 import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, proposeUnblock, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { dismissNeed, isSnoozeFor, seeNeeds, snoozedUntil, snoozeNeed, wakeSnoozes } from "./need-memory"
-import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type NeedStations, type ReportShelf } from "./needs-you"
+import { knowsOf, needIn, needsYouOf, talkToDayOf, withCatchUpHops, type AssistantAsking, type NeedStations, type ReportShelf } from "./needs-you"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
 import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, retireCalendarWrites, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
@@ -71,6 +72,9 @@ import { createDayStore } from "./store"
 import { isPlanningDay, planningClockOf, type Instant, type PlanningDay } from "./time"
 import { outboundOf, refusedStep, stepOf, steppedState, NO_STEP, type Direction, type Outbound, type Step } from "./undo"
 import { isWrapUpDue, skipTonight, wrapUp } from "./wrap-up"
+import { readRefinement, refinementPath, type Refinement } from "./lib/refinement-items"
+import { PREPARE_PRESS, prepareRefinementInput } from "./refinement"
+import { refinementStation } from "./refinement-station"
 
 export type DayDraw = DayDrawLike
 
@@ -149,6 +153,8 @@ export type DaySeams = {
   prItems?: () => Promise<PrFeed>
   /** How long the gate's checker may take before the call is refused; inside the daemon's 120 s review bound. */
   reviewBudgetMs?: number
+  /** What Backlog published of its refinement prep (DAY-03). */
+  refinement?: () => Promise<Refinement>
 }
 
 /** The kinds Day asks the publisher; it reads no request of its own. */
@@ -188,6 +194,18 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const prFeed = seams.prItems ?? (() => readPrItems(prItemsPath(process.env, profile.state.namespace("prs")), now()))
   /** PRs' list as Day reads it each tick: one that will not read is missing, said so where it is drawn. */
   const currentPrs = async (): Promise<PrFeed> => (await quietly(prFeed())) ?? { ...NO_PR_ITEMS, status: "missing" }
+  /* The backlog refinement (DAY-03): the meeting by Day's title setting, Backlog's prep as it publishes it, what Day asked of it, and the presenting agent's action points filed as Later proposals. */
+  const refinement = refinementStation({
+    backlogId, title: settings.refinementMeeting, asksPath: join(dirname(settings.statePath), "day.refinement.json"), now, clock,
+    feed: seams.refinement ?? (() => readRefinement(refinementPath(process.env, backlogId))),
+    fileLater: (points) => inTurn(async () => {
+      let state = await store.load()
+      const ports = await filingPorts()
+      for (const point of points) state = proposeLater(state, point, ports).state
+      await store.save(state)
+      return points.length
+    }),
+  })
   const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
   const eligibility = async (): Promise<Eligibility> => ({ items: await names.read(), repositories })
   const goalApproval = (input: InferActionInput<typeof approveGoalInput>, state: State): GoalApproval => {
@@ -371,12 +389,14 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const standing = new Set(lastSessions.filter((session) => session.alive).map((session) => session.id))
     const catchUp = withCatchUpHops(record.catchUp, feed, standing)
     const base = dayDrawOf(state, clock, settings.hours, at, ports.items, repositories, evening, "", feed, catchUp, record.log, record.logDays, record.hasHandover, calendarMode)
-    const blocks = base.blocks.map(landDrawnOf(state, prs, at)).map(withTonight(state, "block", ports))
+    const stations = needStations()
+    const prep = await refinement.drawing(state.calendar, ports.items, stations, talkToDayOf)
+    const blocks = base.blocks.map(landDrawnOf(state, prs, at)).map(withTonight(state, "block", ports)).map(prep.block)
     const dayProposals = state.assistantProposals.map(drawnProposalOf(state, clock, { rail, at }, ports.items))
     const needsYou = needsYouOf({
-      state, clock, now: at, stations: needStations(), blocks, proposals: base.proposals, goalProposals: base.goalProposals, dayProposals, wrapUp: base.wrapUp,
+      state, clock, now: at, stations, blocks, proposals: base.proposals, goalProposals: base.goalProposals, dayProposals, wrapUp: base.wrapUp,
       catchUp, feed, items: ports.items, prs, reports: await reportShelf(), assistant: assistantAsking(lastSessions), standing, setAside: setAsideProposalsOf(await readDoubleClaimBook(doubleRoot)),
-      tonight: tonightDecisionsOf(state, ports), repositories: Object.keys(repositories.catalog),
+      tonight: tonightDecisionsOf(state, ports), repositories: Object.keys(repositories.catalog), refinement: prep.rows,
     })
     lastNeeds = needsYou
     await tend.draw({ ...base, blocks,
@@ -902,6 +922,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await quietly(hearReportApplies(pass))
         await quietly(hearStarts(pass))
         await quietly(hearOtherAsks(pass))
+        await quietly(refinement.hear(pass))
+        await quietly(refinement.settleActionPoints(pass))
         await quietly(openWithdraws(tend, pass.ctx.asked))
         await quietly(doubles.reopenTicketWithdraws(tend, pass.ctx.asked))
         await quietly(openUnblocks(tend, pass.ctx.asked))
@@ -920,8 +942,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await wrapUpIfDue(tend, ctx.sessions)
         armWrapUp(tend, ctx.sessions)
         await drawn(tend, workers)
-        /* Day reads no request: one addressed to it is refused, saying so. */
-        await quietly(refuseUnread(pass, [], "Day"))
+        /* Day reads only Backlog's action points: any other request addressed to it is refused, saying so. */
+        await quietly(refuseUnread(pass, refinement.reads, "Day"))
         await ask(pass, open)
       },
     },
@@ -1668,6 +1690,15 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           await drawn(tend)
           return {}
         }),
+      },
+      [PREPARE_PRESS]: {
+        description: "Start the backlog refinement prep for the coming meeting with one project: Backlog is asked to set it up — that project's agent, and the presenting agent — and Day reminds no more once it has.",
+        input: prepareRefinementInput, title: "Start prep", access: "user",
+        run: async (tend, input: InferActionInput<typeof prepareRefinementInput>) => {
+          const asked = await refinement.prepare(tend, (await store.load()).calendar, input)
+          await drawn(tend)
+          return asked
+        },
       },
       talkToDayAbout: {
         description: "Open Day's assistant about something on the page: the one standing conversation, started if there is none, answered with its session id and the words its composer opens holding. Nothing is sent.",

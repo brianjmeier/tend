@@ -33,7 +33,7 @@ const isBeingSpecced = (subject: Subject): boolean =>
   subject.conversation !== undefined || isSpeccing(subject) || subject.memory.draft?.kind === "spec"
 
 const SPEC_STATES: readonly [SpecState, (subject: Subject) => boolean][] = [["specced", isSpeccedFor], ["speccing", isBeingSpecced]]
-const specStateOf = (subject: Subject): SpecState => SPEC_STATES.find(([, holds]) => holds(subject))?.[0] ?? "none"
+export const specStateOf = (subject: Subject): SpecState => SPEC_STATES.find(([, holds]) => holds(subject))?.[0] ?? "none"
 
 /** The session the spec is written in: the conversation standing on the ticket, else the spec worker while it is being specced. */
 const specSessionOf = (subject: Subject): string | undefined => {

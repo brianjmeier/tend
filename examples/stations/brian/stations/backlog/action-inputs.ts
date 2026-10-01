@@ -19,7 +19,7 @@ export const patchInput = {
   ...holdInput,
   patch: {
     type: "object",
-    description: "What changes: status (triage · backlog · prioritized · inProgress · inReview · done), priority (urgent · high · medium · low · none), assignee (me, a member's id, or an empty string for nobody), parent (an id, or an empty string for none), title, body.",
+    description: "What changes: status (triage · backlog · prioritized · inProgress · inReview · done), priority (urgent · high · medium · low · none), assignee (me, a member's id, or an empty string for nobody), parent (an id, or an empty string for none), title, body, project (a project's name, or an empty string for none), cycle (the previous, current or next cycle's number), estimate (points).",
     properties: {
       status: { type: "string", optional: true },
       priority: { type: "string", optional: true },
@@ -27,6 +27,9 @@ export const patchInput = {
       parent: { type: "string", optional: true },
       title: { type: "string", optional: true },
       body: { type: "string", optional: true },
+      project: { type: "string", optional: true },
+      cycle: { type: "number", optional: true },
+      estimate: { type: "number", optional: true },
     },
   },
 } as const
@@ -40,6 +43,8 @@ export const createInput = {
   ...holdInput,
 } as const
 export const splitInput = { ...idInput, children: { type: "array", items: { type: "object", properties: { title: "string", body: { type: "string", optional: true } } }, description: "One sub-issue per pull request, each with its own title and body." }, ...holdInput } as const
+export const noteQuestionsInput = { ...idInput, questions: { type: "array", items: "string", description: "The questions still open on the ticket, one each; an empty list once they are answered." } } as const
+export const actionPointsInput = { points: { type: "array", items: { type: "object", properties: { title: "string", reason: "string" } }, description: "The person's own action points from the meeting, each one line with why." } } as const
 export const writeSpecInput = {
   id: { type: "string", optional: true, description: "The ticket's id, when it is filed already. Leave it out, and give a title, to file a new one." },
   title: { type: "string", optional: true, description: "A new ticket's title, the person agreed." },
