@@ -1,6 +1,6 @@
 // lane.ts — a lane is a name, a switch, a list of rules and one way to work; the rules Tend's own memory answers live here. Imports rules, memory.
 
-import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
+import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
 import { doesPass, rule, wait, type Rule } from "./rules"
 
 export type Workers = {
@@ -58,7 +58,9 @@ export const memoryRules = <S extends Remembered<unknown, L>, L extends string =
   /** A read older than Tend's last act on the subject answers nothing yet: a press stands pending behind the next read. First in every lane of a source Tend writes to. */
   isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, (s) => readAtOf(s) > s.memory.actedAt),
   isNotMuted:        rule<S>("isNotMuted",        "muted",                     (s) => !isMutedAt(s.memory, stampOf(s))),
-  isNotBusy:         rule<S>("isNotBusy",         "a worker is on it",         (s) => !isBusy(s.memory)),
+  /** A turn told to end is no worker on it: a press stands pending behind the stop. */
+  isNotStopping:     wait<S>("isNotStopping",     "stopping",                  (s) => !isStopping(s.memory)),
+  isNotBusy:         rule<S>("isNotBusy",         "a worker is on it",         (s) => !isBusy(s.memory) || isStopping(s.memory)),
   hasSession:        rule<S>("hasSession",        "no worker",                 (s) => sessionsOf(s.memory).length > 0),
   hasNoOpenQuestion: rule<S>("hasNoOpenQuestion", "asks you",                  (s) => s.memory.question === null),
   hasNoDraft:        rule<S>("hasNoDraft",        "draft waits for Post",      (s) => s.memory.draft === null),

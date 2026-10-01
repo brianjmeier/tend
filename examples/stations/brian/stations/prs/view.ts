@@ -4,7 +4,7 @@ import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type He
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
-import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
+import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
 
 /** `landed`: the worker's work landed at this head — a push, a posted review — and the row says its reason until the head moves. */
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
@@ -233,6 +233,8 @@ export const SITUATIONS: Situation[] = [
   // A worker's report the station could not read outranks what the worker does next — the quit, the wakes, the give-up — so the cause stays on the row until a report reads or Brian presses.
   { holds: wasRefused,   plate: "needsYou",   press: null,        says: says(refusedHeadline, "bad") },
   { holds: asksYou,      plate: "needsYou",   press: "answer",    says: says((pr) => `asks you · ${pr.memory.question}`, "warn") },
+  // A turn told to end — Stop, or a report's last words — says so from the press until the roster shows it ended, never the work it is ending.
+  { holds: (pr) => isStopping(pr.memory), plate: "working", press: null, says: says(() => "stopping", "none") },
   { holds: isSelfReviewing, plate: "working", press: "stop",      says: says(() => "self-review", "ok") },
   { holds: isFixing,     plate: "working",    press: "stop",      says: says(() => "fixing", "ok") },
   { holds: isWorking,    plate: "working",    press: "stop",      says: says(() => "reviewing", "ok") },

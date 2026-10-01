@@ -148,6 +148,7 @@ export const tendOf = async (world: World) => {
   let spawns = 0
   let whileAnswering: (() => Promise<void>) | null = null
   let whileStarting: (() => Promise<void>) | null = null
+  let abortHeld: Promise<void> | null = null
   let refusingUntil = 0
   let daemonRefusal: string | null = null
   let commentRefusal: string | null = null
@@ -307,6 +308,7 @@ export const tendOf = async (world: World) => {
       },
       abort: async (session) => {
         happened.push({ kind: "aborted", session: session.id })
+        if (abortHeld !== null) await abortHeld
         const live = roster.get(session.id)
         if (live !== undefined) roster.set(session.id, { ...live, running: false })
       },
@@ -371,6 +373,12 @@ export const tendOf = async (world: World) => {
     reboot: async () => { store = makeStore(io); await store.load(); await store.refresh() },
     /** GitHub refuses every read for this long: the budget is spent. */
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
+    /** The daemon holds every abort unanswered, the turn still running, until the returned release: a program slow to end its turn. */
+    daemonHoldsAborts: () => {
+      const held = Promise.withResolvers<void>()
+      abortHeld = held.promise
+      return () => { abortHeld = null; held.resolve() }
+    },
     /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     /** GitHub refuses every comment until told otherwise: a secondary rate limit on back-to-back content. */

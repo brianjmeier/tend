@@ -43,6 +43,7 @@ describe("workOf", () => {
 		["a launch that failed needs Brian", facts("broken"), "needs"],
 		["a running conversation is working", facts("working"), "working"],
 		["a queued launch is working", facts("queued"), "working"],
+		["a turn told to stop stays on Working until it ends", facts("stopping"), "working"],
 		["a settled lane the assistant closed is done", facts("settled", { lastSpeaker: "assistant" }), "done"],
 		["a settled lane with an unread instruction from the user needs Brian", facts("settled", { lastSpeaker: "user" }), "needs"],
 		["a settled lane whose tail the wire does not carry is done", facts("settled"), "done"],

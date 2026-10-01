@@ -268,6 +268,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     catch { await io.workers.stop(session) }
   }
 
+  /** Stop records the ask and returns: the halt is issued, never awaited — the roster shows it landing, and a halt the daemon refuses is said on the subject's row. */
+  const issueHalt = (key: K, session: Session) => {
+    void halt(session).catch((error: unknown) => write(key, { ...memoryOf(key), actionError: `Could not stop ${source.label(key)}'s worker: ${messageOf(error)}.` }))
+  }
+
   // A stalled session's failure is at this stamp. A kept conversation is halted and remembered, so the retry wakes it; any other is stopped and forgotten, so the retry starts afresh. A kept one that stalls again after its lane gave up is stopped — archived, remembered, woken by the next press — so it cannot hold the subject busy for good. Only our own are ours to stop.
   const reap = async (subject: S, lane: L, session: Session) => {
     const key = source.keyOf(subject)
@@ -360,8 +365,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
       await write(key, { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null })
       return io.workers.send(toWake, words)
     }
-    if (isStopping(memory)) throw new Error(`${source.label(key)} is still stopping. Try again once its worker's turn ends.`)
-    if (isBusy(memory) || memory.pending) return
+    if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return
     const next = presses.press(memory, laneName, words, undoes)
     if (!subject) throw new Error(`${source.label(key)} is no longer on the board. Refresh and try again.`)
     const reasons = stops(lane.rules, withMemory(subject, next), io.settings.me)
@@ -388,9 +392,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     discard: (key: K) => write(key, presses.discard(memoryOf(key))),
     // Stop is ours to say only over our own workers; another station's stay theirs.
     stop:    async (key: K) => {
-      for (const session of ownedSessions(memoryOf(key)).filter(isRunning)) await halt(session)
+      const running = ownedSessions(memoryOf(key)).filter(isRunning)
       beforePress.delete(key)
       await write(key, presses.stopped(memoryOf(key), ownedLanes, keeps))
+      for (const session of running) issueHalt(key, session)
     },
     // A Worker that took the subject up on its own hands its session over: it is watched from that session on, as the lane's.
     adopt:   (key: K, lane: L, session: Session) => write(key, presses.adopt(memoryOf(key), lane, session)),

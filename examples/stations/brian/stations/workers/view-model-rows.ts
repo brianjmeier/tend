@@ -175,7 +175,7 @@ const daysSince = (iso: string | null, now: number): number => {
 export const workOf = (facts: WorkFacts): RowWork => {
 	if (facts.done !== undefined) return "needs";
 	if (facts.life === "needs" || facts.life === "broken") return "needs";
-	if (facts.life === "working" || facts.life === "queued") return "working";
+	if (facts.life === "working" || facts.life === "stopping" || facts.life === "queued") return "working";
 	if (daysSince(facts.lastActiveAt, facts.now) >= IDLE_DAYS) return "idle";
 	if (facts.state === "returned" || facts.life === "returned" || facts.life === "gone") return "done";
 	return facts.lastSpeaker === "user" ? "needs" : "done";

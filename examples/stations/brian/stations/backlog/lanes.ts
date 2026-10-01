@@ -5,7 +5,7 @@ import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
 import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
-import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, stampOf, stampWithComment } from "./rules"
+import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 
@@ -35,7 +35,7 @@ const delegateBuilder = async (subject: Subject, io: Io): Promise<Outcome> => {
 }
 
 // The source's reasons come first in every lane, the switch last: the row's headline is the leading refusal. A read older than Tend's last write to the ticket answers nothing yet.
-const unclaimed = [isNotMuted, isNotBusy, hasNoBuilder, hasNoOpenQuestion, hasNoDraft]
+const unclaimed = [isNotMuted, isNotStopping, isNotBusy, hasNoBuilder, hasNoOpenQuestion, hasNoDraft]
 /** What the source says Start would take — in Now, mine, unblocked — before any memory. */
 const startable = [isListed, isInNow, isMine, isUnblocked]
 

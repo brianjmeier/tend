@@ -48,7 +48,8 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
 - **lane.ts** — a lane is a name, a switch, rules and one way to work.
   `memoryRules(stampOf, source)` are the rules the memory answers
   (`isCaughtUp` — a wait: a read older than Tend's last act on the subject
-  answers nothing yet — `isNotMuted`, `isNotBusy`, `hasNoDraft`,
+  answers nothing yet — `isNotMuted`, `isNotStopping` (a wait: a turn told to
+  end), `isNotBusy`, `hasNoDraft`,
   `isNotHandled(lane, {durable})`, `isNotGivenUp`, `isAllowed`); the source's
   rules come first in every lane, the switch last.
 
@@ -155,8 +156,10 @@ other's. A handed-over session moves lanes (`started.from`).
 
 `keepsConversations` makes a subject's conversations last as long as it does:
 one the roster stops listing is remembered `offBoard` and restored on its next
-wake, a stall or Stop calls `workers.abort` rather than `stop` (a press
-while that abort is still landing is refused as still stopping), and only
+wake, a stall or Stop calls `workers.abort` rather than `stop` (Stop records
+the ask and returns without awaiting the abort; the row says stopping until
+the roster shows the turn ended, and a press meanwhile stands pending behind
+`isNotStopping`), and only
 retirement lets one go. A start's `compactAfterIdleMs` compacts a conversation
 woken after resting that long (`workers.compact`); a compaction the program
 refuses leaves it as it was.

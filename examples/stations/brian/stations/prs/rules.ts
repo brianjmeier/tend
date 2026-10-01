@@ -12,7 +12,7 @@ const rule = (name: string, reason: string, holds: Holds): Rule => laneRule(name
 const wait = (name: string, reason: string, holds: Holds): Rule => laneWait(name, reason, holds)
 
 export { leadingRefusal, stops, waits } from "./lib/lanes/rules"
-export { isBusy, isRunning } from "./lib/lanes/memory"
+export { isBusy, isRunning, isStopping } from "./lib/lanes/memory"
 
 const headOf = (pr: PullRequest) => pr.gh.head
 export const isMuted = (pr: PullRequest) => isMutedAt(pr.memory, headOf(pr))
@@ -35,7 +35,7 @@ export const hasMyChangeRequest = (pr: PullRequest) => pr.gh.myLastVerdict !== n
 /** CI turned red at the head the fixer pushed: a fix is owed there once more, until the fixer's next word at that head. */
 const isRedAtPushedHead = (pr: PullRequest) => pr.gh.isCiFailing && hasLandedAt(pr.memory, pr.gh.head, "fix")
 
-export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
+export const { isCaughtUp, isNotMuted, isNotStopping, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
 
 export const isMine              = rule("isMine",              "theirs",                (pr, me) => pr.gh.author === me)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => pr.gh.author !== me)

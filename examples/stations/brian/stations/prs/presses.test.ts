@@ -400,6 +400,8 @@ describe("the presses that touch no worker", () => {
 		await tend.press.stop(3462);
 		expect(tend.happened.filter((event) => event.kind === "aborted")).toEqual([{ kind: "aborted", session: "sess-1" }]);
 		expect(tend.happened.filter((event) => event.kind === "stopped")).toEqual([]);
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "stopping" });
+		await tend.tickSoon();
 		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Fix" });
 		expect((await tend.remembered(3462)).session).toBe("sess-1");
 		await tend.tick();
@@ -410,19 +412,37 @@ describe("the presses that touch no worker", () => {
 		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3462") }]);
 	});
 
-	test("a press while the abort is still landing is answered, not swallowed: the PR is still stopping, and once the turn ends the press goes through", async () => {
+	test("Stop returns before the daemon answers the abort: the row says stopping at once and through every tick until the turn ends", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await tend.press.fix(3462);
+		await tend.tick();
+		const release = tend.daemonHoldsAborts();
+		await tend.press.stop(3462);
+		expect(tend.happened.filter((event) => event.kind === "aborted")).toEqual([{ kind: "aborted", session: "sess-1" }]);
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "stopping", press: null });
+		await tend.tick();
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "stopping" });
+		release();
+		await tend.tick();
+		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Fix" });
+		expect((await tend.remembered(3462)).failedAt).toBeNull();
+	});
+
+	test("a Fix pressed while the abort is still landing queues behind the stop: Pending fix, and the worker is woken once the turn ends", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await tend.press.fix(3462);
 		await tend.tick();
 		await tend.press.stop(3462);
 		tend.worker("sess-1", "running");
 		await tend.tick();
-		await expect(tend.press.fix(3462)).rejects.toThrow("#3462 is still stopping");
+		await tend.press.fix(3462);
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "Pending fix · stopping" });
+		await tend.tick();
+		expect(spoken(tend)).toEqual([]);
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		await tend.press.fix(3462);
-		await tend.tick();
 		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3462") }]);
+		expect(started(tend)).toHaveLength(1);
 	});
 
 	test("Stop is no failure when the abort lands late: the turn that ends a tick afterwards is the rest Stop asked for", async () => {
