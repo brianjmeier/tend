@@ -1,7 +1,7 @@
 # DAY-06 — Day and its flows improve themselves, with the Retrospective
 
 ID: DAY-06
-Status: needs-triage
+Status: ready-for-agent
 Type: feature
 Priority: alpha
 Created: 2026-10-01
@@ -41,8 +41,9 @@ ledgers and proposes edits to the landing criteria, by hand.
    and how it was tested.
 3. **Day triggers a retrospective on itself.** Day doesn't wait for a
    Retrospective run: when its friction warrants it (the assistant's judgment —
-   e.g. a notable failure, or a day with friction at Wrap up), Day asks the
-   Retrospective station to run on Day's friction records through a request
+   e.g. a notable failure, or a day with friction at Wrap up), Day PROPOSES a
+   retrospective — a Needs you row Brian takes, never automatic — and on his
+   Take asks the Retrospective station to run on Day's friction records through a request
    (collaboration: Retrospective accepts a `retrospect {station, records, why}`
    request and runs its worker on that scope, beside its own landing-ledger
    runs). Retrospective groups the friction into findings and proposes
@@ -58,10 +59,10 @@ reviewed by Brian); core learns nothing about friction; tests first.
 
 ## Open questions for Brian
 
-1. In-the-moment improvements: only the assistant proposes them, or any agent
-   in a flow (a double, a grooming agent) may?
-2. Which friction signals matter most to start with? (Largely settled: the
-   agents' judgment is the signal; facts are evidence.)
+1. ~~In-the-moment improvements: only the assistant, or any agent?~~ Any agent
+   in a flow may propose one (Brian, 2026-10-01).
+2. ~~Which friction signals first?~~ Settled: the agents' judgment is the
+   signal; facts are evidence.
 
 ## Comments
 
@@ -69,3 +70,4 @@ reviewed by Brian); core learns nothing about friction; tests first.
 
 2026-10-01 — Brian: noticing friction is model judgment, not hardcoded rules (point 1 rewritten).
 2026-10-01 — Brian: Day triggers a retrospective on itself; it doesn't wait for one to run (point 3 rewritten).
+2026-10-01 — Brian: leans accepted (any agent may propose a fix); running the retrospective is itself a proposal he takes, never automatic.
