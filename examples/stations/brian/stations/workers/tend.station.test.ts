@@ -64,9 +64,9 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const draws: WorkerRegion[] = []
   /* The daemon's mail — every body sent, in order. */
-  const mail: { id: string; body: string; requestId?: string }[] = []
+  const mail: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }[] = []
   const transcriptReads: unknown[] = []
-  const send = async (input: { id: string; body: string; requestId?: string }) => {
+  const send = async (input: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }) => {
     mail.push(input)
     await kit.sessions.send(input)
   }
@@ -428,7 +428,7 @@ test("the person and a granted double can each reply to one Worker through their
   const claimId = `double-claim-${"a".repeat(64)}`
   const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
   await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  expect(f.mail.at(-1)).toEqual({ id: f.isolated.id, body: "The person answered: Keep the existing name.", requestId: `reply-${claimId}` })
+  expect(f.mail.at(-1)).toEqual({ id: f.isolated.id, body: "The person answered: Keep the existing name.", delivery: "queue", requestId: `reply-${claimId}` })
   await expect(f.invoke("replyToWorker", { ...input, workerId: f.unrostered.id }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("not on Workers' board")
   await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Another option" }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("needs one claim")
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
@@ -708,7 +708,7 @@ test("message: a Worker reaches its sub-Workers and its supervisor, by session i
   expect(f.kit.get(sub.id).prompts).toEqual([])
   /* Queue to a sub-Worker, by slot: mail, no revive of a live lane. */
   expect(await f.invoke("message", { to: "sub", body: "Findings: two seams.", delivery: "queue" }, asIso)).toEqual({ to: sub.id, delivery: "queue" })
-  expect(f.mail).toEqual([{ id: sub.id, body: "Findings: two seams." }])
+  expect(f.mail).toEqual([{ id: sub.id, body: "Findings: two seams.", delivery: "queue" }])
   expect(f.kit.get(sub.id).revives).toBe(0)
   expect(f.kit.get(sub.id).prompts).toEqual([])
   /* Steer from the sub-Worker to its supervisor: the daemon's steer into the running turn — never mail, never a follow-up. */
@@ -720,7 +720,7 @@ test("message: a Worker reaches its sub-Workers and its supervisor, by session i
   f.kit.rest(sub.id)
   await f.invoke("message", { to: sub.id, body: "One more thing.", delivery: "queue" }, asIso)
   expect(f.kit.get(sub.id).revives).toBe(1)
-  expect(f.mail.at(-1)).toEqual({ id: sub.id, body: "One more thing." })
+  expect(f.mail.at(-1)).toEqual({ id: sub.id, body: "One more thing.", delivery: "queue" })
   f.kit.rest(sub.id)
   await f.invoke("message", { to: sub.id, body: "Stop.", delivery: "steer" }, asIso)
   expect(f.kit.get(sub.id).revives).toBe(2)
@@ -756,7 +756,7 @@ test("message: a background Worker's queue mail to its own supervisor stamps the
   expect((await reporterEntry()).reportedToSupervisorAt).toBeUndefined()
   /* The queue mail to its own supervisor is the report the rest scan counts. */
   await f.invoke("message", { to: boss.id, body: "Findings: two seams.", delivery: "queue" }, asReporter)
-  expect(f.mail.at(-1)).toEqual({ id: boss.id, body: "Findings: two seams." })
+  expect(f.mail.at(-1)).toEqual({ id: boss.id, body: "Findings: two seams.", delivery: "queue" })
   expect((await reporterEntry()).reportedToSupervisorAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
 })
 

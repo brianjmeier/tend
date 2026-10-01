@@ -8,7 +8,7 @@ import { claimMailWasSent } from "./mailbox"
 const signal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Claim one" }
 const claim: DoubleSignal = { ...signal, id: doubleSignalId(signal) }
 const message = (revision: number, from: SessionMessage["from"], body: string): SessionMessage => ({
-  id: `message-${revision}`, revision, from, body, createdAt: "2026-09-21T12:02:00Z",
+  id: `message-${revision}`, revision, from, body, createdAt: "2026-09-21T12:02:00Z", meta: { delivery: "queue" },
 })
 
 test("Back treats only Day's committed claim mail as in-flight, including later mailbox pages", async () => {

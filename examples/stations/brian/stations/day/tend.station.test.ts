@@ -156,8 +156,8 @@ test("an overdue default uses managed work, one stable instruction, and a durabl
   const managed: number[] = []
   const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => current, names: await namesOf(), workerFeed: async () => feed,
     sleep: (ms) => { managed.push(ms); return { result: Promise.resolve(), teardown: () => {} } } })
-  const sent: { id: string; body: string; requestId: string }[] = []
-  const tend = { ...tendOf([]), sessions: { send: async (input: (typeof sent)[number]) => { sent.push(input) } } } as Tend<DayDraw>
+  const sent: { id: string; body: string; requestId: string; delivery: "queue" }[] = []
+  const tend = { ...tendOf([]), sessions: { send: async (input: (typeof sent)[number]) => { sent.push(input); return { delivery: input.delivery } } } } as Tend<DayDraw>
   await station.loop!.run(tend, props)
   await waitFor(async () => (await readDoubleClaimBook(root)).escalations[0]?.state === "sent")
   expect(managed).toContain(0)
@@ -237,10 +237,10 @@ test("AFK claims a resting Worker once, and Back waits for its handover before c
   const tend = { ...tendOf([]),
     sessions: {
       spawn: async () => { spawns += 1; return { id: "double-one" } },
-      send: async (input: { body: string; requestId?: string }) => {
+      send: async (input: { body: string; requestId?: string; delivery: "queue" }) => {
         if (input.requestId !== undefined && sent.has(input.requestId)) return
         if (input.requestId !== undefined) sent.add(input.requestId)
-        mail.push({ id: `mail-${mail.length + 1}`, revision: mail.length + 1, body: input.body, createdAt: new Date(now).toISOString(), from: { kind: "station", stationId: "day" } })
+        mail.push({ id: `mail-${mail.length + 1}`, revision: mail.length + 1, body: input.body, createdAt: new Date(now).toISOString(), from: { kind: "station", stationId: "day" }, meta: { delivery: input.delivery } })
       },
       messages: async ({ afterRevision = 0 }: { afterRevision?: number }) => {
         const page = mail.filter((entry) => entry.revision > afterRevision).slice(0, 32)

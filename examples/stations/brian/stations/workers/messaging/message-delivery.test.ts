@@ -31,14 +31,14 @@ test("queue is mail and steer the daemon's interrupting prompt — mode steer, n
 	await deliverMessage(live, { to: "s1", body: "Findings.", delivery: "queue", isAlive: true });
 	await deliverMessage(live, { to: "s1", body: "Stop.", delivery: "steer", isAlive: true });
 	expect(live.calls).toEqual([
-		{ verb: "send", input: { id: "s1", body: "Findings." } },
+		{ verb: "send", input: { id: "s1", body: "Findings.", delivery: "queue" } },
 		{ verb: "prompt", input: { id: "s1", message: "Stop.", mode: "steer" } },
 	]);
 	const resting = sessions();
 	await deliverMessage(resting, { to: "s2", body: "Findings.", delivery: "queue", isAlive: false });
 	await deliverMessage(resting, { to: "s2", body: "Stop.", delivery: "steer", isAlive: false });
 	expect(resting.calls).toEqual([
-		{ verb: "send", input: { id: "s2", body: "Findings." } },
+		{ verb: "send", input: { id: "s2", body: "Findings.", delivery: "queue" } },
 		{ verb: "revive", input: "s2" },
 		{ verb: "prompt", input: { id: "s2", message: "Stop.", mode: "steer" } },
 	]);

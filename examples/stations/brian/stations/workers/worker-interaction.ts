@@ -86,6 +86,7 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
     await tend.sessions.send({
       id: input.workerId,
       body: `The person answered: ${replyText(input.text)}`,
+      delivery: "queue",
       requestId: `reply-${claimId}`,
       ...(input.expectedInputRevision === undefined ? {} : { expectedInputRevision: input.expectedInputRevision }),
     })

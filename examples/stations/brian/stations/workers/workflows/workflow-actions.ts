@@ -224,7 +224,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		const store = storeOf(owner);
 		const workspace = (await liveEntry(session))?.workspace;
 		const copied = stored.path !== undefined && workspace?.mode === "isolated" ? store.copyInto(stored.id, workspace.cwd, stored.path) : [];
-		await tend.sessions.send({ id: session, body: handoffMail(stored, copied.length > 0 ? copied.join(", ") : `${store.directory(stored.id)}/files`) });
+		await tend.sessions.send({ id: session, body: handoffMail(stored, copied.length > 0 ? copied.join(", ") : `${store.directory(stored.id)}/files`), delivery: "queue" });
 		store.deliver(stored.id, { session, at: now() });
 	};
 
@@ -236,7 +236,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 	const moveIn = async (tend: Handle, owner: string, node: WorkflowNode, session: string, change: (record: WorkflowRecord) => WorkflowRecord = (record) => record): Promise<WorkflowRecord> => {
 		await tend.sessions.move(session, nodeStationId(owner, node.id));
 		const moved = await io.records.update(owner, (held) => withNode(change(held), node.id, (current) => entered(current, session, now())));
-		await tend.sessions.send({ id: session, body: briefOf(moved, node) });
+		await tend.sessions.send({ id: session, body: briefOf(moved, node), delivery: "queue" });
 		return draw(tend, moved);
 	};
 
@@ -358,7 +358,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 			const outcome = boundedProse(input.outcome, "outcome", 400);
 			await tend.sessions.move(session, io.home);
 			const record = await io.records.update(standing.record.owner, (held) => withNode(held, standing.node.id, (node) => left(node, session, now(), outcome)));
-			await tend.sessions.send({ id: record.owner, body: `${session} left "${standing.node.title}": ${outcome}` });
+			await tend.sessions.send({ id: record.owner, body: `${session} left "${standing.node.title}": ${outcome}`, delivery: "queue" });
 			await draw(tend, record);
 			return { home: io.home };
 		},

@@ -32,7 +32,7 @@ import { isRetired, type RosterEntry, type WorkerRoster } from "../lib/worker-ro
 
 /** What the runner needs of Tend: commands under `manage`, and mail. */
 export type MonitorTend = ManagedCommandHost & {
-	sessions: { send(input: { id: string; body: string }): Promise<unknown> };
+	sessions: { send(input: { id: string; body: string; delivery: "queue" }): Promise<unknown> };
 };
 
 export const MONITOR_HINT =
@@ -182,7 +182,7 @@ export const createMonitorRunner = ({
 			...opt("paused", outcome.paused ?? current.paused),
 		}));
 		/* A Worker that has gone away must not fail the tick. */
-		if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail }));
+		if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail, delivery: "queue" }));
 	};
 
 	const isRunnable = (record: MonitorRecord): boolean => record.enabled && record.paused === undefined;

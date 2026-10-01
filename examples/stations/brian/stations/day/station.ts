@@ -316,7 +316,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       const step = escalationStep(book, claimId, await currentWorkers(), (await openDoubleWindow())?.epoch, now(), profile.state.stationId("workers"))
       if (step.kind === "suppress") await recordDoubleEscalation(doubleRoot, claimId, "suppressed", new Date(now()).toISOString())
       if (step.kind !== "send") return
-      await tend.sessions.send({ id: step.decision.doubleId, body: step.body, requestId: step.requestId })
+      await tend.sessions.send({ id: step.decision.doubleId, body: step.body, requestId: step.requestId, delivery: "queue" })
       await recordDoubleEscalation(doubleRoot, claimId, "sent", new Date(now()).toISOString())
     })
     await drawn(tend)
@@ -378,7 +378,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         : null),
       sendWhileOpen: (epoch, input) => inTurn(async () => {
         if (!(await isDoubleEpochOpen(epoch))) return false
-        await tend.sessions.send(input)
+        await tend.sessions.send({ ...input, delivery: "queue" })
         return true
       }),
       isOpen: isDoubleEpochOpen,

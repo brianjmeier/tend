@@ -145,7 +145,7 @@ export const createSupervisorMail = ({ roster, now }: { roster: WorkerRoster; no
 		for (const failed of owed) {
 			const body = `Worker delegation "${failed.goal}" (${failed.slot}) failed before it started: ${failed.launchFailure.message}. Failure claim ${failed.launchFailure.at}.`;
 			try {
-				await tend.sessions.send({ id: failed.supervisor, body });
+				await tend.sessions.send({ id: failed.supervisor, body, delivery: "queue" });
 				await roster.patch(failed.slot, (entry) =>
 					entry.launchFailure?.at === failed.launchFailure.at &&
 					entry.launchFailureMailedAt === undefined
@@ -319,7 +319,7 @@ export const createSupervisorMail = ({ roster, now }: { roster: WorkerRoster; no
 			);
 		}
 		try {
-			await tend.sessions.send({ id: claim.supervisor, body: completionMailBody(claim) });
+			await tend.sessions.send({ id: claim.supervisor, body: completionMailBody(claim), delivery: "queue" });
 		} catch (error) {
 			return { slot: claim.slot, message: await withClaimRolledBack(claim, messageOf(error)) };
 		}

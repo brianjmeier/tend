@@ -24,7 +24,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 	const hosted: { directory: string; owner: { session: string; stationId: string }; expectedStationId: string }[] = [];
 	const released: string[] = [];
 	const moves: { id: string; to: string }[] = [];
-	const mail: { id: string; body: string }[] = [];
+	const mail: { id: string; body: string; delivery: "queue" | "steer" }[] = [];
 	const replaced = (id: string, change: (shape: BoardShape) => BoardShape) => shapes.splice(0, shapes.length, ...shapes.map((shape) => (shape.id === id ? change(shape) : shape)));
 	const apply = (op: BoardOp) => {
 		if (op.op === "add") shapes.splice(op.at ?? shapes.length, 0, op.shape);
@@ -40,7 +40,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 		},
 		sessions: {
 			move: async (id: string, to: string) => { moves.push({ id, to }); },
-			send: async (input: { id: string; body: string }) => { mail.push(input); },
+			send: async (input: { id: string; body: string; delivery: "queue" | "steer" }) => { mail.push(input); },
 		},
 		stations: {
 			host: async (input: (typeof hosted)[number]) => { hosted.push(input); return { stationId: input.expectedStationId, fingerprint: "fp", revision: hosted.length }; },
@@ -167,7 +167,7 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 
 	await f.actions.leave.run(f.tend, { outcome: "failed: the wheel still stutters" } as never, props("sess-r"));
 	expect(f.moves.at(-1)).toEqual({ id: "sess-r", to: "workers" });
-	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Research": failed: the wheel still stutters' });
+	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Research": failed: the wheel still stutters', delivery: "queue" });
 	expect(f.shape("b1")?.color).toBe("brick");
 });
 

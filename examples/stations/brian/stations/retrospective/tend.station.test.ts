@@ -64,7 +64,7 @@ const fixture = async () => {
   const station = make()
   const kit = conversationTestKit()
   const draws: RetrospectiveDraw[] = []
-  const mail: { id: string; body: string }[] = []
+  const mail: { id: string; body: string; delivery: "queue" }[] = []
   /* The daemon's archive, which the kit has no word for: an archived lane is off the board until restored. */
   const archived = new Set<string>()
   const onBoard = () => kit.props().filter((session) => !archived.has(session.id))
@@ -73,7 +73,7 @@ const fixture = async () => {
     manage: () => ({ retire: async () => {} }),
     sessions: {
       ...kit.sessions,
-      send: async (input: { id: string; body: string }) => { mail.push(input); await kit.sessions.send(input) },
+      send: async (input: { id: string; body: string; delivery: "queue" }) => { mail.push(input); await kit.sessions.send(input) },
       restore: async (id: string) => { kit.get(id); archived.delete(id) },
       await: async ({ session }: { session: { id: string } }) => (onBoard().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
@@ -224,14 +224,14 @@ test("the first words on a finding brief one frontline session — named `Discus
   await f.loop()
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "returned" })
   expect(await f.invoke("discuss", { finding: first, message: "Still there?" })).toEqual({ session: session.id, how: "found" })
-  expect(f.mail).toEqual([{ id: session.id, body: "Still there?" }])
+  expect(f.mail).toEqual([{ id: session.id, body: "Still there?", delivery: "queue" }])
   expect(f.kit.get(session.id)).toMatchObject({ alive: true, revives: 1 })
   expect(f.kit.get(session.id).prompts).toHaveLength(2)
   f.archive(session.id)
   await f.loop()
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "gone" })
   expect(await f.invoke("discuss", { finding: first, message: "Back to it." })).toEqual({ session: session.id, how: "restored" })
-  expect(f.mail).toEqual([{ id: session.id, body: "Still there?" }, { id: session.id, body: "Back to it." }])
+  expect(f.mail).toEqual([{ id: session.id, body: "Still there?", delivery: "queue" }, { id: session.id, body: "Back to it.", delivery: "queue" }])
   expect(f.kit.get(session.id)).toMatchObject({ alive: true, revives: 2 })
   expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(2)
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "working" })

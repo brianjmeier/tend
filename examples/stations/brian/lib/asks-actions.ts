@@ -17,7 +17,7 @@ export type AskAdapter = { deliver: (ask: Ask, words: { asker: string }) => Prom
 export type AskAdapters = Partial<Record<"ticket", AskAdapter>>;
 
 /** The mail seam the answer rides: a running agent hears it at the end of its turn, a resting one is revived to. */
-export type Mail = { send: (input: { id: string; body: string; requestId?: string; advanceInputRevision?: true }) => Promise<unknown> };
+export type Mail = { send: (input: { id: string; body: string; delivery: "queue"; requestId?: string; advanceInputRevision?: true }) => Promise<unknown> };
 
 export const askInput = {
 	to: {
@@ -156,6 +156,7 @@ export const settleAndDeliver = async (
 		await mail.send({
 			id: settled.from.id,
 			body: answerMail(settled, settled.answer),
+			delivery: "queue",
 			requestId: answerDeliveryId(settled.id),
 			...(settled.answer.by.kind === "you" ? { advanceInputRevision: true as const } : {}),
 		});
