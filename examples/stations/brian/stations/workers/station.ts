@@ -752,7 +752,6 @@ export const createWorkersStation = (
 			replyToWorker: {
 				description: "Reply to a Worker. The Worker receives it as an ordinary chat prompt, the person's own or a granted double's for its claim alike; the double stays recorded as the caller, and its exact retry is not sent twice.",
 				input: replyToWorkerInput,
-				mail: { tags: ["answer"] },
 				access: "user",
 				delegable: true,
 				grantResource: "workerId",
