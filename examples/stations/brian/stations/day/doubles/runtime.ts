@@ -21,7 +21,7 @@ import { assistantLogEntries, doubleLogEntries, type DoubleLogEntry } from "./lo
 import { claimMailWasSent } from "./mailbox"
 import { markNudged, markSilent, nudgeStepsOf, restOf, type DoubleRest } from "./nudge"
 import { markDoubleRetired, retiringDoublesOf } from "./retire"
-import { createReviewQueue, reviewCall, reviewerEpochOf, type ReviewStation } from "./review-run"
+import { createReviewQueue, reviewAssistantAct, reviewCall, reviewerEpochOf, type ReviewStation, type ReviewPorts } from "./review-run"
 import { assignDoubleAndSave, changeDoubleBook, claimAndSave, closeDoubleEpoch, readDoubleClaimBook, recordDoubleEscalation, saveDoubleReview, saveReviewer, suppressClosedDoubleEscalations } from "./store"
 import { askTicketWithdraw, recordTicketAsked, ticketClaimFor, ticketFilingOf, ticketSuggestionsOf, ticketWithdrawOpeningsOf } from "./tickets"
 import { markUndoRevoked, undoGrantsToRevoke } from "./undo-grant"
@@ -265,7 +265,7 @@ export const createDoubles = (ports: DoublesPorts) => {
     return { workerTitle: fact?.title ?? workerId, question: fact?.hand ?? "", brief: doubleBriefOf(await ports.loadState(), feed, workerId, await ports.readItems()) }
   }
   /* The gate (Brian, 2026-09-30): every grant Day mints a double carries review "issuer", so each call it makes under one is judged here before it runs. */
-  const review = (tend: Tend<DayDraw>, request: GrantReviewRequest, sessions: readonly SessionSummary[]): Promise<GrantReviewVerdict> => reviewCall({
+  const reviewPortsOf = (tend: Tend<DayDraw>): ReviewPorts => ({
     tend, doors, budgetMs: ports.reviewBudgetMs, now, queue: reviewQueue,
     readBook: () => readDoubleClaimBook(root),
     saveReview: (each) => saveDoubleReview(root, each).then(() => undefined),
@@ -275,6 +275,9 @@ export const createDoubles = (ports: DoublesPorts) => {
       return station.workerTitle === claim.sessionId ? { ...station, workerTitle: claim.workerTitle } : station
     },
     workerStationOf,
-  }, request, sessions)
-  return { scheduleEscalations, observe, handOver, revokeUndoGrants, workerTitleIn, fileForDouble, withdrawing, reopenTicketWithdraws, recordFor, catchUpOfWindow, review }
+  })
+  const review = (tend: Tend<DayDraw>, request: GrantReviewRequest, sessions: readonly SessionSummary[]): Promise<GrantReviewVerdict> => reviewCall(reviewPortsOf(tend), request, sessions)
+  /** A ticked act of the assistant's that reaches outside Tend or deletes (DAY-05 answer 3). */
+  const reviewAct = (tend: Tend<DayDraw>, request: GrantReviewRequest, sessions: readonly SessionSummary[]): Promise<GrantReviewVerdict> => reviewAssistantAct(reviewPortsOf(tend), request, sessions)
+  return { reviewAct, scheduleEscalations, observe, handOver, revokeUndoGrants, workerTitleIn, fileForDouble, withdrawing, reopenTicketWithdraws, recordFor, catchUpOfWindow, review }
 }

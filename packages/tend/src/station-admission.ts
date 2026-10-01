@@ -64,6 +64,7 @@ const ACTION_KEYS = Object.keys({
   grantResource: true,
   mail: true,
   confirm: true,
+  effect: true,
   run: true,
 } satisfies Record<keyof ActionSection<unknown, unknown>, true>)
 const ACTION_MAIL_KEYS = Object.keys({ tags: true } satisfies Record<keyof ActionMailSection, true>)
@@ -174,6 +175,9 @@ const expectActionSection = (name: string, action: unknown): void => {
     if (node !== "boolean" && !(isNonNullObject(node) && node.type === "boolean")) {
       speakably(`${where} confirm must name a boolean input field.`)
     }
+  }
+  if (action.effect !== undefined && action.effect !== "outside" && action.effect !== "deletes") {
+    speakably(`${where} effect is "outside" or "deletes".`)
   }
   if (typeof action.run !== "function") {
     speakably(`${where} needs its run(tend, input, ctx) closure.`)
@@ -353,6 +357,7 @@ export const stationAgentCallableActions = (
             delegable: action.delegable === true,
             ...(action.grantResource === undefined ? {} : { grantResource: action.grantResource }),
             ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
+            ...(action.effect === undefined ? {} : { effect: action.effect }),
           },
         ]
       : [],

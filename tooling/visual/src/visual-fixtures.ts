@@ -2502,10 +2502,11 @@ const dayRefinement: DayDrawLike = {
 }
 /* DAY-05: What the assistant may do, in Day's settings (`ui=day-settings`) — a switch per station action; Workers' replacement verbs always on, a per-resource action not pickable yet. */
 const reachAction = (operation: string, title: string, isAllowed: boolean, reason?: string) => ({ operation, title, description: title, isAllowed, ...(reason === undefined ? {} : { reason }) })
+const UNOFFERED = "Granted per workerId, to nobody yet: each station decides later which of these it offers its agents."
 const DAY_REACH = { stations: [
-  { station: "prs", title: "Pull Requests", actions: [reachAction("actions.prs.refresh", "Refresh pull requests", true), reachAction("actions.prs.review", "review", true), reachAction("actions.prs.mute", "mute", false), reachAction("actions.prs.close", "close", false), reachAction("actions.prs.push", "push", false)] },
-  { station: "backlog", title: "Backlog", actions: [reachAction("actions.backlog.spec", "spec", false), reachAction("actions.backlog.notNow", "notNow", true)] },
-  { station: "workers", title: "Workers", actions: [reachAction("actions.workers.fileWorker", "fileWorker", true), reachAction("actions.workers.archive", "archive", false), reachAction("actions.workers.replyToWorker", "replyToWorker", false, "Granted per workerId: not pickable for the assistant yet."), reachAction("actions.workers.replaceContext", "replaceContext", true, "Always: the assistant may change a station's source; it lands only behind your press.")] },
+  { station: "prs", title: "Pull Requests", actions: [reachAction("actions.prs.refresh", "Refresh pull requests", true), reachAction("actions.prs.review", "Review a pull request", true), reachAction("actions.prs.mute", "Mute a pull request", false), reachAction("actions.prs.close", "Close a pull request", false), reachAction("actions.prs.push", "Push a held fix", false)] },
+  { station: "backlog", title: "Backlog", actions: [reachAction("actions.backlog.spec", "Spec a ticket", false), reachAction("actions.backlog.notNow", "Not now", true)] },
+  { station: "workers", title: "Workers", actions: [reachAction("actions.workers.fileWorker", "File a Worker in a folder", true), reachAction("actions.workers.archive", "Archive a Worker", false), { ...reachAction("actions.workers.replyToWorker", "Reply to a Worker", false), unoffered: UNOFFERED }, reachAction("actions.workers.replaceContext", "Stage a station change", true, "Always: the assistant may change a station's source; it lands only behind your press.")] },
 ] }
 const dayReach: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [], reach: DAY_REACH } }
 /* Back at 13:34: the doubles' answers wait in Catch up; the two questions nothing answered stand on their workers' own rows in Needs you, blocked, the held answer after the worker's line (v2 #27). */

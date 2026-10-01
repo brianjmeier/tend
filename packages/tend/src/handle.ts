@@ -576,6 +576,8 @@ export type StationActionListing = {
   grantResource?: string
   /** The boolean input field every call — the person's included — must set to `true`; absent = none. */
   confirm?: string
+  /** Whether it acts outside Tend or deletes something, as its station says; absent = neither. */
+  effect?: "outside" | "deletes"
 }
 
 export type StationLoadInput = {

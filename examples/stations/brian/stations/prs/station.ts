@@ -31,7 +31,18 @@ import { reportInput, reportOnto } from "./report";
 import { prItemsOf } from "./published";
 import { makeStore, type Store } from "./store";
 import type { PrsDraw } from "./view";
+import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
+
+/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
+const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
+	push: "outside",
+	post: "outside",
+	"set-draft": "outside",
+	"auto-merge": "outside",
+	close: "outside",
+	"cancel-land": "outside",
+};
 
 /** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const PRS_TITLES: Readonly<Record<string, string>> = {
@@ -186,7 +197,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				claudeCode.resume(session.id);
 			},
 		},
-		actions: titled(PRS_TITLES, {
+		actions: titled(PRS_TITLES, PRS_EFFECTS, {
 			claudeCode: claudeCode.action,
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",

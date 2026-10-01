@@ -70,7 +70,18 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
+import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
+
+/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
+const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
+	archive: "deletes",
+	cleanUp: "deletes",
+	deleteClone: "deletes",
+	removeFolder: "deletes",
+	confirmTidy: "deletes",
+	cleanupClones: "deletes",
+};
 
 /** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const WORKERS_TITLES: Readonly<Record<string, string>> = {
@@ -647,7 +658,7 @@ export const createWorkersStation = (
 				claudeCode.resume(session.id);
 			},
 		},
-		actions: titled(WORKERS_TITLES, {
+		actions: titled(WORKERS_TITLES, WORKERS_EFFECTS, {
 			...boardActions,
 			claudeCode: claudeCode.action,
 			done: reconciling({

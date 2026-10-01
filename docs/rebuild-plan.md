@@ -347,8 +347,11 @@ set it `true` — the person's included — the confirmation the station's page 
 of the person before it sets the field. Every call to an action, the person's
 included, is one daemon journal entry; the person's records the operation and
 an input digest, never the input. A view may press another station's action as
-the person through `stage.dispatchStation` (amendment, 2026-10-01; ADR
-`2026-10-01-one-action-seam.md`, proposed). Core
+the person through `stage.dispatchStation`, and trusted station code reads the
+journal of calls made to its own actions through the handle-only
+`tend.stations.calls()`. An action may declare `effect: "outside" | "deletes"`
+— it acts outside Tend or deletes something — which core only lists
+(amendment, 2026-10-01; ADR `2026-10-01-one-action-seam.md`). Core
 matches that resource and the exact action path
 against a current grant issued by the agent session's current owner.
 Everything a station's UI can do, an agent can do once a grant reaches it:

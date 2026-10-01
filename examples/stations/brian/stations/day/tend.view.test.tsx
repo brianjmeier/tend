@@ -983,7 +983,7 @@ describe("one planned Day surface", () => {
     const reach = { stations: [{ station: "prs", title: "Pull Requests", actions: [
       { operation: "actions.prs.close", title: "Close pull request", description: "Close it.", isAllowed: false },
       { operation: "actions.prs.refresh", title: "Refresh pull requests", description: "Read again.", isAllowed: true },
-    ] }, { station: "workers", title: "Workers", actions: [{ operation: "actions.workers.replyToWorker", title: "replyToWorker", description: "Reply.", isAllowed: false, reason: "Granted per workerId: not pickable for the assistant yet." }] }] }
+    ] }, { station: "workers", title: "Workers", actions: [{ operation: "actions.workers.replyToWorker", title: "replyToWorker", description: "Reply.", isAllowed: false, unoffered: "Granted per workerId, to nobody yet: each station decides later which of these it offers its agents." }] }] }
     const settings: NonNullable<RegionStage["settings"]> = { schema: {}, values: {}, file: "/day/settings.json", machines: [], configure: async () => {}, fix: async () => {} }
     const staged = { ...stage, settings }
     const { view, dispatched, openThroughMenu } = mount({ ...draw, assistant: { isWired: true, proposals: [], reach } }, "", staged)
@@ -992,7 +992,8 @@ describe("one planned Day surface", () => {
     expect(picker.textContent).toContain("What the assistant may do")
     fireEvent.click(within(picker).getByRole("switch", { name: "Pull Requests · Close pull request" }))
     await waitFor(() => expect(dispatched).toContainEqual({ action: "allowAssistant", input: { operation: "actions.prs.close", isAllowed: true } }))
-    expect(within(picker).getByRole("switch", { name: "Workers · replyToWorker" }).getAttribute("aria-disabled")).toBe("true")
+    expect(within(picker).queryByRole("switch", { name: "Workers · replyToWorker" })).toBeNull()
+    expect(picker.querySelector('[data-reach-action="actions.workers.replyToWorker"] [data-unoffered]')?.textContent).toBe("Granted per workerId, to nobody yet: each station decides later which of these it offers its agents.")
   })
 
   test("a group folds at six: + N more opens the rest in place", () => {

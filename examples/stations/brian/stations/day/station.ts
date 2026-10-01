@@ -7,7 +7,7 @@ import { defineStation, type ActionProps, type StationRequest, type InferActionI
 
 import { afkInput, allowAssistantInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
-import { allowedAfter, allowRefusalOf, drawnReachOf, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
+import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
 import { asksRecord } from "./lib/asks-record"
 import type { Ask } from "./lib/asks"
 import { ASSISTANT_NAME, ASSISTANT_REF_KIND, reachOf, assistantBriefOf, assistantOperationsOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
@@ -956,7 +956,10 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       review: async (tend, request, ctx) => {
         const state = await store.load()
         const isReach = isWithinReach(reachOf(state.assistant), workersId, { epoch: request.grant.epoch, operation: request.call.operation })
-        return isReach ? { allow: true } : doubles.review(tend, request, ctx.sessions)
+        if (!isReach) return doubles.review(tend, request, ctx.sessions)
+        /* DAY-05 answer 3: an act that reaches outside Tend or deletes still passes the assistant's standing checker; checkers are only for the doubles and the assistant. */
+        const known = (await quietly(readListings(tend))) ?? listings
+        return isJudgedAct(known, request.call.operation) ? doubles.reviewAct(tend, request, ctx.sessions) : { allow: true }
       },
     },
     /* The assistant reaches Day's own verbs and, by mail, exactly the workers in the feed; every other session Day owns — doubles, sweeps, checkers — declares nothing here and holds only what Day mints it. */
@@ -1272,7 +1275,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       fileGoalTicket: {
         description: "Ask Backlog to create the ticket an approved Goal suggestion carries. A refusal stays visible for retry. A Worker's double, granted this one suggestion, may file it before the Goal is decided; the Goal suggestion stays a suggestion.",
-        input: proposalInput, title: "Create suggested ticket", access: "user", delegable: true, grantResource: "id",
+        input: proposalInput, title: "Create suggested ticket", effect: "outside", access: "user", delegable: true, grantResource: "id",
         run: (tend, input: InferActionInput<typeof proposalInput>, ctx) => inTurn(async () => {
           const state = await store.load()
           const asked = ctx.caller.kind === "user" ? askGoalTicket(state, input.id) : askSuggestedGoalTicket(state, input.id)
@@ -1329,7 +1332,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       fileProposalTicket: {
         description: "File the ticket a proposal suggests: a request to the station that publishes Day's items, which files it with its own source. A Worker's double, granted this one proposal, may file it.",
-        input: proposalInput, title: "File the suggested ticket", access: "user", delegable: true, grantResource: "id",
+        input: proposalInput, title: "File the suggested ticket", effect: "outside", access: "user", delegable: true, grantResource: "id",
         run: (tend, input: InferActionInput<typeof proposalInput>, ctx) => inTurn(async () => {
           const asked = ticketAskedState(await store.load(), input.id, now())
           await doubles.fileForDouble(ctx, "north", input.id, asked.request.id)
@@ -1338,7 +1341,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       withdrawFiledTicket: {
         description: "Take back a ticket a Worker's double filed: Backlog is asked to withdraw it by its key. Change in Catch up does this; a double re-granted for that claim may, to undo its own filing.",
-        input: proposalInput, title: "Withdraw the filed ticket", access: "user", delegable: true, grantResource: "id",
+        input: proposalInput, title: "Withdraw the filed ticket", effect: "deletes", access: "user", delegable: true, grantResource: "id",
         run: async (tend, input: InferActionInput<typeof proposalInput>, ctx) => {
           const caller = ctx.caller
           const book = await readDoubleClaimBook(doubleRoot)
@@ -1408,12 +1411,12 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       specWithBacklog: {
         description: "Spec an idea in Later with Backlog: a request that files it as a ticket and opens a spec conversation with Brian about it; Day opens that conversation beside the page once Backlog answers.",
-        input: rowInput, title: "Spec with Backlog", access: "user", delegable: true,
+        input: rowInput, title: "Spec with Backlog", effect: "outside", access: "user", delegable: true,
         run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => asking(tend, backlogId, askRowSpec(await store.load(), input.id, now()))),
       },
       land: {
         description: "Land a Land block's pull request — or the stack from it when it is a stack's root — on Brian's press: a request to PRs, which lands it in order or refuses saying why.",
-        input: rowInput, title: "Land", access: "user", delegable: true,
+        input: rowInput, title: "Land", effect: "outside", access: "user", delegable: true,
         run: (tend, input: InferActionInput<typeof rowInput>, ctx) => inTurn(async () => {
           const state = await store.load()
           const refusal = landRefusalOf(state.night, ctx.caller.kind)
@@ -1428,7 +1431,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       file: {
         description: "File an idea in Later as a ticket: a request to the station that publishes Day's items, which files it with its own source.",
-        input: rowInput, title: "File as a ticket", access: "user", delegable: true,
+        input: rowInput, title: "File as a ticket", effect: "outside", access: "user", delegable: true,
         run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => asking(tend, backlogId, fileRow(await store.load(), input.id, now()))),
       },
       attach: {
@@ -1574,7 +1577,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       removeBlocker: {
         description: "Ask Backlog to take away what makes one ticket block another, both by their keys. An act: Undo asks Backlog to put it back.",
-        input: removeBlockerInput, title: "Remove the blocker", access: "user", delegable: true,
+        input: removeBlockerInput, title: "Remove the blocker", effect: "outside", access: "user", delegable: true,
         run: (tend, input: InferActionInput<typeof removeBlockerInput>) => taking(tend, (state, at) => unblockTaken(state, { key: input.id, blockedBy: input.blockedBy }, at)),
       },
       undo: {

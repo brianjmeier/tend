@@ -88,10 +88,10 @@ const runChecker = async (ports: ReviewPorts, job: Job, sessions: readonly Sessi
   const checkerId = kept?.checkerId ?? (await tend.sessions.spawn({ displayName: job.displayName, refs: [{ kind: REVIEW_REF_KIND, id: job.owner }], conversation: {} })).id
   spawned.id = checkerId
   const workers = kept?.workers ?? []
-  if (!workers.includes(job.workerId)) {
+  if (job.workerId !== "" && !workers.includes(job.workerId)) {
     await tend.grants.mint({ sessionId: checkerId, for: "user", resources: [job.workerId], operations: [readOperationOf(ports.doors)], epoch: reviewerEpochOf(checkerId, job.workerId) })
   }
-  await ports.saveReviewer({ owner: job.owner, checkerId, workers: [...new Set([...workers, job.workerId])], seen: seenThroughOf(news.rows, seen), at: kept?.at ?? new Date(at).toISOString() })
+  await ports.saveReviewer({ owner: job.owner, checkerId, workers: [...new Set([...workers, job.workerId])].filter((each) => each !== ""), seen: seenThroughOf(news.rows, seen), at: kept?.at ?? new Date(at).toISOString() })
   await tend.sessions.send({ id: checkerId, body: kept === undefined ? [job.instructions, message].join("\n\n") : message, requestId: `review-${reviewId}`, delivery: "queue" })
   while (!late()) {
     const answer = await tend.sessions.await({ session: { id: checkerId, until: "resting" }, timeoutMs: 30_000 })
@@ -162,6 +162,16 @@ export const reviewAssistantCall = async (ports: ReviewPorts, request: GrantRevi
     owner: request.call.sessionId, workerId, displayName: "Check · Day assistant",
     instructions: assistantCheckerInstructionsOf(ports.doors.workersId),
     material: { operation: request.call.operation, input: request.call.input, workerId, workerTitle: station.workerTitle, question: station.question, brief: station.brief },
+  }, sessions)
+  return verdictOf(checked.verdict)
+}
+
+/** DAY-05 answer 3: a ticked act of the assistant's that reaches outside Tend or deletes is judged by its standing checker, by the ticked-act rule; it reaches no worker, so the checker is granted no read for it. */
+export const reviewAssistantAct = async (ports: ReviewPorts, request: GrantReviewRequest, sessions: readonly SessionSummary[]): Promise<GrantReviewVerdict> => {
+  const checked = await judged(ports, {
+    owner: request.call.sessionId, workerId: "", displayName: "Check · Day assistant",
+    instructions: assistantCheckerInstructionsOf(ports.doors.workersId),
+    material: { operation: request.call.operation, input: request.call.input, workerId: "", workerTitle: "", question: "", brief: null, act: true },
   }, sessions)
   return verdictOf(checked.verdict)
 }

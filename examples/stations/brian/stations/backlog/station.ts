@@ -49,7 +49,18 @@ import { followedUp, followUpBrief, followUpDue, isPresenter, isRefinementAgent,
 import { refinementRecord } from "./refinement-record"
 import { answerBlocking } from "./unblock"
 import { answerWithdraw } from "./withdraw"
+import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
+
+/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
+const BACKLOG_EFFECTS: Readonly<Record<string, ActionEffect>> = {
+  post: "outside",
+  update: "outside",
+  comment: "outside",
+  create: "outside",
+  split: "outside",
+  discard: "deletes",
+}
 
 /** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const BACKLOG_TITLES: Readonly<Record<string, string>> = {
@@ -485,7 +496,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       remove: (tend, event, ctx) => delegation.remove(tend as BacklogTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as BacklogTend, session),
     },
-    actions: titled(BACKLOG_TITLES, {
+    actions: titled(BACKLOG_TITLES, BACKLOG_EFFECTS, {
       spec: {
         description: "Spec this ticket: a spec worker starts on the next tick, or the words reach the one already on it. A specced ticket is specced afresh.",
         input: wordsInput, access: "user", delegable: true,

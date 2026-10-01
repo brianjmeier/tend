@@ -1,7 +1,7 @@
 # One action seam for the person and every agent
 
 Date: 2026-10-01
-Status: proposed. Brian reviews it in the DAY-05 pull request.
+Status: proposed. Brian reviews it in the DAY-05 pull request; he answered its questions on 2026-10-01 (below).
 
 Amends [generic session grants](2026-09-27-generic-session-grants.md),
 [reviewed grants](2026-09-30-reviewed-grants.md) and
@@ -130,10 +130,26 @@ Each step is one branch in `invokeAction` or one admission rule; reverting
 the commit restores the old route. Stations keep working if the person's
 journal is absent (test daemons have none).
 
-## Open questions for Brian
+## Brian's answers (2026-10-01)
 
-1. Should a person's call be readable by stations (a `calls` read of the
-   actions a station owns), or is the daemon record enough for now?
-2. A ticked action that declares `grantResource` would need per-resource
-   picks. The picker lists those disabled for now.
-3. Remote stations are still not listed by `tend.stations.actions()`.
+1. **A station reads its own calls.** `tend.stations.calls({after?, limit?})`
+   is handle-only (no wire verb, no agent tool): the journal of calls made to
+   the reading station's own actions — the person's and every agent's — in
+   admission order, a bounded page at a time, with the input's digest and
+   never the input. It reads no other station's calls.
+2. **Per-resource actions are held by nobody by default.** The picker lists
+   them with one line saying so; which of them each station offers its
+   agents is decided later, station by station.
+3. **Ticked acts that reach outside Tend or delete are still judged.** An
+   action may declare `effect: "outside" | "deletes"`; core only lists it.
+   Day passes such a ticked act through the assistant's standing checker by
+   its own rule; every other ticked act stays an `if`. Checkers are only for
+   the doubles and Day's assistant, never for ordinary workers or other
+   stations' agents.
+4. **Every agent-callable action wears a title**, so the picker shows titles;
+   the UI-action gate requires one. Titled actions are also listed in ⌘K.
+5. **Nothing is excluded from the picker**, Day's Take included: preventing
+   an action breaks the principle.
+
+Follow-up, not this ADR: replacement drafts and asks across machines, and
+remote stations in `tend.stations.actions()` (Day runs on the devbox for now).

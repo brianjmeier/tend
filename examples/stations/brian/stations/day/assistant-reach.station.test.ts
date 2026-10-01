@@ -41,7 +41,7 @@ afterEach(async () => {
 const listing = (station: string, action: string, extra: Partial<StationActionListing> = {}): StationActionListing =>
   ({ station, stationTitle: station === "prs" ? "Pull Requests" : station, action, operation: `actions.${station}.${action}`, description: `${action} it.`, access: "user", delegable: true, ...extra })
 const LISTINGS: StationActionListing[] = [
-  listing("prs", "close", { title: "Close pull request", confirm: "confirmed" }),
+  listing("prs", "close", { title: "Close pull request", confirm: "confirmed", effect: "outside" }),
   listing("prs", "mute"),
   listing("workers", "replyToWorker", { grantResource: "workerId" }),
   listing("workers", "replaceContext", { access: "context" }),
@@ -94,22 +94,35 @@ describe("what the assistant may do", () => {
       operations: ["actions.workers.contextSource", "actions.workers.landReplacement", "actions.workers.replaceContext"] }])
     expect(draws.at(-1)!.assistant!.reach!.stations.map((each) => [each.station, each.actions.map((action) => [action.title, action.isAllowed, action.reason !== undefined])])).toEqual([
       ["prs", [["Close pull request", false, false], ["mute", false, false]]],
-      ["workers", [["replyToWorker", false, true], ["replaceContext", true, true]]],
+      ["workers", [["replyToWorker", false, false], ["replaceContext", true, true]]],
     ])
+    expect(draws.at(-1)!.assistant!.reach!.stations[1]!.actions[0]!.unoffered).toBe("Granted per workerId, to nobody yet: each station decides later which of these it offers its agents.")
   })
 
   test("a tick lets the assistant call it under a fresh epoch, the old revoked; Day's review lets it through while it stays ticked", async () => {
     const station = dayWith()
     const { tend, minted, revoked } = harness()
     await station.loop!.run(tend, loopProps())
-    expect(await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.close", isAllowed: true } as never, props())).toEqual({ allowed: ["actions.prs.close"] })
-    expect(reachGrants(minted).at(-1)).toMatchObject({ epoch: "assistant-reach-2", operations: ["actions.prs.close", "actions.workers.contextSource", "actions.workers.landReplacement", "actions.workers.replaceContext"] })
+    expect(await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.mute", isAllowed: true } as never, props())).toEqual({ allowed: ["actions.prs.mute"] })
+    expect(reachGrants(minted).at(-1)).toMatchObject({ epoch: "assistant-reach-2", operations: ["actions.prs.mute", "actions.workers.contextSource", "actions.workers.landReplacement", "actions.workers.replaceContext"] })
     expect(revoked).toEqual([{ sessionId: "s-1", epoch: "assistant-reach-1" }])
-    expect(await review(station, tend, "assistant-reach-2", "actions.prs.close")).toEqual({ allow: true })
+    expect(await review(station, tend, "assistant-reach-2", "actions.prs.mute")).toEqual({ allow: true })
     expect(await review(station, tend, "assistant-reach-2", "actions.workers.replaceContext")).toEqual({ allow: true })
-    await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.close", isAllowed: false } as never, props())
-    expect(await review(station, tend, "assistant-reach-2", "actions.prs.close")).not.toEqual({ allow: true })
-    expect((await createDayStore(join(root, "day.json")).load()).log.map((line) => line.what)).toContain("The assistant proposes · actions.prs.close")
+    await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.mute", isAllowed: false } as never, props())
+    expect(await review(station, tend, "assistant-reach-2", "actions.prs.mute")).not.toEqual({ allow: true })
+    expect((await createDayStore(join(root, "day.json")).load()).log.map((line) => line.what)).toContain("The assistant proposes · actions.prs.mute")
+  })
+
+  test("a ticked act that reaches outside Tend or deletes still passes the assistant's standing checker; another ticked one is an if", async () => {
+    const station = dayWith()
+    const { tend } = harness()
+    await station.loop!.run(tend, loopProps())
+    await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.close", isAllowed: true } as never, props())
+    await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.mute", isAllowed: true } as never, props())
+    expect(await review(station, tend, "assistant-reach-3", "actions.prs.mute")).toEqual({ allow: true })
+    const judged = await review(station, tend, "assistant-reach-3", "actions.prs.close")
+    expect(judged).toMatchObject({ allow: false })
+    expect((judged as { reason: string }).reason).toContain("The review could not finish")
   })
 
   test("an action granted per resource, or one no station lists, is not ticked", async () => {

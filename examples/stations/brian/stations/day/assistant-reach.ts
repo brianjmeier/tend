@@ -45,6 +45,14 @@ export const isWithinReach = (reach: Reach, workersId: string, call: { epoch: st
   reach.grant !== null && reach.grant.epoch === call.epoch &&
   (replacementOperationsOf(workersId).includes(call.operation) || reach.allowed.includes(call.operation))
 
+/** DAY-05 answer 3: a ticked act its station says reaches outside Tend or deletes is judged by the assistant's checker; one no station lists now is judged too. Every other ticked act passes by this `if`. */
+export const isJudgedAct = (listings: readonly StationActionListing[], operation: string): boolean => {
+  const listing = listings.find((each) => each.operation === operation)
+  return listing === undefined ? !isReplacement(operation) : listing.effect !== undefined
+}
+
+const isReplacement = (operation: string): boolean => REPLACEMENT_VERBS.some((verb) => operation.endsWith(`.${verb}`))
+
 /** Ticking or unticking one action. */
 export const allowedAfter = (allowed: readonly string[], operation: string, isAllowed: boolean): string[] =>
   sorted(isAllowed ? [...allowed, operation] : allowed.filter((each) => each !== operation))
@@ -65,24 +73,22 @@ export const parsedActionInput = (text: string | undefined): Record<string, unkn
 
 /* ---------- the picker ---------- */
 
-export type DrawnReachAction = { readonly operation: string; readonly title: string; readonly description: string; readonly isAllowed: boolean; readonly reason?: string }
+/** One action in the picker: a switch — with `reason`, standing where it is —, or, with `unoffered`, a line saying why it is no one's to pick yet. */
+export type DrawnReachAction = { readonly operation: string; readonly title: string; readonly description: string; readonly isAllowed: boolean; readonly reason?: string; readonly unoffered?: string }
 export type DrawnReachStation = { readonly station: string; readonly title: string; readonly actions: readonly DrawnReachAction[] }
 export type DrawnReach = { readonly stations: readonly DrawnReachStation[] }
 
-const PER_RESOURCE = (field: string): string => `Granted per ${field}: not pickable for the assistant yet.`
+/* Brian, DAY-05 answer 2: an action granted per resource is held by nobody by default; which of these each station offers its agents is decided later, station by station. */
+const PER_RESOURCE = (field: string): string => `Granted per ${field}, to nobody yet: each station decides later which of these it offers its agents.`
 const ALWAYS = "Always: the assistant may change a station's source; it lands only behind your press."
 
 const titleOfListing = (listing: StationActionListing): string => listing.title ?? listing.action
 
-const reasonOf = (listing: StationActionListing, replacements: readonly string[]): string => {
-  if (replacements.includes(listing.operation)) return ALWAYS
-  return listing.grantResource === undefined ? "" : PER_RESOURCE(listing.grantResource)
-}
-
 const drawnActionOf = (allowed: readonly string[], replacements: readonly string[]) => (listing: StationActionListing): DrawnReachAction => {
-  const reason = reasonOf(listing, replacements)
-  const isAllowed = replacements.includes(listing.operation) || allowed.includes(listing.operation)
-  return { operation: listing.operation, title: clip(oneLine(titleOfListing(listing)), 80), description: clip(oneLine(listing.description), 300), isAllowed, ...(reason === "" ? {} : { reason }) }
+  const drawn = { operation: listing.operation, title: clip(oneLine(titleOfListing(listing)), 80), description: clip(oneLine(listing.description), 300) }
+  if (replacements.includes(listing.operation)) return { ...drawn, isAllowed: true, reason: ALWAYS }
+  if (listing.grantResource !== undefined) return { ...drawn, isAllowed: false, unoffered: PER_RESOURCE(listing.grantResource) }
+  return { ...drawn, isAllowed: allowed.includes(listing.operation) }
 }
 
 /** Every station's agent-callable actions, grouped by station in the order listed, each ticked or not. */

@@ -21,7 +21,13 @@ import { decodeState, discussing, discussionOf, EMPTY_STATE, encodeState, findin
 import { reportInput, reportOf, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
 import { drawOf, type RetrospectiveDraw, type SessionGlance } from "./view"
+import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
+
+/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
+const RETROSPECTIVE_EFFECTS: Readonly<Record<string, ActionEffect>> = {
+  discard: "deletes",
+}
 
 /** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const RETROSPECTIVE_TITLES: Readonly<Record<string, string>> = {
@@ -152,7 +158,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
       remove: (tend, event, ctx) => delegation.remove(tend as RetrospectiveTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as RetrospectiveTend, session),
     },
-    actions: titled(RETROSPECTIVE_TITLES, {
+    actions: titled(RETROSPECTIVE_TITLES, RETROSPECTIVE_EFFECTS, {
       run: {
         description: "Run the retrospective now: one worker reads the last seven days of both ledgers — nothing younger than a day — and what happened since on GitHub, Linear and Slack, then files findings, proposed edits and the facts it kept. Nothing runs on its own.",
         input: {}, title: "Run retrospective", access: "user", delegable: true,

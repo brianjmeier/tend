@@ -104,6 +104,11 @@ export type ActionSection<Region, Card> = {
    *  agent's call the same way. Tend refuses a call without it — the
    *  person's included — before the action is admitted or recorded. */
   confirm?: string
+  /** What the action does beyond Tend's own state, as its station says:
+   *  `"outside"` acts outside Tend (a tracker, GitHub, a machine),
+   *  `"deletes"` deletes something. Core interprets neither; it lists the
+   *  word so a station granting its agents reach can judge such calls. */
+  effect?: ActionEffect
   /** The verb people see in ⌘K and on the page ('New worker…'): one line,
    *  at most 60 characters. Untitled = an agent's alone, never listed. */
   title?: string
@@ -159,6 +164,9 @@ export type SessionLifecycleSection<Region, Card> = {
   /** Reprovisions what a later revive needs, before an archived record returns. */
   restore?(tend: Tend<Region, Card>, session: Omit<SessionSummary, "alive">, ctx: StationProps): Promise<void> | void
 }
+
+/** What an action says it does beyond Tend's own state. */
+export type ActionEffect = "outside" | "deletes"
 
 /** The reaches `access` names. */
 export type ActionAccess = "all" | "station" | "context" | "user"

@@ -33,10 +33,11 @@ export function AssistantReachPicker({ reach, dispatch }: { readonly reach: Draw
 				<div key={station.station} data-reach-station={station.station} className="mt-2">
 					<div data-eyebrow="" className="text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">{station.title}</div>
 					{station.actions.map((action) => (
-						<div key={action.operation} data-reach-action={action.operation} className="flex items-center justify-between gap-3 py-1" title={action.reason ?? action.description}>
+						<div key={action.operation} data-reach-action={action.operation} className="flex items-center justify-between gap-3 py-1" title={action.reason ?? action.unoffered ?? action.description}>
 							<span className="min-w-0 truncate text-ui text-ink">{action.title}</span>
-							<Switch label="" on={action.isAllowed} busy={busy === action.operation} title={`${station.title} · ${action.title}`}
-								{...(action.reason === undefined ? { onFlip: flip(action) } : {})} />
+							{action.unoffered === undefined
+								? <Switch label="" on={action.isAllowed} busy={busy === action.operation} title={`${station.title} · ${action.title}`} {...(action.reason === undefined ? { onFlip: flip(action) } : {})} />
+								: <span data-unoffered="" className="shrink-0 text-note text-muted">{action.unoffered}</span>}
 						</div>
 					))}
 				</div>

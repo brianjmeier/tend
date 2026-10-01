@@ -777,7 +777,12 @@ picks per agent. Built on the [one action seam](2026-10-01-one-action-seam.md).
    `for: "user"` grant, `review: "issuer"`, over the ticked operations and
    Workers' replacement verbs, under its own epochs `assistant-reach-<n>`; a
    changed set takes the next epoch and revokes the old. Day's review lets a
-   call under it through by an `if` while its action is still ticked.
+   call under it through by an `if` while its action is still ticked — unless
+   the owning station declares it `effect: "outside"` or `"deletes"`, which
+   still passes the assistant's standing checker by its ticked-act rule
+   (answer 3). An action granted per resource is held by nobody: the picker
+   says so in one line (answer 2). Nothing is excluded from the picker, Take
+   included (answer 6).
 3. **Unticked is a proposal.** `proposeAction {station, action, input,
    reason}` files a Day proposal, checked against the listing; a
    confirmation field in the input is refused. Its Take presses the owning

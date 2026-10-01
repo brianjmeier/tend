@@ -9,7 +9,14 @@ import { createTunnelsController, DEFAULT_REMOTE_HOST, type TunnelsDraw } from "
 import { sshUserOf } from "./ssh-config";
 import { createManagedCommandRunner, type ManagedCommandRunner } from "./lib/managed-command";
 import { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN } from "./lib/tunnel-requests";
+import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
+
+/** What acts outside Tend or deletes something (DAY-05 answer 3), by this station's own word. */
+const TUNNELS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
+	open: "outside",
+	close: "outside",
+};
 
 /** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
 const TUNNELS_TITLES: Readonly<Record<string, string>> = {
@@ -48,7 +55,7 @@ export default defineStation<TunnelsDraw>({
 	machine: local({ terminal: zellij() }),
 	/* Serve the devbox mailbox, then draw what `tunnel ls` reports. */
 	loop: { every: "60s", run: async (tend) => { await tend.draw(await controller.reconcile(createManagedCommandRunner(tend))); } },
-	actions: titled(TUNNELS_TITLES, {
+	actions: titled(TUNNELS_TITLES, TUNNELS_EFFECTS, {
 		open: {
 			description: "Forward a devbox port to this Mac; answers with the http://localhost:<port> URL.",
 			input: portInput,
