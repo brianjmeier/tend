@@ -77,7 +77,14 @@ export type HtmlWheelFacts = {
 /** What the canvas may ask of a loaded document: an element's box by
  *  selector, with the words it shows now — so a stale selector that finds
  *  a stranger is told apart from the element the comment was made on. */
-export type HtmlFrame = { locate: (selector: string) => (HtmlElementBox & { text: string }) | undefined }
+export type HtmlFrame = {
+  locate: (selector: string) => (HtmlElementBox & { text: string }) | undefined
+  /** Scroll the document so the element stands in its box, when it does not. */
+  reveal: (selector: string) => void
+}
+
+/** The room a revealed element keeps above it, in the document's px. */
+const REVEAL_MARGIN_PX = 16
 
 export type HtmlHandlers = {
   /** The Comment tool is on: presses pick elements instead of reaching the sheet. */
@@ -377,6 +384,14 @@ export const htmlFrameOf = (doc: Document): HtmlFrame => ({
     const element = find(doc, selector)
     if (element === null) return undefined
     return { ...boxOf(element), text: wordsOf(element) }
+  },
+  reveal: (selector) => {
+    const element = find(doc, selector)
+    const scroller = scrollerOf(doc)
+    if (element === null || scroller === null) return
+    const box = boxOf(element)
+    const isShown = box.y >= 0 && box.y + box.h <= scroller.clientHeight
+    if (!isShown) scroller.scrollTop += box.y - REVEAL_MARGIN_PX
   },
 })
 

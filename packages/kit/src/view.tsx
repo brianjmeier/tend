@@ -259,6 +259,14 @@ export type RegionStage = {
   close(): void
 }
 
+/** A shape on a board to frame, and the element inside it when the shape
+ *  is an HTML page (a selector, as a comment names one). */
+export type BoardFocus = {
+  readonly shape: string
+  readonly element?: string
+  readonly nonce: number
+}
+
 /**
  * What a view module's `Desk` export receives: the whole region, exactly as
  * the region does, plus the key on the stage and the shell's chat surface
@@ -327,6 +335,11 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
      *  cannot drag across a rail asks for one, and the board places it
      *  where the eye already is. Applied once per nonce, like a reveal. */
     readonly place?: { readonly card: CarriedCard; readonly nonce: number }
+    /** A shape the desk points at — or an element inside an HTML shape, by
+     *  selector: the board frames it and marks it for a moment. Applied
+     *  once per nonce, like `place`, so the same link pressed again frames
+     *  it again. A shape the board does not hold is nothing. */
+    readonly focus?: BoardFocus
     /** Whether the desk could open what a card names, asked per card
      *  (DK-12). A card may honestly point at something not reachable from
      *  here — a file on another branch, or on a machine this conversation

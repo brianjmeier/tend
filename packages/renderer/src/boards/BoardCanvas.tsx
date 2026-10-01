@@ -22,7 +22,9 @@
  *
  * The camera — pan, zoom, the fit — is the canvas's own and never rides
  * the wire. A fit happens once, when a board that already has shapes is
- * first shown, and again only when the hand asks (the zoom pill, ⇧1).
+ * first shown, and again only when the hand asks (the zoom pill, ⇧1). A
+ * desk's board opens on its width instead, and a host may point the
+ * camera at one shape — framed and marked for a moment, once per nonce.
  *
  * The one crossing: a shape carrying `link.session` is a CARD — inside a
  * box: the author's title, the session's name, its state dot and word, the
@@ -94,7 +96,7 @@ import { edgeBandOf, edgeOf, type WindowEdge } from "../sheet/detach"
 import { ISLAND_WORD, islandModelOf, type IslandVerb as IslandVerbName } from "../sheet/island-verbs"
 import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
-import type { SessionOpening } from "../../../kit/src/index"
+import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
@@ -546,6 +548,15 @@ export const fitCamera = (
 ): Camera => {
   const box = boundsOf(shapes)
   if (box === undefined) return { x: 0, y: 0, scale: 1 }
+  return frameCamera(box, viewport)
+}
+
+/** The camera that shows one box with the fit's margin, centered, zoom
+ *  clamped as a fit's is — a shape or an element framed on request. */
+export const frameCamera = (
+  box: Box,
+  viewport: { width: number; height: number },
+): Camera => {
   const room = {
     width: Math.max(1, viewport.width - FIT_MARGIN_PX * 2),
     height: Math.max(1, viewport.height - FIT_MARGIN_PX * 2),
@@ -559,6 +570,26 @@ export const fitCamera = (
     scale,
     x: (viewport.width - box.w * scale) / 2 - box.x * scale,
     y: (viewport.height - box.h * scale) / 2 - box.y * scale,
+  }
+}
+
+/** The camera that fits the drawing's width to the sheet, so only its
+ *  height can overflow: a drawing taller than the sheet opens at its top
+ *  and scrolls down; one that fits stands centered. Zoom clamped as a
+ *  fit's is. An empty drawing is the origin at 1:1. */
+export const widthCamera = (
+  shapes: readonly BoardShape[],
+  viewport: { width: number; height: number },
+): Camera => {
+  const box = boundsOf(shapes)
+  if (box === undefined) return { x: 0, y: 0, scale: 1 }
+  const room = Math.max(1, viewport.width - FIT_MARGIN_PX * 2)
+  const scale = Math.min(FIT_ZOOM_MAX, Math.max(ZOOM_MIN, box.w > 0 ? room / box.w : FIT_ZOOM_MAX))
+  const isTaller = box.h * scale > viewport.height - FIT_MARGIN_PX * 2
+  return {
+    scale,
+    x: (viewport.width - box.w * scale) / 2 - box.x * scale,
+    y: isTaller ? FIT_MARGIN_PX - box.y * scale : (viewport.height - box.h * scale) / 2 - box.y * scale,
   }
 }
 
@@ -1481,8 +1512,9 @@ type Editor =
 /** How long a diagram draft rests before the shape redraws it. */
 export const DIAGRAM_DRAFT_MS = 300
 
-/** The clock and the timer the canvas's diagrams use — injected, so a
- *  test drives the draft's rest and the double-tap by hand. */
+/** The clock and the timer the canvas's diagrams and its focus mark use —
+ *  injected, so a test drives the draft's rest, the double-tap and the
+ *  mark's moment by hand. */
 export type DiagramTimers = {
   readonly now: () => number
   readonly schedule: (fn: () => void, ms: number) => () => void
@@ -1494,6 +1526,14 @@ const REAL_TIMERS: DiagramTimers = {
     return () => clearTimeout(timer)
   },
 }
+
+/** How long a focused shape wears its mark. */
+export const FOCUS_MARK_MS = 1600
+/** The frames a focus glides over to its shape, where motion is welcome. */
+export const FOCUS_GLIDE_FRAMES = 12
+
+const screenPrefersReducedMotion = (): boolean =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 const CURSOR_OF: Record<string, string> = {
   select: "cursor-default",
@@ -1666,6 +1706,9 @@ export function BoardCanvas({
   onOpenCard,
   reachOf,
   place,
+  focus,
+  opening = "whole",
+  prefersReducedMotion = screenPrefersReducedMotion,
   companion,
   toolStripBottom,
   onCarryOut,
@@ -1760,6 +1803,15 @@ export function BoardCanvas({
   /** A card asked for by a verb rather than a drag (DK-04): applied once
    *  per nonce, placed where the eye already is. */
   readonly place?: { readonly card: CarriedCard; readonly nonce: number }
+  /** A shape to frame and mark for a moment, applied once per nonce; one
+   *  the board does not hold is nothing. */
+  readonly focus?: BoardFocus
+  /** What a board seen for the first time opens on: the whole drawing, or
+   *  its width — a desk's narrow pane, scrolled only down. */
+  readonly opening?: "whole" | "width"
+  /** Whether the screen asks for less motion: a focus jumps rather than
+   *  glides. */
+  readonly prefersReducedMotion?: () => boolean
   /** A card was pressed (DK-04): the host opens what it names. Absent, a
    *  card is an ordinary shape — selected and moved, opening nothing. */
   /** Whether the desk could open what a file card names, asked per card
@@ -2101,7 +2153,16 @@ export function BoardCanvas({
     const held = cameras.current.get(activeId)
     cameras.current.set(activeId, { camera: held?.camera ?? camera, fitted: held?.fitted ?? false, touched: true })
   }
+  const glide = useRef<(() => void) | undefined>(undefined)
+  const stopGlide = () => {
+    glide.current?.()
+    glide.current = undefined
+  }
   const moveCamera = (next: Camera | ((held: Camera) => Camera)) => {
+    stopGlide()
+    settleCamera(next)
+  }
+  const settleCamera = (next: Camera | ((held: Camera) => Camera)) => {
     setCamera((held) => {
       const moved = typeof next === "function" ? next(held) : next
       if (activeId !== undefined) {
@@ -2120,7 +2181,8 @@ export function BoardCanvas({
       setCamera(held.camera)
       return
     }
-    const fitted = initialCamera ?? (drawn ? fitCamera(stored.shapes, viewport()) : { x: 0, y: 0, scale: 1 })
+    const opened = opening === "width" ? widthCamera : fitCamera
+    const fitted = initialCamera ?? (drawn ? opened(stored.shapes, viewport()) : { x: 0, y: 0, scale: 1 })
     cameras.current.set(activeId, { camera: fitted, fitted: drawn, touched: held?.touched ?? false })
     setCamera(fitted)
     // The board's identity and its first shapes from another hand are the
@@ -2441,6 +2503,63 @@ export function BoardCanvas({
     // The request is the host's, applied once by its nonce.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.nonce, activeId])
+
+  /* A shape the host points at: framed, and marked for a moment. An
+     element inside a page waits for the page's document, then is scrolled
+     into its box and framed itself. */
+  const focusedNonce = useRef(-1)
+  const [focusMark, setFocusMark] = useState<{ readonly box: Box; readonly isElement: boolean; readonly nonce: number }>()
+  const glideTo = (goal: Camera) => {
+    stopGlide()
+    if (prefersReducedMotion()) {
+      settleCamera(goal)
+      return
+    }
+    const from = (activeId === undefined ? undefined : cameras.current.get(activeId)?.camera) ?? camera
+    const between = (a: number, b: number, t: number) => a + (b - a) * t
+    let step = 0
+    const next = () => {
+      step += 1
+      const t = 1 - Math.pow(1 - step / FOCUS_GLIDE_FRAMES, 3)
+      settleCamera({ x: between(from.x, goal.x, t), y: between(from.y, goal.y, t), scale: between(from.scale, goal.scale, t) })
+      glide.current = step < FOCUS_GLIDE_FRAMES ? liveFrames(next) : undefined
+    }
+    glide.current = liveFrames(next)
+  }
+  useEffect(() => () => {
+    stopGlide()
+    setFocusMark(undefined)
+  }, [activeId])
+  useEffect(() => {
+    if (focus === undefined || focusedNonce.current === focus.nonce || activeId === undefined || stored === undefined) return
+    const target = shapes.find((shape) => shape.id === focus.shape)
+    const page = target?.kind === "html" && focus.element !== undefined ? htmlFrames.current.get(target.id) : undefined
+    if (target?.kind === "html" && focus.element !== undefined && page === undefined) return
+    focusedNonce.current = focus.nonce
+    const box = target === undefined ? undefined : extentOf(world, new Set([target.id]))
+    if (target === undefined || box === undefined) return
+    if (page !== undefined && focus.element !== undefined) page.reveal(focus.element)
+    const found = page === undefined || focus.element === undefined ? undefined : page.locate(focus.element)
+    const inside = (value: number, size: number) => Math.min(Math.max(value, 0), size)
+    const framed = found === undefined ? box : {
+      x: box.x + inside(found.x, box.w),
+      y: box.y + inside(found.y, box.h),
+      w: inside(found.x + found.w, box.w) - inside(found.x, box.w),
+      h: inside(found.y + found.h, box.h) - inside(found.y, box.h),
+    }
+    glideTo(frameCamera(framed, viewport()))
+    setFocusMark({ box: framed, isElement: found !== undefined, nonce: focus.nonce })
+    // The request is the host's, applied once by its nonce, once its board
+    // (and, for an element, its page) is here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.nonce, activeId, stored, htmlTick])
+  const focusMarkNonce = focusMark?.nonce
+  useEffect(() => {
+    if (focusMarkNonce === undefined) return
+    return diagramTimers.schedule(() => setFocusMark(undefined), FOCUS_MARK_MS)
+    // The injected timers are fixed for the canvas's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusMarkNonce])
 
   const holdGesture = (next: Gesture) => {
     gestureRef.current = next
@@ -3710,6 +3829,18 @@ export function BoardCanvas({
                   />
                 ))}
             {/* The shape an end would bind to, outlined (BD-08). */}
+            {focusMark === undefined ? null : (
+              <rect
+                data-board-focus={focusMark.isElement ? "element" : "shape"}
+                x={focusMark.box.x - 4 / camera.scale}
+                y={focusMark.box.y - 4 / camera.scale}
+                width={focusMark.box.w + 8 / camera.scale}
+                height={focusMark.box.h + 8 / camera.scale}
+                rx={4 / camera.scale}
+                strokeWidth={2 / camera.scale}
+                className="pointer-events-none fill-none stroke-accent"
+              />
+            )}
             {bindTarget === undefined ? null : <BindTarget shape={bindTarget} extent={bindTargetExtent} route={bindTargetRoute} label={bindTargetLabel} scale={camera.scale} />}
           </svg>
           <span

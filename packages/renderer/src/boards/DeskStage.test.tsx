@@ -160,6 +160,27 @@ describe("the desk's board surface", () => {
     expect(gone.container.innerHTML).toBe("")
   })
 
+  test("a desk's board opens fitted to its width and frames the shape the desk points at", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never)
+    const wide: BoardRecord = {
+      name: "wide",
+      revision: 1,
+      shapes: [
+        { id: "left", kind: "rect", x: 0, y: 0, w: 100, h: 40 },
+        { id: "right", kind: "rect", x: 1340, y: 0, w: 100, h: 40 },
+        { id: "below", kind: "rect", x: 0, y: 3000, w: 100, h: 40 },
+      ],
+    }
+    const Boards = boardsFor(client, () => [{ ...prs, boards: { "pr:3075": wide } }])
+    const view = render(<Boards address={{ station: "prs" }} boardId="pr:3075" />)
+    const svg = await view.findByRole("img", { name: "wide" })
+    /* The unmeasured sheet is 800 wide: 720 of room over a 1440-wide drawing,
+       opened at its top. */
+    expect(svg.getAttribute("viewBox")).toBe("-80 -80 1600 1200")
+    view.rerender(<Boards address={{ station: "prs" }} boardId="pr:3075" focus={{ shape: "below", nonce: 1 }} />)
+    await waitFor(() => expect(view.container.querySelector("[data-board-focus]")).not.toBeNull())
+  })
+
   test("a conversation with no board gets 'Board 1' stood up once, so a card has somewhere to land", async () => {
     const patches: BoardPatchInput[] = []
     const client = createFakeTendClient({ status: "ready" } as never, {

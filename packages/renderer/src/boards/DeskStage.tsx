@@ -122,12 +122,14 @@ const firstBoardsInFlight = new Set<string>()
 /** The board surface a desk may place: the same canvas the stage splits
  *  beside a chat, addressed to a conversation's boards or a station's own.
  *  A station board reads from the snapshot's stations and links through the
- *  same picker; a session board finds its session the way Conversation does. */
+ *  same picker; a session board finds its session the way Conversation does.
+ *  A desk's pane is narrow beside its rail, so a board first seen here opens
+ *  fitted to its width and scrolls only down. */
 export const boardsFor = (
   client: TendClientPort,
   stations: () => readonly TendBoardStation[],
 ): NonNullable<DeskProps["Boards"]> =>
-  function Boards({ address, boardId, onOpenCard, place, reachOf }) {
+  function Boards({ address, boardId, onOpenCard, place, focus, reachOf }) {
     const all = stations()
     const session =
       "session" in address
@@ -167,11 +169,13 @@ export const boardsFor = (
           address={address}
           stations={all}
           viewer={DESKTOP_HAND}
+          opening="width"
           resolveSession={resolveSession}
           {...(session === undefined ? {} : { session })}
           {...(boardId === undefined ? {} : { initialBoardId: boardId })}
           {...(onOpenCard === undefined ? {} : { onOpenCard })}
           {...(place === undefined ? {} : { place })}
+          {...(focus === undefined ? {} : { focus })}
           {...(reachOf === undefined ? {} : { reachOf })}
         />
         {refusal === undefined ? null : <Toast>{refusal}</Toast>}

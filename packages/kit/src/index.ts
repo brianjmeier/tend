@@ -223,6 +223,7 @@ export {
   type SessionOpening,
   type TendViewRuntime,
   type BoardAddress,
+  type BoardFocus,
   type FrameKind,
   type TendBoardStation,
   type TendBoardMachinePin,
