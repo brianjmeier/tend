@@ -1,4 +1,4 @@
-// refinement-items.ts — what Backlog publishes of a refinement prep for Day to read (DAY-03), and the two requests the prep travels on. Backlog owns the prep: the meeting it is for, the projects Brian put in it, the agent on each project and the presenting agent, and per ticket its spec state, blockers, the open questions its agent noted and the proposal waiting on Brian's Post; Day reads it, reminds, links and shows progress, and interprets nothing else. `prepare-refinement` is Day asking Backlog, on Brian's press, to set the prep up for a meeting with the projects he chose; `propose-action-points` is Backlog asking Day, on the presenting agent's word after the meeting, to propose Brian's own action points as Later rows he takes. One durable file under the publisher's state root, written on its tick and bounded. Imports decode, durable-file, private-state, published-items (types), text.
+// refinement-items.ts — what Backlog publishes of a refinement prep for Day to read (DAY-03), and the two requests the prep travels on. Backlog owns the prep: the meeting it is for, the projects Brian put in it, the agent on each project and the presenting agent, and per ticket its spec state, blockers, its assignee, the open questions its agent noted and the proposals waiting on Brian's Post; Day reads it, reminds, links and shows progress, and interprets nothing else. `prepare-refinement` is Day asking Backlog, on Brian's press, to set the prep up for a meeting with the projects he chose; `propose-action-points` is Backlog asking Day, on the presenting agent's word after the meeting, to propose Brian's own action points as Later rows he takes. One durable file under the publisher's state root, written on its tick and bounded. Imports decode, durable-file, private-state, published-items (types), text.
 
 import { join } from "node:path"
 
@@ -27,10 +27,10 @@ export type ActionPointsProposed = { proposed: number }
 
 /** An agent of the prep, by its session, and whether that session stands. */
 export type Agent = { sessionId: string; isAlive: boolean }
-/** The proposal waiting on a ticket for Brian's Post, in one word; empty while none waits. */
-export type ProposalWord = "" | "spec" | "split" | "move" | "update" | "comment" | "create"
-export const PROPOSAL_WORDS: readonly ProposalWord[] = ["", "spec", "split", "move", "update", "comment", "create"]
-export type RefinementTicket = { key: string; title: string; spec: SpecState; blockedBy: string[]; questions: string[]; proposal: ProposalWord }
+/** A proposal waiting on a ticket for Brian's Post, in one word; several stack on one ticket. `assign` gives the ticket to a member. */
+export type ProposalWord = "spec" | "split" | "move" | "assign" | "update" | "comment" | "create"
+export const PROPOSAL_WORDS: readonly ProposalWord[] = ["spec", "split", "move", "assign", "update", "comment", "create"]
+export type RefinementTicket = { key: string; title: string; assignee: string; spec: SpecState; blockedBy: string[]; questions: string[]; proposals: ProposalWord[] }
 /** One project's standing: specced, being specced, not specced; with open questions; with a proposal waiting; split into sub-issues. */
 export type Summary = { specced: number; speccing: number; none: number; open: number; proposed: number; split: number }
 export type RefinementProject = { name: string; agent: Agent | null; summary: Summary; tickets: RefinementTicket[] }
@@ -63,9 +63,13 @@ const isAgentOrNone = (value: unknown): value is Agent | null => value === null 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0
 const SUMMARY_KEYS: readonly (keyof Summary)[] = ["specced", "speccing", "none", "open", "proposed", "split"]
 const isSummary = (value: unknown): value is Summary => isRecord(value) && SUMMARY_KEYS.every((key) => isCount(value[key]))
+const NOBODY = ""
+const PROPOSALS_AT_MOST = 20
+const isAssignee = (value: unknown): value is string => value === NOBODY || boundedLine(value, TITLE_AT_MOST)
+const isProposals = (value: unknown): value is ProposalWord[] => Array.isArray(value) && value.length <= PROPOSALS_AT_MOST && value.every((word) => PROPOSAL_WORDS.includes(word as ProposalWord))
 const isTicket = (value: unknown): value is RefinementTicket =>
   isRecord(value) && boundedLine(value.key, KEY_AT_MOST) && boundedLine(value.title, TITLE_AT_MOST) && SPEC_STATES.includes(value.spec as SpecState) &&
-  isLines(value.blockedBy, BLOCKERS_AT_MOST, KEY_AT_MOST) && isLines(value.questions, QUESTIONS_AT_MOST, QUESTION_AT_MOST) && PROPOSAL_WORDS.includes(value.proposal as ProposalWord)
+  isLines(value.blockedBy, BLOCKERS_AT_MOST, KEY_AT_MOST) && isLines(value.questions, QUESTIONS_AT_MOST, QUESTION_AT_MOST) && isAssignee(value.assignee) && isProposals(value.proposals)
 const isProject = (value: unknown): value is RefinementProject =>
   isRecord(value) && boundedLine(value.name, TITLE_AT_MOST) && isAgentOrNone(value.agent) && isSummary(value.summary) && Array.isArray(value.tickets) && value.tickets.length <= TICKETS_AT_MOST && value.tickets.every(isTicket)
 
@@ -82,7 +86,8 @@ const boundedTicket = (ticket: RefinementTicket): RefinementTicket => ({
   spec: ticket.spec,
   blockedBy: ticket.blockedBy.slice(0, BLOCKERS_AT_MOST),
   questions: ticket.questions.slice(0, QUESTIONS_AT_MOST).map((question) => lineOf(question, QUESTION_AT_MOST)).filter((question) => question !== ""),
-  proposal: ticket.proposal,
+  assignee: lineOf(ticket.assignee, TITLE_AT_MOST),
+  proposals: ticket.proposals.slice(0, PROPOSALS_AT_MOST),
 })
 
 const boundedRefinement = (refinement: Refinement): Refinement => ({

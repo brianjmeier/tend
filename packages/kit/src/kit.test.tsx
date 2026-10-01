@@ -1061,6 +1061,27 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(chosen).toEqual(["publish"])
   })
 
+  test("a picks row on the phone's sheet opens its options to check, and its verb takes the picks", () => {
+    setScreenWidth(390)
+    const taken: (readonly string[])[] = []
+    const view = render(<Menu items={[{ label: "Start prep", picks: { options: [{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }], verb: "Start", onPick: (values) => taken.push(values) } }]} />)
+    fireEvent.click(view.getByRole("menuitem", { name: /Start prep/ }))
+    fireEvent.click(view.getByRole("menuitemcheckbox", { name: "Beta" }))
+    fireEvent.click(view.getByRole("menuitemcheckbox", { name: "Alpha" }))
+    fireEvent.click(view.getByRole("menuitem", { name: /^Start$/ }))
+    expect(taken).toEqual([["a", "b"]])
+  })
+
+  test("a picks row on the desktop menu opens its options beside it; checking keeps it open, the verb takes them", () => {
+    const taken: (readonly string[])[] = []
+    const view = render(<Menu items={[{ label: "Start prep", picks: { options: [{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }], verb: "Start", onPick: (values) => taken.push(values) } }]} />)
+    fireEvent.click(view.getByRole("menuitem", { name: /Start prep/ }))
+    expect((view.getByRole("menuitem", { name: /^Start$/ }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(view.getByRole("menuitemcheckbox", { name: "Beta" }))
+    fireEvent.click(view.getByRole("menuitem", { name: /^Start$/ }))
+    expect(taken).toEqual([["b"]])
+  })
+
   test("a disabled palette row stays printed, dimmed, and a press does nothing (ledger 249)", () => {
     let ran = 0
     const view = render(

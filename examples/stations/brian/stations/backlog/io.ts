@@ -1,7 +1,7 @@
 // io.ts — the store's Io from Tend's seams: the file, the ticket source (with a comment on an asked ticket answering the ask on every read), our own spec sessions off this station's roster and the builders off Workers' through the requests, the workers' find-or-create / send / stop / retire, the reports mailbox, the ledger. Imports asks, builders, filters, lanes (Io), memory, settings, sources/contract, lib/*. The only file beside station.ts that knows Tend.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { dirname } from "node:path"
+import { dirname, join } from "node:path"
 
 import type { StationProps, Tend } from "tend"
 
@@ -25,6 +25,10 @@ import type { Report } from "./memory"
 import type { BacklogDrawLike } from "./presentation"
 import type { Settings } from "./settings"
 import type { Clause, TicketSource } from "./sources/contract"
+import { decodeStacks, stacksOf } from "./stacks"
+import { loadDurableFileSync, saveDurableFile } from "./lib/durable-file"
+
+const STACKS_FILE = "backlog.proposals.json"
 
 export type BacklogTend = Tend<BacklogDrawLike, WorkerCard> & WorkerTend & ManagedCommandHost
 
@@ -74,9 +78,14 @@ export const backlogIo = (world: IoWorld): Io => {
     for (const { id, answer } of ticketAnswers(openAsksOf(asks), listed)) await quietly(settleAndDeliver(asks, current().tend.sessions, id, answer, stamp))
   }
 
+  const stacksFile = join(dirname(settings.statePath), STACKS_FILE)
+  const stored = loadDurableFileSync(stacksFile, { decode: decodeStacks, missing: () => ({}) })
+  const stacks = stacksOf(stored.ok ? stored.value : {}, (held) => saveDurableFile(stacksFile, held), now)
+
   return {
     settings,
     now,
+    stacks,
     file: {
       read: async (path) => {
         try { return await readFile(path, "utf8") } catch { return null }

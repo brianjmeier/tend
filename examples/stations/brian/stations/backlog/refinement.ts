@@ -2,7 +2,7 @@
 
 import { lines } from "./briefs"
 import type { Reading } from "./conversation"
-import type { Clause } from "./sources/contract"
+import type { Clause, Patch } from "./sources/contract"
 import { OPEN_STATUSES } from "./sources/contract"
 import type { Meeting, PrepareRefinement, ProposalWord, Refinement, RefinementProject, RefinementTicket, Summary } from "./lib/refinement-items"
 import { specStateOf } from "./published"
@@ -85,17 +85,36 @@ const PROPOSAL_WORD_OF: { readonly [K in Proposal["kind"]]: (draft: Extract<Prop
   spec: () => "spec",
   comment: () => "comment",
   create: (draft) => (draft.tickets.some((ticket) => ticket.parent !== undefined) ? "split" : "create"),
-  update: (draft) => (draft.patch.project === undefined ? "update" : "move"),
+  update: (draft) => updateWordOf(draft.patch),
 }
-export const proposalWordOf = (draft: Proposal | null): ProposalWord => (draft === null ? "" : (PROPOSAL_WORD_OF[draft.kind] as (draft: Proposal) => ProposalWord)(draft))
+/** An update names what it changes first: the project it moves to, the member it gives the ticket to, else any planning field. */
+const updateWordOf = (patch: Patch): ProposalWord => {
+  if (patch.project !== undefined) return "move"
+  return patch.assignee === undefined ? "update" : "assign"
+}
+export const proposalWordOf = (draft: Proposal): ProposalWord => (PROPOSAL_WORD_OF[draft.kind] as (draft: Proposal) => ProposalWord)(draft)
 
-const ticketOf = (prep: Prep) => (subject: Subject): RefinementTicket => ({
+/** Every proposal waiting on the ticket, the lane's held spec first, each in one word. */
+const proposalsOf = (subject: Subject): ProposalWord[] =>
+  [...(subject.memory.draft === null ? [] : [subject.memory.draft]), ...(subject.stacked ?? [])].map(proposalWordOf)
+
+/** The team's members by id, Brian under `me` too, as an assignee is named on a ticket. */
+export type Members = readonly { id: string; name: string; isMe: boolean }[]
+const NOBODY = ""
+const assigneeNameOf = (assignee: string | null, members: Members): string => {
+  if (assignee === null) return NOBODY
+  const member = members.find((each) => each.id === assignee || (assignee === "me" && each.isMe))
+  return member === undefined ? assignee : member.name
+}
+
+const ticketOf = (prep: Prep, members: Members) => (subject: Subject): RefinementTicket => ({
   key: subject.ticket.id,
   title: subject.ticket.title,
+  assignee: assigneeNameOf(subject.ticket.assignee, members),
   spec: specStateOf(subject),
   blockedBy: [...subject.ticket.blockedBy],
   questions: prep.questions[subject.ticket.id] ?? [],
-  proposal: proposalWordOf(subject.memory.draft),
+  proposals: proposalsOf(subject),
 })
 
 const countOf = (tickets: readonly RefinementTicket[], holds: (ticket: RefinementTicket) => boolean): number => tickets.filter(holds).length
@@ -105,17 +124,17 @@ const summaryOf = (tickets: readonly RefinementTicket[], subjects: readonly Subj
   speccing: countOf(tickets, (ticket) => ticket.spec === "speccing"),
   none: countOf(tickets, (ticket) => ticket.spec === "none"),
   open: countOf(tickets, (ticket) => ticket.questions.length > 0),
-  proposed: countOf(tickets, (ticket) => ticket.proposal !== ""),
+  proposed: countOf(tickets, (ticket) => ticket.proposals.length > 0),
   split: countOf(tickets, (ticket) => subjects.some((subject) => !subject.ticket.isGone && subject.ticket.parent === ticket.key)),
 })
 
 const agentOf = (sessionId: string | null, alive: ReadonlySet<string>) => (sessionId === null ? null : { sessionId, isAlive: alive.has(sessionId) })
 
-/** The prep as Backlog publishes it for Day: per project its agent, its tickets with their spec state, blockers, open questions and the proposal waiting, and the summary the meeting reads; no prep publishes none. */
-export const refinementOf = (prep: Prep | null, subjects: readonly Subject[], alive: ReadonlySet<string>, at: number): Refinement => {
+/** The prep as Backlog publishes it for Day: per project its agent, its tickets with their spec state, blockers, assignee, open questions and the proposals waiting, and the summary the meeting reads; no prep publishes none. */
+export const refinementOf = (prep: Prep | null, subjects: readonly Subject[], alive: ReadonlySet<string>, at: number, members: Members = []): Refinement => {
   if (prep === null) return { publishedAt: at, meeting: null, presenter: null, isFollowedUp: false, projects: [] }
   const projects = prep.projects.map((project): RefinementProject => {
-    const tickets = subjectsOf(project, subjects).map(ticketOf(prep))
+    const tickets = subjectsOf(project, subjects).map(ticketOf(prep, members))
     return { name: project.name, agent: agentOf(project.agent, alive), summary: summaryOf(tickets, subjects), tickets }
   })
   return { publishedAt: at, meeting: prep.meeting, presenter: agentOf(prep.presenter, alive), isFollowedUp: prep.isFollowedUp, projects }
@@ -123,7 +142,7 @@ export const refinementOf = (prep: Prep | null, subjects: readonly Subject[], al
 
 /* ——— what each agent is told ——— */
 
-const ONLY_PROPOSES = "Every write you make waits for the person as a proposal on its ticket — they post or discard it on Backlog's desk; nothing you do changes the tracker by itself. A ticket holds one proposal at a time: once one waits there, wait for the person before proposing another on it."
+const ONLY_PROPOSES = "A spec you write once the person agreed it in this conversation goes straight onto the ticket. Every other write — a split, a move, a reassignment, a cycle, an estimate, a comment — waits for the person as a proposal on its ticket, posted or discarded on Backlog's desk; several can wait on one ticket at once."
 
 const readingLines = (reading: Reading) =>
   reading.checkout === null
@@ -136,9 +155,9 @@ const scopeLine = (project: PrepProject) =>
   project.tickets.length === 0 ? `Your project is "${project.name}": every open ticket in it.` : `Your project is "${project.name}", and only these tickets: ${project.tickets.join(", ")}.`
 
 const VERBS = (context: string) => [
-  `- \`actions.${context}.refinement\` lists your project's tickets with their spec state, blockers, open questions and what waits on each; \`actions.${context}.read\` reads one ticket whole, \`actions.${context}.search\` finds duplicates.`,
-  `- \`actions.${context}.writeSpec\` with \`{id, spec}\` once the person agrees a spec: it waits for them to post.`,
-  `- \`actions.${context}.split\` with \`{id, children}\` to split a ticket into sub-issues, one per pull request; \`actions.${context}.update\` with \`{id, patch: {project}}\` to move it to another project, \`{cycle}\` or \`{estimate}\` to plan it.`,
+  `- \`actions.${context}.refinement\` lists your project's tickets with their assignee, spec state, blockers, open questions and what waits on each, and the team's members by name and id; \`actions.${context}.read\` reads one ticket whole, \`actions.${context}.search\` finds duplicates.`,
+  `- \`actions.${context}.writeSpec\` with \`{id, spec}\` once the person agrees a spec: it is posted on the ticket as a comment, specced.`,
+  `- \`actions.${context}.split\` with \`{id, children}\` to split a ticket into sub-issues, one per pull request; \`actions.${context}.update\` with \`{id, patch: {project}}\` to move it to another project, \`{assignee: <member id>}\` to give it to someone, \`{cycle}\` or \`{estimate}\` to plan it.`,
   `- \`actions.${context}.noteQuestions\` with \`{id, questions}\` for the questions still open on a ticket, so the person sees them before the meeting; an empty list once they are answered.`,
 ]
 
@@ -173,18 +192,22 @@ export const presenterBrief = (prep: Prep, context: string) => lines([
 export const followUpBrief = (meeting: Meeting, context: string) => lines([
   `"${meeting.title}" ended at ${new Date(meeting.end).toISOString()}. Read its transcript with your Fireflies tools — the meeting of that title starting ${new Date(meeting.start).toISOString()}; if it is not there yet, say so and end your turn.`,
   "Turn what was decided into proposals, each through Backlog's verbs, so the person takes them one by one:",
-  `- a spec or a change to one: \`actions.${context}.writeSpec\`; cycle and project assignments and estimates: \`actions.${context}.update\`; splits: \`actions.${context}.split\`; a new ticket: a split of the ticket it came from, or an action point for the person to file.`,
-  `- the person's own action points: \`actions.${context}.proposeActionPoints\`. Action points other people took: list them on your board, they are not the person's to do.`,
+  `- a spec, or a change to one: draft it here and write it with \`actions.${context}.writeSpec\` once the person agrees; cycle and project assignments, estimates and who takes a ticket ("Tiago will take THE-21" is \`{assignee: <Tiago's member id>}\`): \`actions.${context}.update\`; splits: \`actions.${context}.split\`; a new ticket: a split of the ticket it came from, or an action point for the person to file.`,
+  `- the person's own action points: \`actions.${context}.proposeActionPoints\`.`,
+  `- action points other people took: list each on your board; where one is about a ticket, also \`actions.${context}.comment\` on that ticket naming who and what ("Tiago: check the Linear API limits before Thursday") — it waits for the person's Post like every other write.`,
   "Draw the outcome on your board beside what you presented: decided, proposed, still open. Then tell the person here, in a few lines, what waits for them.",
 ])
 
 /** What an agent of the prep may reach: Backlog's reads, its proposing verbs, and its own session and board. Everything else is refused by the daemon. */
 export const refinementGrants = (sessionId: string, context: string, isPresenting: boolean) => [
-  { operations: ["read", "search", "refinement", "writeSpec", "split", "update", "noteQuestions", ...(isPresenting ? ["proposeActionPoints"] : [])].map((action) => `actions.${context}.${action}`), resources: ["@action"] },
+  { operations: ["read", "search", "refinement", "writeSpec", "split", "update", "comment", "noteQuestions", ...(isPresenting ? ["proposeActionPoints"] : [])].map((action) => `actions.${context}.${action}`), resources: ["@action"] },
   { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]
 
 /** A refinement as an agent reads it: every project of the prep, or the agent's own. */
-export const readFor = (refinement: Refinement, project: PrepProject | undefined) =>
-  ({ meeting: refinement.meeting, projects: project === undefined ? refinement.projects : refinement.projects.filter((each) => each.name === project.name) })
+export const readFor = (refinement: Refinement, project: PrepProject | undefined, members: Members) => ({
+  meeting: refinement.meeting,
+  projects: project === undefined ? refinement.projects : refinement.projects.filter((each) => each.name === project.name),
+  members: members.map((member) => ({ id: member.id, name: member.name })),
+})

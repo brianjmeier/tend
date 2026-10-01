@@ -6,10 +6,11 @@ import type { DrawnRow } from "./presentation"
 
 export const SPEC_WORD: Readonly<Record<SpecState, string>> = { none: "No spec", speccing: "Speccing", specced: "Specced" }
 
-export const PROPOSAL_WORD: Readonly<Record<Exclude<ProposalWord, "">, string>> = {
+export const PROPOSAL_WORD: Readonly<Record<ProposalWord, string>> = {
   spec: "Spec ready",
   split: "Split proposed",
   move: "Move proposed",
+  assign: "Reassign proposed",
   update: "Update proposed",
   comment: "Comment proposed",
   create: "Tickets proposed",

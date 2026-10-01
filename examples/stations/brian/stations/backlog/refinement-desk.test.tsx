@@ -38,8 +38,8 @@ const REFINEMENT: Refinement = {
 		agent: { sessionId: "s-deadlines", isAlive: true },
 		summary: { specced: 1, speccing: 0, none: 1, open: 1, proposed: 1, split: 0 },
 		tickets: [
-			{ key: "THE-1", title: "Emit Deadline events", spec: "specced", blockedBy: [], questions: [], proposal: "" },
-			{ key: "THE-2", title: "Deadline digest", spec: "none", blockedBy: ["THE-1"], questions: ["Weekly or daily?"], proposal: "split" },
+			{ key: "THE-1", title: "Emit Deadline events", spec: "specced", blockedBy: [], questions: [], assignee: "Brian", proposals: [] },
+			{ key: "THE-2", title: "Deadline digest", spec: "none", blockedBy: ["THE-1"], questions: ["Weekly or daily?"], assignee: "Alan", proposals: ["split", "assign"] },
 		],
 	}],
 };
@@ -63,7 +63,7 @@ const mount = (draw: BacklogDrawLike) => {
 	return { view, opened };
 };
 
-test("a prep draws a plate per project — the summary as its facts — and each ticket with its spec state, blockers, questions and the proposal waiting", () => {
+test("a prep draws a plate per project — the summary as its facts — and each ticket with its assignee, spec state, blockers, questions and every proposal waiting", () => {
 	const { view } = mount({ ...drawOf(world), refinement: REFINEMENT });
 	expect(view.container.textContent).toContain("Sprint Grooming");
 	const project = view.container.querySelector("[data-refinement-project='Deadlines']") as HTMLElement;
@@ -74,6 +74,8 @@ test("a prep draws a plate per project — the summary as its facts — and each
 	expect(digest.textContent).toContain("Blocked by THE-1");
 	expect(digest.textContent).toContain("Weekly or daily?");
 	expect(digest.textContent).toContain("Split proposed");
+	expect(digest.textContent).toContain("Reassign proposed");
+	expect(digest.querySelector("[data-assignee]")!.textContent).toBe("Alan");
 });
 
 test("the project's glyph opens its agent beside, the presenter's its board, a ticket's its desk", () => {

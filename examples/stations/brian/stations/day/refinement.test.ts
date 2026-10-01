@@ -43,8 +43,8 @@ const PREP: Refinement = {
     name: "Deadlines", agent: { sessionId: "s-deadlines", isAlive: true },
     summary: { specced: 1, speccing: 0, none: 1, open: 1, proposed: 1, split: 1 },
     tickets: [
-      { key: "THE-1", title: "Emit", spec: "specced", blockedBy: [], questions: [], proposal: "" },
-      { key: "THE-2", title: "Digest", spec: "none", blockedBy: ["THE-1"], questions: ["Weekly or daily?", "Who reads it?"], proposal: "split" },
+      { key: "THE-1", title: "Emit", spec: "specced", blockedBy: [], questions: [], assignee: "Brian", proposals: [] },
+      { key: "THE-2", title: "Digest", spec: "none", blockedBy: ["THE-1"], questions: ["Weekly or daily?", "Who reads it?"], assignee: "Alan", proposals: ["split", "assign", "split"] },
     ],
   }],
 }
@@ -96,7 +96,7 @@ describe("reminding, never starting", () => {
     expect(early).toHaveLength(1)
     const [row] = early
     expect(row).toMatchObject({ station: { title: "Day" }, title: `Sprint Grooming · ${clock.dateOf(MEETING.start)} 10:00`, word: "Prep not started", headline: "1 ticket not specced in 1 project", canDismiss: true })
-    expect(row!.menu).toEqual([{ label: "Start prep", action: "prepareRefinement", subject: String(MEETING.start), choice: { field: "project", options: [{ value: "Deadlines", label: "Deadlines" }, { value: "Billing", label: "Billing" }] } }])
+    expect(row!.menu).toEqual([{ label: "Start prep", action: "prepareRefinement", subject: String(MEETING.start), picks: { field: "projects", verb: "Start with these", options: [{ value: "Deadlines", label: "Deadlines" }, { value: "Billing", label: "Billing" }] } }])
     expect(row!.hop.lead).toEqual({ label: "Open Backlog by project", to: { kind: "desk", context: "backlog", desk: "refinement" }, compose: "" })
     expect(row!.hop.others[0]!.compose).toContain('prep blocks named "Sprint Grooming prep"')
     const later = refinementRowsOf(inputs({ now: MEETING.start - 30 * 60_000 }))
@@ -110,29 +110,31 @@ describe("reminding, never starting", () => {
 })
 
 describe("Brian starts it, Day asks Backlog", () => {
-  test("a project is asked once; the reminder says what was asked and offers only the rest", () => {
-    const asked = askPrep([], MEETING, "Deadlines", at("01", "10:00"))
-    expect(asked.opening).toEqual({ id: asked.asks[0]!.id, kind: "prepare-refinement", input: { meeting: MEETING, projects: ["Deadlines"] } })
-    expect(() => askPrep(asked.asks, MEETING, "Deadlines", at("01", "10:01"))).toThrow("Backlog was already asked to prepare Deadlines for Sprint Grooming.")
+  test("several projects are started with one press, each asked once; the reminder says what was asked and offers only the rest", () => {
+    const both = askPrep([], MEETING, ["Deadlines", "Billing"], at("01", "10:00"))
+    expect(both.opening).toEqual({ id: both.asks[0]!.id, kind: "prepare-refinement", input: { meeting: MEETING, projects: ["Deadlines", "Billing"] } })
+    expect(() => askPrep(both.asks, MEETING, ["Billing", "Deadlines"], at("01", "10:01"))).toThrow("Backlog was already asked to prepare Billing, Deadlines for Sprint Grooming.")
+    expect(askPrep(both.asks, MEETING, ["Billing", "Relay"], at("01", "10:01")).opening.input.projects).toEqual(["Relay"])
+    const asked = askPrep([], MEETING, ["Deadlines"], at("01", "10:00"))
     const [row] = refinementRowsOf(inputs({ now: MEETING.start - 2 * HOUR, asks: asked.asks }))
     expect(row).toMatchObject({ word: "Asked Backlog", headline: "Preparing Deadlines" })
-    expect(row!.menu[0]!.choice!.options).toEqual([{ value: "Billing", label: "Billing" }])
+    expect(row!.menu[0]!.picks!.options).toEqual([{ value: "Billing", label: "Billing" }])
   })
 
   test("Backlog's answers are read in; a refusal is a Backlog row Brian can start again from, and the request is forgotten either way", () => {
-    const one = askPrep([], MEETING, "Deadlines", at("01", "10:00"))
-    const two = askPrep(one.asks, MEETING, "Billing", at("01", "10:00"))
+    const one = askPrep([], MEETING, ["Deadlines"], at("01", "10:00"))
+    const two = askPrep(one.asks, MEETING, ["Billing"], at("01", "10:00"))
     const heard = heardPreps(two.asks, new Map([[one.opening.id, { state: "settled" }], [two.opening.id, { state: "refused", refusal: "No checkout." }]]), at("01", "10:05"))
     expect(heard.heard.sort()).toEqual([one.opening.id, two.opening.id].sort())
-    expect(heard.asks.map((ask) => [ask.project, ask.state, ask.reason])).toEqual([["Deadlines", "prepared", ""], ["Billing", "refused", "No checkout."]])
+    expect(heard.asks.map((ask) => [ask.projects, ask.state, ask.reason])).toEqual([[["Deadlines"], "prepared", ""], [["Billing"], "refused", "No checkout."]])
     const refused = refinementRowsOf(inputs({ asks: heard.asks })).find((row) => row.word === "Not prepared")!
     expect(refused).toMatchObject({ station: { title: "Backlog" }, title: "Billing for Sprint Grooming", headline: "No checkout." })
-    expect(refused.menu[0]!.choice!.options).toEqual([{ value: "Billing", label: "Billing" }])
-    expect(askPrep(heard.asks, MEETING, "Billing", at("01", "10:10")).asks.find((ask) => ask.project === "Billing")!.state).toBe("asked")
+    expect(refused.menu[0]!.picks!.options).toEqual([{ value: "Billing", label: "Billing" }])
+    expect(askPrep(heard.asks, MEETING, ["Billing"], at("01", "10:10")).asks.find((ask) => ask.projects.includes("Billing"))!.state).toBe("asked")
   })
 
   test("an ask the daemon no longer holds is opened again; asks for meetings a day past are let go", () => {
-    const asked = askPrep([], MEETING, "Deadlines", at("01", "10:00"))
+    const asked = askPrep([], MEETING, ["Deadlines"], at("01", "10:00"))
     expect(reopeningsOf(asked.asks, new Set())).toEqual([asked.opening])
     expect(reopeningsOf(asked.asks, new Set([asked.opening.id]))).toEqual([])
     expect(keptAsks(asked.asks, MEETING.end + 25 * HOUR)).toEqual([])
@@ -149,6 +151,15 @@ describe("what the prep needs from Brian, in Backlog's group", () => {
     const split = rows.find((row) => row.word === "Split proposed")!
     expect(split.hop.lead).toEqual({ label: "Open in Backlog", to: { kind: "desk", context: "backlog", desk: "THE-2" }, compose: "" })
     expect(split.hop.others[0]!.label).toBe("Talk to the Deadlines agent")
+  })
+
+  test("proposals stacked on one ticket are a row each, a reassignment among them, each with its own stable id", () => {
+    const rows = refinementRowsOf(inputs({ refinement: PREP })).filter((row) => row.id.startsWith("refinement-proposal"))
+    expect(rows.map((row) => [row.id, row.word])).toEqual([
+      ["refinement-proposal:THE-2:split:0", "Split proposed"],
+      ["refinement-proposal:THE-2:assign:0", "Reassign proposed"],
+      ["refinement-proposal:THE-2:split:1", "Split proposed"],
+    ])
   })
 
   test("an agent that is archived is still named on the hop, disabled saying so", () => {

@@ -1,4 +1,4 @@
-// refinement.ts — Day's side of a backlog refinement (DAY-03, Brian's answers of 2026-10-01). Day recognises the meeting by a title pattern (a setting, `sprint grooming` by default) and never starts the prep itself: ahead of the meeting it reminds Brian, more often the heavier the speccing looks (Backlog's unspecced tickets and the projects they sit in), and he starts it from the reminder, one project at a time — Day then asks Backlog through `prepare-refinement`, and Backlog owns the agents. What needs Brian before and at the meeting comes from what Backlog publishes of the prep: an open question or a proposal waiting is a row in Backlog's group with a hop to the agent on it; at the meeting, one summary row per project opens Backlog by project. Day also files the presenting agent's action points for Brian as Later proposals, and shows the prep's progress on a block named for the meeting. No Tend import; nothing here reaches node.
+// refinement.ts — Day's side of a backlog refinement (DAY-03, Brian's answers of 2026-10-01). Day recognises the meeting by a title pattern (a setting, `sprint grooming` by default) and never starts the prep itself: ahead of the meeting it reminds Brian, more often the heavier the speccing looks (Backlog's unspecced tickets and the projects they sit in), and he starts it from the reminder with the projects he picks — Day then asks Backlog through `prepare-refinement`, and Backlog owns the agents. What needs Brian before and at the meeting comes from what Backlog publishes of the prep: an open question or a proposal waiting is a row in Backlog's group with a hop to the agent on it; at the meeting, one summary row per project opens Backlog by project. Day also files the presenting agent's action points for Brian as Later proposals, and shows the prep's progress on a block named for the meeting. No Tend import; nothing here reaches node.
 
 import { eligibleMeetings, type CalendarOccurrence } from "./calendar/occurrence"
 import type { Item, Items } from "./lib/published-items"
@@ -61,19 +61,24 @@ export const remindersDue = (meeting: Meeting, weight: Weight, now: Instant): nu
 
 /* ——— what Day asked Backlog ——— */
 
-/** One project Brian put in a meeting's prep, as Day asked it: asked, prepared once Backlog answered, refused with Backlog's reason. */
-export type RefinementAsk = { id: string; meeting: Meeting; project: string; state: "asked" | "prepared" | "refused"; reason: string; at: Instant }
+/** The projects Brian put in a meeting's prep with one press, as Day asked them: asked, prepared once Backlog answered, refused with Backlog's reason. */
+export type RefinementAsk = { id: string; meeting: Meeting; projects: string[]; state: "asked" | "prepared" | "refused"; reason: string; at: Instant }
 export type Opening = { id: string; kind: string; input: PrepareRefinement }
 
-const askIdOf = (meeting: Meeting, project: string): string => `refinement-${stableIdOf(`${meeting.start}:${project}`)}`
-const openingOf = (ask: RefinementAsk): Opening => ({ id: ask.id, kind: PREPARE_REFINEMENT, input: { meeting: ask.meeting, projects: [ask.project] } })
+const askIdOf = (meeting: Meeting, projects: readonly string[]): string => `refinement-${stableIdOf(`${meeting.start}:${[...projects].sort().join("\n")}`)}`
+const openingOf = (ask: RefinementAsk): Opening => ({ id: ask.id, kind: PREPARE_REFINEMENT, input: { meeting: ask.meeting, projects: ask.projects } })
 
-/** Brian's start of one project: asked of Backlog once; asked again only after Backlog refused it. */
-export const askPrep = (asks: readonly RefinementAsk[], meeting: Meeting, project: string, at: Instant): { asks: RefinementAsk[]; opening: Opening } => {
-  const id = askIdOf(meeting, project)
-  const standing = asks.find((ask) => ask.id === id)
-  if (standing !== undefined && standing.state !== "refused") throw new Error(`Backlog was already asked to prepare ${project} for ${meeting.title}.`)
-  const ask: RefinementAsk = { id, meeting, project, state: "asked", reason: "", at }
+/** The projects of a meeting already asked of Backlog and not refused. */
+const askedFor = (asks: readonly RefinementAsk[], meeting: Meeting): Set<string> =>
+  new Set(asks.filter((ask) => ask.meeting.start === meeting.start && ask.state !== "refused").flatMap((ask) => ask.projects))
+
+/** Brian's start, with the projects he picked: each asked of Backlog once, again only after Backlog refused it; all asked already is refused saying so. */
+export const askPrep = (asks: readonly RefinementAsk[], meeting: Meeting, picked: readonly string[], at: Instant): { asks: RefinementAsk[]; opening: Opening } => {
+  const asked = askedFor(asks, meeting)
+  const projects = [...new Set(picked)].filter((project) => !asked.has(project))
+  if (projects.length === 0) throw new Error(`Backlog was already asked to prepare ${picked.join(", ")} for ${meeting.title}.`)
+  const id = askIdOf(meeting, projects)
+  const ask: RefinementAsk = { id, meeting, projects, state: "asked", reason: "", at }
   return { asks: [...asks.filter((each) => each.id !== id), ask], opening: openingOf(ask) }
 }
 
@@ -111,10 +116,10 @@ export type RefinementInputs = {
 
 export const REFINEMENT_DESK = "refinement"
 export const PREPARE_PRESS = "prepareRefinement"
-/** Start prep, as the reminder's menu presses it: the meeting by its start, and the one project chosen. */
+/** Start prep, as the reminder's menu presses it: the meeting by its start, and the projects picked. */
 export const prepareRefinementInput = {
   id: { type: "string", description: "The meeting, by its start as the reminder names it." },
-  project: { type: "string", description: "The project to put in the prep, as Backlog publishes it." },
+  projects: { type: "array", items: "string", description: "The projects to put in the prep, as Backlog publishes them." },
 } as const
 
 const deskHop = (stations: RefinementInputs["stations"], label: string, desk: string): Hop => ({ label, to: { kind: "desk", context: stations.backlog.id, desk }, compose: "" })
@@ -127,12 +132,12 @@ const whenOf = (inputs: RefinementInputs, at: Instant): string => `${inputs.cloc
 
 const startPrepOf = (meeting: Meeting, projects: readonly string[]): DrawnMenuItem[] => {
   if (projects.length === 0) return [{ label: "Start prep", action: PREPARE_PRESS, subject: String(meeting.start), reason: "Backlog publishes no project to prepare." }]
-  return [{ label: "Start prep", action: PREPARE_PRESS, subject: String(meeting.start), choice: { field: "project", options: projects.map((project) => ({ value: project, label: project })) } }]
+  return [{ label: "Start prep", action: PREPARE_PRESS, subject: String(meeting.start), picks: { field: "projects", verb: "Start with these", options: projects.map((project) => ({ value: project, label: project })) } }]
 }
 
 /** The projects Brian may still start: those Backlog lists, less the ones asked and not refused. */
 const startableOf = (inputs: RefinementInputs, meeting: Meeting): string[] => {
-  const asked = new Set(inputs.asks.filter((ask) => ask.meeting.start === meeting.start && ask.state !== "refused").map((ask) => ask.project))
+  const asked = askedFor(inputs.asks, meeting)
   return inputs.items.items.filter(isProject).map((project) => project.title).filter((project) => !asked.has(project))
 }
 
@@ -143,7 +148,7 @@ const reminderRowsOf = (inputs: RefinementInputs): NeedRow[] => {
   const weight = weightOf(inputs.items)
   const due = remindersDue(meeting, weight, inputs.now)
   if (due === 0) return []
-  const asked = inputs.asks.filter((ask) => ask.meeting.start === meeting.start && ask.state === "asked").map((ask) => ask.project)
+  const asked = inputs.asks.filter((ask) => ask.meeting.start === meeting.start && ask.state === "asked").flatMap((ask) => ask.projects)
   const title = `${meeting.title} · ${whenOf(inputs, meeting.start)}`
   const word = asked.length === 0 ? "Prep not started" : "Asked Backlog"
   const headline = asked.length === 0 ? `${countWord(weight.tickets, "ticket")} not specced in ${countWord(weight.projects.length, "project")}` : `Preparing ${asked.join(", ")}`
@@ -156,7 +161,7 @@ const reminderRowsOf = (inputs: RefinementInputs): NeedRow[] => {
 }
 
 const ticketTitleOf = (ticket: RefinementTicket): string => `${ticket.key} · ${ticket.title}`
-const PROPOSED_WORDS: Readonly<Record<Exclude<ProposalWord, "">, string>> = { spec: "Spec ready", split: "Split proposed", move: "Move proposed", update: "Update proposed", comment: "Comment proposed", create: "Tickets proposed" }
+const PROPOSED_WORDS: Readonly<Record<ProposalWord, string>> = { spec: "Spec ready", split: "Split proposed", move: "Move proposed", assign: "Reassign proposed", update: "Update proposed", comment: "Comment proposed", create: "Tickets proposed" }
 
 /** An open question an agent noted on a ticket: its agent is ↗, the ticket on Backlog's desk in ⋯. */
 const questionRowOf = (inputs: RefinementInputs, project: RefinementProject, ticket: RefinementTicket): NeedRow => {
@@ -171,8 +176,8 @@ const questionRowOf = (inputs: RefinementInputs, project: RefinementProject, tic
 }
 
 /** A proposal an agent made on a ticket waits for Post on Backlog's desk: ↗ is that desk, the agent in ⋯. */
-const proposalRowOf = (inputs: RefinementInputs, project: RefinementProject, ticket: RefinementTicket, proposal: Exclude<ProposalWord, "">): NeedRow => ({
-  id: `refinement-proposal:${ticket.key}:${proposal}`, station: inputs.stations.backlog, title: ticketTitleOf(ticket), word: PROPOSED_WORDS[proposal], headline: "Post or discard it on Backlog", at: inputs.refinement.publishedAt,
+const proposalRowOf = (inputs: RefinementInputs, project: RefinementProject, ticket: RefinementTicket, proposal: ProposalWord, nth: number): NeedRow => ({
+  id: `refinement-proposal:${ticket.key}:${proposal}:${nth}`, station: inputs.stations.backlog, title: ticketTitleOf(ticket), word: PROPOSED_WORDS[proposal], headline: "Post or discard it on Backlog", at: inputs.refinement.publishedAt,
   isBlocked: false, target: "", lead: null, menu: [],
   hop: { lead: deskHop(inputs.stations, "Open in Backlog", ticket.key), others: [agentHop(`Talk to the ${project.name} agent`, project.agent, `About your proposal on ${ticket.key}: `), inputs.talkToDay(`About the ${proposal} proposed on ${ticket.key} in the refinement prep: `)] },
   canDismiss: true, canSnooze: true, severity: "needs",
@@ -180,7 +185,7 @@ const proposalRowOf = (inputs: RefinementInputs, project: RefinementProject, tic
 
 const ticketRowsOf = (inputs: RefinementInputs): NeedRow[] => inputs.refinement.projects.flatMap((project) => project.tickets.flatMap((ticket) => [
   ...(ticket.questions.length === 0 ? [] : [questionRowOf(inputs, project, ticket)]),
-  ...(ticket.proposal === "" ? [] : [proposalRowOf(inputs, project, ticket, ticket.proposal)]),
+  ...ticket.proposals.map((proposal, index) => proposalRowOf(inputs, project, ticket, proposal, ticket.proposals.slice(0, index).filter((each) => each === proposal).length)),
 ]))
 
 /** A project's summary in the meeting's words: what is specced, open and split. */
@@ -206,9 +211,9 @@ const summaryRowsOf = (inputs: RefinementInputs): NeedRow[] => {
 
 /** A start Backlog refused (the refusal audit): its reason, Talk to Day — nobody waits on it, so it dismisses. */
 const refusedRowsOf = (inputs: RefinementInputs): NeedRow[] => inputs.asks.filter((ask) => ask.state === "refused").map((ask) => ({
-  id: `refinement-refused:${ask.id}:${stableIdOf(ask.reason)}`, station: inputs.stations.backlog, title: `${ask.project} for ${ask.meeting.title}`, word: "Not prepared", headline: ask.reason, at: ask.at,
-  isBlocked: false, target: "", lead: null, menu: startPrepOf(ask.meeting, [ask.project]),
-  hop: { lead: inputs.talkToDay(`Backlog did not prepare ${ask.project} for ${ask.meeting.title}: ${ask.reason} `), others: [] },
+  id: `refinement-refused:${ask.id}:${stableIdOf(ask.reason)}`, station: inputs.stations.backlog, title: `${ask.projects.join(", ")} for ${ask.meeting.title}`, word: "Not prepared", headline: ask.reason, at: ask.at,
+  isBlocked: false, target: "", lead: null, menu: startPrepOf(ask.meeting, ask.projects),
+  hop: { lead: inputs.talkToDay(`Backlog did not prepare ${ask.projects.join(", ")} for ${ask.meeting.title}: ${ask.reason} `), others: [] },
   canDismiss: true, canSnooze: true, severity: "needs",
 }))
 

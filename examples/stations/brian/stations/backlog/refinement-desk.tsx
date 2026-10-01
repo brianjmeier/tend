@@ -1,4 +1,4 @@
-import { Chip, type DeskProps, EmptyState, IconButton, Plate } from "tend/kit";
+import { Chip, type DeskProps, EmptyState, Icon, IconButton, Plate } from "tend/kit";
 
 import type { RefinementProject, RefinementTicket } from "./lib/refinement-items";
 import type { BacklogDrawLike, DrawnRow } from "./presentation";
@@ -16,12 +16,13 @@ function TicketLine({ ticket, open }: { readonly ticket: RefinementTicket; reado
 			<span className="font-mono text-fact text-muted">{ticket.key}</span>
 			<span className="flex min-w-0 flex-col gap-1">
 				<span className="truncate text-row-title text-ink">{ticket.title}</span>
+				{ticket.assignee === "" ? null : <span data-assignee="" className="inline-flex items-center gap-1 text-meta text-muted"><Icon name="users" size={11} />{ticket.assignee}</span>}
 				{ticket.blockedBy.length === 0 ? null : <span data-blocked="" className="text-meta text-amber">Blocked by {ticket.blockedBy.join(", ")}</span>}
 				{ticket.questions.map((question) => <span key={question} data-question="" className="text-meta text-muted">? {question}</span>)}
 			</span>
 			<span className="inline-flex items-center gap-2">
 				<Chip mono={false} tone={SPEC_TONE[ticket.spec]}>{SPEC_WORD[ticket.spec]}</Chip>
-				{ticket.proposal === "" ? null : <Chip mono={false} tone="amber" data-proposal={ticket.proposal}>{PROPOSAL_WORD[ticket.proposal]}</Chip>}
+				{ticket.proposals.map((proposal, index) => <Chip key={`${proposal}:${index}`} mono={false} tone="amber" data-proposal={proposal}>{PROPOSAL_WORD[proposal]}</Chip>)}
 				<IconButton name="arrow_ur" label={`Open ${ticket.key}`} size={14} tone="faint" onClick={() => open(ticket.key)} />
 			</span>
 		</div>
@@ -45,7 +46,7 @@ function ProjectPlate({ project, stage }: { readonly project: RefinementProject;
 
 function RowLine({ row, open }: { readonly row: DrawnRow; readonly open: (key: string) => void }) {
 	const spec = specStateOfRow(row);
-	return <TicketLine ticket={{ key: row.id, title: row.title, spec, blockedBy: [...row.blockedBy], questions: [], proposal: "" }} open={open} />;
+	return <TicketLine ticket={{ key: row.id, title: row.title, spec, blockedBy: [...row.blockedBy], questions: [], assignee: row.isMine ? "You" : "", proposals: [] }} open={open} />;
 }
 
 export function RefinementDesk({ draw, stage }: Pick<DeskProps<BacklogDrawLike>, "draw" | "stage">) {

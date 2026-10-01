@@ -7,6 +7,7 @@ import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Landed,
 import { PLATE_OF_STATUS } from "./page"
 import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, postedSpecOf, stampOf, stops, waits, type Holds, type PostedSpec } from "./rules"
 import type { Priority, Status } from "./sources/contract"
+import type { Stacked } from "./stacks"
 
 export type { PostedSpec } from "./rules"
 
@@ -37,7 +38,8 @@ export type Row = {
   isSpecced: boolean; changedSinceSpec: boolean
   /** The worker's last word on landing its work — landed or held, by which lane at which stamp, and why — as the headline says it; null before any. */
   landing: Landed<LaneName> | null
-  question: string | null; draft: Proposal | null; instruction: string | null
+  /** `draft` is what Post takes first: the lane's held spec, else the first stacked write; `stacked` every held write waiting on the ticket (stacks.ts). */
+  question: string | null; draft: Proposal | null; stacked: readonly Stacked[]; instruction: string | null
   sessions: Partial<Record<LaneName, Session>>
   /** The session the ticket is with now: the running one, else the latest. */
   session: Session | null
@@ -49,7 +51,12 @@ const asksYou: Holds     = (s) => s.memory.question !== null
 const isPending: Holds   = (s) => s.memory.pending !== null
 const isUnspecced: Holds = (s) => !isSpeccedFor(s)
 const gaveUpHeadline = (s: Subject): string => `Failed ${s.memory.failedCount} times`
-const hasDraft: Holds    = (s) => s.memory.draft !== null
+const NOTHING_STACKED: readonly Stacked[] = []
+const stackedOf = (s: Subject): readonly Stacked[] => s.stacked ?? NOTHING_STACKED
+/** What waits on the ticket for Post, the lane's held spec first. */
+const waitingOf = (s: Subject): Proposal[] => [...(s.memory.draft === null ? [] : [s.memory.draft]), ...stackedOf(s)]
+const firstWaitingOf = (s: Subject): Proposal | null => waitingOf(s)[0] ?? null
+const hasDraft: Holds    = (s) => waitingOf(s).length > 0
 const isBlocked: Holds   = (s) => s.ticket.blockedBy.length > 0
 const isInReview: Holds  = (s) => s.ticket.status === "inReview"
 /** A builder sent it back: unspecced, with the builder's questions remembered and no press or worker on it yet. */
@@ -74,6 +81,11 @@ const DRAFT_HEADLINES: Readonly<{ [K in Proposal["kind"]]: (draft: Extract<Propo
   spec: () => "Spec ready",
 }
 const draftHeadline = (draft: Proposal | null) => (draft === null ? "" : heldWordOf((DRAFT_HEADLINES[draft.kind] as (draft: Proposal) => string)(draft), draft))
+/** The first waiting proposal's headline, and how many more wait behind it. */
+const waitingHeadline = (s: Subject) => {
+  const more = waitingOf(s).length - 1
+  return [draftHeadline(firstWaitingOf(s)), ...(more > 0 ? [`${more} more waiting`] : [])].join(" · ")
+}
 
 type Situation = { holds: Holds; press: Press; headline: (s: Subject, me: string) => string; tone: Tone; state: RowState }
 
@@ -88,7 +100,7 @@ export const SITUATIONS: Situation[] = [
   { holds: isMuted,                          press: "unmute", headline: () => "Not now",                          tone: "none", state: "resting" },
   { holds: isPending,                        press: "stop",   headline: pendingHeadline,                          tone: "warn", state: "working" },
   { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question}`, tone: "warn", state: "needs" },
-  { holds: hasDraft,                         press: "post",   headline: (s) => draftHeadline(s.memory.draft),     tone: "warn", state: "needs" },
+  { holds: hasDraft,                         press: "post",   headline: waitingHeadline,                          tone: "warn", state: "needs" },
   { holds: isBuildHeld,                      press: "open",   headline: (s) => heldHeadline("Build ready", s),    tone: "warn", state: "needs" },
   { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok",   state: "working" },
   { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
@@ -134,7 +146,7 @@ export const rowOf = (subject: Subject, me: string, now: number): Row => {
     headline: situation.headline(subject, me), headlineTone: situation.tone, press,
     isSpecced: isSpeccedFor(subject), changedSinceSpec: hasChangedSinceSpec(subject),
     landing: memory.landing,
-    question: memory.question, draft: memory.draft, instruction: memory.instruction,
+    question: memory.question, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction,
     sessions: memory.sessions, session: currentSession(memory),
     whyNot: {
       spec: stops(specLane.rules, pressed(subject), me).map((rule) => rule.reason),

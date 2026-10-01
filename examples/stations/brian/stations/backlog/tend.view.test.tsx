@@ -589,7 +589,7 @@ describe("the ticket desk", () => {
 		expect(draft.textContent).toContain("## Spec\nSplit it.");
 		fireEvent.click(within(draft).getByText("Post"));
 		fireEvent.click(within(draft).getByText("Discard"));
-		expect(dispatched(happened).slice(1)).toEqual([{ action: "post", input: { id: "THE-4" } }, { action: "discard", input: { id: "THE-4" } }]);
+		expect(dispatched(happened).slice(1)).toEqual([{ action: "post", input: { id: "THE-4", proposal: "draft" } }, { action: "discard", input: { id: "THE-4", proposal: "draft" } }]);
 		expect(within(view.container.querySelector("[data-next]") as HTMLElement).getByText("Post")).toBeDefined();
 	});
 

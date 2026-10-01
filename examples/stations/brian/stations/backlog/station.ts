@@ -7,7 +7,7 @@ import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { actionPointsInput, commentInput, createInput, filtersInput, idInput, modeInput, noteQuestionsInput, patchInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { actionPointsInput, commentInput, createInput, filtersInput, idInput, modeInput, noteQuestionsInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -140,6 +140,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const refreshFacets = async () => { facets = (await quietly(store.io.tickets.facets())) ?? facets }
 
   const projects = () => facets?.projects ?? []
+  const members = () => facets?.members ?? []
   const listedTicketsOf = (standing: Store) => standing.listed().map((subject) => subject.ticket)
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
   /** What Backlog holds as another station reads it, each ticket with the conversation standing on it as of this pass. */
@@ -361,7 +362,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const publishPrep = async (standing: Store, ctx: StationProps) => {
     const alive = new Set(ctx.sessions.filter((session) => session.alive).map((session) => session.id))
-    published = refinementOf(prep, standing.read().subjects, alive, now())
+    published = refinementOf(prep, standing.read().subjects, alive, now(), members())
     await publishRefinement(join(dirname(settings.statePath), REFINEMENT_FILE), published)
   }
 
@@ -470,9 +471,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.open(input.id)),
       },
       post: {
-        description: "Post what waits on this ticket — a held spec, a held comment, ticket or update — to the source.",
-        input: idInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.post(input.id)),
+        description: "Post one proposal waiting on this ticket — a held spec, a held comment, tickets or update — to the source: the one named by `proposal`, else the first waiting.",
+        input: proposalInput, access: "user", delegable: true,
+        run: press<InferActionInput<typeof proposalInput>>((standing, input) => standing.actions.post(input.id, input.proposal ?? null)),
       },
       newTicket: {
         description: "Spec a new ticket with you: a conversation opens beside the page, asks you what it needs, drafts the title and the spec, and files both once you agree.",
@@ -490,9 +491,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.keep(input.id)),
       },
       discard: {
-        description: "Discard what waits on this ticket.",
-        input: idInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.discard(input.id)),
+        description: "Discard one proposal waiting on this ticket: the one named by `proposal`, else the first waiting.",
+        input: proposalInput, access: "user", delegable: true,
+        run: press<InferActionInput<typeof proposalInput>>((standing, input) => standing.actions.discard(input.id, input.proposal ?? null)),
       },
       stop: {
         description: "Stop the spec worker on this ticket. A builder is Workers' and stays.",
@@ -571,7 +572,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           if (refinementAgentOf(ctx.sessions, ctx.caller) !== undefined) {
             if (input.id === undefined) throw new Error("A refinement agent specs a ticket that is filed: give its id. A new ticket is a split of the one it comes from.")
             const id = input.id
-            return acting(tend, ctx, (standing) => verbs.proposeSpec(worldOf(standing, ctx.sessions), id, input.spec))
+            return acting(tend, ctx, (standing) => verbs.writeSpec(worldOf(standing, ctx.sessions), { id, spec: input.spec }))
           }
           const sessionId = sessionIdOf(ctx.caller)
           const conversation = ctx.sessions.find((session) => session.id === sessionId)
@@ -589,7 +590,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         run: async (_tend, _input, ctx: ActionProps) => {
           const agent = refinementAgentOf(ctx.sessions, ctx.caller)
           if (agent === undefined) throw new Error("Only an agent of the refinement prep reads it this way.")
-          return readFor(published, projectOfAgent(prep, agent.id))
+          return readFor(published, projectOfAgent(prep, agent.id), members())
         },
       },
       noteQuestions: {

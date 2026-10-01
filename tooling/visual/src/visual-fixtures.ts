@@ -1951,7 +1951,7 @@ const s2WorkersDeskStations: readonly TendBoardStation[] = [brianWorkersStation,
    read's age. */
 const BACKLOG_READ_AT = FIXTURE_NOW - 12 * 60_000
 const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
-  url: `https://linear.app/the/issue/${over.id}`, project: "Tend", parent: null, priority: "medium", state: "resting",
+  url: `https://linear.app/the/issue/${over.id}`, project: "Tend", parent: null, priority: "medium", state: "resting", stacked: [],
   isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null,
   headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, landing: null,
   question: null, draft: null, instruction: null, sessions: {}, session: null, whyNot: { spec: [], start: [] },
@@ -1996,18 +1996,18 @@ const backlogDraw: BacklogDrawLike = {
         name: "Notifications", agent: { sessionId: "refinement-notifications", isAlive: true },
         summary: { specced: 2, speccing: 1, none: 1, open: 1, proposed: 2, split: 1 },
         tickets: [
-          { key: "THE-4335", title: "Deadline notifications: the scope", spec: "specced", blockedBy: [], questions: [], proposal: "" },
-          { key: "THE-4340", title: "Digest of what changed overnight", spec: "speccing", blockedBy: ["THE-4335"], questions: ["Daily or weekly by default?", "Does Alan's team read it too?"], proposal: "spec" },
-          { key: "THE-4341", title: "Mute a project's notifications", spec: "specced", blockedBy: [], questions: [], proposal: "split" },
-          { key: "THE-4344", title: "Notification settings page", spec: "none", blockedBy: [], questions: [], proposal: "" },
+          { key: "THE-4335", title: "Deadline notifications: the scope", spec: "specced", blockedBy: [], questions: [], assignee: "Brian", proposals: [] },
+          { key: "THE-4340", title: "Digest of what changed overnight", spec: "speccing", blockedBy: ["THE-4335"], questions: ["Daily or weekly by default?", "Does Alan's team read it too?"], assignee: "Alan", proposals: ["spec"] },
+          { key: "THE-4341", title: "Mute a project's notifications", spec: "specced", blockedBy: [], questions: [], assignee: "Mariana", proposals: ["split", "assign"] },
+          { key: "THE-4344", title: "Notification settings page", spec: "none", blockedBy: [], questions: [], assignee: "", proposals: [] },
         ],
       },
       {
         name: "Relay", agent: { sessionId: "refinement-relay", isAlive: true },
         summary: { specced: 0, speccing: 0, none: 2, open: 0, proposed: 1, split: 0 },
         tickets: [
-          { key: "THE-4102", title: "A ticket nobody read", spec: "none", blockedBy: [], questions: [], proposal: "move" },
-          { key: "THE-4110", title: "Relay reconnect backoff", spec: "none", blockedBy: [], questions: [], proposal: "" },
+          { key: "THE-4102", title: "A ticket nobody read", spec: "none", blockedBy: [], questions: [], assignee: "Brian", proposals: ["move"] },
+          { key: "THE-4110", title: "Relay reconnect backoff", spec: "none", blockedBy: [], questions: [], assignee: "", proposals: [] },
         ],
       },
     ],

@@ -44,15 +44,15 @@ export const refinementStation = (world: RefinementWorld) => {
     return { rows, block: refinementDrawnOf(pattern, refinement) }
   }
 
-  /** Brian's Start prep on the reminder, for one project: saved, then asked of Backlog; a meeting no longer ahead is refused saying so. */
-  const prepare = async (tend: RequestPass["tend"], calendar: CalendarView, input: { id: string; project: string }): Promise<{ asked: string }> => {
+  /** Brian's Start prep on the reminder, with the projects he picked: saved, then asked of Backlog; a meeting no longer ahead is refused saying so. */
+  const prepare = async (tend: RequestPass["tend"], calendar: CalendarView, input: { id: string; projects: readonly string[] }): Promise<{ asked: readonly string[] }> => {
     const at = world.now()
     const meeting = meetingOf(calendar, at)
     if (meeting === null || String(meeting.start) !== input.id) throw new Error("That refinement meeting is no longer ahead on Day's calendar.")
-    const asked = askPrep(await asks.read(), meeting, input.project, at)
+    const asked = askPrep(await asks.read(), meeting, input.projects, at)
     await asks.save(asked.asks)
     await tend.requests.open({ to: world.backlogId, ...asked.opening })
-    return { asked: input.project }
+    return { asked: asked.opening.input.projects }
   }
 
   /** Backlog's answers to what Day asked, read in and forgotten; an ask the daemon lost is asked again. */

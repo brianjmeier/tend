@@ -302,6 +302,36 @@ describe("a menu button", () => {
     expect(view.getByRole("menu", { name: "Pull request actions" })).not.toBeNull()
   })
 
+  test("a picks row checks several options in place and its verb takes every one picked, in the options' order; none picked, the verb is disabled", async () => {
+    const taken: (readonly string[])[] = []
+    const items: MenuEntry[] = [{
+      label: "Start prep",
+      picks: { options: [{ value: "deadlines", label: "Deadlines" }, { value: "billing", label: "Billing" }, { value: "relay", label: "Relay" }], verb: "Start with these", onPick: (values) => { taken.push(values) } },
+    }]
+    const view = render(<MenuButton items={items} label="More on grooming" menuLabel="Grooming actions" />)
+    await openFrom(view.getByRole("button", { name: "More on grooming" }))
+    await act(async () => {
+      fireEvent.mouseDown(view.getByRole("menuitem", { name: /Start prep/ }), { button: 0 })
+      await frame()
+      await frame()
+    })
+    const verb = () => view.getByRole("menuitem", { name: /Start with these/ })
+    expect(verb().getAttribute("aria-disabled") === "true" || verb().hasAttribute("data-disabled")).toBe(true)
+    for (const name of ["Relay", "Deadlines"]) {
+      await act(async () => {
+        fireEvent.click(view.getByRole("menuitemcheckbox", { name }))
+        await frame()
+      })
+    }
+    expect(view.getByRole("menuitemcheckbox", { name: "Relay" }).getAttribute("aria-checked")).toBe("true")
+    expect(view.getByRole("menuitem", { name: /Start prep/ }).textContent).toContain("2 picked")
+    await act(async () => {
+      fireEvent.click(verb())
+      await frame()
+    })
+    expect(taken).toEqual([["deadlines", "relay"]])
+  })
+
   test("stands without a backdrop over the page, so the outside press closes it", async () => {
     const view = render(
       <div>

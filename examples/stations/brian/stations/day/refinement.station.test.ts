@@ -46,6 +46,7 @@ const ITEMS: Items = {
   source: "Tracker · THE", publishedAt: NOW,
   items: [
     { kind: "project", id: "p1", key: "", title: "Deadlines", isDone: false, url: "", repository: "monorepo", tickets: [{ id: "THE-2", key: "THE-2", title: "Digest", isDone: false }] },
+    { kind: "project", id: "p2", key: "", title: "Billing", isDone: false, url: "", repository: "monorepo", tickets: [] },
     { kind: "ticket", id: "THE-2", key: "THE-2", title: "Digest", isDone: false, url: "", repository: "monorepo", spec: "none" },
   ],
 }
@@ -53,7 +54,7 @@ const ITEMS: Items = {
 const PREP: Refinement = {
   publishedAt: NOW, meeting: MEETING, presenter: { sessionId: "s-presenter", isAlive: true }, isFollowedUp: false,
   projects: [{ name: "Deadlines", agent: { sessionId: "s-deadlines", isAlive: true }, summary: { specced: 0, speccing: 0, none: 1, open: 1, proposed: 0, split: 0 },
-    tickets: [{ key: "THE-2", title: "Digest", spec: "none", blockedBy: [], questions: ["Weekly or daily?"], proposal: "" }] }],
+    tickets: [{ key: "THE-2", title: "Digest", spec: "none", blockedBy: [], questions: ["Weekly or daily?"], assignee: "", proposals: [] }] }],
 }
 
 const harness = () => {
@@ -86,7 +87,7 @@ const tick = (kit: ReturnType<typeof requestTestKit>) => ({ machine: "m", id: "d
 const user = () => ({ machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [], caller: { kind: "user" } }) as never
 const rowsOf = (draw: DayDraw) => draw.needsYou!.groups.flatMap((group) => group.rows)
 
-test("Sprint Grooming on the calendar raises a reminder in Day's group, never a start; Start prep asks Backlog for that project, and the reminder says so", async () => {
+test("Sprint Grooming on the calendar raises a reminder in Day's group, never a start; Start prep asks Backlog for every project he picked, and the reminder says so", async () => {
   await withMeeting()
   const { tend, draws, requests } = harness()
   const day = dayWith()
@@ -95,10 +96,11 @@ test("Sprint Grooming on the calendar raises a reminder in Day's group, never a 
   expect(reminder.station.title).toBe("Day")
   expect(requests.props("backlog").requests).toEqual([])
   const start = reminder.menu.find((item) => item.label === "Start prep")!
-  await day.actions![start.action]!.run(tend, { id: start.subject, project: "Deadlines" } as never, user())
-  expect(requests.props("backlog").requests.map((request) => [request.kind, request.input])).toEqual([[PREPARE_REFINEMENT, { meeting: MEETING, projects: ["Deadlines"] }]])
-  expect(rowsOf(draws.at(-1)!).find((row) => row.id.startsWith("refinement-remind"))).toMatchObject({ word: "Asked Backlog", headline: "Preparing Deadlines" })
-  await expect(day.actions![start.action]!.run(tend, { id: start.subject, project: "Deadlines" } as never, user())).rejects.toThrow("Backlog was already asked to prepare Deadlines")
+  expect(start.picks!.options.map((option) => option.value)).toEqual(["Deadlines", "Billing"])
+  await day.actions![start.action]!.run(tend, { id: start.subject, projects: ["Deadlines", "Billing"] } as never, user())
+  expect(requests.props("backlog").requests.map((request) => [request.kind, request.input])).toEqual([[PREPARE_REFINEMENT, { meeting: MEETING, projects: ["Deadlines", "Billing"] }]])
+  expect(rowsOf(draws.at(-1)!).find((row) => row.id.startsWith("refinement-remind"))).toMatchObject({ word: "Asked Backlog", headline: "Preparing Deadlines, Billing" })
+  await expect(day.actions![start.action]!.run(tend, { id: start.subject, projects: ["Deadlines"] } as never, user())).rejects.toThrow("Backlog was already asked to prepare Deadlines")
 })
 
 test("Backlog's answer is heard and the request forgotten; the prep it publishes is a row in Backlog's group hopping to the project's agent, and a prep block carries its progress", async () => {
@@ -108,7 +110,7 @@ test("Backlog's answer is heard and the request forgotten; the prep it publishes
   const day = dayWith({ refinement: async () => published })
   await day.loop!.run(tend, tick(requests))
   const start = rowsOf(draws.at(-1)!).find((row) => row.word === "Prep not started")!.menu[0]!
-  await day.actions![start.action]!.run(tend, { id: start.subject, project: "Deadlines" } as never, user())
+  await day.actions![start.action]!.run(tend, { id: start.subject, projects: ["Deadlines"] } as never, user())
   const asked = requests.props("backlog").requests[0]!
   await requests.handle("backlog").settle({ id: asked.id, result: { projects: ["Deadlines"] } })
   published = PREP

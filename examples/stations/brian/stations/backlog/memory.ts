@@ -2,6 +2,7 @@
 
 import { emptyMemory, NO_WORD, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
 import type { Draft, Patch, Ticket } from "./sources/contract"
+import type { Stacked } from "./stacks"
 
 export type { Landed, Mode, Session, Stamp, Ref as WornRef } from "./lib/lanes/memory"
 export { currentSession, hasLandedAt, heldWordOf, isHeldAt, NO_URL, presses, remember, wordOf } from "./lib/lanes/memory"
@@ -35,8 +36,8 @@ export type Memory = LaneMemory<Proposal, LaneName>
 export type Outcome = LaneOutcome<Proposal, LaneName>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 
-/** `conversation` is the spec conversation standing on the ticket, by its session id, when there is one. */
-export type Subject = { ticket: Ticket; memory: Memory; conversation?: string }
+/** `conversation` is the spec conversation standing on the ticket, by its session id, when there is one; `stacked` the held writes waiting on it (stacks.ts), none where absent. */
+export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; stacked?: readonly Stacked[] }
 
 export type SwitchName = "speccing" | "starting"
 export const SWITCHES: readonly SwitchName[] = ["speccing", "starting"]

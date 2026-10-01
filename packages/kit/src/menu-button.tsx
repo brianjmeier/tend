@@ -5,13 +5,45 @@ import { createPortal } from "react-dom"
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
 import { Loader } from "./loader"
-import { isMenuSeparator, MenuSheet, MenuSwitch, type MenuEntry, type MenuTitle } from "./overlays"
+import { isMenuSeparator, MenuSheet, MenuSwitch, usePicks, type MenuEntry, type MenuItem, type MenuPicks, type MenuTitle } from "./overlays"
 import { iconButtonClass, Kbd, pressClass, type PressKind } from "./primitives"
 import { useScreen } from "./screen"
 import { nothingBesidesTheSheet, useDismiss } from "./use-dismiss"
 
 const ITEM =
   "flex h-7 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
+
+/** A picks row as a submenu: options that check in place, a rule, then the verb that takes every one picked. */
+function PicksSubmenu({ item, picks }: { readonly item: MenuItem; readonly picks: MenuPicks }) {
+  const { picked, toggle, values, word } = usePicks(picks)
+  return (
+    <BaseMenu.SubmenuRoot>
+      <BaseMenu.SubmenuTrigger disabled={item.disabled} title={item.title} className={cx(ITEM, "text-ink")}>
+        <span>{item.label}</span>
+        <span className="font-mono text-fact text-faint">{word}</span>
+        <Icon name="chevron_r" size={12} />
+      </BaseMenu.SubmenuTrigger>
+      <BaseMenu.Positioner side="right" align="start" sideOffset={4} className="z-[var(--z-menu)]">
+        <BaseMenu.Popup aria-label={item.label} aria-labelledby={undefined} className="rounded-menu bg-card p-1 shadow-pop outline-none" style={{ width: 180 }}>
+          {picks.options.map((option) => {
+            const isPicked = picked.has(option.value)
+            return (
+              <BaseMenu.CheckboxItem key={option.value} checked={isPicked} onCheckedChange={() => toggle(option.value)} closeOnClick={false} className={cx(ITEM, "text-ink", isPicked ? "bg-hover" : "bg-transparent")}>
+                <span>{option.label}</span>
+                {isPicked ? <Icon name="check" size={13} stroke={2.2} /> : null}
+              </BaseMenu.CheckboxItem>
+            )
+          })}
+          <BaseMenu.Separator className="mx-[6px] my-1 h-px bg-line" />
+          <BaseMenu.Item disabled={values.length === 0} title={values.length === 0 ? "Pick at least one." : undefined} onClick={() => picks.onPick(values)} className={cx(ITEM, "text-ink")}>
+            <span>{picks.verb}</span>
+            <Icon name="check" size={13} />
+          </BaseMenu.Item>
+        </BaseMenu.Popup>
+      </BaseMenu.Positioner>
+    </BaseMenu.SubmenuRoot>
+  )
+}
 
 function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
   return (
@@ -36,6 +68,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
             </BaseMenu.CheckboxItem>
           )
         }
+        if (item.picks !== undefined) return <PicksSubmenu key={item.label} item={item} picks={item.picks} />
         const choice = item.choice
         if (choice !== undefined) {
           const current = choice.options.find((option) => option.value === choice.value)
@@ -156,6 +189,8 @@ export function MenuButton({
     const close = () => tell(false)
     const sheetItems = items.map((item): MenuEntry => {
       if (isMenuSeparator(item) || item.switch !== undefined || item.choice !== undefined) return item
+      const picks = item.picks
+      if (picks !== undefined) return { ...item, picks: { ...picks, onPick: (values) => { picks.onPick(values); close() } } }
       return { ...item, onSelect: () => { item.onSelect?.(); close() } }
     })
     return (

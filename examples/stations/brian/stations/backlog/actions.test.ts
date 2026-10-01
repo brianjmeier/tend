@@ -9,11 +9,12 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { comment, create, proposeSpec, read, search, split, update, type Caller } from "./actions"
+import { comment, create, read, search, split, update, type Caller } from "./actions"
 import type { Io } from "./lanes"
 import type { Mode, Report, Session, SwitchName } from "./memory"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 import { makeStore } from "./store"
+import { stacksOf } from "./stacks"
 
 const ME = "me"
 const NOW = Date.parse("2026-09-15T10:00:00Z")
@@ -53,6 +54,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
+    stacks: stacksOf(),
     ledger: { append: async () => {} },
     tickets: {
       name: "Linear · THE",
@@ -202,22 +204,24 @@ describe("read and search", () => {
 })
 
 describe("a spec worker that holds a write", () => {
-  test("its comment waits for Brian as the ticket's one proposal, the reason on the row; a second write is refused with guidance; Post lands it on Linear; the worker is told what happened", async () => {
+  test("its comment waits for Brian as a proposal, the reason on the row; a second write stacks beside it; Post lands the first on Linear; the worker is told what happened", async () => {
     const tend = await standing([{ id: "THE-1" }, { id: "THE-9", status: "done" }], { speccing: "on" })
     const worker = await tend.specWorker("THE-1")
     const told = await comment(tend.world, worker, "THE-9", "Duplicate of THE-1 — closing there.", "it closes another ticket")
     expect(told).toEqual({ waits: true, words: "Proposed on THE-1: it waits for a person on the desk, who posts or discards it. End your turn." })
     expect(commented(tend)).toEqual([])
     expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment · held: it closes another ticket", headlineTone: "warn", draft: { kind: "comment", id: "THE-9", text: "Duplicate of THE-1 — closing there.", why: "it closes another ticket", by: "spec" } })
-    await expect(update(tend.world, worker, "THE-1", { priority: "high" }, "it raises the priority")).rejects.toThrow("A proposal (comment) already waits on THE-1; a person posts or discards it first.")
+    expect(await update(tend.world, worker, "THE-1", { priority: "high" }, "it raises the priority")).toMatchObject({ waits: true })
     tend.rests(worker)
     await tend.tick()
-    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment · held: it closes another ticket" })
+    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment · held: it closes another ticket · 1 more waiting" })
     await tend.post("THE-1")
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-9", body: "Duplicate of THE-1 — closing there." }])
-    expect(tend.row("THE-1")).toMatchObject({ draft: null, isSpecced: false })
+    expect(tend.row("THE-1")).toMatchObject({ draft: { kind: "update", patch: { priority: "high" } }, isSpecced: false })
     /* The worker hears what became of it, and goes on. */
     expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "A person posted your comment on THE-1; it is on Linear · THE now." })
+    await tend.discard("THE-1")
+    expect(tend.row("THE-1")).toMatchObject({ draft: null, stacked: [] })
   })
 
   test("its update waits as a proposal Brian may discard, and Linear never hears of it", async () => {
@@ -322,10 +326,12 @@ describe("a refinement agent only ever proposes (DAY-03): the tracker changes on
     await expect(create(tend.world, AGENT, { title: "A new thing" })).rejects.toThrow("A new ticket from refinement waits on a ticket")
   })
 
-  test("its spec waits as a drafted spec for Post", async () => {
-    const tend = await withAgent([{ id: "THE-1" }])
-    expect(await proposeSpec(tend.world, "THE-1", "## Plan\nEmit events.")).toMatchObject({ waits: true })
-    expect(tend.row("THE-1")).toMatchObject({ press: "post", draft: { kind: "spec", body: "## Plan\nEmit events.", land: false } })
+  test("a reassignment to any member is a proposal too, stacked beside the split on the same ticket", async () => {
+    const tend = await withAgent([{ id: "THE-1", assignee: "u-alan" }])
+    await split(tend.world, AGENT, "THE-1", [{ title: "Emit" }])
+    expect(await update(tend.world, AGENT, "THE-1", { assignee: "u-tiago" }, "Tiago takes it, said in grooming")).toMatchObject({ waits: true })
+    expect(tend.row("THE-1").stacked.map((each) => each.kind)).toEqual(["create", "update"])
+    expect(tend.row("THE-1").stacked[1]).toMatchObject({ patch: { assignee: "u-tiago" }, why: "Tiago takes it, said in grooming" })
     expect(tend.happened).toEqual([])
   })
 })

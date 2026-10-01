@@ -62,15 +62,27 @@ const PROPOSAL_WORDS: Readonly<{ [K in Proposal["kind"]]: (draft: ProposalOf<K>)
 };
 const proposalWordsOf = (draft: Proposal): ProposalWords => (PROPOSAL_WORDS[draft.kind] as (draft: Proposal) => ProposalWords)(draft);
 
-/** The proposal waiting for Brian — the drafted spec, most often — with Post and Discard. */
-function DraftCard({ row, controls }: { readonly row: DrawnRow; readonly controls: Controls }) {
-	const draft = row.draft;
-	if (draft === null) return null;
+/** The lane's held spec, named `draft` (store.ts), then every write stacked on the ticket by its own id. */
+const LANE_DRAFT = "draft";
+type Waiting = { readonly which: string; readonly proposal: Proposal };
+const waitingOf = (row: DrawnRow): Waiting[] => [
+	...(row.draft === null || "stackId" in row.draft ? [] : [{ which: LANE_DRAFT, proposal: row.draft }]),
+	...row.stacked.map((stacked) => ({ which: stacked.stackId, proposal: stacked })),
+];
+
+/** Every proposal waiting for Brian — the drafted spec, a held write, several at once — each with its own Post and Discard. */
+function DraftCards({ row, controls }: { readonly row: DrawnRow; readonly controls: Controls }) {
+	return <>{waitingOf(row).map((waiting) => <DraftCard key={waiting.which} row={row} waiting={waiting} controls={controls} />)}</>;
+}
+
+function DraftCard({ row, waiting, controls }: { readonly row: DrawnRow; readonly waiting: Waiting; readonly controls: Controls }) {
+	const draft = waiting.proposal;
 	const words = proposalWordsOf(draft);
-	const post = verbOn(row, "post", "Post", "send");
-	const discard = verbOn(row, "discard", "Discard", "x", { danger: true });
+	const input = { id: row.id, proposal: waiting.which };
+	const post = verbOn(row, `post:${waiting.which}`, "Post", "send", { action: "post", input });
+	const discard = verbOn(row, `discard:${waiting.which}`, "Discard", "x", { danger: true, action: "discard", input });
 	return (
-		<section data-draft={row.id} aria-label={`${words.title} for ${row.id}`} className="mt-5 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
+		<section data-draft={row.id} data-proposal={waiting.which} aria-label={`${words.title} for ${row.id}`} className="mt-5 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="text-row-title font-semibold text-ink">{words.title}</span>
 				<Chip mono={false}>{draft.kind}</Chip>
@@ -268,7 +280,7 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 					</dl>
 					{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
 					<NextCard row={row} controls={controls} dispatch={dispatch} stage={stage} words={words} onSent={sent} />
-					<DraftCard row={row} controls={controls} />
+					<DraftCards row={row} controls={controls} />
 					<SubIssues row={row} children={children} controls={controls} stage={stage} />
 					<SpecCard row={row} now={now} controls={controls} />
 					<section data-ticket-body="" aria-label="Ticket" className="mt-[22px]">

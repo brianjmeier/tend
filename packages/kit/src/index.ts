@@ -140,6 +140,7 @@ export {
   menuGroups,
   type MenuEntry,
   type MenuItem,
+  type MenuPicks,
   type MenuSeparator,
   type MenuTitle,
   type PaletteRowProps,

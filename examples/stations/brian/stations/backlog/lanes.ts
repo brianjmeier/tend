@@ -8,6 +8,7 @@ import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, Switch
 import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
+import type { Stacks } from "./stacks"
 
 
 /** A builder delegated to another station with the ticket's ref: the session it answers stands by its `handle` until the roster names its id. */
@@ -23,6 +24,8 @@ export type Io = LaneIo<Report> & {
   /** The spec conversation standing on each ticket, by the ticket's id (conversation.ts). */
   conversations: () => ReadonlyMap<string, string>
   builders: Builders
+  /** The held writes waiting on each ticket, several at once (stacks.ts). */
+  stacks: Stacks
 }
 
 export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>

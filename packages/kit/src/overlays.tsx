@@ -49,6 +49,32 @@ export type MenuItem = {
     readonly options: readonly { readonly value: string; readonly label: string }[]
     readonly onChoose: (value: string) => void
   }
+  /** A pick of several (the choice row's multi-select): label · how many
+   *  are picked · chevron → a submenu of options that check and uncheck in
+   *  place, then the verb row that takes every option picked — disabled
+   *  while none is. Picking keeps the menu open; the verb closes it. */
+  readonly picks?: MenuPicks
+}
+
+export type MenuPicks = {
+  readonly options: readonly { readonly value: string; readonly label: string }[]
+  /** The words on the row that takes the picks: `Start prep`. */
+  readonly verb: string
+  readonly onPick: (values: readonly string[]) => void
+}
+
+/** The picks a picks row holds while its menu stands: toggled in place, read in the options' order. */
+export function usePicks(picks: MenuPicks) {
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (value: string) =>
+    setPicked((held) => {
+      const next = new Set(held)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+  const values = picks.options.map((option) => option.value).filter((value) => picked.has(value))
+  return { picked, toggle, values, word: values.length === 0 ? "none" : `${values.length} picked` }
 }
 
 export type MenuEntry = MenuItem | MenuSeparator
@@ -182,6 +208,42 @@ function Submenu({
   )
 }
 
+/** A picks row on the desktop menu: label · how many picked · chevron, and beside it the options that check in place and the verb that takes them. */
+function PicksRow({ item, picks, highlighted, open, onOpen }: { readonly item: MenuItem; readonly picks: MenuPicks; readonly highlighted: boolean; readonly open: boolean; readonly onOpen: (open: boolean) => void }) {
+  const { picked, toggle, values, word } = usePicks(picks)
+  return (
+    <div className="relative">
+      <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} disabled={item.disabled} title={item.title} className={cx(MENU_ROW, "text-ink", highlighted || open ? "bg-hover" : "bg-transparent", FOCUS_RING)} onClick={() => onOpen(!open)}>
+        <span>{item.label}</span>
+        <span className="inline-flex items-center gap-[6px]">
+          <span className="font-mono text-fact text-faint">{word}</span>
+          <span className="text-faint">
+            <Icon name="chevron_r" size={12} />
+          </span>
+        </span>
+      </button>
+      {open ? (
+        <div role="menu" aria-label={item.label} className="absolute left-full top-0 z-[4] ml-1 rounded-menu bg-card p-1 shadow-pop" style={{ width: SUBMENU_WIDTH }}>
+          {picks.options.map((option) => {
+            const isPicked = picked.has(option.value)
+            return (
+              <button key={option.value} type="button" role="menuitemcheckbox" aria-checked={isPicked} className={cx(MENU_ROW, "text-ink", isPicked ? "bg-hover" : "bg-transparent", FOCUS_RING)} onClick={() => toggle(option.value)}>
+                <span>{option.label}</span>
+                {isPicked ? <Icon name="check" size={13} stroke={2.2} /> : null}
+              </button>
+            )
+          })}
+          <MenuRule className="mx-[6px]" />
+          <button type="button" role="menuitem" disabled={values.length === 0} className={cx(MENU_ROW, "text-ink", FOCUS_RING)} onClick={() => picks.onPick(values)}>
+            <span>{picks.verb}</span>
+            <Icon name="check" size={13} />
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /** G20's choice row: label · the current word · chevron, and its submenu
  *  beside the row — to the right, or to the LEFT when the menu sits at the
  *  window's right edge (the station ⋯ does) and the submenu would leave it. */
@@ -302,6 +364,31 @@ export function SheetFrame({ label, autoFocus, children }: { readonly label?: st
   )
 }
 
+/** A picks row's options in the sheet: each checks in place, the verb takes every one picked. */
+function SheetPicks({ label, picks, onDone }: { readonly label: string; readonly picks: MenuPicks; readonly onDone: () => void }) {
+  const { picked, toggle, values } = usePicks(picks)
+  return (
+    <>
+      <div className="flex h-10 items-center gap-2 px-5 text-[13px] text-muted">
+        <span className="font-semibold text-ink">{label}</span>
+      </div>
+      {picks.options.map((option) => {
+        const isPicked = picked.has(option.value)
+        return (
+          <button key={option.value} type="button" role="menuitemcheckbox" aria-checked={isPicked} className={cx(SHEET_ROW, "text-ink", isPicked && "bg-hover")} onClick={() => toggle(option.value)}>
+            <span className="flex-1">{option.label}</span>
+            {isPicked ? <Icon name="check" size={16} stroke={2.2} /> : null}
+          </button>
+        )
+      })}
+      <button type="button" role="menuitem" disabled={values.length === 0} className={cx(SHEET_ROW, "text-ink")} onClick={() => { picks.onPick(values); onDone() }}>
+        <span className="flex-1">{picks.verb}</span>
+        <Icon name="check" size={16} />
+      </button>
+    </>
+  )
+}
+
 /** The same menu as a bottom SHEET on the phone (page 5 G5; h7 'the
  *  station ⋯ becomes a sheet-style menu'): the frame above, an optional
  *  header (icon · title · fact), 48px rows; a choice row opens its options
@@ -311,9 +398,12 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
   /* The one row whose options stand open, narrowed off the state so the
      options branch below never has to assert them back. */
   const chooser = choosing === null || choosing.choice === undefined ? null : { label: choosing.label, choice: choosing.choice }
+  const picker = choosing === null || choosing.picks === undefined ? null : { label: choosing.label, picks: choosing.picks }
   return (
     <SheetFrame label={label ?? title?.label} autoFocus={autoFocus}>
-        {chooser !== null ? (
+        {picker !== null ? (
+          <SheetPicks label={picker.label} picks={picker.picks} onDone={() => setChoosing(null)} />
+        ) : chooser !== null ? (
           <>
             <div className="flex h-10 items-center gap-2 px-5 text-[13px] text-muted">
               <span className="font-semibold text-ink">{chooser.label}</span>
@@ -354,6 +444,16 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
                   <button key={item.label} type="button" role="menuitemcheckbox" aria-checked={item.switch.on} disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={item.switch.onToggle}>
                     <span className="flex-1">{item.label}</span>
                     <SheetSwitch on={item.switch.on} />
+                  </button>
+                )
+              }
+              if (item.picks !== undefined) {
+                return (
+                  <button key={item.label} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
+                    <span className="flex-1">{item.label}</span>
+                    <span className="text-faint">
+                      <Icon name="chevron_r" size={14} />
+                    </span>
                   </button>
                 )
               }
@@ -454,6 +554,18 @@ export function Menu({
               <span>{item.label}</span>
               <MenuSwitch on={on} />
             </button>
+          )
+        }
+        if (item.picks !== undefined) {
+          return (
+            <PicksRow
+              key={item.label}
+              item={item}
+              picks={item.picks}
+              highlighted={index === active}
+              open={openChoice === item.label}
+              onOpen={(open) => setOpenChoice(open ? item.label : null)}
+            />
           )
         }
         if (item.choice !== undefined) {

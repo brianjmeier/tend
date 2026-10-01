@@ -25,7 +25,7 @@ export type Written<T> = { waits: false; result: T } | { waits: true; words: str
 /** The caller's word on holding a write: the one-sentence why, or nothing — it lands. */
 export type Hold = string | undefined
 
-/** A write to the source: applied at once, unless a session of ours holds it — then it waits on the caller's ticket as its one proposal, with the reason. */
+/** A write to the source: applied at once, unless a session of ours holds it — then it is stacked on the caller's ticket with the reason, beside any others waiting there. */
 const NO_TICKET = ""
 /** The ticket a write is on: a comment's or an update's, a split's parent; a new ticket of its own is on none. */
 const TICKET_OF_WRITE: { readonly [K in Write["kind"]]: (write: Extract<Write, { kind: K }>) => string } = {
@@ -39,7 +39,7 @@ const PREP_HOLD = "proposed in refinement prep"
 const NO_TICKET_TO_WAIT_ON = "A new ticket from refinement waits on a ticket: split the ticket it comes from with `split`, or name it to the person and let them file it."
 const isProposingOnly = (world: World, caller: Caller): boolean => world.proposesOnly?.(caller) === true
 
-/** A refinement agent's write waits on its ticket as the one proposal there, with its why or the prep's. */
+/** A refinement agent's write is stacked on its ticket, with its why or the prep's. */
 const proposed = async (world: World, hold: Hold, proposal: Write): Promise<Written<never>> => {
   const id = ticketOfWrite(proposal)
   if (id === NO_TICKET) throw new Error(NO_TICKET_TO_WAIT_ON)
@@ -69,6 +69,7 @@ const rememberedRead = (subject: Subject) => ({
   specced: isSpeccedFor(subject),
   changedSinceSpec: hasChangedSinceSpec(subject),
   proposal: subject.memory.draft,
+  waiting: subject.stacked ?? [],
   landing: subject.memory.landing,
   muted: isMuted(subject),
   sessions: laneSessions(subject.memory),
@@ -185,11 +186,4 @@ export const writeSpec = async (world: World, input: WriteSpecInput) => {
   const id = input.id ?? (await world.store.actions.create(draftOf({ title: input.title ?? "", body: input.body, priority: input.priority })))
   await world.store.actions.specced(id, spec)
   return { id, specced: true, words: `${id} is specced on ${world.io.tickets.name}: the spec is posted on ${id} as a comment. Tell the person where to read it, and end there.` }
-}
-
-/** A refinement agent's spec (DAY-03): it waits on the ticket as a drafted spec, and Post puts it on the ticket as a comment, specced. */
-export const proposeSpec = async (world: World, id: string, text: string): Promise<Written<never>> => {
-  const body = someText(text, "A spec")
-  await world.store.actions.propose(id, { kind: "spec", body, land: false, why: PREP_HOLD })
-  return { waits: true, words: `The spec waits on ${id} for the person to post from Backlog's desk; it lands on the ticket as a comment when they do.` }
 }

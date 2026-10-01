@@ -7,7 +7,7 @@ import type { RefinementAsk } from "./refinement"
 const ASK_STATES: readonly RefinementAsk["state"][] = ["asked", "prepared", "refused"]
 
 const isAsk = (value: unknown): value is RefinementAsk =>
-  isRecord(value) && typeof value.id === "string" && typeof value.project === "string" && isRecord(value.meeting) && ASK_STATES.includes(value.state as RefinementAsk["state"]) && typeof value.reason === "string" && typeof value.at === "number"
+  isRecord(value) && typeof value.id === "string" && Array.isArray(value.projects) && value.projects.every((project) => typeof project === "string") && isRecord(value.meeting) && ASK_STATES.includes(value.state as RefinementAsk["state"]) && typeof value.reason === "string" && typeof value.at === "number"
 
 const decode = (value: unknown): RefinementAsk[] => (isRecord(value) && Array.isArray(value.asks) ? value.asks.filter(isAsk) : [])
 

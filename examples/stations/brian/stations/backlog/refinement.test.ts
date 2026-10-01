@@ -8,17 +8,20 @@
 
 import { expect, test } from "bun:test"
 
-import { EMPTY_MEMORY, type Proposal, type Subject } from "./memory"
+import { EMPTY_MEMORY, type Subject } from "./memory"
+import type { Stacked } from "./stacks"
 import { followUpBrief, FOLLOW_UP_AFTER_MS, followUpDue, isPresenter, isRefinementAgent, prepClauses, preparedWith, presenterBrief, presenterRefs, projectAgentRefs, projectBrief, projectOfAgent, proposalWordOf, refinementGrants, refinementOf, withAgent, withPresenter, withQuestions, type Prep } from "./refinement"
 import type { Ticket } from "./sources/contract"
 
 const MEETING = { title: "Sprint Grooming", start: Date.parse("2026-10-02T13:00:00Z"), end: Date.parse("2026-10-02T14:00:00Z") }
 const AT = Date.parse("2026-10-01T09:00:00Z")
 
-const subject = (given: Partial<Ticket> & { id: string }, draft: Proposal | null = null, handledSpec = false): Subject => ({
+const subject = (given: Partial<Ticket> & { id: string }, stacked: readonly Stacked[] = [], handledSpec = false): Subject => ({
   ticket: { title: `Ticket ${given.id}`, body: "", text: "", url: null, project: "Deadlines", parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, blockedBy: [], assignee: null, updatedAt: "", isGone: false, ...given },
-  memory: { ...EMPTY_MEMORY, draft, handled: handledSpec ? { spec: "abc" } : {} },
+  memory: { ...EMPTY_MEMORY, handled: handledSpec ? { spec: "abc" } : {} },
+  stacked,
 })
+const MEMBERS = [{ id: "u-me", name: "Brian", isMe: true }, { id: "u-alan", name: "Alan", isMe: false }]
 
 test("Brian's start records the projects he chose for that meeting; a second start for the same meeting adds to it, another meeting starts afresh", () => {
   const first = preparedWith(null, { meeting: MEETING, projects: ["Deadlines"] }, AT)
@@ -37,26 +40,26 @@ test("the prep lists every open ticket of its projects, whoever holds it and wha
   expect(prepClauses(prep)).toEqual([{ assignee: "anyone", cycle: "any", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"], project: ["Deadlines", "Billing"] }])
 })
 
-test("published per project: its agent, its tickets with spec state, blockers, open questions and the proposal waiting, and the summary the meeting reads", () => {
+test("published per project: its agent, its tickets with assignee, spec state, blockers, open questions and every proposal stacked on each, and the summary the meeting reads", () => {
   const prep = withQuestions(withAgent(preparedWith(null, { meeting: MEETING, projects: ["Deadlines"] }, AT), "Deadlines", "s-deadlines"), "THE-2", ["Weekly or daily?", " "])
   const subjects = [
-    subject({ id: "THE-1" }, null, true),
-    subject({ id: "THE-2", blockedBy: ["THE-1"] }, { kind: "create", tickets: [{ title: "Half", body: "", parent: "THE-2" }], why: "two PRs" }),
-    subject({ id: "THE-3" }, { kind: "update", id: "THE-3", patch: { project: "Billing" }, why: "billing's" }),
+    subject({ id: "THE-1", assignee: "me" }, [], true),
+    subject({ id: "THE-2", blockedBy: ["THE-1"], assignee: "u-alan" }, [{ stackId: "p1", kind: "create", tickets: [{ title: "Half", body: "", parent: "THE-2" }], why: "two PRs" }, { stackId: "p2", kind: "update", id: "THE-2", patch: { assignee: "u-me" }, why: "Brian takes it" }]),
+    subject({ id: "THE-3" }, [{ stackId: "p3", kind: "update", id: "THE-3", patch: { project: "Billing" }, why: "billing's" }]),
     subject({ id: "THE-4", parent: "THE-1" }),
     subject({ id: "THE-5", project: "Billing" }),
   ]
-  const published = refinementOf(prep, subjects, new Set(["s-deadlines"]), AT)
+  const published = refinementOf(prep, subjects, new Set(["s-deadlines"]), AT, MEMBERS)
   expect(published.meeting).toEqual(MEETING)
   expect(published.projects).toEqual([{
     name: "Deadlines",
     agent: { sessionId: "s-deadlines", isAlive: true },
     summary: { specced: 1, speccing: 0, none: 3, open: 1, proposed: 2, split: 1 },
     tickets: [
-      { key: "THE-1", title: "Ticket THE-1", spec: "specced", blockedBy: [], questions: [], proposal: "" },
-      { key: "THE-2", title: "Ticket THE-2", spec: "none", blockedBy: ["THE-1"], questions: ["Weekly or daily?"], proposal: "split" },
-      { key: "THE-3", title: "Ticket THE-3", spec: "none", blockedBy: [], questions: [], proposal: "move" },
-      { key: "THE-4", title: "Ticket THE-4", spec: "none", blockedBy: [], questions: [], proposal: "" },
+      { key: "THE-1", title: "Ticket THE-1", assignee: "Brian", spec: "specced", blockedBy: [], questions: [], proposals: [] },
+      { key: "THE-2", title: "Ticket THE-2", assignee: "Alan", spec: "none", blockedBy: ["THE-1"], questions: ["Weekly or daily?"], proposals: ["split", "assign"] },
+      { key: "THE-3", title: "Ticket THE-3", assignee: "", spec: "none", blockedBy: [], questions: [], proposals: ["move"] },
+      { key: "THE-4", title: "Ticket THE-4", assignee: "", spec: "none", blockedBy: [], questions: [], proposals: [] },
     ],
   }])
   expect(refinementOf(null, subjects, new Set(), AT)).toEqual({ publishedAt: AT, meeting: null, presenter: null, isFollowedUp: false, projects: [] })
@@ -68,8 +71,8 @@ test("a project Brian scoped to some tickets publishes only those; answered ques
   expect(withQuestions(withQuestions(prep, "THE-2", ["Why?"]), "THE-2", []).questions).toEqual({})
 })
 
-test("a proposal reads as one word: a spec, a split, a move, an update, a comment", () => {
-  expect(proposalWordOf(null)).toBe("")
+test("a proposal reads as one word: a spec, a split, a move, a reassignment, an update, a comment", () => {
+  expect(proposalWordOf({ kind: "update", id: "THE-1", patch: { assignee: "u-alan" }, why: "" })).toBe("assign")
   expect(proposalWordOf({ kind: "spec", body: "b", land: false, why: "" })).toBe("spec")
   expect(proposalWordOf({ kind: "create", tickets: [{ title: "t", body: "" }], why: "" })).toBe("create")
   expect(proposalWordOf({ kind: "update", id: "THE-1", patch: { cycle: 28 }, why: "" })).toBe("update")

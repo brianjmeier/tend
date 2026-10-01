@@ -18,6 +18,7 @@ import { DEFAULT_FILTER, type Patch, type Ticket } from "./sources/contract"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { stampOf } from "./rules"
 import { makeStore } from "./store"
+import { stacksOf } from "./stacks"
 
 const ME = "me"
 const MINUTE_MS = 60_000
@@ -79,6 +80,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
+    stacks: stacksOf(),
     ledger: { append: async (record) => { ledger.push(record) } },
     tickets: {
       name: "Linear · THE",
@@ -373,18 +375,23 @@ describe("speccing", () => {
     })
   })
 
-  test("a spec filed while a proposal already waits on the ticket is refused, not swapped in: the worker is told a proposal waits and to end its turn, the same words a second proposal hears", async () => {
+  test("held writes stack on a ticket (DAY-03 ruling 2): a second waits beside the first, a spec the worker lands still lands, and each is posted or discarded by its own id", async () => {
     const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     await tend.tick()
-    await tend.store.actions.propose("THE-1", { kind: "comment", id: "THE-1", text: "Is the API in scope?", why: "it asks the reporter a scope question", by: "spec" })
+    const first = await tend.store.actions.propose("THE-1", { kind: "comment", id: "THE-1", text: "Is the API in scope?", why: "it asks the reporter a scope question", by: "spec" })
     expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes a comment · held: it asks the reporter a scope question", press: "post" })
-    await expect(tend.store.actions.propose("THE-1", { kind: "update", id: "THE-1", patch: { priority: "high" }, why: "it raises the priority" })).rejects.toThrow("A proposal (comment) already waits on THE-1; a person posts or discards it first. End your turn and wait.")
+    const second = await tend.store.actions.propose("THE-1", { kind: "update", id: "THE-1", patch: { priority: "high" }, why: "it raises the priority" })
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes a comment · held: it asks the reporter a scope question · 1 more waiting", press: "post" })
+    expect(tend.row("THE-1").stacked.map((each) => each.stackId)).toEqual([first.stackId, second.stackId])
     tend.report("sess-1", SPEC)
     await tend.tick()
-    expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes a comment · held: it asks the reporter a scope question", press: "post", isSpecced: false })
-    expect(tend.row("THE-1").draft).toMatchObject({ kind: "comment", text: "Is the API in scope?" })
-    expect(commented(tend)).toEqual([])
-    expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "A proposal (comment) already waits on THE-1; a person posts or discards it first. End your turn and wait." }])
+    expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "the spec" }])
+    expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, press: "post" })
+    await tend.store.actions.post("THE-1", second.stackId)
+    expect(tend.row("THE-1").stacked.map((each) => each.stackId)).toEqual([first.stackId])
+    await tend.store.actions.discard("THE-1", first.stackId)
+    expect(tend.row("THE-1")).toMatchObject({ stacked: [], draft: null })
+    expect(commented(tend)).toHaveLength(1)
   })
 
   test("a spec the worker lands goes straight onto the ticket, and the row says why until the ticket changes", async () => {

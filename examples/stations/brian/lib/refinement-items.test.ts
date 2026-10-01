@@ -25,8 +25,8 @@ const REFINEMENT: Refinement = {
     agent: { sessionId: "s-deadlines", isAlive: true },
     summary: { specced: 1, speccing: 0, none: 1, open: 1, proposed: 1, split: 0 },
     tickets: [
-      { key: "THE-1", title: "Emit Deadline events", spec: "specced", blockedBy: [], questions: [], proposal: "" },
-      { key: "THE-2", title: "Deadline\n  digest", spec: "none", blockedBy: ["THE-1"], questions: ["Weekly or daily?"], proposal: "split" },
+      { key: "THE-1", title: "Emit Deadline events", spec: "specced", blockedBy: [], questions: [], assignee: "", proposals: [] },
+      { key: "THE-2", title: "Deadline\n  digest", spec: "none", blockedBy: ["THE-1"], questions: ["Weekly or daily?"], assignee: "Alan", proposals: ["split", "assign"] },
     ],
   }],
 }

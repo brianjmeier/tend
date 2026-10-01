@@ -17,7 +17,9 @@ export type DrawnChoice = { readonly field: string; readonly options: readonly {
 /** Something on the page a ⋯ entry brings into view: a block in the day or on the back burner, a row of Later, a north by its scope. */
 export type DrawnTarget = { readonly kind: "block" | "later" | "north" | "goal" | "report" | "worker" | "proposal" | "goalProposal" | "catchUp" | "lastNight"; readonly id: string }
 /** One entry of a row's ⋯: an action dispatched with the row's id — or `subject`'s, when it names another —, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen, or — with `opens` — that thing on the page selected and brought into view, the daemon asked nothing; with `reason`, drawn disabled, the reason naming what is missing. */
-export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly opens?: DrawnTarget; readonly reason?: string; readonly subject?: string }
+export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly picks?: DrawnPicks; readonly opens?: DrawnTarget; readonly reason?: string; readonly subject?: string }
+/** Several picked in place (DAY-03): the input field the values picked go under, the verb that takes them, and the values with the word each wears. */
+export type DrawnPicks = DrawnChoice & { readonly verb: string }
 
 type DrawnRow = {
   readonly id: string

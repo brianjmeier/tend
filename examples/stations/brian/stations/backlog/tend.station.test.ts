@@ -792,20 +792,28 @@ test("starting again for the same meeting adds a project and keeps the agents st
   expect(f.kit.conversations.filter((each) => each.displayName === "Refinement · Presenter")).toHaveLength(1)
 })
 
-test("a project agent only proposes: its split, its move and its spec wait on the ticket for Brian's Post; the questions it notes are published; nobody else notes questions", async () => {
+test("a project agent's spec goes straight onto the ticket once Brian agreed; its split, move and reassignment stack on the ticket for his Post; the questions it notes are published; nobody else notes questions", async () => {
   const f = await prepared()
   const agent = { kind: "agent" as const, sessionId: f.agentOf("Deadlines") }
   expect(await f.invoke("split", { id: "THE-2", children: [{ title: "Daily digest" }, { title: "Weekly digest" }] }, agent)).toMatchObject({ waits: true })
+  expect(await f.invoke("update", { id: "THE-2", patch: { assignee: "u-alan" } }, agent)).toMatchObject({ waits: true })
   expect(await f.invoke("update", { id: "THE-1", patch: { project: "Billing" } }, agent)).toMatchObject({ waits: true })
-  await expect(f.invoke("writeSpec", { id: "THE-2", spec: "## Spec" }, agent)).rejects.toThrow("A proposal (create) already waits on THE-2")
+  expect(f.happened).toEqual([])
+  expect(await f.invoke("writeSpec", { id: "THE-2", spec: "## Spec" }, agent)).toMatchObject({ id: "THE-2", specced: true })
+  expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-2", body: "## Spec" }])
   expect(await f.invoke("noteQuestions", { id: "THE-2", questions: ["Daily or weekly?"] }, agent)).toEqual({ noted: 1 })
   await expect(f.invoke("noteQuestions", { id: "THE-2", questions: ["?"] }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("Only an agent of the refinement prep notes open questions.")
-  expect(f.happened).toEqual([])
   await f.loop()
   const published = await readRefinement(refinementPath(process.env, "backlog"))
-  expect(published.projects[0]!.tickets.map((ticket) => [ticket.key, ticket.proposal, ticket.questions])).toEqual([["THE-1", "move", []], ["THE-2", "split", ["Daily or weekly?"]]])
+  expect(published.projects[0]!.tickets.map((ticket) => [ticket.key, ticket.spec, ticket.proposals, ticket.questions, ticket.assignee])).toEqual([["THE-1", "none", ["move"], [], "Brian"], ["THE-2", "specced", ["split", "assign"], ["Daily or weekly?"], ""]])
   await f.invoke("post", { id: "THE-1" })
-  expect(f.happened).toEqual([{ kind: "updated", ticket: "THE-1", patch: { project: "Billing" } }])
+  expect(f.happened.at(-1)).toEqual({ kind: "updated", ticket: "THE-1", patch: { project: "Billing" } })
+})
+
+test("the agents read the team's members by name and id, to propose who takes a ticket", async () => {
+  const f = await prepared()
+  const read = await f.invoke("refinement", {}, { kind: "agent", sessionId: f.presenter }) as { members: { id: string; name: string }[] }
+  expect(read.members).toEqual([{ id: "u-me", name: "Brian" }, { id: "u-alan", name: "Alan" }])
 })
 
 test("a refinement agent reads its project; the presenting agent reads every project", async () => {
