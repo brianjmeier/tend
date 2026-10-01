@@ -158,6 +158,7 @@ export const tendOf = async (world: World) => {
   let archiveRefusal: string | null = null
   let autoMergeRefusal: string | null = null
   let autoMergeOffRefusal: string | null = null
+  let closeRefusal: string | null = null
   let undraftRefusalAfterEffect: string | null = null
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
@@ -265,6 +266,11 @@ export const tendOf = async (world: World) => {
         pulls.set(number, { ...pull(number), isAutoMergeOn: on })
       },
       close: async (number) => {
+        if (closeRefusal !== null) {
+          const reason = closeRefusal
+          closeRefusal = null
+          throw new Error(reason)
+        }
         happened.push({ kind: "closed", pr: number })
         pulls.set(number, { ...pull(number), isClosed: true, closedHoursAgo: 0 })
       },
@@ -341,7 +347,7 @@ export const tendOf = async (world: World) => {
       },
       retire: async (session) => {
         if (!isOnBoard(session.id)) throw new Error(`The session "${session.id}" is not on the board.`)
-        happened.push({ kind: "stopped", session: session.id })
+        happened.push({ kind: "retired", session: session.id })
         roster.delete(session.id)
         shelved.add(session.id)
       },
@@ -411,6 +417,7 @@ export const tendOf = async (world: World) => {
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
     githubRefusesAutoMergeOnce: (reason: string) => { autoMergeRefusal = reason },
     githubRefusesAutoMergeOffOnce: (reason: string) => { autoMergeOffRefusal = reason },
+    githubRefusesCloseOnce: (reason: string) => { closeRefusal = reason },
     githubRefusesUndraftAfterEffectOnce: (reason: string) => { undraftRefusalAfterEffect = reason },
     duringUndraft: (change: () => void) => { duringUndraft = change },
     /** The ledger refuses every line until told otherwise: a full disk, a state root nobody may write. */
@@ -472,6 +479,8 @@ export const tendOf = async (world: World) => {
     },
     /** What Brian sees now. */
     seen: (): Seen[] => seenRows(store.rows()),
+    /** The sessions whose clones the sweep of retired clones leaves on disk. */
+    keptClones: () => store.keptClones(),
     /** Each land PRs keeps, as it publishes them for Day. */
     lands: () => store.lands(),
     /** What PRs publishes for Day, as its tick writes it. */

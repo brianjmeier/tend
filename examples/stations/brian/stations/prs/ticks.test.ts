@@ -34,6 +34,7 @@ const stopped = (tend: Tend) => tend.happened.filter((event) => event.kind === "
 const aborted = (tend: Tend) => tend.happened.filter((event) => event.kind === "aborted").map((event) => event.session);
 const compacted = (tend: Tend) => tend.happened.filter((event) => event.kind === "compacted").map((event) => event.session);
 const restored = (tend: Tend) => tend.happened.filter((event) => event.kind === "restored").map((event) => event.session);
+const retired = (tend: Tend) => tend.happened.filter((event) => event.kind === "retired").map((event) => event.session);
 const posted = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "posted" }> => event.kind === "posted");
 const commented = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "commented" }> => event.kind === "commented");
 const row = (tend: Tend, number: number) => {
@@ -1641,10 +1642,84 @@ describe("after a merge", () => {
 	test("the merged PR's worker is retired on the next tick and forgotten", async () => {
 		const tend = await standing({ prs: [mine(3129, { isMerged: true, remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
 		await tend.tick();
-		expect(stopped(tend)).toEqual(["sess-a"]);
+		expect(retired(tend)).toEqual(["sess-a"]);
+		expect(stopped(tend)).toEqual([]);
 		expect(tend.isArchived("sess-a")).toBe(true);
 		expect((await tend.remembered(3129)).session).toBeNull();
 		expect(tend.seen()).toEqual([]);
+	});
+
+	test("a PR someone closed on GitHub has its worker retired with its clone, as a merged one", async () => {
+		const tend = await standing({ prs: [mine(3129, { remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		tend.github(3129, { isClosed: true });
+		await tend.tick();
+		expect(retired(tend)).toEqual(["sess-a"]);
+		expect(tend.keptClones()).toEqual(new Set());
+	});
+});
+
+describe("after Close pull request (ruling 2026-09-30: he may reopen it)", () => {
+	test("the closed PR's worker is archived on the next read and forgotten, and its clone is kept", async () => {
+		const tend = await standing({ prs: [mine(3129, { remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		await tend.press.close(3129);
+		await tend.tick();
+		expect(stopped(tend)).toEqual(["sess-a"]);
+		expect(retired(tend)).toEqual([]);
+		expect(tend.keptClones()).toEqual(new Set(["sess-a"]));
+		expect((await tend.remembered(3129)).session).toBeNull();
+		expect(tend.seen()).toEqual([]);
+	});
+
+	test("the close is remembered across a restart before the read that sees it", async () => {
+		const tend = await standing({ prs: [mine(3129, { remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		await tend.press.close(3129);
+		await tend.reboot();
+		await tend.tick();
+		expect(stopped(tend)).toEqual(["sess-a"]);
+		expect(retired(tend)).toEqual([]);
+		await tend.reboot();
+		expect(tend.keptClones()).toEqual(new Set(["sess-a"]));
+	});
+
+	test("reopened, the PR is closed-here no more: its old clone is spared while it stays open, and once it merges its new worker retires with its clone and the old clone is swept", async () => {
+		const tend = await standing({ prs: [mine(3129, { remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		await tend.press.close(3129);
+		await tend.tick();
+		tend.github(3129, { isClosed: false, ci: "failing", failingChecks: ["unit"] });
+		await tend.tick();
+		expect(tend.keptClones()).toEqual(new Set(["sess-a"]));
+		await tend.press.fix(3129);
+		await tend.tick();
+		const [fixer] = started(tend).map((event) => event.session);
+		tend.github(3129, { isMerged: true });
+		await tend.tick();
+		expect(retired(tend)).toEqual([fixer]);
+		expect(tend.keptClones()).toEqual(new Set());
+	});
+
+	test("a read that still lists the PR open just after Close does not read as a reopen", async () => {
+		const tend = await standing({ prs: [mine(3129, { remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		tend.whileGitHubAnswers(async () => { await tend.press.close(3129); });
+		await tend.refresh();
+		await tend.tick();
+		expect(stopped(tend)).toEqual(["sess-a"]);
+		expect(retired(tend)).toEqual([]);
+	});
+
+	test("a close GitHub refused is not remembered: when someone closes it later, its worker is retired with its clone", async () => {
+		const tend = await standing({ prs: [mine(3129, { remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		tend.githubRefusesCloseOnce("pull request is locked");
+		await expect(tend.press.close(3129)).rejects.toThrow("pull request is locked");
+		tend.github(3129, { isClosed: true });
+		await tend.tick();
+		expect(retired(tend)).toEqual(["sess-a"]);
+		expect(tend.keptClones()).toEqual(new Set());
 	});
 });
 

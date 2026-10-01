@@ -182,6 +182,8 @@ export type Happened =
 	| { kind: "stopped"; session: string }
 	| { kind: "aborted"; session: string }
 	| { kind: "compacted"; session: string }
+	/** Archived with its clone discarded, local work and all: the end of a worker whose PR left the list. */
+	| { kind: "retired"; session: string }
 	| { kind: "posted"; pr: number; head: string; event: string; body: string }
 	| { kind: "commented"; pr: number; body: string }
 	| { kind: "setDraft"; pr: number; draft: boolean }
