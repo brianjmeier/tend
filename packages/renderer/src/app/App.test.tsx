@@ -2899,8 +2899,11 @@ describe("session affordances", () => {
       fireEvent.click(view.getByRole("button", { name: "Revive" }))
     })
     expect(revived).toEqual(["sess-r1"])
-    /* The wait wears the leaf until the snapshot answers. */
-    expect(view.getByRole("status", { name: "Waking…" })).toBeDefined()
+    /* The pane opens at the press, in the terminal's opening state, and
+       the resting stage is gone before the snapshot answers. */
+    expect(view.container.querySelector("[data-resting-shell]")).toBeNull()
+    expect(view.container.querySelector("[data-terminal-stage][data-waking] [data-terminal-state='connecting']")).not.toBeNull()
+    expect(view.getByRole("status").textContent).toContain("opening")
 
     /* The snapshot flips alive: the stage attaches on the same render. */
     await act(async () => {
@@ -2916,6 +2919,32 @@ describe("session affordances", () => {
       view.container.querySelector("[data-terminal-stage] [data-terminal]"),
     ).not.toBeNull()
     expect(view.queryByRole("button", { name: "Wake" })).toBeNull()
+  })
+
+  test("a refused revive puts the resting stage back with the reason", async () => {
+    const client = createFakeTendClient(
+      ready([
+        aStation("pr-reviewers", "PR Reviewers", [
+          aSession("sess-r1", "Reviewer one", false),
+        ]),
+      ]),
+      {
+        sessions: sessionVerbs({
+          revive: async () => {
+            throw new Error("The machine is away.")
+          },
+        }),
+      },
+    )
+    const view = renderBoard(client)
+    await act(async () => {
+      fireEvent.click(view.getAllByRole("button", { name: /^Reviewer one/ })[0]!)
+    })
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Revive" }))
+    })
+    expect(view.container.querySelector("[data-resting-shell]")).not.toBeNull()
+    expect(view.getByRole("alert").textContent).toBe("The machine is away.")
   })
 
 })

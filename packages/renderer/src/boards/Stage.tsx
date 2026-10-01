@@ -39,7 +39,7 @@ import { companionOf, useScreen, type BoardCompanion } from "../../../kit/src/sc
 import { dockTooltip } from "../sheet/detach"
 import { SheetSplit } from "../sheet/SheetSplit"
 import { Banner, EmptyState, Press, type SessionOpening } from "../../../kit/src/index"
-import { Announce } from "../../../kit/src/loader"
+import { Wait } from "../../../kit/src/loader"
 import { TerminalAttachmentPanel } from "../platform/TerminalAttachmentPanel"
 
 /** What the Stage 2 session pane knows of its sheet (h4): out in a window,
@@ -132,8 +132,8 @@ export function Stage({
   /* Where the hand left the sheet's divider (SheetSplit), remembered. */
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
   const stageRef = useRef<HTMLElement>(null)
-  /* The snapshot answers the wake: alive flipping true retires the waiting
-     state, and the terminal below attaches on the same render. Switching to
+  /* The snapshot answers the wake: alive flipping true retires the opening
+     pane, and the terminal attaches into its place on the same render. Switching to
      another session retires it too — the wait belonged to the old one. */
   const sessionId = session?.id
   const alive = session?.alive === true
@@ -225,31 +225,42 @@ export function Stage({
     }
     return null
   }
+  /* Optimistic by default (Brian, 2026-10-01): Revive opens the pane at
+     the press, in the terminal's own opening state; the snapshot flipping
+     alive mounts the attachment into it, and a refusal puts the resting
+     stage back with the reason. */
+  if (!session.alive && waking) {
+    return (
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper" aria-label={`${name} on stage`} data-terminal-stage="" data-waking="">
+        <div className="flex min-h-0 flex-1 flex-col" data-terminal="" data-terminal-state="connecting">
+          <Wait busy immediate size="sm" className="flex h-8 flex-none items-center px-5 text-ui text-muted">
+            opening
+          </Wait>
+          <div className="min-h-0 flex-1 px-5 py-3" role="log" aria-label="Live session terminal" aria-live="off" />
+        </div>
+      </section>
+    )
+  }
   if (!session.alive) {
     return (
       <section className="flex min-h-0 min-w-0 flex-auto flex-col bg-paper" aria-label={`${name} on stage`} data-resting-shell="">
         <EmptyState icon="terminal">resting</EmptyState>
         <div className="flex flex-col items-center gap-3 pb-4">
-          {/* One press, one signal (TDA-28): the leaf takes the icon's slot
-              and the word says what is happening; one announcement. */}
           <Press
             kind="primary"
             size="md"
             icon="play"
-            busy={waking}
-            disabled={waking}
             onClick={() => {
               setWaking(true)
               setRefusal(undefined)
               client.sessions.revive(session.id).catch((error: unknown) => {
                 setWaking(false)
-                setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "Tend could not wake this session. Try again.")
+                setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "Tend could not wake this session.")
               })
             }}
           >
-            {waking ? "Waking…" : "Revive"}
+            Revive
           </Press>
-          {waking ? <Announce>Waking…</Announce> : null}
           {refusal === undefined ? null : (
             <p className="m-0 max-w-[480px] text-center text-row-title text-red" role="alert">
               {refusal}
