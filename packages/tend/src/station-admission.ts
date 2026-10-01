@@ -335,9 +335,9 @@ export const stationActionFacts = (
 const isCallableAcrossStations = (action: ActionSection<unknown, unknown>): boolean =>
   action.access === "all" || action.delegable === true
 
-/** `"station"` and absent are `"context"` by another name. */
+/** `"station"` and absent are `"station"` by another name. */
 const listedAccessOf = (access: ActionAccess | undefined): StationActionListing["access"] =>
-  access === "all" || access === "user" ? access : "context"
+  access === "all" || access === "user" ? access : "station"
 
 /** The actions an agent of another station can be granted, as declared. */
 export const stationAgentCallableActions = (

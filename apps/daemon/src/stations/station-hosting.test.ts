@@ -5010,19 +5010,19 @@ describe("the walking skeleton", () => {
   })
 
   test("one seam: the person, a granted agent and a double meet the same confirmation, review and record on Close", async () => {
-    const { contextsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
+    const { stationsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
     const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`
-    await writeContextDirectory(contextsRoot, "day", `
-      import { defineContext, local, type Terminal } from "tend"
+    await writeStationDirectory(stationsRoot, "day", `
+      import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineContext({ id: "day", title: "Day", machine: local({ terminal }),
+      export default defineStation({ id: "day", title: "Day", machine: local({ terminal }),
         grantReview: { review: (_tend, { call }) => call.input.pr === 13 ? { allow: false, reason: "Not that one." } : { allow: true } } })
     `)
-    await writeContextDirectory(contextsRoot, "prs", `
-      import { defineContext, local, type Terminal } from "tend"
+    await writeStationDirectory(stationsRoot, "prs", `
+      import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineContext({ id: "prs", title: "PRs", machine: local({ terminal }), actions: { close: {
+      export default defineStation({ id: "prs", title: "PRs", machine: local({ terminal }), actions: { close: {
         description: "Close a pull request.", input: { pr: "number", confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed",
         run(_tend, input, ctx) { return { closed: input.pr, by: ctx.caller.kind } },
       } } })
@@ -5030,7 +5030,7 @@ describe("the walking skeleton", () => {
     await host.tick()
     const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
     const double = await sessions.userVerbs().spawnInto("day", { displayName: "Double", launch: { executable: "sh" } })
-    const tokenOf = (id: string) => writer.current().contexts.find((context) => context.id === "day")!.sessions.find((session) => session.id === id)!.token
+    const tokenOf = (id: string) => writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === id)!.token
     const scope = { for: "user" as const, resources: ["@action"], operations: ["actions.prs.close"] }
     await sessions.verbsFor("day").mintGrant!({ ...scope, sessionId: assistant.id, epoch: "picked" })
     await sessions.verbsFor("day").mintGrant!({ ...scope, sessionId: double.id, epoch: "afk", review: "issuer" })
@@ -5057,25 +5057,25 @@ describe("the walking skeleton", () => {
   })
 
   test("a station reads the journal of calls made to its own actions — the person's and agents' — and nothing of another station's", async () => {
-    const { contextsRoot, writer, host, sessions } = await openWorld({ grants: true })
+    const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
     const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`
-    await writeContextDirectory(contextsRoot, "day", `
-      import { defineContext, local, type Terminal } from "tend"
+    await writeStationDirectory(stationsRoot, "day", `
+      import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineContext({ id: "day", title: "Day", machine: local({ terminal }), actions: { calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls() } } })
+      export default defineStation({ id: "day", title: "Day", machine: local({ terminal }), actions: { calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls() } } })
     `)
-    await writeContextDirectory(contextsRoot, "prs", `
-      import { defineContext, local, type Terminal } from "tend"
+    await writeStationDirectory(stationsRoot, "prs", `
+      import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineContext({ id: "prs", title: "PRs", machine: local({ terminal }), actions: {
+      export default defineStation({ id: "prs", title: "PRs", machine: local({ terminal }), actions: {
         mute: { description: "Mute.", input: { pr: "number" }, access: "user", delegable: true, run(_tend, input) { return { muted: input.pr } } },
         calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls({ limit: 10 }) },
       } })
     `)
     await host.tick()
     const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
-    const token = writer.current().contexts.find((context) => context.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
+    const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
     await sessions.verbsFor("day").mintGrant!({ sessionId: assistant.id, for: "user", resources: ["@action"], operations: ["actions.prs.mute"], epoch: "picked" })
     await host.invokeAction("prs", "mute", { pr: 1 })
     await host.invokeAction("prs", "mute", { pr: 2 }, token)
@@ -5091,29 +5091,29 @@ describe("the walking skeleton", () => {
     expect(((await host.invokeAction("day", "calls", {})) as { calls: Array<{ action: string }> }).calls.map((call) => call.action)).toEqual(["calls"])
   })
 
-  test("a context-local action may be delegable: the station's own agents keep their session route, another station's agent needs a user grant", async () => {
-    const { contextsRoot, writer, host, sessions } = await openWorld({ grants: true })
+  test("a station-local action may be delegable: the station's own agents keep their session route, another station's agent needs a user grant", async () => {
+    const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
     const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`
-    await writeContextDirectory(contextsRoot, "day", `
-      import { defineContext, local, type Terminal } from "tend"
+    await writeStationDirectory(stationsRoot, "day", `
+      import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineContext({ id: "day", title: "Day", machine: local({ terminal }), actions: { pick: { description: "List.", input: {}, access: "user", run: (tend) => tend.stations.actions() } } })
+      export default defineStation({ id: "day", title: "Day", machine: local({ terminal }), actions: { pick: { description: "List.", input: {}, access: "user", run: (tend) => tend.stations.actions() } } })
     `)
-    await writeContextDirectory(contextsRoot, "workers", `
-      import { defineContext, local, type Terminal } from "tend"
+    await writeStationDirectory(stationsRoot, "workers", `
+      import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineContext({ id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal }),
         sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.workers.archive"] }] } },
-        actions: { archive: { description: "Archive a worker.", input: {}, access: "context", delegable: true, run(_tend, _input, ctx) { return { caller: ctx.caller.kind } } } } })
+        actions: { archive: { description: "Archive a worker.", input: {}, access: "station", delegable: true, run(_tend, _input, ctx) { return { caller: ctx.caller.kind } } } } })
     `)
     await host.tick()
     expect(await host.invokeAction("day", "pick", {})).toEqual([
-      { station: "workers", stationTitle: "Workers", action: "archive", operation: "actions.workers.archive", description: "Archive a worker.", access: "context", delegable: true },
+      { station: "workers", stationTitle: "Workers", action: "archive", operation: "actions.workers.archive", description: "Archive a worker.", access: "station", delegable: true },
     ])
     const own = await sessions.userVerbs().spawnInto("workers", { displayName: "Worker", launch: { executable: "sh" } })
     const foreign = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
-    const tokenOf = (contextId: string, id: string) => writer.current().contexts.find((context) => context.id === contextId)!.sessions.find((session) => session.id === id)!.token
+    const tokenOf = (stationId: string, id: string) => writer.current().stations.find((station) => station.id === stationId)!.sessions.find((session) => session.id === id)!.token
     expect(await host.invokeAction("workers", "archive", {}, tokenOf("workers", own.id))).toEqual({ caller: "agent" })
     await expect(host.invokeAction("workers", "archive", {}, tokenOf("day", foreign.id))).rejects.toThrow("no current grant")
     await sessions.verbsFor("day").mintGrant!({ sessionId: foreign.id, for: "session", resources: ["@action"], operations: ["actions.workers.archive"], epoch: "session" })

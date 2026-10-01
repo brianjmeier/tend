@@ -3,10 +3,10 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 
-import { createDayContext } from "./contexts/day/context"
-import { EXAMPLE_WORKFLOW_SETTINGS } from "./contexts/day/example-settings"
-import { createWorkflowProfile } from "./contexts/day/lib/workflow-profile"
-import { daySettingsOf } from "./contexts/day/settings"
+import { createDayStation } from "./stations/day/station"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./stations/day/example-settings"
+import { createWorkflowProfile } from "./stations/day/lib/workflow-profile"
+import { daySettingsOf } from "./stations/day/settings"
 
 /* Brian, 2026-10-01: everything a station's UI can do, an agent can do — once
    the person grants it. */
@@ -73,7 +73,7 @@ const isSpelled = (source: string, name: string): boolean =>
 
 /** Day's shipped entry reads its settings file; the gate builds it as its own tests do. */
 const dayConfig = (): StationConfig =>
-	createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid" }, {}), { assistant: true }) as unknown as StationConfig
+	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid" }, {}), { assistant: true }) as unknown as StationConfig
 
 const configOf = async (station: Station): Promise<StationConfig> =>
 	station === "day" ? dayConfig() : (await import(`./stations/${station}/tend.station.ts`)).default as StationConfig
@@ -145,11 +145,16 @@ test("⌘K never runs an action that deletes bare: every titled one takes input"
 	expect(bare.flat()).toEqual([])
 })
 
-test("Workers' clone sweep names the Workers whose clones it deletes and asks for confirmation", async () => {
-	const cleanupClones = ((await configOf("workers")).actions ?? {}).cleanupClones!
-	expect(cleanupClones.confirm).toBe("confirmed")
-	expect(cleanupClones.input).toMatchObject({ workerIds: { type: "array", items: { type: "string" } }, confirmed: { type: "boolean" } })
-	expect(Object.values(cleanupClones.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
+test("Workers' archive and delete are the actions it says delete, and the gate above reads both", async () => {
+	const actions = (await configOf("workers")).actions ?? {}
+	expect([actions.archive!.effect, actions.delete!.effect]).toEqual(["deletes", "deletes"])
+})
+
+test("Workers' delete names the archived Worker and asks for confirmation", async () => {
+	const remove = ((await configOf("workers")).actions ?? {}).delete!
+	expect(remove.confirm).toBe("confirmed")
+	expect(remove.input).toMatchObject({ workerId: { type: "string" }, confirmed: { type: "boolean" } })
+	expect(Object.values(remove.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
 })
 
 test("Workers' archive takes exactly one required name: how it names the Worker, and the id", async () => {

@@ -669,7 +669,7 @@ describe("defineStation", () => {
       review: { description: "Review a PR.", input: { url: "string" }, access: "user", delegable: true, run: async () => ({}) },
     } })).not.toThrow()
     expect(() => defineStation({ ...minimalConfig(), actions: {
-      archive: { description: "Archive a worker.", input: {}, access: "context", delegable: true, run: async () => ({}) },
+      archive: { description: "Archive a worker.", input: {}, access: "station", delegable: true, run: async () => ({}) },
       file: { description: "File a worker.", input: {}, delegable: true, run: async () => ({}) },
     } })).not.toThrow()
     expect(() => defineStation({ ...minimalConfig(), actions: {
@@ -1039,8 +1039,8 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
       { station: id, stationTitle: config.title, action: "close", operation: `actions.${id}.close`, description: "c", access: "user", delegable: true, confirm: "confirmed" },
       { station: id, stationTitle: config.title, action: "answer", operation: `actions.${id}.answer`, description: "a", access: "user", delegable: true, grantResource: "sessionId" },
       { station: id, stationTitle: config.title, action: "fix", operation: `actions.${id}.fix`, title: "Fix", description: "f", access: "all", delegable: false },
-      { station: id, stationTitle: config.title, action: "archive", operation: `actions.${id}.archive`, description: "ar", access: "context", delegable: true, effect: "deletes" },
-      { station: id, stationTitle: config.title, action: "file", operation: `actions.${id}.file`, description: "fi", access: "context", delegable: true },
+      { station: id, stationTitle: config.title, action: "archive", operation: `actions.${id}.archive`, description: "ar", access: "station", delegable: true, effect: "deletes" },
+      { station: id, stationTitle: config.title, action: "file", operation: `actions.${id}.file`, description: "fi", access: "station", delegable: true },
     ])
   })
 })

@@ -581,7 +581,7 @@ export type SessionHost = {
   /** One exact admission and journal lifecycle for SDK calls and actions. */
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session" }, run: () => Promise<T>): Promise<T>
   /** One page of the calls made to a station's own actions, the person's and agents'. */
-  readStationCalls(contextId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
+  readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
   /** The person's own action call in the same journal lifecycle; without a journal it just runs. */
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
   /** Resolve only a process-start credential that has not finished durable

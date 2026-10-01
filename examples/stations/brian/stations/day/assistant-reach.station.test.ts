@@ -16,7 +16,7 @@ import type { ManagedWork, SessionSummary, StationActionListing, Tend } from "te
 import { requestTestKit } from "tend/testing"
 
 import { ASSISTANT_REF_KIND } from "./assistant"
-import { createDayContext, type DayDraw, type DaySeams } from "./context"
+import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { asksRecord } from "./lib/asks-record"
 import { NO_ITEMS } from "./lib/published-items"
@@ -44,7 +44,7 @@ const LISTINGS: StationActionListing[] = [
   listing("prs", "close", { title: "Close pull request", confirm: "confirmed", effect: "outside" }),
   listing("prs", "mute"),
   listing("workers", "replyToWorker", { grantResource: "workerId" }),
-  listing("workers", "replaceContext", { access: "context" }),
+  listing("workers", "replaceStation", { access: "station" }),
 ]
 
 type Minted = { sessionId: string; for: string; resources: string[]; operations: string[]; epoch: string; review?: string }
@@ -54,7 +54,7 @@ const harness = () => {
   const spawned: { conversation?: { prompt?: string; cwd?: string } }[] = []
   const minted: Minted[] = []
   const revoked: { sessionId: string; epoch: string }[] = []
-  const requests = requestTestKit({ contexts: ["day", "backlog"] })
+  const requests = requestTestKit({ stations: ["day", "backlog"] })
   const tend = {
     requests: requests.handle("day"),
     draw: async (draw: DayDraw) => { draws.push(draw) },
@@ -75,7 +75,7 @@ const harness = () => {
 }
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
-const dayWith = (seams: DaySeams = {}, settings: Record<string, string> = {}) => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid", ...settings }, {}), statePath: join(root, "day.json") }, {
+const dayWith = (seams: DaySeams = {}, settings: Record<string, string> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid", ...settings }, {}), statePath: join(root, "day.json") }, {
   now: () => NOW, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, assistant: true, ...seams,
 })
 const assistant: SessionSummary = { id: "s-1", displayName: "Day assistant", alive: true, refs: [{ kind: ASSISTANT_REF_KIND, id: "day" }] }
@@ -91,10 +91,10 @@ describe("what the assistant may do", () => {
     const { tend, draws, minted } = harness()
     await station.loop!.run(tend, loopProps())
     expect(reachGrants(minted)).toEqual([{ sessionId: "s-1", for: "user", resources: ["@action"], epoch: "assistant-reach-1", review: "issuer",
-      operations: ["actions.workers.contextSource", "actions.workers.landReplacement", "actions.workers.replaceContext"] }])
+      operations: ["actions.workers.landReplacement", "actions.workers.replaceStation", "actions.workers.stationSource"] }])
     expect(draws.at(-1)!.assistant!.reach!.stations.map((each) => [each.station, each.actions.map((action) => [action.title, action.isAllowed, action.reason !== undefined])])).toEqual([
       ["prs", [["Close pull request", false, false], ["mute", false, false]]],
-      ["workers", [["replyToWorker", false, false], ["replaceContext", true, true]]],
+      ["workers", [["replyToWorker", false, false], ["replaceStation", true, true]]],
     ])
     expect(draws.at(-1)!.assistant!.reach!.stations[1]!.actions[0]!.unoffered).toBe("Granted per workerId, to nobody yet: each station decides later which of these it offers its agents.")
   })
@@ -104,10 +104,10 @@ describe("what the assistant may do", () => {
     const { tend, minted, revoked } = harness()
     await station.loop!.run(tend, loopProps())
     expect(await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.mute", isAllowed: true } as never, props())).toEqual({ allowed: ["actions.prs.mute"] })
-    expect(reachGrants(minted).at(-1)).toMatchObject({ epoch: "assistant-reach-2", operations: ["actions.prs.mute", "actions.workers.contextSource", "actions.workers.landReplacement", "actions.workers.replaceContext"] })
+    expect(reachGrants(minted).at(-1)).toMatchObject({ epoch: "assistant-reach-2", operations: ["actions.prs.mute", "actions.workers.landReplacement", "actions.workers.replaceStation", "actions.workers.stationSource"] })
     expect(revoked).toEqual([{ sessionId: "s-1", epoch: "assistant-reach-1" }])
     expect(await review(station, tend, "assistant-reach-2", "actions.prs.mute")).toEqual({ allow: true })
-    expect(await review(station, tend, "assistant-reach-2", "actions.workers.replaceContext")).toEqual({ allow: true })
+    expect(await review(station, tend, "assistant-reach-2", "actions.workers.replaceStation")).toEqual({ allow: true })
     await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.mute", isAllowed: false } as never, props())
     expect(await review(station, tend, "assistant-reach-2", "actions.prs.mute")).not.toEqual({ allow: true })
     expect((await createDayStore(join(root, "day.json")).load()).log.map((line) => line.what)).toContain("The assistant proposes · actions.prs.mute")
@@ -165,10 +165,10 @@ describe("what the assistant may do", () => {
     const station = dayWith()
     const { tend, draws } = harness()
     await station.actions!.openAssistant!.run(tend, {} as never, props())
-    asksRecord().open({ id: "ask:1", from: { kind: "session", id: "s-1" }, about: { kind: "context", id: "prs" }, to: { kind: "you" }, question: "Replace context prs: Mute quieter?\n\nbody", kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+    asksRecord().open({ id: "ask:1", from: { kind: "session", id: "s-1" }, about: { kind: "station", id: "prs" }, to: { kind: "you" }, question: "Replace station prs: Mute quieter?\n\nbody", kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
     await station.loop!.run(tend, loopProps())
     const row = draws.at(-1)!.needsYou!.groups.flatMap((group) => group.rows).find((each) => each.id === "replacement:ask:1")!
-    expect(row).toMatchObject({ title: "Replace context prs: Mute quieter?", isBlocked: true, input: { sessionId: "s-1", requestId: "ask:1", confirmed: true },
+    expect(row).toMatchObject({ title: "Replace station prs: Mute quieter?", isBlocked: true, input: { sessionId: "s-1", requestId: "ask:1", confirmed: true },
       lead: { action: "answer", label: "Allow", elsewhere: { station: "workers" } } })
     expect(row.menu).toEqual([{ label: "Refuse", action: "answer", danger: true, elsewhere: { station: "workers", input: { sessionId: "s-1", requestId: "ask:1", confirmed: false } } }])
   })

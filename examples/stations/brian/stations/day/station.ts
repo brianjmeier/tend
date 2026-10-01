@@ -401,7 +401,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const standing = standingAssistant(lastSessions, state.assistant, now())
     if (!assistantOn || standing === null) return []
     const assistant = standing.id
-    return openAsksOrNone().filter((ask) => ask.from.kind === "session" && ask.from.id === assistant && ask.about?.kind === "context" && ask.kind === "confirm")
+    return openAsksOrNone().filter((ask) => ask.from.kind === "session" && ask.from.id === assistant && ask.about?.kind === "station" && ask.kind === "confirm")
       .map((ask) => ({ askId: ask.id, sessionId: assistant, question: ask.question, at: Date.parse(ask.askedAt) }))
   }
   const drawn = async (tend: Tend<DayDraw>, workers?: DayWorkerFeed): Promise<void> => {

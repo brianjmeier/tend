@@ -1,4 +1,4 @@
-// assistant-reach.ts — what Day's assistant may do beyond its own verbs (DAY-05, ADR 2026-10-01 one action seam): every station's agent-callable action, as `tend.stations.actions()` lists it, ticked by Brian per action in Day's settings. Ticked ones ride one reviewed grant Day mints the assistant, beside Workers' context-replacement verbs it always holds (a replacement lands only behind Brian's press); Day's review lets a call through by an `if` while its action is still ticked. An unticked one stays a proposal — `proposeAction` — whose Take presses the owning station's own action as Brian, its confirmation asked first. A ticked action that names a grant resource is not pickable yet: its reach is per resource. The model writes words and reasons; everything here is an `if`. No Tend value; nothing here reaches node.
+// assistant-reach.ts — what Day's assistant may do beyond its own verbs (DAY-05, ADR 2026-10-01 one action seam): every station's agent-callable action, as `tend.stations.actions()` lists it, ticked by Brian per action in Day's settings. Ticked ones ride one reviewed grant Day mints the assistant, beside Workers' station-replacement verbs it always holds (a replacement lands only behind Brian's press); Day's review lets a call through by an `if` while its action is still ticked. An unticked one stays a proposal — `proposeAction` — whose Take presses the owning station's own action as Brian, its confirmation asked first. A ticked action that names a grant resource is not pickable yet: its reach is per resource. The model writes words and reasons; everything here is an `if`. No Tend value; nothing here reaches node.
 
 import type { StationActionListing } from "tend"
 
@@ -6,7 +6,7 @@ import { boundedLine, isRecord, isStringArray } from "./lib/decode"
 import { clip, oneLine } from "./lib/text"
 
 /** Workers' replacement verbs: a draft of a station's source, staged behind the person's one press, landed after it. */
-export const REPLACEMENT_VERBS = ["contextSource", "replaceContext", "landReplacement"] as const
+export const REPLACEMENT_VERBS = ["stationSource", "replaceStation", "landReplacement"] as const
 
 export const replacementOperationsOf = (workersId: string): string[] => REPLACEMENT_VERBS.map((verb) => `actions.${workersId}.${verb}`)
 

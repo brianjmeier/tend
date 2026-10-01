@@ -92,7 +92,7 @@ export type ActionSection<Region, Card> = {
   access?: ActionAccess
   /** Explicitly allows authenticated agents holding a matching `for: "user"`
    *  daemon grant to invoke this action in the person's place: a user-only
-   *  action, or a context-local one whose own agents keep their session
+   *  action, or a station-local one whose own agents keep their session
    *  route. This flag grants no authority by itself; daemon policy checks the
    *  caller's grant on every invocation. */
   delegable?: boolean

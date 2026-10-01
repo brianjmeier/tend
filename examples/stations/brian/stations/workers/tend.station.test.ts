@@ -726,7 +726,7 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
 test("archiving a Worker whose sub-Worker stands in one of its workflow's nodes: the sub-Worker comes home first — the daemon archives only a session this station holds — so the hook's cascade takes it too, and the workflow record goes", async () => {
   const f = await fixture()
   const { sub, held, archived } = await standingInANode(f)
-  const outcome = await f.invoke("archive", { sessionId: f.isolated.id }) as { slot: string }
+  const outcome = await f.invoke("archive", { by: "sessionId", id: f.isolated.id }) as { slot: string }
   expect(outcome.slot).toBe("iso")
   expect(held.get(sub.id)).toBe("workers")
   expect(archived.sort()).toEqual([sub.id, f.isolated.id].sort())
@@ -746,7 +746,7 @@ test("the removal hook brings the sub-Workers standing in a Worker's workflow ho
 test("archiving a sub-Worker that stands in a workflow node brings it home and archives it directly; its stay closes", async () => {
   const f = await fixture()
   const { sub, held, archived } = await standingInANode(f)
-  const outcome = await f.invoke("archive", { sessionId: sub.id }) as { slot: string }
+  const outcome = await f.invoke("archive", { by: "sessionId", id: sub.id }) as { slot: string }
   expect(outcome.slot).toBe("sub")
   expect(held.get(sub.id)).toBe("workers")
   expect(archived).toEqual([sub.id])
@@ -871,7 +871,7 @@ test("the shelf's verbs keep the access they had before Day, with no granted twi
   for (const name of ["groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "sortFolder"]) {
     expect([name, actions[name]?.access, actions[name]?.delegable]).toEqual([name, "station", true])
   }
-  expect([actions.orderFolders?.access, actions.orderFolders?.delegable]).toEqual(["context", undefined])
+  expect([actions.orderFolders?.access, actions.orderFolders?.delegable]).toEqual(["station", undefined])
   expect(actions.confirmTidy).toMatchObject({ access: "user", delegable: true })
   expect(actions.dismissTidy).toMatchObject({ access: "user", delegable: true })
 })

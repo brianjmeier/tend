@@ -510,7 +510,7 @@ export type SessionWiring = {
     operation: string; resource: string; input: unknown
   }, run: () => Promise<T>): Promise<T>
   /** The journal of calls made to one station's own actions. */
-  readStationCalls?(contextId: string, input: import("../../../../packages/tend/src/handle").GrantCallsInput): Promise<{ calls: import("../../../../packages/tend/src/handle").StationCallSummary[]; next: string | null }>
+  readStationCalls?(stationId: string, input: import("../../../../packages/tend/src/handle").GrantCallsInput): Promise<{ calls: import("../../../../packages/tend/src/handle").StationCallSummary[]; next: string | null }>
   /** The person's own action call, recorded in the daemon journal around its run. */
   recordPersonCall?<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
 }
@@ -1345,7 +1345,7 @@ export const startStationHosting = (options: {
       const carried = result === undefined ? {} : toJsonPaint(result, "the action result")
       return carried
     }
-    const operation = `actions.${contextId}.${actionName}`
+    const operation = `actions.${stationId}.${actionName}`
     if (caller.kind !== "agent") {
       const record = options.sessions?.recordPersonCall
       return record === undefined ? runAction() : record({ operation, input: decoded }, runAction)
