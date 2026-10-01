@@ -16,7 +16,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 
-import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type RegionStart, type TendViewRuntime } from "tend/kit"
+import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
 
 import WorkersView, { Desk, present, conversation } from "./tend.view"
@@ -131,8 +131,7 @@ test("New worker opens the draft's own desk the moment its record stands, with n
   const view = render(renderPage([fix, bare]))
   fireEvent.click(within(titleActions).getByRole("button", { name: "New worker" }))
   await waitFor(() => expect(calls).toHaveLength(1))
-  expect(calls[0]).toMatchObject({ action: "prestart", input: { workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } } })
-  expect(calls[0]!.input).not.toHaveProperty("fresh")
+  expect(calls[0]).toMatchObject({ action: "newWorker", input: { workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } } })
   expect(view.queryByRole("region", { name: "New worker draft" })).toBeNull()
   const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
   view.rerender(renderPage([fix, bare, standing]))
@@ -170,7 +169,7 @@ test("a board shape's New worker starts a fresh draft with its link, and its wor
   const view = render(mount([fix, bare], { id: 1, prefill: { prompt: "Look at this shape", link } }))
   await waitFor(() => expect(calls).toHaveLength(1))
   expect(consumed).toBe(1)
-  expect(calls[0]).toMatchObject({ action: "prestart", input: { fresh: true, link } })
+  expect(calls[0]).toMatchObject({ action: "prestart", input: { link } })
   const standing = { ...session("w-shape", "worker:shape-slot · New worker"), unlisted: true as const }
   view.rerender(mount([fix, bare, standing]))
   await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(standing.id), how: undefined }))
@@ -1702,7 +1701,7 @@ describe("a New worker draft on its desk", () => {
     fireEvent.click(within(head).getByRole("button", { name: "Main · fresh clone" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Conversation · no checkout" }))
     await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]).toMatchObject({ action: "prestart", input: { workspace: { mode: "conversation" }, fresh: true } })
+    expect(calls[0]).toMatchObject({ action: "prestart", input: { workspace: { mode: "conversation" } } })
     const next = { ...session("w-next", "worker:slot-b · New worker"), unlisted: true as const }
     view.rerender(mount([fix, drafting, next]))
     await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(next.id), how: "replace" }))

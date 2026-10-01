@@ -1914,7 +1914,7 @@ describe("archive, restore, rename — amendment 01", () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({ displayName: "Terminal", launch: { executable: "sh" } })
     await expect(host.verbsFor("planner").rest(id)).rejects.toThrow(/workers/)
-    await expect(host.verbsFor("workers").rest(id)).rejects.toThrow(/only a conversation rests/)
+    await expect(host.verbsFor("workers").rest(id)).rejects.toThrow(/is not a conversation/)
     expect(sessionsOf(writer, "workers")[0]).toMatchObject({ id, alive: true })
     await runtime.dispose(); await writer.close()
   })

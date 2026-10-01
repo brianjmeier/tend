@@ -278,6 +278,22 @@ export const createWorkersStation = (
 		standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
 		await tend.draw(await regionOf(tend, standing, ctx));
 	};
+	const prestart = async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx: ActionProps) => {
+		const selected = await workerController.validateSelection(tend, ctx, { program: ctx.start?.program });
+		const accepted = await workerController.enqueue(tend, ctx, {
+			role: "frontline",
+			goal: DRAFT_GOAL,
+			origin: originOf(ctx.caller),
+			...opt("program", ctx.start?.program),
+			...opt("workspace", workspaceChoice(input.workspace)),
+			...opt("link", input.link),
+			interactive: true,
+			provisional: true,
+			requestId: input.requestId,
+		}, selected);
+		await drafted(tend, ctx);
+		return accepted;
+	};
 	/** The page again from the projection this activation last drew; reconciled afresh only before the first tick. */
 	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 	/** The page from a fresh reconcile: the verb changed what the roster holds. */
@@ -357,8 +373,8 @@ export const createWorkersStation = (
 				   launch had already begun stands here — the log says where, for
 				   the person to archive it on this page. */
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
-				/* Drafts nobody holds, and unlisted sessions no draft owns, go first;
-				   the default repository keeps a spare so a New worker claims, not clones. */
+				/* Unlisted sessions no draft owns go first; the default repository
+				   keeps a spare so a New worker claims, not clones. */
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
@@ -558,29 +574,18 @@ export const createWorkersStation = (
 					return answered;
 				},
 			},
-			prestart: {
-				description: "Open New worker: the draft the person stepped away from, its program standing again — or, with fresh or when none stands, a new draft started before its first word on the chosen workspace, kept off the lists until the person's first message. User only.",
+			newWorker: {
+				description: "New worker: the draft the person stepped away from, its program standing again, or else a new one on the chosen workspace. Answers the draft's slot, and its session once one stands. User only.",
 				input: prestartInput(profile),
 				access: "user",
-				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => {
-					const draft = input.fresh === true ? undefined : await workerController.drafts.standing(ctx);
-					if (draft !== undefined) return workerController.drafts.reopen(tend, draft);
-					const selected = await workerController.validateSelection(tend, ctx, { program: ctx.start?.program, model: input.model, thinkingLevel: undefined });
-					const accepted = await workerController.enqueue(tend, ctx, {
-						role: "frontline",
-						goal: DRAFT_GOAL,
-						origin: originOf(ctx.caller),
-						...opt("program", ctx.start?.program),
-						...opt("workspace", workspaceChoice(input.workspace)),
-						...opt("model", input.model),
-						...opt("link", input.link),
-						interactive: true,
-						provisional: true,
-						requestId: input.requestId,
-					}, selected);
-					await drafted(tend, ctx);
-					return accepted;
-				},
+				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) =>
+					(await workerController.drafts.reopen(tend, ctx)) ?? { slot: (await prestart(tend, input, ctx)).slot },
+			},
+			prestart: {
+				description: "Start a New worker draft before its first word: a waiting conversation on the chosen workspace, kept off the lists until the person's first message. User only.",
+				input: prestartInput(profile),
+				access: "user",
+				run: (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => prestart(tend, input, ctx),
 			},
 			restDraft: {
 				description: "The person stepped away from a New worker draft: its program stops, and the draft keeps its words for when New worker reopens it. User only.",

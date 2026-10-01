@@ -2825,9 +2825,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   /** A conversation's program stops; its session stays on the board,
    *  resting, its record and words whole. */
   const restSession = async (id: string, withinStationId?: string, lease?: MutationLease): Promise<void> => {
-    const found = requireSession(id)
-    requireOwnership(id, found.stationId, withinStationId, "a station rests only its own sessions")
-    if (found.session.run?.kind !== "conversation") speakably(`The session "${id}" is not a conversation; only a conversation rests.`)
+    requireOwnedConversation(id, withinStationId, "a station rests only its own sessions")
     lease?.assertLive()
     await conversationsOr().rest(id)
   }

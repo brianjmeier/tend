@@ -8,7 +8,7 @@ import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
-import { DraftChoices, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
+import { DraftChoices, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, restDraft, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { WorkerDone } from "./view-model-rows";
 
@@ -41,7 +41,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 			const dispatch = dispatchRef.current;
 			window.setTimeout(() => {
 				if (document.querySelector(`[data-draft-session="${staged}"]`) !== null) return;
-				void dispatch("restDraft", { slot }).catch(() => {});
+				restDraft(dispatch, slot);
 			}, 1_000);
 		};
 	}, [staged]);
@@ -115,7 +115,7 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 		setChosen(workspace);
 		setRefusal(null);
 		try {
-			const answer = await dispatch("prestart", { requestId: crypto.randomUUID(), workspace: workspaceWire(workspace), fresh: true });
+			const answer = await dispatch("prestart", { requestId: crypto.randomUUID(), workspace: workspaceWire(workspace) });
 			setPending(slotOf(answer));
 		} catch (error) {
 			setChosen(null);

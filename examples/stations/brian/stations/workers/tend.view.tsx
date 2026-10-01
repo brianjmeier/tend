@@ -28,7 +28,7 @@ import {
 } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
-import { defaultWorkspaceOf, draftSessionOf, slotOf, workspaceWire } from "./intake";
+import { defaultWorkspaceOf, draftSessionOf, sessionIdOf, slotOf, workspaceWire } from "./intake";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
@@ -320,28 +320,29 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		if (words !== undefined && words !== "") void dispatch("holdDraftWords", { workerId: sessionId, words }).catch(() => {});
 		stage.open(sessionKey(sessionId));
 	};
+	/* A board shape's words start a draft of their own; New worker reopens
+	   the one stepped away from, else starts one. */
 	const newWorker = async (prefill?: IntakePrefill) => {
-		const isFresh = prefill?.prompt !== undefined || prefill?.link !== undefined;
+		const isShaped = prefill?.prompt !== undefined || prefill?.link !== undefined;
 		try {
-			const answer = await dispatch("prestart", {
+			const answer = await dispatch(isShaped ? "prestart" : "newWorker", {
 				requestId: crypto.randomUUID(),
 				workspace: workspaceWire(defaultWorkspaceOf(draw)),
-				...(isFresh ? { fresh: true } : {}),
 				...(prefill?.link === undefined ? {} : { link: prefill.link }),
 			});
 			const slot = slotOf(answer);
-			const sessionId = typeof answer === "object" && answer !== null && "sessionId" in answer && typeof answer.sessionId === "string" ? answer.sessionId : undefined;
-			if (sessionId !== undefined) openDesk(sessionId, prefill?.prompt);
-			else if (slot !== null) setAwaited({ slot, ...(prefill?.prompt === undefined ? {} : { words: prefill.prompt }) });
+			const sessionId = sessionIdOf(answer);
+			if (sessionId !== null) openDesk(sessionId, prefill?.prompt);
+			else if (slot !== null) setAwaited({ slot, words: prefill?.prompt });
 		} catch (error) {
 			setClearError(refusalOf(error));
 		}
 	};
 	useEffect(() => {
-		const standing = awaited === null ? undefined : draftSessionOf(sessions, awaited.slot);
-		if (awaited === null || standing === undefined) return;
+		const standing = draftSessionOf(sessions, awaited?.slot ?? null);
+		if (standing === undefined) return;
 		setAwaited(null);
-		openDesk(standing.id, awaited.words);
+		openDesk(standing.id, awaited?.words);
 	}, [awaited, sessions]);
 	const handledIntake = useRef<number | null>(null);
 	useEffect(() => {
@@ -355,7 +356,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		handledIntake.current = intakeRequest.id;
 		void newWorker(intakeRequest.prefill);
 		consumeIntake?.();
-	}, [intakeRequest, consumeIntake, stage]);
+	}, [intakeRequest, consumeIntake]);
 
 	/* A row whose OWN conversation asks answers on line two (R10): the ask
 	   in ink where the hand stood, the answer at its right end in the ask's

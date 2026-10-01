@@ -19,17 +19,27 @@ export const defaultWorkspaceOf = (region: WorkerRegion | null): DraftWorkspace 
 export const draftWorkspaceOf = (workspace: WorkerLaunchWorkspace): DraftWorkspace =>
 	workspace.mode === "isolated" && workspace.repository !== undefined ? { mode: "isolated", repository: workspace.repository } : { mode: "conversation" };
 
-/** The slot a `prestart` answered with. */
-export const slotOf = (answer: unknown): string | null =>
-	typeof answer === "object" && answer !== null && "slot" in answer && typeof answer.slot === "string" ? answer.slot : null;
+const textOf = (answer: unknown, key: string): string | null =>
+	typeof answer === "object" && answer !== null && key in answer && typeof (answer as Record<string, unknown>)[key] === "string" ? (answer as Record<string, string>)[key]! : null;
 
-/** Let a draft go, session and clone; a refusal leaves it to the reap. */
+/** The draft's slot a `prestart` or `newWorker` answered with. */
+export const slotOf = (answer: unknown): string | null => textOf(answer, "slot");
+
+/** The draft's session a `newWorker` answered with, once one stands. */
+export const sessionIdOf = (answer: unknown): string | null => textOf(answer, "sessionId");
+
+/** Let a draft go, session and clone. */
 export const letDraftGo = (dispatch: RegionProps["dispatch"], slot: string): void => {
 	void dispatch("discardDraft", { slot }).catch(() => {});
 };
 
+/** Rest a draft stepped away from: its program stops, its words wait. */
+export const restDraft = (dispatch: RegionProps["dispatch"], slot: string): void => {
+	void dispatch("restDraft", { slot }).catch(() => {});
+};
+
 /** The session a draft's slot stands for, once its record exists. */
-export const draftSessionOf = (sessions: readonly Pick<TendBoardSession, "id" | "displayName" | "unlisted" | "conversation">[], slot: string | null) =>
+export const draftSessionOf = <Session extends Pick<TendBoardSession, "id" | "displayName">>(sessions: readonly Session[], slot: string | null): Session | undefined =>
 	slot === null ? undefined : sessions.find((session) => slotFromDisplayName(session.displayName) === slot);
 
 /** The draft's one decision a conversation cannot make for itself: where it works. */

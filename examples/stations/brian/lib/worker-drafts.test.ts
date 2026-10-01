@@ -63,13 +63,10 @@ test("a draft stepped away from rests — program down, session and words kept; 
 test("New worker reopens the newest standing draft and stands its program again; a draft whose session left is passed over", async () => {
 	const w = world([draft("old", "sess-old"), draft("gone", "sess-gone"), draft("new", "sess-new")]);
 	const ctx = { sessions: [w.session("sess-old", "worker:old · New worker"), w.session("sess-new", "worker:new · New worker", { alive: false })] };
-	const standing = await w.drafts.standing(ctx);
-	expect(standing?.slot).toBe("new");
-	expect(w.drafts.reopen(w.tend, standing!)).toEqual({ slot: "new", sessionId: "sess-new" });
+	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "new", sessionId: "sess-new" });
 	expect(w.calls).toEqual(["revive sess-new"]);
-	const launching = world([draft("pending")]);
-	expect(await launching.drafts.standing({ sessions: [] })).toEqual({ slot: "pending" });
-	expect(await world([]).drafts.standing({ sessions: [] })).toBeUndefined();
+	expect(await world([draft("pending")]).drafts.reopen(w.tend, { sessions: [] })).toEqual({ slot: "pending" });
+	expect(await world([]).drafts.reopen(w.tend, { sessions: [] })).toBeUndefined();
 });
 
 test("a discarded draft leaves nothing: its session archived then deleted, clone and all, or its pending launch disposed, and the entry gone", async () => {

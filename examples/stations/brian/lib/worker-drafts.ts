@@ -50,29 +50,25 @@ export const createWorkerDrafts = ({
 	const draftOf = async (sessionId: string): Promise<RosterEntry | undefined> =>
 		(await roster.entries()).find((entry) => isDraftEntry(entry) && entry.sessionId === sessionId);
 
-	/** The draft New worker reopens: the newest one still standing — its
-	 *  session on the board, or its launch still under way. */
-	const standing = async (ctx: WorkerStation): Promise<{ slot: string; session?: WorkerSession } | undefined> => {
-		const drafts = (await roster.entries()).filter(isDraftEntry).reverse();
-		for (const entry of drafts) {
-			const session = entry.sessionId === undefined ? undefined : ctx.sessions.find((candidate) => candidate.id === entry.sessionId);
-			if (entry.sessionId === undefined || session !== undefined) return { slot: entry.slot, ...(session === undefined ? {} : { session }) };
-		}
-		return undefined;
-	};
+	const sessionOf = (ctx: WorkerStation, entry: RosterEntry): WorkerSession | undefined =>
+		entry.sessionId === undefined ? undefined : ctx.sessions.find((session) => session.id === entry.sessionId);
 
-	/** Back to a draft: answered at once with its session, its words where
-	 *  they were, while its program stands again behind the answer. */
-	const reopen = (tend: DraftTend, draft: { slot: string; session?: WorkerSession }): { slot: string; sessionId?: string } => {
-		if (draft.session === undefined) return { slot: draft.slot };
-		if (!draft.session.alive) void quietly(tend.sessions.revive(draft.session.id));
-		return { slot: draft.slot, sessionId: draft.session.id };
+	/** New worker's way back to the newest draft still standing — its session
+	 *  on the board, or its launch under way: answered at once, its words
+	 *  where they were, while its program stands again behind the answer. */
+	const reopen = async (tend: DraftTend, ctx: WorkerStation): Promise<{ slot: string; sessionId?: string } | undefined> => {
+		const drafts = (await roster.entries()).filter(isDraftEntry).reverse();
+		const entry = drafts.find((candidate) => candidate.sessionId === undefined || sessionOf(ctx, candidate) !== undefined);
+		const session = entry === undefined ? undefined : sessionOf(ctx, entry);
+		if (entry === undefined) return undefined;
+		if (session !== undefined && !session.alive) void quietly(tend.sessions.revive(session.id));
+		return { slot: entry.slot, ...(session === undefined ? {} : { sessionId: session.id }) };
 	};
 
 	/** Stepped away from: the program stops, the session and its words stay. */
 	const rest = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
-		const session = entry?.sessionId === undefined ? undefined : ctx.sessions.find((candidate) => candidate.id === entry.sessionId);
+		const session = entry === undefined ? undefined : sessionOf(ctx, entry);
 		if (entry === undefined || !isDraftEntry(entry) || session === undefined || !session.alive) return;
 		await tend.sessions.rest(session.id);
 	};
@@ -82,9 +78,9 @@ export const createWorkerDrafts = ({
 	const discard = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry === undefined || !isDraftEntry(entry)) return;
-		const sessionId = entry.sessionId;
-		if (sessionId === undefined) await quietly(discardPending(tend, slot));
-		else if (ctx.sessions.some((session) => session.id === sessionId)) await letGo(tend, sessionId);
+		const session = sessionOf(ctx, entry);
+		if (entry.sessionId === undefined) await quietly(discardPending(tend, slot));
+		else if (session !== undefined) await letGo(tend, session.id);
 		await roster.mutate((entries) => ({ entries: entries.filter((candidate) => candidate.slot !== slot), result: undefined }));
 	};
 
@@ -122,7 +118,7 @@ export const createWorkerDrafts = ({
 		await tend.sessions.draft({ id: sessionId, draft: words });
 	};
 
-	return { discard, hold, lock, reap, reopen, rest, standing };
+	return { discard, hold, lock, reap, reopen, rest };
 };
 
 export type WorkerDrafts = ReturnType<typeof createWorkerDrafts>;

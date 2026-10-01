@@ -139,13 +139,11 @@ export const delegateInput = (profile: WorkflowProfile) =>
 
 /** A New worker draft (lib/worker-drafts): started before its first word. */
 export const prestartInput = (profile: WorkflowProfile) => {
-	const { workspace, model, link } = delegateInput(profile);
+	const { workspace, link } = delegateInput(profile);
 	return {
 		requestId: { type: "string", description: "The draft's own id: asking again with it answers the same draft." },
 		workspace,
-		model,
 		link,
-		fresh: { type: "boolean", optional: true, description: "Start a new draft even when one stands — another workspace, or a board shape's own words." },
 	} as const;
 };
 

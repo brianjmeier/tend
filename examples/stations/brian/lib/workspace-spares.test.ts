@@ -5,7 +5,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, realpath, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -91,18 +91,19 @@ describe("claimSpare", () => {
 		warmSpare(counted, "tend", origin, "main");
 		await untilSpareStands(root.path);
 		const stand = (await readdir(root.path)).find(isSpareStand)!;
-		const before = (await shell(["git", "rev-parse", "HEAD"], join(root.path, stand, "checkout"))).trim();
+		const checkout = join(root.path, stand, "checkout");
+		const before = (await shell(["git", "rev-parse", "HEAD"], checkout)).trim();
+		warmSpare(counted, "tend", origin, "main");
+		expect(fetches).toEqual([]);
 		const work = join(scratch, "work");
 		await shell(["git", "clone", "-q", "-b", "main", origin, work], scratch);
 		await writeFile(join(work, "next.md"), "next\n");
 		await shell(["git", "add", "."], work);
 		await shell(["git", "commit", "-q", "-m", "next"], work, authored);
 		await shell(["git", "push", "-q", "origin", "main"], work);
-		const long = new Date(Date.now() - 10 * 60 * 1000);
-		await utimes(join(root.path, stand, "checkout", ".git", "index"), long, long);
-		warmSpare(counted, "tend", origin, "main");
-		for (let attempt = 0; attempt < 200 && (await shell(["git", "rev-parse", "HEAD"], join(root.path, stand, "checkout"))).trim() === before; attempt += 1) await Bun.sleep(25);
-		expect((await shell(["git", "rev-parse", "HEAD"], join(root.path, stand, "checkout"))).trim()).toBe((await shell(["git", "rev-parse", "HEAD"], work)).trim());
+		warmSpare(counted, "tend", origin, "main", () => Date.now() + 10 * 60 * 1000);
+		for (let attempt = 0; attempt < 200 && (await shell(["git", "rev-parse", "HEAD"], checkout)).trim() === before; attempt += 1) await Bun.sleep(25);
+		expect((await shell(["git", "rev-parse", "HEAD"], checkout)).trim()).toBe((await shell(["git", "rev-parse", "HEAD"], work)).trim());
 		expect(fetches).toHaveLength(1);
 	});
 });

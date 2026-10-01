@@ -5,13 +5,14 @@
  * standing spare total, made in the background after a prepare revealed the
  * demand. The next prepare claims it by an atomic rename — which is also the
  * whole race protocol: whoever renames first owns it, and a loser simply pays
- * for the ordinary clone it would have paid for anyway. A claimed spare is
- * brought forward to today's head with a fetch of the delta, never handed over
- * stale. Spare directories wear dot-names, so `list()` and reclamation never
- * see them.
+ * for the ordinary clone it would have paid for anyway. A spare is never
+ * handed over stale: one a warm brought to its branch's head within
+ * `SPARE_FRESH_MS` is claimed as it stands, any other is brought forward with
+ * a fetch of the delta as it is claimed. Spare directories wear dot-names, so
+ * `list()` and reclamation never see them.
  */
 import { createHash } from "node:crypto";
-import { readdir, rename, rm, stat } from "node:fs/promises";
+import { readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ManagedRepository } from "./managed-repositories";
@@ -31,10 +32,12 @@ export const SPARE_FRESH_MS = 2 * 60 * 1000;
 /** A standing spare older than this is brought forward again by the next warm. */
 export const SPARE_REFRESH_MS = 60 * 1000;
 
-/** When the spare's tree last moved: only a clone and a reset write its index. */
-const freshnessOf = async (checkout: string): Promise<number> =>
-	(await stat(join(checkout, ".git", "index")).catch(() => undefined))?.mtimeMs ?? 0;
+/** When each standing spare last reached its branch's head, by root and
+ *  stand, in this process. A claim takes the spare, and its moment with it. */
+const reachedHead = new Map<string, number>();
+const headKey = (root: ManagedRoot, stand: string): string => `${root.configured}\0${stand}`;
 
+/** Fetch the branch's head and move the tree only when the head moved. */
 const fetchHead = async (root: ManagedRoot, checkout: string, branch: string): Promise<void> => {
 	/* The refspec names the remote-tracking ref on purpose: a bare branch
 	   name only writes FETCH_HEAD in a single-branch clone, and a checkout
@@ -43,7 +46,11 @@ const fetchHead = async (root: ManagedRoot, checkout: string, branch: string): P
 		cwd: checkout,
 		timeoutMs: CLONE_TIMEOUT_MS,
 	});
-	await root.git(["reset", "--hard", trackingRef(branch)], { cwd: checkout });
+	const [head, fetched] = await Promise.all([
+		root.git(["rev-parse", "HEAD"], { cwd: checkout }),
+		root.git(["rev-parse", trackingRef(branch)], { cwd: checkout }),
+	]);
+	if (head.trim() !== fetched.trim()) await root.git(["reset", "--hard", trackingRef(branch)], { cwd: checkout });
 };
 
 /** The background spare clones in flight, at most one per root.
@@ -66,8 +73,8 @@ export const trimSpares = async (root: ManagedRoot, keep: number): Promise<strin
 
 /** Clone the next spare in the background, at most one for the entire
  *  root — or, when this repository and branch's spare already stands and
- *  has not moved for `SPARE_REFRESH_MS`, bring it to today's head, so a
- *  claim takes it without a fetch. Repository and branch choose its
+ *  reached its head more than `SPARE_REFRESH_MS` ago, bring it forward, so
+ *  a claim takes it without a fetch. Repository and branch choose its
  *  contents, never the number of spares. A warm that fails costs nothing:
  *  the next prepare simply pays for its own fetch or clone. */
 export const warmSpare = (
@@ -75,23 +82,24 @@ export const warmSpare = (
 	repository: ManagedRepository,
 	origin: string,
 	branch: string,
+	now: () => number = Date.now,
 ): void => {
-	if (warming.has(root.configured)) return;
-	const stand = inside(root.path, join(root.path, spareStand(repository, branch)));
+	const name = spareStand(repository, branch);
+	const key = headKey(root, name);
+	if (warming.has(root.configured) || now() - (reachedHead.get(key) ?? 0) < SPARE_REFRESH_MS) return;
+	const stand = inside(root.path, join(root.path, name));
 	const operation = (async () => {
 		// Sharing one budget across repositories/branches also reclaims old per-branch spares.
 		const standing = await trimSpares(root, 1);
-		if (standing.length > 0) {
-			if (standing[0] !== spareStand(repository, branch)) return;
-			const checkout = join(stand, "checkout");
-			if (Date.now() - (await freshnessOf(checkout)) < SPARE_REFRESH_MS) return;
-			await fetchHead(root, checkout, branch);
-			return;
+		if (standing.length > 0 && standing[0] !== name) return;
+		if (standing.length > 0) await fetchHead(root, join(stand, "checkout"), branch);
+		else {
+			await withTemporary(root, "spare", async (temporary) => {
+				await cloneInto(root, temporary, origin, branch);
+				await rename(temporary, stand);
+			});
 		}
-		await withTemporary(root, "spare", async (temporary) => {
-			await cloneInto(root, temporary, origin, branch);
-			await rename(temporary, stand);
-		});
+		reachedHead.set(key, now());
 	})();
 	warming.set(
 		root.configured,
@@ -106,10 +114,10 @@ export const warmSpare = (
 /** Take the standing spare, if one stands. The rename is the whole claim:
  *  it either moves the complete spare into this prepare's private name or
  *  throws ENOENT, so two racing prepares can never share one. A claimed
- *  spare is brought forward to today's head — a fetch of the delta, not
- *  the clone it replaces — and anything wrong discards it and answers
- *  `undefined`: the fallback is the ordinary clone, so a spare can only
- *  ever save time. */
+ *  spare not fresh from a warm is brought forward to today's head — a fetch
+ *  of the delta, not the clone it replaces — and anything wrong discards it
+ *  and answers `undefined`: the fallback is the ordinary clone, so a spare
+ *  can only ever save time. */
 export const claimSpare = (
 	root: ManagedRoot,
 	expected: SlotIdentity,
@@ -117,7 +125,10 @@ export const claimSpare = (
 	spareBranch: string,
 ): Promise<PreparedWorkspace | undefined> =>
 	withTemporary(root, expected.slot, async (temporary) => {
-		const stand = inside(root.path, join(root.path, spareStand(expected.repository, spareBranch)));
+		const name = spareStand(expected.repository, spareBranch);
+		const stand = inside(root.path, join(root.path, name));
+		const reached = reachedHead.get(headKey(root, name)) ?? 0;
+		reachedHead.delete(headKey(root, name));
 		try {
 			await rename(stand, temporary);
 		} catch {
@@ -127,15 +138,14 @@ export const claimSpare = (
 		const checkout = inside(root.path, join(temporary, "checkout"));
 		await assertCheckout(root.path, checkout);
 		/* No branch check: the stand's own name encodes the branch it was
-		   cloned from, and the fetch of exactly `expected.branch` below is
-		   the guarantee — which is also why a spare of the default branch
-		   may seed a checkout of another. */
-		/* A spare of this very branch that a warm brought forward moments ago
-		   — and no warm touching it now — is today's head already. */
+		   cloned from. A spare of this very branch that a warm brought to its
+		   head within SPARE_FRESH_MS — no warm touching it now — is today's
+		   head already; any other is fetched at exactly `expected.branch`,
+		   which is also why a spare of the default branch may seed another. */
 		const isFresh =
 			spareBranch === expected.branch &&
 			!warming.has(root.configured) &&
-			Date.now() - (await freshnessOf(checkout)) < SPARE_FRESH_MS;
+			Date.now() - reached < SPARE_FRESH_MS;
 		if (!isFresh) await fetchHead(root, checkout, expected.branch);
 		if (spareBranch !== expected.branch) {
 			/* The tree already sits at the fetched head; this only makes the
