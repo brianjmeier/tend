@@ -64,7 +64,14 @@ research.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
+| [CQ-01 — Audit and remove unnecessary optionality and default values](code-quality/issues/01-remove-optionality-and-defaults.md) | refactor | ready-for-agent |
 | [CQ-02 — Inject the clock and IO interfaces; no wall time or patched globals in tests](code-quality/issues/02-inject-io-interfaces.md) | task | needs-triage |
+
+## Command palette
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [CP-01 — Rethink ⌘K and the command menus](command-palette/issues/01-rethink-command-menus.md) | design | needs-info |
 
 ## Day station
 
