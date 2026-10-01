@@ -154,15 +154,15 @@ const meetingLine = (meeting: Meeting) => `The refinement meeting is "${meeting.
 const scopeLine = (project: PrepProject) =>
   project.tickets.length === 0 ? `Your project is "${project.name}": every open ticket in it.` : `Your project is "${project.name}", and only these tickets: ${project.tickets.join(", ")}.`
 
-const VERBS = (context: string) => [
-  `- \`actions.${context}.readPrep\` lists your project's tickets with their assignee, spec state, blockers, open questions and what waits on each, and the team's members by name and id; \`actions.${context}.read\` reads one ticket whole, \`actions.${context}.search\` finds duplicates.`,
-  `- \`actions.${context}.writeSpec\` with \`{id, spec}\` once the person agrees a spec: it is posted on the ticket as a comment, specced.`,
-  `- \`actions.${context}.split\` with \`{id, children}\` to split a ticket into sub-issues, one per pull request; \`actions.${context}.update\` with \`{id, patch: {project}}\` to move it to another project, \`{assignee: <member id>}\` to give it to someone, \`{cycle}\` or \`{estimate}\` to plan it.`,
-  `- \`actions.${context}.noteQuestions\` with \`{id, questions}\` for the questions still open on a ticket, so the person sees them before the meeting; an empty list once they are answered.`,
+const VERBS = (station: string) => [
+  `- \`actions.${station}.readPrep\` lists your project's tickets with their assignee, spec state, blockers, open questions and what waits on each, and the team's members by name and id; \`actions.${station}.read\` reads one ticket whole, \`actions.${station}.search\` finds duplicates.`,
+  `- \`actions.${station}.writeSpec\` with \`{id, spec}\` once the person agrees a spec: it is posted on the ticket as a comment, specced.`,
+  `- \`actions.${station}.split\` with \`{id, children}\` to split a ticket into sub-issues, one per pull request; \`actions.${station}.update\` with \`{id, patch: {project}}\` to move it to another project, \`{assignee: <member id>}\` to give it to someone, \`{cycle}\` or \`{estimate}\` to plan it.`,
+  `- \`actions.${station}.noteQuestions\` with \`{id, questions}\` for the questions still open on a ticket, so the person sees them before the meeting; an empty list once they are answered.`,
 ]
 
 /** A project's agent: Brian specs the project with it, ticket by ticket, and its board draws the project. */
-export const projectBrief = (prep: Prep, project: PrepProject, reading: Reading, context: string) => lines([
+export const projectBrief = (prep: Prep, project: PrepProject, reading: Reading, station: string) => lines([
   "You are preparing one project for a backlog refinement meeting, together with the person reading this conversation. They spec with you here, ticket by ticket; this is a conversation, not a job to finish alone.",
   meetingLine(prep.meeting),
   scopeLine(project),
@@ -171,36 +171,36 @@ export const projectBrief = (prep: Prep, project: PrepProject, reading: Reading,
   "1. Read the project's tickets and the code they touch. Draw the project on your board (`board.patch`, creating it the first time): one box per ticket with its spec state, its blockers as arrows, the open questions beside it — the person organises the work there, so keep it current as you go.",
   "2. Take the tickets one by one with the person: ask what changes the spec, a few questions at a time, and end your turn after asking. Propose a split when a ticket is more than one pull request, a move when it belongs to another project.",
   "3. When they agree a spec, write it; note what stays open as the ticket's open questions.",
-  ...VERBS(context),
+  ...VERBS(station),
   ONLY_PROPOSES,
   "Never write code or start a ticket.",
 ])
 
 /** The presenting agent: its board is the meeting's material; after the meeting it reads the transcript into proposals. */
-export const presenterBrief = (prep: Prep, context: string) => lines([
+export const presenterBrief = (prep: Prep, station: string) => lines([
   "You help the person present at a backlog refinement meeting. Your board is the meeting's material: one frame per project, its tickets with their spec state, open questions and proposed splits or moves, laid out to walk through in the meeting.",
   meetingLine(prep.meeting),
-  `The projects in it: ${prep.projects.map((project) => project.name).join(", ")}. Each has its own agent the person specs with; you read what they did through \`actions.${context}.readPrep\` (every project) and \`actions.${context}.read\`, and keep your board current as they go.`,
+  `The projects in it: ${prep.projects.map((project) => project.name).join(", ")}. Each has its own agent the person specs with; you read what they did through \`actions.${station}.readPrep\` (every project) and \`actions.${station}.read\`, and keep your board current as they go.`,
   "Draw with `board.patch`, creating your board the first time. Answer the person's questions about the prep here.",
-  ...VERBS(context),
-  `- \`actions.${context}.proposeActionPoints\` with \`{points: [{title, reason}]}\` for the person's own action points: each becomes a row Day proposes for them to take.`,
+  ...VERBS(station),
+  `- \`actions.${station}.proposeActionPoints\` with \`{points: [{title, reason}]}\` for the person's own action points: each becomes a row Day proposes for them to take.`,
   ONLY_PROPOSES,
   "Never write code or start a ticket.",
 ])
 
 /** What the presenting agent is told once the meeting ended: read it in Fireflies and turn what was decided into proposals. */
-export const followUpBrief = (meeting: Meeting, context: string) => lines([
+export const followUpBrief = (meeting: Meeting, station: string) => lines([
   `"${meeting.title}" ended at ${new Date(meeting.end).toISOString()}. Read its transcript with your Fireflies tools — the meeting of that title starting ${new Date(meeting.start).toISOString()}; if it is not there yet, say so and end your turn.`,
   "Turn what was decided into proposals, each through Backlog's verbs, so the person takes them one by one:",
-  `- a spec, or a change to one: draft it here and write it with \`actions.${context}.writeSpec\` once the person agrees; cycle and project assignments, estimates and who takes a ticket ("Tiago will take THE-21" is \`{assignee: <Tiago's member id>}\`): \`actions.${context}.update\`; splits: \`actions.${context}.split\`; a new ticket: a split of the ticket it came from, or an action point for the person to file.`,
-  `- the person's own action points: \`actions.${context}.proposeActionPoints\`.`,
-  `- action points other people took: list each on your board; where one is about a ticket, also \`actions.${context}.comment\` on that ticket naming who and what ("Tiago: check the Linear API limits before Thursday") — it waits for the person's Post like every other write.`,
+  `- a spec, or a change to one: draft it here and write it with \`actions.${station}.writeSpec\` once the person agrees; cycle and project assignments, estimates and who takes a ticket ("Tiago will take THE-21" is \`{assignee: <Tiago's member id>}\`): \`actions.${station}.update\`; splits: \`actions.${station}.split\`; a new ticket: a split of the ticket it came from, or an action point for the person to file.`,
+  `- the person's own action points: \`actions.${station}.proposeActionPoints\`.`,
+  `- action points other people took: list each on your board; where one is about a ticket, also \`actions.${station}.comment\` on that ticket naming who and what ("Tiago: check the Linear API limits before Thursday") — it waits for the person's Post like every other write.`,
   "Draw the outcome on your board beside what you presented: decided, proposed, still open. Then tell the person here, in a few lines, what waits for them.",
 ])
 
 /** What an agent of the prep may reach: Backlog's reads, its proposing verbs, and its own session and board. Everything else is refused by the daemon. */
-export const refinementGrants = (sessionId: string, context: string, isPresenting: boolean) => [
-  { operations: ["read", "search", "readPrep", "writeSpec", "split", "update", "comment", "noteQuestions", ...(isPresenting ? ["proposeActionPoints"] : [])].map((action) => `actions.${context}.${action}`), resources: ["@action"] },
+export const refinementGrants = (sessionId: string, station: string, isPresenting: boolean) => [
+  { operations: ["read", "search", "readPrep", "writeSpec", "split", "update", "comment", "noteQuestions", ...(isPresenting ? ["proposeActionPoints"] : [])].map((action) => `actions.${station}.${action}`), resources: ["@action"] },
   { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]

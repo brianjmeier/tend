@@ -314,12 +314,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     return (await findOrCreateSession(tend.sessions, remembered, spawn)).id
   }
   const projectAgentFor = (tend: BacklogTend, standing: Prep, project: PrepProject) =>
-    agentFor(tend, project.agent, `Refinement · ${project.name}`, projectAgentRefs(project.name), (checkout) => projectBrief(standing, project, { repository: settings.workspaceRepo, checkout }, contextId), standing.meeting.title)
+    agentFor(tend, project.agent, `Refinement · ${project.name}`, projectAgentRefs(project.name), (checkout) => projectBrief(standing, project, { repository: settings.workspaceRepo, checkout }, stationId), standing.meeting.title)
   const presenterFor = (tend: BacklogTend, standing: Prep) =>
-    agentFor(tend, standing.presenter, "Refinement · Presenter", presenterRefs(), () => presenterBrief(standing, contextId), standing.meeting.title)
+    agentFor(tend, standing.presenter, "Refinement · Presenter", presenterRefs(), () => presenterBrief(standing, stationId), standing.meeting.title)
 
   /** Brian's start, asked by Day: the projects he chose join the prep for that meeting, each with its agent, and the presenting agent with them. */
-  const prepare = async (tend: BacklogTend, request: Pick<ContextRequest, "from" | "input">): Promise<Answer<unknown>> => {
+  const prepare = async (tend: BacklogTend, request: Pick<StationRequest, "from" | "input">): Promise<Answer<unknown>> => {
     if (askerOf(request) !== dayId) return { refusal: `Only ${dayId} asks Backlog to prepare a refinement, on Brian's press there.` }
     const asked = decodePrepareRefinement(request.input)
     if (asked === null) return { refusal: "A prepare-refinement request carries the meeting { title, start, end } and at least one project." }
@@ -350,7 +350,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const followUp = async (tend: BacklogTend) => {
     const due = followUpDue(prep, now())
     if (due === null) return
-    await tend.sessions.send({ id: due.presenter, body: followUpBrief(due.prep.meeting, contextId), requestId: `refinement-follow-up-${due.prep.meeting.start}` })
+    await tend.sessions.send({ id: due.presenter, body: followUpBrief(due.prep.meeting, stationId), requestId: `refinement-follow-up-${due.prep.meeting.start}` })
     await savePrep(followedUp(due.prep))
   }
 
@@ -586,7 +586,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
       readPrep: {
         description: "An agent of the refinement prep's read: its project — every project, for the presenting agent — with each ticket's spec state, blockers, open questions and the proposal waiting on it, and the meeting.",
-        input: {}, access: "context",
+        input: {}, access: "station",
         run: async (_tend, _input, ctx: ActionProps) => {
           const agent = refinementAgentOf(ctx.sessions, ctx.caller)
           if (agent === undefined) throw new Error("Only an agent of the refinement prep reads it this way.")
@@ -595,7 +595,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
       noteQuestions: {
         description: "An agent of the refinement prep notes the questions still open on a ticket, so the person sees them before the meeting; an empty list once they are answered.",
-        input: noteQuestionsInput, access: "context",
+        input: noteQuestionsInput, access: "station",
         run: async (tend, input: InferActionInput<typeof noteQuestionsInput>, ctx: ActionProps) => {
           if (refinementAgentOf(ctx.sessions, ctx.caller) === undefined) throw new Error("Only an agent of the refinement prep notes open questions.")
           if (prep === null) throw new Error("No refinement prep stands.")
@@ -605,7 +605,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
       proposeActionPoints: {
         description: "The presenting agent's proposal of the person's own action points from the meeting: each becomes a row Day proposes for them to take or drop.",
-        input: actionPointsInput, access: "context",
+        input: actionPointsInput, access: "station",
         run: async (tend, input: InferActionInput<typeof actionPointsInput>, ctx: ActionProps) => {
           const agent = refinementAgentOf(ctx.sessions, ctx.caller)
           if (agent === undefined || !isPresenter(agent)) throw new Error("Only the presenting agent of the refinement prep proposes action points.")

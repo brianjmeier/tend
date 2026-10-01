@@ -15,7 +15,7 @@ import { join } from "node:path"
 import type { ManagedWork, Tend } from "tend"
 import { requestTestKit } from "tend/testing"
 
-import { createDayContext, type DayDraw, type DaySeams } from "./context"
+import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import type { Items } from "./lib/published-items"
 import { NO_REFINEMENT, PREPARE_REFINEMENT, PROPOSE_ACTION_POINTS, type Refinement } from "./lib/refinement-items"
@@ -59,7 +59,7 @@ const PREP: Refinement = {
 
 const harness = () => {
   const draws: DayDraw[] = []
-  const requests = requestTestKit({ contexts: ["day", "backlog", "workers"] })
+  const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
   const tend = {
     draw: async (draw: DayDraw) => { draws.push(draw) },
     manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) },
@@ -79,7 +79,7 @@ const withMeeting = async () => {
   }] } })
 }
 
-const dayWith = (seams: DaySeams = {}) => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
+const dayWith = (seams: DaySeams = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
   now: () => NOW, names: { read: async () => ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, refinement: async () => NO_REFINEMENT, ...seams,
 })
 

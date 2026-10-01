@@ -97,7 +97,7 @@ describe("reminding, never starting", () => {
     const [row] = early
     expect(row).toMatchObject({ station: { title: "Day" }, title: `Sprint Grooming · ${clock.dateOf(MEETING.start)} 10:00`, word: "Prep not started", headline: "1 ticket not specced in 1 project", canDismiss: true })
     expect(row!.menu).toEqual([{ label: "Start prep", action: "prepareRefinement", subject: String(MEETING.start), picks: { field: "projects", verb: "Start with these", options: [{ value: "Deadlines", label: "Deadlines" }, { value: "Billing", label: "Billing" }] } }])
-    expect(row!.hop.lead).toEqual({ label: "Open Backlog by project", to: { kind: "desk", context: "backlog", desk: "refinement" }, compose: "" })
+    expect(row!.hop.lead).toEqual({ label: "Open Backlog by project", to: { kind: "desk", station: "backlog", desk: "refinement" }, compose: "" })
     expect(row!.hop.others[0]!.compose).toContain('prep blocks named "Sprint Grooming prep"')
     const later = refinementRowsOf(inputs({ now: MEETING.start - 30 * 60_000 }))
     expect(later[0]!.id).not.toBe(row!.id)
@@ -147,9 +147,9 @@ describe("what the prep needs from Brian, in Backlog's group", () => {
     const question = rows.find((row) => row.word === "Open question")!
     expect(question).toMatchObject({ station: { title: "Backlog" }, title: "THE-2 · Digest", headline: "Weekly or daily? · 1 more" })
     expect(question.hop.lead).toEqual({ label: "Talk to the Deadlines agent", to: { kind: "session", sessionId: "s-deadlines" }, compose: "About THE-2: " })
-    expect(question.hop.others[0]).toEqual({ label: "Open in Backlog", to: { kind: "desk", context: "backlog", desk: "THE-2" }, compose: "" })
+    expect(question.hop.others[0]).toEqual({ label: "Open in Backlog", to: { kind: "desk", station: "backlog", desk: "THE-2" }, compose: "" })
     const split = rows.find((row) => row.word === "Split proposed")!
-    expect(split.hop.lead).toEqual({ label: "Open in Backlog", to: { kind: "desk", context: "backlog", desk: "THE-2" }, compose: "" })
+    expect(split.hop.lead).toEqual({ label: "Open in Backlog", to: { kind: "desk", station: "backlog", desk: "THE-2" }, compose: "" })
     expect(split.hop.others[0]!.label).toBe("Talk to the Deadlines agent")
   })
 
@@ -171,7 +171,7 @@ describe("what the prep needs from Brian, in Backlog's group", () => {
     expect(refinementRowsOf(inputs({ refinement: PREP, now: MEETING.start - HOUR })).filter((row) => row.id.startsWith("refinement-summary"))).toEqual([])
     const summary = refinementRowsOf(inputs({ refinement: PREP, now: MEETING.start - 10 * 60_000 })).find((row) => row.id.startsWith("refinement-summary"))!
     expect(summary).toMatchObject({ station: { title: "Backlog" }, title: "Refinement · Deadlines", word: "1 specced · 1 open · 1 split · 1 proposed", headline: "Sprint Grooming" })
-    expect(summary.hop.lead.to).toEqual({ kind: "desk", context: "backlog", desk: "refinement" })
+    expect(summary.hop.lead.to).toEqual({ kind: "desk", station: "backlog", desk: "refinement" })
     expect(summary.hop.others[0]).toEqual({ label: "Talk to the presenter", to: { kind: "session", sessionId: "s-presenter" }, compose: "" })
     expect(refinementRowsOf(inputs({ refinement: PREP, now: MEETING.end + 3 * HOUR })).filter((row) => row.id.startsWith("refinement-summary"))).toEqual([])
   })

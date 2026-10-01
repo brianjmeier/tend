@@ -1,6 +1,6 @@
-// refinement-station.ts — the backlog refinement as Day's station runs it (DAY-03): what Backlog published read each draw, Brian's Start prep asked of Backlog through `prepare-refinement` and its answers heard, and the presenting agent's action points, asked of Day through `propose-action-points`, filed as Later proposals by Day's own code. context.ts wires these in; the decisions are refinement.ts's. Imports refinement, refinement-store, lib/*.
+// refinement-station.ts — the backlog refinement as Day's station runs it (DAY-03): what Backlog published read each draw, Brian's Start prep asked of Backlog through `prepare-refinement` and its answers heard, and the presenting agent's action points, asked of Day through `propose-action-points`, filed as Later proposals by Day's own code. station.ts wires these in; the decisions are refinement.ts's. Imports refinement, refinement-store, lib/*.
 
-import type { ContextRequest } from "tend"
+import type { StationRequest } from "tend"
 
 import type { CalendarOccurrence } from "./calendar/occurrence"
 import { messageOf, quietly } from "./lib/errors"
@@ -28,7 +28,7 @@ export type RefinementWorld = {
 /** Where the meeting is read from: Day's calendar as it stands. */
 export type CalendarView = { occurrences: readonly CalendarOccurrence[]; selectedCalendarIds: readonly string[] }
 
-const askerOf = (request: Pick<ContextRequest, "from">): string => (request.from.kind === "context" ? request.from.contextId : "")
+const askerOf = (request: Pick<StationRequest, "from">): string => (request.from.kind === "station" ? request.from.stationId : "")
 
 export const refinementStation = (world: RefinementWorld) => {
   const pattern = refinementPatternOf(world.title)
@@ -65,7 +65,7 @@ export const refinementStation = (world: RefinementWorld) => {
   }
 
   /** The presenting agent's action points, from Backlog alone: each a Later proposal Brian takes or drops. */
-  const answerActionPoints = async (request: Pick<ContextRequest, "from" | "input">): Promise<Answer<unknown>> => {
+  const answerActionPoints = async (request: Pick<StationRequest, "from" | "input">): Promise<Answer<unknown>> => {
     if (askerOf(request) !== world.backlogId) return { refusal: `Only ${world.backlogId} proposes a meeting's action points to Day.` }
     const asked = decodeProposeActionPoints(request.input)
     if (asked === null) return { refusal: "A propose-action-points request carries the meeting and 1 to 20 points, each a title and a reason." }

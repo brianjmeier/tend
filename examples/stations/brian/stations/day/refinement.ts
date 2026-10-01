@@ -123,7 +123,7 @@ export const prepareRefinementInput = {
   projects: { type: "array", items: "string", description: "The projects to put in the prep, as Backlog publishes them." },
 } as const
 
-const deskHop = (stations: RefinementInputs["stations"], label: string, desk: string): Hop => ({ label, to: { kind: "desk", context: stations.backlog.id, desk }, compose: "" })
+const deskHop = (stations: RefinementInputs["stations"], label: string, desk: string): Hop => ({ label, to: { kind: "desk", station: stations.backlog.id, desk }, compose: "" })
 const ARCHIVED = "The agent is archived."
 const agentHop = (label: string, agent: RefinementProject["agent"], compose: string): Hop =>
   agent === null ? sessionHop(label, null, compose, "") : sessionHop(label, agent.sessionId, compose, agent.isAlive ? "" : ARCHIVED)

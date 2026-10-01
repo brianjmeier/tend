@@ -2473,7 +2473,7 @@ const DAY_NEEDS: NonNullable<DayDrawLike["needsYou"]> = {
 }
 const dayNeeds: DayDrawLike = { ...dayMorning, needsYou: DAY_NEEDS, assistant: { isWired: true, proposals: [] } }
 /* The backlog refinement (DAY-03, `state=day-refinement`): Sprint Grooming tomorrow — Day's reminder with Start prep picking several projects; Backlog's prep under way — an open question hopping to the project's agent, a split and a reassignment stacked on one ticket, each Posted on Backlog's desk; and a prep block carrying the prep's progress in Backlog's counts. */
-const deskHop = (label: string, desk: string): DayHop => ({ label, to: { kind: "desk", context: "backlog", desk }, compose: "" })
+const deskHop = (label: string, desk: string): DayHop => ({ label, to: { kind: "desk", station: "backlog", desk }, compose: "" })
 const REFINEMENT_GROUPS: readonly DayNeedGroup[] = [
   needGroup([
     dayNeed(NEED_STATIONS.day, "refinement-remind:grooming:2", "Sprint Grooming · Tue 22 Sep 10:00", "Prep not started", "6 tickets not specced in 2 projects", "now", {
