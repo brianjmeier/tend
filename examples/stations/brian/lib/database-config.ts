@@ -1,10 +1,11 @@
 // database-config.ts — a clone pointed at a Pantry database, and the gate
 // that keeps that pointing out of its commits. The write is the adapter's
 // keys in its env file, every other line kept, under one marker line naming
-// the lease; the gate reads the Worker's diff for a local `project_id` or
+// the lease, and a record of what it changed so a release puts the file back;
+// the gate reads the Worker's diff for a local `project_id` or
 // port in `supabase/config.toml`, or a changed adapter key in a tracked file.
 
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DatabaseAdapter } from "./database-adapters";
@@ -16,27 +17,77 @@ const MARKER = "# tend pantry lease";
 
 const keyOf = (line: string): string | undefined => /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1];
 
-const readOrEmpty = async (path: string): Promise<string> => {
+const readOrMissing = async (path: string): Promise<string | undefined> => {
 	try {
 		return await readFile(path, "utf8");
 	} catch (error) {
-		if (isMissing(error)) return "";
+		if (isMissing(error)) return undefined;
 		throw error;
 	}
 };
 
+/** What Pantry changed in one clone's env file, so a release undoes exactly that:
+ *  each key's lines before Pantry wrote it (none when absent) and the line it wrote. */
+export type DatabaseWrites = {
+	cwd: string;
+	file: string;
+	lease: string;
+	didCreateFile: boolean;
+	keys: Record<string, { prior: string[]; written: string }>;
+};
+
+const linesOf = (lines: readonly string[], key: string): string[] => lines.filter((line) => keyOf(line) === key);
+const isStillWritten = (lines: readonly string[], key: string, written: string): boolean => {
+	const held = linesOf(lines, key);
+	return held.length === 1 && held[0] === written;
+};
+
 /** Write the adapter's keys for `lease` into the clone at `root`: earlier
- *  values of those keys and earlier marker lines go, everything else stays. */
-export const applyDatabaseConfig = async (root: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect): Promise<Configured> => {
+ *  values of those keys and earlier marker lines go, everything else stays.
+ *  `earlier` is what an earlier lease wrote here, so its priors carry over. */
+export const applyDatabaseConfig = async (root: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, earlier?: DatabaseWrites): Promise<{ configured: Configured; writes: DatabaseWrites }> => {
 	const path = join(root, adapter.file);
+	const before = await readOrMissing(path);
+	const lines = (before ?? "").split("\n");
 	const owned = new Set<string>(adapter.keys);
 	const isKept = (line: string): boolean => !line.startsWith(MARKER) && !owned.has(keyOf(line) ?? "");
-	const kept = (await readOrEmpty(path)).split("\n").filter(isKept);
+	const kept = lines.filter(isKept);
 	while (kept.length > 0 && kept[kept.length - 1]!.trim() === "") kept.pop();
 	const values = adapter.values(connect);
-	const written = [`${MARKER} ${lease}`, ...adapter.keys.map((key) => `${key}=${values[key]}`)];
+	const writtenOf = (key: string): string => `${key}=${values[key as keyof typeof values]}`;
+	const priorOf = (key: string): string[] => {
+		const carried = earlier?.keys[key];
+		return carried !== undefined && isStillWritten(lines, key, carried.written) ? carried.prior : linesOf(lines, key);
+	};
+	const written = [`${MARKER} ${lease}`, ...adapter.keys.map(writtenOf)];
 	await writeFile(path, `${[...kept, ...(kept.length === 0 ? [] : [""]), ...written].join("\n")}\n`, { mode: 0o600 });
-	return { file: adapter.file, keys: [...adapter.keys] };
+	const keys = Object.fromEntries(adapter.keys.map((key) => [key, { prior: priorOf(key), written: writtenOf(key) }]));
+	return {
+		configured: { file: adapter.file, keys: [...adapter.keys] },
+		writes: { cwd: root, file: adapter.file, lease, didCreateFile: earlier?.didCreateFile ?? before === undefined, keys },
+	};
+};
+
+/** Undo what `writes` records: each key Pantry wrote and nobody changed since
+ *  goes back to its prior lines, Pantry's marker goes, and a file Pantry
+ *  created is deleted when nothing else is left in it. */
+export const restoreDatabaseConfig = async (writes: DatabaseWrites): Promise<void> => {
+	const path = join(writes.cwd, writes.file);
+	const text = await readOrMissing(path);
+	if (text === undefined) return;
+	const lines = text.split("\n");
+	const isRestored = (key: string): boolean => isStillWritten(lines, key, writes.keys[key]!.written);
+	const restored = new Set(Object.keys(writes.keys).filter(isRestored));
+	const back = lines.filter((line) => !line.startsWith(MARKER)).flatMap((line) => {
+		const key = keyOf(line) ?? "";
+		return restored.has(key) ? writes.keys[key]!.prior : [line];
+	});
+	while (back.length > 0 && back[back.length - 1]!.trim() === "") back.pop();
+	if (writes.didCreateFile && back.length === 0) {
+		await rm(path, { force: true });
+		return;
+	}
+	await writeFile(path, `${back.join("\n")}\n`);
 };
 
 const CONFIG = "supabase/config.toml";

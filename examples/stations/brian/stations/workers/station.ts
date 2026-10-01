@@ -61,6 +61,7 @@ import { createDatabases, databaseInput, refuseDatabaseDrift, type DatabaseHolde
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
 import { DATABASE_CONFIGURE, type LeaseMode } from "./lib/pantry-protocol";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
+import { createDatabaseWrites } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 
@@ -221,6 +222,7 @@ export const createWorkersStation = (
 		workers: id,
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
+		writes: createDatabaseWrites({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) }),
 	});
 	/** The database verbs, registered only when the station's Pantry switch is on. Published like delegate, so PRs' reviewers lease through the same tool. */
 	const databaseActions = (): Record<string, ActionSection<WorkerRegion, WorkerCard>> =>
@@ -480,8 +482,8 @@ export const createWorkersStation = (
 				await quietly(workflows.removed(tend, event.session.id));
 				/* A handoff to PRs it had not yet taken is withdrawn, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
-				/* Its databases go back to Pantry; renewal is the backstop if this is missed. */
-				if (profile.providers.pantry) await quietly(databases.release(tend.requests, event.session.id));
+				/* Its databases go back to Pantry and its clone's env is put back before the reclaim reads it; renewal is the backstop if this is missed. */
+				await quietly<unknown>(profile.providers.pantry ? databases.release(tend.requests, event.session.id) : databases.restore(event.session.id));
 				return workerController.remove(tend, event, ctx);
 			},
 			restore: async (tend, session) => {

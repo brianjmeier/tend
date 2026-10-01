@@ -65,7 +65,7 @@ describe("pointing a clone at a Pantry database", () => {
 	test("the monorepo's root .env gets every key its setup script derives, under the lease's marker, and keeps the person's own lines", async () => {
 		const root = await scratch();
 		await writeFile(join(root, ".env"), "OPENAI_API_KEY=sk-mine\nSUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres\n# tend pantry lease old-1\nSUPABASE_URL=http://127.0.0.1:54321\n");
-		expect(await applyDatabaseConfig(root, monorepo, "lease-7", CONNECT)).toEqual({ file: ".env", keys: [...monorepo.keys] });
+		expect((await applyDatabaseConfig(root, monorepo, "lease-7", CONNECT)).configured).toEqual({ file: ".env", keys: [...monorepo.keys] });
 		const lines = (await readFile(join(root, ".env"), "utf8")).trimEnd().split("\n");
 		expect(lines.slice(0, 3)).toEqual(["OPENAI_API_KEY=sk-mine", "", "# tend pantry lease lease-7"]);
 		expect(lines).toContain("SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:55022/postgres");

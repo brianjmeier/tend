@@ -6,14 +6,17 @@
 // adapter. The `database` call itself answers its own `configure` while it
 // waits, so a ready database costs one Pantry tick; the loop answers the
 // rest, renews the leases of every holder still standing, and tells a holder
-// whose answer came after its call stopped waiting.
+// whose answer came after its call stopped waiting. What a configure changed
+// in the clone is recorded in Workers' private state, and put back when the
+// holder releases, is archived, or its lease is no longer renewed.
 
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { StationRequest, Tend } from "tend";
 
 import { adapterFor, DATABASE_ADAPTERS, type DatabaseAdapter } from "./lib/database-adapters";
-import { applyDatabaseConfig, databaseConfigDrift } from "./lib/database-config";
+import { applyDatabaseConfig, databaseConfigDrift, restoreDatabaseConfig } from "./lib/database-config";
+import type { DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import {
@@ -25,6 +28,7 @@ import {
 	PANTRY_LEASE,
 	PANTRY_RELEASE,
 	PANTRY_RENEW,
+	renewedOf,
 	type Configured,
 	type DatabaseConnect,
 	type LeaseMode,
@@ -75,7 +79,11 @@ export const createDatabases = (deps: {
 	holderOf(sessionId: string): Promise<DatabaseHolder | null>;
 	/** Every session still standing in a checkout: their leases are renewed. */
 	liveHolders(): Promise<string[]>;
+	/** What each configure changed in a clone, kept outside it. */
+	writes: DatabaseWritesStore;
 	adapters?: readonly DatabaseAdapter[];
+	/** Where a failure nobody is waiting on is said. */
+	report?: (line: string) => void;
 	sleep?: (ms: number) => Promise<void>;
 	now?: () => number;
 	waitMs?: number;
@@ -84,6 +92,7 @@ export const createDatabases = (deps: {
 	const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 	const now = deps.now ?? Date.now;
 	const waitMs = deps.waitMs ?? WAIT_MS;
+	const report = deps.report ?? ((line: string) => console.error(`[${deps.workers}] ${line}`));
 	/** Lease requests a `database` call is waiting on: the sweep leaves their answers to it. */
 	const active = new Set<string>();
 	let renewedAt = Number.NEGATIVE_INFINITY;
@@ -109,7 +118,10 @@ export const createDatabases = (deps: {
 			const ask = configureAskOf(request.input);
 			const holder = await deps.holderOf(ask.holder.sessionId);
 			if (holder === null) throw new Error(`Session ${ask.holder.sessionId} is not a Worker standing in a checkout here.`);
-			answer = { result: await applyDatabaseConfig(holder.cwd, adapterOf(holder), ask.lease, ask.connect) };
+			const earlier = await deps.writes.of(holder.sessionId);
+			const applied = await applyDatabaseConfig(holder.cwd, adapterOf(holder), ask.lease, ask.connect, earlier?.cwd === holder.cwd ? earlier : undefined);
+			await deps.writes.put({ ...applied.writes, holder: holder.sessionId, configuredAt: now() });
+			answer = { result: applied.configured };
 		} catch (error) {
 			answer = { refusal: messageOf(error) };
 		}
@@ -158,10 +170,31 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	/** Every lease this holder has, and every ask it still waits on, let go. */
+	/** The holder's clone put back the way Pantry's configure found it. */
+	const restore = async (sessionId: string): Promise<void> => {
+		const writes = await deps.writes.of(sessionId);
+		if (writes === undefined) return;
+		await restoreDatabaseConfig(writes);
+		await deps.writes.drop(sessionId);
+	};
+
+	/** Every lease this holder has, and every ask it still waits on, let go, and its clone put back. */
 	const release = async (requests: Requests, sessionId: string): Promise<{ requested: true }> => {
-		await requests.open({ id: `release-${randomUUID()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder: sessionId } });
+		try {
+			await requests.open({ id: `release-${randomUUID()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder: sessionId } });
+		} finally {
+			await restore(sessionId);
+		}
 		return { requested: true };
+	};
+
+	/** A clone configured before `renew` was asked whose lease it did not keep is put back. */
+	const restoreUnrenewed = async (renew: StationRequest): Promise<void> => {
+		if (renew.outcome.state !== "settled") return;
+		const kept = new Set(renewedOf(renew.outcome.result).renewed);
+		const askedAt = Date.parse(renew.openedAt);
+		const isLapsed = (writes: { lease: string; configuredAt: number }): boolean => writes.configuredAt < askedAt && !kept.has(writes.lease);
+		for (const writes of (await deps.writes.list()).filter(isLapsed)) await restore(writes.holder);
 	};
 
 	/** The loop's part: configure what waits, renew who stands, sweep answers nobody waits for. */
@@ -174,12 +207,13 @@ export const createDatabases = (deps: {
 		const isUnclaimed = (request: StationRequest): boolean => request.to === deps.pantry && request.outcome.state !== "pending" && !active.has(request.id);
 		for (const request of ctx.asked.filter(isUnclaimed)) {
 			await tend.requests.forget({ id: request.id });
+			if (request.kind === PANTRY_RENEW) await restoreUnrenewed(request).catch((error) => report(`could not put back the clones of leases Pantry stopped renewing: ${messageOf(error)}`));
 			const holder = request.kind === PANTRY_LEASE ? holderSessionOf(request) : undefined;
 			const { outcome } = request;
 			const body = outcome.state === "refused"
 				? `Pantry could not give you a database: ${outcome.refusal}`
 				: "Pantry: your database is ready and your clone's .env points at it (call database to read the URLs).";
-			if (holder !== undefined) await tend.sessions.send({ id: holder, body }).catch(() => undefined);
+			if (holder !== undefined) await tend.sessions.send({ id: holder, body }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
 		}
 	};
 
@@ -194,7 +228,7 @@ export const createDatabases = (deps: {
 		return worn;
 	};
 
-	return { ask, release, configure, tick, chips };
+	return { ask, release, restore, configure, tick, chips };
 };
 
 export type Databases = ReturnType<typeof createDatabases>;

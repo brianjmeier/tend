@@ -34,6 +34,8 @@ export type Released = { released: string[] };
 
 /** The holders still standing; a lease whose holder is not named is not renewed. */
 export type RenewAsk = { holders: string[] };
+/** The leases a renew kept; any other lease of the holders it named is gone or going. */
+export type Renewed = { renewed: string[] };
 
 export type ConfigureAsk = { lease: string; holder: Holder; connect: DatabaseConnect };
 
@@ -68,6 +70,11 @@ export const releaseAskOf = (value: unknown): ReleaseAsk => {
 export const renewAskOf = (value: unknown): RenewAsk => {
 	if (!isRecord(value) || !Array.isArray(value.holders) || !value.holders.every(isWord)) throw new Error("Pantry reads a renew as { holders: [session ids] }.");
 	return { holders: [...value.holders] };
+};
+
+export const renewedOf = (value: unknown): Renewed => {
+	if (!isRecord(value) || !Array.isArray(value.renewed) || !value.renewed.every(isWord)) throw new Error("Pantry answered a renew without the leases it kept.");
+	return { renewed: [...value.renewed] };
 };
 
 export const configureAskOf = (value: unknown): ConfigureAsk => {
