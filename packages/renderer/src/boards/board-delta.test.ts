@@ -49,6 +49,18 @@ describe("describeBoards", () => {
     ).toBe("curve arrow 0,0 → 240,0 via 2 points")
   })
 
+  test("a shape's group is named last on its line, and a grouping or an ungrouping is a change the delta prints (BD-22)", () => {
+    expect(shapeLine({ ...rect("a", 0, "parse"), group: "g1" })).toBe('a rect 0,0 140×60 "parse" group g1')
+    expect(shapeLine({ ...rect("a", 0), link: { session: "sess-w" }, group: "g1" })).toBe("a rect 0,0 140×60 link sess-w group g1")
+    expect(shapeLine({ id: "ab", kind: "arrow", from: "a", to: "b", group: "g1" })).toBe("ab arrow a → b group g1")
+    expect(shapeLine({ id: "p", kind: "path", points: [], group: "g1" })).toBe("p path 0 points group g1")
+    const before = describeBoards({ plan: plan(1, [rect("a", 0), rect("b", 200)]) }, new Map())
+    const grouped = describeBoards({ plan: plan(2, [{ ...rect("a", 0), group: "g1" }, { ...rect("b", 200), group: "g1" }]) }, before.next)
+    expect(grouped.text).toBe('[tend board]\nboard plan "pipeline" @2\na rect 0,0 140×60 group g1\nb rect 200,0 140×60 group g1')
+    const ungrouped = describeBoards({ plan: plan(3, [rect("a", 0), rect("b", 200)]) }, grouped.next)
+    expect(ungrouped.text).toBe('[tend board]\nboard plan "pipeline" @3\na rect 0,0 140×60\nb rect 200,0 140×60')
+  })
+
   test("an arrow's or a line's ends and dash are named in its line, and only when it wears them (BD-58)", () => {
     expect(shapeLine({ id: "ab", kind: "arrow", from: "a", to: "b", fromHead: "diamond" })).toBe("ab arrow a → b ends diamond→arrow")
     expect(shapeLine({ id: "ab", kind: "arrow", from: "a", to: "b", toHead: "triangle", dash: true, text: "is a" })).toBe('ab arrow a → b ends none→triangle dashed "is a"')

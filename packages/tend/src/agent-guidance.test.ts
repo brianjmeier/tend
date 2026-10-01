@@ -105,3 +105,12 @@ test("Mermaid guidance offers native conversion only and keeps diagrams out of c
   expect(board).toContain("Existing `mermaid` blocks still read")
   expect(board).not.toContain("`boardMermaid` makes one for you")
 })
+
+test("the board skill and the catalogue say how to group and ungroup in one patch (BD-22)", () => {
+  const board = TEND_BOARD_SKILL.replace(/\s+/g, " ")
+  expect(board).toContain('Any shape may carry `group: "<id>"`')
+  expect(board).toContain('a `set {id, fields: {group: "<id>"}}` per member; `group: null` ungroups')
+  expect(board).toContain("The delta ends a grouped shape's line with `group <id>`")
+  const patch = TEND_TOOL_DEFINITIONS.find((tool) => tool.name === "board.patch")!
+  expect(patch.description).toContain("group in one patch with a set {id, fields: {group}} per member, and ungroup with group: null")
+})

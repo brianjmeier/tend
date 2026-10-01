@@ -221,6 +221,11 @@ you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 - Existing \`mermaid\` blocks still read and can be edited by \`set {id, fields:
   {source}}\`, but \`board.patch\` refuses new opaque blocks. Use the native
   converter or ordinary shapes for a new diagram.
+- **Groups.** Any shape may carry \`group: "<id>"\`: shapes sharing one id
+  move, duplicate and delete together under the person's hand. Group in one
+  patch, a \`set {id, fields: {group: "<id>"}}\` per member; \`group: null\`
+  ungroups. A shape is in at most one group, and a group has no name. The
+  delta ends a grouped shape's line with \`group <id>\`.
 
 ## Pointing at a file the person cannot open
 
