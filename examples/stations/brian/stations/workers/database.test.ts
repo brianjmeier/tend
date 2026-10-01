@@ -60,8 +60,8 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		writes: wrap(store),
 		report: (line) => { reported.push(line); },
 	});
-	const mail: { id: string; body: string }[] = [];
-	const tend = { requests: kit.handle("workers"), sessions: { send: async (message: { id: string; body: string }) => { mail.push(message); } } };
+	const mail: { id: string; body: string; delivery: "queue" }[] = [];
+	const tend = { requests: kit.handle("workers"), sessions: { send: async (message: { id: string; body: string; delivery: "queue" }) => { mail.push(message); } } };
 	const tick = () => databases.tick(tend, kit.props("workers"));
 	const leased = async (lease = "l-1") => {
 		pantryStep = pantryServes("worker-a", lease);
@@ -135,7 +135,7 @@ describe("asking for a database", () => {
 		const [lease] = s.kit.props("pantry").requests;
 		await s.kit.handle("pantry").settle({ id: lease!.id, result: { lease: "l-1", instance: "i1", mode: "shared", connect: CONNECT, configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } } });
 		await s.tick();
-		expect(s.mail).toEqual([{ id: "worker-a", body: expect.stringContaining("your database is ready") }]);
+		expect(s.mail).toEqual([{ id: "worker-a", body: expect.stringContaining("your database is ready"), delivery: "queue" }]);
 		expect(s.kit.props("workers").asked.filter((request) => request.kind === "lease")).toEqual([]);
 	});
 

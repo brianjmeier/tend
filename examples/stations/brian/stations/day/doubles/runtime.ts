@@ -62,9 +62,9 @@ export const createDoubles = (ports: DoublesPorts) => {
   }
   const isEpochOpen = async (epoch: string): Promise<boolean> => (await openWindow())?.epoch === epoch
   /** Mail committed only while its window is still open; false when Back won that order. */
-  const sendWhileOpen = (tend: Tend<DayDraw>, epoch: string, input: { id: string; body: string; requestId: string }): Promise<boolean> => inTurn(async () => {
+  const sendWhileOpen = (tend: Tend<DayDraw>, epoch: string, input: { id: string; body: string; requestId: string; tags?: string[] }): Promise<boolean> => inTurn(async () => {
     if (!(await isEpochOpen(epoch))) return false
-    await tend.sessions.send(input)
+    await tend.sessions.send({ ...input, delivery: "queue" })
     return true
   })
   const runningEscalations = new Set<string>()
@@ -74,7 +74,7 @@ export const createDoubles = (ports: DoublesPorts) => {
       const step = escalationStep(book, claimId, await ports.currentWorkers(), (await openWindow())?.epoch, now(), workersId, await escalationWaitFor(claimId, book))
       if (step.kind === "suppress") await recordDoubleEscalation(root, claimId, "suppressed", new Date(now()).toISOString())
       if (step.kind !== "send") return
-      await tend.sessions.send({ id: step.decision.doubleId, body: step.body, requestId: step.requestId })
+      await tend.sessions.send({ id: step.decision.doubleId, body: step.body, requestId: step.requestId, delivery: "queue" })
       await recordDoubleEscalation(root, claimId, "sent", new Date(now()).toISOString())
     })
     await ports.drawn(tend)

@@ -68,7 +68,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
   const minted: { sessionId: string; for: string; resources: string[]; operations: string[]; epoch: string; review?: string }[] = []
   const revoked: { sessionId: string; epoch: string }[] = []
   const spawned: { id: string; displayName: string; refs: { kind: string; id: string }[]; prompt?: string }[] = []
-  const sends: { id: string; body: string; requestId?: string }[] = []
+  const sends: { id: string; body: string; requestId?: string; delivery?: string }[] = []
   const toWorker: unknown[] = []
   const calls: GrantCallSummary[] = []
   const draws: DayDraw[] = []
@@ -344,7 +344,7 @@ describe("a double ends every turn with a call unless it answers the person (202
 
     day.statuses.set("double-one", "idle")
     expect((await day.tick()).catchUp.waiting).toEqual([])
-    expect(nudges(day)).toEqual([{ id: "double-one", body: nudgeBodyOf(day.claim.id), requestId: `double-nudge-${day.claim.id}` }])
+    expect(nudges(day)).toEqual([{ id: "double-one", body: nudgeBodyOf(day.claim.id), requestId: `double-nudge-${day.claim.id}`, delivery: "queue" }])
     expect((await day.tick()).catchUp.waiting).toEqual([])
     expect(nudges(day)).toHaveLength(1)
 

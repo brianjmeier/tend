@@ -263,7 +263,7 @@ describe("a reviewed grant", () => {
     expect(refusal).toContain("Reason: Merging is the person's call.")
     expect(refusal).toContain("Do not retry this call or variants")
     expect(await grantJournal!.list()).toMatchObject([{ outcome: "refused", review: { verdict: "refused", reason: "Merging is the person's call." } }])
-    const issuer = makeTendHandle({ stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+    const issuer = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
     const [call] = (await issuer.grants.calls()).calls
     expect(call).toMatchObject({ outcome: "refused", epoch: "afk-one", review: { verdict: "refused", reason: "Merging is the person's call." } })
     expect(JSON.stringify(call)).not.toContain("merge it")

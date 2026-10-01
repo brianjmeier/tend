@@ -851,7 +851,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const day = clock.dayOf(now())
     if (hasRunOn(await store.load(), ask.rule, day)) return
     const id = await ensureAssistant(tend, sessions)
-    await tend.sessions.send({ id, body: await bodyOf(day), requestId: `${ask.requestId}-${day}` })
+    await tend.sessions.send({ id, body: await bodyOf(day), requestId: `${ask.requestId}-${day}`, delivery: "queue" })
     await inTurn(async () => {
       const state = await store.load()
       await store.save({ ...ranOn(state, ask.rule, day), log: [...state.log, lineOf(now(), ask.said)] })
@@ -1523,7 +1523,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         input: {}, title: "Plan with Day", access: "user",
         run: async (tend, _input, ctx) => {
           const id = await ensureAssistant(tend, ctx.sessions)
-          await tend.sessions.send({ id, body: RECUT_PROMPT, requestId: `day-assistant-recut-${randomUUID()}` })
+          await tend.sessions.send({ id, body: RECUT_PROMPT, requestId: `day-assistant-recut-${randomUUID()}`, delivery: "queue" })
           return { id }
         },
       },
@@ -1700,7 +1700,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           if (plan.kind === "open") return { id: plan.doubleId }
           await changeDoubleBook(doubleRoot, (book) => openUndoGrant(book, plan.grant))
           await tend.grants.mint({ sessionId: plan.doubleId, for: "user", resources: [...plan.grant.resources], operations: [...plan.grant.operations], epoch: plan.grant.epoch, review: "issuer" })
-          await tend.sessions.send({ id: plan.doubleId, body: plan.brief, requestId: `double-undo-brief-${plan.grant.epoch}` })
+          await tend.sessions.send({ id: plan.doubleId, body: plan.brief, requestId: `double-undo-brief-${plan.grant.epoch}`, delivery: "queue" })
           await logging(`Double may undo · ${doubles.workerTitleIn(await readDoubleClaimBook(doubleRoot), plan.grant.resources[0]!)} · until ${clock.timeOf(Date.parse(plan.grant.until))}`)
           await drawn(tend)
           return { id: plan.doubleId }

@@ -92,7 +92,7 @@ const runChecker = async (ports: ReviewPorts, job: Job, sessions: readonly Sessi
     await tend.grants.mint({ sessionId: checkerId, for: "user", resources: [job.workerId], operations: [readOperationOf(ports.doors)], epoch: reviewerEpochOf(checkerId, job.workerId) })
   }
   await ports.saveReviewer({ owner: job.owner, checkerId, workers: [...new Set([...workers, job.workerId])], seen: seenThroughOf(news.rows, seen), at: kept?.at ?? new Date(at).toISOString() })
-  await tend.sessions.send({ id: checkerId, body: kept === undefined ? [job.instructions, message].join("\n\n") : message, requestId: `review-${reviewId}` })
+  await tend.sessions.send({ id: checkerId, body: kept === undefined ? [job.instructions, message].join("\n\n") : message, requestId: `review-${reviewId}`, delivery: "queue" })
   while (!late()) {
     const answer = await tend.sessions.await({ session: { id: checkerId, until: "resting" }, timeoutMs: 30_000 })
     if (answer.kind === "session" && answer.state === "gone") throw new Error("The checker session ended without a verdict.")
