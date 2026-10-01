@@ -1760,10 +1760,11 @@ describe("the conversation host", () => {
 
     await compact
     await waiting
-    await until(() => host.transcript(id)?.busy === null && host.transcript(id)?.status === "idle" && said(host, id).includes("The earlier conversation established: hello") && said(host, id).includes("sent while compacting") ? true : undefined, "the compacted transcript and the queued message after it")
+    const queuedRow = (): number => (host.transcript(id)?.items ?? []).findIndex((row) => row.item.role === "user" && JSON.stringify(row.item).includes("sent while compacting"))
+    await until(() => host.transcript(id)?.busy === null && host.transcript(id)?.status === "idle" && said(host, id).includes("The earlier conversation established: hello") && queuedRow() >= 0 ? true : undefined, "the compacted transcript and the queued message after it")
     const items = host.transcript(id)?.items ?? []
     const compaction = items.findIndex((row) => row.item.role === "note" && row.item.parts[0]?.kind === "note" && row.item.parts[0].note === "compaction")
-    const queued = items.findIndex((row) => row.item.role === "user" && JSON.stringify(row.item).includes("sent while compacting"))
+    const queued = queuedRow()
     expect(compaction).toBeGreaterThanOrEqual(0)
     expect(queued).toBeGreaterThan(compaction)
     await host.prompt(id, {
