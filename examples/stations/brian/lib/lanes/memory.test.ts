@@ -157,13 +157,23 @@ describe("how a memory moves", () => {
 
   test("a quit keeps the worker's open question the way it keeps the draft and the person's words: the failure is noted, the question still waits", () => {
     let memory: Memory<null, Lane> = emptyMemory()
-    memory = remember(memory, { kind: "question", session: session("s"), question: "keep both columns?" }, "fix")
+    memory = remember(memory, { kind: "question", session: session("s"), question: "keep both columns?", options: [] }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ question: "keep both columns?", failedAt: "h1", sessions: { fix: { id: "s", running: false } } })
   })
 
+  test("a question's choices stand with it through a quit, go with it when it is answered, and a file from before choices were kept reads as none", () => {
+    const options = [{ label: "Keep both", consequence: "Two columns until the backfill." }]
+    let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: "keep both columns?", options }, "fix")
+    memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    expect(memory).toMatchObject({ question: "keep both columns?", options })
+    expect(presses.answer(memory, "Keep both")).toMatchObject({ question: null, options: [] })
+    const text = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: "keep both columns?" } } })
+    expect(decodeState<null, "fixing", number, Lane>(text, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)).toMatchObject({ question: "keep both columns?", options: [] })
+  })
+
   test("a report's outcome marks its session as having had its say, a start clears the mark, and a retirement carries no session to mark", () => {
-    const filed = asReported<null, Lane>({ kind: "question", session: session("s", true), question: "?" })
+    const filed = asReported<null, Lane>({ kind: "question", session: session("s", true), question: "?", options: [] })
     expect(filed).toMatchObject({ kind: "question", session: { id: "s", reported: true } })
     expect(asReported<null, Lane>({ kind: "failed", session: null, stamp: "h1" })).toEqual({ kind: "failed", session: null, stamp: "h1" })
     expect(asReported<null, Lane>({ kind: "retired", session: null })).toEqual({ kind: "retired", session: null })

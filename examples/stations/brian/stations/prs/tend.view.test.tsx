@@ -17,15 +17,17 @@
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 
 import { sessionKey, TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { manualClock } from "../../../../../packages/kit/test-support/manual-timers";
 import { renderOnClock } from "../../../../../packages/kit/test-support/render-on-clock";
 
 import PrsView, { screenOf } from "./region";
 import { mergedRowOf } from "./landing";
 import { Desk } from "./tend.view";
 import { drawOf } from "./testing/board";
+import { TimersContext } from "./undo";
 import { ME, NOW, type World, type WorldPull } from "./testing/world";
 import type { PrsDraw } from "./station";
 
@@ -749,23 +751,6 @@ describe("the composer never drops Brian's words (Y1.1)", () => {
 const landingWorld = (over: Partial<WorldPull>): PrsDraw => drawOf({ now: NOW, repository: "acme/landing", prs: [mine(3260, over)] });
 
 describe("the desk speaks the worker's word on his own PR (land or hold)", () => {
-	test("a held fix leads the desk: the fixer's card amber-bordered with `Fix ready`, the reason and Push — the Next card keeps its gate and gives up the press; the header says needs you", async () => {
-		const calls: Array<{ action: string; input: unknown }> = [];
-		const view = deskOf(landingWorld({ ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } }), "3260", async (action, input) => { calls.push({ action, input }); return {}; });
-		const word = view.container.querySelector("[data-worker-word]") as HTMLElement;
-		expect(word.textContent).toBe("FixFix readyheld: touches the deadline migrationPush");
-		expect(word.getAttribute("data-state")).toBe("needs");
-		expect(word.className).toContain("border-amber");
-		expect(within(word).getByRole("button", { name: "Push" }).className).toContain("bg-ink");
-		const next = view.container.querySelector("[data-next]") as HTMLElement;
-		expect(next.textContent).toBe("NextCI · failingthen Review · waiting for approval");
-		expect(within(next).queryByRole("button")).toBeNull();
-		expect(word.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("needs you");
-		fireEvent.click(within(word).getByRole("button", { name: "Push" }));
-		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "push", input: { pr: 3260 } }]));
-	});
-
 	test("a pushed fix rests on the desk: the fixer's card quiet with `Pushed` and the reason, no press; the header word is Pushed", () => {
 		const view = deskOf(landingWorld({ ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } }), "3260");
 		const word = view.container.querySelector("[data-worker-word]") as HTMLElement;
@@ -806,32 +791,158 @@ describe("the desk carries the worker's question and the drafted review", () => 
 		fireEvent.click(within(question).getByRole("button", { name: "Answer and resume" }));
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "answer", input: { pr: 3260, text: "keep both" } }]));
 	});
+});
 
-	test("a drafted review shows its verdict, body and findings, with Post and Discard", async () => {
-		const calls: Array<{ action: string; input: unknown }> = [];
-		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3462, author: "reviewer-alpha", remembered: { draft: { event: "REQUEST_CHANGES", findings: 2 } } }] }), "3462", async (action, input) => { calls.push({ action, input }); return {}; });
-		const card = view.container.querySelector("[data-draft]") as HTMLElement;
-		expect(card.textContent).toContain("request changes");
-		expect([...card.querySelectorAll("[data-finding]")]).toHaveLength(2);
-		fireEvent.click(within(card).getByRole("button", { name: "Post" }));
-		fireEvent.click(within(card).getByRole("button", { name: "Discard" }));
-		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "post", input: { pr: 3462 } }, { action: "discard", input: { pr: 3462 } }]));
+/* ————— the held desk: the board beside a decision rail (held-PR decision desk, 2026-10-01) ————— */
+
+type Call = { action: string; input: unknown };
+/** A desk on a clock the test moves by hand, lent a board that says where it was opened; `calls` is every press but the desk's own refresh. */
+const heldDeskOf = (drawn: PrsDraw, staged: string, refuse: string | null = null, lent: "boards" | "no-boards" = "boards") => {
+	const clock = manualClock();
+	const pressed: Call[] = [];
+	const dispatch: DeskArgs["dispatch"] = async (action, input) => {
+		if (action === refuse) throw new Error(`#${staged} has nothing to ${action}`);
+		pressed.push({ action, input });
+		return {};
+	};
+	function FakeBoards({ address, boardId }: { readonly address: { readonly session: string } | { readonly station: string }; readonly boardId?: string }) {
+		return <div data-board={"session" in address ? address.session : address.station} data-board-id={boardId} />;
+	}
+	const view = render(
+		<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>
+			<TimersContext.Provider value={clock.timers}>
+				<Desk {...deskProps(staged)} draw={drawn} dispatch={dispatch} {...(lent === "boards" ? { Boards: FakeBoards as unknown as DeskArgs["Boards"] } : {})} />
+			</TimersContext.Provider>
+		</TendViewProvider>,
+	);
+	const rail = () => view.container.querySelector("[data-decision]") as HTMLElement;
+	const choice = (name: RegExp) => within(rail()).getByRole("radio", { name });
+	const advance = (ms: number) => act(() => clock.advance(ms));
+	const calls = () => pressed.filter((call) => call.action !== "refresh");
+	return { view, rail, choice, advance, calls };
+};
+
+const reviewer = { id: lane.id, state: "resting", role: "review" } as const;
+const heldReview = (draft: NonNullable<WorldPull["remembered"]>["draft"], over: Partial<WorldPull> = {}): PrsDraw =>
+	drawOf({ now: NOW, repository: "acme/held", prs: [{ number: 3676, author: "reviewer-alpha", ...over, remembered: { session: reviewer, draft } }] });
+
+describe("a held review's desk: the reviewer's board beside the call, the conversation under it", () => {
+	test("the rail says the call in plain words with the reviewer's why and the criteria it held for, offers Post and Discard as choices, and shows what Post would say", () => {
+		const { view, rail, choice } = heldDeskOf(heldReview({ event: "REQUEST_CHANGES", findings: 2, heldFor: ["disagree", "first-time"], why: "the finding contradicts the approved plan" }), "3676");
+		expect(within(rail()).getByText("Your call · review held")).toBeDefined();
+		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Post this review, or discard it?");
+		expect(rail().querySelector("[data-why]")?.textContent).toBe("The reviewer held it because it disagrees with the ask and it is the first time: the finding contradicts the approved plan");
+		expect(choice(/Post the review/).textContent).toContain("Posts request changes at 3676dea on GitHub, as drafted.");
+		expect(choice(/Discard the draft/).textContent).toContain("Nothing is posted; the draft is gone.");
+		expect(within(rail()).queryByRole("radio", { name: /Leave it held/ })).toBeNull();
+		const body = rail().querySelector("[data-draft]") as HTMLElement;
+		expect(body.textContent).toContain("What Post would say");
+		expect(body.textContent).toContain("request changes");
+		expect(body.querySelectorAll("[data-finding]")).toHaveLength(2);
+		expect(view.container.querySelector("[data-board]")?.getAttribute("data-board")).toBe(lane.id);
+		expect(view.container.querySelector("[data-board]")?.getAttribute("data-board-id")).toBe("pr");
+		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
 	});
 
-	test("a card press the station refuses says why on the card, not only in a tooltip", async () => {
-		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3470, author: ME, isDraft: true, remembered: { draft: { event: "REQUEST_CHANGES", findings: 1 } } }] }), "3470", async (action) => { if (action === "send-review") throw new Error("#3470 has no review to send"); return {}; });
-		const card = view.container.querySelector("[data-draft]") as HTMLElement;
-		fireEvent.click(within(card).getByRole("button", { name: "Send to worker" }));
-		await waitFor(() => expect(within(card).getByRole("alert").textContent).toContain("has no review to send"));
+	test("one click starts a five-second countdown with Undo and dispatches nothing; Undo lets it go, and nothing is posted however long the clock runs", async () => {
+		const { rail, choice, advance, calls } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["reaches-someone"], why: "the approval unblocks a deploy" }), "3676");
+		fireEvent.click(choice(/Post the review/));
+		expect((rail().querySelector("[data-undo]") as HTMLElement).textContent).toContain("Posting the review in 5s");
+		expect(choice(/Post the review/).getAttribute("aria-checked")).toBe("true");
+		advance(2_000);
+		expect((rail().querySelector("[data-undo]") as HTMLElement).textContent).toContain("Posting the review in 3s");
+		expect(calls()).toEqual([]);
+		fireEvent.click(within(rail()).getByRole("button", { name: "Undo" }));
+		expect(rail().querySelector("[data-undo]")).toBeNull();
+		advance(60_000);
+		await Promise.resolve();
+		expect(calls()).toEqual([]);
 	});
 
-	test("a self-review on a PR of mine offers Send to worker instead of Post — it stays inside Tend", async () => {
-		const calls: Array<{ action: string; input: unknown }> = [];
-		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3470, author: ME, isDraft: true, remembered: { draft: { event: "REQUEST_CHANGES", findings: 1 } } }] }), "3470", async (action, input) => { calls.push({ action, input }); return {}; });
-		const card = view.container.querySelector("[data-draft]") as HTMLElement;
-		expect(within(card).queryByRole("button", { name: "Post" })).toBeNull();
-		fireEvent.click(within(card).getByRole("button", { name: "Send to worker" }));
-		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "send-review", input: { pr: 3470 } }]));
+	test("the countdown's end dispatches its act exactly once, and a second click meanwhile starts nothing else", async () => {
+		const { choice, advance, calls } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["first-time"], why: "first review on this repo" }), "3676");
+		fireEvent.click(choice(/Discard the draft/));
+		fireEvent.click(choice(/Post the review/));
+		advance(4_999);
+		expect(calls()).toEqual([]);
+		advance(1);
+		await waitFor(() => expect(calls()).toEqual([{ action: "discard", input: { pr: 3676 } }]));
+		advance(60_000);
+		await Promise.resolve();
+		expect(calls()).toEqual([{ action: "discard", input: { pr: 3676 } }]);
+	});
+
+	test("a hold that only waits on the evidence reads `Nothing needed · you can step in`, with leaving it held chosen and nothing dispatched", async () => {
+		const { rail, choice, calls } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["evidence-thin"], why: "19 checks still running at filing" }), "3676");
+		expect(within(rail()).getByText("Nothing needed · you can step in")).toBeDefined();
+		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Leave the review held, or post it now?");
+		expect(choice(/Leave it held/).getAttribute("aria-checked")).toBe("true");
+		expect(choice(/Leave it held/).textContent).toContain("Nothing is posted; it stays here until you choose.");
+		expect(choice(/Post the review now/).getAttribute("aria-checked")).toBe("false");
+		fireEvent.click(choice(/Leave it held/));
+		await Promise.resolve();
+		expect(rail().querySelector("[data-undo]")).toBeNull();
+		expect(calls()).toEqual([]);
+	});
+
+	test("when the head moves past the head the review explains, the desk says so; at the head it explains, it says nothing", () => {
+		const moved = heldDeskOf(heldReview({ event: "APPROVE", head: "a".repeat(40), heldFor: ["first-time"], why: "first review" }, { head: "b".repeat(40) }), "3676");
+		expect(within(moved.rail()).getByRole("status").textContent).toBe("Explains aaaaaaa, head is now bbbbbbb");
+		cleanup();
+		const current = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["first-time"], why: "first review" }), "3676");
+		expect(current.rail().querySelector("[data-stale]")).toBeNull();
+	});
+
+	test("a desk lent no board says the board cannot open here, and keeps the call and the conversation", () => {
+		const { view, rail } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["first-time"], why: "first review" }), "3676", null, "no-boards");
+		expect(view.getByText("The board cannot open here")).toBeDefined();
+		expect(rail()).not.toBeNull();
+		expect(view.container.querySelector("[data-conversation]")).not.toBeNull();
+	});
+});
+
+describe("a held self-review and a held fix take the same rail", () => {
+	const selfReview = drawOf({ now: NOW, repository: "acme/held-self", prs: [{ number: 3470, author: ME, isDraft: true, remembered: { draft: { event: "REQUEST_CHANGES", findings: 1, heldFor: ["question-open"], why: "unclear whether the cache is meant to be shared" } } }] });
+
+	test("a self-review of a draft of mine offers Send to the worker, never Post — it stays inside Tend", async () => {
+		const { rail, choice, advance, calls } = heldDeskOf(selfReview, "3470");
+		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Send this review to the worker, or discard it?");
+		expect(within(rail()).queryByRole("radio", { name: /Post/ })).toBeNull();
+		expect(rail().querySelector("[data-why]")?.textContent).toBe("The self-reviewer held it because a question is open: unclear whether the cache is meant to be shared");
+		fireEvent.click(choice(/Send to the worker/));
+		advance(5_000);
+		await waitFor(() => expect(calls()).toEqual([{ action: "send-review", input: { pr: 3470 } }]));
+	});
+
+	test("an act the station refuses says why on the rail once its countdown ends", async () => {
+		const { rail, choice, advance } = heldDeskOf(selfReview, "3470", "send-review");
+		fireEvent.click(choice(/Send to the worker/));
+		advance(5_000);
+		await waitFor(() => expect(within(rail()).getByRole("alert").textContent).toContain("#3470 has nothing to send-review"));
+	});
+
+	test("a held fix asks whether to push, with the fixer's why; Push counts down and then pushes", async () => {
+		const { view, rail, choice, advance, calls } = heldDeskOf(drawOf({ now: NOW, repository: "acme/held-fix", prs: [mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] } } })] }), "3260");
+		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("needs you");
+		expect(within(rail()).getByText("Your call · fix held")).toBeDefined();
+		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Push this fix?");
+		expect(rail().querySelector("[data-why]")?.textContent).toBe("The fixer held it because it is bigger than the ask: touches the deadline migration");
+		expect(choice(/Push the fix/).textContent).toContain("The fixer pushes its commits to brian/the-3260.");
+		fireEvent.click(choice(/Push the fix/));
+		expect((rail().querySelector("[data-undo]") as HTMLElement).textContent).toContain("Pushing the fix in 5s");
+		expect(calls()).toEqual([]);
+		advance(5_000);
+		await waitFor(() => expect(calls()).toEqual([{ action: "push", input: { pr: 3260 } }]));
+	});
+
+	test("a worker's question offers its choices on one click — each with what picking it does — and the answer is the choice's label once the countdown ends", async () => {
+		const options = [{ label: "Keep warn-only", consequence: "Drop the fix; matches the plan." }, { label: "Stop on stale", consequence: "Push the fix; a hotfix waits for the host." }];
+		const { rail, choice, advance, calls } = heldDeskOf(drawOf({ now: NOW, repository: "acme/held-question", prs: [mine(3261, { remembered: { fix: { state: "question", question: "Should a stale .env stop a deploy?", options } } })] }), "3261");
+		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Should a stale .env stop a deploy?");
+		expect(choice(/Stop on stale/).textContent).toContain("Push the fix; a hotfix waits for the host.");
+		fireEvent.click(choice(/Stop on stale/));
+		advance(5_000);
+		await waitFor(() => expect(calls()).toEqual([{ action: "answer", input: { pr: 3261, text: "Stop on stale" } }]));
 	});
 });
 

@@ -13,3 +13,15 @@ export const LANDING_JUDGMENT = [
   "",
   "Either way, file the report with `land` and a one-sentence `why`. The reason is read a week later by the loop that tunes these criteria, so make it the specific fact, not the category: not \"risky\" but \"touches the deadline migration\"; not \"small\" but \"one-line version bump, tests green\".",
 ].join("\n")
+
+/** The six reasons to hold above, by the name a report files them under, each as a person reads it on the desk. */
+export const HELD_FOR = {
+  "reaches-someone": "it reaches someone",
+  "bigger-than-ask": "it is bigger than the ask",
+  "disagree": "it disagrees with the ask",
+  "evidence-thin": "the evidence is thin",
+  "first-time": "it is the first time",
+  "question-open": "a question is open",
+} as const
+export type HeldFor = keyof typeof HELD_FOR
+export const HELD_FOR_NAMES = Object.keys(HELD_FOR) as HeldFor[]

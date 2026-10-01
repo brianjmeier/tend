@@ -10,9 +10,10 @@ const mkdtemp = async (prefix: string): Promise<string> => {
 
 /**
  * What a worker's last word decodes to, and what is refused by name: a
- * pushed without its head or its why, a ready without its why, a reviewed
- * without its head, its verdict, its land or its why, a question without
- * the question.
+ * pushed without its head or its why, a ready without its why or what held
+ * it, a reviewed without its head, its verdict, its land or its why — and,
+ * held, what held it — a question without the question or with more choices
+ * than a click can take.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -23,7 +24,7 @@ import { join } from "node:path";
 
 import { mailboxOf } from "./lib/lanes/mailbox";
 import type { Report } from "./memory";
-import { reportOf, reportOnto, ReportRefused } from "./report";
+import { reportInput, reportOf, reportOnto, ReportRefused } from "./report";
 
 const HEAD = "a".repeat(40);
 
@@ -36,10 +37,10 @@ const standingOf = () => {
 describe("a worker's report", () => {
 	test("each kind decodes to the report the lane settles", () => {
 		expect(reportOf({ kind: "pushed", head: HEAD, summary: "rebased", why: "one-line version bump, tests green" })).toEqual({ kind: "pushed", head: HEAD, summary: "rebased", why: "one-line version bump, tests green" });
-		expect(reportOf({ kind: "ready", summary: "rebased", why: "touches the deadline migration" })).toEqual({ kind: "ready", summary: "rebased", why: "touches the deadline migration" });
-		expect(reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], land: true, why: "two approvals already stand" })).toEqual({ kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], land: true, why: "two approvals already stand" });
-		expect(reportOf({ kind: "reviewed", head: HEAD, verdict: "REQUEST_CHANGES", land: false, why: "the first review on this repo" })).toEqual({ kind: "reviewed", head: HEAD, verdict: "REQUEST_CHANGES", summary: "", findings: [], land: false, why: "the first review on this repo" });
-		expect(reportOf({ kind: "question", question: "Keep both migrations?" })).toEqual({ kind: "question", question: "Keep both migrations?" });
+		expect(reportOf({ kind: "ready", summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] })).toEqual({ kind: "ready", summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] });
+		expect(reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], land: true, why: "two approvals already stand" })).toEqual({ kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], land: true, heldFor: [], why: "two approvals already stand" });
+		expect(reportOf({ kind: "reviewed", head: HEAD, verdict: "REQUEST_CHANGES", land: false, why: "the first review on this repo", heldFor: ["first-time"] })).toEqual({ kind: "reviewed", head: HEAD, verdict: "REQUEST_CHANGES", summary: "", findings: [], land: false, heldFor: ["first-time"], why: "the first review on this repo" });
+		expect(reportOf({ kind: "question", question: "Keep both migrations?" })).toEqual({ kind: "question", question: "Keep both migrations?", options: [] });
 		expect(reportOf({ kind: "nothing", reason: "already green" })).toEqual({ kind: "nothing", reason: "already green" });
 		expect(reportOf({ kind: "failed" })).toEqual({ kind: "failed", reason: "" });
 	});
@@ -49,6 +50,7 @@ describe("a worker's report", () => {
 		expect(() => reportOf({ kind: "pushed", head: HEAD, summary: "rebased" })).toThrow("needs `why`");
 		expect(() => reportOf({ kind: "pushed", head: HEAD, why: "" })).toThrow("needs `why`");
 		expect(() => reportOf({ kind: "ready", summary: "rebased" })).toThrow("needs `why`");
+		expect(() => reportOf({ kind: "ready", summary: "rebased", why: "touches the deadline migration" })).toThrow("needs `heldFor`");
 		expect(() => reportOf({ kind: "reviewed", verdict: "APPROVE", land: true, why: "why" })).toThrow("needs `head`");
 		expect(() => reportOf({ kind: "reviewed", head: HEAD, land: true, why: "why" })).toThrow("needs `verdict`");
 		expect(() => reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", why: "why" })).toThrow("needs `land`");
@@ -66,6 +68,29 @@ describe("a worker's report", () => {
 		expect(standing.refused).toHaveLength(1);
 	});
 
+	test("a held review names the landing criteria it held for, by the judgment's own names; a landed one names none, whatever it filed", () => {
+		const held = { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: false, why: "19 checks still running at filing" } as const;
+		expect(() => reportOf(held)).toThrow("needs `heldFor`");
+		expect(() => reportOf({ ...held, heldFor: [] })).toThrow("needs `heldFor`");
+		expect(reportOf({ ...held, heldFor: ["evidence-thin", "evidence-thin"] })).toMatchObject({ land: false, heldFor: ["evidence-thin"] });
+		expect(reportOf({ ...held, land: true, heldFor: ["first-time"] })).toMatchObject({ land: true, heldFor: [] });
+		expect(reportInput.heldFor.items.enum).toEqual(["reaches-someone", "bigger-than-ask", "disagree", "evidence-thin", "first-time", "question-open"]);
+	});
+
+	test("a question carries up to three choices, each a label and what picking it does; a fourth, or a choice without its label, is refused", () => {
+		const options = [
+			{ label: " Keep warn-only ", consequence: "Drop the fix; matches the plan." },
+			{ label: "Stop on stale", consequence: "Push the fix; a hotfix waits for the host." },
+			{ label: "Warn, stop after 7 days", consequence: "The fixer rewrites it." },
+		];
+		expect(reportOf({ kind: "question", question: "Should a stale .env stop a deploy?", options })).toEqual({
+			kind: "question", question: "Should a stale .env stop a deploy?",
+			options: [{ label: "Keep warn-only", consequence: "Drop the fix; matches the plan." }, options[1]!, options[2]!],
+		});
+		expect(() => reportOf({ kind: "question", question: "?", options: [...options, { label: "Ask the author", consequence: "" }] })).toThrow("offers more than 3 `options`");
+		expect(() => reportOf({ kind: "question", question: "?", options: [{ label: " ", consequence: "nothing" }] })).toThrow("names an option without its `label`");
+	});
+
 	test("a self-review cannot settle without its simplification decision", async () => {
 		const standing = standingOf();
 		const review = { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "ready" } as const;
@@ -80,13 +105,13 @@ describe("the reports workers filed", () => {
 		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
 		const mailbox = mailboxOf<Report>(path);
 		await Promise.all([
-			mailbox.file("sess-1", { kind: "question", question: "Keep both migrations?" }),
+			mailbox.file("sess-1", { kind: "question", question: "Keep both migrations?", options: [] }),
 			mailbox.file("sess-2", { kind: "nothing", reason: "already green" }),
 			mailbox.file("sess-1", { kind: "failed", reason: "" }),
 		]);
 		expect(await mailbox.take("sess-3")).toBeNull();
 		const reloaded = mailboxOf(path);
-		expect(await reloaded.take("sess-1")).toEqual({ kind: "question", question: "Keep both migrations?" });
+		expect(await reloaded.take("sess-1")).toEqual({ kind: "question", question: "Keep both migrations?", options: [] });
 		expect(await reloaded.take("sess-2")).toEqual({ kind: "nothing", reason: "already green" });
 		expect(await reloaded.take("sess-1")).toEqual({ kind: "failed", reason: "" });
 		expect(await reloaded.take("sess-1")).toBeNull();

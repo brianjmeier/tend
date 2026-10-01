@@ -19,7 +19,7 @@ import { memoryBoard } from "./memory-board"
 import { PR_BOARD, prChecksWidgets, tickStation } from "../checks"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
-import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
+import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const MINUTE_MS = 60_000
@@ -135,9 +135,9 @@ const checksAnswerOf = (pull: WorldPull): string => {
 }
 
 /** `hold`: the reviewer holds the review for Brian; `why` its reason either way. */
-export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; why?: string; simplification?: string }
+export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; why?: string; heldFor?: HeldFor[]; simplification?: string }
 /** `fixed` pushed; `ready` committed and held for Brian; `why` the reason either way. */
-export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; why?: string }
+export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; why?: string; heldFor?: HeldFor[] }
 
 const NAMESPACE_OF_ROLE = { fix: "prs-fixing", review: "prs-review" } as const
 const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["session"] & object): string => {
@@ -494,16 +494,16 @@ export const tendOf = async (world: World) => {
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
     reports: {
-      question: async (session: string, report: { pr: number; question: string }) => { file(session, { kind: "question", question: report.question }) },
+      question: async (session: string, report: { pr: number; question: string; options?: { label: string; consequence: string }[] }) => { file(session, { kind: "question", question: report.question, options: report.options ?? [] }) },
       review: async (session: string, report: ReviewReport) => {
         const simplification = report.simplification ?? (store.subjectOfSession(session)?.lane === "self-review" ? "No simplification changes retained." : undefined)
-        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], land: report.hold !== true, why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed"), ...(simplification === undefined ? {} : { simplification }) })
+        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], land: report.hold !== true, heldFor: report.hold === true ? report.heldFor ?? ["first-time"] : [], why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed"), ...(simplification === undefined ? {} : { simplification }) })
       },
       fix: async (session: string, report: FixReportInput) => {
         const verdict = report.verdict ?? "already-fixed"
         if (verdict === "fixed") return file(session, { kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
-        if (verdict === "ready") return file(session, { kind: "ready", summary: report.summary ?? "done", why: report.why ?? "touches ground the ask did not name" })
-        if (verdict === "needs-brian") return file(session, { kind: "question", question: report.questions?.[0] ?? report.summary ?? "?" })
+        if (verdict === "ready") return file(session, { kind: "ready", summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
+        if (verdict === "needs-brian") return file(session, { kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [] })
         if (verdict === "already-fixed") return file(session, { kind: "nothing", reason: report.summary ?? "nothing to do" })
         return file(session, { kind: "failed", reason: report.summary ?? verdict })
       },

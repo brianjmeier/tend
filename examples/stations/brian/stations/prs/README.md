@@ -86,7 +86,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   review re-review the diff since (`rereviewBrief`, the one Post gives a
   moved head), and a second hold's comment says it read the new commits;
   no brief carries a name — it says "a person", and Brian's
-  words ride at the end as `@<settings.me> says:`.
+  words ride at the end as `@<settings.me> says:`. A hold also names
+  `heldFor` — which of the judgment's six reasons it is for, by the names in
+  `HELD_FOR` (`reaches-someone` · `bigger-than-ask` · `disagree` ·
+  `evidence-thin` · `first-time` · `question-open`) — and is drawn before it is
+  filed (`HELD_EXPLANATION`): four sections on the worker's own board `pr`,
+  each in a grouping box with a caption — where it sits (stamped `at <head>`),
+  what changed, the comparison, why it did not land — in native shapes and
+  `boardFlowchart`/`boardMermaid` diagrams, no HTML shape, no margin notes,
+  the `pr-checks` widget left alone. A question may offer up to three
+  `options`, each a `label` and its `consequence`.
 - **lanes.ts** — a lane is a name, a switch, rules and one way to work. The
   rail is `off` (nothing starts by itself) · `on` (the lane starts on its
   own); a press is `on` for that one PR. **The switch says whether a lane
@@ -269,7 +278,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   the worker *and* written onto the PR's memory (`refusal`, `reportOnto`),
   so the row says `report refused · needs \`land\`` under Needs you: the
   worker's next move (it writes its word in chat and quits; the quit is
-  woken once) must not hide the cause.
+  woken once) must not hide the cause. A `ready`, or a `reviewed` with
+  `land: false`, without `heldFor` is refused the same way; a question with
+  more than three `options` too. A drafted review from before `heldFor` reads
+  with none.
 - **io.ts** — `Io` from Tend's seams: `gh` under the shared budget, the
   worker delegation and the sessions API, the mailbox and the ledger. The
   store is built once, but every activation brings a fresh `ctx`, so the Io
@@ -314,6 +326,19 @@ The view stands on the row alone: `presentation.ts` (the sidebar, ⌘K, the
 subtitle), `region.tsx` (the page: plates, folds, the rails, the stack
 suggestion), `line.tsx` (one PR on one 40px line), `desk.tsx` (a PR's desk)
 and `verbs.tsx` (the verbs a row offers and the press that runs one).
+
+Where a call waits on Brian — the worker's question, a held review, a held
+fix — the desk is `held.tsx` (held-PR decision desk, 2026-10-01): the asking
+conversation's board `pr` (through the desk's `Boards`, with the live checks
+widget on it) beside a rail, the conversation under the rail. The rail says
+the question in plain words, the worker's `why` with its `heldFor` in words,
+and — where the head moved past the head the explanation is stamped with —
+`Explains <old>, head is now <new>`. Each choice acts on one click; one that
+is hard to reverse (Post, Discard, Send to the worker, Push, a question's
+option) counts five seconds down with Undo before its action is dispatched
+(`undo.ts`, on injected timers). A hold for `evidence-thin` alone only waits:
+`Nothing needed · you can step in`, with Leave it held chosen — nothing
+posts by itself, the landing rules are unchanged.
 
 ## What a row means
 

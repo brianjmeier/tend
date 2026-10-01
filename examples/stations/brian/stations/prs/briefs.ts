@@ -1,7 +1,7 @@
 // briefs.ts — what a worker is told: the fix, the review, the re-review of a moved head, the self-review of a draft of mine, and the self-review as its author reads it. Imports facts, memory, lib/landing-judgment.
 
 import { short, threadsAwaitingAuthor } from "./facts"
-import { LANDING_JUDGMENT } from "./lib/landing-judgment"
+import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import type { PullRequest, Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
@@ -18,6 +18,23 @@ export const SELF_REVIEW_PREPARATION = [
   "Review the final pushed head, not the head in the original brief. In the `simplification` field of your `reviewed` report tell the author what changed, what you kept or discarded, or that the pass was skipped for a usage limit. The PRs station delivers that review to the authoring worker.",
 ].join("\n")
 
+/** The board every PR conversation holds its drawing and widgets on, and the checks widget's shape on it. */
+export const PR_BOARD = "pr"
+export const CHECKS_SHAPE = "pr-checks"
+
+/** A hold is decided beside a drawing of it: the worker draws why on its own conversation's board, in native shapes, one group per section. */
+export const HELD_EXPLANATION = [
+  `When you hold, draw why on your own conversation's board \`${PR_BOARD}\` before you file, so the person decides beside it. Four sections, top to bottom, each inside a grouping box (a large rect with no text) with a short text shape as its caption at its top-left:`,
+  "1. Where it sits — the part of the system this PR touches, as a `boardFlowchart`; this caption also names the head you explain: `at <short head>`.",
+  "2. What changed — before and after, as a flowchart or at most three short text shapes.",
+  "3. The comparison — the cases, options or findings side by side, as a flowchart or `boardMermaid`; mark the one that decides it.",
+  "4. Why it did not land — each `heldFor` criterion and the fact behind it.",
+  `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\` or \`boardMermaid\`. No HTML shape, no notes beside other shapes. Leave the \`${CHECKS_SHAPE}\` shape alone: it is the live checks widget the station keeps.`,
+].join("\n")
+
+const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`evidence-thin\` alone tells the person it only waits (CI has not spoken); anything else asks them to decide.`
+const OPTIONS_LINE = "- A question whose answer is a pick also carries `options`: at most 3, each a short `label` and its `consequence`; the person picks one with one click, or answers in words."
+
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
 
 const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape:"
@@ -25,17 +42,21 @@ const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is
 const FIX_REPORT = [
   FILE_THE_REPORT,
   "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
-  "- kind `ready` with `summary` and `why` when you held the fix — committed, not pushed;",
+  "- kind `ready` with `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;",
   "- kind `question` with `question` when only a person can decide — one concrete question;",
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
   "- kind `failed` with `reason` when you could not finish.",
+  HELD_FOR_LINE,
+  OPTIONS_LINE,
 ]
 
 const REVIEW_REPORT = [
   FILE_THE_REPORT,
-  "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;",
+  "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`; with `land: false`, `heldFor` too;",
   "- kind `question` with `question` when a material clarification prevents a verdict;",
   "- kind `failed` with `reason` when you could not finish.",
+  HELD_FOR_LINE,
+  OPTIONS_LINE,
 ]
 
 // The managed clone is `--single-branch`: `origin/<base>` is no ref there, and a hand-made one goes stale. The rebase is told the base's real tip and the one fetch that reaches it.
@@ -63,6 +84,7 @@ export const fixBrief = (pr: PullRequest, me: string, review: Review | null = nu
     review !== null && reviewForAuthor(pr, review),
     pr.gh.isAdr ? "This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft, and file `ready` with a specific summary and reason. A person will inspect the diff and press Push if they approve." : pr.gh.promoteFrom !== null ? "Finish this stack rebase by pushing the rebased branch and filing `pushed`; the station then marks a draft ready for review. Ask a concrete question or file `failed` if you cannot safely do that." : LANDING_JUDGMENT,
     pr.gh.isAdr ? "Only after the person tells you `Push it.` may you push the held commit and file `pushed`." : pr.gh.promoteFrom !== null ? null : FIX_LANDING,
+    pr.gh.promoteFrom === null && HELD_EXPLANATION,
     ...FIX_REPORT,
     saidBy(me, pr.memory.instruction),
   ])
@@ -74,6 +96,7 @@ export const reviewBrief = (pr: PullRequest, me: string) => lines([
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
   LANDING_JUDGMENT,
   REVIEW_LANDING,
+  HELD_EXPLANATION,
   ...REVIEW_REPORT,
   saidBy(me, pr.memory.instruction),
 ])
@@ -84,6 +107,7 @@ export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = 
   preparation || false,
   LANDING_JUDGMENT,
   landing,
+  HELD_EXPLANATION,
 ])
 
 /** The self-review of a draft of mine: a reviewer that never saw the author's reasoning reads the PR before the world does, entirely inside Tend; the PR is marked ready only when the review lands, and a held review's findings go back to the author. */
@@ -93,6 +117,7 @@ export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
   SELF_REVIEW_PREPARATION,
   LANDING_JUDGMENT,
   SELF_REVIEW_LANDING,
+  HELD_EXPLANATION,
   ...REVIEW_REPORT,
   "- A self-review's `reviewed` report also requires `simplification`: what you kept or discarded, or why the pass was skipped; the author sees this field separately from the review body.",
   saidBy(me, pr.memory.instruction),

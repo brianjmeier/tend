@@ -231,15 +231,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         const approval = pushApprovals.get(pr.gh.number)
         const held = pr.memory.landing
         if (filed.lane !== "fix" || approval?.sessionId !== filed.session.id || approval?.heldHead !== held?.stamp || approval?.baseRef !== pr.gh.baseRef || held.by !== "fix" || held.land !== false)
-          return { kind: "question", session: { ...filed.session, running: false }, question: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing." }
+          return { kind: "question", session: { ...filed.session, running: false }, question: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] }
         let current: Awaited<ReturnType<typeof io.github.head>>
         try { current = await io.github.head(pr.gh.number) }
         catch {
-          return { kind: "question", session: { ...filed.session, running: false }, question: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing." }
+          return { kind: "question", session: { ...filed.session, running: false }, question: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [] }
         }
         if (current.head !== report.head || current.baseRef !== approval.baseRef) {
           await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-          return { kind: "question", session: { ...filed.session, running: false }, question: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing." }
+          return { kind: "question", session: { ...filed.session, running: false }, question: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [] }
         }
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
       } else if (pr.gh.isAdr && filed.lane === "fix" && pushApprovals.has(pr.gh.number)) {

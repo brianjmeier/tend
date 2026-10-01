@@ -1,5 +1,6 @@
-// checks.ts — the PR-checks monitor and its widget: a PR's checks at its head, read off GitHub and drawn on each of its conversations' boards, and the station's tick that refreshes them. Imports facts, memory, store, lib/board-widget, lib/github.
+// checks.ts — the PR-checks monitor and its widget: a PR's checks at its head, read off GitHub and drawn on each of its conversations' boards, and the station's tick that refreshes them. Imports facts, briefs, memory, store, lib/board-widget, lib/github.
 
+import { CHECKS_SHAPE, PR_BOARD } from "./briefs"
 import { boardWidgets, escapeHtml, UNTIL_THE_STAMP_MOVES, type Widget, type WidgetBoard, type WidgetFailure } from "./lib/board-widget"
 import { checksFrom } from "./lib/github"
 import type { GitHubFacts } from "./facts"
@@ -9,9 +10,7 @@ import type { Store } from "./store"
 /** The checks at one head: how many passed, failed, are still running, or were skipped. */
 export type Checks = { head: string; passed: number; failed: number; pending: number; skipped: number }
 
-/** The board every PR conversation holds its widgets on, and the checks widget's shape on it. */
-export const PR_BOARD = "pr"
-export const CHECKS_SHAPE = "pr-checks"
+export { CHECKS_SHAPE, PR_BOARD }
 const SIZE = { w: 260, h: 132 }
 const SOURCE = "PR checks"
 

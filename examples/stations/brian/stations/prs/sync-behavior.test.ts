@@ -113,7 +113,7 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
   expect(store.read().switches).toEqual({ fixing: "on", reviewing: "on" })
   expect(store.read().memories.get(7)).toEqual({ ...EMPTY_MEMORY, mutedAt: "*", handled: { fix: "h1" } })
   const held = store.read().memories.get(8)!
-  expect(held.draft).toEqual({ kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "REQUEST_CHANGES", findings: ["the nit"], land: false, why: "" })
+  expect(held.draft).toEqual({ kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "REQUEST_CHANGES", findings: ["the nit"], land: false, heldFor: [], why: "" })
   expect(rowOf({ gh: factsOf({ number: 8 }, { prs: [] }), memory: held, parent: null }, DEV, store.read().switches, 100)).toMatchObject({ plate: "needsYou", press: "post", headline: "Review ready · Changes requested" })
   await store.actions.setSwitch("fixing", "off")
   expect(JSON.parse(onDisk.get("prs.json")!)).toMatchObject({ version: 4, switches: { fixing: "off", reviewing: "on" } })

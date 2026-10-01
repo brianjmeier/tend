@@ -35,7 +35,9 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	then: [],
 	gates: [],
 	question: null,
+	options: [],
 	draft: null,
+	held: null,
 	reviewOnDesk: null,
 	isReviewPublic: true,
 	session: null,
@@ -93,7 +95,7 @@ describe("optimistic PR work", () => {
 
 		const next = pressing([original]);
 		await next.press("review", { pr: 42 }, async () => ({}));
-		const drafted = row({ draft: { kind: "reviewed", head: original.head, summary: "Looks good", verdict: "APPROVE", findings: [], land: false, why: "held for your eyes" } });
+		const drafted = row({ draft: { kind: "reviewed", head: original.head, summary: "Looks good", verdict: "APPROVE", findings: [], land: false, heldFor: ["first-time"], why: "held for your eyes" } });
 		next.intents.observe([drafted]);
 		expect(next.intents.project([drafted])[0]).toEqual(drafted);
 	});

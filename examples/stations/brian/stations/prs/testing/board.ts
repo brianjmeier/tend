@@ -11,7 +11,7 @@ import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../me
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
 import { rowOf, type Press, type Row } from "../view"
-import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type Plate, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
+import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type Plate, type HeldFor, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const HOUR_MS = 3_600_000
@@ -88,12 +88,13 @@ const sessionOf = (pull: WorldPull, now: number): Session | null => {
 }
 
 const HELD_FOR_YOUR_EYES = "held for your eyes"
+const FIRST_TIME: HeldFor[] = ["first-time"]
 
 /** The worker's word as the world remembers it: given outright at this head, else the draft's own hold, else none. */
 const landingOf = (remembered: Remembered, head: string): Memory["landing"] => {
   if (remembered.landing !== undefined) return { ...remembered.landing, stamp: head }
   if (remembered.draft === undefined) return null
-  return { by: "review", stamp: remembered.draft.head ?? head, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES }
+  return { by: "review", stamp: remembered.draft.head ?? head, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES, heldFor: remembered.draft.heldFor ?? FIRST_TIME }
 }
 
 export const memoryOf = (pull: WorldPull, world: World): Memory => {
@@ -106,11 +107,12 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
   const session = sessionOf(pull, now)
   return {
     ...EMPTY_MEMORY,
-    sessions: session === null ? {} : { [remembered.review === undefined ? "fix" : "review"]: session },
+    sessions: session === null ? {} : { [remembered.review === undefined && remembered.session?.role !== "review" ? "fix" : "review"]: session },
     question: remembered.fix?.state === "question" ? remembered.fix.question ?? "" : null,
+    options: remembered.fix?.state === "question" ? remembered.fix.options ?? [] : [],
     instruction: remembered.instruction ?? null,
-    draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: draft.why ?? HELD_FOR_YOUR_EYES },
-    kept: remembered.kept === undefined ? null : { kind: "reviewed", head, summary: remembered.kept.summary, verdict: remembered.kept.event, findings: Array.from({ length: remembered.kept.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: true, why: remembered.kept.why },
+    draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: draft.why ?? HELD_FOR_YOUR_EYES, heldFor: draft.heldFor ?? FIRST_TIME },
+    kept: remembered.kept === undefined ? null : { kind: "reviewed", head, summary: remembered.kept.summary, verdict: remembered.kept.event, findings: Array.from({ length: remembered.kept.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: true, why: remembered.kept.why, heldFor: [] },
     handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },
     landing: landingOf(remembered, head),
     refusal: remembered.refusal === undefined ? null : { why: remembered.refusal },
@@ -148,6 +150,8 @@ const seenOf = (row: Row): Seen => ({
   landing: row.landing === null ? null : { land: row.landing.land, why: row.landing.why },
   refusal: row.actionError,
   land: row.land === null ? null : row.land.reason,
+  held: row.held === null ? null : { side: row.held.side, heldFor: row.held.heldFor, onlyWaits: row.held.isOnlyWaiting, conversation: row.held.conversation },
+  options: row.options,
 })
 
 /** Every row on the page, in the order the page draws them. */

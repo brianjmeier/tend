@@ -2,7 +2,7 @@
 
 import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches, type Verdict } from "./memory"
+import { currentSession, hasLandedAt, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type QuestionOption, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
 
@@ -16,6 +16,9 @@ export type GateId = "ci" | "review" | "rebase" | "land"
 export type Gate = { id: GateId; tone: Tone; facts: string[] }
 /** The gates' names as the row, the desk and ⌘K print them: the fourth is Merge — GitHub's word for the queue and auto merge (PR lane density, 2026-09-14). */
 export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: "Review", rebase: "Rebase", land: "Merge" }
+
+/** Work a worker held for Brian, as the desk lays it out: the side that held it, the conversation whose board explains it, the worker's reason and the criteria it named, the head the explanation is stamped with, and whether the hold only waits — `evidence-thin` alone, CI not yet spoken. */
+export type Held = { side: "review" | "fix"; conversation: string | null; why: string; heldFor: HeldFor[]; explains: Head; isOnlyWaiting: boolean }
 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
@@ -43,7 +46,12 @@ export type Row = {
   /** The desk's Next and its then-clause, each `Gate · reason`; the row prints `headline` under `headlineGate` instead. */
   next: string | null; then: string[]
   gates: Gate[]
-  question: string | null; draft: Review | null
+  question: string | null
+  /** The choices the worker's question offers; empty where it is answered in words. */
+  options: QuestionOption[]
+  draft: Review | null
+  /** The review or fix held for Brian; null where nothing is held. */
+  held: Held | null
   /** The review on the desk — a held draft, else a self-review that landed — and whether it is heard on GitHub (Post) or stays inside Tend (Send to worker). */
   reviewOnDesk: Review | null
   isReviewPublic: boolean; session: Session | null; instruction: string | null
@@ -287,6 +295,16 @@ const LATER: Later[] = [
 
 const HOUR_MS = 3_600_000
 
+const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "evidence-thin")
+const conversationOf = (session: Session | undefined): string | null => (session === undefined || session.offBoard === true ? null : session.id)
+const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
+  const { draft, landing, sessions } = pr.memory
+  if (draft !== null) return { side: "review", conversation: conversationOf(sessions[lane]), why: draft.why, heldFor: draft.heldFor, explains: draft.head, isOnlyWaiting: isOnlyWaiting(draft.heldFor) }
+  if (landing === null || !isFixHeld(pr, me)) return null
+  const heldFor = (landing.heldFor ?? []) as HeldFor[]
+  return { side: "fix", conversation: conversationOf(sessions.fix), why: landing.why, heldFor, explains: landing.stamp, isOnlyWaiting: isOnlyWaiting(heldFor) }
+}
+
 /** What the page is drawn from. */
 export type PrsDraw = {
   rows: Row[]
@@ -319,7 +337,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
-    question: memory.question, draft: memory.draft, reviewOnDesk: reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
+    question: memory.question, options: memory.options, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
     whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
     land: null,
   }

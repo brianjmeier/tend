@@ -880,6 +880,19 @@ describe("Reviewing on", () => {
 		expect(posted(tend)).toHaveLength(1);
 	});
 
+	test("a held report names what held it: a review held only on the evidence only waits, a fix held for its size asks Brian, each on the conversation that holds it — and a question carries its choices", async () => {
+		const tend = await standing({ switches: { reviewing: "on", fixing: "on" }, prs: [asked(7), asked(8), { number: 9, author: ME, ci: "failing" }] });
+		await tend.tick();
+		await tend.reports.review("sess-2", { pr: 7, event: "APPROVE", hold: true, heldFor: ["evidence-thin"], why: "19 checks still running at filing" });
+		await tend.reports.question("sess-3", { pr: 8, question: "Review the vendored copy too?", options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed." }] });
+		await tend.reports.fix("sess-1", { pr: 9, verdict: "ready", heldFor: ["bigger-than-ask"], why: "touches the deadline migration" });
+		await tend.tick();
+		expect(posted(tend)).toEqual([]);
+		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", held: { side: "review", heldFor: ["evidence-thin"], onlyWaits: true, conversation: "sess-2" } });
+		expect(row(tend, 8)).toMatchObject({ plate: "needsYou", held: null, options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed." }] });
+		expect(row(tend, 9)).toMatchObject({ plate: "needsYou", press: "Push", held: { side: "fix", heldFor: ["bigger-than-ask"], onlyWaits: false, conversation: "sess-1" } });
+	});
+
 	test("a held review tells the author by a plain comment — the reason, who reads it first, no verdict — and posts no review; a comment GitHub refuses still leaves the draft", async () => {
 		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7), asked(8)] });
 		await tend.tick();

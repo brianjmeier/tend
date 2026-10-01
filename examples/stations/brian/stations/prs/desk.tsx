@@ -1,8 +1,9 @@
-// desk.tsx — a PR's desk: crumb · the row's state word · GitHub ↗ · ⋯; title · author · the worker's held or landed word on his own PR · the Next card (or a market PR's lead card) · the gates CI / Review / Rebase / Merge · the worker's question or drafted review · the worker's conversation or the composer whose press is the verb. The view decides; this file is kit pieces over it. Imports presentation, view, verbs, line, intents, PrFilters.
+// desk.tsx — a PR's desk: crumb · the row's state word · GitHub ↗ · ⋯; where a call waits on Brian — the worker's question, a held review or fix — the held desk (`held.tsx`); else title · author · the worker's landed word on his own PR · the Next card (or a market PR's lead card) · the gates CI / Review / Rebase / Merge · a kept review · the worker's conversation or the composer whose press is the verb. The view decides; this file is kit pieces over it. Imports presentation, view, verbs, line, intents, held, PrFilters.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, useIntents, useStationView } from "tend/kit";
+import { type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, useIntents, useStationView } from "tend/kit";
 
+import { decisionOf, HeldDesk, ReviewBody } from "./held";
 import type { WorkerCard as WorkerCardOf } from "./lib/worker-delegation";
 import { ageOf, dotClassOf, headlineFactsOf } from "./line";
 import type { LaneName } from "./memory";
@@ -124,10 +125,7 @@ function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly contro
 	);
 }
 
-const VERDICT_TONE = { APPROVE: "green", REQUEST_CHANGES: "red" } as const;
-const VERDICT_WORD = { APPROVE: "approve", REQUEST_CHANGES: "request changes" } as const;
-
-/** The review on the desk — a held draft, or a self-review that landed: the verdict, the body, the findings; Post where GitHub hears it, Send to worker where it stays inside Tend, and Discard. */
+/** A self-review that landed, kept on the desk for reading: the verdict, the body, the findings; Send to worker and Discard. A held draft is the held desk's. */
 function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
 	const draft = row.reviewOnDesk;
 	if (draft === null) return null;
@@ -135,22 +133,7 @@ function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Co
 	const discard = VERB.discard(row.number);
 	return (
 		<section data-draft={row.number} aria-label={`Drafted review for PR ${row.number}`} className="mt-5 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
-			<div className="flex flex-wrap items-center gap-2">
-				<span className="text-row-title font-semibold text-ink">{row.draft === null ? "Self-review" : "Draft"}</span>
-				<Chip tone={VERDICT_TONE[draft.verdict]} mono={false}>{VERDICT_WORD[draft.verdict]}</Chip>
-				<span className="font-mono text-fact text-muted">at {draft.head.slice(0, 7)}</span>
-			</div>
-			<p className="m-0 whitespace-pre-wrap text-prose leading-[1.45] text-ink">{draft.summary}</p>
-			{draft.findings.length === 0 ? null : (
-				<ol aria-label="Findings" className="m-0 grid list-none p-0">
-					{draft.findings.map((finding, index) => (
-						<li key={index} data-finding={index} className="grid grid-cols-[16px_minmax(0,1fr)] items-baseline gap-2 border-t border-line py-2">
-							<span className="font-mono text-fact text-faint">{index + 1}</span>
-							<span className="min-w-0 whitespace-pre-wrap text-prose text-ink">{finding}</span>
-						</li>
-					))}
-				</ol>
-			)}
+			<ReviewBody draft={draft} title={row.draft === null ? "Self-review" : "Draft"} />
 			<div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
 				<VerbPress verb={post} pr={row.number} controls={controls} kind="primary" />
 				<VerbPress verb={discard} pr={row.number} controls={controls} />
@@ -159,32 +142,6 @@ function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Co
 				const failure = failureOf(controls, row.number)(verb);
 				return failure ? <div role="alert" key={verb.id} className="text-note text-red">{failure}</div> : null;
 			})}
-		</section>
-	);
-}
-
-/** The worker's question, and the answer that resumes it. */
-function QuestionCard({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
-	const [answer, setAnswer] = useState("");
-	const key = `answer:${row.number}`;
-	const state = controls.state(key);
-	return (
-		<section data-question={row.number} className="mt-[22px] grid gap-3" aria-label="Question for you">
-			<h2 className="m-0 text-pane-title font-semibold text-ink">The worker asks</h2>
-			<p className="m-0 whitespace-pre-wrap text-prose text-ink">{row.question}</p>
-			<textarea
-				aria-label={`Answer for PR ${row.number}`}
-				placeholder="Write your answer…"
-				className="min-h-[90px] rounded-card border border-line-strong bg-card px-[10px] py-2 font-sans text-prose text-ink"
-				value={answer}
-				onInput={(event) => setAnswer((event.target as HTMLTextAreaElement).value)}
-			/>
-			{state.failure === undefined ? null : <div role="alert" className="text-note text-red">{state.failure}</div>}
-			<div>
-				<Press kind="primary" size="comfortable" icon="chevron_d" busy={state.busy === true} disabled={answer.trim() === ""} onClick={() => runWithWords(controls, key, "answer", { pr: row.number, text: answer.trim() }, () => setAnswer(""))}>
-					{state.busy === true ? "Sending…" : "Answer and resume"}
-				</Press>
-			</div>
 		</section>
 	);
 }
@@ -208,7 +165,7 @@ function StackLinks({ rows, selected, stage }: { rows: readonly Row[]; selected:
 	return <nav aria-label="Pull request stack" className="mt-4"><h2 className="text-note font-semibold">Stack</h2><ul>{branch(root, new Set())}</ul></nav>;
 }
 
-export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDraw, WorkerCardOf>) {
+export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards }: DeskProps<PrsDraw, WorkerCardOf>) {
 	const station = useStationView();
 	const drawn = draw?.rows ?? [];
 	const closingOnMute = async (action: string, input: object) => { const result = await dispatch(action, input); if (action === "mute") stage.close(); return result; };
@@ -234,6 +191,8 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProp
 	const conversation = row.session !== null && onBoard.some((session) => session.id === row.session?.id) ? row.session.id : null;
 	const stacked = draw.rows.filter((candidate) => candidate.parent === row.number);
 	const sent = () => setWords("");
+	const decision = row.pending ? null : decisionOf(row);
+	const asking = decision !== null && onBoard.some((session) => session.id === decision.conversation) ? decision.conversation : null;
 	return (
 		<div data-desk={row.number} aria-busy={Boolean(row.pending) || undefined} className="flex min-h-0 flex-1 flex-col">
 			<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
@@ -251,6 +210,17 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProp
 				<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(String(row.number), "beside")} />
 				<MenuButton items={menuItems} label="More" size={16} />
 			</div>
+			{decision !== null ? (
+				<HeldDesk
+					row={row}
+					decision={decision}
+					controls={controls}
+					conversation={asking}
+					Conversation={Conversation}
+					Boards={Boards}
+					header={<HeldHeader row={row} />}
+				/>
+			) : (
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className="mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]">
 					<h1 className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">
@@ -275,7 +245,6 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProp
 						return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;
 					})}
 					{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
-					{row.question !== null ? <QuestionCard key={`${row.number}:${row.question}`} row={row} controls={controls} /> : null}
 					{row.isMine && isWorkersWord(row) ? <WorkerCard row={row} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" />} /> : null}
 					{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
 					{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
@@ -291,6 +260,20 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProp
 					</>}
 				</div>
 			</div>
+			)}
+		</div>
+	);
+}
+
+/** The held desk's head: the PR's number and title, and a refused press's reason. */
+function HeldHeader({ row }: { readonly row: Row }) {
+	return (
+		<div className="grid gap-1">
+			<h1 className="m-0 text-pane-title font-semibold leading-[1.35] text-ink">
+				<Link href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-faint">#{row.number}</Link>
+				{row.title}
+			</h1>
+			{row.actionError ? <div role="alert" className="text-note text-red">{row.actionError}</div> : null}
 		</div>
 	);
 }

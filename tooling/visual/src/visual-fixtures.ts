@@ -2676,14 +2676,14 @@ const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" |
   url: `https://github.com/example-org/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
   isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, stackedOn: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
-  question: null, land: null, draft: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
+  question: null, land: null, options: [], draft: null, held: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
   ...over,
 })
 const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000 })
 const prsLanesDraw: PrsDrawLike = {
   rows: [
-    prRow({ number: 5172, title: "fix(gc): portfolio matter import tolerates empty counsel rows", plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", headlineTone: "warn", press: "push", landing: { by: "fix", stamp: "5172a1b2c3d4e5f6", land: false, why: "touches the deadline migration" }, next: "CI · green on the fix", then: ["Review · waiting for approval"], gates: prGates(["ok", "none", "ok", "none"]), session: prSession("fix-5172", false), waitingHours: 3 }),
-    prRow({ number: 5188, title: "refactor(auth): route scopes read the organization role once", author: "alanpog", isMine: false, plate: "needsYou", headline: "Review ready · held: disagrees with the reviewer's ask", headlineTone: "warn", press: "post", landing: { by: "review", stamp: "5188a1b2c3d4e5f6", land: false, why: "disagrees with the reviewer's ask" }, draft: { kind: "reviewed", head: "5188a1b2c3d4e5f6", summary: "The scope read is right; the reviewer's ask to cache it would hide a stale role.", verdict: "APPROVE", findings: ["`roleOf` is read twice per request — once here, once in the guard."], land: false, why: "disagrees with the reviewer's ask" }, whyNot: { fix: ["not yours"], review: [] }, waitingHours: 26 }),
+    prRow({ number: 5172, title: "fix(gc): portfolio matter import tolerates empty counsel rows", plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", headlineTone: "warn", press: "push", landing: { by: "fix", stamp: "5172a1b2c3d4e5f6", land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] }, held: { side: "fix", conversation: "fix-5172", why: "touches the deadline migration", heldFor: ["bigger-than-ask"], explains: "5172a1b2c3d4e5f6", isOnlyWaiting: false }, next: "CI · green on the fix", then: ["Review · waiting for approval"], gates: prGates(["ok", "none", "ok", "none"]), session: prSession("fix-5172", false), waitingHours: 3 }),
+    prRow({ number: 5188, title: "refactor(auth): route scopes read the organization role once", author: "alanpog", isMine: false, plate: "needsYou", headline: "Review ready · held: disagrees with the reviewer's ask", headlineTone: "warn", press: "post", landing: { by: "review", stamp: "5188a1b2c3d4e5f6", land: false, why: "disagrees with the reviewer's ask", heldFor: ["disagree"] }, draft: { kind: "reviewed", head: "5188a1b2c3d4e5f6", summary: "The scope read is right; the reviewer's ask to cache it would hide a stale role.", verdict: "APPROVE", findings: ["`roleOf` is read twice per request — once here, once in the guard."], land: false, heldFor: ["disagree"], why: "disagrees with the reviewer's ask" }, held: { side: "review", conversation: "review-5188", why: "disagrees with the reviewer's ask", heldFor: ["disagree"], explains: "5188a1b2c3d4e5f6", isOnlyWaiting: false }, session: prSession("review-5188", false), isReviewPublic: true, whyNot: { fix: ["not yours"], review: [] }, waitingHours: 26 }),
     prRow({ number: 5166, title: "feat(pl): bellwether cohort view reads the MDL pipeline snapshot", plate: "needsYou", headline: "conflict with main", headlineTone: "bad", headlineGate: "rebase", press: "fix", next: "Rebase · conflict with main", then: ["Review · waiting for approval"], gates: prGates(["none", "none", "bad", "none"]), whyNot: { fix: [], review: ["yours"] }, waitingHours: 50 }),
     prRow({ number: 5201, title: "feat(ingest): stream CCI fingerprints through the queue", author: "tiago", isMine: false, plate: "needsYou", headline: "asked you", headlineTone: "warn", headlineGate: "review", press: "review", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 31 }),
     prRow({ number: 5185, title: "feat(cci): dedupe processing units by workspace-scoped fingerprint", plate: "working", headline: "fixing", headlineTone: "ok", press: "stop", next: "CI · failing", then: [], gates: prGates(["bad", "none", "ok", "none"]), session: prSession("fix-5185", true), waitingHours: 1 }),
@@ -2712,14 +2712,14 @@ const prsReadyDraw: PrsDrawLike = {
       headline: "Ready · Approved · clean and small", headlineTone: "ok",
       landing: { by: "self-review", stamp: PRS_READY_HEAD, land: true, why: "clean and small", verdict: "APPROVE" },
       next: "Review · waiting for approval", then: [], gates: prGates(["ok", "warn", "ok", "none"]),
-      reviewOnDesk: { kind: "reviewed", head: PRS_READY_HEAD, summary: "Small and covered; nothing to change.", verdict: "APPROVE", findings: [], land: true, why: "clean and small" },
+      reviewOnDesk: { kind: "reviewed", head: PRS_READY_HEAD, summary: "Small and covered; nothing to change.", verdict: "APPROVE", findings: [], land: true, heldFor: [], why: "clean and small" },
       waitingHours: 0.5,
     }),
   ],
 }
 const prsLanesStations: readonly TendBoardStation[] = s2Stations.map((held) =>
   held.id === "prs"
-    ? { ...held, sessions: [s2Session("fix-5185", "fix lane · #5185", "running", since(22)), s2Session("fix-5172", "fix lane · #5172", "idle", since(3 * 60))], draw: prsLanesDraw }
+    ? { ...held, sessions: [s2Session("fix-5185", "fix lane · #5185", "running", since(22)), s2Session("fix-5172", "fix lane · #5172", "idle", since(3 * 60)), s2Session("review-5188", "review lane · #5188", "idle", since(26 * 60))], draw: prsLanesDraw }
     : held,
 )
 

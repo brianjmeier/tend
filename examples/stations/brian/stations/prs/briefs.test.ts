@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { reportInput, reportOf } from "./report";
-import { fixBrief, reviewBrief, rereviewBrief, reviewForAuthor, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs";
+import { fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { EMPTY_MEMORY, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
@@ -18,7 +18,7 @@ const pull = (given: Pull, instruction: string | null = null): PullRequest => ({
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind">;
-const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", question: "q", reason: "r" };
+const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r" };
 const FIELDS = Object.keys(FILLED) as Field[];
 /** The fields the action refuses a report of this kind without — read off the decoder, never a list copied beside it. */
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
@@ -41,7 +41,7 @@ describe("the fix brief", () => {
 		expect(brief).toContain("Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready`");
 		expect(brief).toContain("tells you `Push it.`");
 		expect(brief).toContain("- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;");
-		expect(brief).toContain("- kind `ready` with `summary` and `why` when you held the fix — committed, not pushed;");
+		expect(brief).toContain("- kind `ready` with `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;");
 		expect(brief).toContain("- kind `question` with `question` when only a person can decide");
 	});
 
@@ -72,7 +72,7 @@ describe("the review brief", () => {
 	});
 
 	test("a re-review after the head moved carries the judgment and the review's landing again, deciding afresh", () => {
-		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "REQUEST_CHANGES", findings: ["a finding"], land: false, why: "the first review on this repo" };
+		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "REQUEST_CHANGES", findings: ["a finding"], land: false, heldFor: ["first-time"], why: "the first review on this repo" };
 		const brief = rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft);
 		expect(brief).toContain("The head moved from aaaaaaa to bbbbbbb.");
 		expect(brief).toContain("deciding afresh whether it lands or holds");
@@ -96,7 +96,7 @@ describe("the self-review brief", () => {
 
 	test("the person's words ride at the end under their login, and a re-review after the head moved carries the self-review's landing, deciding afresh", () => {
 		expect(selfReviewBrief(pull({ number: 7, author: ME }, "the deadline field is the risky part"), DEV).endsWith("\n@brian says: the deadline field is the risky part")).toBe(true);
-		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "REQUEST_CHANGES", findings: ["a finding"], land: false, why: "held for the author" };
+		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "REQUEST_CHANGES", findings: ["a finding"], land: false, heldFor: ["disagree"], why: "held for the author" };
 		const brief = rereviewBrief(pull({ number: 7, author: ME, head: "b".repeat(40) }), draft, "Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`.");
 		expect(brief).toContain("The head moved from aaaaaaa to bbbbbbb.");
 		expect(brief).toContain("deciding afresh whether it lands or holds");
@@ -117,9 +117,9 @@ test("self-review commits before one Claude Code simplification pass and tells t
   expect(brief).toContain("usage limit");
   expect(brief).toContain("tell the author");
   expect(brief).toContain("`simplification`");
-  const moved = rereviewBrief(pr, { kind: "reviewed", head: "b".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, why: "needs work" }, "Landing here is the pull request marked ready for review", SELF_REVIEW_PREPARATION);
+  const moved = rereviewBrief(pr, { kind: "reviewed", head: "b".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["disagree"], why: "needs work" }, "Landing here is the pull request marked ready for review", SELF_REVIEW_PREPARATION);
   expect(moved).toContain("actions.prs.claudeCode");
-  const notice = reviewForAuthor(pr, { kind: "reviewed", head: "a".repeat(40), summary: "The PR is sound.", simplification: "Kept the smaller parser; discarded the test churn.", verdict: "APPROVE", findings: [], land: true, why: "ready" });
+  const notice = reviewForAuthor(pr, { kind: "reviewed", head: "a".repeat(40), summary: "The PR is sound.", simplification: "Kept the smaller parser; discarded the test churn.", verdict: "APPROVE", findings: [], land: true, heldFor: [], why: "ready" });
   expect(notice).toContain("Simplification: Kept the smaller parser; discarded the test churn.");
 });
 
@@ -136,6 +136,16 @@ describe("the brief spells the report action's exact shape", () => {
 			for (const field of requiredOf(kind)) expect(line).toContain(`\`${field}\``);
 		}
 		expect(requiredOf("reviewed")).toEqual(["head", "verdict", "land", "why"]);
+		expect(requiredOf("ready")).toEqual(["why", "heldFor"]);
+	});
+
+	test("a held review's `heldFor` and a question's `options` are spelled where the kind is, with every criterion's name", () => {
+		expect(() => reportOf({ kind: "reviewed", ...FILLED, land: false, heldFor: undefined } as Parameters<typeof reportOf>[0])).toThrow("needs `heldFor`");
+		for (const brief of [fix, review]) {
+			expect(brief).toContain("`heldFor` names which reasons to hold apply, one or more of: `reaches-someone`, `bigger-than-ask`, `disagree`, `evidence-thin`, `first-time`, `question-open`");
+			expect(brief).toContain("`options`: at most 3, each a short `label` and its `consequence`");
+		}
+		expect(lineFor(review, "reviewed")).toContain("with `land: false`, `heldFor` too");
 	});
 
 	test("the brief says a report missing a field is refused and told on the row, and spells no stale name — `needsBrian`, `threadsAnswered` — in either brief", () => {
@@ -146,9 +156,39 @@ describe("the brief spells the report action's exact shape", () => {
 	});
 });
 
+describe("a hold is drawn before it is filed", () => {
+	const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "APPROVE", findings: [], land: false, heldFor: ["evidence-thin"], why: "CI running" };
+
+	test("every lane that can hold tells its worker to draw why on its own conversation's board `pr` — and a stack rebase, which only pushes, does not", () => {
+		const briefs = [
+			fixBrief(pull({ number: 3260, author: ME }), DEV),
+			fixBrief(pull({ number: 3260, author: ME, isAdr: true }), DEV),
+			reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV),
+			selfReviewBrief(pull({ number: 7, author: ME }), DEV),
+			rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft),
+		];
+		for (const brief of briefs) expect(brief).toContain(HELD_EXPLANATION);
+		const stackRebase = { ...pull({ number: 3260, author: ME }), gh: { ...pull({ number: 3260, author: ME }).gh, promoteFrom: 3259 } };
+		expect(fixBrief(stackRebase, DEV)).not.toContain(HELD_EXPLANATION);
+	});
+
+	test("the drawing is four grouped sections in native shapes, stamped with the head it explains, beside the live checks widget it leaves alone", () => {
+		expect(HELD_EXPLANATION).toContain("board `pr`");
+		expect(HELD_EXPLANATION.match(/^\d\. /gm)).toEqual(["1. ", "2. ", "3. ", "4. "]);
+		for (const section of ["Where it sits", "What changed", "The comparison", "Why it did not land"]) expect(HELD_EXPLANATION).toContain(section);
+		expect(HELD_EXPLANATION).toContain("grouping box");
+		expect(HELD_EXPLANATION).toContain("`at <short head>`");
+		expect(HELD_EXPLANATION).toContain("`boardFlowchart`");
+		expect(HELD_EXPLANATION).toContain("`boardMermaid`");
+		expect(HELD_EXPLANATION).toContain("No HTML shape, no notes beside other shapes.");
+		expect(HELD_EXPLANATION).toContain("Leave the `pr-checks` shape alone");
+		expect(HELD_EXPLANATION).not.toMatch(/boardTable|"group"|`group`/);
+	});
+});
+
 describe("no brief names a person", () => {
 	test("a fixer and a reviewer read 'a person' or the settings' login, never a name written into the brief", () => {
 		const pr = pull({ number: 7, requestedReviewers: [ME] }, "yes, on");
-		for (const brief of [fixBrief(pr, DEV), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, why: "why" })]) expect(brief).not.toMatch(/Brian/);
+		for (const brief of [fixBrief(pr, DEV), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["first-time"], why: "why" })]) expect(brief).not.toMatch(/Brian/);
 	});
 });

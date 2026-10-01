@@ -91,6 +91,9 @@ export type Thread = {
 	isResolved?: boolean;
 };
 
+/** The landing criteria a hold names, as the judgment spells them. */
+export type HeldFor = "reaches-someone" | "bigger-than-ask" | "disagree" | "evidence-thin" | "first-time" | "question-open";
+
 export type FixState = "running" | "queued" | "failed" | "question" | "stopped" | "unanswered";
 
 export type WorkerState = "running" | "resting" | "failed" | "archived";
@@ -101,10 +104,10 @@ export type Session = { id: string; checkout?: string; state: WorkerState; role?
 /** What Tend remembers about it. */
 export type Remembered = {
 	muted?: "atHead" | "atOlderHead";
-	fix?: { state: FixState; reason?: string; question?: string; sessionId?: string };
+	fix?: { state: FixState; reason?: string; question?: string; options?: { label: string; consequence: string }[]; sessionId?: string };
 	review?: { sessionId?: string };
-	/** A review the reviewer held for Brian, and why. */
-	draft?: { event: "APPROVE" | "REQUEST_CHANGES"; findings?: number; head?: string; why?: string };
+	/** A review the reviewer held for Brian, why, and which landing criteria held it — `first-time` unless said. */
+	draft?: { event: "APPROVE" | "REQUEST_CHANGES"; findings?: number; head?: string; why?: string; heldFor?: HeldFor[] };
 	hand?: string;
 	session?: Session;
 	instruction?: string;
@@ -113,7 +116,7 @@ export type Remembered = {
 	/** A worker of ours pushed, reviewed or found nothing to do at this head. */
 	isHandledAtHead?: boolean;
 	/** The worker's last word on landing at this head: it pushed or posted (landed) or held its work for Brian, and why. */
-	landing?: { by: "fix" | "review" | "self-review"; land: boolean; why: string; verdict?: "APPROVE" | "REQUEST_CHANGES" };
+	landing?: { by: "fix" | "review" | "self-review"; land: boolean; why: string; verdict?: "APPROVE" | "REQUEST_CHANGES"; heldFor?: HeldFor[] };
 	/** A review that landed and stays on the desk for reading — a self-review that marked the PR ready. */
 	kept?: { event: "APPROVE" | "REQUEST_CHANGES"; summary: string; findings?: number; why: string };
 	/** The worker's last report was filed in a shape Tend could not read, and why: `needs \`land\``. */
@@ -170,6 +173,10 @@ export type Seen = {
 	refusal: string | null;
 	/** What a land Brian asked for waits on here — `Landing · #12 next`, `Waiting · after #11`; null while none stands on it. */
 	land: string | null;
+	/** Work held for Brian: whose it is, the criteria it held for, whether it only waits, and the conversation whose board explains it; null where nothing is held. */
+	held: { side: "review" | "fix"; heldFor: HeldFor[]; onlyWaits: boolean; conversation: string | null } | null;
+	/** The choices the worker's question offers. */
+	options: { label: string; consequence: string }[];
 };
 
 /** What Tend did out in the world: workers started, spoken to and stopped, GitHub written to. */
