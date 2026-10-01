@@ -51,6 +51,7 @@ import {
   classifySshMasterFailure,
   resolveSshIdentity,
   SSH_LIVENESS_OPTIONS,
+  BULK_IDLE_CLOSE_MS,
   type SshCommandResult,
   type SshCommandRunner,
   type SshProcess,
@@ -58,6 +59,7 @@ import {
 } from "./machine-ssh"
 import { createRemoteDaemonProvisioner } from "./machine-provisioner"
 import { describeLinuxArtifact } from "./artifact-generation"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const privateRuntimeDirectory = async (): Promise<string> => {
   const directory = await mkdtemp("/tmp/tend-ssh-fixture-")
@@ -2703,6 +2705,76 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       expect(await isSettled(masters.get(connection.controlPath)!.at(-1)!.exit.promise)).toBe(false)
       expect(masters.get(connection.controlPath)).toHaveLength(interactiveMasters)
       expect(connection.transportRecovery!.snapshot()).toBe(interactiveGeneration)
+    } finally {
+      for (const server of servers.values()) await server.stop(true)
+      await pool.stop()
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test("an idle bulk lane closes its master after the idle period and reopens on the next call", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-bulk-idle-")
+    const clock = testClock()
+    const masters: Array<{ readonly controlPath: string; killed: boolean }> = []
+    const servers = new Map<string, ReturnType<typeof Bun.serve>>()
+    const controlPathOf = (argv: readonly string[]) => argv[argv.indexOf("-S") + 1]!
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        if (argv.includes("forward")) servers.set(controlPathOf(argv), Bun.serve({ unix: forwardedLocalPath(argv), fetch: () => new Response("forward-live") }))
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: (argv): SshProcess => {
+        const exit = Promise.withResolvers<number>()
+        const controlPath = controlPathOf(argv)
+        const master = { controlPath, killed: false }
+        masters.push(master)
+        return {
+          exited: exit.promise,
+          kill: () => {
+            master.killed = true
+            void servers.get(controlPath)?.stop(true)
+            servers.delete(controlPath)
+            exit.resolve(0)
+          },
+        }
+      },
+    }
+    const pool = createSshConnectionPool({
+      scope: poolScope,
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+      sleep: async () => {},
+      idleWait: clock.wait,
+    })
+    const connection = await pool.connection("dev-brian")
+    const bulk = connection.bulk!
+    const bulkControlPath = connection.controlPath.replace(/\.ctl$/, ".bulk.ctl")
+    const bulkMasters = () => masters.filter(master => master.controlPath === bulkControlPath)
+    const isParked = async () => {
+      await clock.advance(0)
+      return bulkMasters().every(master => master.killed)
+    }
+
+    try {
+      await connection.forward(join(runtimeDirectory, "channel.sock"), "/tmp/tend-daemon-501/tend.sock")
+      const first = await bulk.open()
+      const second = await bulk.open()
+      first()
+      await clock.advance(BULK_IDLE_CLOSE_MS)
+      expect(await isParked()).toBe(false)
+
+      second()
+      await clock.advance(BULK_IDLE_CLOSE_MS - 1)
+      expect(await isParked()).toBe(false)
+      await clock.advance(1)
+      while (!bulkMasters()[0]!.killed) await new Promise(resolve => setImmediate(resolve))
+      expect(masters.filter(master => master.controlPath === connection.controlPath).map(master => master.killed)).toEqual([false])
+
+      const reopened = await bulk.open()
+      expect(bulkMasters().map(master => master.killed)).toEqual([true, false])
+      reopened()
     } finally {
       for (const server of servers.values()) await server.stop(true)
       await pool.stop()

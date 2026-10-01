@@ -412,7 +412,8 @@ export const createDaemonChannelClient = (options: {
   readonly deadlinesToRetire?: number
   readonly bulk?: {
     readonly socketPath: string
-    open(): Promise<void>
+    /** Opens the lane and holds it until the returned release. */
+    open(): Promise<() => void>
     readonly transportFailure?: {
       snapshot(): number
       report(generation: number): void
@@ -729,13 +730,18 @@ export const createDaemonChannelClient = (options: {
       if (!namePattern.test(name) || !isRecord(input)) throw unavailable()
       if (callOptions?.lane === "bulk" && bulkLane !== undefined) {
         const { lane: _lane, ...laneOptions } = callOptions
+        let release: () => void
         try {
-          await bulkLane.open()
+          release = await bulkLane.open()
         } catch (error) {
           noteFault(`[tend] machine ${options.machineId} bulk lane could not open: ${messageOf(error)}`, error)
           throw unavailable("transport", error)
         }
-        return bulkLane.client.rpc(name, input, laneOptions)
+        try {
+          return await bulkLane.client.rpc(name, input, laneOptions)
+        } finally {
+          release()
+        }
       }
       if (
         callOptions?.forwardedAgent !== undefined &&

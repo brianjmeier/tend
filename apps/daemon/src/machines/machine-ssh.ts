@@ -19,6 +19,8 @@ import { createConnection } from "node:net"
 
 import { sshHostResolutionMessage } from "../runtime/product-copy"
 import { MachineUnavailable } from "./machine-failures"
+import { foreignPromise } from "../runtime/foreign-work"
+import { report } from "../runtime/report"
 import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
 import {
   DEFAULT_HEARTBEAT_POLICY,
@@ -358,7 +360,9 @@ export type SshConnection = {
 
 export type SshBulkLane = {
   readonly socketPath: string
-  open(): Promise<void>
+  /** Holds the lane open until the returned release; the lane closes its
+   *  master once nothing has held it for BULK_IDLE_CLOSE_MS. */
+  open(): Promise<() => void>
   readonly transportRecovery: {
     snapshot(): number
     invalidate(generation: number): Promise<void>
@@ -382,6 +386,7 @@ const MASTER_READINESS_WAIT_BUDGET_MS = 30_000
  *  roam, a VPN redial, or an IAP tunnel rebuild all outlast a short
  *  ladder, and the socket comes back when the network does. */
 const MASTER_REDIAL_CAP_MS = 30_000
+export const BULK_IDLE_CLOSE_MS = 3 * 60_000
 /** Every SSH Tend spawns carries its own liveness — the same posture as an
  *  autossh session: a probe every `intervalMs` (five seconds by default),
  *  dead only at `missesBeforeDead` misses (four — several, never one), and
@@ -522,6 +527,8 @@ export const createSshConnectionPool = (options: {
   onState?: (id: string, state: "ready" | "reconnecting") => void
   /** The heartbeat every master and command carries; the default when absent. */
   heartbeat?: HeartbeatPolicy
+  /** The bulk lane's idle clock; the fiber's own unless a test hands in its own. */
+  idleWait?: (milliseconds: number, signal: AbortSignal) => Promise<void>
 }): SshConnectionPool => {
   const livenessOptions = sshLivenessOptions(options.heartbeat ?? DEFAULT_HEARTBEAT_POLICY)
   const uid = options.uid ?? process.getuid?.() ?? 0
@@ -624,6 +631,7 @@ export const createSshConnectionPool = (options: {
     // Graceful mux exit must remain usable while the normal owner is draining.
     const cleanupCommands = newOwner()
     let closing: Promise<void> | undefined
+    let isParked = false
     let remoteProcessExitObservationFailed = false
     const processStops = new WeakMap<SshProcess, () => Promise<void>>()
     const retirementFailures: Array<{ master: boolean; order: number; error: unknown }> = []
@@ -932,7 +940,7 @@ export const createSshConnectionPool = (options: {
            also enter through the same `start` promise. */
         for (let attempt = 0; !closed; attempt += 1) {
           await pause(cappedExponentialDelay(attempt, 100, 2, MASTER_REDIAL_CAP_MS))
-          if (closed || ready) return
+          if (closed || ready || isParked) return
           try {
             start ??= begin().catch((error) => {
               start = undefined
@@ -950,7 +958,7 @@ export const createSshConnectionPool = (options: {
       void reconnect.catch(() => undefined)
     }
 
-    const invalidateMaster = (generation: number): Promise<void> => {
+    const invalidateMaster = (generation: number, isRedialing = true): Promise<void> => {
       if (closed) return Promise.reject(machineUnavailable(id))
       if (generation !== masterGeneration) return Promise.resolve()
       if (masterRetirement !== undefined) return masterRetirement
@@ -964,7 +972,7 @@ export const createSshConnectionPool = (options: {
       start = undefined
       const stale = child
       child = undefined
-      onState?.(id, "reconnecting")
+      if (isRedialing) onState?.(id, "reconnecting")
       const retirement = ownTask(owner, async () => {
         if (stale !== undefined) {
           try {
@@ -974,7 +982,7 @@ export const createSshConnectionPool = (options: {
             throw error
           }
         }
-        if (!closed) scheduleReconnect()
+        if (!closed && isRedialing) scheduleReconnect()
       })
       masterRetirement = retirement
       const clear = () => {
@@ -1119,6 +1127,7 @@ export const createSshConnectionPool = (options: {
         ) {
           return Promise.reject(machineUnavailable(id))
         }
+        isParked = false
         if (ready) return Promise.resolve()
         if (masterRetirement !== undefined) {
           return masterRetirement.then(() => connection.ensureMaster())
@@ -1305,10 +1314,15 @@ export const createSshConnectionPool = (options: {
         return closing
       },
     }
+    const park = (): Promise<void> => {
+      isParked = true
+      return invalidateMaster(masterGeneration, false)
+    }
     return {
       connection,
-      recovery: { snapshot: () => masterGeneration, invalidate: invalidateMaster },
+      recovery: { snapshot: () => masterGeneration, invalidate: (generation: number) => invalidateMaster(generation) },
       forwardedRemote: () => forwardMapping?.remote,
+      park,
     }
   }
 
@@ -1318,18 +1332,57 @@ export const createSshConnectionPool = (options: {
     const interactive = makeLane(id, host, `${lanePath}.ctl`, options.onState)
     const bulk = makeLane(id, host, `${lanePath}.bulk.ctl`, undefined)
     const bulkSocketPath = `${lanePath}.bulk.sock`
+    const idleOwner = newOwner()
+    const idleWait = options.idleWait
+    const idle = idleWait === undefined
+      ? Effect.sleep(BULK_IDLE_CLOSE_MS)
+      : foreignPromise(signal => idleWait(BULK_IDLE_CLOSE_MS, signal), "settled")
+    let holders = 0
+    let idleFiber: Fiber.RuntimeFiber<void, never> | undefined
+    const parkWhenUnheld = async (): Promise<void> => {
+      if (holders > 0) return
+      await bulk.park().catch((error: unknown) => report(`[tend] the idle bulk lane of "${id}" could not close:`, error))
+    }
+    const release = (): void => {
+      holders -= 1
+      if (holders > 0 || closed) return
+      idleFiber = launch(idleOwner, idle.pipe(
+        Effect.zipRight(foreignPromise(parkWhenUnheld, "settled")),
+        Effect.orDie,
+        Effect.interruptible,
+      ))
+    }
+    const hold = (): void => {
+      holders += 1
+      const waiting = idleFiber
+      idleFiber = undefined
+      if (waiting !== undefined) sync(Fiber.interruptFork(waiting))
+    }
     return {
       ...interactive.connection,
       bulk: {
         socketPath: bulkSocketPath,
-        open: () => {
+        open: async () => {
           const remote = interactive.forwardedRemote()
-          if (remote === undefined) return Promise.reject(machineUnavailable(id))
-          return bulk.connection.forward(bulkSocketPath, remote)
+          if (remote === undefined) throw machineUnavailable(id)
+          hold()
+          try {
+            await bulk.connection.forward(bulkSocketPath, remote)
+          } catch (error) {
+            release()
+            throw error
+          }
+          let isReleased = false
+          return () => {
+            if (isReleased) return
+            isReleased = true
+            release()
+          }
         },
         transportRecovery: bulk.recovery,
       },
       close: async () => {
+        await closeOwner(idleOwner)
         const outcomes = await Promise.allSettled([interactive.connection.close(), bulk.connection.close()])
         const failure = outcomes.find(outcome => outcome.status === "rejected")
         if (failure !== undefined) throw failure.reason

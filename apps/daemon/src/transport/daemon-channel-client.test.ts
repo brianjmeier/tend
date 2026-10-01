@@ -2124,7 +2124,7 @@ test("a bulk-lane call opens its own forward and a reset there retires only the 
     transportFailure: { snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
     bulk: {
       socketPath: "/tmp/interactive.bulk.sock",
-      open: async () => { opens += 1 },
+      open: async () => { opens += 1; return () => {} },
       transportFailure: { snapshot: () => 11, report: generation => { bulkReports.push(generation) } },
     },
     fetch: async (url, init) => {
@@ -2148,6 +2148,27 @@ test("a bulk-lane call opens its own forward and a reset there retires only the 
     { socket: "/tmp/interactive.sock", path: "/v1/rpc/boards.present" },
     { socket: "/tmp/interactive.bulk.sock", path: "/v1/rpc/host.sync" },
   ])
+})
+
+test("a bulk call holds its lane until the call settles, answered or refused", async () => {
+  const held: string[] = []
+  let refuses = false
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
+    bulk: {
+      socketPath: "/tmp/interactive.bulk.sock",
+      open: async () => { held.push("open"); return () => { held.push("release") } },
+    },
+    fetch: async () => {
+      held.push("call")
+      if (refuses) throw new Error("The socket connection was closed unexpectedly.")
+      return Response.json({ ok: true })
+    },
+  })
+  await client.rpc("host.sync", { files: [] }, { lane: "bulk" })
+  refuses = true
+  await client.rpc("host.sync", { files: [] }, { lane: "bulk" }).catch(() => undefined)
+  expect(held).toEqual(["open", "call", "release", "open", "call", "release"])
 })
 
 test("a bulk lane that cannot open refuses the call without touching the interactive forward", async () => {
@@ -2183,7 +2204,7 @@ test("a second consecutive upload deadline retires the bulk generation, an answe
     transportFailure: { snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
     bulk: {
       socketPath: "/tmp/interactive.bulk.sock",
-      open: async () => {},
+      open: async () => () => {},
       transportFailure: { snapshot: () => 11, report: generation => { bulkReports.push(generation) } },
     },
     fetch: async (_url, init) => {
