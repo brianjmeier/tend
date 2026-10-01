@@ -2607,11 +2607,12 @@ export const createConversationHost = (options: {
       requireConversation(id)
       const entry = running.get(id)
       if (entry === undefined) return
+      /* Same custody order as an exit: registry first, then the child, then
+         the record — the exit handler stays out because the entry left, and
+         the glance says stopping until the child is gone. */
+      running.delete(id)
       entry.stop = "child"
       await writeSummary(entry)
-      /* Same custody order as an exit: registry first, then the child, then
-         the record — the exit handler stays out because the entry left. */
-      running.delete(id)
       await takeChild(entry)
       entry.state = withExit(entry.state, { code: null })
       /* Not retained — see handleExit: the durable record serves readers. */
@@ -3146,19 +3147,41 @@ export const createConversationHost = (options: {
        a spawn or a revive under way — is judged when the prompt's turn
        comes, not refused as resting now. */
     const entry = running.get(id) === undefined && gates.has(id) ? undefined : requireRunning(id)
-    if (entry !== undefined && entry.state.busy !== null) {
-      speakably(`The conversation is ${entry.state.busy}; wait for it to finish before sending a message.`)
-    }
     if (input.message.trim() === "" && (input.attachments?.length ?? 0) === 0) {
       speakably("A prompt needs words or an attachment.")
     }
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
     if (entry?.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
     return withGate(id, async () => {
-      const live = requireRunning(id)
+      const live = await untilNotBusy(id)
       await promptLive(live, input, true)
       live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
     })
+  }
+
+  /** The standing child once its own busy word — a compaction — has
+   *  cleared: a message sent meanwhile waits here, under the caller's gate,
+   *  and goes in order after it. A child that leaves first refuses it. */
+  const untilNotBusy = async (id: string): Promise<Running> => {
+    const free = Promise.withResolvers<void>()
+    void free.promise.catch(() => undefined)
+    const waiting = scope.child(() => { free.reject(new Error("The daemon is stopping.")) })
+    const check = () => {
+      const standing = running.get(id)
+      if (standing === undefined || standing.state.busy === null) free.resolve()
+    }
+    const unsubscribe = subscribe(id, (line) => {
+      if (line.type === "end") free.reject(new Error("The conversation left the board before its compaction finished."))
+      check()
+    })
+    try {
+      check()
+      await free.promise
+    } finally {
+      unsubscribe()
+      void waiting.close().catch(reportClose(`a message waiting on the conversation "${id}"`))
+    }
+    return requireRunning(id)
   }
 
   /** One prompt into the standing child, under the caller's gate. While a

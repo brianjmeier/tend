@@ -1731,6 +1731,7 @@ describe("the conversation host", () => {
     const compact = host.configure(id, { setting: "compact", value: null })
     /* Observed here too, so a failed assertion below cannot leave it unheard. */
     void compact.catch(() => undefined)
+    let waiting: Promise<void> = Promise.resolve()
     try {
       await until(
         () => (host.transcript(id)?.busy === "compacting" ? true : undefined),
@@ -1748,17 +1749,21 @@ describe("the conversation host", () => {
             line.type === "snapshot" && line.state.busy === "compacting",
         ),
       ).toBe(true)
-      await expect(host.prompt(id, { message: "too soon" })).rejects.toThrow(
-        /is compacting; wait for it to finish/,
-      )
+      /* A message sent meanwhile waits for the compaction and goes after it. */
+      waiting = host.prompt(id, { message: "sent while compacting" })
+      void waiting.catch(() => undefined)
     } finally {
       await writeFile(release, "")
     }
 
     await compact
-    await until(() => host.transcript(id)?.busy === null && said(host, id).includes("The earlier conversation established: hello") ? true : undefined, "the compacted transcript")
-    expect(host.transcript(id)?.status).toBe("idle")
-    expect(host.transcript(id)?.items.some((row) => row.item.role === "note" && row.item.parts[0]?.kind === "note" && row.item.parts[0].note === "compaction")).toBe(true)
+    await waiting
+    await until(() => host.transcript(id)?.busy === null && host.transcript(id)?.status === "idle" && said(host, id).includes("The earlier conversation established: hello") && said(host, id).includes("sent while compacting") ? true : undefined, "the compacted transcript and the queued message after it")
+    const items = host.transcript(id)?.items ?? []
+    const compaction = items.findIndex((row) => row.item.role === "note" && row.item.parts[0]?.kind === "note" && row.item.parts[0].note === "compaction")
+    const queued = items.findIndex((row) => row.item.role === "user" && JSON.stringify(row.item).includes("sent while compacting"))
+    expect(compaction).toBeGreaterThanOrEqual(0)
+    expect(queued).toBeGreaterThan(compaction)
     await host.prompt(id, {
       message: "first after compaction",
     })
@@ -3257,8 +3262,12 @@ test.each(["success", "fail", "abort"])("extension-triggered compaction publishe
   await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "initial settle")
   await host.prompt(id, { message: `extension compact:${outcome}` })
   await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "extension compaction start")
-  await expect(host.prompt(id, { message: "premature" })).rejects.toThrow(/is compacting; wait for it to finish/)
-  await until(() => host.transcript(id)?.busy === null && host.transcript(id)?.status === "idle" ? true : undefined, "extension compaction end")
+  const queued = host.prompt(id, { message: "sent while compacting" })
+  void queued.catch(() => undefined)
+  await until(() => host.transcript(id)?.busy === null ? true : undefined, "extension compaction end")
+  await queued
+  await until(() => said(host, id).includes("sent while compacting") ? true : undefined, "the message queued behind the compaction")
+  await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the queued turn settles")
   if (outcome === "success") {
     await until(() => host.transcript(id)?.items.some((row) => row.item.parts[0]?.kind === "note" && row.item.parts[0].note === "compaction") ? true : undefined, "compacted transcript without agent_settled")
   }
