@@ -302,7 +302,8 @@ const decodeMailboxPage = (value: unknown): TendMailboxPage => {
         typeof entry.id !== "string" ||
         typeof entry.revision !== "number" ||
         typeof entry.body !== "string" ||
-        typeof entry.createdAt !== "string"
+        typeof entry.createdAt !== "string" ||
+        (entry.requestId !== undefined && typeof entry.requestId !== "string")
       ) {
         throw new Error("The daemon answered a malformed mailbox page.")
       }
@@ -312,6 +313,7 @@ const decodeMailboxPage = (value: unknown): TendMailboxPage => {
         from: decodeMessageAuthor(entry.from),
         body: entry.body,
         createdAt: entry.createdAt,
+        ...(entry.requestId === undefined ? {} : { requestId: entry.requestId as string }),
         meta: decodeMessageMeta(entry.meta),
       }
     }),

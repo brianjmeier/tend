@@ -1104,13 +1104,19 @@ const decodeMeta = (value: unknown, where: string): MessageMeta => {
   }
 }
 
+const decodeMessageRequestId = (value: unknown, where: string): string => {
+  const requestId = expectString(value, where)
+  if (!REQUEST_ID_PATTERN.test(requestId)) refuse(`${where} is not a request id`)
+  return requestId
+}
+
 const decodeMessage = (value: unknown, where: string): SessionMessage => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectKeys(
     record,
     ["id", "revision", "from", "body", "createdAt", "meta"],
-    ["to", "expectedInputRevision", "advanceInputRevision"],
+    ["to", "requestId", "expectedInputRevision", "advanceInputRevision"],
     where,
   )
   const revision = expectRevision(record.revision, `${where}.revision`)
@@ -1127,6 +1133,7 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
     body: expectString(record.body, `${where}.body`),
     createdAt: expectString(record.createdAt, `${where}.createdAt`),
     ...(Object.hasOwn(record, "to") ? { to: { kind: "user" as const } } : {}),
+    ...(Object.hasOwn(record, "requestId") ? { requestId: decodeMessageRequestId(record.requestId, `${where}.requestId`) } : {}),
     ...(Object.hasOwn(record, "expectedInputRevision")
       ? { expectedInputRevision: expectRevision(record.expectedInputRevision, `${where}.expectedInputRevision`) }
       : {}),

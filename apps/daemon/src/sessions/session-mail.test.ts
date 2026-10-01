@@ -818,14 +818,17 @@ describe("metadata is stamped from the send's path, never its input", () => {
     expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(1)
   })
 
-  test("a read hands back the meta it was stamped with", async () => {
+  test("a read hands back the meta it was stamped with, and the requestId a sender recovers by", async () => {
     const world = await openWorld()
     const id = await spawn(world)
     await world.host.verbsFor("workers").send({ id, delivery: "steer", body: "Stop" }, userAction(["answer"]))
+    await world.host.verbsFor("day").send({ id, delivery: "queue", body: "Claim", requestId: "double-claim-1" }, STATION_CLOSURE)
 
     const page = await world.host.mail.messages({ id }, asUser)
 
     expect(page.messages[0]!.meta).toEqual({ delivery: "steer", via: { stationId: "workers", action: "reply" }, tags: ["answer"] })
+    expect(Object.hasOwn(page.messages[0]!, "requestId")).toBe(false)
+    expect(page.messages[1]!.requestId).toBe("double-claim-1")
   })
 })
 

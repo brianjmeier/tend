@@ -66,6 +66,9 @@ export type SessionMessage = {
   /** Who the message is for. Absent = the session itself; `{ kind: "user" }`
    *  addresses the person. The addressee remains durable message metadata. */
   to?: MessageAddressee
+  /** The sender's `requestId`: the send's deterministic identity, retained
+   *  so a sender recovering from an uncertain send finds its own message. */
+  requestId?: string
   /** Durable send precondition, retained for exact requestId retries. */
   expectedInputRevision?: number
   /** Trusted station's human-answer delivery marker, retained for exact retries. */

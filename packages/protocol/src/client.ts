@@ -454,6 +454,8 @@ export interface TendSessionMessage {
   readonly from: TendMessageAuthor
   readonly body: string
   readonly createdAt: string
+  /** The sender's requestId, when it named one. */
+  readonly requestId?: string
   readonly meta: TendMessageMeta
 }
 

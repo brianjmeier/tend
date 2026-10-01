@@ -176,6 +176,7 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
   createdAt: message.createdAt,
   from: copyAuthor(message.from),
   ...(message.to === undefined ? {} : { to: { ...message.to } }),
+  ...(message.requestId === undefined ? {} : { requestId: message.requestId }),
   meta: copyMeta(message.meta),
 })
 
@@ -397,6 +398,7 @@ export const createSessionMail = (options: {
       createdAt: now().toISOString(),
       /* Addressed to the person: durable metadata on the message (rulings 2). */
       ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
+      ...(decoded.requestId === undefined ? {} : { requestId: decoded.requestId as string }),
       ...(decoded.expectedInputRevision === undefined ? {} : { expectedInputRevision: decoded.expectedInputRevision as number }),
       ...(decoded.advanceInputRevision === true || sender.kind === "user"
         ? { advanceInputRevision: true as const }

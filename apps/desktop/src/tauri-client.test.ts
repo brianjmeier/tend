@@ -1153,6 +1153,7 @@ describe("the mail routes", () => {
               from: { kind: "agent", sessionId: "sess-15" },
               body: "on it",
               createdAt: "2026-08-12T09:00:00.000Z",
+              meta: { delivery: "queue" },
             },
           ],
           nextRevision: 2,
