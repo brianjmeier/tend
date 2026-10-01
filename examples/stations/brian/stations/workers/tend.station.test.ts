@@ -815,7 +815,7 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
   await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the focus ring" })
   expect(lane.unlisted).toBeUndefined()
   expect(lane.displayName).toBe(`worker:${answer.slot} · Fix the focus ring`)
-  expect(lane.prompts).toEqual([{ message: "Fix the focus ring" }])
+  expect(lane.prompts).toEqual([{ message: "Fix the focus ring", recall: "Fix the focus ring" }])
   const locked = (await f.roster.entries()).find((entry) => entry.slot === answer.slot)!
   expect(locked.provisional).toBeUndefined()
   expect(locked.goal).toBe("Fix the focus ring")

@@ -206,7 +206,7 @@ test.each([
 test("words sent before the conversation syncs wait as sent and go out on its first snapshot, never refused", async () => {
   const w = world()
   w.controller.draft("hello early")
-  const sent = w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
+  const sent = w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
   await sent
   expect(w.prompts).toHaveLength(0)
   expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
@@ -222,7 +222,7 @@ test("words sent before the conversation syncs wait as sent and go out on its fi
 test("words held for a conversation that is lost before it ever syncs stand as not delivered, never held unseen", async () => {
   const w = world()
   w.controller.draft("hello early")
-  await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
+  await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
   expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
   for (let attempt = 0; attempt < 20 && w.controller.getModel().connection !== "lost"; attempt += 1) {
     w.close()
@@ -243,7 +243,7 @@ test("words sent while the program switches wait for the new program instead of 
   w.flush()
   const switching = w.controller.configure({ setting: "program", value: "codex" })
   w.controller.draft("on the new one")
-  await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: "on the new one" })
+  await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: "on the new one" })
   expect(w.prompts).toHaveLength(0)
   w.emit({ kind: "hello", epoch: 2 })
   expect(w.controller.getModel().hasSynced).toBe(true)

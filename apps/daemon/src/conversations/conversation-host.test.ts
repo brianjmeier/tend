@@ -1065,6 +1065,17 @@ describe("the conversation host", () => {
     expect(rebooted.host.transcript(id)?.sent).toEqual(["typed"])
   })
 
+  test("the sent list belongs to the session: a program switch keeps it", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Switcher", program: fakeProgram })
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "typed before", recall: "typed before" }), "You said: typed before")
+    await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
+    expect(runOf(writer, id).program).toBe("fake-b")
+    expect(runOf(writer, id).sent).toEqual(["typed before"])
+    expect(host.transcript(id)?.sent).toEqual(["typed before"])
+    await host.rest(id)
+  })
+
   test("a resting draft survives daemon restart and clears without a tombstone", async () => {
     const { host, writer, directory } = await world()
     const id = "sess-draft"
