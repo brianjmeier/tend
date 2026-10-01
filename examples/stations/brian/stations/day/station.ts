@@ -11,7 +11,8 @@ import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantOperatio
 import { assistantMemoryAt } from "./assistant-memory"
 import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, proposeUnblock, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { dismissNeed, isSnoozeFor, seeNeeds, snoozedUntil, snoozeNeed, wakeSnoozes } from "./need-memory"
-import { knowsOf, needIn, needsYouOf, talkToDayOf, withCatchUpHops, type AssistantAsking, type NeedStations, type ReportShelf } from "./needs-you"
+import { talkToDayOf } from "./need-hops"
+import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type NeedStations, type ReportShelf } from "./needs-you"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
 import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, retireCalendarWrites, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
@@ -1692,8 +1693,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         }),
       },
       [PREPARE_PRESS]: {
-        description: "Start the backlog refinement prep for the coming meeting with one project: Backlog is asked to set it up — that project's agent, and the presenting agent — and Day reminds no more once it has.",
-        input: prepareRefinementInput, title: "Start prep", access: "user",
+        description: "Start the backlog refinement prep for the coming meeting with the projects picked: Backlog is asked to set it up — an agent per project, and the presenting agent — and Day reminds no more once it has.",
+        input: prepareRefinementInput, title: "Start prep", access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof prepareRefinementInput>) => {
           const asked = await refinement.prepare(tend, (await store.load()).calendar, input)
           await drawn(tend)

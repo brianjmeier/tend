@@ -1,6 +1,6 @@
 // refinement-view.ts — the refinement desk's words (DAY-03): a ticket's spec state and the proposal waiting on it as state words, a project's summary as the plate's facts, and the backlog read by project when no prep stands. Types only from lib/refinement-items, lib/published-items, presentation and memory: safe in a view bundle.
 
-import type { SpecState } from "./lib/published-items"
+import type { SpecState } from "./lib/item-shapes"
 import type { ProposalWord, Summary } from "./lib/refinement-items"
 import type { DrawnRow } from "./presentation"
 

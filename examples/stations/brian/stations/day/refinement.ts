@@ -1,9 +1,10 @@
 // refinement.ts — Day's side of a backlog refinement (DAY-03, Brian's answers of 2026-10-01). Day recognises the meeting by a title pattern (a setting, `sprint grooming` by default) and never starts the prep itself: ahead of the meeting it reminds Brian, more often the heavier the speccing looks (Backlog's unspecced tickets and the projects they sit in), and he starts it from the reminder with the projects he picks — Day then asks Backlog through `prepare-refinement`, and Backlog owns the agents. What needs Brian before and at the meeting comes from what Backlog publishes of the prep: an open question or a proposal waiting is a row in Backlog's group with a hop to the agent on it; at the meeting, one summary row per project opens Backlog by project. Day also files the presenting agent's action points for Brian as Later proposals, and shows the prep's progress on a block named for the meeting. No Tend import; nothing here reaches node.
 
 import { eligibleMeetings, type CalendarOccurrence } from "./calendar/occurrence"
-import type { Item, Items } from "./lib/published-items"
+import type { Item, Items } from "./lib/item-shapes"
 import { PREPARE_REFINEMENT, type Meeting, type PrepareRefinement, type ProposalWord, type Refinement, type RefinementProject, type RefinementTicket, type Summary } from "./lib/refinement-items"
 import { clip, countWord } from "./lib/text"
+import { sessionHop } from "./need-hops"
 import type { NeedRow } from "./needs-you"
 import type { DrawnBlock, DrawnMenuItem, DrawnNeedStation, Hop } from "./presentation"
 import { stableIdOf } from "./stable-id"
@@ -123,10 +124,9 @@ export const prepareRefinementInput = {
 } as const
 
 const deskHop = (stations: RefinementInputs["stations"], label: string, desk: string): Hop => ({ label, to: { kind: "desk", context: stations.backlog.id, desk }, compose: "" })
-const agentHop = (label: string, agent: RefinementProject["agent"], compose: string): Hop => {
-  if (agent === null) return { label, to: { kind: "session", sessionId: "" }, compose, reason: "It has no session yet." }
-  return agent.isAlive ? { label, to: { kind: "session", sessionId: agent.sessionId }, compose } : { label, to: { kind: "session", sessionId: agent.sessionId }, compose, reason: "The agent is archived." }
-}
+const ARCHIVED = "The agent is archived."
+const agentHop = (label: string, agent: RefinementProject["agent"], compose: string): Hop =>
+  agent === null ? sessionHop(label, null, compose, "") : sessionHop(label, agent.sessionId, compose, agent.isAlive ? "" : ARCHIVED)
 const isPrepFor = (refinement: Refinement, meeting: Meeting): boolean => refinement.meeting !== null && refinement.meeting.start === meeting.start
 const whenOf = (inputs: RefinementInputs, at: Instant): string => `${inputs.clock.dateOf(at)} ${inputs.clock.timeOf(at)}`
 

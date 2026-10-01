@@ -5,8 +5,8 @@ import { join } from "node:path"
 import { boundedLine, isRecord } from "./decode"
 import { loadDurableFile, saveDurableFile } from "./durable-file"
 import { stateRoot } from "./private-state"
-import { SPEC_STATES, type SpecState } from "./published-items"
-import { clip } from "./text"
+import { SPEC_STATES, type SpecState } from "./item-shapes"
+import { clip, oneLine } from "./text"
 
 export const REFINEMENT_FILE = "refinement.json"
 
@@ -53,7 +53,7 @@ const REQUEST_AT_MOST_BYTES = 16 * 1024
 
 export const refinementPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), REFINEMENT_FILE)
 
-const lineOf = (text: string, limit: number): string => clip(text.replace(/\s+/g, " ").trim(), limit)
+const lineOf = (text: string, limit: number): string => clip(oneLine(text), limit)
 
 const isInstant = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0
 const isMeeting = (value: unknown): value is Meeting => isRecord(value) && boundedLine(value.title, TITLE_AT_MOST) && isInstant(value.start) && isInstant(value.end) && value.end >= value.start

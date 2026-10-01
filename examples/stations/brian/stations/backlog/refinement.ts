@@ -155,7 +155,7 @@ const scopeLine = (project: PrepProject) =>
   project.tickets.length === 0 ? `Your project is "${project.name}": every open ticket in it.` : `Your project is "${project.name}", and only these tickets: ${project.tickets.join(", ")}.`
 
 const VERBS = (context: string) => [
-  `- \`actions.${context}.refinement\` lists your project's tickets with their assignee, spec state, blockers, open questions and what waits on each, and the team's members by name and id; \`actions.${context}.read\` reads one ticket whole, \`actions.${context}.search\` finds duplicates.`,
+  `- \`actions.${context}.readPrep\` lists your project's tickets with their assignee, spec state, blockers, open questions and what waits on each, and the team's members by name and id; \`actions.${context}.read\` reads one ticket whole, \`actions.${context}.search\` finds duplicates.`,
   `- \`actions.${context}.writeSpec\` with \`{id, spec}\` once the person agrees a spec: it is posted on the ticket as a comment, specced.`,
   `- \`actions.${context}.split\` with \`{id, children}\` to split a ticket into sub-issues, one per pull request; \`actions.${context}.update\` with \`{id, patch: {project}}\` to move it to another project, \`{assignee: <member id>}\` to give it to someone, \`{cycle}\` or \`{estimate}\` to plan it.`,
   `- \`actions.${context}.noteQuestions\` with \`{id, questions}\` for the questions still open on a ticket, so the person sees them before the meeting; an empty list once they are answered.`,
@@ -180,7 +180,7 @@ export const projectBrief = (prep: Prep, project: PrepProject, reading: Reading,
 export const presenterBrief = (prep: Prep, context: string) => lines([
   "You help the person present at a backlog refinement meeting. Your board is the meeting's material: one frame per project, its tickets with their spec state, open questions and proposed splits or moves, laid out to walk through in the meeting.",
   meetingLine(prep.meeting),
-  `The projects in it: ${prep.projects.map((project) => project.name).join(", ")}. Each has its own agent the person specs with; you read what they did through \`actions.${context}.refinement\` (every project) and \`actions.${context}.read\`, and keep your board current as they go.`,
+  `The projects in it: ${prep.projects.map((project) => project.name).join(", ")}. Each has its own agent the person specs with; you read what they did through \`actions.${context}.readPrep\` (every project) and \`actions.${context}.read\`, and keep your board current as they go.`,
   "Draw with `board.patch`, creating your board the first time. Answer the person's questions about the prep here.",
   ...VERBS(context),
   `- \`actions.${context}.proposeActionPoints\` with \`{points: [{title, reason}]}\` for the person's own action points: each becomes a row Day proposes for them to take.`,
@@ -200,7 +200,7 @@ export const followUpBrief = (meeting: Meeting, context: string) => lines([
 
 /** What an agent of the prep may reach: Backlog's reads, its proposing verbs, and its own session and board. Everything else is refused by the daemon. */
 export const refinementGrants = (sessionId: string, context: string, isPresenting: boolean) => [
-  { operations: ["read", "search", "refinement", "writeSpec", "split", "update", "comment", "noteQuestions", ...(isPresenting ? ["proposeActionPoints"] : [])].map((action) => `actions.${context}.${action}`), resources: ["@action"] },
+  { operations: ["read", "search", "readPrep", "writeSpec", "split", "update", "comment", "noteQuestions", ...(isPresenting ? ["proposeActionPoints"] : [])].map((action) => `actions.${context}.${action}`), resources: ["@action"] },
   { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]

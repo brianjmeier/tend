@@ -812,15 +812,15 @@ test("a project agent's spec goes straight onto the ticket once Brian agreed; it
 
 test("the agents read the team's members by name and id, to propose who takes a ticket", async () => {
   const f = await prepared()
-  const read = await f.invoke("refinement", {}, { kind: "agent", sessionId: f.presenter }) as { members: { id: string; name: string }[] }
+  const read = await f.invoke("readPrep", {}, { kind: "agent", sessionId: f.presenter }) as { members: { id: string; name: string }[] }
   expect(read.members).toEqual([{ id: "u-me", name: "Brian" }, { id: "u-alan", name: "Alan" }])
 })
 
 test("a refinement agent reads its project; the presenting agent reads every project", async () => {
   const f = await prepared(["Deadlines", "Billing"])
-  const own = await f.invoke("refinement", {}, { kind: "agent", sessionId: f.agentOf("Deadlines") }) as { projects: { name: string }[] }
+  const own = await f.invoke("readPrep", {}, { kind: "agent", sessionId: f.agentOf("Deadlines") }) as { projects: { name: string }[] }
   expect(own.projects.map((project) => project.name)).toEqual(["Deadlines"])
-  const every = await f.invoke("refinement", {}, { kind: "agent", sessionId: f.presenter }) as { projects: { name: string }[] }
+  const every = await f.invoke("readPrep", {}, { kind: "agent", sessionId: f.presenter }) as { projects: { name: string }[] }
   expect(every.projects.map((project) => project.name)).toEqual(["Deadlines", "Billing"])
 })
 

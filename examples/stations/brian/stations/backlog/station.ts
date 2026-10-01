@@ -584,7 +584,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           })
         },
       },
-      refinement: {
+      readPrep: {
         description: "An agent of the refinement prep's read: its project — every project, for the presenting agent — with each ticket's spec state, blockers, open questions and the proposal waiting on it, and the meeting.",
         input: {}, access: "context",
         run: async (_tend, _input, ctx: ActionProps) => {
