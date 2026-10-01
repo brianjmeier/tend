@@ -77,3 +77,4 @@ reviewed by Brian); core learns nothing about friction; tests first.
 2026-10-01 — Brian: Day triggers a retrospective on itself; it doesn't wait for one to run (point 3 rewritten).
 2026-10-01 — Brian: leans accepted (any agent may propose a fix); running the retrospective is itself a proposal he takes, never automatic.
 2026-10-01 — Brian: Day may notice friction on other stations too and propose retrospectives on them; welcome.
+2026-10-01 — Brian: undoing a retrospective run withdraws the changes it staged but never discards the issues — its friction returns to Needs you for later; changes already allowed stay (built on tend#457, f14a4f666).
