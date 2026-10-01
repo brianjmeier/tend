@@ -1268,6 +1268,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		page: (to) => openTarget(to.target),
 		desk: (to) => stage?.openDesk?.({ context: to.context, desk: to.desk }, "beside"),
 		href: (to) => openOutside(openExternal, to.href),
+		station: (to) => stage?.openStation?.(to.stationId),
 	};
 	/** A hop opens where it lands, its composer pre-filled and never sent; one to an agent that is gone does nothing. */
 	const openHop = (hop: Hop) => {

@@ -8,7 +8,7 @@ import { clip, countWord } from "./lib/text"
 import { CLEAR_ITEM, LAND_PRESS, membersOf, type LandAsk } from "./land"
 import type { State } from "./memory"
 import { isDismissed, isSeen, isSnoozed } from "./need-memory"
-import { RUN_ANYWAY, type TonightDecision } from "./night"
+import { askBySlotOf, heldLineOf, heldNightItemsOf, isNightOn, RUN_ANYWAY, workBySlotOf, type TonightDecision } from "./night"
 import type { DrawnBlock, DrawnCatchUp, DrawnCatchUpRow, DrawnDayProposal, DrawnGoalProposal, DrawnHop, DrawnKnow, DrawnMenuItem, DrawnNeed, DrawnNeedGroup, DrawnNeedStation, DrawnNeedsYou, DrawnPress, DrawnProposal, DrawnTarget, DrawnWrapUp, Hop } from "./presentation"
 import type { ReportDraft, ReportRun } from "./report"
 import { isSpecced, type SpecAsk } from "./spec"
@@ -52,6 +52,8 @@ export type NeedInputs = {
   /** What on tonight's list waits on Brian's decision (the refusal audit), and the repositories Workers manages, to attach one in place. */
   tonight: readonly TonightDecision[]
   repositories: readonly string[]
+  /** Proposals whose suggested ticket a double folded or found not needed (2026-10-01): off this list, still in Catch up. */
+  setAside?: ReadonlySet<string>
 }
 
 /** A row before Day's memory reads it: everything but whether it is new. */
@@ -86,6 +88,9 @@ const sessionHop = (label: string, sessionId: string | null, compose: string, go
 
 const pageHop = (label: string, target: DrawnTarget): Hop => ({ label, to: { kind: "page", target }, compose: "" })
 
+/** Another station's own page (stage.openStation). */
+const stationHop = (label: string, station: DrawnNeedStation): Hop => ({ label, to: { kind: "station", stationId: station.id }, compose: "" })
+
 /** v3 §3: ↗ is `lead`, the ⋯ lists the others and Talk to Day last — once. */
 const hopOf = (lead: Hop, others: readonly Hop[], day: Hop): DrawnHop => ({ lead, others: lead.to.kind === "day" ? others : [...others, day] })
 
@@ -107,9 +112,11 @@ const standingGone = (standing: ReadonlySet<string>, id: string | undefined, who
   return standing.has(id) ? "" : `The ${who} is archived.`
 }
 
+const DID_WORDS: Readonly<Record<DrawnCatchUpRow["state"], string>> = { answered: "answered", held: "held", declined: "declined", waiting: "waited on", provisional: "decided provisionally on", folded: "folded", "not needed": "set aside as not needed" }
+
 /** Talk to the double: opening it after Back re-grants it for this one claim, so it can undo its own decision (needs-you rulings). */
 const doubleHopOf = (row: DrawnCatchUpRow, standing: ReadonlySet<string>): Hop => {
-  const compose = row.state === "waiting" ? `About "${row.question}": ${row.reason} ` : `You ${row.state} "${row.question}" because ${row.reason}. `
+  const compose = row.state === "waiting" ? `About "${row.question}": ${row.reason} ` : `You ${DID_WORDS[row.state]} "${row.question}" because ${row.reason}. `
   const hop = sessionHop("Talk to the double", row.doubleId ?? null, compose, standingGone(standing, row.doubleId, "double"))
   return hop.reason === undefined ? { ...hop, to: { kind: "double", sessionId: row.doubleId!, claimId: row.id } } : hop
 }
@@ -142,11 +149,11 @@ const workerRowOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[
     id: `worker:${fact.slot}:${fact.at ?? ""}`, station, title: fact.title, word, headline, at: atOf(fact.at, inputs.now),
     isBlocked: !isReturned, target: "", lead: null, menu: [],
     hop: hopOf(lead, doubleHopsOf(held, inputs.standing), talkToDayOf(quoteOf(station, fact.title, word, headline))),
-    canDismiss: isReturned, canSnooze: isReturned, severity: "needs",
+    canDismiss: isReturned, canSnooze: isReturned, severity: "needs", ...(isQuietAtNight(inputs, held) ? { isQuiet: true } : {}),
   }
 }
 
-const CATCH_UP_WORDS: Readonly<Record<DrawnCatchUpRow["state"], string>> = { answered: "Answered", held: "Held", declined: "Declined", waiting: "Waiting" }
+const CATCH_UP_WORDS: Readonly<Record<DrawnCatchUpRow["state"], string>> = { answered: "Answered", held: "Held", declined: "Declined", waiting: "Waiting", provisional: "Provisional", folded: "Folded", "not needed": "Not needed" }
 
 /** A question nothing answered while he was away — the gate refused the call, nothing was sent, or the double reported an answer the daemon never ran — waits on Brian, blocked: Talk to the worker — ↗ opens it —; the double and the checker in ⋯. A held or declined question stands on its worker's own row while the worker waits (v2 #27). */
 const doubleRowOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[]) => (row: DrawnCatchUpRow): Raw => {
@@ -158,7 +165,7 @@ const doubleRowOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[
     target: "", lead: null, menu: [],
     isBlocked: true,
     hop: hopOf(sessionHop("Talk to the worker", row.workerId, "", workerGoneOf(facts, row.workerId)), doubleHopsOf(row, inputs.standing), talkToDayOf(quoteOf(station, row.workerTitle, word, headline))),
-    canDismiss: false, canSnooze: false, severity: "needs",
+    canDismiss: false, canSnooze: false, severity: "needs", ...(isQuietAtNight(inputs, row) ? { isQuiet: true } : {}),
   }
 }
 
@@ -241,7 +248,7 @@ const tidyRowsOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[]
   return [{
     id: `tidy:${stableIdOf(pending.map((tidy) => tidy.id).sort().join(" "))}`, station, title, word, headline: "Confirm or dismiss each on Workers' page", at: inputs.now,
     isBlocked: false, target: "", lead: null, menu: [],
-    hop: hopOf(talkToDayOf(`You proposed ${rows} Workers holds for me (${word}). `), [], talkToDayOf("")),
+    hop: hopOf(stationHop("Open Workers", station), [], talkToDayOf(`You proposed ${rows} Workers holds for me (${word}). `)),
     canDismiss: false, canSnooze: true, severity: "needs",
   }]
 }
@@ -384,11 +391,13 @@ const lastNightRowsOf = (inputs: NeedInputs): Raw[] => {
   const draft = run === undefined ? undefined : inputs.reports.drafts.find((each) => each.id === run.draftId)
   const span = `${clock.timeOf(window.from)}–${clock.timeOf(window.endedAt)}`
   const lines = draft?.lastNight ?? started.map((start) => start.title)
+  const held = heldNightItemsOf(inputs.state, inputs.now, workBySlotOf(inputs.feed), askBySlotOf(inputs.feed)).map(heldLineOf)
+  const headline = held.length === 0 ? `Ended on ${window.endedBy ?? "the set hour"}` : held.join(" · ")
   const lead = draft === undefined
     ? { label: "Open last night", to: { kind: "page" as const, target: { kind: "lastNight" as const, id: "" } }, compose: "", reason: "No morning report reads this night yet." }
     : pageHop("Open last night", { kind: "lastNight", id: draft.id })
   return [{
-    id: `last-night:${window.id}`, station, title: `Last night · ${span}`, word: `${started.length} started`, headline: `Ended on ${window.endedBy ?? "the set hour"}`, at: window.endedAt,
+    id: `last-night:${window.id}`, station, title: `Last night · ${span}`, word: `${started.length} started`, headline, at: window.endedAt,
     isBlocked: false, target: "", lead: null, menu: [], ...(draft === undefined ? {} : { opens: { kind: "lastNight" as const, id: draft.id } }),
     hop: hopOf(lead, [], talkToDayOf(`Last night (${span}): ${lines.join("; ")}. `)),
     canDismiss: true, canSnooze: true, severity: "needs",
@@ -442,8 +451,14 @@ const fixesOf = (decision: TonightDecision, place: Place, inputs: NeedInputs): D
 }
 
 /** Blocked Tonight (the needs-you rulings, the refusal audit): what holds a listed thing back is brought to Brian, not refused — Night waits on him, so it neither dismisses nor snoozes; ↗ is Day's assistant with the refusal and the options quoted, the block or row in ⋯; he decides there, or runs it anyway, attaches a repository or takes it off right on the row. */
+/** Ruling 15 (2026-10-01): what Backlog publishes blocking a thing sits in Backlog's group — it is the source of truth; what only Day knows — no repository — in Day's. */
+const TONIGHT_STATIONS: Readonly<Record<TonightDecision["hold"], (stations: NeedStations) => DrawnNeedStation>> = {
+  blocked: (stations) => stations.backlog,
+  repository: (stations) => stations.day,
+}
+
 const tonightRowsOf = (inputs: NeedInputs): Raw[] => inputs.tonight.map((decision) => {
-  const station = inputs.stations.day
+  const station = TONIGHT_STATIONS[decision.hold](inputs.stations)
   const words = DECISION_WORDS[decision.hold](decision)
   const place = PLACES[decision.ref.kind](decision.ref.id)
   return {
@@ -476,6 +491,29 @@ const unblockRowsOf = (inputs: NeedInputs): Raw[] => inputs.state.unblocks.flatM
 
 const laneHopOf = (number: number) => (session: PrSession): Hop =>
   sessionHop(`Talk to the ${session.lane} worker on #${number}`, session.sessionId, "", session.isAlive ? "" : `The ${session.lane} worker on #${number} is gone.`)
+
+/** The pull requests Day cares about, by repository and number: each Land block's, and each pull request a worker in its feed finished with. */
+const caredPrsOf = (inputs: NeedInputs): Set<string> => new Set([
+  ...inputs.state.blocks.flatMap((block) => (block.pr === undefined ? [] : [`${block.pr.repository}#${block.pr.number}`])),
+  ...factsOf(inputs.feed).flatMap((fact) => (fact.done === undefined || fact.done.pr === null ? [] : [`${inputs.prs.repository}#${fact.done.pr}`])),
+])
+
+/** 2026-10-01: a pull request Day cares about that was closed without merging is a row in PRs' group: ↗ its lane worker when PRs holds one, else PRs' page. */
+const closedPrRowsOf = (inputs: NeedInputs): Raw[] => {
+  const cared = caredPrsOf(inputs)
+  const station = inputs.stations.prs
+  return inputs.prs.items.filter((item) => item.isClosed === true && cared.has(`${item.repository}#${item.number}`)).map((item) => {
+    const lanes = (item.sessions ?? []).map(laneHopOf(item.number))
+    const lead = lanes.find((hop) => hop.reason === undefined) ?? stationHop("Open Pull Requests", station)
+    const title = `#${item.number} · ${item.title}`
+    return {
+      id: `pr-closed:${item.repository}#${item.number}`, station, title, word: "Closed", headline: "Closed without merging", at: item.updatedAt,
+      isBlocked: false, target: "", lead: null, menu: [],
+      hop: hopOf(lead, lanes.filter((hop) => hop !== lead), talkToDayOf(`#${item.number} "${item.title}" was closed without merging. `)),
+      canDismiss: true, canSnooze: true, severity: "needs",
+    }
+  })
+}
 
 const LAND_ENDS: readonly string[] = ["Landed", "Held"]
 const CLEAR_PRESS: DrawnPress = { action: "clearLand", label: "Clear", icon: "check" }
@@ -543,6 +581,15 @@ const specWaitingRowsOf = (inputs: NeedInputs): Raw[] => inputs.items.items.filt
 
 /* ---------- the list ---------- */
 
+const NOTHING_SET_ASIDE: ReadonlySet<string> = new Set()
+const isSetAside = (inputs: NeedInputs, proposalId: string): boolean => (inputs.setAside ?? NOTHING_SET_ASIDE).has(proposalId)
+
+/** Night is configuration (2026-09-30): what a worker asks while Night is on, or a question held in the night's window, raises no card; it stays a row and goes into Last night. */
+const isQuietAtNight = (inputs: NeedInputs, held: DrawnCatchUpRow | undefined): boolean => {
+  const window = inputs.state.night.window
+  return isNightOn(inputs.state.night) || (window !== undefined && held !== undefined && held.window === window.afkEpoch)
+}
+
 const rawRowsOf = (inputs: NeedInputs): Raw[] => {
   const facts = factsOf(inputs.feed)
   const needing = facts.filter(isNeeding)
@@ -551,8 +598,8 @@ const rawRowsOf = (inputs: NeedInputs): Raw[] => {
   return [
     ...needing.map(workerRowOf(inputs, facts, waiting)),
     ...inputs.catchUp.waiting.filter((row) => row.state === "waiting" && !needingSessions.has(row.workerId)).map(doubleRowOf(inputs, facts)),
-    ...inputs.proposals.map(northRowOf(inputs, facts)),
-    ...inputs.goalProposals.map(goalProposalRowOf(inputs, facts)),
+    ...inputs.proposals.filter((drawn) => !(drawn.kind === "ticket" && isSetAside(inputs, drawn.id))).map(northRowOf(inputs, facts)),
+    ...inputs.goalProposals.filter((drawn) => drawn.status === "pending" || !isSetAside(inputs, drawn.id)).map(goalProposalRowOf(inputs, facts)),
     ...tidyRowsOf(inputs, facts),
     ...inputs.dayProposals.map(dayProposalRowOf(inputs)),
     ...tonightRowsOf(inputs),
@@ -564,6 +611,7 @@ const rawRowsOf = (inputs: NeedInputs): Raw[] => {
     ...catchUpRowsOf(inputs),
     ...lastNightRowsOf(inputs),
     ...landRowsOf(inputs),
+    ...closedPrRowsOf(inputs),
     ...specRefusedRowsOf(inputs),
     ...specWaitingRowsOf(inputs),
     ...unblockRowsOf(inputs),

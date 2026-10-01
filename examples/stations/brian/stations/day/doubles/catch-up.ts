@@ -3,7 +3,7 @@ import type { GrantCallSummary } from "tend"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
 import type { DrawnCatchUp, DrawnCatchUpRow } from "../presentation"
 import type { PlanningClock } from "../time"
-import type { DoubleClaimBook, DoubleDecision, DoubleReview, DoubleSignal } from "./claims"
+import { isRecordedDecision, type DoubleClaimBook, type DoubleDecision, type DoubleReview, type DoubleSignal } from "./claims"
 import { ticketFilingOf, ticketWordsOf } from "./tickets"
 import { executedAnswers, refusedAnswers, reviewOfCall, type DoubleDoors } from "./verification"
 
@@ -42,13 +42,13 @@ const answeredRowOf = (seen: Seen, call: GrantCallSummary, review: DoubleReview 
   const decision = seen.decision
   const isDefault = decision !== undefined && (decision.outcome === "held" || decision.outcome === "declined")
   const reason = [decision?.reason ?? "", review === undefined ? "" : `Checked: ${review.reason}`, isDefault ? "The double's timed default was accepted by Workers." : ""].filter(isWritten).join(" · ")
-  return { ...baseOf(seen, call.at, review), state: "answered", answer: review?.said ?? decision?.proposedDefault ?? decision?.answer ?? "", reason,
+  return { ...baseOf(seen, call.at, review), state: decision?.outcome === "provisional" ? "provisional" : "answered", answer: review?.said ?? decision?.proposedDefault ?? decision?.answer ?? "", reason,
     ...(isDefault ? { escalation: "answered" as const, initialOutcome: decision.outcome as "held" | "declined" } : {}) }
 }
 
 /** A filed ticket reads as what Backlog made of it, never as the double's own words for it (needs-you rulings: "Filed THE-123 for you"). */
 const withTicket = (book: DoubleClaimBook, claim: DoubleSignal, row: DrawnCatchUpRow): DrawnCatchUpRow => {
-  if (claim.ticket === undefined) return row
+  if (claim.ticket === undefined || row.state !== "answered") return row
   const words = ticketWordsOf(claim, ticketFilingOf(book, claim.id))
   return { ...row, question: words.question, answer: words.answer, undo: words.undo, ticket: { proposalId: claim.ticket.proposalId, title: claim.ticket.title, key: words.key } }
 }
@@ -71,6 +71,22 @@ const waitingReasonOf = (refused: GrantCallSummary | undefined, review: DoubleRe
   return "Nothing has reached the worker yet."
 }
 
+/** What a recorded decision reads as in Catch up: a provisional choice in the double's words, a ticket set aside as what became of it. */
+const RECORDED_ANSWERS: Readonly<Record<"provisional" | "folded" | "not needed", (decision: DoubleDecision) => string>> = {
+  provisional: (decision) => decision.answer,
+  folded: () => "Folded into this pull request",
+  "not needed": () => "Not needed",
+}
+
+/** A decision taken as a record rather than a call — a provisional choice, a ticket folded or not needed — stands in Catch up for Stands or Change. */
+const recordedRowOf = (seen: Seen, decision: DoubleDecision & { outcome: keyof typeof RECORDED_ANSWERS }): DrawnCatchUpRow => {
+  const row: DrawnCatchUpRow = { ...baseOf(seen, decision.recordedAt, undefined), state: decision.outcome, answer: RECORDED_ANSWERS[decision.outcome](decision), reason: decision.reason }
+  return seen.claim.ticket === undefined ? row : { ...row, question: `Ticket suggested: "${seen.claim.ticket.title}"` }
+}
+
+const isRecorded = (decision: DoubleDecision | undefined): decision is DoubleDecision & { outcome: keyof typeof RECORDED_ANSWERS } =>
+  decision !== undefined && isRecordedDecision(decision)
+
 type Placed = { kind: "answered" | "waiting"; row: DrawnCatchUpRow } | { kind: "nothing needed" } | { kind: "none" }
 
 const escalationOf = (book: DoubleClaimBook, decision: DoubleDecision, now: number): DrawnCatchUpRow["escalation"] => {
@@ -82,6 +98,7 @@ const escalationOf = (book: DoubleClaimBook, decision: DoubleDecision, now: numb
 const placedOf = (book: DoubleClaimBook, seen: Seen, executed: GrantCallSummary | undefined, refused: GrantCallSummary | undefined, stillWaiting: boolean): Placed => {
   const { claim, decision, now } = seen
   if (executed !== undefined) return { kind: "answered", row: answeredRowOf(seen, executed, reviewOfCall(book, executed)) }
+  if (isRecorded(decision)) return { kind: "answered", row: recordedRowOf(seen, decision) }
   if (decision?.outcome === "nothing needed") return { kind: "nothing needed" }
   if (decision?.outcome === "held" || decision?.outcome === "declined") {
     const escalation = escalationOf(book, decision, now)
@@ -126,6 +143,6 @@ export const catchUpOf = (
   }
 }
 
-/** Every claim whose answer reached the worker — what Stands and Change may mark, and what a double must see marked before it retires. */
+/** Every claim whose answer reached the worker, or that the double recorded as a decision of its own — what Stands and Change may mark, and what a double must see marked before it retires. */
 export const answeredClaimsOf = (book: DoubleClaimBook, calls: readonly GrantCallSummary[], doors: DoubleDoors): Set<string> =>
-  new Set(executedAnswers(book, calls, doors).keys())
+  new Set([...executedAnswers(book, calls, doors).keys(), ...book.decisions.filter(isRecordedDecision).map((decision) => decision.claimId)])

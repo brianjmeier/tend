@@ -43,7 +43,7 @@ afterEach(async () => {
 const fact = (sessionId: string): DayWorkerLifecycleFact => ({ slot: `slot-${sessionId}`, sessionId, title: `Worker ${sessionId}`, work: "working", ownNeeds: false, word: "", hand: "", at: null, lifecycle: "running", children: [] })
 
 type Spawned = { displayName: string; refs?: { kind: string; id: string }[]; conversation?: { prompt?: string } }
-type Minted = { sessionId: string; for: string; resources: string[]; operations: string[]; epoch: string }
+type Minted = { sessionId: string; for: string; resources: string[]; operations: string[]; epoch: string; review?: string }
 
 /** A Tend handle that records what Day asked of sessions and grants. */
 const harness = () => {
@@ -208,7 +208,7 @@ describe("the grants over every worker (ruling 15)", () => {
     const station = dayWith({ workerFeed: async () => feed })
     const { tend, minted, revoked } = harness()
     await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(minted).toEqual([{ sessionId: "s-1", for: "user", resources: ["w-1"], operations: ["actions.workers.readWorkerTranscript"], epoch: "assistant-1" }])
+    expect(minted).toEqual([{ sessionId: "s-1", for: "user", resources: ["w-1"], operations: ["actions.workers.readWorkerTranscript", "sessions.send"], epoch: "assistant-1", review: "issuer" }])
     await station.loop!.run(tend, loopProps([assistantSession]))
     expect(minted).toHaveLength(1)
     feed = { ...feed, workers: [fact("w-1"), fact("w-2")] }
@@ -226,8 +226,7 @@ describe("the grants over every worker (ruling 15)", () => {
     const read = await station.actions!.workers!.run(tend, {} as never, propsWith([assistantSession], { kind: "agent", sessionId: "s-1" })) as { workers: string }
     expect(read.workers.split("\n")).toHaveLength(131)
     expect(read.workers).not.toContain("not in your grant")
-    const scopes = await station.sessionCapabilities!.forSession(assistantSession, {} as never)
-    expect(scopes.filter((scope) => scope.operations.includes("sessions.send")).map((scope) => scope.resources.length)).toEqual([128, 2])
+    expect(minted.map((each) => each.operations)).toEqual([["actions.workers.readWorkerTranscript", "sessions.send"], ["actions.workers.readWorkerTranscript", "sessions.send"]])
   })
 
   test("with no assistant standing, every grant is revoked", async () => {
@@ -238,10 +237,10 @@ describe("the grants over every worker (ruling 15)", () => {
     expect(revoked.map((each) => each.epoch)).toEqual(["assistant-1"])
   })
 
-  test("as a session it may mail exactly the workers in the feed; Day's other sessions declare nothing", async () => {
+  test("answer 2: its mail to workers rides its reviewed grants, never a capability; Day's other sessions declare nothing", async () => {
     const station = dayWith({ workerFeed: async () => ({ status: "fresh", at: NOW, workers: [fact("w-1")] }) })
     const scopes = await station.sessionCapabilities!.forSession(assistantSession, {} as never)
-    expect(scopes).toContainEqual({ operations: ["sessions.send"], resources: ["w-1"] })
+    expect(scopes.flatMap((scope) => scope.operations)).not.toContain("sessions.send")
     expect(await station.sessionCapabilities!.forSession({ id: "d-1", displayName: "Double", alive: true, refs: [{ kind: "double-for", id: "w-1" }] }, {} as never)).toEqual([])
   })
 })

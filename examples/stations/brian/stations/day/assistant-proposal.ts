@@ -3,7 +3,7 @@
 import type { Opening } from "./asked"
 import { cutBlock, readName, textName, titleOf, type Block, type BlockName } from "./block"
 import { createGoal, goalOf, reviseGoal } from "./goal"
-import { encodePr, isPrRef } from "./land"
+import { encodePr, isNotClosed, isPrRef } from "./land"
 import { hasLength, type Span } from "./cutting"
 import { addLaterRow, freeForDuration, planRowAt } from "./later"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
@@ -14,7 +14,7 @@ import { clip, countWord } from "./lib/text"
 import { lineOf, refersToGoal } from "./log"
 import type { State } from "./memory"
 import { pickedName, textNameOf } from "./names"
-import { addTonight, heldOf, isOnTonight, isTonightRef, keyOf, runTonightAnyway, titleOfRef, type Eligibility, type Hold, type TonightRef } from "./night"
+import { addTonight, heldOf, isAnywayStanding, isOnTonight, isTonightRef, keyOf, runTonightAnyway, titleOfRef, type Eligibility, type Hold, type TonightRef } from "./night"
 import { attachRepository, checkedRepository, type DayRepositories } from "./repository"
 import { DROP_PROPOSAL, TAKE_PRESS, type DrawnDayProposal } from "./presentation"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
@@ -127,6 +127,7 @@ const LAND_TITLE_AT_MOST = 200
 export const proposeLand = (state: State, input: { pr: number; start: number; end: number; reason: string }, ports: FilingPorts, prs: PrFeed): { state: State; id: string } => {
   if (prs.status === "missing") return refuse("PRs has published no pull requests yet; read the day again once it has.")
   const item = prs.items.find((each) => each.number === input.pr) ?? refuse(`#${input.pr} is not among PRs' pull requests; read the day again.`)
+  if (!isNotClosed(item)) refuse(`#${input.pr} was closed without merging; there is nothing to land.`)
   const title = clip(`Land #${item.number} · ${item.title}`.replace(/\s+/g, " ").trim(), LAND_TITLE_AT_MOST)
   checkSpan(title, input, ports)
   const proposal: LandProposal = { id: ports.newId(), kind: "land", title, start: input.start, end: input.end, pr: { repository: item.repository, number: item.number }, reason: readReason(input.reason), at: ports.now, cut: "" }
@@ -151,7 +152,7 @@ const readAnyway = (anyway: string | undefined): string => {
 /** The refusal audit: running a thing already on the list anyway — only one Backlog says is held back, and not yet run anyway. */
 const checkRunAnyway = (state: State, ref: TonightRef, anyway: string, ports: FilingPorts): void => {
   const listed = state.night.list.find((item) => keyOf(item.ref) === keyOf(ref))!
-  if (anyway === "" || listed.anyway !== undefined) refuse("It is already on tonight's list.")
+  if (anyway === "" || isAnywayStanding(state, ref, ports.items)) refuse("It is already on tonight's list.")
   const held = heldOf(state, ref, listed.note, ports, "brian", false)
   if (held.hold === "runs") refuse("Nothing holds it back: it runs tonight as it is.")
   if (held.hold !== "blocked") refuse(`Not for tonight: ${held.reason}${HINTS[held.hold]}`)

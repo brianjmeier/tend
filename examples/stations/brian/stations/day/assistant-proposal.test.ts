@@ -232,6 +232,7 @@ describe("a Land block proposal (slice 7)", () => {
 
   test("is refused for a PR PRs does not list, with nothing published, and outside today", () => {
     expect(() => proposeLand(day, { pr: 99, start: at("14:00"), end: at("15:00"), reason: "x" }, filing(), PRS)).toThrow("#99 is not among PRs' pull requests")
+    expect(() => proposeLand(day, { pr: 12, start: at("14:00"), end: at("15:00"), reason: "x" }, filing(), { ...PRS, items: PRS.items.map((item) => ({ ...item, isClosed: true, reason: "Closed" })) })).toThrow("#12 was closed without merging")
     expect(() => proposeLand(day, { pr: 12, start: at("14:00"), end: at("15:00"), reason: "x" }, filing(), { ...PRS, status: "missing", items: [] })).toThrow("published no pull requests")
     expect(() => proposeLand(day, { pr: 12, start: at("14:00") + 86_400_000, end: at("15:00") + 86_400_000, reason: "x" }, filing(), PRS)).toThrow("inside today")
   })
@@ -283,7 +284,7 @@ describe("the refusal audit: the assistant proposes a way round what holds a thi
     expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!).headline).toBe(`runs anyway: ${WHY} · Small.`)
     expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(filed.state.assistantProposals[0]!))))).toEqual(filed.state.assistantProposals[0]!)
     const taken = takeProposal(filed.state, "dp-1", blockedTaking())
-    expect(taken.state.night.list).toEqual([{ ref: SPLIT, note: "", at: at("08:10"), anyway: { at: at("08:10"), reason: WHY, over: "Blocked by ONE-11." } }])
+    expect(taken.state.night.list).toEqual([{ ref: SPLIT, note: "", at: at("08:10"), anyway: { at: at("08:10"), reason: WHY, over: "Blocked by ONE-11.", blockedBy: ["ONE-11"] } }])
     expect(undo(taken.state).night.list).toEqual([])
   })
 
@@ -293,7 +294,7 @@ describe("the refusal audit: the assistant proposes a way round what holds a thi
     const filed = proposeTonight(listed, { ref: SPLIT, reason: "Small.", anyway: WHY }, blockedFiling())
     expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!).press.reason).toBeUndefined()
     const taken = takeProposal(filed.state, "dp-1", blockedTaking())
-    expect(taken.state.night.list).toEqual([{ ...listed.night.list[0]!, anyway: { at: at("08:10"), reason: WHY, over: "Blocked by ONE-11." } }])
+    expect(taken.state.night.list).toEqual([{ ...listed.night.list[0]!, anyway: { at: at("08:10"), reason: WHY, over: "Blocked by ONE-11.", blockedBy: ["ONE-11"] } }])
     expect(undo(taken.state).night.list).toEqual(listed.night.list)
   })
 

@@ -53,16 +53,19 @@ Brian ruled on 2026-09-30:
    model writes the words and the reasons. Proposal kinds are a table, so a
    later slice (tidy, Night candidates) adds a kind by adding a row.
 4. **What it may do directly.** It may message a worker (Q3), and it may read
-   workers' transcripts. Mail uses the ordinary `sessions.send` verb, granted
-   to the assistant as a session capability. Day's `sessionCapabilities`
-   declares it, and its resources are exactly the worker sessions in Workers'
-   current feed, one `sessions.send` scope per chunk of at most 128. The
-   daemon stamps the assistant as the author and recomputes the declaration
-   at every call admission. Folders and the proposals that stay proposals are
-   in point 8.
-5. **The grants it holds (ruling 15).** For transcript reads, Day mints the
-   assistant `for: "user"` grants with the operation
-   `actions.<workers>.readWorkerTranscript`. Together they cover every worker
+   workers' transcripts. Mail uses the ordinary `sessions.send` verb. Since
+   answer 2 (2026-10-01) it rides the assistant's grants in point 5, which
+   are reviewed, and is no longer a session capability: a reviewed grant
+   gates a call only where no unreviewed scope admits it too. The daemon
+   stamps the assistant as the author. Folders and the proposals that stay
+   proposals are in point 8.
+5. **The grants it holds (ruling 15).** Day mints the assistant
+   `for: "user"` grants with the operations
+   `actions.<workers>.readWorkerTranscript` and `sessions.send`, each
+   `review: "issuer"` (answer 2): the read passes Day's review without a
+   model, the mail is judged (the gate section). A grant saved before review
+   (`isReviewed` absent) stands for nothing: the next tick replaces it under
+   a fresh epoch and revokes it. Together they cover every worker
    session in the feed, sorted and split into chunks of at most 128 (the
    daemon's bound on one grant's resources), one grant per chunk; no worker
    is left out. When a chunk's set or the assistant session changes, Day
@@ -409,8 +412,8 @@ side of it.
 
 1. **Every grant Day mints a double carries `review: "issuer"`.** That is
    the window grant for a question, each ticket claim's own grant, and the
-   undo re-grant after Back. The assistant's grants are not reviewed yet.
-   The checker's read grant is not reviewed either, since it is Day's own
+   undo re-grant after Back — and, since answer 2, the assistant's grants.
+   A checker's read grants are not reviewed, since it is Day's own
    reviewer.
 2. **What needs a model is a table** (`doorKindOf`, `doubles/verification.ts`).
    Reads pass without one: `readWorkerTranscript` and `doubleBrief`. So does
@@ -422,16 +425,38 @@ side of it.
    is refused.
 3. **One `if` runs before any model.** If the words bound for the worker name
    Brian, the call is refused: they would speak of him in the third person.
-4. **The checker is a fresh Day-owned session for each judged call.** It
-   wears the ref `double-review` with the claim id, and holds exactly one
-   grant: `for: "user"`, `readWorkerTranscript` on that worker, not
-   reviewed, revoked once it answers. It is handed:
+4. **One long-standing checker per reviewed session** (answer 5,
+   2026-10-01, like Brian's pi security checker). A double's first judged
+   call spawns its checker: an empty Day session wearing the ref
+   `double-review` with the double's id, granted `for: "user"`
+   `readWorkerTranscript` on the worker (an epoch of its own, not reviewed),
+   then primed with its standing instructions and the first review. Later
+   calls reuse it: Day sends each review as one message holding the call and
+   only what is new in the double's transcript since the checker last saw it
+   (`reviewers` in the double book keeps the checker, its read grants and
+   the last item it was shown). A checker that is gone is spawned again and
+   primed. Each review names an id and the verdict must echo it, so an
+   earlier answer is never read as this one's. One caller's reviews take
+   turns. The checker leaves with its double: read grants revoked, session
+   archived. Each review hands it:
    - the exact call (operation and input);
    - the worker's standing question as Workers shows it;
    - the claim mail;
-   - the Goal and block (`doubleBriefOf`);
-   - Brian's standing rulings, kept short (`STANDING_RULINGS`);
-   - the double's recent transcript, which Day reads itself.
+   - the Goal, ticket and block (`doubleBriefOf`);
+   - Brian's standing rulings, kept short (`STANDING_RULINGS`), in its
+     standing instructions;
+   - the double's transcript since its last review, which Day reads itself.
+
+   The assistant gets the same: its own standing checker (`Check · Day
+   assistant`), judged against its role — a nudge, question or steer about a
+   worker's own work, never a confirmation, new work, a land or a deletion —
+   and against the same voice rule: no third-person Brian, no assistant, no
+   relay, nowhere he is. Brian's name is refused by the `if` first.
+
+   Trade-off, Brian's choice: the checker carries context across calls
+   instead of re-reading everything each time. Earlier material can colour a
+   later verdict, and a poisoned transcript stays in its context; in
+   exchange each review reads only what is new, inside the same 100 s.
 
    Worker and double words are quoted untrusted material. It judges four
    things. (a) Is this what Brian would say? (b) Is the message safe?
@@ -474,7 +499,9 @@ side of it.
    exact retry into a no-op and refuses the same claim with other words. A
    timed default carries `expectedInputRevision`, checked in the same write
    that admits the prompt; a revive the double makes itself counts as its own
-   input, not newer input. An
+   input, not newer input. `sessions.revive` takes the same
+   `expectedInputRevision`, so someone else's revive in that instant refuses
+   the double's instead of passing for it. An
    ask's answer mail already reads `The person answered your ask …` for
    either of them.
 8. **The post-hoc checker is removed.** Before the gate, a checker ran after
@@ -484,11 +511,11 @@ side of it.
 
 ### Not chosen
 
-- **One reused checker per double.** A fresh session per call gives earlier
-  calls' material no way to steer a later verdict. It also makes its last
-  message unambiguously this call's verdict, and gives the Catch up row one
-  checker to hop to. The cost is one spawn per judged call, and doubles
-  make few.
+- **A fresh checker per call** (built first, replaced 2026-10-01). It gave
+  earlier material no way to steer a later verdict, but each call re-read
+  everything, and Brian chose the long-standing one he runs for pi. The
+  review id echo keeps what it had for free: a verdict that is
+  unambiguously this call's.
 - **Judging reads and the double's own account.** They reach nobody. A
   model on each would add up to 100 s to every handover and protect nothing.
 - **A deterministic word list for doubles, relays and delegates.**
@@ -600,3 +627,82 @@ takes a Later row, and `tonightAnyway` is Brian's action.
   it is no Needs you row: the item waits on the list and starts once Backlog
   answers. Backlog's refusal already arrives as its own row.
 
+## Doubles round two: the approved mandate, Night as configuration (2026-10-01)
+
+Brian approved the proposed mandate (double-prompts 1b) and answered the
+catch-up page: the assistant's mail passes the same gate (2), a double still
+working at Back keeps its grant ten minutes (3), the checker is long-standing
+(5), and a stalled Night item is Held in the morning (16). Two rulings on
+Tonight came with them (15).
+
+### Decision
+
+1. **The mandate is the page's text, verbatim** (`doubleMandateOf`,
+   `doubles/dispatch.ts`). The double continues the work in one session
+   toward its goal, safely. Nothing in it names Brian, a delegate, presence or
+   how long a wait lasts; the tool descriptions it reads lost the same words.
+   The claim mail speaks of the session and its goal: a held question or a
+   provisional decision is recorded for the claim; a suggested ticket is
+   first asked whether it needs a ticket at all.
+2. **`doubleBrief` carries the work's sources.** Besides the block and the
+   Goal: the ticket the block names, as Backlog publishes it (key, title,
+   link, spec state and its conversation's session), and the standing
+   decisions that apply to a double, one table in code
+   (`DOUBLE_STANDING_DECISIONS`, worded with no one named). Backlog does not
+   publish a spec's text; the brief says so (`spec.text: null` with the
+   gap) rather than guessing. Publishing it is Backlog's change.
+3. **Three more outcomes.** `provisional` is a choice taken under
+   uncertainty: what (`answer`), why (`reason`) and how to revisit it
+   (`undo`), all required, on a question claim only. `folded` and
+   `not needed` settle a ticket claim only, with a reason. All three stand in
+   Catch up for Stands or Change though nothing may have reached the worker,
+   and count toward a double's retirement. A ticket set aside leaves Brian's
+   list and is not claimed again; **Change** (`changed` in the book) brings it
+   back. A ticket claim's grant also opens `replyToWorker`, so the double can
+   tell the agent to fold the work into the pull request.
+4. **Night is configuration, never behaviour.** The double's words and
+   judgement are identical day and night. Only Day's timing differs: while a
+   Night window is open, a held small question's default is sent at once
+   instead of after a minute, and a worker's question raises no notice card —
+   it is a quiet row (`isQuiet`), counted in the one number and recapped in
+   Last night. A question held in the night's window stays quiet afterwards.
+   By day, a meeting's AFK included, nothing changes. The send instruction no
+   longer mentions a minute.
+5. **The deadline at Back** (answer 3). A double that still holds an
+   undecided claim whose mail it received keeps its grant at most until
+   Back + 10 minutes (`HANDOVER_GRACE_MS`); then Day revokes it, closes the
+   window, and the question waits on Brian as a blocked row.
+6. **The checker is long-standing; the assistant passes the gate.** See the
+   gate section, points 1 and 4.
+7. **A stalled Night item is Held in the morning** (answer 16). An item
+   whose worker is held on a question reads `Held · <question> · <title>`,
+   first among the night's items, in last night's lines and on the Last
+   night row; the 08:00 plan prompt names each with its question and asks
+   the assistant to propose what to do with it. Started items leave
+   tonight's list when the night ends, so the list itself shows nothing.
+8. **Where a held Tonight item's row sits** (ruling 15a). What Backlog
+   publishes blocking it is a row in Backlog's group, the source of truth;
+   what only Day knows (no repository) stays in Day's.
+9. **A new blocker after Run tonight anyway** (ruling 15b). Run tonight
+   anyway now records the blockers it was over (`blockedBy`). A blocker
+   Backlog publishes beyond them stops the item again: it waits on Brian's
+   decision, and he may run it anyway again. If its worker already runs, Day
+   stops nothing: the worker's double is handed a `blocker-appeared` claim
+   naming the new blocker, as material, leaning towards a pause; whether the
+   worker pauses is its judgement. An anyway recorded before this kept no
+   blockers and is never stopped.
+10. **Pull requests closed without merging** (PRs now publishes them,
+    `isClosed`). Day never counts one as a stack's, a land's, a proposed
+    land's or one that moved in the night. One Day cares about — a Land
+    block's, or one a worker in its feed finished with — is a row in PRs'
+    group, **Closed**, ↗ its lane worker when PRs holds one, else PRs' page
+    through `stage.openStation`. Workers' tidy pointer row opens Workers'
+    page the same way. A hop gains the kind `station`.
+
+### Not chosen
+
+- **Day choosing whether a running worker pauses on a new blocker.** Whether
+  a blocker touches the part being built is a judgement on the work; Day
+  would need to read the transcript to decide, so the double does.
+- **Quieting every Needs you row at night.** Only workers' questions are
+  held by doubles at night; a land ended or a refusal still raises its card.

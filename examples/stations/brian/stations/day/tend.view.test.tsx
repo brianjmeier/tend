@@ -905,6 +905,15 @@ describe("one planned Day surface", () => {
     await waitFor(() => expect(dispatched).toContainEqual({ action: "seeNeeds", input: { ids: ["worker:ask"] } }))
   })
 
+  test("a row whose ↗ is another station's page opens it through stage.openStation (2026-10-01)", () => {
+    const opened: string[] = []
+    const station = need("tidy:t", { station: WORKERS_STATION, title: "Workers holds 1 tidy row", word: "archive",
+      hop: { lead: { label: "Open Workers", to: { kind: "station", stationId: "workers" }, compose: "" }, others: [{ label: "Talk to Day", to: { kind: "day" }, compose: "About it" }] } })
+    const { view } = mount({ ...draw, needsYou: { total: 1, newCount: 0, groups: [{ station: WORKERS_STATION, newCount: 0, rows: [station] }] } }, "", { ...stage, openStation: (id: string) => { opened.push(id) } } as RegionStage)
+    fireEvent.click(within(q(view, '[data-need="tidy:t"]')).getByRole("button", { name: "Open Workers" }))
+    expect(opened).toEqual(["workers"])
+  })
+
   test("a row's own lead dispatches its act; its ⋯ holds its own entries, every agent — a gone one disabled saying why —, Talk to Day, then Snooze and Dismiss", async () => {
     const calls: { id: string; how: string; compose?: string }[] = []
     const { view, dispatched } = mount(withNeeds, "", { ...stage, openSession: (id, how, options) => calls.push({ id, how, ...(options === undefined ? {} : { compose: options.compose }) }) })

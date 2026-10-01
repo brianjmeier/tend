@@ -130,7 +130,7 @@ test("a new AFK epoch waits for the old claim to settle before reusing its doubl
   expect(sent).toContain(newer.id)
 })
 
-test("a question claim is served under its window's grant on the Worker; a ticket claim under its own, on the Worker and that proposal, with only Day's filing press", async () => {
+test("a question claim is served under its window's grant on the Worker; a ticket claim under its own, on the Worker and that proposal, with Day's filing press and a reply to fold it", async () => {
   const ticketSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "ticket-suggested" as const, signalAt: "2026-09-21T12:02:00Z",
     mailBody: "File it?", ticket: { kind: "goal" as const, proposalId: "gp-1", title: "A ticket" } }
   const ticketClaim: DoubleSignal = { ...ticketSignal, id: doubleSignalId(ticketSignal) }
@@ -145,6 +145,6 @@ test("a question claim is served under its window's grant on the Worker; a ticke
   }, book([claim, ticketClaim]), "afk-one")
   expect(grants[0]).toMatchObject({ grantEpoch: "afk-one", resources: ["worker-one"] })
   expect(grants[1]).toMatchObject({ grantEpoch: grantEpochOf(ticketClaim), resources: ["worker-one", "gp-1"],
-    operations: ["actions.day.doubleBrief", "actions.day.recordDoubleDecision", "actions.workers.readWorkerTranscript", "actions.day.fileGoalTicket"] })
+    operations: ["actions.day.doubleBrief", "actions.day.recordDoubleDecision", "actions.workers.readWorkerTranscript", "actions.day.fileGoalTicket", "actions.workers.replyToWorker"] })
   expect(mandates[0]).toContain("actions.day.fileGoalTicket for a Goal suggestion")
 })

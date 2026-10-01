@@ -1,7 +1,7 @@
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, syncPrivateDirectory, writePrivateJson } from "../lib/private-state"
-import { assignDouble, claimSignals, claimTicketSuggestions, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, recordReview, reviewDoubleAnswers, settleClaim, type DoubleClaimBook, type DoubleDecisionInput, type DoubleReview, type TicketSuggestion } from "./claims"
+import { assignDouble, claimBlockers, claimSignals, claimTicketSuggestions, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, recordReview, reviewDoubleAnswers, settleClaim, withReviewer, type DoubleClaimBook, type DoubleDecisionInput, type DoubleReview, type BlockerSuggestion, type Reviewer, type TicketSuggestion } from "./claims"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
 
@@ -44,11 +44,12 @@ const updateBook = async <T>(root: string, change: (book: DoubleClaimBook) => { 
 }
 
 /** Persist newly claimed signals — rests, and the tickets Workers suggested — before returning them to any work scheduler. */
-export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined, suggestions: readonly TicketSuggestion[] = []) =>
+export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined, suggestions: readonly TicketSuggestion[] = [], blockers: readonly BlockerSuggestion[] = []) =>
   updateBook(root, (book) => {
     const rests = claimSignals(book, feed, openWindow)
     const tickets = claimTicketSuggestions(rests.book, suggestions, openWindow)
-    return { book: tickets.book, answer: { book: tickets.book, added: [...rests.added, ...tickets.added] } }
+    const blocked = claimBlockers(tickets.book, blockers, openWindow)
+    return { book: blocked.book, answer: { book: blocked.book, added: [...rests.added, ...tickets.added, ...blocked.added] } }
   })
 
 /** One pure change over the book in its turn, saved only when it changed. */
@@ -106,5 +107,12 @@ export const suppressClosedDoubleEscalations = (root: string, openEpoch: string 
 export const saveDoubleReview = (root: string, review: DoubleReview) =>
   updateBook(root, (book) => {
     const changed = recordReview(book, review)
+    return { book: changed, answer: changed }
+  })
+
+/** A reviewer's checker and what it has seen, saved before its review is sent. */
+export const saveReviewer = (root: string, reviewer: Reviewer) =>
+  updateBook(root, (book) => {
+    const changed = withReviewer(book, reviewer)
     return { book: changed, answer: changed }
   })

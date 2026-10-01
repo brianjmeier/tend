@@ -7,7 +7,7 @@ import { NO_ITEMS, type Items } from "./lib/published-items"
 import { EMPTY_STATE, type State } from "./memory"
 import { dismissNeed, seeNeeds, snoozeNeed, wakeSnoozes } from "./need-memory"
 import { changeComposeOf, knowsOf, needIn, needsYouOf, withCatchUpHops, type NeedInputs } from "./needs-you"
-import { EMPTY_CATCH_UP, type DrawnCatchUpRow, type DrawnDayProposal, type DrawnNeed, type DrawnWrapUp } from "./presentation"
+import { EMPTY_CATCH_UP, noticesOf, type DrawnCatchUpRow, type DrawnDayProposal, type DrawnNeed, type DrawnWrapUp } from "./presentation"
 import type { TonightDecision } from "./night"
 import type { ReportDraft } from "./report"
 import { planningClockOf } from "./time"
@@ -188,13 +188,13 @@ describe("Catch up's Change, and what he should only know", () => {
   })
 })
 
-describe("the refusal audit: what holds a thing back tonight is a Day row, the assistant a hop away", () => {
+describe("the refusal audit: what holds a thing back tonight is a row, the assistant a hop away", () => {
   const decision = (over: Partial<TonightDecision> = {}): TonightDecision => ({ key: "ticket:t-13", ref: { kind: "ticket", id: "t-13" }, title: "Split the log", hold: "blocked", reason: "Blocked by ONE-11.", at: at("13:00"), blocking: { key: "ONE-13", blockedBy: ["ONE-11"] }, ...over })
 
-  test("a blocked thing on tonight's list reads Blocked by ONE-11 · decide: Talk to Day pre-filled with the options, Run tonight anyway, Remove the blocker and Remove in its ⋯", () => {
+  test("a blocked thing on tonight's list sits in Backlog's group — its source of truth — and reads Blocked by ONE-11 · decide: Talk to Day pre-filled with the options, Run tonight anyway, Remove the blocker and Remove in its ⋯", () => {
     const row = rowsOf(needsYouOf(inputs({ tonight: [decision()] })))[0]!
     expect(row).toMatchObject({
-      station: { title: "Day" }, title: "Split the log", word: "Blocked by ONE-11", headline: "decide", isBlocked: true, canDismiss: false, canSnooze: false, target: "ticket:t-13", lead: null,
+      station: { title: "Backlog" }, title: "Split the log", word: "Blocked by ONE-11", headline: "decide", isBlocked: true, canDismiss: false, canSnooze: false, target: "ticket:t-13", lead: null,
       menu: [
         { label: "Run tonight anyway", action: "tonightAnyway" },
         { label: "Remove the blocker", action: "removeBlocker", subject: "ONE-13", choice: { field: "blockedBy", options: [{ value: "ONE-11", label: "ONE-11" }] } },
@@ -210,7 +210,7 @@ describe("the refusal audit: what holds a thing back tonight is a Day row, the a
     const bare: TonightDecision = { ...unblocked, key: "later:l-bare", ref: { kind: "later", id: "l-bare" }, title: "Tidy the notes", hold: "repository", reason: "Night needs a repository." }
     const row = rowsOf(needsYouOf(inputs({ tonight: [bare], repositories: ["tend", "michiadas"] })))[0]!
     expect(row).toMatchObject({
-      word: "Needs a repository", headline: "decide", isBlocked: true, opens: { kind: "later", id: "l-bare" },
+      station: { title: "Day" }, word: "Needs a repository", headline: "decide", isBlocked: true, opens: { kind: "later", id: "l-bare" },
       menu: [
         { label: "Attach a repository", action: "attach", subject: "l-bare", choice: { field: "repository", options: [{ value: "tend", label: "tend" }, { value: "michiadas", label: "michiadas" }] } },
         { label: "Remove from Tonight", action: "untonight" },
@@ -263,5 +263,84 @@ describe("the refusal audit: what holds a thing back tonight is a Day row, the a
     const row = rowsOf(needsYouOf(inputs({ state })))[0]!
     expect(row.word).toBe("PRs refused")
     expect(row.hop.others[0]).toEqual({ label: "Open in PRs", to: { kind: "desk", context: "prs", desk: "12" }, compose: "" })
+  })
+})
+
+describe("Night is configuration (2026-09-30): a worker's question at night is a row, never a card", () => {
+  const nightWindow = { id: "n-1", epoch: "night-1", from: at("01:00"), until: at("23:00"), afkEpoch: "afk-night" }
+  const heldRow = (window: string): DrawnCatchUpRow => ({ id: "claim-1", workerId: "s-a", workerTitle: "Worker a", timeLabel: "12:00", ageLabel: "5m", question: "Which decoder for a?", answer: "", reason: "Expensive to get wrong.", undo: "", reach: "architecture", state: "held", window })
+
+  test("while Night is on, every worker's question is quiet: no notice, still a row and in the one number", () => {
+    const state: State = { ...EMPTY_STATE, night: { list: [], started: [], window: nightWindow } }
+    const drawn = needsYouOf(inputs({ state, feed: feedOf([fact("a")]) }))
+    expect(rowsOf(drawn)).toMatchObject([{ title: "Worker a", isQuiet: true }])
+    expect(drawn.total).toBe(1)
+    expect(noticesOf({ needsYou: drawn } as never)).toEqual([])
+  })
+
+  test("by day — a meeting's AFK too — the same question raises its card", () => {
+    const drawn = needsYouOf(inputs({ feed: feedOf([fact("a")]) }))
+    expect(rowsOf(drawn)[0]!.isQuiet).toBeUndefined()
+    expect(noticesOf({ needsYou: drawn } as never)).toHaveLength(1)
+  })
+
+  test("a question held in the night's window stays quiet after the night: it goes into Last night instead", () => {
+    const state: State = { ...EMPTY_STATE, night: { list: [], started: [], window: { ...nightWindow, endedAt: at("07:00"), endedBy: "the set hour" } } }
+    const night = needsYouOf(inputs({ state, feed: feedOf([fact("a")]), catchUp: { ...EMPTY_CATCH_UP, waiting: [heldRow("afk-night")] } }))
+    expect(rowsOf(night).find((row) => row.title === "Worker a")).toMatchObject({ isQuiet: true })
+    const day = needsYouOf(inputs({ state, feed: feedOf([fact("a")]), catchUp: { ...EMPTY_CATCH_UP, waiting: [heldRow("afk-meeting")] } }))
+    expect(rowsOf(day).find((row) => row.title === "Worker a")!.isQuiet).toBeUndefined()
+  })
+})
+
+describe("a suggested ticket its double folded or found not needed leaves the list (2026-10-01)", () => {
+  const ticketProposal = { id: "p-1", scope: { kind: "repository" as const, id: "tend" }, line: "Rename the flag", facts: "", ticket: { title: "Rename the flag", word: "suggested", tone: "none" as const }, press: { action: "fileProposalTicket", label: "File", icon: "plus" as const }, menu: [], kind: "ticket" as const }
+
+  test("set aside, its row is gone; Changed back, it returns", () => {
+    expect(rowsOf(needsYouOf(inputs({ proposals: [ticketProposal] as never }))).map((row) => row.word)).toEqual(["Ticket suggested"])
+    expect(rowsOf(needsYouOf(inputs({ proposals: [ticketProposal] as never, setAside: new Set(["p-1"]) })))).toEqual([])
+  })
+})
+
+describe("answer 16: the morning's Last night row leads with what stalled, its question first", () => {
+  test("a held Night item reads Held · its question · its title", () => {
+    const state: State = { ...EMPTY_STATE,
+      night: { list: [], window: { id: "n-1", epoch: "night-1", from: at("00:00"), until: at("07:00"), afkEpoch: "afk-n", endedAt: at("07:00"), endedBy: "the set hour" },
+        started: [{ epoch: "night-1", item: "block:b-1", title: "Intake", block: "b-1", requestId: "r-1", refusal: "", at: at("00:01") }] },
+      starts: [{ state: "started", requestId: "r-1", slot: "slot-i", sessionId: "s-i", via: "delegate", block: "b-1", at: at("00:02") }] }
+    const drawn = needsYouOf(inputs({ state, now: at("08:00"), feed: feedOf([fact("i", { slot: "slot-i", sessionId: "s-i", hand: "Keep the v1 alias?" })]) }))
+    expect(rowsOf(drawn).find((row) => row.title.startsWith("Last night"))).toMatchObject({ headline: "Held · Keep the v1 alias? · Intake" })
+  })
+})
+
+describe("2026-10-01: a pull request Day cares about, closed without merging, is a row in PRs' group", () => {
+  const closedPr = (over: Record<string, unknown> = {}) => ({ number: 12, repository: "brian/tend", title: "Wire the land", url: "", reason: "Closed", stack: { root: 12, position: 0, parent: null }, isDraft: false, isMerged: false, isClosed: true, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: at("13:00"), ...over })
+  const prsOf = (items: unknown[]): PrFeed => ({ repository: "brian/tend", publishedAt: NOW, status: "fresh", lands: [], items: items as never })
+  const landBlock = { id: "b-land", name: textName("Land #12", false), start: at("15:00"), end: at("16:00"), reason: "", repository: "", pr: { repository: "brian/tend", number: 12 } }
+
+  test("a Land block's pull request closed: ↗ its lane worker when PRs holds one", () => {
+    const state: State = { ...EMPTY_STATE, blocks: [landBlock] }
+    const row = rowsOf(needsYouOf(inputs({ state, prs: prsOf([closedPr({ sessions: [{ lane: "cleanup", sessionId: "s-clean", isAlive: true }] })]) })))[0]!
+    expect(row).toMatchObject({ id: "pr-closed:brian/tend#12", station: { title: "Pull Requests" }, title: "#12 · Wire the land", word: "Closed", headline: "Closed without merging", canDismiss: true })
+    expect(row.hop.lead).toMatchObject({ to: { kind: "session", sessionId: "s-clean" } })
+  })
+
+  test("a worker's finished pull request closed, with no lane worker: ↗ opens PRs' page", () => {
+    const row = rowsOf(needsYouOf(inputs({ feed: feedOf([fact("a", { work: "done", ownNeeds: false, done: { at: new Date(at("12:00")).toISOString(), summary: "", pr: 12 } })]), prs: prsOf([closedPr()]) })))
+      .find((each) => each.id === "pr-closed:brian/tend#12")!
+    expect(row.hop.lead).toEqual({ label: "Open Pull Requests", to: { kind: "station", stationId: "prs" }, compose: "" })
+  })
+
+  test("a closed pull request Day does not care about is no row", () => {
+    expect(rowsOf(needsYouOf(inputs({ prs: prsOf([closedPr()]) })))).toEqual([])
+  })
+})
+
+describe("2026-10-01: Workers' tidy rows point at Workers' own page", () => {
+  test("↗ opens Workers' page; Talk to Day is in ⋯", () => {
+    const row = rowsOf(needsYouOf(inputs({ feed: feedOf([fact("a", { work: "working", ownNeeds: false, tidy: [{ id: "t-1", kind: "archive", state: "pending" }] } as never)]) })))
+      .find((each) => each.id.startsWith("tidy:"))!
+    expect(row.hop.lead).toEqual({ label: "Open Workers", to: { kind: "station", stationId: "workers" }, compose: "" })
+    expect(row.hop.others.at(-1)).toMatchObject({ label: "Talk to Day", compose: expect.stringContaining("Workers holds for me") })
   })
 })

@@ -27,6 +27,9 @@ const refusalOf = (call: GrantCallSummary): string =>
   call.review !== undefined && call.review.verdict !== "allowed" ? call.review.reason : "refused"
 
 /** Every returned daemon call gets one Log line. An answer that reached the worker reads as answered, with the gate's reason; a call the gate refused reads as refused, with why; the double's own account enriches only the line of the call it matches. */
+/** The Log filter each reported outcome stands under; an answer is the journal's to say. A provisional choice is an answer taken for now; a ticket set aside needed nothing filed. */
+const SETTLEMENTS: Readonly<Record<DoubleDecision["outcome"], Settlement>> = { answered: "", held: "held", declined: "declined", "nothing needed": "nothing needed", provisional: "answered", folded: "nothing needed", "not needed": "nothing needed" }
+
 export const doubleLogEntries = (
   book: DoubleClaimBook,
   calls: readonly GrantCallSummary[],
@@ -61,7 +64,7 @@ export const doubleLogEntries = (
       ? decisionByCall.get(decisionKey(call.epoch, call.sessionId, call.resource, call.inputHash))
       : undefined
     if (decision !== undefined && call.outcome === "succeeded") {
-      const settlement = decision.outcome === "answered" ? "" : decision.outcome
+      const settlement = SETTLEMENTS[decision.outcome]
       return { ...base, what: `${title} · ${oneLine(decision.question) || "nothing needed"} · double reported ${decision.outcome} · ${decision.reach}`, settlement,
         ...(decision.reading === undefined ? {} : { reading: decision.reading }) }
     }

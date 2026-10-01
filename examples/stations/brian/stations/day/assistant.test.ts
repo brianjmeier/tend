@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { assistantBriefOf, assistantScopesOf, dayProseOf, decodeAssistant, encodeAssistant, GRANT_RESOURCES_AT_MOST, grantedChunksOf, grantPlanOf, isAssistantCaller, NO_ASSISTANT, standingAssistant, workersProseOf, type AssistantGrant, type AssistantRecord } from "./assistant"
+import { assistantBriefOf, assistantOperationsOf, assistantScopesOf, dayProseOf, decodeAssistant, encodeAssistant, GRANT_RESOURCES_AT_MOST, grantedChunksOf, grantPlanOf, isAssistantCaller, NO_ASSISTANT, standingAssistant, workersProseOf, type AssistantGrant, type AssistantRecord } from "./assistant"
 import { textName } from "./block"
 import { NO_ITEMS } from "./lib/published-items"
 import { planningClockOf } from "./time"
@@ -55,7 +55,7 @@ describe("the one assistant", () => {
 })
 
 const minted = (plan: { record: AssistantRecord }): AssistantRecord => ({ ...plan.record, grants: plan.record.grants.map((grant) => ({ ...grant, isMinted: true })) })
-const grant = (epoch: string, resources: string[], over: Partial<AssistantGrant> = {}): AssistantGrant => ({ sessionId: "s-day", epoch, resources, isMinted: true, ...over })
+const grant = (epoch: string, resources: string[], over: Partial<AssistantGrant> = {}): AssistantGrant => ({ sessionId: "s-day", epoch, resources, isMinted: true, isReviewed: true, ...over })
 
 describe("the grants over every worker (ruling 15)", () => {
   test("cover each standing worker session once, sorted, children included, retired and unsessioned ones left out", () => {
@@ -76,7 +76,7 @@ describe("the grants over every worker (ruling 15)", () => {
 
   test("a first mint takes epoch 1; the same set mints nothing again; a changed chunk takes the next epoch and revokes the one it replaces, an unchanged one stands", () => {
     const first = grantPlanOf(NO_ASSISTANT, "s-day", [["w-1"]])
-    expect(first).toMatchObject({ mints: [{ sessionId: "s-day", epoch: "assistant-1", resources: ["w-1"], isMinted: false }], revokes: [] })
+    expect(first).toMatchObject({ mints: [{ sessionId: "s-day", epoch: "assistant-1", resources: ["w-1"], isMinted: false, isReviewed: true }], revokes: [] })
     const standing = minted(first)
     expect(grantPlanOf(standing, "s-day", [["w-1"]])).toEqual({ record: standing, mints: [], revokes: [] })
     const grown = grantPlanOf(standing, "s-day", [["w-1"], ["w-2"]])
@@ -101,12 +101,18 @@ describe("the grants over every worker (ruling 15)", () => {
     expect(grantPlanOf(NO_ASSISTANT, null, [])).toEqual({ record: NO_ASSISTANT, mints: [], revokes: [] })
   })
 
-  test("as a session it reaches Day's verbs, Backlog's reads, and mail to exactly the workers in the feed, a scope per chunk", () => {
-    const scopes = assistantScopesOf("day", "backlog", [["w-1", "w-2"], ["w-3"]])
+  test("as a session it reaches Day's verbs and Backlog's reads; mail to workers is no capability (answer 2): it rides the reviewed grants", () => {
+    const scopes = assistantScopesOf("day", "backlog")
     expect(scopes[0]).toEqual({ resources: ["@action"], operations: expect.arrayContaining(["actions.day.read", "actions.day.recall", "actions.day.proposeCut", "actions.day.proposeGoal", "actions.day.proposeRepository"]) })
     expect(scopes[1]).toEqual({ resources: ["@action"], operations: ["actions.backlog.read", "actions.backlog.search"] })
-    expect(scopes.slice(2)).toEqual([{ operations: ["sessions.send"], resources: ["w-1", "w-2"] }, { operations: ["sessions.send"], resources: ["w-3"] }])
-    expect(assistantScopesOf("day", "backlog", [])).toHaveLength(2)
+    expect(scopes).toHaveLength(2)
+    expect(scopes.flatMap((scope) => scope.operations)).not.toContain("sessions.send")
+    expect(assistantOperationsOf("workers")).toEqual(["actions.workers.readWorkerTranscript", "sessions.send"])
+  })
+
+  test("a grant minted before review stands for nothing: it is replaced under a fresh epoch and revoked", () => {
+    const unreviewed = { ...NO_ASSISTANT, epochs: 1, grants: [grant("assistant-1", ["w-1"], { isReviewed: undefined })] }
+    expect(grantPlanOf(unreviewed, "s-day", [["w-1"]])).toMatchObject({ mints: [{ epoch: "assistant-2", resources: ["w-1"], isReviewed: true }], revokes: [{ epoch: "assistant-1" }] })
   })
 
   test("the refusal audit: its brief says how it works round what holds a thing back tonight, and that Brian takes the act", () => {
@@ -163,4 +169,10 @@ test("the assistant record reads back as written; an older store has none, and o
   expect(decodeAssistant(older).grants).toEqual([grant("assistant-1", ["w-1"])])
   expect(decodeAssistant(undefined)).toEqual(NO_ASSISTANT)
   expect(() => decodeAssistant({ sessionId: 3 })).toThrow("assistant record")
+})
+
+test("answer 2: its brief says a message to a worker is in Brian's own voice and reviewed before delivery", () => {
+  const brief = assistantBriefOf("day", "workers", "backlog")
+  expect(brief).toContain("Write as Brian would himself, in the first person: never name Brian, never say you are an assistant or that you pass a message on.")
+  expect(brief).toContain("Each message is reviewed before it is delivered; a refusal tells you why.")
 })

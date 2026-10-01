@@ -7,24 +7,24 @@ import { SNOOZES } from "./presentation"
 import { TIDY_KINDS } from "./lib/tidy-requests"
 
 export const doubleBriefInput = {
-  workerId: { type: "string", description: "The one Worker session this double was granted." },
+  workerId: { type: "string", description: "The one session you are working with." },
 } as const
 
 export const doubleDecisionInput = {
   claimId: { type: "string", description: "The stable claim id from Day's message." },
-  workerId: { type: "string", description: "The one Worker session this double was granted." },
-  outcome: { type: "string", enum: ["answered", "held", "declined", "nothing needed"] },
-  question: { type: "string", description: "The question as understood; empty only when nothing was needed." },
-  options: { type: "array", items: "string", description: "The options the double weighed." },
-  answer: { type: "string", description: "The answer given; empty unless answered." },
-  reason: { type: "string", description: "Why this choice or refusal followed from the Goal and evidence." },
-  undo: { type: "string", description: "How Brian could undo the answer, if it was given." },
-  reading: { type: "string", optional: true, description: "The double's account of transcript pages and ask evidence it read; labelled as its account, not daemon fact." },
+  workerId: { type: "string", description: "The one session this record is about." },
+  outcome: { type: "string", enum: ["answered", "held", "declined", "nothing needed", "provisional", "folded", "not needed"], description: "held: a question left open. provisional: a choice taken under uncertainty. folded or not needed: a suggested ticket done in this pull request, or not wanted." },
+  question: { type: "string", description: "The question or choice as understood; empty only when nothing was needed." },
+  options: { type: "array", items: "string", description: "The options weighed." },
+  answer: { type: "string", description: "For answered or provisional: what was given or chosen. Empty otherwise." },
+  reason: { type: "string", description: "Why, from the goal and the evidence. Required for provisional, folded and not needed." },
+  undo: { type: "string", description: "How to undo it; for provisional, how to revisit it." },
+  reading: { type: "string", optional: true, description: "Your account of the transcript pages and ask evidence you read." },
   reach: { type: "string", enum: ["local", "shared", "product", "architecture"] },
-  performedOperation: { type: "string", optional: true, description: "For an answer, the exact Workers action that carried it." },
-  performedInputJson: { type: "string", optional: true, description: "For an answer, the exact JSON input sent to that Workers action; Day checks its digest against the daemon journal." },
-  proposedDefault: { type: "string", optional: true, description: "For a held or declined local/shared question, the exact sensible prose reply to send after one unanswered minute." },
-  inputRevision: { type: "number", optional: true, description: "The Worker's inputRevision read from Workers' transcript alongside this question." },
+  performedOperation: { type: "string", optional: true, description: "For an answer, the exact action that carried it." },
+  performedInputJson: { type: "string", optional: true, description: "For an answer, the exact JSON input sent to that action." },
+  proposedDefault: { type: "string", optional: true, description: "For a small, contained held question: the exact reply you would give." },
+  inputRevision: { type: "number", optional: true, description: "The session's inputRevision read from its transcript alongside this question." },
 } as const
 
 export const standDoubleInput = {

@@ -6,7 +6,12 @@ import type { DrawnCatchUp, DrawnCatchUpRow, DrawnCatchUpWindow, Hop } from "./p
 
 type At = { readonly x: number; readonly y: number }
 
+/** Brian, 2026-10-01: a provisional choice and a ticket set aside are marked like an answer. */
+const RECORDED_LABELS: Readonly<Partial<Record<DrawnCatchUpRow["state"], string>>> = { provisional: "Provisional", folded: "Folded", "not needed": "Not needed" }
+
 const settlementLabel = (row: DrawnCatchUpRow): string => {
+  const recorded = RECORDED_LABELS[row.state]
+  if (recorded !== undefined) return recorded
   if (row.initialOutcome === undefined) return "Answered"
   return `${row.initialOutcome === "held" ? "Held" : "Declined"} · default answered`
 }

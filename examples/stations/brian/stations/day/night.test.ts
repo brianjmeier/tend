@@ -15,7 +15,8 @@ import { repositoriesOf } from "./lib/managed-repositories"
 import type { PrFeed } from "./lib/pr-items"
 import type { Items } from "./lib/published-items"
 import { decodeState, EMPTY_STATE, encodeState, type State } from "./memory"
-import { addTonight, againDelegationOf, decodeNight, encodeNight, endNight, isNightEndDue, isNightOn, keyOf, landRefusalOf, lastNightLinesOf, NIGHT_BRIEF, NIGHT_NEVER_MERGES, nightDrawnOf, nightStartsOf, removeTonight, runTonightAnyway, tonightDecisionsOf, tonightItemOf, tonightRefusalOf, turnNightOn, untilOf, workBySlotOf, type Briefing, type Eligibility, type TonightRef } from "./night"
+import { addTonight, againDelegationOf, askBySlotOf, decodeNight, heldNightItemsOf, isAnywayStanding, newBlockersOf, runningNewBlockersOf, encodeNight, endNight, isNightEndDue, isNightOn, keyOf, landRefusalOf, lastNightLinesOf, NIGHT_BRIEF, NIGHT_NEVER_MERGES, nightDrawnOf, nightStartsOf, removeTonight, runTonightAnyway, tonightDecisionsOf, tonightItemOf, tonightRefusalOf, turnNightOn, untilOf, workBySlotOf, type Briefing, type Eligibility, type TonightRef } from "./night"
+import { morningPlanOf } from "./assistant"
 import { delegationOf, type WorkerStart } from "./start"
 import { planningClockOf } from "./time"
 
@@ -173,7 +174,7 @@ describe("the refusal audit: what holds a thing back tonight is Brian's to decid
   test("Run tonight anyway is recorded on the item and in the Log, and nothing holds it back after", () => {
     const listed = addTonight(day, SPLIT, "", ports, at("18:40"))
     const anyway = runTonightAnyway(listed, "ticket:t-13", ports, at("18:45"))
-    expect(anyway.night.list).toEqual([{ ref: SPLIT, note: "", at: at("18:40"), anyway: { at: at("18:45"), reason: "", over: "Blocked by ONE-11." } }])
+    expect(anyway.night.list).toEqual([{ ref: SPLIT, note: "", at: at("18:40"), anyway: { at: at("18:45"), reason: "", over: "Blocked by ONE-11.", blockedBy: ["ONE-11"] } }])
     expect(anyway.log.at(-1)?.what).toBe("Tonight anyway · Split the log · over Blocked by ONE-11.")
     expect(tonightRefusalOf(anyway, SPLIT, "", ports)).toBe("")
     expect(tonightDecisionsOf(anyway, ports)).toEqual([])
@@ -401,10 +402,10 @@ describe("the morning's last night", () => {
     const stamped: State = { ...started, starts: [...started.starts, { state: "started", requestId: started.night.started[0]!.requestId, slot: "slot-9", sessionId: "w-9", via: "delegate", block: "b-wire", at: at("21:02") }] }
     const ended = endNight(stamped, tomorrow("07:00"), "the set hour")
     const doubles = { waiting: [{ workerTitle: "Wire the day cut", question: "Which schema?" }], answered: 2, held: 1, declined: 0 }
-    expect(lastNightLinesOf(ended, clock, tomorrow("08:00"), workBySlotOf(feedOf("needs")), PRS, doubles)).toEqual([
+    expect(lastNightLinesOf(ended, clock, tomorrow("08:00"), workBySlotOf(feedOf("needs")), PRS, doubles, new Map([["slot-9", "Keep the v1 alias?"]]))).toEqual([
       "Night 21:00–07:00 · ended 07:00 on the set hour · 1 started",
       "Waits on Brian · Wire the day cut asks: Which schema?",
-      "Wire the day cut · Held",
+      "Held · Keep the v1 alias? · Wire the day cut",
       "PR #41 · Wire the day cut · Merge · held: review",
       "Doubles answered 2 · held 1 · declined 0",
     ])
@@ -424,5 +425,80 @@ describe("the durable night", () => {
     expect(decodeNight(JSON.parse(JSON.stringify(encodeNight(on.night))))).toEqual(on.night)
     expect(decodeNight(undefined)).toEqual({ list: [], started: [] })
     expect(() => decodeNight({ list: [{ ref: { kind: "pr", id: "1" }, note: "", at: "2026-09-30T19:00:00.000Z" }] })).toThrow("Night in day.json is not one")
+  })
+})
+
+describe("ruling 15 (2026-10-01): a new blocker after Run tonight anyway stops the item again", () => {
+  const blockedBy = (keys: string[]): Items => ({ ...ITEMS, items: [...ITEMS.items, { kind: "ticket", id: "t-13", key: "ONE-13", title: "Split the log", isDone: false, url: "", repository: "tend", spec: "specced", blockedBy: keys }] })
+  const SPLIT = REF("ticket", "t-13")
+  const portsOf = (keys: string[]): Eligibility => ({ ...PORTS, items: blockedBy(keys) })
+
+  test("not yet started, it waits on Brian again with the new blocker — a Needs you decision — and he may run it anyway again", () => {
+    const anyway = runTonightAnyway(addTonight(day, SPLIT, "", portsOf(["ONE-11"]), at("18:40")), "ticket:t-13", portsOf(["ONE-11"]), at("18:45"))
+    expect(isAnywayStanding(anyway, SPLIT, portsOf(["ONE-11"]).items)).toBe(true)
+    expect(tonightDecisionsOf(anyway, portsOf(["ONE-11"]))).toEqual([])
+    expect(isAnywayStanding(anyway, SPLIT, portsOf([]).items)).toBe(true)
+    const grown = portsOf(["ONE-11", "ONE-14"])
+    expect(newBlockersOf(anyway, SPLIT, grown.items)).toEqual(["ONE-14"])
+    expect(tonightDecisionsOf(anyway, grown)).toMatchObject([{ key: "ticket:t-13", hold: "blocked", reason: "Blocked by ONE-11, ONE-14." }])
+    expect(nightStartsOf(nightOn(anyway), briefing(anyway), at("21:00")).requests).toEqual([])
+    const again = runTonightAnyway(anyway, "ticket:t-13", grown, at("19:00"))
+    expect(again.night.list[0]!.anyway).toMatchObject({ over: "Blocked by ONE-11, ONE-14.", blockedBy: ["ONE-11", "ONE-14"] })
+    expect(tonightDecisionsOf(again, grown)).toEqual([])
+  })
+
+  test("its worker already running, the new blocker goes to the worker's double to judge; Day stops nothing itself", () => {
+    const anyway = runTonightAnyway(addTonight(day, SPLIT, "", portsOf(["ONE-11"]), at("18:40")), "ticket:t-13", portsOf(["ONE-11"]), at("18:45"))
+    const on = nightOn(anyway)
+    const started = nightStartsOf(on, { ...portsOf(["ONE-11"]), delegation: (each) => delegationOf(each, blockedBy(["ONE-11"]), [], PORTS.repositories, []), newId: () => "b-night-split" }, at("21:00")).state
+    const stamped: State = { ...started, starts: [...started.starts, { state: "started", requestId: started.night.started[0]!.requestId, slot: "slot-13", sessionId: "w-13", via: "delegate", block: started.night.started[0]!.block, at: at("21:02") }] }
+    expect(runningNewBlockersOf(stamped, portsOf(["ONE-11"]))).toEqual([])
+    expect(runningNewBlockersOf(stamped, portsOf(["ONE-11", "ONE-14"]))).toEqual([{ workerId: "w-13", slot: "slot-13", title: "Split the log", at: started.night.started[0]!.at, reason: "Newly blocked by ONE-14." }])
+    expect(runningNewBlockersOf(endNight(stamped, tomorrow("07:00"), "the set hour"), portsOf(["ONE-11", "ONE-14"]))).toEqual([])
+  })
+})
+
+describe("answer 16: a stalled Night item shows Held in the morning, its question first", () => {
+  const stalled = () => {
+    const on = nightOn(addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40")))
+    const started = nightStartsOf(on, briefing(on), at("21:00")).state
+    const stamped: State = { ...started, starts: [...started.starts, { state: "started", requestId: started.night.started[0]!.requestId, slot: "slot-9", sessionId: "w-9", via: "delegate", block: "b-wire", at: at("21:02") }] }
+    return endNight(stamped, tomorrow("07:00"), "the set hour")
+  }
+  const asks = new Map([["slot-9", "Keep the v1 alias?"]])
+
+  test("the morning's last night lists it first as Held · its question · its title; a worker still running is not held", () => {
+    const none = { waiting: [], answered: 0, held: 0, declined: 0 }
+    const prs: PrFeed = { status: "fresh", repository: "tend", publishedAt: tomorrow("07:30"), items: [], lands: [] }
+    expect(lastNightLinesOf(stalled(), clock, tomorrow("08:00"), workBySlotOf(feedOf("needs")), prs, none, asks).slice(0, 2)).toEqual(["Night 21:00–07:00 · ended 07:00 on the set hour · 1 started", "Held · Keep the v1 alias? · Wire the day cut"])
+    expect(lastNightLinesOf(stalled(), clock, tomorrow("08:00"), workBySlotOf(feedOf("working")), prs, none, asks)[1]).toBe("Wire the day cut · Running")
+  })
+
+  test("the morning plan names each held Night item with its question, asking the assistant to propose what to do", () => {
+    const held = heldNightItemsOf(stalled(), tomorrow("08:00"), workBySlotOf(feedOf("needs")), asks)
+    expect(held).toEqual([{ title: "Wire the day cut", question: "Keep the v1 alias?" }])
+    expect(heldNightItemsOf(stalled(), tomorrow("08:00"), workBySlotOf(feedOf("working")), asks)).toEqual([])
+    const prompt = morningPlanOf("2026-10-01" as never, "report-1", [], held)
+    expect(prompt).toContain("Held from last night")
+    expect(prompt).toContain("propose to Brian what to do with it")
+    expect(prompt).toContain("  Wire the day cut · Keep the v1 alias?")
+    expect(morningPlanOf("2026-10-01" as never, "report-1")).not.toContain("Held from last night")
+  })
+
+  test("askBySlotOf reads each held worker's question from a fresh feed", () => {
+    expect(askBySlotOf({ ...feedOf("needs"), workers: [{ ...feedOf("needs").workers[0]!, hand: "Keep the v1 alias?" }] })).toEqual(new Map([["slot-9", "Keep the v1 alias?"]]))
+    expect(askBySlotOf({ ...feedOf("needs"), status: "stale" })).toEqual(new Map())
+  })
+})
+
+describe("2026-10-01: a pull request closed without merging never moved in the night", () => {
+  test("the morning lists only open or merged pull requests that moved", () => {
+    const on = nightOn(listedAll())
+    const ended = endNight(on, tomorrow("07:00"), "the set hour")
+    const none = { waiting: [], answered: 0, held: 0, declined: 0 }
+    const moved = (over: Record<string, unknown>) => ({ number: 41, repository: "tend", title: "Wire the day cut", url: "", reason: "reviewing", stack: { root: 41, position: 0, parent: null }, isDraft: false, isMerged: false, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: tomorrow("03:00"), ...over })
+    const prs = (over: Record<string, unknown>): PrFeed => ({ status: "fresh", repository: "tend", publishedAt: tomorrow("07:30"), items: [moved(over) as never], lands: [] })
+    expect(lastNightLinesOf(ended, clock, tomorrow("08:00"), new Map(), prs({}), none)).toContain("PR #41 · Wire the day cut · reviewing")
+    expect(lastNightLinesOf(ended, clock, tomorrow("08:00"), new Map(), prs({ isClosed: true, reason: "Closed" }), none).join("\n")).not.toContain("PR #41")
   })
 })

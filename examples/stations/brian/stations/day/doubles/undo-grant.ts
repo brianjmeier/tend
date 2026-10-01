@@ -31,7 +31,7 @@ export const undoScopeOf = (doors: Doors, claim: DoubleSignal): { resources: str
   return { resources: [claim.sessionId], operations: [...reading, `actions.${doors.workersId}.answer`, `actions.${doors.workersId}.replyToWorker`] }
 }
 
-const OUTCOME_WORDS: Readonly<Record<DoubleDecision["outcome"], string>> = { answered: "answered", held: "held", declined: "declined", "nothing needed": "found nothing needed on" }
+const OUTCOME_WORDS: Readonly<Record<DoubleDecision["outcome"], string>> = { answered: "answered", held: "held", declined: "declined", "nothing needed": "found nothing needed on", provisional: "decided provisionally on", folded: "folded into the pull request", "not needed": "set aside as not needed" }
 
 /** A double that filed no account of its claim acted all the same: the brief says only that it answered. */
 const accountOf = (decision: DoubleDecision | undefined): Pick<DoubleDecision, "outcome" | "question" | "answer" | "reason"> =>

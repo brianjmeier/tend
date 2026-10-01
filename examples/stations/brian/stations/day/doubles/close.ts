@@ -3,12 +3,23 @@ import type { SessionSummary } from "tend"
 import { grantEpochOf, type DoubleClaimBook, type DoubleSignal } from "./claims"
 import { doubleFor } from "./dispatch"
 
+/** Answer 3 (Brian, 2026-10-01): a double still holding an undecided claim at Back keeps its grant this long after Back, then the question waits on Brian. */
+export const HANDOVER_GRACE_MS = 10 * 60_000
+
 type ClosePorts = {
   readonly sessions: readonly SessionSummary[]
+  /** When the epoch's window ended — Back, Day, or Night's hour; none while it is open. */
+  closedAt(epoch: string): Promise<number | undefined>
+  now(): number
   isOpen(epoch: string): Promise<boolean>
   wasSent(doubleId: string, claim: DoubleSignal): Promise<boolean>
   revoke(doubleId: string, epoch: string): Promise<void>
   markClosed(workerId: string, epoch: string): Promise<void>
+}
+
+const isWithinGrace = async (ports: ClosePorts, epoch: string): Promise<boolean> => {
+  const closedAt = await ports.closedAt(epoch)
+  return closedAt !== undefined && ports.now() < closedAt + HANDOVER_GRACE_MS
 }
 
 const epochKey = (workerId: string, epoch: string): string => JSON.stringify([workerId, epoch])
@@ -27,7 +38,7 @@ const hasUnfinishedMail = async (
 }
 
 /** Back admits no new claim. A present double with delivered mail keeps its
- * grant until handover. An archived or moved double cannot finish that handover,
+ * grant until handover, and never past Back + 10 minutes. An archived or moved double cannot finish that handover,
  * so Back revokes its remembered grant before closing the epoch — the window's
  * grant and each ticket claim's own. A claim is handed over once the double
  * accounted for it or its answer reached the worker (`answered`). */
@@ -55,7 +66,7 @@ export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook
     if (doubleId === undefined && book.doubleSessions === undefined) {
       throw new Error("Day cannot identify a legacy double while it is archived; restore it so its epoch can close.")
     }
-    if (double !== undefined && await hasUnfinishedMail(ports, doubleId, siblings, decided)) continue
+    if (double !== undefined && await isWithinGrace(ports, claim.epoch) && await hasUnfinishedMail(ports, doubleId, siblings, decided)) continue
     if (doubleId !== undefined) {
       for (const grantEpoch of new Set(siblings.map(grantEpochOf))) await ports.revoke(doubleId, grantEpoch)
     }

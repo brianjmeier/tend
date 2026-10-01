@@ -28,6 +28,12 @@ describe("the pull requests a Land block stands for", () => {
     expect(membersOf({ repository: "other/repo", number: 12 }, feed)).toEqual([])
   })
 
+  test("a pull request closed without merging is no stack's: a closed root stands for nothing, a closed PR above leaves the stack", () => {
+    const closed = { isClosed: true, reason: "Closed" }
+    expect(membersOf(REF, feedOf([pr(12), { ...up(13, 12, 1), ...closed }, up(14, 12, 2)])).map((item) => item.number)).toEqual([12, 14])
+    expect(membersOf(REF, feedOf([pr(12, closed), up(13, 12, 1)]))).toEqual([])
+  })
+
   test("while PRs holds a land there, the land's own PRs, bottom first, merged ones listed too (ruling 4)", () => {
     const feed = feedOf([pr(12, { isMerged: true, reason: "Merged", landing: "Merged" }), up(13, 12, 1), up(14, 12, 2)], "fresh", [landOn("Landing", "", [12, 13])])
     expect(membersOf(REF, feed).map((item) => item.number)).toEqual([12, 13])

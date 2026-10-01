@@ -105,7 +105,7 @@ export type DrawnCatchUpRow = {
   readonly reading?: string
   readonly reach: "local" | "shared" | "product" | "architecture"
   /** `waiting`: nothing reached the worker — refused by the gate, never sent, or reported by the double with no call to show — so the question is Brian's. */
-  readonly state: "answered" | "held" | "declined" | "waiting"
+  readonly state: "answered" | "held" | "declined" | "waiting" | "provisional" | "folded" | "not needed"
   readonly escalation?: "pending" | "observing" | "sent" | "suppressed" | "answered"
   readonly initialOutcome?: "held" | "declined"
   /** The AFK window it was answered in, by its epoch. */
@@ -204,6 +204,8 @@ export type HopTo =
   | { readonly kind: "page"; readonly target: DrawnTarget }
   | { readonly kind: "desk"; readonly context: string; readonly desk: string }
   | { readonly kind: "href"; readonly href: string }
+  /** Another station's page, by its id (stage.openStation, 2026-10-01). */
+  | { readonly kind: "station"; readonly stationId: string }
 /** One way to the agent involved (v3 §3): the words on its entry, where it lands, the words its composer opens holding — never sent —, and, for an agent that is gone, why it cannot be opened. */
 export type Hop = { readonly label: string; readonly to: HopTo; readonly compose: string; readonly reason?: string }
 /** ↗ — the agent whose words are on the row, else the thing — and every other agent involved, Talk to Day last. */
@@ -232,6 +234,8 @@ export type DrawnNeed = {
   readonly canSnooze: boolean
   /** How its notice stands in the shell: `needs` until pressed, `info` fading — a Landed land. */
   readonly severity: "needs" | "info"
+  /** A row that raises no notice: a worker's question while Night is on (Night is configuration, 2026-09-30). */
+  readonly isQuiet?: boolean
 }
 export type DrawnNeedGroup = { readonly station: DrawnNeedStation; readonly rows: readonly DrawnNeed[]; readonly newCount: number }
 /** Needs you: the one number, how many are new, and the groups in the order the rulings set. */
@@ -367,7 +371,7 @@ const knowNoticeOf = (know: DrawnKnow): StationNotice => ({ id: know.id, headlin
 
 /** Every row of Needs you as a standing notice — its own severity —, then what he should know, newest first; as many as a presentation may stand. */
 export const noticesOf = (drawn: DayDrawLike): StationNotice[] => {
-  const rows = (drawn.needsYou ?? NO_NEEDS).groups.flatMap((group) => group.rows)
+  const rows = (drawn.needsYou ?? NO_NEEDS).groups.flatMap((group) => group.rows).filter((row) => row.isQuiet !== true)
   const knows = [...(drawn.knows ?? [])].sort((left, right) => right.at - left.at)
   return [...rows.map(needNoticeOf), ...knows.map(knowNoticeOf)].slice(0, NOTICES_MAX)
 }

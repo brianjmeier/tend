@@ -126,7 +126,7 @@ test("a worker's ticket suggestion while AFK: its double files it, Catch up says
   const claim = (await readDoubleClaimBook(day.root)).claims.find((entry) => entry.ticket?.proposalId === proposalId)!
   expect(claim).toMatchObject({ sessionId: "s-notes", lifecycle: "ticket-suggested", ticket: { kind: "north", title: SUGGESTED } })
   expect(day.minted).toEqual([{ sessionId: "double-notes", for: "user", resources: ["s-notes", proposalId], epoch: grantEpochOf(claim),
-    operations: ["actions.day.doubleBrief", "actions.day.recordDoubleDecision", "actions.workers.readWorkerTranscript", "actions.day.fileProposalTicket"], review: "issuer" } as never])
+    operations: ["actions.day.doubleBrief", "actions.day.recordDoubleDecision", "actions.workers.readWorkerTranscript", "actions.day.fileProposalTicket", "actions.workers.replyToWorker"], review: "issuer" } as never])
   expect(day.mail.map((each) => each.body).join("\n")).toContain(`proposal ${proposalId}`)
   expect(day.mail.every((each) => each.id === "double-notes")).toBe(true)
 

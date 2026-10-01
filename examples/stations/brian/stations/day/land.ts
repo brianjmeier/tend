@@ -46,10 +46,14 @@ const isRef = (ref: PrRef) => (item: PrItem): boolean => item.number === ref.num
 export const standingLandOf = (ref: PrRef, feed: PrFeed): PrLand | undefined =>
   feed.status === "missing" || feed.repository !== ref.repository ? undefined : feed.lands.find((land) => land.root === ref.number)
 
+/** A pull request still open or merged: one closed without merging is never a stack's or a land's (2026-10-01). */
+export const isNotClosed = (item: PrItem): boolean => item.isClosed !== true
+
 const stackOf = (ref: PrRef, feed: PrFeed): PrItem[] => {
-  const root = feed.items.find(isRef(ref))
+  const open = feed.items.filter(isNotClosed)
+  const root = open.find(isRef(ref))
   if (root === undefined) return []
-  const stack = feed.items.filter((item) => item.repository === ref.repository && item.stack.root === root.number)
+  const stack = open.filter((item) => item.repository === ref.repository && item.stack.root === root.number)
   if (root.stack.position !== 0 || stack.length < 2) return [root]
   return [...stack].sort((left, right) => left.stack.position - right.stack.position)
 }
