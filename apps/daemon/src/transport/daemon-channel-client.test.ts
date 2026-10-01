@@ -2172,3 +2172,42 @@ test("without a bulk lane a bulk call rides the one forward", async () => {
   expect(await client.rpc("host.sync", { files: [] }, { lane: "bulk" })).toEqual({ ok: true })
   expect(sockets).toEqual(["/tmp/local.sock"])
 })
+
+test("a second consecutive upload deadline retires the bulk generation, an answered upload between them does not", async () => {
+  const clock = testClock()
+  const bulkReports: number[] = []
+  const interactiveReports: number[] = []
+  let answers = false
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", timers: clock.timers, now: clock.now, report: () => {},
+    transportFailure: { snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
+    bulk: {
+      socketPath: "/tmp/interactive.bulk.sock",
+      open: async () => {},
+      transportFailure: { snapshot: () => 11, report: generation => { bulkReports.push(generation) } },
+    },
+    fetch: async (_url, init) => {
+      if (answers) return Response.json({ ok: true })
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
+      })
+    },
+  })
+  const upload = async () => {
+    const pending = client.rpc("host.sync", { files: [] }, { lane: "bulk", deadlineMs: 60_000 }).catch(error => error)
+    await new Promise(resolve => setImmediate(resolve))
+    await clock.advance(60_000)
+    return pending
+  }
+
+  expect((await upload() as MachineUnavailable).reason).toBe("deadline")
+  answers = true
+  expect(await upload()).toEqual({ ok: true })
+  answers = false
+  expect((await upload() as MachineUnavailable).reason).toBe("deadline")
+  expect(bulkReports).toEqual([])
+  expect((await upload() as MachineUnavailable).reason).toBe("deadline")
+  expect(bulkReports).toEqual([11])
+  expect(interactiveReports).toEqual([])
+  expect(clock.pending()).toEqual([])
+})

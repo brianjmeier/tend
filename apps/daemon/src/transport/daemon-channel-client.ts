@@ -376,6 +376,7 @@ const DAEMON_REQUEST_TIMEOUT_MS = 5_000
 // Activation may evaluate and build a view through two bounded discovery jobs.
 const HOST_ACTIVATION_TIMEOUT_MS = 5 * 60_000
 const INDEPENDENT_DEADLINES_TO_PROBE = 3
+const BULK_DEADLINES_TO_RETIRE = 2
 const IDLE_READ_TIMEOUT_MS = 5 * 60_000
 const CHANNEL_DEADLINE = new Error("the channel request timed out")
 
@@ -406,6 +407,9 @@ export const createDaemonChannelClient = (options: {
   readonly timers?: Timers
   /** Clock for the short window of independent deadline evidence. */
   readonly now?: () => number
+  /** A lane carrying one kind of call retires its generation after this many
+   *  consecutive deadlines, without the distinct-path probe. */
+  readonly deadlinesToRetire?: number
   readonly bulk?: {
     readonly socketPath: string
     open(): Promise<void>
@@ -429,6 +433,7 @@ export const createDaemonChannelClient = (options: {
       client: createDaemonChannelClient({
         ...shared,
         socketPath: bulk.socketPath,
+        deadlinesToRetire: BULK_DEADLINES_TO_RETIRE,
         ...(bulk.transportFailure === undefined ? {} : { transportFailure: bulk.transportFailure }),
       }),
     }
@@ -487,11 +492,13 @@ export const createDaemonChannelClient = (options: {
   let deadlineProbe: DeadlineProbe | undefined
   let successEpoch = 0
   let reportedDeadlineGeneration: number | undefined
+  let consecutiveDeadlines: { generation: number; count: number } | undefined
 
   const resetDeadlineEvidence = (generation: number | undefined): void => {
     if (generation === undefined || options.transportFailure?.snapshot() !== generation) return
     successEpoch += 1
     deadlineEvidence = undefined
+    consecutiveDeadlines = undefined
     reportedDeadlineGeneration = undefined
     if (deadlineProbe !== undefined && deadlineProbe.generation <= generation) deadlineProbe.controller.abort()
   }
@@ -627,9 +634,23 @@ export const createDaemonChannelClient = (options: {
     }
   }
 
+  const retireAfterConsecutiveDeadlines = (generation: number, deadlinesToRetire: number): void => {
+    if (consecutiveDeadlines?.generation !== generation) consecutiveDeadlines = { generation, count: 0 }
+    consecutiveDeadlines.count += 1
+    if (consecutiveDeadlines.count < deadlinesToRetire) return
+    consecutiveDeadlines = undefined
+    reportedDeadlineGeneration = generation
+    report(`[tend] the bulk lane of "${options.machineId}" missed ${deadlinesToRetire} consecutive deadlines; retiring transport generation ${generation}.`)
+    reportTransportFailure(generation)
+  }
+
   const observeUnaryDeadline = async (path: string, generation: number | undefined, callerSignal?: AbortSignal): Promise<void> => {
     if (generation === undefined || callerSignal?.aborted || options.transportFailure?.snapshot() !== generation ||
         reportedDeadlineGeneration === generation) return
+    if (options.deadlinesToRetire !== undefined) {
+      retireAfterConsecutiveDeadlines(generation, options.deadlinesToRetire)
+      return
+    }
     const instant = now()
     if (deadlineEvidence === undefined || deadlineEvidence.generation !== generation ||
         instant < deadlineEvidence.firstAt || instant - deadlineEvidence.firstAt > requestTimeoutMs * 6) {
