@@ -82,6 +82,13 @@ fn origin_admitted(origin: Option<&str>, site: Option<&str>, expected: &str, tru
     origin.is_none_or(|origin| origin == expected) && site.is_none_or(|site| matches!(site, "same-origin" | "none"))
 }
 
+/// The launcher (tauri.localhost) enters the page by a top-level navigation,
+/// which is cross-site by definition. A document load of the page is admitted
+/// from anywhere; the API under /v1 never is.
+fn page_navigation(method: &str, path: &str, mode: Option<&str>, destination: Option<&str>) -> bool {
+    method == "GET" && mode == Some("navigate") && destination == Some("document") && path != "/v1" && !path.starts_with("/v1/")
+}
+
 fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> Response<Body> {
     if files.is_empty() {
         return plain(StatusCode::SERVICE_UNAVAILABLE, "This native build has no trusted mobile app.");
@@ -294,9 +301,10 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
     let path = request.uri().path_and_query().map(|pq| pq.as_str().to_string()).unwrap_or_else(|| "/".to_string());
     let machine_route = if keeper.serves_home() { None } else { Some(machine_route(&method, &path)) };
     let trusted_asset = machine_route == Some(MachineRoute::TrustedAsset);
-    if request.headers().get("host").and_then(|value| value.to_str().ok()) != Some(host.as_str()) ||
-        !origin_admitted(request.headers().get("origin").and_then(|value| value.to_str().ok()),
-            request.headers().get("sec-fetch-site").and_then(|value| value.to_str().ok()), &origin, trusted_asset) {
+    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok());
+    let admitted = origin_admitted(header("origin"), header("sec-fetch-site"), &origin, trusted_asset) ||
+        page_navigation(&method, request.uri().path(), header("sec-fetch-mode"), header("sec-fetch-dest"));
+    if header("host") != Some(host.as_str()) || !admitted {
         return Ok(plain(StatusCode::FORBIDDEN, "The request does not belong to this local connection origin."));
     }
     if request.headers().contains_key("service-worker") {
@@ -423,6 +431,18 @@ mod tests {
         assert!(origin_admitted(Some("null"), Some("cross-site"), local, true));
         assert!(!origin_admitted(Some("null"), Some("cross-site"), local, false));
         assert!(!origin_admitted(Some("https://evil.test"), Some("cross-site"), local, true));
+    }
+
+    #[test]
+    fn the_launcher_enters_the_page_by_navigation_but_never_the_api() {
+        assert!(page_navigation("GET", "/", Some("navigate"), Some("document")));
+        assert!(page_navigation("GET", "/assets/app.js", Some("navigate"), Some("document")));
+        assert!(!page_navigation("GET", "/v1/health", Some("navigate"), Some("document")));
+        assert!(!page_navigation("GET", "/v1", Some("navigate"), Some("document")));
+        assert!(!page_navigation("POST", "/", Some("navigate"), Some("document")));
+        assert!(!page_navigation("GET", "/", Some("cors"), Some("empty")));
+        assert!(!page_navigation("GET", "/", Some("navigate"), Some("iframe")));
+        assert!(!page_navigation("GET", "/", None, None));
     }
 
     #[tokio::test]
