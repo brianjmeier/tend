@@ -7649,6 +7649,24 @@ describe("a usage limit", () => {
     await host.kill(id)
   }, 20_000)
 
+  test("mail refused mid-turn never takes the place of the prompt the limit refused", async () => {
+    const limited = limitedAgent("fake-a", SPENT)
+    const source: AgentProgram = Object.freeze({ ...limited, transport: { ...limited.transport, modes: [] } })
+    const { policy } = policyOf([source, plainAgent("fake-b")])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Mail", program: source }, "first attempt")
+    const refused = `sleep, ${CUE}`
+    await host.prompt(id, { message: refused })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn the limit refuses")
+    expect(await host.deliverMail(id, "a word from a peer").then(() => "delivered", (error: Error) => error.message)).toContain("no queued delivery mode")
+    await host.abort(id)
+    const lines = await sessionLinesOf(writer, id, "fake-b", 4)
+    expect(lines[3]!.who).toBe("user")
+    expect(lines[3]!.text).toBe(refused)
+    await host.kill(id)
+  }, 20_000)
+
   test("a spent limit that names no reset holds its program and account for the window's length", async () => {
     const source = limitedAgent("fake-a", { window: "seven_day", exhausted: true, detail: "rejected" })
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])

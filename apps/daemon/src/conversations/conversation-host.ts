@@ -3118,8 +3118,8 @@ export const createConversationHost = (options: {
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
     return withGate(id, async () => {
       const live = requireRunning(id)
-      live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
       await promptLive(live, input, true)
+      live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
     })
   }
 
@@ -3280,19 +3280,22 @@ export const createConversationHost = (options: {
       speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
     }
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
-    entry.lastPrompt = { message }
     const queued = (entry.transport.modes ?? []).find(mode => mode.queued === true)
     const steering = delivery === "queue" ? undefined : steeringModeOf(entry.transport)
     const midTurn = steering ?? queued
     let refusal: string | undefined
     if (entry.state.status !== "running") {
       const outcome = await sendPrompt(entry, { kind: "prompt", message })
-      if (outcome.kind === "accepted") return
+      if (outcome.kind === "accepted") {
+        entry.lastPrompt = { message }
+        return
+      }
       refusal = outcome.message
     }
     if (midTurn === undefined) speakably(refusal ?? "The conversation is mid-turn and its program declares no queued delivery mode.")
     const outcome = await sendPrompt(entry, { kind: "prompt", message, mode: midTurn.id })
     if (outcome.kind === "refused") speakably(outcome.message)
+    entry.lastPrompt = { message }
     })
 
   const transportOf = (id: string): ConversationTransport | undefined => {
