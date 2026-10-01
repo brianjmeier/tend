@@ -166,11 +166,15 @@ export const workflowRecords = (options: { root?: string } = {}) => {
 			if (record === null) throw new Error(`No workflow record for session "${owner}".`);
 			return write(change(record));
 		},
-		/** Every record under the root, owner order; one that will not read costs only itself. */
+		/** Every record under the root, owner order; one that will not read costs
+		 *  only itself, and a version-1 record is let go, its tree with it. */
 		all: async (): Promise<WorkflowRecord[]> => {
 			const names = await quietly(readdir(root));
 			if (names === undefined) return [];
-			const loaded = await Promise.all(names.filter((name) => name.endsWith(".json")).sort().map((name) => loadRecord(join(root, name))));
+			const files = names.filter((name) => name.endsWith(".json")).sort();
+			const loaded = await Promise.all(files.map((name) => loadRecord(join(root, name))));
+			const retired = files.filter((_, index) => loaded[index]!.ok && (loaded[index] as { value: File | null }).value === null);
+			await Promise.all(retired.map((name) => quietly(Promise.all([rm(join(root, name), { force: true }), rm(join(root, name.slice(0, -".json".length)), { recursive: true, force: true })]))));
 			return loaded.flatMap((each) => (each.ok && each.value !== null ? [each.value.workflow] : []));
 		},
 		remove: async (owner: string): Promise<void> => {

@@ -21,6 +21,9 @@ import type { WorkerDone } from "./view-model-rows";
  * agent's cue. A Worker without a workspace has no Files, and the desk says
  * so.
  */
+/** The Worker desks standing now, by staged session. */
+const deskCounts = new Map<string, number>();
+
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions } = props;
 	useAskSettlementDraw(draw, sessions);
@@ -29,20 +32,20 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const sessionsRef = useRef(sessions);
 	sessionsRef.current = sessions;
 	/* Leaving a New worker draft unsent rests it: its program stops, its
-	   words wait for New worker to reopen it. A remount — a relayout, a
-	   reloaded bundle — is not leaving: the draft still standing in the page
-	   a moment later keeps running. */
+	   words wait for New worker to reopen it. A desk that stands again in the
+	   same commit — a relayout, a second pane — is not leaving. */
 	const staged = sessionOfKey(props.staged) ?? props.staged;
 	useEffect(() => {
+		deskCounts.set(staged, (deskCounts.get(staged) ?? 0) + 1);
 		return () => {
+			deskCounts.set(staged, (deskCounts.get(staged) ?? 1) - 1);
 			const session = sessionsRef.current.find((candidate) => candidate.id === staged);
 			const slot = session?.unlisted === true ? slotFromDisplayName(session.displayName) : undefined;
 			if (slot === undefined) return;
 			const dispatch = dispatchRef.current;
 			window.setTimeout(() => {
-				if (document.querySelector(`[data-draft-session="${staged}"]`) !== null) return;
-				restDraft(dispatch, slot);
-			}, 1_000);
+				if ((deskCounts.get(staged) ?? 0) === 0) restDraft(dispatch, slot);
+			}, 0);
 		};
 	}, [staged]);
 	/* The shell lends a new dispatcher on each snapshot. Keep the component
@@ -83,8 +86,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 			{worker?.done === undefined ? null : <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />}
 		</>;
 	};
-	const isDraft = sessions.some((session) => session.id === staged && session.unlisted === true);
-	return <div className="contents" {...(isDraft ? { "data-draft-session": staged } : {})}><WorkerDesk {...props} Conversation={WorkerConversation} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} /></div>;
+	return <WorkerDesk {...props} Conversation={WorkerConversation} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} />;
 }
 
 /** A New worker draft's one decision above its words: where it works. A

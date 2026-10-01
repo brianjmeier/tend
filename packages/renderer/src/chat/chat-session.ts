@@ -1193,6 +1193,15 @@ export const createChatController = (
 
   const isHolding = (): boolean => model.busy !== null || configuring > 0 || !model.synced
 
+  /** A conversation lost before it ever synced cannot take what waited for
+   *  it: those words stand as not delivered, with Retry, never held unseen. */
+  const failUnsyncedHolds = (): void => {
+    if (model.synced || whileBusy.length === 0) return
+    for (const held of whileBusy) outgoing.failed(held, new Error("The conversation did not connect."))
+    whileBusy = []
+    publishNow()
+  }
+
   const drainWhileBusy = (): void => {
     if (stopped || drainingBusy || isHolding() || whileBusy.length === 0) return
     drainingBusy = true
@@ -1470,6 +1479,7 @@ export const createChatController = (
       if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null }
       unsubscribe()
       model = { ...model, connection: "lost" }
+      failUnsyncedHolds()
       notice("error", detail)
     },
     onClosed: () => {
@@ -1478,6 +1488,7 @@ export const createChatController = (
       consecutiveFailures += 1
       if (consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER) {
         model = { ...model, connection: "lost" }
+        failUnsyncedHolds()
         publish()
       }
       /* A brief network or daemon hand-off is ordinary: retry immediately,

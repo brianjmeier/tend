@@ -232,3 +232,39 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 	reloaded.discard(refused);
 	expect(store.read(refused.handoff!)).toBeNull();
 });
+
+test("an orchestrator removed by any path — an app-side archive, a delete, an orphan retirement — brings its sub-Workers home before its nodes go", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await land(f, "slot-v", "sess-v", "review");
+	await f.actions.removed(f.tend, OWNER);
+	expect(f.moves.at(-1)).toEqual({ id: "sess-v", to: "workers" });
+	expect(f.released.sort()).toEqual(["research", "build", "review"].map((node) => nodeStationId(OWNER, node)).sort());
+	expect(await f.records.read(OWNER)).toBeNull();
+});
+
+test("a next whose move is refused stores no handoff that nobody received", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	Object.assign((f.tend as unknown as { sessions: object }).sessions, { move: async () => { throw new Error("The station refused the move."); } });
+	await expect(f.actions.next.run(f.tend, { node: "build", handoff: { name: "findings", text: "focus.ts" } } as never, props("sess-r"))).rejects.toThrow("refused the move");
+	const stored = (() => { try { return readdirSync(f.records.handoffs(OWNER)); } catch { return []; } })();
+	expect(stored).toEqual([]);
+});
+
+test("a version-1 workflow record and its tree are let go: by the sweep that reads every record, and by its owner leaving", async () => {
+	const { mkdirSync, writeFileSync, existsSync } = await import("node:fs");
+	const f = fixture();
+	mkdirSync(f.records.root, { recursive: true });
+	const old = join(f.records.root, "sess-old.json");
+	writeFileSync(old, JSON.stringify({ version: 1, workflow: { owner: "sess-old" } }));
+	mkdirSync(join(f.records.root, "sess-old", "nodes"), { recursive: true });
+	expect(await f.records.all()).toEqual([]);
+	expect(existsSync(old)).toBe(false);
+	expect(existsSync(join(f.records.root, "sess-old"))).toBe(false);
+
+	writeFileSync(join(f.records.root, `${OWNER}.json`), JSON.stringify({ version: 1, workflow: { owner: OWNER } }));
+	await f.actions.removed(f.tend, OWNER);
+	expect(existsSync(join(f.records.root, `${OWNER}.json`))).toBe(false);
+});

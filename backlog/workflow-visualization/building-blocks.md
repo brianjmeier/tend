@@ -1,6 +1,6 @@
 # Workflows from the blocks we already have
 
-Status: proposal, 2026-09-30. Nothing here is built. Brian's ask: organise the
+Status: built on PR #445 (2026-09-30). Brian's ask: organise the
 concepts as a glossary, and show how workflows use the same building blocks
 instead of reinventing them.
 

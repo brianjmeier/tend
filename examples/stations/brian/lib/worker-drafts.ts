@@ -31,6 +31,8 @@ export interface DraftTend {
 }
 
 const isDraftEntry = (entry: RosterEntry): boolean => entry.provisional === true;
+/** A draft no one can come back to: its launch failed, or its session was archived from its pane. */
+const isSpentDraft = (entry: RosterEntry): boolean => isDraftEntry(entry) && (entry.launchFailure !== undefined || entry.archived === true);
 
 export const createWorkerDrafts = ({
 	roster,
@@ -57,7 +59,7 @@ export const createWorkerDrafts = ({
 	 *  on the board, or its launch under way: answered at once, its words
 	 *  where they were, while its program stands again behind the answer. */
 	const reopen = async (tend: DraftTend, ctx: WorkerStation): Promise<{ slot: string; sessionId?: string } | undefined> => {
-		const drafts = (await roster.entries()).filter(isDraftEntry).reverse();
+		const drafts = (await roster.entries()).filter((entry) => isDraftEntry(entry) && !isSpentDraft(entry)).reverse();
 		const entry = drafts.find((candidate) => candidate.sessionId === undefined || sessionOf(ctx, candidate) !== undefined);
 		const session = entry === undefined ? undefined : sessionOf(ctx, entry);
 		if (entry === undefined) return undefined;
@@ -101,12 +103,16 @@ export const createWorkerDrafts = ({
 		return true;
 	};
 
-	/** An unlisted session no draft owns — one a restart left behind
-	 *  mid-spawn — is let go; drafts themselves wait to be sent or let go. */
+	/** A spent draft — its launch failed, or it was archived from its pane —
+	 *  is let go, and an unlisted session no draft owns — one a restart left
+	 *  behind mid-spawn — is let go; every other draft waits to be sent or
+	 *  let go by the person. */
 	const reap = async (tend: DraftTend, ctx: WorkerStation): Promise<void> => {
 		const unlisted = ctx.sessions.filter((session) => session.unlisted === true);
+		const standing = await roster.entries();
+		for (const entry of standing.filter(isSpentDraft)) await quietly(discard(tend, ctx, entry.slot));
 		if (unlisted.length === 0) return;
-		const drafts = (await roster.entries()).filter(isDraftEntry);
+		const drafts = standing.filter((entry) => isDraftEntry(entry) && !isSpentDraft(entry));
 		const isOwned = (session: WorkerSession): boolean =>
 			drafts.some((entry) => entry.sessionId === session.id || (entry.sessionId === undefined && entry.slot === slotFromDisplayName(session.displayName)));
 		await Promise.all(unlisted.filter((session) => !isOwned(session)).map((session) => quietly(letGo(tend, session.id))));

@@ -219,6 +219,22 @@ test("words sent before the conversation syncs wait as sent and go out on its fi
   w.controller.stop()
 })
 
+test("words held for a conversation that is lost before it ever syncs stand as not delivered, never held unseen", async () => {
+  const w = world()
+  w.controller.draft("hello early")
+  await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
+  expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
+  for (let attempt = 0; attempt < 20 && w.controller.getModel().connection !== "lost"; attempt += 1) {
+    w.close()
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  expect(w.controller.getModel().connection).toBe("lost")
+  w.flush()
+  expect(userRows(w).map(row => row.delivery)).toEqual(["failed"])
+  expect(w.prompts).toHaveLength(0)
+  w.controller.stop()
+})
+
 test("words sent while the program switches wait for the new program instead of failing with the old one", async () => {
   const switched = Promise.withResolvers<void>()
   const w = world({ configure: () => switched.promise })

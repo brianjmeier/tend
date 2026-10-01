@@ -292,7 +292,9 @@ amendment, 2026-09-03; show and rest joined by amendment, 2026-09-30):
   Workers starts a New worker this way before its first word
 - rest a conversation (amendment, 2026-09-30): its program stops; the
   session stays on its board with its record and words, revivable — not an
-  ending. Workers rests a New worker draft the person stepped away from
+  ending. Workers rests a New worker draft the person stepped away from;
+  the draft and its clone stay until it is sent or discarded — nothing ages
+  it out
 - send a message to a session
 - open, settle and forget a request between stations (amendment,
   2026-09-23; SDK-08)

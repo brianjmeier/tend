@@ -338,9 +338,10 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 			if (to === null) throw new Error(`This workflow has no node "${input.node}".`);
 			if (to.id === from.id) throw new Error(`You already stand in "${to.id}".`);
 			const carriage = carriageOf(record, from, to, input.handoff);
-			const stored = carriage === null ? null : store(record.owner, carriage, session);
 			const at = now();
 			await moveIn(tend, record.owner, to, session, (held) => withTaken(withNode(held, from.id, (node) => left(node, session, at, input.outcome)), from.id, to.id, session, at, arrowShapeId(held, from.id, to.id)));
+			/* Stored once the move stood: a refused move leaves no handoff nobody received. */
+			const stored = carriage === null ? null : store(record.owner, carriage, session);
 			if (stored !== null) await deliver(tend, record.owner, stored, session);
 			return { node: to.id, title: to.title, prompt: to.prompt };
 		},
@@ -444,13 +445,15 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		return record === null ? [] : record.nodes.flatMap(occupantsOf);
 	};
 
-	/** A Worker leaving the canvas: its own workflow goes, stations and all; a stay it had open closes. */
+	/** A Worker leaving the canvas, by whatever path: the sub-Workers standing
+	 *  in its own workflow come home, then that workflow goes, stations and
+	 *  all; a stay it had open closes. */
 	const removed = async (tend: Handle, session: string): Promise<void> => {
 		const own = await io.records.read(session);
-		if (own !== null) {
-			for (const node of own.nodes) await quietly(tend.stations.release({ stationId: nodeStationId(session, node.id) }));
-			await io.records.remove(session);
-		}
+		for (const occupant of own?.nodes.flatMap(occupantsOf) ?? []) await quietly(comeHome(tend, occupant));
+		for (const node of own?.nodes ?? []) await quietly(tend.stations.release({ stationId: nodeStationId(session, node.id) }));
+		/* Whatever stands under its name goes — a version-1 record that reads as none included. */
+		await io.records.remove(session);
 		const standing = await standingAnywhere(session);
 		if (standing === null) return;
 		const record = await io.records.update(standing.record.owner, (held) => withNode(held, standing.node.id, (node) => left(node, session, now(), "archived")));

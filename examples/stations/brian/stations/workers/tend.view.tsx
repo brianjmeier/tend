@@ -340,10 +340,15 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	};
 	useEffect(() => {
 		const standing = draftSessionOf(sessions, awaited?.slot ?? null);
+		const failure = draw?.drafts?.find((draft) => draft.slot === awaited?.slot)?.failure;
+		if (failure !== undefined) {
+			setAwaited(null);
+			setClearError(failure);
+		}
 		if (standing === undefined) return;
 		setAwaited(null);
 		openDesk(standing.id, awaited?.words);
-	}, [awaited, sessions]);
+	}, [awaited, sessions, draw?.drafts]);
 	const handledIntake = useRef<number | null>(null);
 	useEffect(() => {
 		if (intakeRequest === undefined) {

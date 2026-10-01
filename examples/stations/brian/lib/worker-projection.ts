@@ -89,7 +89,7 @@ export type WorkersProjection = {
 	cleanupFailures: CleanupFailure[];
 };
 
-export type WorkerDraft = { slot: string; workspace: WorkerLaunchWorkspace };
+export type WorkerDraft = { slot: string; workspace: WorkerLaunchWorkspace; failure?: string };
 
 const MIGRATED_PREFIX = "migrated:";
 const MAX_DEPTH = 32;
@@ -376,7 +376,7 @@ export const projectWorkers = (
 		workers,
 		drafts: entries.flatMap((entry) => {
 			const workspace = (entry.launch ?? entry.recipe)?.workspace;
-			return entry.provisional === true && workspace !== undefined ? [{ slot: entry.slot, workspace }] : [];
+			return entry.provisional === true && workspace !== undefined ? [{ slot: entry.slot, workspace, ...(entry.launchFailure === undefined ? {} : { failure: entry.launchFailure.message }) }] : [];
 		}),
 		ungrouped: unmigrated.filter((session) => !isRostered(session) && session.unlisted !== true).map((session) => session.id),
 		cleanupFailures: [...cleanupFailures],

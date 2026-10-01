@@ -227,6 +227,19 @@ describe("whether a clone is in use", () => {
 	});
 });
 
+describe("a New worker draft", () => {
+	test("archived from its pane takes its clone with it, as a delete would", async () => {
+		const { lifecycle, discarded, roster, tend } = await standing(
+			[entry("d", { sessionId: "sess-d", provisional: true })],
+			[],
+			(slot, discard) => (discard ? null : dirtyFor(slot)),
+		);
+		await lifecycle.remove(tend, { reason: "archive", session: { id: "sess-d", displayName: "worker:d · New worker", alive: false } }, { sessions: [] });
+		expect(discarded).toEqual(["d"]);
+		expect((await roster.entries()).find((each) => each.slot === "d")!.cloneRetention).toBeUndefined();
+	});
+});
+
 /* The naming controller reads only what a conversation said. A transcript of
    notes and thinking alone is never spoken, so the lane is left unnamed. */
 describe("the naming controller", () => {

@@ -3456,7 +3456,9 @@ export const startStationHosting = (options: {
         state.entryPath = join(canonical, STATION_ENTRY_FILENAME)
         state.fingerprint = fingerprint
         try {
-          seedOwned(state, canonical, fingerprint, await buildOwned(canonical, record.stationId, fingerprint))
+          const built = await buildOwned(canonical, record.stationId, fingerprint)
+          requireOwnersMachine(built.config, record.owner.stationId)
+          seedOwned(state, canonical, fingerprint, built)
         } catch (error) {
           state.failed = { fingerprint: fingerprint.activation, message: failureMessage(error, "The reload failed.") }
         }

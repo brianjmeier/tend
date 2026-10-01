@@ -424,9 +424,6 @@ export const createWorkersStation = (
 				/* An archived Worker's monitors go with it, best-effort, before
 				   the clone is reclaimed. */
 				await quietly(monitorActions.dismissed(event.session.id));
-				/* The sub-Workers standing in its workflow's nodes come home
-				   before the nodes go, so the cascade below finds them here. */
-				for (const sessionId of (await quietly(workflows.standingUnder(event.session.id))) ?? []) await quietly(workflows.comeHome(tend, sessionId));
 				await quietly(workflows.removed(tend, event.session.id));
 				/* A handoff to PRs it had not yet taken is withdrawn, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));

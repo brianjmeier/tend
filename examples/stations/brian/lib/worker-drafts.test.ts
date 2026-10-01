@@ -107,3 +107,16 @@ test("words typed before the session stood become the draft's composer draft", a
 	expect(w.calls).toEqual(["draft sess-a half a thought"]);
 	await expect(w.drafts.hold(w.tend, "sess-z", "x")).rejects.toThrow(/no New worker draft/);
 });
+
+test("a draft whose launch failed, or whose session was archived from its pane, is never reopened and is let go by the reap", async () => {
+	const failed = { ...draft("failed"), launchFailure: { at: "2026-09-30T12:00:00.000Z", message: "origin unreachable" } };
+	const archived = { ...draft("archived", "sess-archived"), archived: true };
+	const w = world([draft("kept", "sess-kept"), failed, archived]);
+	const ctx = { sessions: [w.session("sess-kept", "worker:kept · New worker")] };
+	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "kept", sessionId: "sess-kept" });
+	await w.drafts.reap(w.tend, ctx);
+	expect(w.entries().map((entry) => entry.slot)).toEqual(["kept"]);
+	expect(w.discardedPending).toEqual(["failed"]);
+	expect(w.calls).toEqual([]);
+	expect(await world([failed]).drafts.reopen(w.tend, { sessions: [] })).toBeUndefined();
+});
