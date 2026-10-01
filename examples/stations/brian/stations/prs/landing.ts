@@ -161,7 +161,7 @@ const FILE_VERSION = 2
 export const landsText = (lands: Map<number, LandIntent>): string => JSON.stringify({ version: FILE_VERSION, lands: [...lands.values()] })
 
 const INVALID = "Invalid PR land file."
-const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+export const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
 const isPrs = (value: unknown): value is number[] => Array.isArray(value) && value.every(isPr)
 const isMember = (value: unknown): boolean => {
   const member = value as LandMember

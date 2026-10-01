@@ -248,6 +248,21 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
+  const settleEachPending = async (standing: Store, pass: RequestPass, requests: readonly ContextRequest[], answerOf: (request: ContextRequest) => Promise<Answer<unknown>>) => {
+    for (const request of requests) {
+      if (await isStillPending(pass.tend.requests, request.id)) {
+        let answer: Answer<unknown>
+        try {
+          answer = await answerOf(request)
+        } catch (error) {
+          answer = { refusal: messageOf(error) }
+        }
+        if ("result" in answer) standing.quicken()
+        await settle(pass, request.id, answer)
+      }
+    }
+  }
+
   /** Day's undo of what had Backlog file a ticket: the ticket removed from the source and the spec conversation on it archived, only when Backlog filed it for Day (withdraw.ts). */
   const settleWithdraws = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {
     const tend = pass.tend as BacklogTend
@@ -260,34 +275,13 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         throw new Error(`Deleted ${key} on ${standing.io.tickets.name}, but its spec conversation did not close: ${messageOf(error)}`)
       }
     }
-    for (const request of waiting(pass, WITHDRAW_TICKET, carried)) {
-      if (await isStillPending(pass.tend.requests, request.id)) {
-        let answer: Answer<unknown>
-        try {
-          answer = await answerWithdraw(request, { asker: dayId, filed, remove: (key) => standing.io.tickets.remove(key), closeConversation })
-        } catch (error) {
-          answer = { refusal: messageOf(error) }
-        }
-        if ("result" in answer) standing.quicken()
-        await settle(pass, request.id, answer)
-      }
-    }
+    await settleEachPending(standing, pass, waiting(pass, WITHDRAW_TICKET, carried), (request) => answerWithdraw(request, { asker: dayId, filed, remove: (key) => standing.io.tickets.remove(key), closeConversation }))
   }
 
   /** Day's unblock, on Brian's word there, and its undo, reblock — unblocks first, so a reblock asked in the same pass lands after (unblock.ts). */
   const settleBlocking = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
-    for (const request of [...waiting(pass, UNBLOCK, carried), ...waiting(pass, REBLOCK, carried)]) {
-      if (await isStillPending(pass.tend.requests, request.id)) {
-        let answer: Answer<unknown>
-        try {
-          answer = await answerBlocking(request, { asker: dayId, unblock: (key, blockedBy) => standing.io.tickets.unblock(key, blockedBy), block: (key, blockedBy) => standing.io.tickets.block(key, blockedBy) })
-        } catch (error) {
-          answer = { refusal: messageOf(error) }
-        }
-        if ("result" in answer) standing.quicken()
-        await settle(pass, request.id, answer)
-      }
-    }
+    const tickets = standing.io.tickets
+    await settleEachPending(standing, pass, [...waiting(pass, UNBLOCK, carried), ...waiting(pass, REBLOCK, carried)], (request) => answerBlocking(request, { asker: dayId, unblock: tickets.unblock, block: tickets.block }))
   }
 
   /** A spec conversation that wrote a new ticket wears it from now on: nested under its row, found again by Spec with me. */

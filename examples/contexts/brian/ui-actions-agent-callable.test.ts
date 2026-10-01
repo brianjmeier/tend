@@ -70,11 +70,12 @@ const viewSources = (station: Station): string[] => {
 	const pending = [join(import.meta.dir, "contexts", station, "tend.view.tsx")]
 	while (pending.length > 0) {
 		const file = pending.pop()!
-		if (seen.has(file)) continue
-		seen.add(file)
-		const transpiler = file.endsWith(".tsx") ? tsx : ts
-		const imports = transpiler.scanImports(readFileSync(file, "utf8")).filter((entry) => entry.path.startsWith("."))
-		pending.push(...imports.flatMap((entry) => resolvedImport(file, entry.path) ?? []))
+		if (!seen.has(file)) {
+			seen.add(file)
+			const transpiler = file.endsWith(".tsx") ? tsx : ts
+			const imports = transpiler.scanImports(readFileSync(file, "utf8")).filter((entry) => entry.path.startsWith("."))
+			pending.push(...imports.flatMap((entry) => resolvedImport(file, entry.path) ?? []))
+		}
 	}
 	return [...seen]
 }
@@ -116,7 +117,8 @@ for (const station of STATIONS) describe(station, () => {
 		const ui = await uiActionsOf(station)
 		const exempt = [...Object.keys(PERSON_ONLY[station]), ...Object.keys(AWAITING_RULING[station])]
 		expect(exempt.filter((name) => !ui.includes(name) || isAgentCallable(actions[name]!))).toEqual([])
-		const unspelled = Object.keys(NOT_A_DISPATCH[station]).filter((name) => actions[name] === undefined || viewSources(station).every((file) => !isSpelled(readFileSync(file, "utf8"), name)))
+		const sources = viewSources(station).map((file) => readFileSync(file, "utf8"))
+		const unspelled = Object.keys(NOT_A_DISPATCH[station]).filter((name) => actions[name] === undefined || sources.every((source) => !isSpelled(source, name)))
 		expect(unspelled).toEqual([])
 	})
 })

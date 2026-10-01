@@ -9,7 +9,7 @@ import { makeLaneStore, Resting, type Acting, type Source, type StoreState as La
 import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
-import { endedWordsOf, endOf, intakeOf, landsText, mergedRowOf, publishedOf, readLands, selfArmedOf, standingsOf, wordsOf, type Disarm, type LandEnd, type LandIntent, type Standing } from "./landing"
+import { endedWordsOf, endOf, intakeOf, isPr, landsText, mergedRowOf, publishedOf, readLands, selfArmedOf, standingsOf, wordsOf, type Disarm, type LandEnd, type LandIntent, type Standing } from "./landing"
 import type { PrLand, PrSession } from "./lib/pr-items"
 import { sessionsPublishedOf, type ClosedItem } from "./published"
 
@@ -111,9 +111,8 @@ type ClosedHere = { closing: Closing[]; kept: Kept[] }
 const NOTHING_CLOSED_HERE: ClosedHere = { closing: [], kept: [] }
 const closedHerePath = (statePath: string) => `${statePath}.closed-here.json`
 const closedHereText = (closedHere: ClosedHere) => JSON.stringify({ version: 1, ...closedHere })
-const isPrNumber = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) > 0
-const isClosing = (value: Closing): boolean => isPrNumber(value?.pr) && typeof value.isSeenClosed === "boolean"
-const isKept = (value: Kept): boolean => isPrNumber(value?.pr) && typeof value.session === "string" && value.session !== ""
+const isClosing = (value: Closing): boolean => isPr(value?.pr) && typeof value.isSeenClosed === "boolean"
+const isKept = (value: Kept): boolean => isPr(value?.pr) && typeof value.session === "string" && value.session !== ""
 const readClosedHere = (text: string | null): ClosedHere => {
   if (text === null) return NOTHING_CLOSED_HERE
   const value = JSON.parse(text) as { version?: number } & Partial<ClosedHere>
