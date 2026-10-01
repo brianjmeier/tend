@@ -22,7 +22,7 @@
 /** Below this share of its context window a conversation is not compacted. */
 export const COMPACTION_FLOOR_PERCENT = 20
 
-/** A session as the station's props show it: whether its process is up, and the context share its program last reported. */
+/** A session as the station's props show it: whether its process is up, and the context-window share its program last reported. */
 export type CompactionTarget = { alive: boolean; conversation?: { contextPercent?: number } }
 
 export type CompactingSessions = {

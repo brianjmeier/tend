@@ -243,7 +243,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   `COMPACTION_FLOOR_PERCENT` (20%) of its window (`lib/cold-compaction.ts`):
   pi refuses anything smaller, Claude Code skips it silently, and Codex and
   OpenCode would spend a model call on it. The reading comes from the pass's
-  snapshot of the context's sessions, which a conversation restored from the
+  snapshot of the station's sessions, which a conversation restored from the
   archive in that same pass is not yet in: its size is unknown, so it is
   woken as it is, uncompacted.
   Integrate with tend#452, whose user-configured handoff strategy compacts
