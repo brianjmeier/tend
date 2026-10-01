@@ -125,7 +125,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 					});
 					return { id: worker.sessionId };
 				};
-				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate);
+				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate, { isKept: true });
 				return sessionOfProvided(provided, remembered, Date.now());
 			},
 			/* The daemon delivers mail only to a session on the board: an archived conversation comes back first. */

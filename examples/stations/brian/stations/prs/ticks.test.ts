@@ -1639,6 +1639,21 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		expect(started(tend)).toHaveLength(1);
 	});
 
+	test("a restore the daemon refuses refuses the start, said on the row: the side's conversation is never replaced, and the next tick restores it", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075)] });
+		await tend.tick();
+		tend.worker("sess-1", "archived");
+		tend.daemonRefusesRestoreOnce("the clone could not be reprovisioned");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect((await tend.remembered(3075)).session).toBe("sess-1");
+		expect(row(tend, 3075).refusal).toContain("the clone could not be reprovisioned");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(restored(tend)).toEqual(["sess-1"]);
+		expect(spoken(tend).at(-1)).toMatchObject({ session: "sess-1", words: expect.stringContaining("Fix PR #3075") });
+	});
+
 	test("a conversation idle past the prompt cache's five minutes is compacted before it is woken; a warm one is woken as it is", async () => {
 		const cold = await standing({ prs: [red(3260)] });
 		await cold.press.fix(3260);

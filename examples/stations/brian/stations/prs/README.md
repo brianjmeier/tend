@@ -214,7 +214,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   A start asks the daemon for the session, never memory alone
   (`lib/find-or-create-session.ts`): the remembered one when it is still on
   the board, the same one restored when it is in the archive, and a new one
-  only when the daemon has neither — a start always has a session to go on.
+  only when the daemon has neither. A restore the daemon refuses is the
+  start's refusal, said on the row: the side's conversation is never
+  replaced behind it.
 - **view.ts** — a PR's situation, read top-down from `SITUATIONS`: the first
   that holds gives the plate, the press standing on the row and the headline.
   `NEXT` is the first failing gate as the action; the four gates carry their

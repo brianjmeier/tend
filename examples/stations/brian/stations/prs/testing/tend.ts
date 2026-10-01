@@ -287,7 +287,7 @@ export const tendOf = async (world: World) => {
           await: async ({ session }: SessionAwaitInput): Promise<SessionAwaitAnswer> => (isOnBoard(session!.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
           restore: (id: string) => restoreFromArchive({ ...remembered!, id }),
         }
-        const provided = await findOrCreateSession(sessions, remembered?.id ?? null, create)
+        const provided = await findOrCreateSession(sessions, remembered?.id ?? null, create, { isKept: true })
         if (provided.how === "created") return { session: roster.get(provided.id)!, isNew: true }
         return sessionOfProvided(provided, remembered, nowMs)
       },

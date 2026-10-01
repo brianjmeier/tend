@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { findOrCreateSession, type SessionSource } from "./find-or-create-session"
 
-const daemon = (whereabouts: Record<string, "board" | "archive">) => {
+const daemon = (whereabouts: Record<string, "board" | "archive">, restoreRefusal: string | null = null) => {
 	const asked: string[] = []
 	const sessions: SessionSource = {
 		await: async ({ session }) => {
@@ -12,6 +12,7 @@ const daemon = (whereabouts: Record<string, "board" | "archive">) => {
 		restore: async (id) => {
 			asked.push(`restore ${id}`)
 			if (whereabouts[id] !== "archive") throw new Error(`The session "${id}" is not in the archive.`)
+			if (restoreRefusal !== null) throw new Error(restoreRefusal)
 			whereabouts[id] = "board"
 		},
 	}
@@ -43,5 +44,25 @@ describe("findOrCreateSession", () => {
 		const { sessions, create, asked } = daemon({})
 		expect(await findOrCreateSession(sessions, "sess-a", create)).toEqual({ id: "sess-new-1", how: "created" })
 		expect(asked).toEqual(["await sess-a", "restore sess-a", "create sess-new-1"])
+	})
+
+	test("a restore refused for a session the daemon still holds replaces it with a new one", async () => {
+		const { sessions, create, asked } = daemon({ "sess-a": "archive" }, "The clone could not be reprovisioned.")
+		expect(await findOrCreateSession(sessions, "sess-a", create)).toEqual({ id: "sess-new-1", how: "created" })
+		expect(asked).toEqual(["await sess-a", "restore sess-a", "create sess-new-1"])
+	})
+
+	describe("for a kept conversation", () => {
+		test("a restore refused for one the daemon still holds refuses the start with the restore's word: the conversation is never replaced", async () => {
+			const { sessions, create, asked } = daemon({ "sess-a": "archive" }, "The clone could not be reprovisioned.")
+			await expect(findOrCreateSession(sessions, "sess-a", create, { isKept: true })).rejects.toThrow("The clone could not be reprovisioned.")
+			expect(asked).toEqual(["await sess-a", "restore sess-a"])
+		})
+
+		test("one the daemon has neither on the board nor in the archive is replaced", async () => {
+			const { sessions, create, asked } = daemon({})
+			expect(await findOrCreateSession(sessions, "sess-a", create, { isKept: true })).toEqual({ id: "sess-new-1", how: "created" })
+			expect(asked).toEqual(["await sess-a", "restore sess-a", "create sess-new-1"])
+		})
 	})
 })
