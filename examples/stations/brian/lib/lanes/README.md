@@ -155,7 +155,8 @@ other's. A handed-over session moves lanes (`started.from`).
 
 `keepsConversations` makes a subject's conversations last as long as it does:
 one the roster stops listing is remembered `offBoard` and restored on its next
-wake, a stall or Stop calls `workers.abort` rather than `stop`, and only
+wake, a stall or Stop calls `workers.abort` rather than `stop` (a press
+while that abort is still landing is refused as still stopping), and only
 retirement lets one go. A start's `compactAfterIdleMs` compacts a conversation
 woken after resting that long (`workers.compact`); a compaction the program
 refuses leaves it as it was.

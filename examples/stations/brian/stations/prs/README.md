@@ -235,13 +235,17 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   aborts the turn and keeps the conversation (one that stalls again after its
   lane gave up goes to the archive, so it cannot hold the PR busy), and only
   the merge or close lets it go, to the archive, where it stays. A babysat
-  draft whose Worker went to the archive keeps it as its author: the self-review still runs at each head,
-  and its word restores that Worker. A conversation woken
-  after resting past the prompt cache's life (`PROMPT_CACHE_LIFE_MS`, five
-  minutes) is compacted first — nobody is at the keyboard to choose — when
-  its own context reading is at least `COMPACTION_FLOOR_PERCENT` (20%) of its
-  window (`lib/cold-compaction.ts`): pi refuses anything smaller, Claude Code
-  skips it silently, and Codex and OpenCode would spend a model call on it.
+  draft whose Worker went to the archive keeps it as its author: the
+  self-review still runs at each head, and its word restores that Worker. A
+  conversation woken after resting past the prompt cache's life
+  (`PROMPT_CACHE_LIFE_MS`, five minutes) is compacted first — nobody is at
+  the keyboard to choose — when its own context reading is at least
+  `COMPACTION_FLOOR_PERCENT` (20%) of its window (`lib/cold-compaction.ts`):
+  pi refuses anything smaller, Claude Code skips it silently, and Codex and
+  OpenCode would spend a model call on it. The reading comes from the pass's
+  snapshot of the context's sessions, which a conversation restored from the
+  archive in that same pass is not yet in: its size is unknown, so it is
+  woken as it is, uncompacted.
   Integrate with tend#452, whose user-configured handoff strategy compacts
   too: one place should decide whether a conversation compacts.
 - **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster
