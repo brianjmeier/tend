@@ -98,8 +98,8 @@ const frictionFindingInput = {
 const improvementInput = {
   type: "object",
   properties: {
-    askId: { type: "string", description: "The askId replaceContext answered when you staged the change." },
-    contextId: { type: "string", description: "The station the change replaces." },
+    askId: { type: "string", description: "The askId replaceStation answered when you staged the change." },
+    stationId: { type: "string", description: "The station the change replaces." },
     subject: { type: "string", description: "The change's subject, as you wrote it in its commit message." },
     why: { type: "string", description: "Which finding it answers, and how you tested it." },
   },
@@ -107,7 +107,7 @@ const improvementInput = {
 
 export const frictionReportInput = {
   findings: { type: "array", items: frictionFindingInput, description: "One per flow that was awkward or went wrong; empty when the records show none." },
-  improvements: { type: "array", items: improvementInput, description: "One per change you staged with replaceContext; empty when you staged none." },
+  improvements: { type: "array", items: improvementInput, description: "One per change you staged with replaceStation; empty when you staged none." },
   facts: { type: "array", items: factInput, description: "What you wrote to shared memory; empty when nothing was missing." },
 } as const
 
@@ -122,7 +122,7 @@ const frictionFindingOf = (given: FrictionFindingInput, index: number): Finding 
 
 const improvementOf = (given: Partial<Improvement>, index: number): Improvement => {
   const owner = `Improvement ${index + 1}`
-  return { askId: text(given.askId, owner, "askId"), contextId: text(given.contextId, owner, "contextId"), subject: text(given.subject, owner, "subject"), why: text(given.why, owner, "why") }
+  return { askId: text(given.askId, owner, "askId"), stationId: text(given.stationId, owner, "stationId"), subject: text(given.subject, owner, "subject"), why: text(given.why, owner, "why") }
 }
 
 /** A friction run's last word: its findings as the report holds them (the eighth question), and the improvements it staged. */

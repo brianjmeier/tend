@@ -64,7 +64,7 @@ export const retrospectsOf = (state: State, sessions: readonly SessionGlance[], 
   runs: standingRuns(state).flatMap((run) => (run.scope === null ? [] : [{
     requestId: run.scope.requestId, run: run.id, station: run.scope.station, session: run.session, state: stateOf(run, sessions),
     findings: reportedOf(run).findings.map((finding, index) => ({ id: findingIdOf(run.id, index), severity: finding.severity, subject: finding.subject, what: finding.what })),
-    improvements: run.improvements.map((improvement) => ({ askId: improvement.askId, contextId: improvement.contextId, subject: improvement.subject })),
+    improvements: run.improvements.map((improvement) => ({ askId: improvement.askId, stationId: improvement.stationId, subject: improvement.subject })),
   }])),
 })
 

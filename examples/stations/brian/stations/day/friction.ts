@@ -248,7 +248,7 @@ const proposalRowOf = (inputs: FrictionRowInputs) => (proposal: Waiting): Raw =>
 const findingRowOf = (inputs: FrictionRowInputs, station: DrawnNeedStation, at: number) => (finding: PublishedFinding): Raw => ({
   id: `retro-finding:${finding.id}`, station, title: finding.what, word: "Finding", headline: `${SEVERITY_WORD[finding.severity]} · ${finding.subject}`, at,
   isBlocked: false, target: finding.id, lead: null, menu: [],
-  hop: hopOf({ label: "Open in Retrospective", to: { kind: "desk", context: inputs.retrospectiveId, desk: finding.id }, compose: "" }, [], inputs.talkToDay(`About the retrospective's finding on ${station.title} "${finding.what}": `)),
+  hop: hopOf({ label: "Open in Retrospective", to: { kind: "desk", station: inputs.retrospectiveId, desk: finding.id }, compose: "" }, [], inputs.talkToDay(`About the retrospective's finding on ${station.title} "${finding.what}": `)),
   canDismiss: true, canSnooze: true, severity: "needs",
 })
 

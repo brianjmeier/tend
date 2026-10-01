@@ -5,14 +5,14 @@
 
 import { dirname, join } from "node:path"
 
-import { type ActionProps, type ContextRequest, type StationProps, type InferActionInput, type Tend } from "tend"
+import { type ActionProps, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { dayWordOf, discussionBrief, frictionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
 import { settleAndDeliver } from "./lib/asks-actions"
 import { asksRecord } from "./lib/asks-record"
 import { isOpen, responseOf, type Ask } from "./lib/asks"
-import { isReplacementAsk, replacementOperationsOf } from "./lib/context-replacement"
+import { isReplacementAsk, replacementOperationsOf } from "./lib/replacement-verbs"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { quietly } from "./lib/errors"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
@@ -157,8 +157,8 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     return { run: started.id, spawned: [provided.id], records: records.length, words: `Retrospective started over ${countWord(records.length, "record")}.` }
   }
 
-  const workersId = profile.state.contextId("workers")
-  /** Workers' context-replacement verbs: a friction run's worker drafts the station's source and stages a change behind the person's Allow (ADR 2026-09-16). */
+  const workersId = profile.state.stationId("workers")
+  /** Workers' station-replacement verbs: a friction run's worker drafts the station's source and stages a change behind the person's Allow (ADR 2026-09-16). */
   const replacementOperations = replacementOperationsOf(workersId)
 
   /** DAY-06: a station's request on its friction — the run it already started for that request, or one worker on those records, granted the replacement verbs, the run filed above the others. */
@@ -200,10 +200,10 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
   /** Each retrospect request waiting here is run and answered with its run, each stop-retrospect stops one, or either is refused saying why — only Day asks, on Brian's Take and his undo of it; any other kind is refused. Answers the sessions it spawned, which this pass's props cannot know yet. */
   const hearRequests = async (tend: RetrospectiveTend, ctx: StationProps): Promise<string[]> => {
     const pass: RequestPass = { tend, ctx }
-    const dayId = profile.state.contextId("day")
+    const dayId = profile.state.stationId("day")
     const before = new Set((await load()).runs.map((each) => each.session))
-    const answerEach = async (kind: string, answer: (request: ContextRequest) => Promise<Answer<unknown>>): Promise<void> => {
-      for (const request of requestsOf(pass, contextId, kind).filter((each) => each.outcome.state === "pending")) {
+    const answerEach = async (kind: string, answer: (request: StationRequest) => Promise<Answer<unknown>>): Promise<void> => {
+      for (const request of requestsOf(pass, stationId, kind).filter((each) => each.outcome.state === "pending")) {
         if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answer(request))
       }
     }
@@ -274,7 +274,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
         },
       },
       reportFriction: {
-        description: "File the retrospective on a station's friction: one finding per flow that was awkward or went wrong, the improvements you staged with replaceContext, the facts you kept in shared memory — every list present, empty when there were none. Your last word, unless a staged change's answer reaches you as mail.",
+        description: "File the retrospective on a station's friction: one finding per flow that was awkward or went wrong, the improvements you staged with replaceStation, the facts you kept in shared memory — every list present, empty when there were none. Your last word, unless a staged change's answer reaches you as mail.",
         input: frictionReportInput,
         run: async (tend, input: FrictionReportInput, ctx: ActionProps) => {
           const caller = callerOf(ctx.caller)

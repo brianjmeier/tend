@@ -69,7 +69,7 @@ const fixture = async () => {
   /* The daemon's archive, which the kit has no word for: an archived lane is off the board until restored. */
   const archived = new Set<string>()
   const onBoard = () => kit.props().filter((session) => !archived.has(session.id))
-  const requests = requestTestKit({ contexts: ["day", "prs", "retrospective"] })
+  const requests = requestTestKit({ stations: ["day", "prs", "retrospective"] })
   const minted: { sessionId: string; for: string; resources: string[]; operations: string[]; epoch: string }[] = []
   const revoked: { sessionId: string; epoch: string }[] = []
   const tend = {
@@ -301,10 +301,10 @@ test("Day's retrospect request starts one worker on those records — briefed to
   const goal = f.kit.get(worker.id).prompts[0]!.message
   expect(goal.startsWith("Retrospective on Day's friction\n\nThe station: Day (day). Why the retrospective was asked: Night refused two starts this week")).toBe(true)
   expect(goal).toContain("- fr-1 · 2026-09-15 · Night · start · Two starts were refused for a missing repository · why: I had to propose a repository by hand each time · evidence: Workers refused · no repository")
-  expect(goal).toContain('actions.workers.contextSource {"contextId": "day"}')
+  expect(goal).toContain('actions.workers.stationSource {"stationId": "day"}')
   expect(goal).toContain("Nothing lands until the person allows it.")
   expect(goal).toContain("file `actions.retrospective.reportFriction` once")
-  expect(f.minted).toEqual([{ sessionId: worker.id, for: "user", resources: ["@action"], operations: ["actions.workers.contextSource", "actions.workers.replaceContext", "actions.workers.landReplacement"], epoch: "retrospect-rq-1" }])
+  expect(f.minted).toEqual([{ sessionId: worker.id, for: "user", resources: ["@action"], operations: ["actions.workers.stationSource", "actions.workers.replaceStation", "actions.workers.landReplacement"], epoch: "retrospect-rq-1" }])
   expect(f.requests.props("day").asked[0]!.outcome).toMatchObject({ state: "settled", result: { accepted: true, run: "friction-rq-1" } })
   expect(f.lastDraw().runs[0]).toMatchObject({ id: "friction-rq-1", state: "working", friction: { station: "day", title: "Day", why: "Night refused two starts this week", records: 1, improvements: [] } })
   await f.loop()
@@ -341,7 +341,7 @@ test("Brian's ruling 2026-10-01: stopping a run withdraws the changes its worker
   const first = frictionWorker(f)
   const second = f.kit.props().find((session) => session.displayName === "Retrospective · Workers friction")!
   const asks = asksRecord()
-  const stage = (id: string, from: string, context: string) => asks.open({ id, from: { kind: "session", id: from }, about: { kind: "context", id: context }, to: { kind: "you" }, question: `Replace context ${context}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+  const stage = (id: string, from: string, station: string) => asks.open({ id, from: { kind: "session", id: from }, about: { kind: "station", id: station }, to: { kind: "you" }, question: `Replace station ${station}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
   stage("ask:waiting", first.id, "day")
   stage("ask:allowed", first.id, "day")
   asks.settle("ask:allowed", { by: { kind: "you" }, value: null, confirmed: true })
@@ -375,18 +375,18 @@ test("the friction worker's report — its findings as the eighth question, the 
   const worker = frictionWorker(f)
   const filed = {
     findings: [{ flow: "Night · start", what: "Starts were refused for a missing repository", since: "fr-1: Workers refused twice", severity: "medium" }],
-    improvements: [{ askId: "ask:7", contextId: "day", subject: "Ask for a repository before Night starts", why: "Answers finding 1; Day's tests pass" }],
+    improvements: [{ askId: "ask:7", stationId: "day", subject: "Ask for a repository before Night starts", why: "Answers finding 1; Day's tests pass" }],
     facts: [],
   }
   await expect(f.invoke("reportFriction", filed)).rejects.toThrow("Only a friction retrospective's worker files its report.")
   expect(await f.invoke("reportFriction", filed, { kind: "agent", sessionId: worker.id })).toEqual({ accepted: true })
   const [run] = f.lastDraw().runs
   expect(run).toMatchObject({ state: "reported", findings: [{ question: 8, subject: "Night · start", what: "Starts were refused for a missing repository", severity: "medium" }], edits: [],
-    friction: { station: "day", improvements: [{ askId: "ask:7", contextId: "day", subject: "Ask for a repository before Night starts" }] } })
+    friction: { station: "day", improvements: [{ askId: "ask:7", stationId: "day", subject: "Ask for a repository before Night starts" }] } })
   const published = JSON.parse(readFileSync(join(f.state, "tend", "retrospective", "retrospects.json"), "utf8"))
   expect(published.runs).toEqual([{ requestId: "rq-1", run: "friction-rq-1", station: "day", session: worker.id, state: "reported",
     findings: [{ id: "friction-rq-1:f0", severity: "medium", subject: "Night · start", what: "Starts were refused for a missing repository" }],
-    improvements: [{ askId: "ask:7", contextId: "day", subject: "Ask for a repository before Night starts" }] }])
+    improvements: [{ askId: "ask:7", stationId: "day", subject: "Ask for a repository before Night starts" }] }])
   await f.invoke("run", {})
   const landing = f.kit.props().find((session) => session.displayName.startsWith("Retrospective · 2026"))!
   await expect(f.invoke("reportFriction", filed, { kind: "agent", sessionId: landing.id })).rejects.toThrow("No friction retrospective belongs to this session.")

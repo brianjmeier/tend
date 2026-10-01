@@ -377,7 +377,7 @@ describe("a run a station asked on its friction (DAY-06)", () => {
 		id: "friction-rq-1", at: NOW, session: "sess-f", state: "reported",
 		findings: [{ id: "friction-rq-1:f0", question: 8, subject: "Night · start", what: "Starts were refused for a missing repository", since: "fr-1: Workers refused twice", severity: "medium", discussion: null }],
 		edits: [], facts: [],
-		friction: { station: "day", title: "Day", why: "Night refused two starts this week", records: 2, improvements: [{ askId: "ask:7", contextId: "day", subject: "Ask for a repository before Night starts", why: "Answers finding 1; Day's tests pass" }] },
+		friction: { station: "day", title: "Day", why: "Night refused two starts this week", records: 2, improvements: [{ askId: "ask:7", stationId: "day", subject: "Ask for a repository before Night starts", why: "Answers finding 1; Day's tests pass" }] },
 	};
 
 	test("its row wears the station by its title; the page shows why it was asked, its findings, and each improvement as a card that lands only on the Allow in Day's Needs you — no criteria edit, no Discard", () => {

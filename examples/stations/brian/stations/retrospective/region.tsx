@@ -166,7 +166,7 @@ function FrictionCard({ friction }: { readonly friction: DrawnFriction }) {
 }
 
 /** The station a change is to, by the title the run was asked with when it is the run's own station. */
-const changedStationOf = (friction: DrawnFriction, improvement: Improvement): string => (improvement.contextId === friction.station ? friction.title : improvement.contextId);
+const changedStationOf = (friction: DrawnFriction, improvement: Improvement): string => (improvement.stationId === friction.station ? friction.title : improvement.stationId);
 
 /** One change the run's worker staged to a station's code: its subject, why, and where the person allows it. Nothing lands from here. */
 function ImprovementCard({ improvement, station }: { readonly improvement: Improvement; readonly station: string }) {

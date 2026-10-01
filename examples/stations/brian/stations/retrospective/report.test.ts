@@ -48,7 +48,7 @@ describe("the retrospective's report", () => {
 
 describe("a friction run's report (DAY-06)", () => {
   const friction = { flow: "Night · start", what: "Two starts were refused for a missing repository", since: "fr-1, fr-2: Workers refused twice", severity: "medium" } as const
-  const improvement = { askId: "ask:1", contextId: "day", subject: "Ask for a repository before Night starts", why: "Answers finding 1; day tests pass" }
+  const improvement = { askId: "ask:1", stationId: "day", subject: "Ask for a repository before Night starts", why: "Answers finding 1; day tests pass" }
 
   test("each finding is the eighth question, its flow the subject; the improvements it staged are kept beside the report; no edit is ever filed", () => {
     expect(frictionReportOf({ findings: [friction], improvements: [improvement], facts: [fact] })).toEqual({

@@ -29,8 +29,8 @@ export const EMPTY_REPORT: Report = { findings: [], edits: [], facts: [] }
 /** DAY-06: what a station asked a run on: the request it came by, the station by its id and by the title it is labelled with, its friction records and why. */
 export type Scope = { requestId: string; station: string; title: string; why: string; records: FrictionRecord[] }
 
-/** A change a friction run's worker staged through Workers' context replacement: the person's ask that guards it, the context it replaces, its subject and why. It lands only on the person's Allow. */
-export type Improvement = { askId: string; contextId: string; subject: string; why: string }
+/** A change a friction run's worker staged through Workers' station replacement: the person's ask that guards it, the station it replaces, its subject and why. It lands only on the person's Allow. */
+export type Improvement = { askId: string; stationId: string; subject: string; why: string }
 
 /** One press of Run, or one station's request (`scope`): when, which session was spawned, what it filed, the edits a person discarded (by their index in the report), the session discussing each finding (by its index), the url the ledger gave each subject in the window (a subject without one is absent), the improvements a friction run staged, and whether the asking station's undo archived it — off the page and out of what is published. */
 export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[]; discussions: Record<string, string>; subjects: Record<string, string>; scope: Scope | null; improvements: Improvement[]; isArchived: boolean }
@@ -111,8 +111,8 @@ const reportOf = (value: unknown): Report | null => {
 }
 
 const improvementOf = (value: unknown): Improvement => {
-  if (!isRecord(value) || !isString(value.askId) || !isString(value.contextId) || !isString(value.subject) || !isString(value.why)) throw new Error("An improvement in the file is not one.")
-  return { askId: value.askId, contextId: value.contextId, subject: value.subject, why: value.why }
+  if (!isRecord(value) || !isString(value.askId) || !isString(value.stationId) || !isString(value.subject) || !isString(value.why)) throw new Error("An improvement in the file is not one.")
+  return { askId: value.askId, stationId: value.stationId, subject: value.subject, why: value.why }
 }
 
 const frictionOf = (value: unknown): FrictionRecord => {

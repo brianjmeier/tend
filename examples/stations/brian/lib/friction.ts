@@ -1,6 +1,6 @@
-// friction.ts — DAY-06 (Brian, 2026-10-01: Day and its flows improve themselves, with the Retrospective). A friction record is what an agent in a station's flow noticed was awkward or went wrong — its own judgment, never a rule: the station and flow, the step, what felt wrong and why, the facts the station already had that bear on it, and who noticed. A station asks the Retrospective to look at some of its records through a `retrospect` request (tend.requests) — `{station, title, records, why}`, the station by its id and by the title runs are labelled with (Brian, 2026-10-01) — only on Brian's Take, and to stop the run it started through a `stop-retrospect` request on Brian's undo of that Take (Brian, 2026-10-01: the worker stopped, the run archived); the Retrospective answers with the run it started, and publishes what each such run found and the improvements it proposed (staged behind Brian's Allow through the context-replacement route) for the asker to place in Needs you (the file is retrospects-file.ts). Also the words every agent in a flow is told of friction and of fixing it in the moment. Imports decode, errors, request-pass (types); nothing here reaches node.
+// friction.ts — DAY-06 (Brian, 2026-10-01: Day and its flows improve themselves, with the Retrospective). A friction record is what an agent in a station's flow noticed was awkward or went wrong — its own judgment, never a rule: the station and flow, the step, what felt wrong and why, the facts the station already had that bear on it, and who noticed. A station asks the Retrospective to look at some of its records through a `retrospect` request (tend.requests) — `{station, title, records, why}`, the station by its id and by the title runs are labelled with (Brian, 2026-10-01) — only on Brian's Take, and to stop the run it started through a `stop-retrospect` request on Brian's undo of that Take (Brian, 2026-10-01: the worker stopped, the run archived); the Retrospective answers with the run it started, and publishes what each such run found and the improvements it proposed (staged behind Brian's Allow through the station-replacement route) for the asker to place in Needs you (the file is retrospects-file.ts). Also the words every agent in a flow is told of friction and of fixing it in the moment. Imports decode, errors, request-pass (types); nothing here reaches node.
 
-import type { ContextRequest } from "tend";
+import type { StationRequest } from "tend";
 
 import { boundedLine, isInstant, isRecord, isString, isStringArray } from "./decode";
 import { messageOf } from "./errors";
@@ -40,9 +40,9 @@ export const decodeFrictionRecord = (value: unknown): FrictionRecord | null => {
 export const frictionBriefLineOf = (station: string): string =>
 	`When something in this flow was awkward or went wrong — a step that took several tries, a confusing tool result, a flow that did not fit what was wanted, a workaround you had to invent — record it with actions.${station}.noteFriction: the flow, the step, what felt wrong and why. It is your judgment, not a rule. actions.${station}.frictionFacts lists the facts the station holds (refusals, undos, dropped proposals, failed starts, held items, nudges, errors); attach the ones you judge relevant as evidence.`;
 
-/** Any agent in a flow may propose a fix in the moment, through Workers' context replacement: it lands only on the person's Allow. */
+/** Any agent in a flow may propose a fix in the moment, through Workers' station replacement: it lands only on the person's Allow. */
 export const fixBriefLineOf = (workersId: string): string =>
-	`When you meet friction you can explain and the fix is in a station's own code, you may propose it in the moment: copy the station's source with actions.${workersId}.contextSource, edit the draft, and stage it with actions.${workersId}.replaceContext — the message's subject what the change does, its body what went wrong, the change, and how you tested it. Nothing lands until the person allows it; their answer reaches you as mail, then call actions.${workersId}.landReplacement with the askId.`;
+	`When you meet friction you can explain and the fix is in a station's own code, you may propose it in the moment: copy the station's source with actions.${workersId}.stationSource, edit the draft, and stage it with actions.${workersId}.replaceStation — the message's subject what the change does, its body what went wrong, the change, and how you tested it. Nothing lands until the person allows it; their answer reaches you as mail, then call actions.${workersId}.landReplacement with the askId.`;
 
 /* ——— the retrospect request ——— */
 
@@ -68,11 +68,11 @@ export type RetrospectRunner = (id: string, asked: Retrospect) => Promise<string
 
 const SHAPE = `A retrospect request names one station by its id, { station }, and by its title, { title }, its friction records, { records } — 1 to ${RETROSPECT_RECORDS_AT_MOST}, each with its flow, step, what, why, evidence, by and at —, and { why } the retrospective is asked.`;
 
-type AskedRequest = Pick<ContextRequest, "id" | "from" | "input">;
+type AskedRequest = Pick<StationRequest, "id" | "from" | "input">;
 type Answering<A, R> = { notTheAsker: string; decode: (value: unknown) => A | null; shape: string; result: (asked: A) => Promise<R> };
 
 const answerFromAsker = async <A, R>(request: AskedRequest, policy: RetrospectPolicy, answering: Answering<A, R>): Promise<Answer<R>> => {
-	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: answering.notTheAsker };
+	if (request.from.kind !== "station" || request.from.stationId !== policy.asker) return { refusal: answering.notTheAsker };
 	const asked = answering.decode(request.input);
 	if (asked === null) return { refusal: answering.shape };
 	try {
@@ -123,8 +123,8 @@ export const answerStopRetrospect = (request: AskedRequest, policy: RetrospectPo
 
 export type RetrospectState = "working" | "reported" | "gone";
 export type PublishedFinding = { id: string; severity: "low" | "medium" | "high"; subject: string; what: string };
-/** A change the run's worker staged through the context-replacement route: the person's ask that guards it, the context it replaces, its subject. */
-export type PublishedImprovement = { askId: string; contextId: string; subject: string };
+/** A change the run's worker staged through the station-replacement route: the person's ask that guards it, the station it replaces, its subject. */
+export type PublishedImprovement = { askId: string; stationId: string; subject: string };
 export type PublishedRetrospect = { requestId: string; run: string; station: string; session: string; state: RetrospectState; findings: PublishedFinding[]; improvements: PublishedImprovement[] };
 export type Retrospects = { publishedAt: number; runs: PublishedRetrospect[] };
 export const NO_RETROSPECTS: Retrospects = { publishedAt: 0, runs: [] };
@@ -140,7 +140,7 @@ const findingOf = (value: unknown): PublishedFinding | null =>
 		: null;
 
 const improvementOf = (value: unknown): PublishedImprovement | null =>
-	isRecord(value) && isLine(value.askId) && isLine(value.contextId) && isLine(value.subject) ? { askId: value.askId, contextId: value.contextId, subject: value.subject } : null;
+	isRecord(value) && isLine(value.askId) && isLine(value.stationId) && isLine(value.subject) ? { askId: value.askId, stationId: value.stationId, subject: value.subject } : null;
 
 const listOf = <T>(value: unknown, read: (each: unknown) => T | null): T[] => (Array.isArray(value) ? value.map(read).filter((each): each is T => each !== null) : []);
 

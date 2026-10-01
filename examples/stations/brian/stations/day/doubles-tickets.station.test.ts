@@ -183,7 +183,7 @@ test("after Back, Talk to the double re-grants it for that one claim; it withdra
   expect(await day.run("talkToDouble", { claimId: claim.id })).toEqual({ id: "double-notes" })
   /* DAY-06: beside its reviewed grants, the double holds one unreviewed grant of its own for proposing fixes. */
   const reviewed = () => day.minted.filter((each) => !each.epoch.startsWith("day-fixes-"))
-  expect(day.minted.filter((each) => each.epoch === "day-fixes-double-notes")).toMatchObject([{ resources: ["@action"], operations: ["actions.workers.contextSource", "actions.workers.replaceContext", "actions.workers.landReplacement"] }])
+  expect(day.minted.filter((each) => each.epoch === "day-fixes-double-notes")).toMatchObject([{ resources: ["@action"], operations: ["actions.workers.stationSource", "actions.workers.replaceStation", "actions.workers.landReplacement"] }])
   expect(reviewed()).toHaveLength(1)
 
   await day.run("back", {})

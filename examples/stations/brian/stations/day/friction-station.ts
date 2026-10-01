@@ -1,4 +1,4 @@
-// friction-station.ts — DAY-06 as Day's station runs it: the rows drawn each draw, an agent's noted friction, the assistant's proposed retrospective, Brian's Take and Drop, his undo of a Take asking the Retrospective to stop the run, the Retrospective's answers heard and forgotten, an ask the daemon lost opened again, and the sessions of the friction runs whose staged changes wait on Brian's Allow. context.ts wires these in; the decisions are friction.ts's. Imports friction, friction-store, lib/*.
+// friction-station.ts — DAY-06 as Day's station runs it: the rows drawn each draw, an agent's noted friction, the assistant's proposed retrospective, Brian's Take and Drop, his undo of a Take asking the Retrospective to stop the run, the Retrospective's answers heard and forgotten, an ask the daemon lost opened again, and the sessions of the friction runs whose staged changes wait on Brian's Allow. station.ts wires these in; the decisions are friction.ts's. Imports friction, friction-store, lib/*.
 
 import { RETROSPECT, STOP_RETROSPECT, type FrictionEvidence, type FrictionRecord, type Retrospects } from "./lib/friction"
 import { inSeries } from "./lib/in-series"

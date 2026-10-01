@@ -13,9 +13,9 @@ Brian's Take of a retrospective its assistant proposed — through a
 may ask, any other asker or kind is refused saying why. Each request starts
 one background worker (`friction-<request id>`, `Retrospective · <title>
 friction`, the station's title as Day sent it) briefed by `frictionBrief`: the records, read as evidence; the
-station's own code read through a draft (`actions.workers.contextSource`);
+station's own code read through a draft (`actions.workers.stationSource`);
 changes that would remove the friction staged with
-`actions.workers.replaceContext`, landing only on Brian's Allow. The worker
+`actions.workers.replaceStation`, landing only on Brian's Allow. The worker
 is minted an unreviewed grant on Workers' three replacement verbs (epoch
 `retrospect-<request id>`) and files `reportFriction {findings,
 improvements, facts}`: each finding the eighth question (`A flow was

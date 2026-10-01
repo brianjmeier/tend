@@ -2,7 +2,7 @@
 
 import type { StationActionListing } from "tend"
 
-import { REPLACEMENT_VERBS, replacementOperationsOf } from "./lib/context-replacement"
+import { REPLACEMENT_VERBS, replacementOperationsOf } from "./lib/replacement-verbs"
 import { boundedLine, isRecord, isStringArray } from "./lib/decode"
 import { clip, oneLine } from "./lib/text"
 

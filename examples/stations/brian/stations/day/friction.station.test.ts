@@ -19,7 +19,7 @@ import type { ManagedWork, SessionSummary, Tend } from "tend"
 import { requestTestKit } from "tend/testing"
 
 import { ASSISTANT_REF_KIND } from "./assistant"
-import { createDayContext, type DayDraw, type DaySeams } from "./context"
+import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { NO_RETROSPECTS, RETROSPECT, STOP_RETROSPECT, type Retrospects } from "./lib/friction"
 import { asksRecord } from "./lib/asks-record"
@@ -50,7 +50,7 @@ const SESSIONS = [ASSISTANT, DOUBLE]
 
 const harness = () => {
   const draws: DayDraw[] = []
-  const requests = requestTestKit({ contexts: ["day", "backlog", "workers", "retrospective"] })
+  const requests = requestTestKit({ stations: ["day", "backlog", "workers", "retrospective"] })
   const tend = {
     draw: async (draw: DayDraw) => { draws.push(draw) },
     manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) },
@@ -63,7 +63,7 @@ const harness = () => {
 }
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
-const dayWith = (seams: DaySeams = {}) => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid" }, {}), statePath: join(root, "day.json") }, {
+const dayWith = (seams: DaySeams = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid" }, {}), statePath: join(root, "day.json") }, {
   now: () => NOW, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, assistant: true, seats: async () => [], ...seams,
 })
 const as = (caller: { kind: "user" } | { kind: "agent"; sessionId: string }) => ({ machine: "m", id: "day", title: "Day", sessions: SESSIONS, requests: [], asked: [], caller }) as never
@@ -176,7 +176,7 @@ test("Brian's ruling 2026-10-01: undoing a run never discards the issues — the
   const run = (requestId: string, runId: string, session: string) => ({ requestId, run: runId, station: "workers", session, state: "working" as const, findings: [], improvements: [] })
   published = { publishedAt: NOW, runs: [run(proposed, "friction-1", "s-run-1"), run("rp-other", "friction-2", "s-run-2")] }
   const asks = asksRecord()
-  const stage = (id: string, from: string) => asks.open({ id, from: { kind: "session", id: from }, about: { kind: "context", id: "workers" }, to: { kind: "you" }, question: `Replace context workers: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+  const stage = (id: string, from: string) => asks.open({ id, from: { kind: "session", id: from }, about: { kind: "station", id: "workers" }, to: { kind: "you" }, question: `Replace station workers: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
   stage("ask:waiting", "s-run-1")
   stage("ask:other-run", "s-run-2")
   await day.loop!.run(tend, tick(requests))
@@ -213,7 +213,7 @@ test("what the Retrospective found on a station's friction stands under that sta
   await dayWith({ retrospects: async () => retrospects }).loop!.run(tend, tick(requests))
   expect(rowsOf(draws.at(-1)!).find((each) => each.id === "retro-finding:friction-rp-1:f0")).toMatchObject({
     group: "Workers", title: "A new folder cannot be filed into in one tidy", word: "Finding", headline: "High · Tidy · file",
-    hop: { lead: { label: "Open in Retrospective", to: { kind: "desk", context: "retrospective", desk: "friction-rp-1:f0" } } },
+    hop: { lead: { label: "Open in Retrospective", to: { kind: "desk", station: "retrospective", desk: "friction-rp-1:f0" } } },
   })
   const { draws: none } = harness()
   await dayWith({ retrospects: async () => NO_RETROSPECTS }).loop!.run({ ...tend, draw: async (draw: DayDraw) => { none.push(draw) } } as never, tick(requests))

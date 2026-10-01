@@ -164,7 +164,7 @@ describe("what the Retrospective found", () => {
       lead: null, canDismiss: true, canSnooze: true,
     })
     expect(rows[0]!.severity).toBe("needs")
-    expect(rows[0]!.hop.lead).toEqual({ label: "Open in Retrospective", to: { kind: "desk", context: "retrospective", desk: "friction-rp-1:f0" }, compose: "" })
+    expect(rows[0]!.hop.lead).toEqual({ label: "Open in Retrospective", to: { kind: "desk", station: "retrospective", desk: "friction-rp-1:f0" }, compose: "" })
   })
 })
 

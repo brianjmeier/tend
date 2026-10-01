@@ -2026,7 +2026,7 @@ const backlogStations: readonly TendBoardStation[] = [
   },
 ]
 
-/* state=retrospective-friction; layout=r1retro stands the Retrospective's page up (the view built by fixture-views.ts from examples/contexts/brian/contexts/retrospective/tend.view.tsx as `brian-retrospective`) on a run Day asked on Workers' friction (DAY-06): why it was asked, its findings, the change its worker staged behind the Allow — beside last week's run on the landing ledgers. */
+/* state=retrospective-friction; layout=r1retro stands the Retrospective's page up (the view built by fixture-views.ts from examples/stations/brian/stations/retrospective/tend.view.tsx as `brian-retrospective`) on a run Day asked on Workers' friction (DAY-06): why it was asked, its findings, the change its worker staged behind the Allow — beside last week's run on the landing ledgers. */
 const RETRO_AT = new Date(FIXTURE_NOW - 40 * 60_000).toISOString()
 const retrospectiveDraw: RetrospectiveDraw = {
   runs: [
@@ -2038,15 +2038,15 @@ const retrospectiveDraw: RetrospectiveDraw = {
       ],
       edits: [], facts: [{ tags: ["tend", "workers", "tidy"], sentence: "Workers applies a tidy's folder steps in the order given, so a new folder must come before the files filed into it." }],
       friction: { station: "workers", title: "Workers", why: "Filing into a new folder took two tidies twice this week", records: 3,
-        improvements: [{ askId: "ask:fold", contextId: "workers", subject: "File into a folder made in the same tidy", why: "Answers finding 1: tidy-requests applies newFolder steps before file steps. Workers' tidy tests pass, one added." }] },
+        improvements: [{ askId: "ask:fold", stationId: "workers", subject: "File into a folder made in the same tidy", why: "Answers finding 1: tidy-requests applies newFolder steps before file steps. Workers' tidy tests pass, one added." }] },
     },
     { id: "run-2026-09-15T10:00:00.000Z", at: "2026-09-15T10:00:00.000Z", session: "retro-landing", state: "reported", findings: [], edits: [], facts: [] },
   ],
   window: { from: "2026-09-08T10:00:00.000Z", to: "2026-09-14T10:00:00.000Z" },
 }
-const retrospectiveContexts: readonly TendBoardStation[] = [
-  ...s2Contexts,
-  { ...context("retrospective", "Retrospective", [s2Session("retro-friction-1", "Retrospective · workers friction", "idle", since(40))]), draw: retrospectiveDraw, ...fixtureView("brian-retrospective") },
+const retrospectiveStations: readonly TendBoardStation[] = [
+  ...s2Stations,
+  { ...station("retrospective", "Retrospective", [s2Session("retro-friction-1", "Retrospective · workers friction", "idle", since(40))]), draw: retrospectiveDraw, ...fixtureView("brian-retrospective") },
 ]
 
 
@@ -2554,12 +2554,12 @@ const DAY_FRICTION_GROUPS: readonly DayNeedGroup[] = [
       isNew: true, target: "rp-tidy", lead: TAKE_RETROSPECTIVE, menu: [DROP_RETROSPECTIVE],
       hop: { lead: talkTo("Talk to Day's assistant", "day-assistant"), others: [talkToDay("")] },
     }),
-    dayNeed(NEED_STATIONS.workers, "replacement:ask:fold", "Replace context workers: File into a folder made in the same tidy?", "Change asked", "The Retrospective · lands only on your Allow", "9m", {
+    dayNeed(NEED_STATIONS.workers, "replacement:ask:fold", "Replace station workers: File into a folder made in the same tidy?", "Change asked", "The Retrospective · lands only on your Allow", "9m", {
       isBlocked: true, lead: { action: "answer", label: "Allow", icon: "check" }, menu: [{ label: "Refuse", action: "answer", danger: true }],
       hop: { lead: talkTo("Talk to the Retrospective's worker", "retro-friction-1"), others: [talkToDay("")] },
     }),
     dayNeed(NEED_STATIONS.workers, "retro-finding:friction-rp-1:f0", "A new folder cannot be filed into in the same tidy", "Finding", "High · Tidy · file", "9m", {
-      canDismiss: true, hop: { lead: { label: "Open in Retrospective", to: { kind: "desk", context: "retrospective", desk: "friction-rp-1:f0" }, compose: "" }, others: [talkToDay("")] },
+      canDismiss: true, hop: { lead: { label: "Open in Retrospective", to: { kind: "desk", station: "retrospective", desk: "friction-rp-1:f0" }, compose: "" }, others: [talkToDay("")] },
     }),
   ]),
   needGroup([

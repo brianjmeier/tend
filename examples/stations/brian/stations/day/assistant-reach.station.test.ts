@@ -179,7 +179,7 @@ describe("what the assistant may do", () => {
     const station = dayWith({ retrospects: async () => retrospects })
     const { tend, draws } = harness()
     const double: SessionSummary = { id: "s-double", displayName: "Double · w-1", alive: true, refs: [{ kind: "double-for", id: "w-1" }] }
-    const ask = (id: string, from: string, context: string) => asksRecord().open({ id, from: { kind: "session", id: from }, about: { kind: "context", id: context }, to: { kind: "you" }, question: `Replace context ${context}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+    const ask = (id: string, from: string, station: string) => asksRecord().open({ id, from: { kind: "session", id: from }, about: { kind: "station", id: station }, to: { kind: "you" }, question: `Replace station ${station}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
     ask("ask:d", "s-double", "day")
     ask("ask:r", "s-retro", "workers")
     ask("ask:x", "s-stranger", "workers")
