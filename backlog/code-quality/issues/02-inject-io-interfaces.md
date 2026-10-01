@@ -65,6 +65,14 @@ So the main risk isn't the calendar. It's **real sleeps, elapsed-time
 thresholds, deadline polling and patched globals**: they are load-dependent,
 slow, and invisible to a clock offset.
 
+Brian's ruling on this finding (2026-10-01): "even if they are not a problem we
+should make that a good pattern so we always copy it, so do it anyway." The
+absolute dates don't break today, and this ticket keeps that fact. They still
+get converted, because agents copy the patterns they see. A suite full of
+`"2026-10-01T14:10:00.000Z"` teaches the next test to write one, and the next
+one forgets to inject the clock (top-10 row 1 is that mistake). A suite where
+every test says "time relative to the injected clock" teaches the safe thing.
+
 ## Top 10 time bombs (ranked)
 
 | # | Where | What depends on wall time | Interface it should take |
@@ -129,7 +137,7 @@ injected id source rather than the clock.
 | `spyOn` | 4 | `RegionView.test.tsx:200,242,268,346` (`contentWindow.postMessage`) | a `post` port handed to `RegionView` (the frame boundary) |
 | `mock()`, `mock.module`, fake timers, `setSystemTime`, `Date.now =` | 0 | — | keep at 0 (gate) |
 | `process.env.X =` writes | 79 lines / ≈15 files | `conversation-host.test.ts` 25, `workers/tend.station.test.ts` 9, `opencode-transport.test.ts` 8, `human-request-settlement.test.ts` 8, `gcloud-auth.test.ts` 4, `station-source-build.test.ts` 4 | an `env` record passed in at the composition root |
-| Hard-coded ISO dates | 1,007 | examples 724, daemon 155, renderer 84, kit 18, tend 11, protocol 8 | safe where `now` is injected (the +365 d run proves that for in-process); risky only beside an optional seam (row 1) |
+| Hard-coded ISO dates | 1,007 | examples 724, daemon 155, renderer 84, kit 18, tend 11, protocol 8 | not a failure today where `now` is injected (the +365 d run proves that for in-process), and a time bomb beside an optional seam (row 1). Converted anyway, to times relative to the injected clock's start, so the copyable pattern is the safe one (proposal 7) |
 
 ### (3) Direct IO in logic where an interface already exists
 
@@ -175,6 +183,34 @@ injected id source rather than the clock.
      `Date.now()`/`performance.now()`, and `process.env.X =` in tests carry
      per-file counts that may only fall.
 
+7. **Test time is relative to the injected clock.** The existing protocol
+   `testClock({ now })` (whose `now` option defaults to 0 today) becomes `testClock({ startsAt })`, with one default instant (one fixed, documented
+   epoch, so stamps are wall-clock-shaped and identical on every run) and an
+   `at(offset)` helper that returns `startsAt + offset`, plus named duration
+   constants (`SECOND`, `MINUTE`, `HOUR`, `DAY`, `WEEK`) exported beside it.
+   A test reads `const start = clock.now()` and expresses every other instant
+   from it: `const resets = start + WEEK`, `clock.at(-2 * HOUR)`, and an ISO
+   string where the code wants one is `new Date(resets).toISOString()`. No test
+   writes the date it is "currently" in. This is the pattern an agent copies
+   from any test in the tree.
+8. **Gate rule for it (in `check-clock.ts`):** a new test may not compare an
+   absolute ISO date or epoch literal against time-dependent behaviour. The
+   exceptions are decoder and format fixtures (parsing, rendering,
+   serialisation, migrations of stored data), which stay absolute because the
+   literal is the thing under test; each is allowlisted per file with a
+   written reason. Existing literals ratchet: per-file counts may only fall.
+
+## Existing test clocks to merge
+
+All four become the protocol `TestClock`; the others re-export or go.
+
+| Test clock | Where |
+| --- | --- |
+| protocol `TestClock` / `testClock` (the survivor) | `packages/protocol/src/test-clock.ts` |
+| daemon `ManualTimers` / `manualTimers` / `driven` | `apps/daemon/src/conversations/test-support/manual-timers.ts` |
+| kit `ManualClock` / `manualClock` (used by `render-on-clock.tsx`) | `packages/kit/test-support/manual-timers.ts` |
+| renderer `ManualTimers` | `packages/renderer/src/shell/manual-timers.test-support.ts` |
+
 ## Migration order (by risk)
 
 0. **The live bomb.** `conversation-host.test.ts` "a usage limit": give
@@ -190,6 +226,12 @@ injected id source rather than the clock.
    (`fetch` option), `chat-session` (controller `Timers`), `PhoneSettings`,
    `litellm-model-discovery` (`CatalogFetch` + `Clock`), and `RegionView`
    (`post` port).
+3b. **Relative test dates, with the shared helper.** Add `startsAt`, `at` and
+    the duration constants to `testClock`; convert the usage-limit suite first
+    as the worked example, then the other test clocks merge into it and each
+    area's absolute dates convert as that area's seams do (steps 5-7 below),
+    largest first: examples 724, daemon 155, renderer 84. Decoder and format
+    fixtures are left absolute and allowlisted with a reason.
 4. **Load-sensitive tests:** the 7 elapsed thresholds (count work, or move to
    the gate/benchmarks), then the deadline-polling helpers.
 5. **Make the optional seams required** (≈95 sites, alongside CQ-01), owner by
@@ -215,6 +257,14 @@ injected id source rather than the clock.
       new direct time read, a wall-clock fallback, or a global patch/`spyOn`/
       `mock` in tests. Its allowlist names only composition roots plus
       ratcheting rows, and a stale row fails the gate.
+- [ ] `testClock` offers `startsAt`, `at(offset)` and duration constants; the
+      four test clocks above are merged into it. Tests express times relative
+      to the injected clock's start (`start + WEEK`), and the usage-limit suite
+      is the documented worked example.
+- [ ] `check-clock.ts` refuses a new test that compares an absolute ISO or
+      epoch literal against time-dependent behaviour. Decoder/format fixtures
+      are allowlisted per file with a reason; remaining literals ratchet down
+      and a stale row fails the gate.
 - [ ] No test in the tree assigns `globalThis.*`, uses `spyOn`/`mock`/
       `setSystemTime`, or asserts an elapsed wall-time bound outside the
       gate/benchmark targets.
@@ -239,6 +289,10 @@ injected id source rather than the clock.
   globally, which is the very technique this ticket bans inside tests.
 
 ## Comments
+
+2026-10-01 — Brian's correction: absolute test dates are converted to times
+relative to the injected clock even though they don't break today, because
+agents copy patterns (proposals 7-8, step 3b, two acceptance items).
 
 2026-10-01 — Filed from Brian's ruling. The audit was run on main at e0d26369c,
 with the full suite at clock offsets 0 / +30 d / +365 d and a −6 h targeted
