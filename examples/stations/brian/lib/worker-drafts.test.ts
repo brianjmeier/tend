@@ -16,8 +16,8 @@ const world = (seed: RosterEntry[]) => {
 	const discardedPending: string[] = [];
 	const tend: DraftTend = {
 		sessions: {
-			archive: async (id) => { calls.push(`archive ${id}`); },
 			delete: async (id) => { calls.push(`delete ${id}`); },
+			rest: async (id) => { calls.push(`rest ${id}`); },
 			revive: async (id) => { calls.push(`revive ${id}`); },
 			show: async (id) => { calls.push(`show ${id}`); },
 			rename: async (id, identity) => { calls.push(`rename ${id} ${identity.displayName} | ${identity.subtitle}`); },
@@ -50,6 +50,25 @@ test("the first word locks a draft: renamed from the words, shown before it stop
 	expect(await w.drafts.lock(w.tend, "sess-z", "hello")).toBe(false);
 });
 
+test("a draft stepped away from rests — program down, session and words kept; one already resting is left be", async () => {
+	const w = world([draft("a", "sess-a"), draft("b", "sess-b")]);
+	const ctx = { sessions: [w.session("sess-a", "worker:a · New worker"), w.session("sess-b", "worker:b · New worker", { alive: false })] };
+	await w.drafts.rest(w.tend, ctx, "a");
+	await w.drafts.rest(w.tend, ctx, "b");
+	expect(w.calls).toEqual(["rest sess-a"]);
+	expect(w.entries()).toHaveLength(2);
+});
+
+test("a draft back on screen stands again; a running one, or a Worker no longer a draft, is left be", async () => {
+	const locked = { ...draft("c", "sess-c"), provisional: false };
+	const w = world([draft("a", "sess-a"), draft("b", "sess-b"), locked]);
+	const ctx = { sessions: [w.session("sess-a", "worker:a · New worker", { alive: false }), w.session("sess-b", "worker:b · New worker"), w.session("sess-c", "worker:c · Real work", { alive: false, unlisted: undefined })] };
+	await w.drafts.revive(w.tend, ctx, "a");
+	await w.drafts.revive(w.tend, ctx, "b");
+	await w.drafts.revive(w.tend, ctx, "c");
+	expect(w.calls).toEqual(["revive sess-a"]);
+});
+
 test("New worker reopens the newest standing draft and stands its program again; a draft whose session left is passed over", async () => {
 	const w = world([draft("old", "sess-old"), draft("gone", "sess-gone"), draft("new", "sess-new")]);
 	const ctx = { sessions: [w.session("sess-old", "worker:old · New worker"), w.session("sess-new", "worker:new · New worker", { alive: false })] };
@@ -59,12 +78,12 @@ test("New worker reopens the newest standing draft and stands its program again;
 	expect(await world([]).drafts.reopen(w.tend, { sessions: [] })).toBeUndefined();
 });
 
-test("a discarded draft leaves nothing: its session archived then deleted, clone and all, or its pending launch disposed, and the entry gone", async () => {
+test("a discarded draft leaves nothing: its session deleted where it stands, clone and all, or its pending launch disposed, and the entry gone", async () => {
 	const w = world([draft("a", "sess-a"), draft("b")]);
 	const ctx = { sessions: [w.session("sess-a", "worker:a · New worker")] };
 	await w.drafts.discard(w.tend, ctx, "a");
 	await w.drafts.discard(w.tend, ctx, "b");
-	expect(w.calls).toEqual(["archive sess-a", "delete sess-a"]);
+	expect(w.calls).toEqual(["delete sess-a"]);
 	expect(w.discardedPending).toEqual(["b"]);
 	expect(w.entries()).toEqual([]);
 });
@@ -87,7 +106,7 @@ test("the reap keeps every draft and lets go only an unlisted session no draft o
 			w.session("sess-listed", "worker:e · Real work", { unlisted: undefined }),
 		],
 	});
-	expect(w.calls).toEqual(["archive sess-orphan", "delete sess-orphan"]);
+	expect(w.calls).toEqual(["delete sess-orphan"]);
 	expect(w.entries()).toHaveLength(2);
 });
 
@@ -98,14 +117,14 @@ test("words typed before the session stood become the draft's composer draft", a
 	await expect(w.drafts.hold(w.tend, "sess-z", "x")).rejects.toThrow(/no New worker draft/);
 });
 
-test("a draft whose launch failed, or whose session was archived from its pane, is never reopened and is let go by the reap", async () => {
+test("a draft whose launch failed is never reopened and is let go by the reap; an archived draft is an archived Worker, kept for its Restore", async () => {
 	const failed = { ...draft("failed"), launchFailure: { at: "2026-09-30T12:00:00.000Z", message: "origin unreachable" } };
 	const archived = { ...draft("archived", "sess-archived"), archived: true };
 	const w = world([draft("kept", "sess-kept"), failed, archived]);
 	const ctx = { sessions: [w.session("sess-kept", "worker:kept · New worker")] };
 	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "kept", sessionId: "sess-kept" });
 	await w.drafts.reap(w.tend, ctx);
-	expect(w.entries().map((entry) => entry.slot)).toEqual(["kept"]);
+	expect(w.entries().map((entry) => entry.slot)).toEqual(["kept", "archived"]);
 	expect(w.discardedPending).toEqual(["failed"]);
 	expect(w.calls).toEqual([]);
 	expect(await world([failed]).drafts.reopen(w.tend, { sessions: [] })).toBeUndefined();

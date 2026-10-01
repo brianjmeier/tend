@@ -572,7 +572,7 @@ export const createWorkersStation = (
 				},
 			},
 			newWorker: {
-				description: "New worker: the draft the person stepped away from, or else a new one on the chosen workspace. Answers the draft's slot, and its session once one stands. User only.",
+				description: "New worker: the draft the person stepped away from, its program standing again, or else a new one on the chosen workspace. Answers the draft's slot, and its session once one stands. User only.",
 				input: prestartInput(profile),
 				access: "user",
 				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) =>
@@ -583,6 +583,24 @@ export const createWorkersStation = (
 				input: prestartInput(profile),
 				access: "user",
 				run: (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => prestart(tend, input, ctx),
+			},
+			restDraft: {
+				description: "The person stepped away from a New worker draft's screen: its program stops, and the draft keeps its words for when its screen is back. User only.",
+				input: draftInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
+					await workerController.drafts.rest(tend, ctx, input.slot);
+					return {};
+				},
+			},
+			reviveDraft: {
+				description: "A New worker draft's screen is back in front of the person: its rested program stands again behind its words. User only.",
+				input: draftInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
+					await workerController.drafts.revive(tend, ctx, input.slot);
+					return {};
+				},
 			},
 			holdDraftWords: {
 				description: "Carry words typed into a New worker draft before its session stood into that session's composer. User only.",

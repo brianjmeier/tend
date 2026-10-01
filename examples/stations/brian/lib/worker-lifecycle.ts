@@ -152,11 +152,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			await settle(entry.slot);
 			return;
 		}
-		/* A draft archived from its pane goes as a delete would: nobody comes back to its clone. */
-		if (entry.provisional === true) {
-			await discardOrKeep(tend, ctx.sessions, entries, entry);
-			return;
-		}
 		const workspaces = isolatedWorkspaces(tend);
 		const serviceData = await stopUnlessHeld(tend, ctx.sessions, entries, entry);
 		const kept = await reclaimOrRetain(tend, entry.slot);

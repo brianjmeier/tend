@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Press, StateDot, sessionKey, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
+import { Press, StateDot, sessionKey, sessionOfKey, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { PiConversationToolBody } from "./conversation-pi";
@@ -8,11 +8,46 @@ import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
-import { DraftChoices, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
+import { DraftChoices, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, restDraft, reviveDraft, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { WorkerDone } from "./view-model-rows";
 
 /* ————— the desk: one Worker's files, board and chat (docs/pairing-on-workers.md) ————— */
+
+/** The desks showing each draft now, by session: a draft rests only when none does. */
+const draftShowings = new Map<string, number>();
+
+/** A New worker draft rests when its screen leaves the person — its tab put
+ *  behind another, or its desk closed — and stands again when its screen is
+ *  back. A desk that stands again in the same commit, a relayout, never left. */
+function useDraftPresence(props: DeskProps<WorkerRegion, WorkerCard>) {
+	const staged = sessionOfKey(props.staged) ?? props.staged;
+	const session = props.sessions.find((candidate) => candidate.id === staged);
+	const slot = session?.unlisted === true ? slotFromDisplayName(session.displayName) ?? null : null;
+	const isDraft = slot !== null;
+	const isShown = props.active !== false;
+	const latest = useRef({ slot, dispatch: props.dispatch });
+	latest.current = { slot, dispatch: props.dispatch };
+	const wasShown = useRef(isShown);
+	useEffect(() => {
+		const isBack = !wasShown.current && isShown;
+		wasShown.current = isShown;
+		if (isBack && slot !== null) reviveDraft(props.dispatch, slot);
+	}, [isShown]);
+	useEffect(() => {
+		if (!isDraft || !isShown) return;
+		draftShowings.set(staged, (draftShowings.get(staged) ?? 0) + 1);
+		return () => {
+			draftShowings.set(staged, (draftShowings.get(staged) ?? 1) - 1);
+			queueMicrotask(() => {
+				if ((draftShowings.get(staged) ?? 0) > 0) return;
+				draftShowings.delete(staged);
+				const left = latest.current.slot;
+				if (left !== null) restDraft(latest.current.dispatch, left);
+			});
+		};
+	}, [staged, isShown, isDraft]);
+}
 
 /**
  * The shared pairing desk (`lib/worker-desk.tsx`) over this Worker's own
@@ -24,6 +59,7 @@ import type { WorkerDone } from "./view-model-rows";
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions } = props;
 	useAskSettlementDraw(draw, sessions);
+	useDraftPresence(props);
 	const dispatchRef = useRef(props.dispatch);
 	dispatchRef.current = props.dispatch;
 	/* The shell lends a new dispatcher on each snapshot. Keep the component

@@ -436,10 +436,7 @@ export const createWorkerLaunches = ({
 		}));
 		/* A draft let go while its session was spawning: nobody holds the session. */
 		if (!isAdopted && entry.provisional === true) {
-			await quietly((async () => {
-				await tend.sessions.archive(session.id);
-				await tend.sessions.delete(session.id);
-			})());
+			await quietly(tend.sessions.delete(session.id));
 			return undefined;
 		}
 		// Drawing is presentation, not launch authority. A later arrival or loop

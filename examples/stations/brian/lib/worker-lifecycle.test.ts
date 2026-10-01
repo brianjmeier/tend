@@ -228,15 +228,21 @@ describe("whether a clone is in use", () => {
 });
 
 describe("a New worker draft", () => {
-	test("archived from its pane takes its clone with it, as a delete would", async () => {
+	test("archived keeps a clone that holds work, as any Worker's archive does", async () => {
 		const { lifecycle, discarded, roster, tend } = await standing(
 			[entry("d", { sessionId: "sess-d", provisional: true })],
 			[],
 			(slot, discard) => (discard ? null : dirtyFor(slot)),
 		);
 		await lifecycle.remove(tend, { reason: "archive", session: { id: "sess-d", displayName: "worker:d · New worker", alive: false } }, { sessions: [] });
+		expect(discarded).toEqual([]);
+		expect((await roster.entries()).find((each) => each.slot === "d")!.cloneRetention?.fragment).toBe("changed or untracked files");
+	});
+
+	test("deleted takes its clone, local work and all", async () => {
+		const { lifecycle, discarded, tend } = await standing([entry("d", { sessionId: "sess-d", provisional: true })]);
+		await lifecycle.remove(tend, { reason: "delete", session: { id: "sess-d", displayName: "worker:d · New worker", alive: true } }, { sessions: [] });
 		expect(discarded).toEqual(["d"]);
-		expect((await roster.entries()).find((each) => each.slot === "d")!.cloneRetention).toBeUndefined();
 	});
 });
 

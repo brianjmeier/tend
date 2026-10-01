@@ -170,11 +170,11 @@ test("a delegated Worker's first message is its delegator's goal word for word â
 	expect(spawned[0]).toMatchObject({ conversation: { prompt: "Finish the old accepted job" } });
 });
 
-test("a New worker draft let go while its session was spawning takes that session down with it: archived, then deleted", async () => {
+test("a New worker draft let go while its session was spawning takes that session down with it: deleted where it stands", async () => {
 	const draft = { ...persisted({ workspace: { mode: "conversation" }, program: "opencode", interactive: true }), provisional: true };
 	const { outcome, spawned, letGo, entries } = resume(draft, { onSpawn: (drop) => drop() });
 	await expect(outcome).resolves.toBeUndefined();
 	expect(spawned[0]).toMatchObject({ unlisted: true });
-	expect(letGo).toEqual(["archive session-1", "delete session-1"]);
+	expect(letGo).toEqual(["delete session-1"]);
 	expect(entries()).toEqual([]);
 });

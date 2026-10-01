@@ -28,7 +28,8 @@ import {
 } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
-import { defaultWorkspaceOf, draftSessionOf, sessionIdOf, slotOf, workspaceWire } from "./intake";
+import { defaultWorkspaceOf, draftSessionOf, letDraftGo, sessionIdOf, slotOf, workspaceWire } from "./intake";
+import { slotFromDisplayName } from "./lib/worker-identity";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
@@ -315,15 +316,22 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	};
 	/* New worker opens the draft's own desk: the one stepped away from, or a
 	   fresh one the moment its record stands. */
-	const [awaited, setAwaited] = useState<{ readonly slot: string; readonly words?: string } | null>(null);
-	const openDesk = (sessionId: string, words: string | undefined) => {
+	const [awaited, setAwaited] = useState<{ readonly slot: string; readonly words?: string; readonly replaces: readonly string[] } | null>(null);
+	/* One draft stands at a time: the desk opens on the new one, and every
+	   draft that stood before it goes the way a workspace switch lets one go. */
+	const openDesk = (sessionId: string, words: string | undefined, replaces: readonly string[]) => {
 		if (words !== undefined && words !== "") void dispatch("holdDraftWords", { workerId: sessionId, words }).catch(() => {});
 		stage.open(sessionKey(sessionId));
+		for (const slot of replaces) letDraftGo(dispatch, slot);
 	};
 	/* A board shape's words start a draft of their own; New worker reopens
 	   the one stepped away from, else starts one. */
 	const newWorker = async (prefill?: IntakePrefill) => {
 		const isShaped = prefill?.prompt !== undefined || prefill?.link !== undefined;
+		const standing = sessions.flatMap((session) => {
+			const slot = session.unlisted === true ? slotFromDisplayName(session.displayName) : undefined;
+			return slot === undefined ? [] : [slot];
+		});
 		try {
 			const answer = await dispatch(isShaped ? "prestart" : "newWorker", {
 				requestId: crypto.randomUUID(),
@@ -332,8 +340,9 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 			});
 			const slot = slotOf(answer);
 			const sessionId = sessionIdOf(answer);
-			if (sessionId !== null) openDesk(sessionId, prefill?.prompt);
-			else if (slot !== null) setAwaited({ slot, words: prefill?.prompt });
+			const replaces = standing.filter((held) => held !== slot);
+			if (sessionId !== null) openDesk(sessionId, prefill?.prompt, replaces);
+			else if (slot !== null) setAwaited({ slot, words: prefill?.prompt, replaces });
 		} catch (error) {
 			setClearError(refusalOf(error));
 		}
@@ -347,7 +356,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		}
 		if (standing === undefined) return;
 		setAwaited(null);
-		openDesk(standing.id, awaited?.words);
+		openDesk(standing.id, awaited?.words, awaited?.replaces ?? []);
 	}, [awaited, sessions, draw?.drafts]);
 	const handledIntake = useRef<number | null>(null);
 	useEffect(() => {

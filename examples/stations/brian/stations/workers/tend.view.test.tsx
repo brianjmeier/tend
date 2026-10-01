@@ -176,6 +176,28 @@ test("a board shape's New worker starts a fresh draft with its link, and its wor
   expect(calls[1]).toEqual({ action: "holdDraftWords", input: { workerId: standing.id, words: "Look at this shape" } })
 })
 
+test("a board shape's New worker lets the draft that stood before it go once the new one's desk opens, so drafts never pile up", async () => {
+  const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend" })
+  const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
+  const calls: Array<{ action: string; input: object }> = []
+  const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return { slot: "shape-slot" } }
+  const earlier = { ...session("w-earlier", "worker:earlier-slot · New worker"), unlisted: true as const }
+  const mount = (people: Session[], intakeRequest?: { id: number; prefill: { prompt: string; link: { session: string; board: string; shape: string } } }) => <TendViewProvider runtime={{
+    ...runtime, station: { ...runtime.station, draw: region, sessions: people }, consumeIntake: () => {},
+    ...(intakeRequest === undefined ? {} : { intakeRequest }),
+  }}>
+    <WorkersView draw={region} sessions={people} frame={null} dispatch={dispatch} stage={stageOf(opened, [])} />
+  </TendViewProvider>
+  const link = { session: "owner", board: "board-1", shape: "shape-1" }
+  const view = render(mount([fix, earlier], { id: 1, prefill: { prompt: "Look at this shape", link } }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls.some((call) => call.action === "discardDraft")).toBe(false)
+  const standing = { ...session("w-shape", "worker:shape-slot · New worker"), unlisted: true as const }
+  view.rerender(mount([fix, earlier, standing]))
+  await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(standing.id), how: undefined }))
+  expect(calls.filter((call) => call.action === "discardDraft")).toEqual([{ action: "discardDraft", input: { slot: "earlier-slot" } }])
+})
+
 /* ————— the page ————— */
 
 /** The station's own settings as the shell lends them: the schema and
@@ -1708,11 +1730,53 @@ describe("a New worker draft on its desk", () => {
     expect(calls[1]).toEqual({ action: "discardDraft", input: { slot: "slot-a" } })
   })
 
-  test("leaving it unsent asks nothing of it: the draft keeps running until it is sent or discarded", async () => {
-    const calls: Array<{ action: string; input: object }> = []
+  const presence = (calls: Array<{ action: string; input: object }>) => {
     const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return {} }
-    render(<TendViewProvider runtime={runtime}><Desk {...deskProps(drafting.id, daemon())} sessions={[fix, drafting]} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>).unmount()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    return (people: Session[], active: boolean, key = "desk") => <TendViewProvider runtime={runtime}><Desk key={key} {...deskProps(drafting.id, daemon())} active={active} sessions={people} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>
+  }
+
+  test("stepping away rests it: its tab put behind another", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const mount = presence(calls)
+    const view = render(mount([fix, drafting], true))
+    expect(calls).toEqual([])
+    view.rerender(mount([fix, drafting], false))
+    await waitFor(() => expect(calls).toEqual([{ action: "restDraft", input: { slot: "slot-a" } }]))
+  })
+
+  test("stepping away rests it: its desk closed", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    render(presence(calls)([fix, drafting], true)).unmount()
+    await waitFor(() => expect(calls).toEqual([{ action: "restDraft", input: { slot: "slot-a" } }]))
+  })
+
+  test("back on its screen, a rested draft stands again", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const mount = presence(calls)
+    const rested = { ...drafting, alive: false }
+    const view = render(mount([fix, rested], false))
+    view.rerender(mount([fix, rested], true))
+    await waitFor(() => expect(calls).toEqual([{ action: "reviveDraft", input: { slot: "slot-a" } }]))
+  })
+
+  test("a desk that stands again in the same commit is not stepping away", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const mount = presence(calls)
+    const view = render(mount([fix, drafting], true, "first"))
+    view.rerender(mount([fix, drafting], true, "again"))
+    await Promise.resolve()
+    expect(calls).toEqual([])
+  })
+
+  test("a sent Worker's desk is no draft's: leaving it rests nothing", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const mount = presence(calls)
+    const locked = { ...drafting, unlisted: undefined }
+    const view = render(mount([fix, drafting], true))
+    view.rerender(mount([fix, locked], true))
+    view.rerender(mount([fix, locked], false))
+    view.unmount()
+    await Promise.resolve()
     expect(calls).toEqual([])
   })
 
