@@ -1,8 +1,8 @@
-// resolving.ts — a text block whose words matched nothing published is asked of the publisher once, as a durable `resolve-name` request (tend.requests, keyed by the block's id); the publisher's answer, read off what Day asked on a later tick, makes the block that item, or leaves it text for good. Day never reads the words itself. Imports asked, block, lib/published-items, lib/request-pass (types), names.
+// resolving.ts — a text block whose words matched nothing published is asked of the publisher once, as a durable `resolve-name` request (tend.requests, keyed by the block's id); the publisher's answer, read off what Day asked on a later tick, makes the block that item, or leaves it text for good. Day never reads the words itself. Imports asked, block, lib/item-shapes, lib/request-pass (types), names.
 
 import type { Asked, Opening } from "./asked"
 import { textName, type Block, type BlockName } from "./block"
-import { decodeResolved, RESOLVE_NAME, type ResolveName } from "./lib/published-items"
+import { decodeResolved, RESOLVE_NAME, type ResolveName } from "./lib/item-shapes"
 import type { Outcome } from "./lib/request-pass"
 import type { State } from "./memory"
 import { nameOfItem } from "./names"

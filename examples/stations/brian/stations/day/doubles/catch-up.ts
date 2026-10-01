@@ -4,11 +4,16 @@ import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-fe
 import type { DrawnCatchUp, DrawnCatchUpRow } from "../presentation"
 import type { PlanningClock } from "../time"
 import { isRecordedDecision, type DoubleClaimBook, type DoubleDecision, type DoubleReview, type DoubleSignal } from "./claims"
+import { isSilent } from "./nudge"
 import { ticketFilingOf, ticketWordsOf } from "./tickets"
 import { executedAnswers, refusedAnswers, reviewOfCall, type DoubleDoors } from "./verification"
 
 const workersIn = (workers: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
   workers.flatMap((worker) => [worker, ...workersIn(worker.children)])
+
+/** Each worker's title by its session, children too. */
+export const workerTitlesOf = (feed: DayWorkerFeed): Map<string, string> =>
+  new Map(workersIn(feed.workers).flatMap((worker) => worker.sessionId === null ? [] : [[worker.sessionId, worker.title] as const]))
 
 const reachCost: Record<DrawnCatchUpRow["reach"], number> = { local: 0, shared: 1, product: 2, architecture: 3 }
 
@@ -60,6 +65,9 @@ const isStillWaiting = (claim: DoubleSignal, feed: DayWorkerFeed, facts: readonl
   return fact !== undefined && fact.lifecycle === claim.lifecycle && fact.signalAt === claim.signalAt
 }
 
+/** Whether a claim's worker still stands at the rest it was claimed on, as the feed says now. */
+export const isClaimStillWaiting = (feed: DayWorkerFeed) => (claim: DoubleSignal): boolean => isStillWaiting(claim, feed, workersIn(feed.workers))
+
 const refusalOf = (call: GrantCallSummary, review: DoubleReview | undefined): string => {
   if (review !== undefined) return review.reason
   return call.review !== undefined && call.review.verdict !== "allowed" ? call.review.reason : "the review refused it."
@@ -87,6 +95,10 @@ const recordedRowOf = (seen: Seen, decision: DoubleDecision & { outcome: keyof t
 const isRecorded = (decision: DoubleDecision | undefined): decision is DoubleDecision & { outcome: keyof typeof RECORDED_ANSWERS } =>
   decision !== undefined && isRecordedDecision(decision)
 
+/** Nothing sent and nothing recorded waits on Brian only once nobody works on the claim (2026-10-01): no double was handed it, its double rested again after Day's one nudge, or its window's grant is closed — never while the double works. */
+const isUnattended = (book: DoubleClaimBook, claim: DoubleSignal): boolean =>
+  claim.doubleId === undefined || isSilent(book, claim.id) || book.closedEpochs.some((entry) => entry.workerId === claim.sessionId && entry.epoch === claim.epoch)
+
 type Placed = { kind: "answered" | "waiting"; row: DrawnCatchUpRow } | { kind: "nothing needed" } | { kind: "none" }
 
 const escalationOf = (book: DoubleClaimBook, decision: DoubleDecision, now: number): DrawnCatchUpRow["escalation"] => {
@@ -94,7 +106,7 @@ const escalationOf = (book: DoubleClaimBook, decision: DoubleDecision, now: numb
   return escalation?.state === "pending" && now >= Date.parse(decision.recordedAt) + 60_000 ? "observing" : escalation?.state
 }
 
-/** Where a claim stands, from the journal first: an answer that reached the worker is answered, whatever the double reported; one the gate refused, a double that said it answered with nothing to show, or a worker still resting with nothing sent and no account, waits on Brian. The double's held or declined account waits as it said. */
+/** Where a claim stands, from the journal first: an answer that reached the worker is answered, whatever the double reported; one the gate refused, a double that said it answered with nothing to show, or a worker still resting with nothing sent and no account once nobody works on it, waits on Brian. The double's held or declined account waits as it said. */
 const placedOf = (book: DoubleClaimBook, seen: Seen, executed: GrantCallSummary | undefined, refused: GrantCallSummary | undefined, stillWaiting: boolean): Placed => {
   const { claim, decision, now } = seen
   if (executed !== undefined) return { kind: "answered", row: answeredRowOf(seen, executed, reviewOfCall(book, executed)) }
@@ -105,6 +117,7 @@ const placedOf = (book: DoubleClaimBook, seen: Seen, executed: GrantCallSummary 
     return { kind: "waiting", row: { ...baseOf(seen, decision.recordedAt, undefined), state: decision.outcome, answer: "", reason: decision.reason, ...(escalation === undefined ? {} : { escalation }) } }
   }
   if (!stillWaiting || (claim.ticket !== undefined && refused === undefined && decision === undefined)) return { kind: "none" }
+  if (refused === undefined && decision === undefined && !isUnattended(book, claim)) return { kind: "none" }
   const review = refused === undefined ? undefined : reviewOfCall(book, refused)
   const reason = waitingReasonOf(refused, review, decision)
   return { kind: "waiting", row: { ...baseOf(seen, refused?.at ?? decision?.recordedAt ?? claim.signalAt, review), state: "waiting", answer: "", reason } }
@@ -123,7 +136,7 @@ export const catchUpOf = (
 ): DrawnCatchUp => {
   const doors = { dayId, workersId }
   const facts = workersIn(feed.workers)
-  const titles = new Map(facts.flatMap((worker) => worker.sessionId === null ? [] : [[worker.sessionId, worker.title] as const]))
+  const titles = workerTitlesOf(feed)
   const executed = executedAnswers(book, calls, doors)
   const refused = refusedAnswers(book, calls, doors)
   const placed = book.claims

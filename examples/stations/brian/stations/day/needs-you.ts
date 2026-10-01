@@ -397,7 +397,7 @@ const lastNightRowsOf = (inputs: NeedInputs): Raw[] => {
     ? { label: "Open last night", to: { kind: "page" as const, target: { kind: "lastNight" as const, id: "" } }, compose: "", reason: "No morning report reads this night yet." }
     : pageHop("Open last night", { kind: "lastNight", id: draft.id })
   return [{
-    id: `last-night:${window.id}`, station, title: `Last night · ${span}`, word: `${started.length} started`, headline, at: window.endedAt,
+    id: `${LAST_NIGHT}${window.id}`, station, title: `Last night · ${span}`, word: `${started.length} started`, headline, at: window.endedAt,
     isBlocked: false, target: "", lead: null, menu: [], ...(draft === undefined ? {} : { opens: { kind: "lastNight" as const, id: draft.id } }),
     hop: hopOf(lead, [], talkToDayOf(`Last night (${span}): ${lines.join("; ")}. `)),
     canDismiss: true, canSnooze: true, severity: "needs",
@@ -645,9 +645,33 @@ const byRank = (left: DrawnNeedGroup, right: DrawnNeedGroup): number => {
 
 const isStanding = (state: State, now: Instant) => (row: Raw): boolean => !isDismissed(state.needs, row.id) && !isSnoozed(state.needs, row.id, now)
 
+const LAST_NIGHT = "last-night:"
+
+/** Night is configuration (2026-10-01): while Night is on every row is quiet, whatever its kind; one raised inside the night's window stays quiet after it. */
+const isRaisedAtNight = (night: State["night"]) => (row: Raw): boolean => {
+  const window = night.window
+  if (window === undefined) return false
+  if (window.endedAt === undefined) return true
+  return row.at >= window.from && row.at < window.endedAt
+}
+
+const quietedAtNight = (inputs: NeedInputs) => (row: Raw): Raw => (isRaisedAtNight(inputs.state.night)(row) ? { ...row, isQuiet: true } : row)
+
+/** A quiet row still counts and collects into the Last night row: how many, on its headline, and each by its title in what Talk to Day quotes. */
+const withNightRecap = (rows: readonly Raw[]): Raw[] => {
+  const quiet = rows.filter((row) => row.isQuiet === true && !row.id.startsWith(LAST_NIGHT))
+  if (quiet.length === 0) return [...rows]
+  const recap = `${quiet.length} more from the night in Needs you`
+  const titles = quiet.map((row) => row.title).join("; ")
+  return rows.map((row) => (row.id.startsWith(LAST_NIGHT)
+    ? { ...row, headline: [row.headline, recap].join(" · "), hop: { ...row.hop, others: row.hop.others.map((hop) => (hop.label === TALK_TO_DAY ? { ...hop, compose: `${hop.compose}Also from the night: ${titles}. ` } : hop)) } }
+    : row))
+}
+
 /** Needs you as the page draws it: every row that stands — not dismissed, not snoozed —, each new until Brian pressed or opened it, grouped by its station in the rulings' order. */
 export const needsYouOf = (inputs: NeedInputs): DrawnNeedsYou => {
-  const rows = rawRowsOf(inputs).filter(isStanding(inputs.state, inputs.now)).map((row): DrawnNeed => ({ ...row, isNew: !isSeen(inputs.state.needs, row.id), age: ageOf(Math.max(0, inputs.now - row.at)) }))
+  const standing = rawRowsOf(inputs).filter(isStanding(inputs.state, inputs.now)).map(quietedAtNight(inputs))
+  const rows = withNightRecap(standing).map((row): DrawnNeed => ({ ...row, isNew: !isSeen(inputs.state.needs, row.id), age: ageOf(Math.max(0, inputs.now - row.at)) }))
   const stations = [...new Map(rows.map((row) => [row.station.id, row.station] as const)).values()]
   const groups = stations.map((station): DrawnNeedGroup => {
     const own = orderedRows(rows.filter((row) => row.station.id === station.id))

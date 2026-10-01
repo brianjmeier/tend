@@ -66,6 +66,11 @@ const chunksOf = (values: readonly string[]): string[][] =>
 /** Every worker session the assistant reads, sorted, in chunks a grant each can carry. */
 export const grantedChunksOf = (feed: DayWorkerFeed): string[][] => chunksOf([...workerSessionsOf(feed)].sort())
 
+/** Every grant the assistant holds is minted under an epoch of this name; a call journaled under one is the assistant's. */
+const ASSISTANT_EPOCH = "assistant-"
+
+export const isAssistantEpoch = (epoch: string): boolean => epoch.startsWith(ASSISTANT_EPOCH)
+
 const sameList = (left: readonly string[], right: readonly string[]): boolean => left.length === right.length && left.every((each, index) => each === right[index])
 
 /** What the tick owes the grants: the record to save first, the grants to revoke, and those to mint — a chunk unchanged keeps its epoch (minted again only when its mint was never answered); a changed chunk takes the next epoch and revokes the one it replaces; a chunk no longer needed, or every grant with no assistant or no workers, is revoked. A revoked epoch is never minted again. */
@@ -80,7 +85,7 @@ export const grantPlanOf = (record: AssistantRecord, sessionId: string | null, c
     const standing = record.grants[index]
     if (isStandingFor(sessionId, chunk)(standing)) return { ...sofar, grants: [...sofar.grants, standing] }
     const epochs = sofar.epochs + 1
-    const grant: AssistantGrant = { sessionId, epoch: `assistant-${epochs}`, resources: [...chunk], isMinted: false, isReviewed: true }
+    const grant: AssistantGrant = { sessionId, epoch: `${ASSISTANT_EPOCH}${epochs}`, resources: [...chunk], isMinted: false, isReviewed: true }
     return { epochs, grants: [...sofar.grants, grant], revokes: standing === undefined ? sofar.revokes : [...sofar.revokes, standing] }
   }, { epochs: record.epochs, grants: [], revokes: [] })
   const revokes = [...planned.revokes, ...record.grants.slice(chunks.length)]

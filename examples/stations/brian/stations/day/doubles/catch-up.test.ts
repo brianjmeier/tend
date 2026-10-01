@@ -4,7 +4,8 @@ import type { GrantCallSummary } from "tend"
 
 import { claimSignals, EMPTY_DOUBLE_CLAIMS, recordReview, reviewDoubleAnswers, settleClaim, type DoubleClaimBook, type DoubleReview } from "./claims"
 import { answeredClaimsOf, catchUpOf } from "./catch-up"
-import { doubleLogEntries } from "./log"
+import { assistantLogEntries, doubleLogEntries } from "./log"
+import { markNudged, markSilent } from "./nudge"
 import { digestOf } from "./verification"
 import { planningClockOf } from "../time"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
@@ -63,8 +64,10 @@ test("the double's account joins onto the call, but an answer it reports with no
   expect(ran.answered).toMatchObject([{ state: "answered", answer: "Keep it.", reason: "Goal says preserve behavior.", undo: "Revert this reply.", reach: "shared" }])
 })
 
-test("a worker resting with nothing sent and no account waits on Brian until it moves on", () => {
-  const { book } = claimed()
+test("a worker resting with nothing sent and no account waits on Brian, once its double went silent after the nudge, until it moves on", () => {
+  const { book: handed } = claimed()
+  expect(catchUpOf(handed, [], feed, clock, at + 300_000, window.epoch).waiting).toEqual([])
+  const book = handed.claims.reduce((sofar, claim) => markSilent(markNudged(sofar, claim.id, "2026-09-21T12:03:00Z"), claim.id, "2026-09-21T12:04:00Z"), handed)
   expect(catchUpOf(book, [], feed, clock, at + 300_000, window.epoch).waiting).toMatchObject([
     { state: "waiting", workerId: "worker-held", reason: "Nothing has reached the worker yet." },
     { state: "waiting", workerId: "worker-answered", reason: "Nothing has reached the worker yet." },
@@ -75,11 +78,27 @@ test("a worker resting with nothing sent and no account waits on Brian until it 
 
 test("a call the gate refused never reached the worker: its question waits on Brian with the reason, and Log says it was refused", () => {
   const { book, answered } = claimed()
-  const reason = "The words name Brian in the third person."
+  const reason = "The words name the person this work is for, in the third person."
   const refused = replyCall(answered.id, "refused", { review: { verdict: "refused", reason } })
   const reviewed = recordReview(book, reviewOf(answered.id, "refuse", reason))
   const caughtUp = catchUpOf(reviewed, [refused], feed, clock, at + 300_000, window.epoch)
   expect(caughtUp.answered).toEqual([])
   expect(caughtUp.waiting.find((row) => row.id === answered.id)).toMatchObject({ state: "waiting", reason: `Refused before it reached the worker: ${reason}`, checkerId: "checker-one" })
   expect(doubleLogEntries(reviewed, [refused], "day", "workers")).toMatchObject([{ settlement: "", what: `Check decoder · relayed a prose answer · refused · ${reason}`, checkerReason: reason }])
+})
+
+test("a message of the assistant's the gate refused is one Log line, read from the journal; its other calls, and its delivered mail, are not doubles' lines", () => {
+  const { book } = claimed()
+  const call = (id: string, operation: string, outcome: GrantCallSummary["outcome"], review?: GrantCallSummary["review"]): GrantCallSummary => ({
+    id, grantId: "grant-a", epoch: "assistant-2", sessionId: "assistant-one", operation, resource: "worker-answered", at: "2026-09-21T12:04:00Z", outcome, inputHash: "h", ...(review === undefined ? {} : { review }),
+  })
+  const calls = [
+    call("a-read", "actions.workers.readWorkerTranscript", "succeeded"),
+    call("a-sent", "sessions.send", "succeeded", { verdict: "allowed" }),
+    call("a-refused", "sessions.send", "refused", { verdict: "refused", reason: "It tells the worker to delete the branch." }),
+  ]
+  const titles = new Map([["worker-answered", "Check decoder"]])
+  expect(doubleLogEntries(book, calls, "day", "workers")).toEqual([])
+  expect(assistantLogEntries(calls, titles)).toEqual([{ id: "a-refused", at: Date.parse("2026-09-21T12:04:00Z"), workerId: "worker-answered", settlement: "",
+    what: "Check decoder · Day assistant's message · refused · It tells the worker to delete the branch.", checkerReason: "It tells the worker to delete the branch." }])
 })

@@ -1,11 +1,11 @@
-// later.ts — what is on Brian's radar but not today, and never running — a block with a worker asked for or running is refused, pointed at Back-burner: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request to the publisher (tend.requests, keyed by the row's id), opened on Brian's press and read back off what Day asked on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/published-items, log, names, start, time, undo; types from asked, lib/request-pass and memory. No Tend import; nothing here reaches node.
+// later.ts — what is on Brian's radar but not today, and never running — a block with a worker asked for or running is refused, pointed at Back-burner: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request to the publisher (tend.requests, keyed by the row's id), opened on Brian's press and read back off what Day asked on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/item-shapes, log, names, start, time, undo; types from asked, lib/request-pass and memory. No Tend import; nothing here reaches node.
 
 import type { Asked, Opening } from "./asked"
 import { afkBlockOf } from "./afk"
 import { decodeName, encodeName, isInProgress, titleOf, type Block, type BlockName } from "./block"
 import { cutByPlus, emptyTimeAt, hasLength, NO_SPAN, type Span } from "./cutting"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
-import { decodeResolved, FILE_TICKET, type FileTicket } from "./lib/published-items"
+import { decodeResolved, FILE_TICKET, type FileTicket } from "./lib/item-shapes"
 import type { Outcome } from "./lib/request-pass"
 import { lineOf, logged, refersTo } from "./log"
 import type { State } from "./memory"

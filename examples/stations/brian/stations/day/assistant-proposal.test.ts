@@ -298,6 +298,16 @@ describe("the refusal audit: the assistant proposes a way round what holds a thi
     expect(undo(taken.state).night.list).toEqual(listed.night.list)
   })
 
+  test("run anyway once, then a new blocker stops it: a fresh anyway proposal over it stands, not stale, and taking it covers the new blocker", () => {
+    const listed = addTonight(day, SPLIT, "", { items: BLOCKED, repositories: REPOSITORIES }, at("08:00"), WHY)
+    const REBLOCKED: Items = { ...BLOCKED, items: BLOCKED.items.map((item) => (item.id === "t-13" ? { ...item, blockedBy: ["ONE-11", "ONE-12"] } : item)) }
+    const filed = proposeTonight(listed, { ref: SPLIT, reason: "Small.", anyway: "ONE-12 is docs only." }, { ...filing(), items: REBLOCKED })
+    expect(drawnProposalOf(filed.state, clock, undefined, REBLOCKED)(filed.state.assistantProposals[0]!).press.reason).toBeUndefined()
+    expect(drawnProposalOf(filed.state, clock, undefined, BLOCKED)(filed.state.assistantProposals[0]!).press.reason).toBe("It is already on tonight's list.")
+    const taken = takeProposal(filed.state, "dp-1", taking({ items: REBLOCKED }))
+    expect(taken.state.night.list[0]!.anyway).toMatchObject({ reason: "ONE-12 is docs only.", blockedBy: ["ONE-11", "ONE-12"] })
+  })
+
   test("anyway never sets aside a gate, nor a missing repository", () => {
     const land: State = { ...day, blocks: [{ id: "b-land", name: textName("Land #12 · PR 12", false), start: at("10:00"), end: at("11:00"), reason: "", repository: "", pr: { repository: "tend", number: 12 } }] }
     expect(() => proposeTonight(land, { ref: { kind: "block", id: "b-land" }, reason: "x", anyway: "y" }, filing())).toThrow("Not for tonight: A Land block is PRs' to land, and Night never merges.")

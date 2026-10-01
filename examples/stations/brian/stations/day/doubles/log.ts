@@ -1,5 +1,6 @@
 import type { GrantCallSummary } from "tend"
 
+import { ASSISTANT_MAIL, isAssistantEpoch } from "../assistant"
 import type { Settlement } from "../presentation"
 import { grantEpochOf, type DoubleClaimBook, type DoubleDecision } from "./claims"
 import { claimOfCall, decisionInputHash, doorKindOf, executedAnswers, reviewOfCall } from "./verification"
@@ -43,7 +44,7 @@ export const doubleLogEntries = (
   }))
   const answering = new Set([...executedAnswers(book, calls, doors).values()].map((call) => call.id))
   const decisionOf = (claimId: string | undefined): DoubleDecision | undefined => book.decisions.find((entry) => entry.claimId === claimId)
-  return calls.map((call): DoubleLogEntry => {
+  return calls.filter((call) => !isAssistantEpoch(call.epoch)).map((call): DoubleLogEntry => {
     const claim = claimOfCall(book, call)
     const title = claim?.workerTitle ?? call.resource
     const at = Date.parse(call.at)
@@ -71,3 +72,14 @@ export const doubleLogEntries = (
     return { ...base, what: `${title} · ${actionWord(call.operation)} · ${call.outcome}`, settlement: "" }
   })
 }
+
+const isRefusedMail = (call: GrantCallSummary): boolean => isAssistantEpoch(call.epoch) && call.operation === ASSISTANT_MAIL && call.outcome === "refused"
+
+/** Answer 2 (2026-10-01): a message of the assistant's the gate refused is a Log line, as a double's refusal is, read from the daemon's journal of the assistant's reviewed grants; what it read and what was delivered are not. */
+export const assistantLogEntries = (calls: readonly GrantCallSummary[], titles: ReadonlyMap<string, string>): DoubleLogEntry[] =>
+  calls.filter(isRefusedMail).map((call): DoubleLogEntry => {
+    const at = Date.parse(call.at)
+    if (!Number.isFinite(at)) throw new Error("Day's grant journal has an invalid call time.")
+    const reason = refusalOf(call)
+    return { id: call.id, at, workerId: call.resource, settlement: "", what: `${titles.get(call.resource) ?? call.resource} · Day assistant's message · refused · ${oneLine(reason)}`, checkerReason: reason }
+  })

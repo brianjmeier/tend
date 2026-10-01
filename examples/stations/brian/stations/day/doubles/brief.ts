@@ -1,7 +1,7 @@
 import { titleOf } from "../block"
 import { goalOf } from "../goal"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
-import { NO_ITEMS, type Item, type Items } from "../lib/published-items"
+import { NO_ITEMS, type Item, type Items } from "../lib/item-shapes"
 import type { State } from "../memory"
 
 type FoundWorker = { worker: DayWorkerLifecycleFact; root: DayWorkerLifecycleFact }

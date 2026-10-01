@@ -704,5 +704,61 @@ Tonight came with them (15).
 - **Day choosing whether a running worker pauses on a new blocker.** Whether
   a blocker touches the part being built is a judgement on the work; Day
   would need to read the transcript to decide, so the double does.
-- **Quieting every Needs you row at night.** Only workers' questions are
-  held by doubles at night; a land ended or a refusal still raises its card.
+- ~~**Quieting every Needs you row at night.**~~ Reversed by Brian later on
+  2026-10-01: see the next section, point 1.
+
+## Doubles round three: quiet nights, silent rests, nobody named (2026-10-01)
+
+Brian's later rulings the same day, on the round two build.
+
+### Decision
+
+1. **Every Needs you row is quiet during Night.** While Night is on, every
+   row — a proposal, a land, a worker's return, not only a held question —
+   raises no notice card. It still counts in Needs you, and a row raised
+   inside the night's window stays quiet after it. The Last night row is the
+   one that speaks: its headline adds `N more from the night in Needs you`,
+   and its Talk to Day names each.
+2. **The assistant's refused messages are Log lines.** Day reads the
+   daemon's grant journal for the assistant's reviewed grants (epochs
+   `assistant-N`) as it does for doubles: a `sessions.send` the checker
+   refused is one line, `<worker> · Day assistant's message · refused ·
+   <reason>`, with the checker's reason. Its reads and delivered mail are
+   not.
+3. **Nothing a double or a checker receives names Brian.** The undo brief
+   after Back opens `The person reviewing your earlier decision is in this
+   chat…`; checker instructions, standing rulings, refusal reasons and
+   double-facing action descriptions say "the person this work is for".
+   The `if` that refuses worker-bound words naming Brian stands; its reason
+   names nobody. The assistant's own brief may still say whom it works for.
+4. **A double ends every turn with a call** unless it is answering the
+   person in its chat. Day reads each double's transcript on its pass: at
+   rest (idle, exited, or not alive), the claim's mail heard, the last input
+   Day's mail (the daemon's `[tend mail]` sentinel), and the claim still
+   open — nothing reached the worker, nothing recorded, the worker still
+   waiting — Day sends one nudge in its chat, `You ended your turn without
+   deciding claim <id>: reply to the agent, hold the question, or record
+   that nothing is needed.`, saved once committed and never sent twice for
+   a claim. Resting so again after hearing it, the claim goes silent and its
+   question waits on Brian. Catch up's `Nothing has reached the worker yet`
+   row appears only then — or when no double was handed the claim, or its
+   window's grant is closed — never while the double works or between the
+   nudge and its next rest. The approved mandate is unchanged.
+5. **A fresh anyway proposal over a new blocker stands.** A Tonight proposal
+   reads as stale only when Run tonight anyway still covers what Backlog
+   publishes blocking the item; one stopped again by a new blocker may be
+   proposed, and taken, again.
+6. **Day's view builds for the browser.** View-side modules import only
+   pure ones: the published items' shapes and request kinds moved to
+   `lib/item-shapes.ts` (re-exported by `lib/published-items.ts`, which
+   keeps the node reads and writes). `examples/contexts/brian/views-build.test.ts`
+   builds every station's view with the daemon's own compiler, so a node
+   import reaching a view fails `bun test`.
+
+### Not chosen
+
+- **Telling the person's words from Day's mail by timestamps.** The daemon
+  marks delivered mail with a sentinel the transcript keeps; Day reads that.
+  The sentinel is not exported by the `tend` SDK, so Day spells it locally.
+- **Nudging on every rest.** One nudge per claim; a second silent rest is
+  the double's answer, and the question goes to Brian.

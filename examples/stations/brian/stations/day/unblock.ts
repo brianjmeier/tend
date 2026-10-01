@@ -1,8 +1,8 @@
-// unblock.ts — a blocker taken away through Backlog (the refusal audit, 2026-09-30). Day never touches the tracker: on Brian's word — his own Remove the blocker on a blocked Tonight row, or a proposal of the assistant he took — it opens Backlog's `unblock` request, an act ⌘Z walks; undoing it opens `reblock`, which puts the blocker back, and Day forgets the record once Backlog has; no redo asks again. Imports lib/decode, lib/published-items, log, stable-id, undo; types from asked, lib/request-pass, memory and time. No Tend import; nothing here reaches node.
+// unblock.ts — a blocker taken away through Backlog (the refusal audit, 2026-09-30). Day never touches the tracker: on Brian's word — his own Remove the blocker on a blocked Tonight row, or a proposal of the assistant he took — it opens Backlog's `unblock` request, an act ⌘Z walks; undoing it opens `reblock`, which puts the blocker back, and Day forgets the record once Backlog has; no redo asks again. Imports lib/decode, lib/item-shapes, log, stable-id, undo; types from asked, lib/request-pass, memory and time. No Tend import; nothing here reaches node.
 
 import type { Asked, Opening } from "./asked"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
-import { decodeBlocking, REBLOCK, UNBLOCK, type Blocking } from "./lib/published-items"
+import { decodeBlocking, REBLOCK, UNBLOCK, type Blocking } from "./lib/item-shapes"
 import type { Outcome } from "./lib/request-pass"
 import { lineOf } from "./log"
 import type { State } from "./memory"

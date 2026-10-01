@@ -291,6 +291,27 @@ describe("Night is configuration (2026-09-30): a worker's question at night is a
     const day = needsYouOf(inputs({ state, feed: feedOf([fact("a")]), catchUp: { ...EMPTY_CATCH_UP, waiting: [heldRow("afk-meeting")] } }))
     expect(rowsOf(day).find((row) => row.title === "Worker a")!.isQuiet).toBeUndefined()
   })
+
+  test("while Night is on, every row is quiet, whatever its kind: a proposal, a land, a worker's return — each still in the one number", () => {
+    const state: State = { ...EMPTY_STATE, night: { list: [], started: [], window: nightWindow }, assistantProposals: [{ id: "dp-1", kind: "later", title: "Review the intake", goalId: "", reason: "Two workers wait.", at: at("13:00"), cut: "" }] }
+    const drawn = needsYouOf(inputs({ state, dayProposals: [proposal("dp-1", "Review the intake", "13:00")], feed: feedOf([fact("r", { lifecycle: "returned", word: "returned" })]) }))
+    expect(rowsOf(drawn).map((row) => [row.title, row.isQuiet])).toEqual([["Review the intake", true], ["Worker r", true]])
+    expect(drawn.total).toBe(2)
+    expect(noticesOf({ needsYou: drawn } as never)).toEqual([])
+  })
+
+  test("a row raised during the night stays quiet after it, and the Last night row counts it; one raised after the night raises its card", () => {
+    const state: State = { ...EMPTY_STATE, night: { list: [], started: [], window: { ...nightWindow, until: at("07:00"), endedAt: at("07:00"), endedBy: "the set hour" } } }
+    const drawn = needsYouOf(inputs({ state, feed: feedOf([fact("n", { at: new Date(at("03:00")).toISOString() }), fact("m", { at: new Date(at("09:00")).toISOString() })]) }))
+    const byTitle = new Map(rowsOf(drawn).map((row) => [row.title, row]))
+    expect(byTitle.get("Worker n")!.isQuiet).toBe(true)
+    expect(byTitle.get("Worker m")!.isQuiet).toBeUndefined()
+    const lastNight = rowsOf(drawn).find((row) => row.title.startsWith("Last night"))!
+    expect(lastNight.isQuiet).toBeUndefined()
+    expect(lastNight.headline).toContain("1 more from the night in Needs you")
+    expect(lastNight.hop.others.at(-1)!.compose).toContain("Worker n")
+    expect(drawn.total).toBe(3)
+  })
 })
 
 describe("a suggested ticket its double folded or found not needed leaves the list (2026-10-01)", () => {

@@ -115,7 +115,11 @@ export type DoubleClaimBook = {
   readonly changed?: readonly string[]
   /** One standing checker per reviewed session — a double, or the assistant — reused across its calls (Brian, 2026-10-01). */
   readonly reviewers?: readonly Reviewer[]
+  /** The one nudge Day sent a double that rested with the claim open, and whether it rested so again after it (nudge.ts). */
+  readonly nudges?: readonly DoubleNudge[]
 }
+
+export type DoubleNudge = { readonly claimId: string; readonly state: "sent" | "silent"; readonly at: string }
 
 /** A long-standing checker: whose calls it judges (`owner`), its session, the workers it holds a read grant on, the last item of the owner's transcript it was shown (`seen`), and when it was spawned. */
 export type Reviewer = { readonly owner: string; readonly checkerId: string; readonly workers: readonly string[]; readonly seen: string; readonly at: string }
@@ -533,8 +537,18 @@ const decodeReview = (claims: readonly DoubleSignal[]) => (value: unknown): Doub
     ...(value.checkerId === undefined ? {} : { checkerId: value.checkerId }), at: value.at }
 }
 
-const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSignal[]): Pick<DoubleClaimBook, "tickets" | "undoGrants" | "retiredDoubles" | "reviews" | "changed" | "reviewers"> => {
-  const parts: { tickets?: DoubleTicketFiling[]; undoGrants?: DoubleUndoGrant[]; retiredDoubles?: DoubleRetirement[]; reviews?: DoubleReview[]; changed?: string[]; reviewers?: Reviewer[] } = {}
+const decodeNudge = (claims: readonly DoubleSignal[]) => (value: unknown): DoubleNudge => {
+  if (!isRecord(value) || !claims.some((claim) => claim.id === value.claimId) || (value.state !== "sent" && value.state !== "silent") || !isInstantText(value.at)) throw malformedBook()
+  return { claimId: value.claimId as string, state: value.state, at: value.at }
+}
+
+const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSignal[]): Pick<DoubleClaimBook, "tickets" | "undoGrants" | "retiredDoubles" | "reviews" | "changed" | "reviewers" | "nudges"> => {
+  const parts: { tickets?: DoubleTicketFiling[]; undoGrants?: DoubleUndoGrant[]; retiredDoubles?: DoubleRetirement[]; reviews?: DoubleReview[]; changed?: string[]; reviewers?: Reviewer[]; nudges?: DoubleNudge[] } = {}
+  if (value.nudges !== undefined) {
+    if (!Array.isArray(value.nudges)) throw malformedBook()
+    parts.nudges = value.nudges.map(decodeNudge(claims))
+    if (new Set(parts.nudges.map((entry) => entry.claimId)).size !== parts.nudges.length) throw malformedBook()
+  }
   if (value.changed !== undefined) {
     if (!Array.isArray(value.changed) || !value.changed.every((id: unknown) => isText(id, 128) && claims.some((claim) => claim.id === id))) throw malformedBook()
     parts.changed = [...new Set(value.changed as string[])]

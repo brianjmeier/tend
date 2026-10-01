@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto"
 
-import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
+import { defineStation, type ActionProps, type StationRequest, type ConversationTranscriptAnswer, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
 import { afkInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
@@ -28,7 +28,7 @@ import { advanceWorkerStarts } from "./lifecycle"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { doubleBriefOf } from "./doubles/brief"
-import { answeredClaimsOf, catchUpOf } from "./doubles/catch-up"
+import { answeredClaimsOf, catchUpOf, isClaimStillWaiting, workerTitlesOf } from "./doubles/catch-up"
 import { grantEpochsOfWindow, markDoubleChanged, setAsideProposalsOf, type DoubleClaimBook, type DoubleTicket } from "./doubles/claims"
 import { markDoubleRetired, retiringDoublesOf } from "./doubles/retire"
 import { askTicketWithdraw, hearTicketFilings, hearTicketWithdraws, recordTicketAsked, ticketClaimFor, ticketFilingOf, ticketSuggestionsOf, ticketWithdrawOpeningsOf } from "./doubles/tickets"
@@ -36,8 +36,9 @@ import { markUndoRevoked, openUndoGrant, recordUndo, undoGrantsToRevoke, undoPla
 import { closeDoubleEpochs } from "./doubles/close"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./doubles/dispatch"
 import { escalationStep, escalationWaitOf } from "./doubles/escalation"
-import { doubleLogEntries, type DoubleLogEntry } from "./doubles/log"
+import { assistantLogEntries, doubleLogEntries, type DoubleLogEntry } from "./doubles/log"
 import { createGrantCallArchive } from "./doubles/grant-calls"
+import { markNudged, markSilent, nudgeStepsOf, restOf, type DoubleRest } from "./doubles/nudge"
 import { claimMailWasSent } from "./doubles/mailbox"
 import { REVIEW_BUDGET_MS } from "./doubles/gate"
 import { createReviewQueue, reviewCall, reviewerEpochOf, type ReviewContext } from "./doubles/review-run"
@@ -287,6 +288,30 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       }),
       isOpen: isDoubleEpochOpen,
     }, book, window.epoch, await answeredClaims(tend, book))
+    await quietly(nudgeDoubles(tend, sessions, workers, window.epoch))
+  }
+  /** What each standing double handed a claim in this window stands at; one whose transcript will not read is left for the next pass. */
+  const doubleRestsOf = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], book: DoubleClaimBook, epoch: string): Promise<Map<string, DoubleRest>> => {
+    const ids = new Set(book.claims.flatMap((claim) => (claim.epoch === epoch && claim.doubleId !== undefined ? [claim.doubleId] : [])))
+    const read = await Promise.all(sessions.filter((session) => ids.has(session.id)).map(async (session) => {
+      const transcript = await quietly(tend.sessions.transcript({ id: session.id }) as Promise<ConversationTranscriptAnswer>)
+      return transcript === undefined ? [] : [[session.id, restOf(transcript, session.alive)] as const]
+    }))
+    return new Map(read.flat())
+  }
+  /** A double ends every turn with a call unless it is answering the person (Brian, 2026-10-01): one resting on Day's mail with a claim open is nudged once, the nudge saved once committed; resting so again after it, the claim waits on Brian. */
+  const nudgeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed, epoch: string): Promise<void> => {
+    const book = await readDoubleClaimBook(doubleRoot)
+    const steps = nudgeStepsOf(book, epoch, await answeredClaims(tend, book), isClaimStillWaiting(workers), await doubleRestsOf(tend, sessions, book, epoch))
+    for (const step of steps) {
+      const at = new Date(now()).toISOString()
+      if (step.kind === "silent") await changeDoubleBook(doubleRoot, (current) => markSilent(current, step.claimId, at))
+      if (step.kind === "nudge" && await inTurn(async () => {
+        if (!(await isDoubleEpochOpen(epoch))) return false
+        await tend.sessions.send({ id: step.doubleId, body: step.body, requestId: step.requestId })
+        return true
+      })) await changeDoubleBook(doubleRoot, (current) => markNudged(current, step.claimId, at))
+    }
   }
   /** Needs-you rulings: a re-grant after Back ends once its double recorded the undo, or its time ran out; revoked at the daemon first, then marked. */
   const revokeUndoGrants = async (tend: Tend<DayDraw>): Promise<void> => {
@@ -499,14 +524,18 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   }
   const doubleRecordFor = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed, askedDay = clock.dayOf(now())): Promise<{ catchUp: DrawnCatchUp; log: DoubleLogEntry[]; logDays: { day: PlanningDay; count: number }[]; hasHandover: boolean }> => {
     const window = state.afk.at(-1)
-    if (window === undefined) return { catchUp: EMPTY_CATCH_UP, log: [], logDays: [], hasHandover: false }
+    const hasAssistantGrants = state.assistant.grants.length > 0
+    if (window === undefined && !hasAssistantGrants) return { catchUp: EMPTY_CATCH_UP, log: [], logDays: [], hasHandover: false }
     const book = await readDoubleClaimBook(doubleRoot)
-    if (book.claims.length > 0) await grantCalls.sync((input) => tend.grants.calls(input))
+    const sync = () => grantCalls.sync((input) => tend.grants.calls(input))
+    if (book.claims.length > 0) await sync()
+    else if (hasAssistantGrants) await quietly(sync())
     const today = clock.dayOf(now())
     const logDay = askedDay > today ? today : askedDay
+    const calls = grantCalls.forDay(logDay)
     return {
-      catchUp: catchUpAcross(book, state, window.epoch, workers),
-      log: doubleLogEntries(book, grantCalls.forDay(logDay), dayId, workersId),
+      catchUp: window === undefined ? EMPTY_CATCH_UP : catchUpAcross(book, state, window.epoch, workers),
+      log: [...doubleLogEntries(book, calls, dayId, workersId), ...assistantLogEntries(calls, workerTitlesOf(workers))],
       logDays: grantCalls.dayCounts(),
       hasHandover: book.decisions.length > 0,
     }
@@ -551,7 +580,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const catchUp = withCatchUpHops(record.catchUp, feed, standing)
     const base = dayDrawOf(state, clock, settings.hours, at, ports.items, repositories, evening, "", feed, catchUp, record.log, record.logDays, record.hasHandover, calendarMode)
     const blocks = base.blocks.map(landDrawnOf(state, prs, at)).map(withTonight(state, "block", ports))
-    const dayProposals = state.assistantProposals.map(drawnProposalOf(state, clock, { rail, at }))
+    const dayProposals = state.assistantProposals.map(drawnProposalOf(state, clock, { rail, at }, ports.items))
     const needsYou = needsYouOf({
       state, clock, now: at, stations: needStations(), blocks, proposals: base.proposals, goalProposals: base.goalProposals, dayProposals, wrapUp: base.wrapUp,
       catchUp, feed, items: ports.items, prs, reports: await reportShelf(), assistant: assistantAsking(lastSessions), standing, setAside: setAsideProposalsOf(await readDoubleClaimBook(doubleRoot)),
@@ -1397,7 +1426,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         }),
       },
       fileGoalTicket: {
-        description: "Ask Backlog to create the ticket an approved Goal suggestion carries. A refusal stays visible for retry. A Worker's double, granted this one suggestion while Brian is away, may file it before the Goal is decided; the Goal suggestion stays his.",
+        description: "Ask Backlog to create the ticket an approved Goal suggestion carries. A refusal stays visible for retry. A Worker's double, granted this one suggestion, may file it before the Goal is decided; the Goal suggestion stays a suggestion.",
         input: proposalInput, title: "Create suggested ticket", access: "user", delegable: true, grantResource: "id",
         run: (tend, input: InferActionInput<typeof proposalInput>, ctx) => inTurn(async () => {
           const state = await store.load()
@@ -1454,7 +1483,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof proposalInput>) => acting(tend, (state, at) => withinDay(dismissedState(state, input.id, at))),
       },
       fileProposalTicket: {
-        description: "File the ticket a proposal suggests: a request to the station that publishes Day's items, which files it with its own source. A Worker's double, granted this one proposal while Brian is away, may file it for him.",
+        description: "File the ticket a proposal suggests: a request to the station that publishes Day's items, which files it with its own source. A Worker's double, granted this one proposal, may file it.",
         input: proposalInput, title: "File the suggested ticket", access: "user", delegable: true, grantResource: "id",
         run: (tend, input: InferActionInput<typeof proposalInput>, ctx) => inTurn(async () => {
           const asked = ticketAskedState(await store.load(), input.id, now())
@@ -1463,7 +1492,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         }),
       },
       withdrawFiledTicket: {
-        description: "Take back a ticket a Worker's double filed while Brian was away: Backlog is asked to withdraw it by its key. Brian's Change in Catch up does this; a double re-granted after Back may, to undo its own filing.",
+        description: "Take back a ticket a Worker's double filed: Backlog is asked to withdraw it by its key. Change in Catch up does this; a double re-granted for that claim may, to undo its own filing.",
         input: proposalInput, title: "Withdraw the filed ticket", access: "user", delegable: true, grantResource: "id",
         run: async (tend, input: InferActionInput<typeof proposalInput>, ctx) => {
           const caller = ctx.caller
@@ -1915,7 +1944,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       recordDoubleUndo: {
-        description: "A double re-granted after Back records, once, what it undid or corrected of its own decision on that claim — or that it stands, as Brian and it agreed. That ends its re-grant.",
+        description: "A double re-granted for one claim records, once, what it undid or corrected of its own decision on it — or that it stands, as it and the person reviewing it agreed. That ends its re-grant.",
         input: undoInput, title: "Record an undo", access: "user", delegable: true, grantResource: "workerId",
         run: async (tend, input: InferActionInput<typeof undoInput>, ctx) => {
           const caller = ctx.caller

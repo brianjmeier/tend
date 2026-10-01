@@ -1,9 +1,9 @@
-// spec.ts — a ticket specced with Backlog from Day (slice 5, 2026-09-30). Day never files a ticket: it opens Backlog's `file-and-spec` request (tend.requests) — from the assistant's verb, or Brian's press on a row of Later — and Backlog files the ticket and opens a spec conversation with Brian. When it answers, Day keeps the ticket's key and that conversation's session, and a Log line that opens it beside the page; a row of Later becomes the ticket filed, as File as a ticket makes it. Imports block, lib/decode, lib/published-items, log, names, stable-id; types from asked, lib/request-pass, memory and time. No Tend import; nothing here reaches node.
+// spec.ts — a ticket specced with Backlog from Day (slice 5, 2026-09-30). Day never files a ticket: it opens Backlog's `file-and-spec` request (tend.requests) — from the assistant's verb, or Brian's press on a row of Later — and Backlog files the ticket and opens a spec conversation with Brian. When it answers, Day keeps the ticket's key and that conversation's session, and a Log line that opens it beside the page; a row of Later becomes the ticket filed, as File as a ticket makes it. Imports block, lib/decode, lib/item-shapes, log, names, stable-id; types from asked, lib/request-pass, memory and time. No Tend import; nothing here reaches node.
 
 import type { Asked, Opening } from "./asked"
 import { titleOf, type BlockName } from "./block"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
-import { decodeFiledAndSpeccing, FILE_AND_SPEC, fileAndSpecOf, NO_ITEMS, WITHDRAW_TICKET, type FileAndSpec, type Items } from "./lib/published-items"
+import { decodeFiledAndSpeccing, FILE_AND_SPEC, fileAndSpecOf, NO_ITEMS, WITHDRAW_TICKET, type FileAndSpec, type Items } from "./lib/item-shapes"
 import type { Outcome } from "./lib/request-pass"
 import { lineOf, refersTo, refersToSession, type LogLine } from "./log"
 import type { State } from "./memory"

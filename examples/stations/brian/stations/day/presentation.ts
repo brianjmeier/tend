@@ -234,7 +234,7 @@ export type DrawnNeed = {
   readonly canSnooze: boolean
   /** How its notice stands in the shell: `needs` until pressed, `info` fading — a Landed land. */
   readonly severity: "needs" | "info"
-  /** A row that raises no notice: a worker's question while Night is on (Night is configuration, 2026-09-30). */
+  /** A row that raises no notice: any row while Night is on, or raised during it (Night is configuration, 2026-10-01). */
   readonly isQuiet?: boolean
 }
 export type DrawnNeedGroup = { readonly station: DrawnNeedStation; readonly rows: readonly DrawnNeed[]; readonly newCount: number }

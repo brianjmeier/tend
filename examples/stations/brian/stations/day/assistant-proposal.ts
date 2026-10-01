@@ -9,7 +9,7 @@ import { addLaterRow, freeForDuration, planRowAt } from "./later"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import type { PrRef } from "./lib/land-requests"
 import type { PrFeed } from "./lib/pr-items"
-import type { Items } from "./lib/published-items"
+import { NO_ITEMS, type Items } from "./lib/item-shapes"
 import { clip, countWord } from "./lib/text"
 import { lineOf, refersToGoal } from "./log"
 import type { State } from "./memory"
@@ -353,11 +353,9 @@ export const proposalLineOf = (proposal: DayProposal, clock: PlanningClock): str
   return `${proposal.id} · ${proposal.kind} · ${titleOfProposal(proposal)}${span}`
 }
 
-/** A Tonight proposal stale once Brian listed it — unless it runs a listed thing anyway that is not run anyway yet. */
-const isListedAlready = (state: State, proposal: TonightProposal): boolean => {
-  const listed = state.night.list.find((item) => keyOf(item.ref) === keyOf(proposal.ref))
-  return listed !== undefined && (proposal.anyway === undefined || listed.anyway !== undefined)
-}
+/** A Tonight proposal stale once Brian listed it — unless it runs a listed thing anyway that Run tonight anyway does not cover now: never run anyway, or stopped again by a blocker Backlog published since. */
+const isListedAlready = (state: State, proposal: TonightProposal, items: Items): boolean =>
+  isOnTonight(state.night, proposal.ref) && (proposal.anyway === undefined || isAnywayStanding(state, proposal.ref, items))
 
 const isTargetStanding = (state: State, id: string): boolean => state.blocks.some((block) => block.id === id) || state.later.some((row) => row.id === id)
 
@@ -372,11 +370,11 @@ const unblockStaleOf = (state: State, proposal: UnblockProposal): string => {
 }
 
 /** Whether a Later row or a Goal a proposal names has gone since, and so why Take would refuse. */
-export const staleReasonOf = (state: State, proposal: DayProposal): string => {
+export const staleReasonOf = (state: State, proposal: DayProposal, items: Items = NO_ITEMS): string => {
   if (proposal.kind === "block" && proposal.later !== "" && !state.later.some((row) => row.id === proposal.later)) return "Its Later row is gone."
   if ((proposal.kind === "block" || proposal.kind === "later") && proposal.goalId !== "" && goalOf(state.goals, proposal.goalId) === null) return "Its Goal is gone."
   if (proposal.kind === "goal" && proposal.goalId !== "" && goalOf(state.goals, proposal.goalId) === null) return "That Goal is gone."
-  if (proposal.kind === "tonight" && isListedAlready(state, proposal)) return "It is already on tonight's list."
+  if (proposal.kind === "tonight" && isListedAlready(state, proposal, items)) return "It is already on tonight's list."
   if (proposal.kind === "repository" && !isTargetStanding(state, proposal.target)) return "Its block or row is gone."
   if (proposal.kind === "spec" && state.specs.some((spec) => spec.id === specRequestOfTitle(proposal.title) && spec.state === "withdrawing")) return WITHDRAWING
   if (proposal.kind === "spec" && state.specs.some((spec) => spec.id === specRequestOfTitle(proposal.title) && spec.state !== "refused")) return "Backlog was already asked to spec it."
@@ -410,9 +408,9 @@ const passedWordsOf = (state: State, proposal: DayProposal, clock: PlanningClock
 }
 
 /** A waiting proposal as the page draws it: Take leads, disabled saying why once what it names is gone, or its span passed with no time left today; a span that passed says where Take places it; Drop in its ⋯. */
-export const drawnProposalOf = (state: State, clock: PlanningClock, placing: Placing = NOT_PLACING) => (proposal: DayProposal): DrawnDayProposal => {
+export const drawnProposalOf = (state: State, clock: PlanningClock, placing: Placing = NOT_PLACING, items: Items = NO_ITEMS) => (proposal: DayProposal): DrawnDayProposal => {
   const passed = passedWordsOf(state, proposal, clock, placing)
-  const stale = staleReasonOf(state, proposal) || passed.stale
+  const stale = staleReasonOf(state, proposal, items) || passed.stale
   return {
     id: proposal.id,
     title: titleOfProposal(proposal),

@@ -48,10 +48,10 @@ export const undoBriefOf = (doors: Doors, claim: DoubleSignal, recorded: DoubleD
     ? `To correct it, use actions.${doors.workersId}.answer or actions.${doors.workersId}.replyToWorker on Worker ${claim.sessionId}, as before.`
     : `To take the ticket back, call actions.${doors.dayId}.${WITHDRAW_DOOR} with {"id": "${claim.ticket.proposalId}"}; Backlog withdraws it.`
   return [
-    `Brian is back and is talking with you about claim ${claim.id}: you ${OUTCOME_WORDS[decision.outcome]} ${what}${answer}${because}`,
+    `The person reviewing your earlier decision is in this chat, about claim ${claim.id}: you ${OUTCOME_WORDS[decision.outcome]} ${what}${answer}${because}`,
     `Until ${grant.until} you may undo or correct your own earlier decision on this one claim — nothing else. ${door} You may read Worker ${claim.sessionId} through actions.${doors.workersId}.readWorkerTranscript.`,
-    `Once you have undone or corrected it, or Brian and you agree it stands, record that once through actions.${doors.dayId}.${UNDO_ACTION} with the claimId, the workerId, what you did and why. That ends this permission.`,
-    "Do not tell the Worker who answered before or why Brian was away.",
+    `Once you have undone or corrected it, or you and the person reviewing it agree it stands, record that once through actions.${doors.dayId}.${UNDO_ACTION} with the claimId, the workerId, what you did and why. That ends this permission.`,
+    "Do not tell the Worker who answered before, or why.",
   ].join("\n\n")
 }
 
