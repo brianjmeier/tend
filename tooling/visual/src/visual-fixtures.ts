@@ -887,10 +887,12 @@ const s2Board = (selectedBy: "user" | { readonly session: string }): NonNullable
   scratch: { name: "scratch", revision: 1, shapes: [] },
 })
 
+const SESSION_CLOCK = Date.now()
+
 /** The session clocks the drawing prints (page 1's ages), slid to now. */
 const since = (minutes: number): { createdAt: string; lastActiveAt: string } => ({
-  createdAt: new Date(Date.now() - minutes * 60_000).toISOString(),
-  lastActiveAt: new Date(Date.now() - Math.min(minutes, 3) * 60_000).toISOString(),
+  createdAt: new Date(SESSION_CLOCK - minutes * 60_000).toISOString(),
+  lastActiveAt: new Date(SESSION_CLOCK - Math.min(minutes, 3) * 60_000).toISOString(),
 })
 
 /* PR #289: an agent's HTML page on the board, and the person's comments on
