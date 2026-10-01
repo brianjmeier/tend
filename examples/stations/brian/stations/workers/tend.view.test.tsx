@@ -376,10 +376,10 @@ describe("the Workers page", () => {
        Idle, nowhere else; the Idle one archives each idle slot, and no other. */
     expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => [verb.getAttribute("aria-label"), verb.textContent])).toEqual([["Archive all 1", ""], ["Archive all 2", ""]])
     fireEvent.click(view.getByRole("button", { name: "Archive all 2" }))
-    await waitFor(() => expect(d.of("archive").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b"]))
+    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-idle-a", "slot:s-w-idle-b"]))
     /* And the Done plate's Archive all sweeps the same slot. */
     fireEvent.click(view.getByRole("button", { name: "Archive all 1" }))
-    await waitFor(() => expect(d.of("archive").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b", "s-w-done"]))
+    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-idle-a", "slot:s-w-idle-b", "slot:s-w-done"]))
   })
 
   /* Review 2.4 / 2.7: a child's ask bubbles to its parent's row — the
@@ -506,7 +506,7 @@ describe("the Workers page", () => {
     const clear = view.getByRole("button", { name: "Clear" })
     expect(clear.querySelector("svg")).not.toBeNull()
     fireEvent.click(clearFailed)
-    await waitFor(() => expect(d.of("archive").map((call) => call.input.slot)).toEqual(["s-lost"]))
+    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-lost"]))
     expect(view.queryByRole("button", { name: "Clear" })).toBeNull()
     titleActions.remove()
   })
@@ -593,7 +593,7 @@ describe("the Workers page", () => {
     expect(within(view.getByRole("toolbar", { name: "Selection" })).getByText("2 selected")).toBeDefined()
     /* (Each Idle row carries its own Archive; the strip's is the one over the set.) */
     fireEvent.click(within(view.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Archive" }))
-    await waitFor(() => expect(d.of("archive").map((call) => call.input.slot)).toEqual(["s-w-alpha", "s-w-bravo"]))
+    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-alpha", "slot:s-w-bravo"]))
     expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
     /* ⌫ on a row archives the set, not the shell's one focused row: the key
        never reaches the window the shell listens on. */
@@ -604,7 +604,7 @@ describe("the Workers page", () => {
     fireEvent.mouseDown(rowOf("Delta"), { shiftKey: true })
     fireEvent.click(rowOf("Delta"), { shiftKey: true })
     fireEvent.keyDown(rowOf("Delta"), { key: "Backspace" })
-    await waitFor(() => expect(d.of("archive").map((call) => call.input.slot)).toEqual(["s-w-alpha", "s-w-bravo", "s-w-charlie", "s-w-delta"]))
+    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-alpha", "slot:s-w-bravo", "slot:s-w-charlie", "slot:s-w-delta"]))
     expect(reachedWindow).toBe(0)
     window.removeEventListener("keydown", count)
   })
@@ -1300,7 +1300,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const opened: Array<{ key: string; how: string | undefined }> = []
     const archived: string[] = []
     const dispatch = async (action: string, input: object): Promise<object> => {
-      if (action === "archive") { archived.push((input as { slot: string }).slot); return {} }
+      if (action === "archive") { archived.push((input as { by: "slot"; id: string }).id); return {} }
       return a.dispatch(action, input)
     }
     const view = render(

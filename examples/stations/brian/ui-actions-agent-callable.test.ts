@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
-import type { ActionSection, StationConfig } from "tend"
+import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 
 import { createDayContext } from "./contexts/day/context"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./contexts/day/example-settings"
@@ -132,4 +132,29 @@ test("an action the page confirms first asks an agent's call for the same confir
 		return [station, Object.fromEntries(Object.keys(fields).map((name) => [name, actions[name]?.confirm]))] as const
 	}))
 	expect(Object.fromEntries(declared)).toEqual(CONFIRMED_ON_THE_PAGE)
+})
+
+/* Brian, 2026-10-01: ⌘K runs a titled action that takes no input at once,
+   with nothing — so an action that deletes must ask for what it deletes. */
+test("⌘K never runs an action that deletes bare: every titled one takes input", async () => {
+	const bare = await Promise.all(STATIONS.map(async (station) => {
+		const config = await configOf(station)
+		const deletes = new Set(Object.entries(config.actions ?? {}).filter(([, action]) => action.effect === "deletes").map(([name]) => name))
+		return stationActionFacts(config).filter((fact) => deletes.has(fact.name) && !fact.takesInput).map((fact) => `${station}.${fact.name}`)
+	}))
+	expect(bare.flat()).toEqual([])
+})
+
+test("Workers' clone sweep names the Workers whose clones it deletes and asks for confirmation", async () => {
+	const cleanupClones = ((await configOf("workers")).actions ?? {}).cleanupClones!
+	expect(cleanupClones.confirm).toBe("confirmed")
+	expect(cleanupClones.input).toMatchObject({ workerIds: { type: "array", items: { type: "string" } }, confirmed: { type: "boolean" } })
+	expect(Object.values(cleanupClones.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
+})
+
+test("Workers' archive takes exactly one required name: how it names the Worker, and the id", async () => {
+	const archive = ((await configOf("workers")).actions ?? {}).archive!
+	expect(archive.input).toMatchObject({ by: { type: "string", enum: ["workerId", "sessionId", "slot"] }, id: { type: "string" } })
+	expect(Object.keys(archive.input as object)).toEqual(["by", "id"])
+	expect(Object.values(archive.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
 })

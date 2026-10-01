@@ -3,6 +3,7 @@ import { type ActionProps, type ActionSection, type StationProps, type InferActi
 import {
 	addMonitorInput,
 	archiveInput,
+	archiveNameOf,
 	deleteInput,
 	delegateInput,
 	doneInput,
@@ -81,6 +82,13 @@ const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	removeFolder: "deletes",
 	confirmTidy: "deletes",
 	cleanupClones: "deletes",
+};
+
+/** Whether a rostered Worker is the one an archive's name names; a slot names a Worker that never started, so no session. */
+const NAMED_BY: Readonly<Record<InferActionInput<typeof archiveInput>["by"], (candidate: RosterEntry, id: string) => boolean>> = {
+	workerId: (candidate, id) => candidate.slot === id || candidate.sessionId === id,
+	sessionId: (candidate, id) => candidate.sessionId === id,
+	slot: () => false,
 };
 
 /** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
@@ -210,7 +218,7 @@ export const createWorkersStation = (
 	};
 	const interactionFor = (ctx: ActionProps) => workerInteractionFor(ctx, {
 		openAsks: asks.openAsks,
-		isRostered: async (sessionId) => (await workerNamed({ sessionId })) !== null,
+		isRostered: async (sessionId) => (await workerNamed({ by: "sessionId", id: sessionId })) !== null,
 	});
 	/* A request the record does not know is pi's dialog (R10): the row's
 	   answer rides `sessions.respond`, the verb the desk's cards and
@@ -318,9 +326,9 @@ export const createWorkersStation = (
 		return workerRoot(entry);
 	};
 	/** The rostered Worker an archive names — by session id, or a workerId that is a slot or a session — when it has a session. */
-	const workerNamed = async (input: { workerId?: string; sessionId?: string }): Promise<(RosterEntry & { sessionId: string }) | null> => {
+	const workerNamed = async (input: InferActionInput<typeof archiveInput>): Promise<(RosterEntry & { sessionId: string }) | null> => {
 		const isNamedBy = (candidate: RosterEntry): candidate is RosterEntry & { sessionId: string } =>
-			candidate.archived !== true && candidate.sessionId !== undefined && (candidate.sessionId === input.sessionId || candidate.slot === input.workerId || candidate.sessionId === input.workerId);
+			candidate.archived !== true && candidate.sessionId !== undefined && NAMED_BY[input.by](candidate, input.id);
 		return (await roster.entries()).find(isNamedBy) ?? null;
 	};
 	const archiveDirectly = async (tend: Tend<WorkerRegion, WorkerCard>, entry: RosterEntry & { sessionId: string }): Promise<{ slot: string; sessionId: string; role: WorkerRole }> => {
@@ -480,9 +488,9 @@ export const createWorkersStation = (
 	   archive is direct — the same one path, this station's hook and all. */
 	const archiveWorker = async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => {
 		const named = await workerNamed(input);
-		if (named === null) return workerController.archive(tend, ctx, input, originOf(handOf(ctx.caller, ctx.sessions)));
+		if (named === null) return workerController.archive(tend, ctx, archiveNameOf(input), originOf(handOf(ctx.caller, ctx.sessions)));
 		for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, sessionId);
-		return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(handOf(ctx.caller, ctx.sessions)));
+		return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, archiveNameOf(input), originOf(handOf(ctx.caller, ctx.sessions)));
 	};
 	/* Tend's Delete, reachable as an action: a Worker's record goes, live
 	   or archived, and the removal hook takes its clone with it, local work
@@ -521,7 +529,7 @@ export const createWorkersStation = (
 			};
 		});
 	const startAfresh = async (tend: Handle, slot: string, ctx: ActionProps) => {
-		const named = await workerNamed({ workerId: slot });
+		const named = await workerNamed({ by: "workerId", id: slot });
 		if (named === null) throw new Error("That Worker has no session left to start afresh.");
 		const recipe = named.recipe ?? named.launch;
 		const fresh = await workerController.delegate(tend, ctx, {
@@ -537,13 +545,13 @@ export const createWorkersStation = (
 		});
 		await quietly(shelf.carryFiling(named.slot, fresh.slot));
 		await handOverClone(named.slot, fresh.slot);
-		await archiveWorker(tend, { workerId: named.slot }, ctx);
+		await archiveWorker(tend, { by: "workerId", id: named.slot }, ctx);
 		return { slot: fresh.slot, sessionId: fresh.sessionId, replaced: named.slot };
 	};
 	/** The act each kind of Day's confirmed proposal names, done as the person's own press does it. */
 	const TIDY_ACTS: Record<ConfirmedKind, (tend: Handle, slot: string, ctx: ActionProps) => Promise<unknown>> = {
 		fresh: startAfresh,
-		archive: (tend, slot, ctx) => archiveWorker(tend, { workerId: slot }, ctx),
+		archive: (tend, slot, ctx) => archiveWorker(tend, { by: "workerId", id: slot }, ctx),
 		delete: (tend, slot) => deleteWorker(tend, { workerId: slot, confirmed: true }),
 	};
 
@@ -700,7 +708,7 @@ export const createWorkersStation = (
 			},
 			delegate: {
 				description:
-					"This is the Tend delegation tool; do not call subagent. Use models for configured model ids and workerId for inspect, logs, wait, cancel, retry, and archive. Durably accept one goal for a visible Worker and return immediately; a lane in any other station may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. Frontline Workers are durable peers; background Workers are grouped under the Worker that delegated them. There is no Worker limit. A Worker report is its success notification. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
+					"This is the Tend delegation tool; do not call subagent. Use models for configured model ids and workerId for inspect, logs, wait, cancel, and retry, and by workerId with that id for archive. Durably accept one goal for a visible Worker and return immediately; a lane in any other station may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. Frontline Workers are durable peers; background Workers are grouped under the Worker that delegated them. There is no Worker limit. A Worker report is its success notification. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
 				input: delegateInput(profile),
 				/* The +: 'New worker…' in the sidebar and ⌘K; the intake answers it. */
 				title: "New worker…",

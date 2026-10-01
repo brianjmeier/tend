@@ -198,24 +198,28 @@ export const doneInput = {
 	pr: { type: "number", optional: true, description: "Your pull request's number, when the work is on one." },
 } as const;
 
+/* Brian, 2026-10-01: no all-optional input — ⌘K ran it bare. One required
+   name: how it names the Worker, and the id. */
 export const archiveInput = {
-	workerId: {
+	by: {
 		type: "string",
-		optional: true,
-		description: "Canonical id of a returned Worker to archive.",
-	},
-	sessionId: {
-		type: "string",
-		optional: true,
-		description: "The Tend session id of the Worker to archive.",
-	},
-	slot: {
-		type: "string",
-		optional: true,
+		enum: ["workerId", "sessionId", "slot"] as const,
 		description:
-			"The roster slot of a Worker that never started, to reclaim the clone its lost delegation prepared. Name either a session id or a slot.",
+			"How id names the Worker: workerId — the canonical id delegate returned, resolved through ownership; sessionId — its Tend session id; slot — the roster slot of a Worker that never started, to reclaim the clone its lost delegation prepared.",
 	},
+	id: { type: "string", description: "The Worker to archive, named the way by says." },
 } as const;
+
+export type ArchiveName = { workerId: string } | { sessionId: string } | { slot: string };
+
+const ARCHIVE_NAMES: Record<InferActionInput<typeof archiveInput>["by"], (id: string) => ArchiveName> = {
+	workerId: (workerId) => ({ workerId }),
+	sessionId: (sessionId) => ({ sessionId }),
+	slot: (slot) => ({ slot }),
+};
+
+/** The one name an archive's input carries, in the shape the controller reads. */
+export const archiveNameOf = (input: InferActionInput<typeof archiveInput>): ArchiveName => ARCHIVE_NAMES[input.by](input.id);
 
 export const folderInput = { folder: { type: "string", description: "The folder's id, as the folders read answers it." } } as const;
 

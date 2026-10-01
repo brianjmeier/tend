@@ -140,7 +140,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const clearSlots = async (slots: readonly string[]) => {
 		setLeaving((held) => new Set([...held, ...slots]));
 		setClearError(null);
-		const refused = await refusalsOf(slots, (slot) => dispatch("archive", { slot }));
+		const refused = await refusalsOf(slots, (slot) => dispatch("archive", { by: "slot", id: slot }));
 		const back = new Set(refused.map((refusal) => refusal.item));
 		setLeaving((held) => new Set([...held].filter((slot) => !back.has(slot))));
 		setClearError(bannerOf(refused.map((refusal) => refusal.reason)));
@@ -611,7 +611,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 			{/* A cleanup that could not finish: one banner row, Retry = archive
 			    the slot again (h8; ledger 139 a). */}
 			{screen.failures.map((failure) => (
-				<Banner key={failure.slot} tone="lost" onRetry={() => void dispatch("archive", { slot: failure.slot }).catch(() => {})}>
+				<Banner key={failure.slot} tone="lost" onRetry={() => void dispatch("archive", { by: "slot", id: failure.slot }).catch(() => {})}>
 					{failure.label} · {failure.message}
 				</Banner>
 			))}
