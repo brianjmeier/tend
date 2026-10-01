@@ -350,7 +350,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const followUp = async (tend: BacklogTend) => {
     const due = followUpDue(prep, now())
     if (due === null) return
-    await tend.sessions.send({ id: due.presenter, body: followUpBrief(due.prep.meeting, stationId), requestId: `refinement-follow-up-${due.prep.meeting.start}` })
+    await tend.sessions.send({ id: due.presenter, body: followUpBrief(due.prep.meeting, stationId), requestId: `refinement-follow-up-${due.prep.meeting.start}`, delivery: "queue" })
     await savePrep(followedUp(due.prep))
   }
 
