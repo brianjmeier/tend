@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import {
   openAgentAccounts,
+  redactedSignInOutput,
   SIGN_IN_DEADLINE_MS,
   type AgentAccounts,
 } from "./agent-accounts"
@@ -238,6 +239,20 @@ describe("signing in", () => {
     await expect(accounts.completeSignIn(started.key, "good-code")).rejects.toThrow("already ended")
   })
 
+  test("Claude: a refusal that names an address or a token reaches the UI with neither in it", async () => {
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ3b3JrIn0.c2lnbmF0dXJlLXZhbHVl"
+    await installFake("claude", CLAUDE_SCRIPT.replace('echo "Invalid code: $code" >&2', `echo "Invalid code $code for https://claude.ai/oauth/callback?state=abc (session ${jwt})" >&2`))
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    const started = await accounts.beginSignIn("claude-code", "work")
+
+    const verdict = await accounts.completeSignIn(started.key, "secret-code")
+
+    expect(verdict).toEqual({ state: "failed", detail: expect.stringContaining("Invalid code ••• for ••• (session •••)") })
+    expect(JSON.stringify(verdict)).not.toContain("claude.ai")
+    expect(JSON.stringify(verdict)).not.toContain("eyJ")
+  })
+
   test("Codex: offers the device address and code, then completes on its own", async () => {
     await installFake("codex", CODEX_SCRIPT)
     const accounts = await open()
@@ -306,5 +321,20 @@ describe("signing in", () => {
     await accounts.add("codex", "work")
 
     await expect(accounts.beginSignIn("codex", "work")).rejects.toThrow("did not offer a sign-in address: Error: already logged in")
+  })
+})
+
+describe("redactedSignInOutput", () => {
+  test.each([
+    ["the code the person typed", "Invalid code: 4f9-secret", "Invalid code: •••"],
+    ["an address", "Open https://auth.openai.com/codex/device?user_code=ABCD to continue", "Open ••• to continue"],
+    ["a token shaped like a JWT", "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ3b3JrIn0.c2ln failed", "Bearer ••• failed"],
+    ["words that are none of these", "Login failed: network unreachable.", "Login failed: network unreachable."],
+  ])("hides %s", (_what, text, shown) => {
+    expect(redactedSignInOutput(text, "4f9-secret")).toBe(shown)
+  })
+
+  test("an empty code hides nothing but addresses and tokens", () => {
+    expect(redactedSignInOutput("no code at http://localhost:54545/callback", "")).toBe("no code at •••")
   })
 })

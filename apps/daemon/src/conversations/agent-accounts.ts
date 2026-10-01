@@ -170,7 +170,16 @@ const lastLineOf = (output: string): string => {
   return lines[lines.length - 1] ?? "no output"
 }
 
-const redacted = (text: string, secret: string): string => secret === "" ? text : text.split(secret).join("•••")
+const REDACTION = "•••"
+const ANY_ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)\]'"<>]+/gi
+const JWT = /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g
+
+/** A sign-in child's words as the UI may show them: without the code the
+ *  person typed, any address, or any token shaped like a JWT. */
+export const redactedSignInOutput = (text: string, code: string): string => {
+  const withoutCode = code === "" ? text : text.split(code).join(REDACTION)
+  return withoutCode.replace(ANY_ADDRESS, REDACTION).replace(JWT, REDACTION)
+}
 
 type SignInRun = {
   readonly key: string
@@ -374,7 +383,7 @@ export const openAgentAccounts = async (options: {
     const verdictOf = (code: number): SignInStatus => {
       if (code === 0) return { state: "signed-in" }
       if (stoppedDetail !== undefined) return { state: "failed", detail: stoppedDetail }
-      return { state: "failed", detail: redacted(lastLineOf(output), answered) }
+      return { state: "failed", detail: redactedSignInOutput(lastLineOf(output), answered) }
     }
     const lifetime = admitOperation(
       work,
@@ -383,7 +392,7 @@ export const openAgentAccounts = async (options: {
     )
     const settled = lifetime.then(
       verdictOf,
-      (error: unknown): SignInStatus => ({ state: "failed", detail: redacted(messageOf(error), answered) }),
+      (error: unknown): SignInStatus => ({ state: "failed", detail: redactedSignInOutput(messageOf(error), answered) }),
     )
     const run: SignInRun = {
       key: randomUUID(),
