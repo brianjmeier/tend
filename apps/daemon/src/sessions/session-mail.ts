@@ -18,6 +18,11 @@
  * Mail grants no capability. The bounds are explicit and refuse rather than
  * drop — a full mailbox is a conversation someone has to read, not a log to
  * rotate, so reading never frees space.
+ *
+ * This is the one place a message's `meta` is stamped: the author, `via` and
+ * tags follow from the path the send came by (`MailSender`) and the
+ * configuration of the station on it, never from input. Tags are carried
+ * opaquely — bounded, stored, compared on retry, nothing more.
  */
 
 import type { Caller } from "../transport/caller"
@@ -31,7 +36,11 @@ import type { StateWriter } from "../state/state-writer"
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import { realTimers, type Timers } from "../runtime/timers"
 import type {
+  ActionCaller,
   MessageAuthor,
+  MessageMeta,
+  MessageTag,
+  MessageVia,
   SessionAwaitAnswer,
   SessionAwaitState,
   SessionMessage,
@@ -39,7 +48,7 @@ import type {
   SessionSendAnswer,
   SessionSendInput,
 } from "../../../../packages/tend/src/index"
-import { decodeTendToolInput } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, joinMessageTags } from "../../../../packages/tend/src/index"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
@@ -72,14 +81,40 @@ export const messageBodyBytes = (body: string): number =>
  *  phone — or station code carries none the mail scopes by. */
 export type MailCaller = Caller
 
+/** The path a send came by, which is all its provenance: the person or an
+ *  agent over the wire, or a station handle — running a closure of its own,
+ *  or an action someone invoked. */
+export type MailSender =
+  | { readonly kind: "user" }
+  | { readonly kind: "agent"; readonly sessionId: string }
+  | { readonly kind: "station"; readonly stationId: string; readonly running: StationMailRun }
+
+export type StationMailRun =
+  | { readonly kind: "closure" }
+  | {
+      readonly kind: "action"
+      readonly action: string
+      readonly caller: ActionCaller
+      /** The action's declared `mail.tags`. */
+      readonly tags: readonly MessageTag[]
+    }
+
+export const STATION_CLOSURE: StationMailRun = Object.freeze({ kind: "closure" })
+
+/** The tags a station's `mail.relations` answers for one agent's send. */
+export type MailRelations = (stationId: string, sender: string, recipient: string) => readonly MessageTag[]
+
+export const MAIL_TAGS_FROM_WIRE_MESSAGE =
+  "Message tags come from a station's configuration; a send over the wire names none."
+
 export type SessionMail = {
-  /** Verb: commit one message to a session's mailbox. A send that names
-   *  its delivery is answered with the one the recipient's program offers. */
+  /** Verb: commit one message to a session's mailbox, answered with the
+   *  delivery the recipient's program offers. */
   send(
     input: SessionSendInput,
-    author: MessageAuthor,
+    sender: MailSender,
     options?: { assertLive?: () => void },
-  ): Promise<SessionSendAnswer | void>
+  ): Promise<SessionSendAnswer>
   /** Read: one page of a mailbox, ascending. */
   messages(
     input: unknown,
@@ -128,6 +163,12 @@ const copyAuthor = (from: MessageAuthor): MessageAuthor =>
       ? { kind: "station", stationId: from.stationId }
       : { kind: "user" }
 
+const copyMeta = (meta: MessageMeta): MessageMeta => ({
+  delivery: meta.delivery,
+  ...(meta.via === undefined ? {} : { via: { ...meta.via } }),
+  ...(meta.tags === undefined ? {} : { tags: [...meta.tags] }),
+})
+
 const copyMessage = (message: SessionMessage): SessionMessage => ({
   id: message.id,
   revision: message.revision,
@@ -135,7 +176,21 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
   createdAt: message.createdAt,
   from: copyAuthor(message.from),
   ...(message.to === undefined ? {} : { to: { ...message.to } }),
+  meta: copyMeta(message.meta),
 })
+
+const authorOf = (sender: MailSender): MessageAuthor => {
+  if (sender.kind !== "station") return sender
+  if (sender.running.kind === "closure") return { kind: "station", stationId: sender.stationId }
+  const { caller } = sender.running
+  return caller.kind === "agent" ? { kind: "agent", sessionId: caller.sessionId } : { kind: "user" }
+}
+
+const sameMeta = (left: MessageMeta, right: MessageMeta): boolean =>
+  left.delivery === right.delivery &&
+  left.via?.stationId === right.via?.stationId &&
+  left.via?.action === right.via?.action &&
+  (left.tags ?? []).join(" ") === (right.tags ?? []).join(" ")
 
 /* The id hashes the author as a build before the station rename spelled
    it, so a send retried across the upgrade is still recognized as sent. */
@@ -162,7 +217,7 @@ const isSameSend = (
   previous.to?.kind === next.to?.kind &&
   previous.expectedInputRevision === next.expectedInputRevision &&
   previous.advanceInputRevision === next.advanceInputRevision &&
-  previous.delivery === next.delivery
+  sameMeta(previous.meta, next.meta)
 
 /** The pure mailbox update — bounds and revision live here so the writer's
  *  serialized queue is what makes revisions monotonic. */
@@ -247,8 +302,11 @@ export const createSessionMail = (options: {
   /** Whether the session's program declares a mode that steers a running
    *  turn — what a steer is answered with. None known answers no. */
   canSteer?: (id: string) => boolean
+  /** A station's declared `mail.relations`, asked for every send an agent
+   *  authors; a station that declares none answers no tags. */
+  relations: MailRelations
 }): SessionMail => {
-  const { writer } = options
+  const { writer, relations } = options
   const report = reporterOf(options.report)
   const timers = options.timers ?? realTimers
   const now = options.now ?? (() => new Date())
@@ -276,8 +334,40 @@ export const createSessionMail = (options: {
     }
   })
 
-  const send: SessionMail["send"] = async (input, author, callOptions) => {
+  /** The station whose configuration stamps a send, and the tags it
+   *  declares. An agent's direct send goes through the station holding it;
+   *  its tags are that station's relations alone. */
+  const provenanceOf = (
+    sender: MailSender,
+    author: MessageAuthor,
+    recipient: string,
+    inline: readonly unknown[],
+  ): { readonly via?: MessageVia; readonly tags: MessageTag[] } => {
+    if (sender.kind === "user") return { tags: [] }
+    if (sender.kind === "agent") {
+      const home = writer.current().stations.find((station) =>
+        station.sessions.some((session) => session.id === sender.sessionId))
+      if (home === undefined) return { tags: [] }
+      const tags = joinMessageTags([relations(home.id, sender.sessionId, recipient)], `The station "${home.id}" mail relations`)
+      return tags.length === 0 ? { tags } : { via: { stationId: home.id }, tags }
+    }
+    const { stationId, running } = sender
+    if (running.kind === "closure") {
+      return { via: { stationId }, tags: joinMessageTags([inline], "sessions.send tags") }
+    }
+    const related = author.kind === "agent" ? relations(stationId, author.sessionId, recipient) : []
+    return {
+      via: { stationId, action: running.action },
+      tags: joinMessageTags([running.tags, related, inline], `The action "${stationId}.${running.action}" mail`),
+    }
+  }
+
+  const send: SessionMail["send"] = async (input, sender, callOptions) => {
+    const author = authorOf(sender)
     const decoded = decodeTendToolInput("sessions.send", input)
+    if (decoded.tags !== undefined && sender.kind !== "station") {
+      speakably(MAIL_TAGS_FROM_WIRE_MESSAGE)
+    }
     if (decoded.expectedInputRevision !== undefined &&
       (!Number.isSafeInteger(decoded.expectedInputRevision) || (decoded.expectedInputRevision as number) < 0)) {
       speakably("expectedInputRevision must be a nonnegative safe integer.")
@@ -285,7 +375,7 @@ export const createSessionMail = (options: {
     if (decoded.advanceInputRevision !== undefined && decoded.advanceInputRevision !== true) {
       speakably("advanceInputRevision must be true when supplied.")
     }
-    if (decoded.advanceInputRevision === true && author.kind !== "station") {
+    if (decoded.advanceInputRevision === true && sender.kind !== "station") {
       speakably("Only trusted station code can advance a session's input revision through sessions.send.")
     }
     const id = decoded.id as string
@@ -296,6 +386,8 @@ export const createSessionMail = (options: {
         `A message body is at most 16 KiB; this one is ${bytes} bytes.`,
       )
     }
+    const delivery = decoded.delivery as SessionSendInput["delivery"]
+    const { via, tags } = provenanceOf(sender, author, id, (decoded.tags ?? []) as readonly unknown[])
     const message = {
       id: decoded.requestId === undefined
         ? `msg-${crypto.randomUUID().slice(0, 13)}`
@@ -306,10 +398,14 @@ export const createSessionMail = (options: {
       /* Addressed to the person: durable metadata on the message (rulings 2). */
       ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
       ...(decoded.expectedInputRevision === undefined ? {} : { expectedInputRevision: decoded.expectedInputRevision as number }),
-      ...(decoded.advanceInputRevision === true || author.kind === "user"
+      ...(decoded.advanceInputRevision === true || sender.kind === "user"
         ? { advanceInputRevision: true as const }
         : {}),
-      ...(decoded.delivery === "steer" ? { delivery: "steer" as const } : {}),
+      meta: {
+        delivery,
+        ...(via === undefined ? {} : { via }),
+        ...(tags.length === 0 ? {} : { tags }),
+      },
     }
     await writer.writeIfChanged((document: StateDocument) => {
       callOptions?.assertLive?.()
@@ -348,8 +444,7 @@ export const createSessionMail = (options: {
         })),
       }
     })
-    if (decoded.delivery === undefined) return
-    const isSteered = decoded.delivery === "steer" && canSteer(id)
+    const isSteered = delivery === "steer" && canSteer(id)
     return { delivery: isSteered ? "steer" : "queue" }
   }
 

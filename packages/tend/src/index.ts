@@ -56,6 +56,7 @@ export * from "./handoff"
 export * from "./canonical-json"
 export * from "./catalogue"
 export * from "./machines"
+export { joinMessageTags, MAIL_MAX_TAGS, MESSAGE_TAG } from "./mail-tags"
 export * from "./station-config"
 export { parseEvery, resolveStationMachine, stationActionFacts } from "./station-admission"
 export {

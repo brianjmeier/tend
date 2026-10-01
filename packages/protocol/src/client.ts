@@ -44,6 +44,8 @@ import type {
   ConversationAnswer,
   ConversationProgramsAnswer,
   ConversationSettingChange,
+  MessageDelivery,
+  MessageMeta,
   SettingField,
 } from "../../tend/src/index"
 import type { ConversationProgressEvent } from "./conversation-wire"
@@ -437,6 +439,13 @@ export interface TendStationRequest {
   readonly outcome: TendRequestOutcome
 }
 
+/** How committed mail enters a recipient mid-turn (§5). */
+export type TendMessageDelivery = MessageDelivery
+
+/** What the daemon stamped beside a body: the delivery named, the station
+ *  (and action) the send went through, and that station's tags. */
+export type TendMessageMeta = MessageMeta
+
 /** One message out of a mailbox, exactly as `sessions.messages` answers it. */
 export interface TendSessionMessage {
   readonly id: string
@@ -445,6 +454,7 @@ export interface TendSessionMessage {
   readonly from: TendMessageAuthor
   readonly body: string
   readonly createdAt: string
+  readonly meta: TendMessageMeta
 }
 
 /** One page of a mailbox: at most 32 messages and the cursor to ask again
@@ -571,8 +581,8 @@ export interface TendSessionVerbsPort {
   readonly desk: (id: string, desk: string | null) => Promise<void>
   /** The mail verb (§5): the user speaking into a session's mailbox. The
    *  author is stamped by the daemon from this call's credential — the app
-   *  never says who it is. */
-  readonly send: (id: string, body: string) => Promise<void>
+   *  never says who it is. The delivery is always named. */
+  readonly send: (id: string, body: string, delivery: TendMessageDelivery) => Promise<void>
   /** The mail read (§5): one page past `afterRevision`, ascending. Bodies
    *  are fetched here precisely so they never ride the snapshot. */
   readonly messages: (

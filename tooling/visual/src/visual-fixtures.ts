@@ -435,6 +435,7 @@ const mailbox: readonly TendSessionMessage[] = [
     from: { kind: "user" },
     body: "Use the 3px ring — the 2px one disappears on the dark theme.",
     createdAt: "2026-08-12T09:14:00.000Z",
+    meta: { delivery: "queue" },
   },
   {
     id: "msg-2",
@@ -442,6 +443,7 @@ const mailbox: readonly TendSessionMessage[] = [
     from: { kind: "agent", sessionId: "sess-w1" },
     body: "Got it. Bumping the ring and re-running the focus tests.",
     createdAt: "2026-08-12T09:15:20.000Z",
+    meta: { delivery: "queue" },
   },
   {
     id: "msg-3",
@@ -449,6 +451,7 @@ const mailbox: readonly TendSessionMessage[] = [
     from: { kind: "station", stationId: "workers" },
     body: "Reviewer sess-w4 finished; its notes are on the board.",
     createdAt: "2026-08-12T09:31:02.000Z",
+    meta: { delivery: "queue", via: { stationId: "workers" }, tags: ["rest-notice"] },
   },
   {
     id: "msg-4",
@@ -456,6 +459,7 @@ const mailbox: readonly TendSessionMessage[] = [
     from: { kind: "agent", sessionId: "sess-w1" },
     body: "Tests are green — want me to open the PR, or hold?",
     createdAt: "2026-08-12T09:44:47.000Z",
+    meta: { delivery: "queue" },
   },
 ]
 

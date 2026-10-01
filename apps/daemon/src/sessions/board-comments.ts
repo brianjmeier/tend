@@ -472,7 +472,7 @@ export const createBoardComments = (options: {
       )
       const drawn = withBoard(document, holder, boardId, withComments(board, flipped, boardId))
       sent = batch.map((comment) => comment.id)
-      return withMailTo(drawn, to, { id: mintMessageId(), from: { kind: "user" }, body: message, createdAt: at })
+      return withMailTo(drawn, to, { id: mintMessageId(), from: { kind: "user" }, body: message, createdAt: at, meta: { delivery: "queue" } })
     })
     return { sent }
   }
@@ -516,7 +516,7 @@ export const createBoardComments = (options: {
       if (bytes > MAIL_MAX_BODY_BYTES) {
         speakably(`This reply makes a ${bytes}-byte message; one message is at most ${MAIL_MAX_BODY_BYTES} bytes.`)
       }
-      return withMailTo(drawn, to, { id: mintMessageId(), from: { kind: "user" }, body: message, createdAt: at })
+      return withMailTo(drawn, to, { id: mintMessageId(), from: { kind: "user" }, body: message, createdAt: at, meta: { delivery: "queue" } })
     })
   }
 

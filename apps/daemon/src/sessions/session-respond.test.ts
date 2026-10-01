@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { STATION_CLOSURE } from "./session-mail"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -65,8 +66,8 @@ test("a dialog answer advances input revision before crossing the program bounda
     respond: async () => {
       observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
       await expect(host.mail.send({
-        id: "sess-conversation", body: "stale fallback", expectedInputRevision: 0,
-      }, { kind: "station", stationId: "workers" })).rejects.toThrow("input revision changed")
+        id: "sess-conversation", delivery: "queue", body: "stale fallback", expectedInputRevision: 0,
+      }, { kind: "station", stationId: "workers", running: STATION_CLOSURE })).rejects.toThrow("input revision changed")
     },
   } as unknown as ConversationCustody)
   await host.userVerbs().respond({

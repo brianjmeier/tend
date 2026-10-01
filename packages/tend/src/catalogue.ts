@@ -104,13 +104,14 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
 }
 
 /** What every agent reaches without a grant: its own card, its own archive,
- *  its own mailbox, waiting, and its own station's model catalogue. */
+ *  its own mailbox, waiting, its own station's model catalogue, and mail to
+ *  any session on its daemon. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.archive", "sessions.messages", "sessions.await", "stations.models",
+  "sessions.draw", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  name === "sessions.draw" || name === "sessions.archive" || name === "stations.models" ||
+  name === "sessions.draw" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
@@ -446,11 +447,11 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to a session's mailbox. An agent needs a current session grant for this exact recipient id. The author is stamped from your credential. Once committed, the daemon delivers it to the recipient itself: a running agent hears it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Trusted station code may retain advanceInputRevision: true for human-answer delivery. delivery chooses how a recipient mid-turn hears it: \"queue\" (the default) waits for its turn to end; \"steer\" speaks into the running turn now, through the recipient program's steering mode — a settled or resting recipient takes either as its next turn. ANSWERS nothing without delivery; with it, {delivery}: the delivery the recipient's program offers — \"queue\" when a steer was asked of a program that cannot be steered. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to any session on this daemon. delivery is required: \"queue\" waits for a recipient mid-turn to finish; \"steer\" speaks into its running turn now, through its program's steering mode — a settled or resting recipient takes either as its next turn. ANSWERS {delivery}: the delivery the recipient's program offers — \"queue\" when a steer was asked of a program that cannot be steered; read it. Once committed, the daemon delivers the message itself: a running agent hears it at the end of its turn (or now, steered), a settled one takes it as its next turn, and a resting recipient is revived. What you send is stamped with who you are and, when you send through a station action, which one, with the tags that station declares — never write headers or labels into the body. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "body"],
+      required: ["id", "body", "delivery"],
       properties: {
         id: nonEmptyStringToolSchema,
         body: nonEmptyStringToolSchema,
@@ -460,11 +461,13 @@ export const TEND_TOOL_DEFINITIONS = [
         expectedInputRevision: { type: "number" },
         advanceInputRevision: { type: "boolean" },
         delivery: { type: "string", enum: [...MESSAGE_DELIVERIES] },
+        /* Station code's inline tags; the wire refuses them from anyone. */
+        tags: { type: "array", items: { type: "string" } },
       },
     },
     /* The target stays explicit: an agent may speak to any session on its
        hosting daemon, so nothing here is implied by the credential. */
-    agent: { omit: ["advanceInputRevision"] },
+    agent: { omit: ["advanceInputRevision", "tags"] },
   },
   {
     name: "sessions.prompt",

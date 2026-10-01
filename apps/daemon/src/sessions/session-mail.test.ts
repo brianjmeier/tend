@@ -19,7 +19,7 @@ import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { createSessionHost, type SessionHost } from "./session-host"
+import { createSessionHost, type HostingPort, type SessionHost } from "./session-host"
 import {
   createSessionMail,
   MAIL_SHUTDOWN_MESSAGE,
@@ -28,6 +28,7 @@ import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_BODY_BYTES,
   MAIL_MAX_MESSAGES,
+  STATION_CLOSURE,
 } from "./session-mail"
 import { projectSnapshot, withConversationRun, type StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
@@ -107,6 +108,17 @@ type World = {
   scheduled: Scheduled[]
 }
 
+const hostingWith = (mailRelations: HostingPort["mailRelations"]): HostingPort => ({
+  declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+  agentProgram: () => undefined,
+  agentPrograms: () => [],
+  runArrival: async () => {},
+  declaresSessionLifecycle: () => false,
+  runSessionRemoval: async () => {},
+  runSessionRestore: async () => {},
+  mailRelations,
+})
+
 const openWorld = async (): Promise<World> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-mail-"))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
@@ -124,15 +136,7 @@ const openWorld = async (): Promise<World> => {
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
-  host.wireHosting({
-    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
-    agentProgram: () => undefined,
-    agentPrograms: () => [],
-    runArrival: async () => {},
-    declaresSessionLifecycle: () => false,
-    runSessionRemoval: async () => {},
-    runSessionRestore: async () => {},
-  })
+  host.wireHosting(hostingWith(() => []))
   return {
     writer,
     host,
@@ -201,7 +205,7 @@ describe("send", () => {
     const world = await openWorld()
     const id = await spawn(world)
 
-    await world.host.mail.send({ id, body: "start the review" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "start the review" }, asUser)
 
     const mail = sessionRecord(world, id)!.mail!
     expect(mail.revision).toBe(1)
@@ -218,9 +222,9 @@ describe("send", () => {
     const first = await spawn(world, "First")
     const second = await spawn(world, "Second")
 
-    await world.host.mail.send({ id: first, body: "one" }, asUser)
-    await world.host.mail.send({ id: first, body: "two" }, asUser)
-    await world.host.mail.send({ id: second, body: "only" }, asUser)
+    await world.host.mail.send({ id: first, delivery: "queue", body: "one" }, asUser)
+    await world.host.mail.send({ id: first, delivery: "queue", body: "two" }, asUser)
+    await world.host.mail.send({ id: second, delivery: "queue", body: "only" }, asUser)
 
     expect(
       sessionRecord(world, first)!.mail!.messages.map(
@@ -233,21 +237,21 @@ describe("send", () => {
   test("a stable send request commits one message across retries and rejects changed words", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    const input = { id, body: "Handle rest signal one", requestId: "double-signal-one" }
+    const input = { id, delivery: "queue" as const, body: "Handle rest signal one", requestId: "double-signal-one" }
     await Promise.all([
-      world.host.mail.send(input, { kind: "station", stationId: "day" }),
-      world.host.mail.send(input, { kind: "station", stationId: "day" }),
+      world.host.mail.send(input, { kind: "station", stationId: "day", running: STATION_CLOSURE }),
+      world.host.mail.send(input, { kind: "station", stationId: "day", running: STATION_CLOSURE }),
     ])
     expect(sessionRecord(world, id)!.mail).toMatchObject({ revision: 1, messages: [{ body: input.body }] })
-    await expect(world.host.mail.send({ ...input, body: "Different claim" }, { kind: "station", stationId: "day" })).rejects.toThrow("changed on retry")
-    await world.host.mail.send(input, { kind: "station", stationId: "workers" })
+    await expect(world.host.mail.send({ ...input, body: "Different claim" }, { kind: "station", stationId: "day", running: STATION_CLOSURE })).rejects.toThrow("changed on retry")
+    await world.host.mail.send(input, { kind: "station", stationId: "workers", running: STATION_CLOSURE })
     expect(sessionRecord(world, id)!.mail?.messages).toHaveLength(2)
   })
 
   test("a send's id is the one a build before the station rename gave it, so a retry across the upgrade is not delivered twice", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.host.mail.send({ id, body: "Claimed", requestId: "reply-7" }, { kind: "station", stationId: "workers" })
+    await world.host.mail.send({ id, delivery: "queue", body: "Claimed", requestId: "reply-7" }, { kind: "station", stationId: "workers", running: STATION_CLOSURE })
     const preRenameId = `msg-req-${createHash("sha256")
       .update(JSON.stringify([id, { kind: "context", contextId: "workers" }, "reply-7"])).digest("hex")}`
     expect(sessionRecord(world, id)!.mail!.messages.map((message) => message.id)).toEqual([preRenameId])
@@ -256,27 +260,27 @@ describe("send", () => {
   test("a conditional send checks input revision in the writer and an exact retry survives an advance", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    const author = { kind: "station", stationId: "workers" } as const
-    const input = { id, body: "Fallback", requestId: "fallback-1", expectedInputRevision: 0 }
+    const author = { kind: "station", stationId: "workers", running: STATION_CLOSURE } as const
+    const input = { id, delivery: "queue" as const, body: "Fallback", requestId: "fallback-1", expectedInputRevision: 0 }
     await world.host.mail.send(input, author)
-    await world.host.mail.send({ id, body: "Human answer", requestId: "answer-1", advanceInputRevision: true }, author)
+    await world.host.mail.send({ id, delivery: "queue", body: "Human answer", requestId: "answer-1", advanceInputRevision: true }, author)
     expect(sessionRecord(world, id)!.inputRevision).toBe(2)
     expect(wireSession(world, id)!.inputRevision).toBe(2)
     await world.host.mail.send(input, author)
     expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(2)
     await expect(world.host.mail.send({ ...input, body: "Changed" }, author)).rejects.toThrow("changed on retry")
-    await expect(world.host.mail.send({ id, body: "Late", requestId: "fallback-2", expectedInputRevision: 0 }, author)).rejects.toThrow("input revision changed")
+    await expect(world.host.mail.send({ id, delivery: "queue", body: "Late", requestId: "fallback-2", expectedInputRevision: 0 }, author)).rejects.toThrow("input revision changed")
   })
 
   test("user mail advances input revision before a fallback can commit, and exact retry advances once", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    const userInput = { id, body: "Please change course", requestId: "user-input-1" }
+    const userInput = { id, delivery: "queue" as const, body: "Please change course", requestId: "user-input-1" }
     await world.host.mail.send(userInput, asUser)
     expect(sessionRecord(world, id)!.inputRevision).toBe(1)
     await expect(world.host.mail.send({
-      id, body: "Stale fallback", requestId: "fallback-after-user", expectedInputRevision: 0,
-    }, { kind: "station", stationId: "workers" })).rejects.toThrow("input revision changed")
+      id, delivery: "queue", body: "Stale fallback", requestId: "fallback-after-user", expectedInputRevision: 0,
+    }, { kind: "station", stationId: "workers", running: STATION_CLOSURE })).rejects.toThrow("input revision changed")
     await world.host.mail.send(userInput, asUser)
     expect(sessionRecord(world, id)!.inputRevision).toBe(1)
     expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(1)
@@ -286,23 +290,23 @@ describe("send", () => {
     const world = await openWorld()
     const id = await spawn(world)
     const agent = { kind: "agent", sessionId: "another-session" } as const
-    await world.host.mail.send({ id, body: "For the person", to: "user" }, agent)
+    await world.host.mail.send({ id, delivery: "queue", body: "For the person", to: "user" }, agent)
     expect(sessionRecord(world, id)!.inputRevision ?? 0).toBe(0)
-    await world.host.mail.send({ id, body: "A new turn", requestId: "agent-turn" }, agent)
+    await world.host.mail.send({ id, delivery: "queue", body: "A new turn", requestId: "agent-turn" }, agent)
     expect(sessionRecord(world, id)!.inputRevision).toBe(1)
-    await world.host.mail.send({ id, body: "A new turn", requestId: "agent-turn" }, agent)
+    await world.host.mail.send({ id, delivery: "queue", body: "A new turn", requestId: "agent-turn" }, agent)
     expect(sessionRecord(world, id)!.inputRevision).toBe(1)
     await expect(world.host.mail.send({
-      id, body: "Old default", expectedInputRevision: 0,
-    }, { kind: "station", stationId: "workers" })).rejects.toThrow("input revision changed")
+      id, delivery: "queue", body: "Old default", expectedInputRevision: 0,
+    }, { kind: "station", stationId: "workers", running: STATION_CLOSURE })).rejects.toThrow("input revision changed")
   })
 
   test("only a trusted station may mark a human answer delivery", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await expect(world.host.mail.send({ id, body: "forged", advanceInputRevision: true },
+    await expect(world.host.mail.send({ id, delivery: "queue", body: "forged", advanceInputRevision: true },
       { kind: "agent", sessionId: id })).rejects.toThrow("Only trusted station code")
-    await expect(world.host.mail.send({ id, body: "forged", advanceInputRevision: true },
+    await expect(world.host.mail.send({ id, delivery: "queue", body: "forged", advanceInputRevision: true },
       asUser)).rejects.toThrow("Only trusted station code")
     expect(sessionRecord(world, id)!.mail).toBeUndefined()
     expect(sessionRecord(world, id)!.inputRevision ?? 0).toBe(0)
@@ -314,12 +318,12 @@ describe("send", () => {
 
     await expect(
       world.host.mail.send(
-        { id, body: "as someone else", from: { kind: "user" } } as never,
+        { id, delivery: "queue", body: "as someone else", from: { kind: "user" } } as never,
         { kind: "agent", sessionId: "sess-other" },
       ),
     ).rejects.toThrow('sessions.send does not know the key "from".')
 
-    await world.host.mail.send({ id, body: "honest" }, {
+    await world.host.mail.send({ id, delivery: "queue", body: "honest" }, {
       kind: "agent",
       sessionId: "sess-other",
     })
@@ -333,7 +337,7 @@ describe("send", () => {
     const world = await openWorld()
     const id = await spawn(world)
 
-    await world.host.verbsFor("planner").send({ id, body: "from a station" })
+    await world.host.verbsFor("planner").send({ id, delivery: "queue", body: "from a station" }, STATION_CLOSURE)
 
     expect(sessionRecord(world, id)!.mail!.messages[0]!.from).toEqual({
       kind: "station",
@@ -349,7 +353,7 @@ describe("send", () => {
     expect(sessionRecord(world, id)!.alive).toBe(false)
     const terminalSessionId = sessionRecord(world, id)!.terminalSessionId
 
-    await world.host.mail.send({ id, body: "wake up and read this" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "wake up and read this" }, asUser)
     /* The send ends at the commit; delivery is the daemon's own errand. */
     await world.host.mailDelivery.settled()
 
@@ -382,7 +386,7 @@ describe("send", () => {
       },
     } as never)
 
-    await world.host.mail.send({ id, body: "resume this" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "resume this" }, asUser)
     await world.host.mailDelivery.settled()
 
     /* The record must already carry the message when the child stands: a
@@ -410,7 +414,7 @@ describe("send", () => {
     /* The bug this file now refuses: a lane that finished its goal is alive
        and idle, so revive is a no-op — and mail that only revives is mail
        nothing ever consumes. */
-    await world.host.mail.send({ id, body: "start wave 0" }, {
+    await world.host.mail.send({ id, delivery: "queue", body: "start wave 0" }, {
       kind: "agent",
       sessionId: "sess-supervisor",
     })
@@ -432,7 +436,7 @@ describe("send", () => {
       deliverMail: async (_id: string, message: string) => { spoken.push(message) },
     } as never)
 
-    await world.host.mail.send({ id, body: "a note for you", to: "user" }, {
+    await world.host.mail.send({ id, delivery: "queue", body: "a note for you", to: "user" }, {
       kind: "agent",
       sessionId: id,
     })
@@ -443,7 +447,7 @@ describe("send", () => {
 
     /* The watermark still moved past it: a later message is delivered on
        its own, without the lane's own words riding along. */
-    await world.host.mail.send({ id, body: "from outside" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "from outside" }, asUser)
     await world.host.mailDelivery.settled()
     expect(spoken).toHaveLength(1)
     expect(spoken[0]).not.toContain("a note for you")
@@ -457,8 +461,8 @@ describe("send", () => {
     await world.host.pollOnce()
 
     await Promise.all([
-      world.host.mail.send({ id, body: "one" }, asUser),
-      world.host.mail.send({ id, body: "two" }, asUser),
+      world.host.mail.send({ id, delivery: "queue", body: "one" }, asUser),
+      world.host.mail.send({ id, delivery: "queue", body: "two" }, asUser),
     ])
     await world.host.mailDelivery.settled()
 
@@ -482,7 +486,7 @@ describe("send", () => {
     /* Speech is said the moment it commits. A recipient this daemon cannot
        stand up right now is the daemon's problem to retry, never a reason
        to tell the sender its durable message did not happen. */
-    await world.host.mail.send({ id, body: "keep this" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "keep this" }, asUser)
     await world.host.mailDelivery.settled()
 
     const session = sessionRecord(world, id)!
@@ -494,7 +498,7 @@ describe("send", () => {
     /* And the watermark stayed back: the next commit tries again, and this
        time the session stands. */
     world.terminal.spawn = fakeTerminal().terminal.spawn
-    await world.host.mail.send({ id, body: "and this" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "and this" }, asUser)
     await world.host.mailDelivery.settled()
     expect(sessionRecord(world, id)!.alive).toBe(true)
   })
@@ -507,7 +511,7 @@ describe("send", () => {
     const body = "é".repeat(MAIL_MAX_BODY_BYTES / 2 + 1)
 
     await expect(
-      world.host.mail.send({ id, body }, asUser),
+      world.host.mail.send({ id, delivery: "queue", body }, asUser),
     ).rejects.toThrow(/A message body is at most 16 KiB; this one is \d+ bytes\./)
     expect(sessionRecord(world, id)!.mail).toBeUndefined()
   })
@@ -534,6 +538,7 @@ describe("send", () => {
                       from: { kind: "user" } as const,
                       body: "x",
                       createdAt: "2026-08-12T00:00:00.000Z",
+                      meta: { delivery: "queue" as const },
                     }),
                   ),
                 },
@@ -544,7 +549,7 @@ describe("send", () => {
     }))
 
     await expect(
-      world.host.mail.send({ id, body: "one too many" }, asUser),
+      world.host.mail.send({ id, delivery: "queue", body: "one too many" }, asUser),
     ).rejects.toThrow(
       `The mailbox for "${id}" is full at 1000 messages; mail is bounded conversation, not a log.`,
     )
@@ -572,7 +577,7 @@ describe("send", () => {
     }))
 
     await expect(
-      world.host.mail.send({ id, body: "x" }, asUser),
+      world.host.mail.send({ id, delivery: "queue", body: "x" }, asUser),
     ).rejects.toThrow(
       `The mailbox for "${id}" is full at 1 MiB; mail is bounded conversation, not a log.`,
     )
@@ -584,10 +589,10 @@ describe("send", () => {
     await world.host.userVerbs().archive(id)
 
     await expect(
-      world.host.mail.send({ id: "sess-nowhere", body: "hello" }, asUser),
+      world.host.mail.send({ id: "sess-nowhere", delivery: "queue", body: "hello" }, asUser),
     ).rejects.toThrow('The session "sess-nowhere" does not exist.')
     await expect(
-      world.host.mail.send({ id, body: "hello" }, asUser),
+      world.host.mail.send({ id, delivery: "queue", body: "hello" }, asUser),
     ).rejects.toThrow(
       `The session "${id}" is archived; mail is only delivered to a session on the board.`,
     )
@@ -627,7 +632,7 @@ describe("steer as a delivery", () => {
     await world.host.mailDelivery.settled()
 
     expect(answer).toEqual({ delivery: "steer" })
-    expect(sessionRecord(world, id)!.mail!.messages[0]).toMatchObject({ delivery: "steer", from: { kind: "agent", sessionId: worker } })
+    expect(sessionRecord(world, id)!.mail!.messages[0]).toMatchObject({ meta: { delivery: "steer" }, from: { kind: "agent", sessionId: worker } })
     expect(spoken).toHaveLength(1)
     expect(spoken[0]).toMatchObject({ id, delivery: "steer" })
     expect(spoken[0]!.message).toContain("stop and rebase first")
@@ -636,32 +641,34 @@ describe("steer as a delivery", () => {
   test("one station's code steers another station's session through its own handle", async () => {
     const { world, id, spoken } = await plannerLane(true)
 
-    const answer = await world.host.verbsFor("workers").send({ id, body: "redirect now", delivery: "steer" })
+    const answer = await world.host.verbsFor("workers").send({ id, body: "redirect now", delivery: "steer" }, STATION_CLOSURE)
     await world.host.mailDelivery.settled()
 
     expect(answer).toEqual({ delivery: "steer" })
     expect(spoken.map((entry) => entry.delivery)).toEqual(["steer"])
   })
 
-  test("a send that names no delivery is queued and answers nothing, as before", async () => {
+  test("a send that names no delivery is refused, for every caller — there is no default", async () => {
     const { world, id, spoken } = await plannerLane(true)
+    const refusal = 'sessions.send needs delivery: "queue" or "steer"; there is no default.'
 
-    const answer = await world.host.mail.send({ id, body: "when you are done" }, asUser)
+    await expect(world.host.mail.send({ id, body: "when you are done" } as never, asUser)).rejects.toThrow(refusal)
+    await expect(world.host.mail.send({ id, body: "a report" } as never, { kind: "agent", sessionId: "sess-other" })).rejects.toThrow(refusal)
+    await expect(world.host.verbsFor("workers").send({ id, body: "a brief" } as never, STATION_CLOSURE)).rejects.toThrow(refusal)
     await world.host.mailDelivery.settled()
 
-    expect(answer).toBeUndefined()
-    expect(Object.hasOwn(sessionRecord(world, id)!.mail!.messages[0]!, "delivery")).toBe(false)
-    expect(spoken.map((entry) => entry.delivery)).toEqual(["queue"])
+    expect(sessionRecord(world, id)!.mail).toBeUndefined()
+    expect(spoken).toEqual([])
   })
 
-  test("an explicit queue answers queue and stores nothing extra", async () => {
+  test("a queue answers queue and is stamped in the message's meta", async () => {
     const { world, id, spoken } = await plannerLane(true)
 
     const answer = await world.host.mail.send({ id, body: "a report", delivery: "queue" }, asUser)
     await world.host.mailDelivery.settled()
 
     expect(answer).toEqual({ delivery: "queue" })
-    expect(Object.hasOwn(sessionRecord(world, id)!.mail!.messages[0]!, "delivery")).toBe(false)
+    expect(sessionRecord(world, id)!.mail!.messages[0]!.meta).toEqual({ delivery: "queue" })
     expect(spoken.map((entry) => entry.delivery)).toEqual(["queue"])
   })
 
@@ -686,7 +693,7 @@ describe("steer as a delivery", () => {
     const { world, id, spoken } = await plannerLane(true)
 
     await Promise.all([
-      world.host.mail.send({ id, body: "a finding" }, asUser),
+      world.host.mail.send({ id, delivery: "queue", body: "a finding" }, asUser),
       world.host.mail.send({ id, body: "stop now", delivery: "steer" }, asUser),
     ])
     await world.host.mailDelivery.settled()
@@ -713,10 +720,119 @@ describe("steer as a delivery", () => {
   })
 })
 
+describe("metadata is stamped from the send's path, never its input", () => {
+  const userAction = (tags: readonly string[]) =>
+    ({ kind: "action", action: "reply", caller: { kind: "user" }, tags }) as const
+  const agentAction = (sessionId: string, tags: readonly string[]) =>
+    ({ kind: "action", action: "reply", caller: { kind: "agent", sessionId }, tags }) as const
+
+  test("the person and an agent over the wire name no tags of their own", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const refusal = "Message tags come from a station's configuration; a send over the wire names none."
+
+    await expect(world.host.mail.send({ id, delivery: "queue", body: "x", tags: ["report"] }, asUser)).rejects.toThrow(refusal)
+    await expect(world.host.mail.send({ id, delivery: "queue", body: "x", tags: ["report"] }, { kind: "agent", sessionId: "sess-other" })).rejects.toThrow(refusal)
+    await world.host.mail.send({ id, delivery: "queue", body: "plain" }, { kind: "agent", sessionId: "sess-other" })
+
+    expect(sessionRecord(world, id)!.mail!.messages[0]!.meta).toEqual({ delivery: "queue" })
+  })
+
+  test("a station closure's mail is the station's, with its inline tags and the station as via", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+
+    await world.host.verbsFor("day").send({ id, delivery: "queue", body: "Claimed", tags: ["double-claim", "double-claim"] }, STATION_CLOSURE)
+
+    const message = sessionRecord(world, id)!.mail!.messages[0]!
+    expect(message.from).toEqual({ kind: "station", stationId: "day" })
+    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "day" }, tags: ["double-claim"] })
+  })
+
+  test("an action the person pressed signs its mail as the person, naming the station and action", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+
+    await world.host.verbsFor("workers").send({ id, delivery: "queue", body: "Yes, ship it" }, userAction(["answer"]))
+
+    const message = sessionRecord(world, id)!.mail!.messages[0]!
+    expect(message.from).toEqual({ kind: "user" })
+    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "workers", action: "reply" }, tags: ["answer"] })
+  })
+
+  test("an action an agent invoked signs its mail as that agent, with the station's relation tags joined", async () => {
+    const world = await openWorld()
+    const supervisor = await spawn(world, "Supervisor")
+    const worker = await spawn(world, "Worker")
+    const asked: string[][] = []
+    world.host.wireHosting(hostingWith((stationId, sender, recipient) => {
+      asked.push([stationId, sender, recipient])
+      return ["report"]
+    }))
+
+    await world.host.verbsFor("workers").send({ id: supervisor, delivery: "queue", body: "Done" }, agentAction(worker, ["answer"]))
+
+    const message = sessionRecord(world, supervisor)!.mail!.messages[0]!
+    expect(message.from).toEqual({ kind: "agent", sessionId: worker })
+    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "workers", action: "reply" }, tags: ["answer", "report"] })
+    expect(asked).toEqual([["workers", worker, supervisor]])
+  })
+
+  test("an agent's direct send carries its own station's relation tags, with that station as via", async () => {
+    const world = await openWorld()
+    const supervisor = await spawn(world, "Supervisor")
+    const worker = await spawn(world, "Worker")
+    world.host.wireHosting(hostingWith((_stationId, sender, recipient) =>
+      sender === worker && recipient === supervisor ? ["report"] : []))
+
+    await world.host.mail.send({ id: supervisor, delivery: "queue", body: "Done" }, { kind: "agent", sessionId: worker })
+    await world.host.mail.send({ id: worker, delivery: "queue", body: "Thanks" }, { kind: "agent", sessionId: supervisor })
+
+    expect(sessionRecord(world, supervisor)!.mail!.messages[0]!.meta).toEqual({ delivery: "queue", via: { stationId: "workers" }, tags: ["report"] })
+    expect(sessionRecord(world, worker)!.mail!.messages[0]!.meta).toEqual({ delivery: "queue" })
+  })
+
+  test("tags are bounded and grammatical, refused whole", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
+
+    await expect(world.host.verbsFor("day").send({ id, delivery: "queue", body: "x", tags: nine }, STATION_CLOSURE)).rejects.toThrow("at most 8 tags")
+    await expect(world.host.verbsFor("day").send({ id, delivery: "queue", body: "x", tags: ["Report"] }, STATION_CLOSURE)).rejects.toThrow("message tag")
+    world.host.wireHosting(hostingWith(() => ["not a tag"]))
+    const sender = await spawn(world, "Sender")
+    await expect(world.host.mail.send({ id, delivery: "queue", body: "x" }, { kind: "agent", sessionId: sender })).rejects.toThrow("message tag")
+
+    expect(sessionRecord(world, id)!.mail).toBeUndefined()
+  })
+
+  test("a retry that changes its stamped tags is refused as changed", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const input = { id, delivery: "queue" as const, body: "Claimed", requestId: "claim-1" }
+
+    await world.host.verbsFor("day").send({ ...input, tags: ["double-claim"] }, STATION_CLOSURE)
+    await world.host.verbsFor("day").send({ ...input, tags: ["double-claim"] }, STATION_CLOSURE)
+    await expect(world.host.verbsFor("day").send({ ...input, tags: ["other"] }, STATION_CLOSURE)).rejects.toThrow("changed on retry")
+
+    expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(1)
+  })
+
+  test("a read hands back the meta it was stamped with", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await world.host.verbsFor("workers").send({ id, delivery: "steer", body: "Stop" }, userAction(["answer"]))
+
+    const page = await world.host.mail.messages({ id }, asUser)
+
+    expect(page.messages[0]!.meta).toEqual({ delivery: "steer", via: { stationId: "workers", action: "reply" }, tags: ["answer"] })
+  })
+})
+
 describe("messages", () => {
   const fill = async (world: World, id: string, count: number) => {
     for (let index = 1; index <= count; index += 1) {
-      await world.host.mail.send({ id, body: `note ${index}` }, asUser)
+      await world.host.mail.send({ id, delivery: "queue", body: `note ${index}` }, asUser)
     }
   }
 
@@ -761,8 +877,8 @@ describe("messages", () => {
     const world = await openWorld()
     const mine = await spawn(world, "Mine")
     const yours = await spawn(world, "Yours")
-    await world.host.mail.send({ id: mine, body: "for me" }, asUser)
-    await world.host.mail.send({ id: yours, body: "for you" }, asUser)
+    await world.host.mail.send({ id: mine, delivery: "queue", body: "for me" }, asUser)
+    await world.host.mail.send({ id: yours, delivery: "queue", body: "for you" }, asUser)
 
     const own = await world.host.mail.messages(
       {},
@@ -793,7 +909,7 @@ describe("messages", () => {
   test("an archived session's mailbox is still readable — archive keeps the record", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.host.mail.send({ id, body: "said before the shelf" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "said before the shelf" }, asUser)
 
     await world.host.userVerbs().archive(id)
 
@@ -818,7 +934,7 @@ describe("await", () => {
   test("a condition already true answers without parking", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.host.mail.send({ id, body: "already here" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "already here" }, asUser)
 
     const scheduledBefore = world.scheduled.length
     const answer = await world.host.mail.await(
@@ -842,7 +958,7 @@ describe("await", () => {
     )
     expect(world.host.mail.parkedWaiters()).toBe(1)
 
-    await world.host.mail.send({ id, body: "wake up" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "wake up" }, asUser)
 
     expect(await parked).toEqual({ kind: "message", revision: 1 })
     expect(world.host.mail.parkedWaiters()).toBe(0)
@@ -852,14 +968,14 @@ describe("await", () => {
   test("a wait past a cursor ignores the mail it has already read", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.host.mail.send({ id, body: "first" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "first" }, asUser)
 
     const parked = world.host.mail.await(
       { message: { afterRevision: 1 } },
       { kind: "agent", sessionId: id },
     )
     expect(world.host.mail.parkedWaiters()).toBe(1)
-    await world.host.mail.send({ id, body: "second" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "second" }, asUser)
 
     expect(await parked).toEqual({ kind: "message", revision: 2 })
   })
@@ -1025,7 +1141,7 @@ describe("the mailbox rides its session's life", () => {
   test("a move carries the mailbox whole", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.host.mail.send({ id, body: "before the move" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "before the move" }, asUser)
 
     await world.host.userVerbs().move(id, "planner")
 
@@ -1041,7 +1157,7 @@ describe("the mailbox rides its session's life", () => {
   test("archive keeps it, restore brings it back, revive leaves it alone", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.host.mail.send({ id, body: "kept" }, asUser)
+    await world.host.mail.send({ id, delivery: "queue", body: "kept" }, asUser)
 
     await world.host.userVerbs().archive(id)
     expect(
@@ -1073,10 +1189,10 @@ describe("the mailbox rides its session's life", () => {
     const { id } = await host
       .verbsFor("workers")
       .spawn({ displayName: "Worker", launch: { executable: "pi" } })
-    const author = { kind: "station", stationId: "workers" } as const
-    const input = { id, body: "durable", requestId: "before-restart", expectedInputRevision: 0 }
+    const author = { kind: "station", stationId: "workers", running: STATION_CLOSURE } as const
+    const input = { id, delivery: "queue" as const, body: "durable", requestId: "before-restart", expectedInputRevision: 0 }
     await host.mail.send(input, author)
-    await host.mail.send({ id, body: "answer", requestId: "answer-before-restart", advanceInputRevision: true }, author)
+    await host.mail.send({ id, delivery: "queue", body: "answer", requestId: "answer-before-restart", advanceInputRevision: true }, author)
     await host.stop()
     await writer.close()
 
@@ -1088,7 +1204,7 @@ describe("the mailbox rides its session's life", () => {
 
     expect(session.mail!.messages.map((message) => message.body)).toEqual(["durable", "answer"])
     expect(session.inputRevision).toBe(2)
-    const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored })
+    const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored, relations: () => [] })
     await restoredMail.send(input, author)
     expect(restored.current().stations[0]!.sessions[0]!.mail!.revision).toBe(2)
     await expect(restoredMail.send({ ...input, expectedInputRevision: 1 }, author)).rejects.toThrow("changed on retry")
@@ -1103,7 +1219,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const { timers, scheduled } = fakeTimers()
-    const mail = createSessionMail({ scope: owner, writer: world.writer, timers })
+    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], timers })
     const pending = mail.await({ session: { id, until: "gone" } }, asUser)
     const outcome = pending.catch(error => error)
     try {
@@ -1122,7 +1238,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const { timers, scheduled } = fakeTimers()
-    const mail = createSessionMail({ scope: owner, writer: world.writer, timers })
+    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], timers })
     mail.drain()
     expect(await mail.await({ session: { id, until: "alive" } }, asUser,
       { signal: AbortSignal.abort() })).toEqual({ kind: "session", state: "alive" })
@@ -1140,14 +1256,14 @@ describe("mail wait ownership", () => {
         const id = await spawn(world)
         const owner = runtime.scope("services")
         const { timers, scheduled } = fakeTimers()
-        const mail = createSessionMail({ scope: owner, writer: world.writer, timers })
+        const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], timers })
         const caller = new AbortController()
         const outcome = mail.await({ message: { afterRevision: 0 } },
           { kind: "agent", sessionId: id }, { signal: caller.signal }).then(
           answer => answer, error => ({ error: (error as Error).message }))
         const timeout = scheduled.at(-1)!
         const finish = async (ending: typeof endings[number]) => {
-          if (ending === "message") await mail.send({ id, body: "committed answer" }, asUser)
+          if (ending === "message") await mail.send({ id, delivery: "queue", body: "committed answer" }, asUser)
           else if (ending === "timeout") timeout.callback()
           else if (ending === "abort") caller.abort()
           else mail.drain()
@@ -1174,7 +1290,7 @@ describe("mail wait ownership", () => {
       const owner = runtime.scope("services")
       const caller = new AbortController()
       const { timers, scheduled } = fakeTimers()
-      const mail = createSessionMail({ scope: owner, writer: world.writer, timers: {
+      const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], timers: {
         ...timers,
         setTimeout(callback, delayMs) {
           const handle = timers.setTimeout(callback, delayMs)
@@ -1203,7 +1319,7 @@ describe("mail wait ownership", () => {
     const { timers, scheduled } = fakeTimers()
     for (let round = 0; round < 20; round++) {
       const activation = owner.child()
-      const mail = createSessionMail({ scope: activation, writer: world.writer, timers })
+      const mail = createSessionMail({ scope: activation, writer: world.writer, relations: () => [], timers })
       for (let wait = 0; wait < 10; wait++) {
         const answer = mail.await({ session: { id, until: "gone" }, timeoutMs: 1 }, asUser)
         scheduled.at(-1)!.callback()
@@ -1224,7 +1340,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const failure = new Error("timer unavailable")
-    const mail = createSessionMail({ scope: owner, writer: world.writer, timers: {
+    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], timers: {
       setTimeout() { throw failure }, clearTimeout() {},
     } })
     try {

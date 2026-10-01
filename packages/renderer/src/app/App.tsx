@@ -1400,7 +1400,7 @@ export function TendApp({
        untouched rather than landing on the card's failure line. */
     messages: (session, afterRevision) =>
       client.sessions.messages(session.id, afterRevision),
-    send: (session, body) => client.sessions.send(session.id, body),
+    send: (session, body, delivery) => client.sessions.send(session.id, body, delivery),
     onPointerDown: (event, session) =>
       beginSessionDrag(event, session, station.id),
     isDragging: (session) =>

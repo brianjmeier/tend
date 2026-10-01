@@ -105,12 +105,38 @@ describe("delivered coordination prints as Messages", () => {
     const mail = view.container.querySelector('[data-turn="mail"]')
     expect(mail).not.toBeNull()
     expect(mail!.textContent).toContain("Messages")
-    expect(mail!.textContent).toContain("from session sess-judge")
+    expect(mail!.textContent).toContain("session sess-judge")
+    expect(mail!.textContent).not.toContain("message 3")
     expect(mail!.textContent).toContain("lane one is green")
     /* The person's turn is the right-aligned block; mail is not it, and
        carries no fork pencil, because it is nobody's turn to fork from. */
     expect(view.container.querySelector('[data-turn="user"]')).toBeNull()
     expect(view.queryByRole("button", { name: "Fork from here" })).toBeNull()
+  })
+
+  test("each message shows its body as sent, then one muted line of who, via and tags", () => {
+    const view = render(
+      <Entry
+        entry={{
+          kind: "mail",
+          key: "m2",
+          text: [
+            "from session sess-w · via workers · tags workers/report · message 7\nDone; PR #12 is green.",
+            "from the user · via workers/reply · tags workers/answer · message 8\nShip it.",
+          ].join("\n\n"),
+          entryId: null,
+        }}
+      />,
+    )
+
+    const messages = [...view.container.querySelectorAll("[data-mail-message]")]
+    expect(messages.map((message) => message.textContent)).toEqual([
+      "Done; PR #12 is green.session sess-w · via workers · workers/report",
+      "Ship it.the user · via workers/reply · workers/answer",
+    ])
+    const provenance = messages.map((message) => message.querySelector("p.text-muted")!.textContent)
+    expect(provenance).toEqual(["session sess-w · via workers · workers/report", "the user · via workers/reply · workers/answer"])
+    expect(view.container.textContent).not.toContain("message 7")
   })
 })
 

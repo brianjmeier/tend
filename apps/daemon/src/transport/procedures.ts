@@ -473,7 +473,8 @@ export const buildProcedures = (options: {
           ...(body.requestId === undefined ? {} : { requestId: body.requestId as string }),
           ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision as number }),
           ...(body.advanceInputRevision === undefined ? {} : { advanceInputRevision: body.advanceInputRevision as true }),
-          ...(body.delivery === undefined ? {} : { delivery: body.delivery as MessageDelivery }),
+          delivery: body.delivery as MessageDelivery,
+          ...(body.tags === undefined ? {} : { tags: body.tags as string[] }),
         },
         execution?.caller?.kind === "agent"
           ? { kind: "agent", sessionId: execution.caller.sessionId }

@@ -392,6 +392,9 @@ const decodeToolNode = (
         if (path === "sessions.draw" && required === "card") {
           speakably("sessions.draw needs its card (use null to clear it).")
         }
+        if (path === "sessions.send" && required === "delivery") {
+          speakably('sessions.send needs delivery: "queue" or "steer"; there is no default.')
+        }
         const property = Object.hasOwn(properties, required)
           ? properties[required]
           : undefined

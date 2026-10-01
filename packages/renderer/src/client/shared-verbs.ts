@@ -39,6 +39,7 @@ import type {
   TendGatewayStatus,
   TendMailboxPage,
   TendMessageAuthor,
+  TendMessageMeta,
   TendStation,
 } from "../../../protocol/src/client"
 
@@ -269,6 +270,23 @@ const decodeRequestList = (value: unknown): readonly TendStationRequest[] => {
   })
 }
 
+const isMessageTag = (tag: unknown): tag is string => typeof tag === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(tag)
+
+const decodeMessageMeta = (value: unknown): TendMessageMeta => {
+  if (!isObject(value) || (value.delivery !== "queue" && value.delivery !== "steer")) return malformedMailbox()
+  const via = value.via
+  if (via !== undefined && (!isObject(via) || typeof via.stationId !== "string" || (via.action !== undefined && typeof via.action !== "string"))) {
+    return malformedMailbox()
+  }
+  const tags = value.tags
+  if (tags !== undefined && (!Array.isArray(tags) || !tags.every(isMessageTag))) return malformedMailbox()
+  return {
+    delivery: value.delivery,
+    ...(via === undefined ? {} : { via: { stationId: via.stationId as string, ...(via.action === undefined ? {} : { action: via.action as string }) } }),
+    ...(tags === undefined ? {} : { tags: [...tags] }),
+  }
+}
+
 const decodeMailboxPage = (value: unknown): TendMailboxPage => {
   if (
     !isObject(value) ||
@@ -294,6 +312,7 @@ const decodeMailboxPage = (value: unknown): TendMailboxPage => {
         from: decodeMessageAuthor(entry.from),
         body: entry.body,
         createdAt: entry.createdAt,
+        meta: decodeMessageMeta(entry.meta),
       }
     }),
     nextRevision: value.nextRevision,
@@ -527,8 +546,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       rename: async (id, identity) => {
         await call("sessions.rename", { id, ...identity })
       },
-      send: async (id, body) => {
-        await call("sessions.send", { id, body })
+      send: async (id, body, delivery) => {
+        await call("sessions.send", { id, body, delivery })
       },
       messages: async (id, afterRevision) =>
         decodeMailboxPage(await call("sessions.messages", { id, afterRevision })),

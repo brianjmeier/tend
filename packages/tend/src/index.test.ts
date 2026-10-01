@@ -80,8 +80,9 @@ test("stations.models is a catalogued read of one station and program", () => {
   expect(TEND_TOOL_DEFINITIONS.find(entry => entry.name === "stations.models")).toMatchObject({ kind: "read", agent: { omit: [] } })
 })
 
-test("an agent reads its station's models without a grant, and opens requests only with one", () => {
+test("an agent reads its station's models and mails any session without a grant, and opens requests only with one", () => {
   expect(isAgentBaseCall("stations.models", { stationId: "workers", program: "codex" }, "sess-1")).toBe(true)
+  expect(isAgentBaseCall("sessions.send", { id: "sess-2", body: "hi", delivery: "queue" }, "sess-1")).toBe(true)
   expect(isAgentBaseCall("requests.open", { to: "workers", kind: "ask", input: null }, "sess-1")).toBe(false)
   expect(isAgentBaseCall("sessions.messages", { id: "sess-2" }, "sess-1")).toBe(false)
 })
@@ -402,7 +403,7 @@ test("coordination messages are served to agents with nothing implied away", () 
     /* An agent may speak to any session, but only trusted station code
        marks a human answer as an input-revision advance. */
     expect("agent" in entry && entry.agent.omit).toEqual(
-      entry.name === "sessions.send" ? ["advanceInputRevision"] : [],
+      entry.name === "sessions.send" ? ["advanceInputRevision", "tags"] : [],
     )
   }
 
@@ -410,8 +411,15 @@ test("coordination messages are served to agents with nothing implied away", () 
      stopped as well as one that did — a mailbox nobody is made to poll. */
   expect(messageEntries[0]!.description).toContain("coordination message")
   expect(messageEntries[0]!.description).toContain(
-    "the daemon delivers it to the recipient itself",
+    "the daemon delivers the message itself",
   )
+  /* Every agent reaches every session on its daemon; delivery is always
+     named; provenance is stamped, never written into the body. */
+  expect(messageEntries[0]!.description).toContain("to any session on this daemon")
+  expect(messageEntries[0]!.description).toContain("delivery is required")
+  expect(messageEntries[0]!.description).toContain("never write headers or labels into the body")
+  expect(messageEntries[0]!.description).not.toContain("grant")
+  expect("required" in messageEntries[0]!.input && messageEntries[0]!.input.required).toEqual(["id", "body", "delivery"])
   expect(messageEntries[0]!.description).toContain(
     "a resting recipient is revived",
   )
@@ -751,6 +759,19 @@ describe("defineStation", () => {
     expect(() => defineStation({ ...minimalConfig(), handoffs: [{ id: "no.dots", handOff: writeAFile.handOff }] })).toThrow("A handoff strategy is { id, handOff(input, operations) }")
     expect(() => defineStation({ ...minimalConfig(), handoffs: [{ id: "compact-on-target", handOff: writeAFile.handOff }] })).toThrow("is Tend's own")
     expect(() => defineStation({ ...minimalConfig(), handoffs: [writeAFile, writeAFile] })).toThrow('"write-a-file" is declared twice')
+  })
+
+  test("mail tags are configuration: an action declares its tags, the station its relations, each checked where written", () => {
+    const answer = { description: "Answer.", input: {}, run: () => ({}) }
+    const relations = () => ["report"]
+    const station = defineStation({ ...minimalConfig(), mail: { relations }, actions: { answer: { ...answer, mail: { tags: ["answer", "ask-answer"] } } } })
+    expect(station.mail?.relations).toBe(relations)
+    expect(station.actions?.answer?.mail).toEqual({ tags: ["answer", "ask-answer"] })
+    expect(() => defineStation({ ...minimalConfig(), mail: {} as never })).toThrow("mail must be an object with a relations(sender, recipient, ctx) closure.")
+    expect(() => defineStation({ ...minimalConfig(), mail: { relations, tags: [] } as never })).toThrow('mail does not know the key "tags".')
+    expect(() => defineStation({ ...minimalConfig(), actions: { answer: { ...answer, mail: { tags: ["Answer"] } } } })).toThrow("a message tag is lowercase")
+    expect(() => defineStation({ ...minimalConfig(), actions: { answer: { ...answer, mail: { tags: "answer" } as never } } })).toThrow("mail must be { tags: [...] }")
+    expect(() => defineStation({ ...minimalConfig(), actions: { answer: { ...answer, mail: { tags: ["a", "b", "c", "d", "e", "f", "g", "h", "i"] } } } })).toThrow("at most 8 tags")
   })
 
   test("a sessionLifecycle needs its remove, and takes restore beside it", () => {

@@ -1,4 +1,5 @@
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { STATION_CLOSURE } from "../sessions/session-mail"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -59,7 +60,7 @@ const openLoopWorld = async () => {
     ...document,
     stations: [bareStation("c")],
   }))
-  const handle = makeTendHandle({ stationId: "c", writer })
+  const handle = makeTendHandle({ running: STATION_CLOSURE, stationId: "c", writer })
   const props = (): StationProps => ({ machine: "local", id: "c", title: "c", sessions: [], requests: [], asked: [], fallback: null })
   return { writer, handle, props }
 }

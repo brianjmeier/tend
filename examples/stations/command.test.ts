@@ -8,6 +8,7 @@ import { startLoopHost } from "../../apps/daemon/src/stations/loop-host"
 import type { StationRecord } from "../../apps/daemon/src/state/state-document"
 import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
 import { makeTendHandle } from "../../apps/daemon/src/sessions/tend-handle"
+import { STATION_CLOSURE } from "../../apps/daemon/src/sessions/session-mail"
 import { createManagedWorkScope } from "../../apps/daemon/src/stations/managed-work"
 import { createCommandRunner as workersRunner } from "./workers/command"
 import { createCommandRunner as plannerRunner } from "./planner/command"
@@ -47,7 +48,7 @@ const loopWorld = async () => {
   return {
     writer,
     managedWork,
-    handle: makeTendHandle({ stationId: "bounded", writer, managedWork }),
+    handle: makeTendHandle({ stationId: "bounded", writer, managedWork, running: STATION_CLOSURE }),
     stationProps: () => ({ machine: "local", id: "bounded", title: "Bounded", sessions: [], requests: [], asked: [], fallback: null }),
   }
 }

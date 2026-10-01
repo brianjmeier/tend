@@ -1,6 +1,7 @@
 import type { LoopHost } from "./loop-host"
 import { createManagedWorkScope } from "./managed-work"
 import { makeTendHandle, retiredActivationError, type SessionStart } from "../sessions/tend-handle"
+import { STATION_CLOSURE, type StationMailRun } from "../sessions/session-mail"
 import type { StationChangeAuthor, Tend } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 
@@ -9,9 +10,10 @@ export type StationActivationLifetime = {
   /** Internal owner for reads of this activation's authored program catalog. */
   readonly catalogScope: DaemonScope
   /** The same activation's handle, running for the caller an action was
-   *  invoked by — what a `stations.load` from that action is authored as —
-   *  and, for a `stations.start`, bound to the program the person picked. */
-  handleFor(actor: StationChangeAuthor, start?: SessionStart): Tend
+   *  invoked by — what a `stations.load` from that action is authored as,
+   *  and what its mail is stamped with — and, for a `stations.start`, bound
+   *  to the program the person picked. */
+  handleFor(actor: StationChangeAuthor, running: StationMailRun, start?: SessionStart): Tend
   /** Install only in the writer's synchronous publication handoff. */
   install(): void
   /** Start the prepared loop after the committed activation pin is saved. */
@@ -43,7 +45,7 @@ export const prepareStationActivation = (options: {
   let installed = false
   const scope = options.scope.child()
   const managedWork = createManagedWorkScope({ scope, retirementError: retiredActivationError(options.stationId) })
-  const handleFor = (actor?: StationChangeAuthor, start?: SessionStart): Tend => makeTendHandle({
+  const handleFor = (actor: StationChangeAuthor | undefined, running: StationMailRun, start?: SessionStart): Tend => makeTendHandle({
     stationId: options.stationId,
     writer: options.writer,
     sessionVerbs: options.sessionVerbs,
@@ -58,9 +60,10 @@ export const prepareStationActivation = (options: {
     revoked: () => !installed || !scope.accepting,
     managedWork,
     actor,
+    running,
     ...(start === undefined ? {} : { start }),
   })
-  const handle = handleFor()
+  const handle = handleFor(undefined, STATION_CLOSURE)
   let loop: ReturnType<NonNullable<typeof options.prepareLoop>> | undefined
   let start: (() => void) | undefined
   try {

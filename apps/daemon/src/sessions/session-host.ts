@@ -388,6 +388,9 @@ export type HostingPort = {
     stationId: string,
     session: { id: string; displayName: string },
   ): Promise<void>
+  /** The station's declared `mail.relations` for one agent's send; a
+   *  station that is not running or declares none answers no tags. */
+  mailRelations(stationId: string, sender: string, recipient: string): readonly string[]
 }
 
 /** What the conversation host owes the session verbs (chat-surface §5):
@@ -639,6 +642,7 @@ export const createSessionHost = (options: {
     timers,
     report,
     canSteer: (id) => conversationCustody !== undefined && conversationCustody.canSteer(id),
+    relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
   })
   const requests = createStationRequests({ scope, writer })
   /* Getting a committed message to its recipient is the daemon's work, not
@@ -3143,10 +3147,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     boardComments,
     presence,
     verbsFor: (stationId, lease): SessionVerbs => ({
-      /* A station speaks in its own voice (§5): the author is stamped here,
-         at the boundary, exactly as the wire stamps an agent's. */
-      send: (input) =>
-        mail.send(input, { kind: "station", stationId }, lease),
+      /* A station closure speaks in its own voice (§5); an action speaks in
+         its caller's, with the station named beside it. session-mail stamps
+         both from what this boundary says ran, exactly as the wire stamps an
+         agent's. */
+      send: (input, running) =>
+        mail.send(input, { kind: "station", stationId, running }, lease),
       patchBoard: (input) =>
         boards.patch(input, { kind: "station", stationId }, lease),
       readBoard: (input) => boards.read(input, { kind: "station", stationId }),

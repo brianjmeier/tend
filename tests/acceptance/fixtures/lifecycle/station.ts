@@ -99,7 +99,7 @@ export const lifecycleStation = (ports: {
         return true
       })
       if (claimed && !reported) {
-        await tend.sessions.send({ id: entry.supervisor, body: `${entry.goal}: came to rest without reporting.` })
+        await tend.sessions.send({ id: entry.supervisor, body: `${entry.goal}: came to rest without reporting.`, delivery: "queue" })
       }
       if (claimed && sessions.get(entry.supervisor)?.alive === false) await tend.sessions.revive(entry.supervisor)
     }

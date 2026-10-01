@@ -7,7 +7,7 @@
 
 import type { IconName } from "../../protocol/src/wire-vocabulary"
 import type { ActionInputSchema } from "./action-schema"
-import type { SessionRef, StationProps, Tend } from "./handle"
+import type { MessageTag, SessionRef, StationProps, Tend } from "./handle"
 import type { MachineDeclaration } from "./machines"
 import type { CredentialDeclaration } from "./credentials"
 import type { HandoffStrategy } from "./handoff"
@@ -59,6 +59,10 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  conversation a usage limit stops. Ids are unique across the station
    *  and never "compact-on-target", the one Tend ships. */
   handoffs?: readonly HandoffStrategy[]
+  /** What this station's configuration stamps on mail its sessions send:
+   *  `relations` answers the tags an agent's send carries, from the sender's
+   *  and recipient's session ids and the station's props. */
+  mail?: StationMailSection
   /* view — a file, not a key: `tend.view.tsx` beside this entry exports the
      region's React, and may export `present(ctx)` (§8). Absent = the
      default view. */
@@ -94,9 +98,21 @@ export type ActionSection<Region, Card> = {
   title?: string
   /** The station's + (one at most, and titled): what an intake answers. */
   primary?: boolean
+  /** The tags every `sessions.send` made while this action runs carries,
+   *  beside `via: { stationId, action }`. Absent = none. */
+  mail?: ActionMailSection
   /** The body: validated input in, a JSON answer out; the same invocation
    *  id answers once. */
   run(tend: Tend<Region, Card>, input: never, ctx: ActionProps): Promise<unknown> | unknown
+}
+
+export type ActionMailSection = { tags: readonly MessageTag[] }
+
+/** Pure and deterministic: the same ids and props answer the same tags.
+ *  Called at send time for mail an agent of this station sends — directly,
+ *  or through one of this station's actions. */
+export type StationMailSection = {
+  relations(sender: string, recipient: string, ctx: StationProps): readonly MessageTag[]
 }
 
 export type ArrivalSection<Region, Card> = {

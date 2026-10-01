@@ -53,7 +53,7 @@ import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { MAIL_DELIVERY_HEADER } from "../../../../packages/protocol/src/conversation-pages"
+import { MAIL_DELIVERY_HEADER, mailHeaderLine } from "../../../../packages/protocol/src/conversation-pages"
 
 /** What one delivery needs of the host: stand the session up, and speak. */
 export type MailDeliveryPort = {
@@ -81,27 +81,37 @@ const spokenAuthor = (from: MessageAuthor): string =>
       ? `station ${from.stationId}`
       : "the user"
 
+/** A message's header line, from its stamped author and meta alone. A tag
+ *  prints prefixed by the station that declared it, so two stations' `brief`
+ *  never read as one; storage keeps the tag bare. */
+const headerOf = (message: SessionMessage): string => {
+  const via = message.meta.via
+  return mailHeaderLine({
+    from: spokenAuthor(message.from),
+    via: via === undefined ? null : via.action === undefined ? via.stationId : `${via.stationId}/${via.action}`,
+    tags: via === undefined ? [] : (message.meta.tags ?? []).map((tag) => `${via.stationId}/${tag}`),
+    revision: message.revision,
+  })
+}
+
 /** One turn's worth of coordination messages, as the lane reads them. They arrive
  *  together because they were committed together — one turn, not six.
  *
  *  The sentinel first line is what keeps this from passing for the person
  *  speaking: the agent reads them plainly labelled as coordination messages,
- *  with each message's own author and revision, and the transcript presents
- *  them separately from ordinary human chat. */
+ *  each opened by one header line Tend writes from the message's metadata,
+ *  and the transcript presents them separately from ordinary human chat. */
 export const mailDeliveryMessage = (
   messages: readonly SessionMessage[],
 ): string =>
   [
     `${MAIL_DELIVERY_HEADER} Coordination messages delivered to this session — not ordinary human chat in this conversation.`,
-    ...messages.map(
-      (message) =>
-        `from ${spokenAuthor(message.from)} · message ${message.revision}\n${message.body}`,
-    ),
+    ...messages.map((message) => `${headerOf(message)}\n${message.body}`),
   ].join("\n\n")
 
 /** One batch is one turn: it steers when any message in it asked to. */
 const deliveryOf = (messages: readonly SessionMessage[]): MessageDelivery =>
-  messages.some((message) => message.delivery === "steer") ? "steer" : "queue"
+  messages.some((message) => message.meta.delivery === "steer") ? "steer" : "queue"
 
 /** The messages this session has not been handed yet, its own excluded. */
 const undelivered = (

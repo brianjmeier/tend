@@ -55,6 +55,7 @@ import { bootTestHosting, serveTestDaemon } from "./test-daemon"
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
   "sessions.archive",
+  "sessions.send",
   "sessions.messages",
   "sessions.await",
   "stations.models",
@@ -236,7 +237,7 @@ const openWorld = async (): Promise<World> => {
   return world
 }
 
-const stationSource = (id: string, title: string, mark: string, mail = false) => `
+const stationSource = (id: string, title: string, mark: string) => `
 import { defineStation, local, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
@@ -249,9 +250,6 @@ export default defineStation({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
-  ${mail ? `sessionCapabilities: { forSession(session, ctx) {
-    return [{ resources: ctx.sessions.filter(peer => peer.id !== session.id).map(peer => peer.id), operations: ["sessions.send"] }]
-  } },` : ""}
   loop: {
     every: "30s",
     async run(tend) {
@@ -265,13 +263,12 @@ const installStation = async (
   world: World,
   id = "workers",
   title = "Workers",
-  mail = false,
 ) => {
   const directory = join(world.stationsRoot, id)
   await mkdir(directory, { recursive: true })
   await writeFile(
     join(directory, "tend.station.ts"),
-    stationSource(id, title, "ready", mail),
+    stationSource(id, title, "ready"),
   )
   await world.host.tick()
 }
@@ -1729,7 +1726,7 @@ describe("the walking skeleton, end to end", () => {
 describe("mail over the wire — two agents, one socket (§5)", () => {
   test("a send revives a resting recipient after delivery commits", async () => {
     const world = await openWorld()
-    await installStation(world, "workers", "Workers", true)
+    await installStation(world, "workers", "Workers")
     const speaker = await spawnAgent(world, "Speaker")
     const listener = await spawnAgent(world, "Listener")
     await world.writer.write((document) => ({
@@ -1744,10 +1741,10 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 
     const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", {
       id: listener.id,
-      body: "back to work",
+      delivery: "queue", body: "back to work",
     })
 
-    expect(sent).toEqual({ status: 200, body: {} })
+    expect(sent).toEqual({ status: 200, body: { delivery: "queue" } })
     /* The send ends at the commit; standing the listener back up is the
        daemon's own errand behind it (mail-delivery.ts). */
     await world.sessions.mailDelivery.settled()
@@ -1763,15 +1760,15 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 
   test("one session speaks to another, reads only its own inbox, and wakes on the next word", async () => {
     const world = await openWorld()
-    await installStation(world, "workers", "Workers", true)
+    await installStation(world, "workers", "Workers")
     const speaker = await spawnAgent(world, "Speaker")
     const listener = await spawnAgent(world, "Listener")
 
     const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", {
       id: listener.id,
-      body: "take PR #15",
+      delivery: "queue", body: "take PR #15",
     })
-    expect(sent).toEqual({ status: 200, body: {} })
+    expect(sent).toEqual({ status: 200, body: { delivery: "queue" } })
 
     /* The listener's own inbox needs no id; the speaker's is not its to read. */
     const inbox = await rawRpc(
@@ -1789,6 +1786,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
           from: { kind: "agent", sessionId: speaker.id },
           body: "take PR #15",
           createdAt: expect.any(String),
+          meta: { delivery: "queue" },
         },
       ],
       nextRevision: 1,
@@ -1810,7 +1808,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     })
     await rawRpc(world.socketPath, speaker.token, "sessions.send", {
       id: listener.id,
-      body: "and #16",
+      delivery: "queue", body: "and #16",
     })
     expect(await parked).toEqual({
       status: 200,
@@ -1818,7 +1816,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     })
 
     /* A retry of the exact invocation delivers once, like every other call. */
-    const retried = { id: listener.id, body: "once", invocationId: "inv-mail" }
+    const retried = { id: listener.id, body: "once", delivery: "queue", invocationId: "inv-mail" }
     const first = await rawRpc(
       world.socketPath,
       speaker.token,

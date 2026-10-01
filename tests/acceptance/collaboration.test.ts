@@ -106,11 +106,11 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
          and mail arrives without executing anything. */
       await expectOk(world, "sessions.send", {
         id: alpha.sessionId,
-        body: `peer:${beta.sessionId}`,
+        delivery: "queue", body: `peer:${beta.sessionId}`,
       })
       await expectOk(world, "sessions.send", {
         id: beta.sessionId,
-        body: `peer:${alpha.sessionId}`,
+        delivery: "queue", body: `peer:${alpha.sessionId}`,
       })
 
       const trespass = await waitForAgent(world, "alpha", "trespass")
@@ -144,7 +144,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await Bun.sleep(400)
       await expectOk(world, "sessions.send", {
         id: alpha.sessionId,
-        body: "the report landed",
+        delivery: "queue", body: "the report landed",
       })
       const woken = await waitForAgent(world, "alpha", "woken")
       /* The answer is the daemon's own, not a bound that quietly elapsed. */

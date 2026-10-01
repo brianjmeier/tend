@@ -435,7 +435,7 @@ describe("the shipped Pi program adapter", () => {
         ),
       ),
     ).toBe(
-      'No command "sessions.kill" in this session\'s catalogue. To finish without discarding its record, call sessions.archive with {}. To wake another resting session, send it mail with sessions.send.',
+      'No command "sessions.kill" in this session\'s catalogue. To finish without discarding its record, call sessions.archive with {}. To wake another resting session, send it mail with sessions.send { id, body, delivery: "queue" }.',
     )
     expect(asked).toEqual(["sessions.kill"])
   })

@@ -534,15 +534,13 @@ describe("the mail procedures", () => {
     ).id
 
   test("the user's send stamps the user, an agent's stamps its session", async () => {
-    const { writer, procedures, sessions } = await openWorld({}, true)
+    const { writer, procedures } = await openWorld({}, true)
     const first = await spawned(procedures, "First")
     const second = await spawned(procedures, "Second")
-    await sessions.verbsFor("workers").mintGrant!({ sessionId: second, for: "session", resources: [first],
-      operations: ["sessions.send"], epoch: "send-first" })
 
-    await procedures["sessions.send"]({ id: first, body: "from the app" })
+    await procedures["sessions.send"]({ id: first, body: "from the app", delivery: "queue" })
     await procedures["sessions.send"](
-      { id: first, body: "from a session" },
+      { id: first, body: "from a session", delivery: "queue" },
       agentCaller(second),
     )
 
@@ -565,26 +563,32 @@ describe("the mail procedures", () => {
     sessions.wireConversations({ canSteer: () => true } as never)
     const sender = await spawned(procedures, "Sender")
     const recipient = ((await procedures["sessions.spawn"]!({ stationId: "prs", displayName: "PR lane", launch: { executable: "sh" } })) as { id: string }).id
-    await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient],
-      operations: ["sessions.send"], epoch: "steer-one" })
 
     expect(await procedures["sessions.send"]({ id: recipient, body: "stop", delivery: "steer" }, agentCaller(sender)))
       .toEqual({ delivery: "steer" })
-    expect(await procedures["sessions.send"]({ id: recipient, body: "later" }, agentCaller(sender))).toBeUndefined()
+    expect(await procedures["sessions.send"]({ id: recipient, body: "later", delivery: "queue" }, agentCaller(sender)))
+      .toEqual({ delivery: "queue" })
+    await expect(procedures["sessions.send"]({ id: recipient, body: "whenever" }, agentCaller(sender)))
+      .rejects.toThrow('sessions.send needs delivery: "queue" or "steer"; there is no default.')
     await expect(procedures["sessions.prompt"]({ id: recipient, message: "stop" }, agentCaller(sender))).rejects.toThrow("The Tend session credential cannot reach that procedure.")
     await runtime.dispose(); await writer.close()
   })
 
-  test("the wire carries conditional sends but refuses a revision marker from user or agent", async () => {
+  test("the wire carries conditional sends but refuses a revision marker or tags from user or agent", async () => {
     const { writer, procedures } = await openWorld()
     const id = await spawned(procedures, "Worker")
-    await procedures["sessions.send"]({ id, body: "first", requestId: "wire-first", expectedInputRevision: 0 })
-    await procedures["sessions.send"]({ id, body: "first", requestId: "wire-first", expectedInputRevision: 0 })
+    await procedures["sessions.send"]({ id, body: "first", delivery: "queue", requestId: "wire-first", expectedInputRevision: 0 })
+    await procedures["sessions.send"]({ id, body: "first", delivery: "queue", requestId: "wire-first", expectedInputRevision: 0 })
     expect(writer.current().stations[0]!.sessions[0]!.mail!.revision).toBe(1)
-    await expect(procedures["sessions.send"]({ id, body: "answer", advanceInputRevision: true }))
+    await expect(procedures["sessions.send"]({ id, body: "answer", delivery: "queue", advanceInputRevision: true }))
       .rejects.toThrow("Only trusted station code")
-    await expect(procedures["sessions.send"]({ id, body: "answer", advanceInputRevision: true }, agentCaller(id)))
+    await expect(procedures["sessions.send"]({ id, body: "answer", delivery: "queue", advanceInputRevision: true }, agentCaller(id)))
       .rejects.toThrow('does not know the key "advanceInputRevision"')
+    await expect(procedures["sessions.send"]({ id, body: "a report", delivery: "queue", tags: ["report"] }))
+      .rejects.toThrow("Message tags come from a station's configuration; a send over the wire names none.")
+    await expect(procedures["sessions.send"]({ id, body: "a report", delivery: "queue", tags: ["report"] }, agentCaller(id)))
+      .rejects.toThrow('does not know the key "tags"')
+    expect(writer.current().stations[0]!.sessions[0]!.mail!.revision).toBe(1)
     await runtime.dispose(); await writer.close()
   })
 
@@ -592,7 +596,7 @@ describe("the mail procedures", () => {
     const { writer, procedures } = await openWorld()
     const mine = await spawned(procedures, "Mine")
     const yours = await spawned(procedures, "Yours")
-    await procedures["sessions.send"]({ id: mine, body: "mine" })
+    await procedures["sessions.send"]({ id: mine, body: "mine", delivery: "queue" })
 
     expect(
       ((await procedures["sessions.messages"]({}, agentCaller(mine))) as {
@@ -608,7 +612,7 @@ describe("the mail procedures", () => {
   test("a wait answers what already stands and refuses a mail wait without an inbox", async () => {
     const { writer, procedures } = await openWorld()
     const id = await spawned(procedures, "Worker")
-    await procedures["sessions.send"]({ id, body: "already said" })
+    await procedures["sessions.send"]({ id, body: "already said", delivery: "queue" })
 
     expect(
       await procedures["sessions.await"](
@@ -759,25 +763,15 @@ describe("the request procedures", () => {
   })
 })
 
-test("an agent sees and calls mail tools only while its exact session grant is current", async () => {
-  const { writer, sessions, procedures, grantJournal } = await openWorld({}, true)
+test("sessions.send is in every agent's base reach: any session on its daemon, no grant, wherever it moves", async () => {
+  const { writer, procedures, grantJournal } = await openWorld({}, true)
   const sender = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id
   const recipient = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
-  const other = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Other", launch: { executable: "sh" } })) as { id: string }).id
   const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
-  const menu = async () => (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
-  expect(await menu()).toContain("sessions.messages")
-  expect(await menu()).not.toContain("sessions.send")
-  await expect(procedures["sessions.send"]!({ id: recipient, body: "hello" }, caller)).rejects.toThrow("no current grant")
-  const grant = await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient], operations: ["sessions.send"], epoch: "mail-one" })
-  expect(await menu()).toContain("sessions.send")
-  await expect(procedures["sessions.send"]!({ id: other, body: "wrong target" }, caller)).rejects.toThrow("no current grant")
-  await procedures["sessions.send"]!({ id: recipient, body: "hello" }, caller)
-  expect(await grantJournal!.list()).toMatchObject([{ grantId: grant.id, sessionId: sender, operation: "sessions.send", resource: recipient, outcome: "succeeded" }])
-  await sessions.verbsFor("workers").revokeGrant!({ id: grant.id })
-  expect(await menu()).not.toContain("sessions.send")
-  await expect(procedures["sessions.send"]!({ id: recipient, body: "again" }, caller)).rejects.toThrow("no current grant")
-  await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient], operations: ["sessions.send"], epoch: "mail-two" })
+  const menu = async (asked: typeof caller) => (await procedures.tools!({}, asked) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
+  expect(await menu(caller)).toContain("sessions.send")
+  expect(await procedures["sessions.send"]!({ id: recipient, body: "hello", delivery: "queue" }, caller)).toEqual({ delivery: "queue" })
+  expect(await grantJournal!.list()).toEqual([])
   await writer.write((document) => {
     const source = document.stations.find((station) => station.id === "workers")!
     const moved = source.sessions.find((session) => session.id === sender)!
@@ -787,8 +781,14 @@ test("an agent sees and calls mail tools only while its exact session grant is c
     ] }
   })
   const movedCaller = { caller: { ...caller.caller, stationId: "day" } }
-  expect((await procedures.tools!({}, movedCaller) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).not.toContain("sessions.send")
-  await expect(procedures["sessions.send"]!({ id: recipient, body: "after move" }, movedCaller)).rejects.toThrow("no current grant")
+  expect(await menu(movedCaller)).toContain("sessions.send")
+  await procedures["sessions.send"]!({ id: recipient, body: "after move", delivery: "queue" }, movedCaller)
+  await expect(procedures["sessions.messages"]!({ id: recipient }, movedCaller)).rejects.toThrow("no current grant")
+  expect(writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === recipient)!.mail!.messages
+    .map(({ body, from }) => [body, from])).toEqual([
+    ["hello", { kind: "agent", sessionId: sender }],
+    ["after move", { kind: "agent", sessionId: sender }],
+  ])
   await runtime.dispose(); await writer.close()
 })
 
@@ -801,16 +801,17 @@ test("a persisted session bootstraps and its next call sees a changed target dec
   let declarations = 0
   sessions.wireHosting({
     sessionCapabilityGeneration: () => "workers-one",
-    runSessionCapabilities: async () => { declarations += 1; return [{ resources: [declaredRecipient], operations: ["sessions.send"] }] },
+    runSessionCapabilities: async () => { declarations += 1; return [{ resources: [declaredRecipient], operations: ["requests.list"] }] },
   } as never)
   const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
-  await procedures["sessions.send"]!({ id: recipient, body: "ready" }, caller)
+  const listed = (id: string) => procedures["requests.list"]!({ id }, caller)
+  await listed(recipient)
   const menu = (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools
-  expect(menu.map((tool) => tool.name)).toContain("sessions.send")
+  expect(menu.map((tool) => tool.name)).toContain("requests.list")
   expect(declarations).toBe(2)
   declaredRecipient = replacement
-  await procedures["sessions.send"]!({ id: replacement, body: "new roster target" }, caller)
-  await expect(procedures["sessions.send"]!({ id: recipient, body: "old roster target" }, caller)).rejects.toThrow("no current grant")
+  await listed(replacement)
+  await expect(listed(recipient)).rejects.toThrow("no current grant")
   expect(declarations).toBe(4)
   await runtime.dispose(); await writer.close()
 })
@@ -1196,6 +1197,7 @@ describe("the hosting procedures", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
+      mailRelations: () => [],
     })
     sessions.wireConversations({
       stationPrograms: async (programs: Array<{ id: string }>, defaultProgram: string) => ({
@@ -1230,7 +1232,7 @@ describe("the hosting procedures", () => {
     }
     sessions.wireHosting({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), agentProgram: () => program as never,
       agentPrograms: () => [program] as never, catalogGeneration: () => program, runArrival: async () => {}, declaresSessionLifecycle: () => false,
-      runSessionRemoval: async () => {}, runSessionRestore: async () => {} })
+      runSessionRemoval: async () => {}, runSessionRestore: async () => {}, mailRelations: () => [] })
     const input = { stationId: "workers", program: "claude-code" }
     expect(await procedures["stations.models"]!(input)).toMatchObject({ status: "ok", models: { models: [{ value: "sonnet" }] } })
     expect(reads).toBe(1)

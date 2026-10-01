@@ -1,4 +1,5 @@
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { STATION_CLOSURE } from "./session-mail"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
 const createdTemporaryDirectories: string[] = []
@@ -96,7 +97,7 @@ const openSeededWriter = async (): Promise<StateWriter> => {
 describe("tend.draw", () => {
   test("a draw lands in the station's region slot", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     await tend.draw({ stacks: [["PR #15"]] })
     expect(writer.current().stations[0].draw).toEqual({ stacks: [["PR #15"]] })
     await writer.close()
@@ -104,7 +105,7 @@ describe("tend.draw", () => {
 
   test("last write wins on the slot", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     await tend.draw({ pass: 1 })
     await tend.draw({ pass: 2 })
     expect(writer.current().stations[0].draw).toEqual({ pass: 2 })
@@ -113,7 +114,7 @@ describe("tend.draw", () => {
 
   test("drawing null clears the slot", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     await tend.draw({ pass: 1 })
     await tend.draw(null)
     expect(writer.current().stations[0].draw).toBeNull()
@@ -122,7 +123,7 @@ describe("tend.draw", () => {
 
   test("the document keeps its own copy — the author's object stays the author's", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     const mine = { count: 1 }
     await tend.draw(mine)
     mine.count = 2
@@ -134,7 +135,7 @@ describe("tend.draw", () => {
 
   test("a value JSON cannot carry is refused, naming the path", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     await expect(
       tend.draw({ sessions: [{ onClick: () => {} }] }),
     ).rejects.toThrow(/sessions\[0\]\.onClick/)
@@ -143,7 +144,7 @@ describe("tend.draw", () => {
 
   test("a cycle is refused speakably, not with a stack overflow", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     const cycle: Record<string, unknown> = {}
     cycle.self = cycle
     await expect(tend.draw(cycle)).rejects.toThrow(
@@ -154,7 +155,7 @@ describe("tend.draw", () => {
 
   test("draw keeps its established JSON.stringify preflight refusal", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     const refusal = "draw cannot be carried as JSON — it contains a cycle."
 
     await expect(tend.draw({ value: 1n })).rejects.toThrow(refusal)
@@ -170,7 +171,7 @@ describe("tend.draw", () => {
 
   test("drawing to a station that is not on the board is a speakable error", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "gone", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "gone", writer })
     await expect(tend.draw({ any: "thing" })).rejects.toThrow(/gone/)
     await writer.close()
   })
@@ -178,7 +179,7 @@ describe("tend.draw", () => {
   test("a draw queued before revocation still checks its lease at commit", async () => {
     const writer = await openSeededWriter()
     let revoked = false
-    const tend = makeTendHandle({
+    const tend = makeTendHandle({ running: STATION_CLOSURE,
       stationId: "pr-babysitters",
       writer,
       revoked: () => revoked,
@@ -196,7 +197,7 @@ describe("tend.draw", () => {
 describe("tend.manage", () => {
   test("starts synchronously and tears fulfilled work down exactly once", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer, managedWork: managedScope() })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, managedWork: managedScope() })
     let started = false
     let teardowns = 0
 
@@ -578,11 +579,11 @@ describe("session verbs before sessions land", () => {
       ...sessionVerbsRefusing(),
       spawn: async (input) => { calls.push(input); return { id: "s" } },
     }
-    const bound = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope(), start: { program: "codex" } })
+    const bound = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope(), start: { program: "codex" } })
     await bound.sessions.spawn({ displayName: "Picked", conversation: { prompt: "go" } })
     await bound.sessions.spawn({ displayName: "Named", conversation: { program: "pi" } })
     await bound.sessions.spawn({ displayName: "Shell", launch: { executable: "sh" } })
-    const plain = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
+    const plain = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
     await plain.sessions.spawn({ displayName: "Unbound", conversation: {} })
     expect(calls).toEqual([
       { displayName: "Picked", conversation: { prompt: "go", program: "codex" } },
@@ -601,7 +602,7 @@ describe("session verbs before sessions land", () => {
       spawn: async (input) => { calls.push(input); return { id: "s" } },
       rename: async (id, identity) => { calls.push({ id, identity }) },
     }
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
     await tend.sessions.spawn({ displayName: "Name", subtitle: "Second line", launch: { executable: "sh" } })
     await tend.sessions.rename("s", { displayName: "Renamed", subtitle: null })
     const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }
@@ -620,7 +621,7 @@ describe("session verbs before sessions land", () => {
 
   test("each answers honestly that it is not built", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer, managedWork: managedScope() })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, managedWork: managedScope() })
     await expect(
       tend.sessions.spawn({ displayName: "PR #15", launch: { executable: "sh" } }),
     ).rejects.toThrow(/not built/)
@@ -629,7 +630,7 @@ describe("session verbs before sessions land", () => {
     await expect(tend.sessions.draw("s", {})).rejects.toThrow(/not built/)
     await expect(tend.sessions.delete("s")).rejects.toThrow(/not built/)
     await expect(tend.sessions.deleteArchived()).rejects.toThrow(/not built/)
-    await expect(tend.sessions.send({ id: "s", body: "hi" })).rejects.toThrow(
+    await expect(tend.sessions.send({ id: "s", delivery: "queue", body: "hi" })).rejects.toThrow(
       /not built/,
     )
     await expect(tend.sessions.messages()).rejects.toThrow(/not built/)
@@ -664,7 +665,7 @@ describe("the mail reads on the handle", () => {
     const writer = await openSeededWriter()
     const managedWork = managedScope()
     const { verbs, cancellations } = parkingVerbs()
-    const tend = makeTendHandle({
+    const tend = makeTendHandle({ running: STATION_CLOSURE,
       stationId: "pr-babysitters",
       writer,
       sessionVerbs: verbs,
@@ -689,7 +690,7 @@ describe("the mail reads on the handle", () => {
     const writer = await openSeededWriter()
     let revoked = false
     const { verbs } = parkingVerbs()
-    const tend = makeTendHandle({
+    const tend = makeTendHandle({ running: STATION_CLOSURE,
       stationId: "pr-babysitters",
       writer,
       sessionVerbs: verbs,
@@ -701,7 +702,7 @@ describe("the mail reads on the handle", () => {
       /retired activation/,
     )
     await expect(
-      tend.sessions.send({ id: "s", body: "hi" }),
+      tend.sessions.send({ id: "s", delivery: "queue", body: "hi" }),
     ).rejects.toThrow(/retired activation/)
     await expect(
       tend.sessions.await({ session: { id: "s", until: "gone" } }),
@@ -715,7 +716,7 @@ describe("the request verbs on the handle", () => {
     const writer = await openSeededWriter()
     const reached: Array<[string, unknown]> = []
     let revoked = false
-    const tend = makeTendHandle({
+    const tend = makeTendHandle({ running: STATION_CLOSURE,
       stationId: "pr-babysitters",
       writer,
       revoked: () => revoked,
@@ -751,7 +752,7 @@ test("the station model read forwards its exact target through a live scoped han
   const writer = await openSeededWriter()
   const seen: unknown[] = []
   let revoked = false
-  const tend = makeTendHandle({ stationId: "pr-babysitters", writer, revoked: () => revoked,
+  const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, revoked: () => revoked,
     sessionVerbs: { ...sessionVerbsRefusing(), models: async input => {
       seen.push(input)
       return { status: "ok", sourceProgram: input.program, commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null }
@@ -769,7 +770,7 @@ test("the station model read forwards its exact target through a live scoped han
  test("identical region draws do not rewrite the durable snapshot", async () => {
   const writer = await openSeededWriter()
   try {
-    const tend = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     await tend.draw({ first: [1, null], second: { ok: true } })
     const committed = writer.current()
     await Promise.all(Array.from({ length: 12 }, () => tend.draw({ second: { ok: true }, first: [1, null] })))
@@ -783,7 +784,7 @@ test("the station model read forwards its exact target through a live scoped han
 test("a drawing-only handle refuses managed work without starting an unowned resource", async () => {
   const writer = await openSeededWriter()
   try {
-    const handle = makeTendHandle({ stationId: "pr-babysitters", writer })
+    const handle = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     let started = false
     await expect(handle.manage(() => { started = true; throw new Error("must not start") })).rejects.toThrow("no activation owner")
     expect(started).toBe(false)
@@ -795,7 +796,7 @@ test("a drawing-only handle refuses managed work without starting an unowned res
 test("stations.load hands admitted work to its daemon owner while retired handles cannot start another", async () => {
   const writer = await openSeededWriter(), release = Promise.withResolvers<import("../../../../packages/tend/src/index").StationLoadReceipt>()
   let retired = false, calls = 0
-  const tend = makeTendHandle({ stationId: "pr-babysitters", writer, revoked: () => retired,
+  const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, revoked: () => retired,
     loadStation: async (_input, lease) => { lease.assertLive(); calls++; return release.promise } })
   const input = { requestId: "one", source: { machine: "local", directory: "/tmp/source" }, destinationName: "new", operation: { kind: "create" as const } }
   const receipt = { requestId: "one", stationId: "new", sourceDigest: "a".repeat(64), destinationName: "new", activation: { machine: "local", fingerprint: "version", revision: 1 }, viewStatus: "absent" as const }
@@ -815,9 +816,9 @@ test("only trusted station code can mint or revoke a session grant through its l
   const verbs = { ...sessionVerbsRefusing(), mintGrant: async (input: unknown) => { minted.push(input); return { id: "grant-one" } }, revokeGrant: async (input: unknown) => { revoked.push(input) } }
   const input = { sessionId: "double-one", for: "user" as const, resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
   let retired = false
-  const trusted = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, revoked: () => retired })
-  const agentAction = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, actor: { kind: "session", id: "double-one", machine: "local" } })
-  const owned = makeTendHandle({ stationId: "pr-babysitters", writer, sessionVerbs: verbs, owned: true })
+  const trusted = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, revoked: () => retired })
+  const agentAction = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, actor: { kind: "session", id: "double-one", machine: "local" } })
+  const owned = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, owned: true })
   try {
     expect(await trusted.grants.mint(input)).toEqual({ id: "grant-one" })
     await trusted.grants.revoke({ id: "grant-one" })
@@ -838,11 +839,11 @@ test("stations.host and stations.release reach their daemon owner with the handl
   let retired = false
   const seen: unknown[] = []
   const released: unknown[] = []
-  const hosting = makeTendHandle({ stationId: "pr-babysitters", writer, revoked: () => retired,
+  const hosting = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, revoked: () => retired,
     hostStation: async (given, lease) => { lease.assertLive(); seen.push(given); return receipt },
     releaseStation: async (given, lease) => { lease.assertLive(); released.push(given) } })
-  const bare = makeTendHandle({ stationId: "wf-review", writer })
-  const owned = makeTendHandle({ stationId: "wf-review", writer, owned: true,
+  const bare = makeTendHandle({ running: STATION_CLOSURE, stationId: "wf-review", writer })
+  const owned = makeTendHandle({ running: STATION_CLOSURE, stationId: "wf-review", writer, owned: true,
     hostStation: async () => receipt, releaseStation: async () => {}, loadStation: async () => { throw new Error("never") }, readStationSource: async () => { throw new Error("never") } })
   try {
     expect(await hosting.stations.host(input)).toEqual(receipt)
@@ -869,9 +870,9 @@ test("tend.credentials reaches the station's own store while live; a bare, retir
     read: async (name: string) => `value of ${name}`,
     write: async (name: string, value: string) => { written.push([name, value]) },
   }
-  const station = makeTendHandle({ stationId: "day", writer, revoked: () => retired, credentials })
-  const bare = makeTendHandle({ stationId: "day", writer })
-  const owned = makeTendHandle({ stationId: "wf-review", writer, owned: true, credentials })
+  const station = makeTendHandle({ running: STATION_CLOSURE, stationId: "day", writer, revoked: () => retired, credentials })
+  const bare = makeTendHandle({ running: STATION_CLOSURE, stationId: "day", writer })
+  const owned = makeTendHandle({ running: STATION_CLOSURE, stationId: "wf-review", writer, owned: true, credentials })
   try {
     expect(await station.credentials.read("TOKEN")).toBe("value of TOKEN")
     await station.credentials.write("TOKEN", "rotated")

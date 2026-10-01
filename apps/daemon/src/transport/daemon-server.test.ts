@@ -1043,6 +1043,7 @@ describe("starting agent authorization", () => {
     const directReach = [
       expect.objectContaining({ name: "sessions.draw" }),
       expect.objectContaining({ name: "sessions.archive" }),
+      expect.objectContaining({ name: "sessions.send" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
       expect.objectContaining({ name: "stations.models" }),

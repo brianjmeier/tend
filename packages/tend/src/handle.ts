@@ -70,10 +70,30 @@ export type SessionMessage = {
   expectedInputRevision?: number
   /** Trusted station's human-answer delivery marker, retained for exact retries. */
   advanceInputRevision?: true
-  /** How the sender asked a recipient mid-turn to hear it; absent = queue,
-   *  and only a steer is ever written. */
-  delivery?: MessageDelivery
+  /** Stamped by the daemon from the send's path and configuration, never
+   *  from a sender's input. */
+  meta: MessageMeta
 }
+
+/** What the daemon stamps beside a body: the delivery the sender named,
+ *  the station whose configuration the send went through, and the tags that
+ *  station declared. Core bounds, stores and prints tags; it never branches
+ *  on one. */
+export type MessageMeta = {
+  delivery: MessageDelivery
+  /** Absent on a send that went through no station: the person's, or an
+   *  agent's whose station declared no relation to the recipient. */
+  via?: MessageVia
+  /** At least one when present; printed prefixed by `via.stationId`. */
+  tags?: MessageTag[]
+}
+
+/** The station a send went through, and the action when an action ran it. */
+export type MessageVia = { stationId: string; action?: string }
+
+/** A station-declared label: `^[a-z][a-z0-9-]{0,31}$`, at most eight to a
+ *  message. Opaque to core. */
+export type MessageTag = string
 
 /** How committed mail enters a recipient mid-turn: `queue` waits for the
  *  turn to end; `steer` speaks into it now through the program's steering
@@ -87,7 +107,11 @@ export type SessionSendInput = {
   requestId?: string
   expectedInputRevision?: number
   advanceInputRevision?: true
-  delivery?: MessageDelivery
+  /** Named on every send; there is no default. */
+  delivery: MessageDelivery
+  /** Station code only: tags a loop, arrival or lifecycle send names
+   *  inline. An agent's and the person's sends carry none of their own. */
+  tags?: MessageTag[]
 }
 
 /** The delivery the recipient's program offers: a steer asked of a program
@@ -760,16 +784,17 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  turn, a settled one takes it as its next turn, and a resting one is
      *  revived to hear it — so nothing has to poll a mailbox to be reached
      *  through it. Coordination messages grant no additional authority;
-     *  an agent needs an exact session grant for the recipient id.
-     *  ordinary human conversation uses sessions.prompt. Reuse `requestId`
+     *  an agent reaches any session on its daemon without a grant.
+     *  Ordinary human conversation uses sessions.prompt. Reuse `requestId`
      *  to retry a send after uncertain delivery without saying it twice.
      *  A newly committed message to the session advances inputRevision;
      *  `to: "user"` mail does not. `expectedInputRevision` is checked in
-     *  the same durable write as the append. `delivery: "steer"` asks the
-     *  daemon to speak into the recipient's running turn now; it answers
-     *  the delivery the recipient's program offers, and a send without
-     *  `delivery` answers nothing, as before. */
-    send(input: SessionSendInput): Promise<SessionSendAnswer | void>
+     *  the same durable write as the append. `delivery` is required:
+     *  `"queue"` waits for a running turn to end, `"steer"` asks the daemon
+     *  to speak into it now; the answer is the delivery the recipient's
+     *  program offers. The daemon stamps `meta` — the delivery, the station
+     *  an action ran in, that station's declared tags — never the body. */
+    send(input: SessionSendInput): Promise<SessionSendAnswer>
     /** Read: a page of coordination messages in revision order. An agent
      *  reads only its own mailbox (its `id` is implied and another is
      *  refused); the user and station code may address any session. */

@@ -1,4 +1,5 @@
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
+import { STATION_CLOSURE } from "./session-mail"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
 const createdTemporaryDirectories: string[] = []
@@ -425,8 +426,8 @@ test("bulk rehome fences source grants minted while an earlier declaration is in
 
 test("a station reviews its delegates' calls after Back without seeing another station or raw answers", async () => {
   const { writer, host, grantJournal } = await openWorld({ grants: true })
-  const workers = makeTendHandle({ stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
-  const planner = makeTendHandle({ stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  const workers = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const planner = makeTendHandle({ running: STATION_CLOSURE, stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
   const double = await workers.sessions.spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
   const grant = await workers.grants.mint({ sessionId: double.id, for: "user", resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" })
   const first = await grantJournal!.admit({ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: "worker-one", input: { answer: "private words" }, at: "2026-09-21T12:01:00Z" })
@@ -451,8 +452,8 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
   const { directory, writer, host, grantJournal } = await openWorld({ grants: true, grantReadWork: observeRead })
   host.wireHosting(hostingPort({ declaredFacts: (stationId) =>
     stationId === "workers" || stationId === "planner" ? { machine: "local", terminal: "fake" } : undefined }))
-  const workers = makeTendHandle({ stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
-  const planner = makeTendHandle({ stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  const workers = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const planner = makeTendHandle({ running: STATION_CLOSURE, stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
   const worker = await workers.sessions.spawn({ displayName: "Worker", launch: { executable: "/bin/sh" } })
   const plannerSession = await planner.sessions.spawn({ displayName: "Planner", launch: { executable: "/bin/sh" } })
   const workerGrant = await workers.grants.mint({ sessionId: worker.id, for: "user", resources: ["opaque"], operations: ["actions.workers.answer"], epoch: "worker-epoch" })
@@ -491,7 +492,7 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
   const grantStoreAfterRestart = await openSessionGrantStore({ path: join(directory, "grants.json") })
   const grantJournalAfterRestart = await openGrantJournal({ path: join(directory, "grant-calls.json"), observeRead })
   const restartedHost = sessionHost({ writer, grantStore: grantStoreAfterRestart, grantJournal: grantJournalAfterRestart })
-  const restartedWorkers = makeTendHandle({ stationId: "workers", writer, sessionVerbs: restartedHost.verbsFor("workers") })
+  const restartedWorkers = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: restartedHost.verbsFor("workers") })
   work.visited = 0
   work.cloned = 0
   expect(await restartedWorkers.grants.calls({ after: cursor, limit: 1 })).toMatchObject({ calls: [{ id: last, outcome: "refused" }], next: null })
@@ -500,8 +501,8 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
 
 test("Back closes the double's grant epoch even if the mint result was lost", async () => {
   const { writer, host, grantStore } = await openWorld({ grants: true })
-  const day = makeTendHandle({ stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
-  const another = makeTendHandle({ stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  const day = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const another = makeTendHandle({ running: STATION_CLOSURE, stationId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
   const double = await day.sessions.spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
   const scope = { sessionId: double.id, for: "user" as const, resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" }
   await another.grants.revoke({ sessionId: double.id, epoch: "afk-one" })
@@ -527,6 +528,7 @@ const hostingPort = (
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},
+  mailRelations: () => [],
   ...port,
 })
 
@@ -2079,6 +2081,7 @@ describe("archive, restore, rename — amendment 01", () => {
                       from: { kind: "user" as const },
                       body: "gone",
                       createdAt: "2026-09-03T10:00:00Z",
+                      meta: { delivery: "queue" as const },
                     },
                   ],
                 },
@@ -2601,7 +2604,7 @@ describe("the arc-B review pins", () => {
       await originalKill(terminalId)
     }
     let revoked = false
-    const tend = makeTendHandle({
+    const tend = makeTendHandle({ running: STATION_CLOSURE,
       stationId: "workers",
       writer,
       sessionVerbs: (lease) => host.verbsFor("workers", lease),
@@ -2774,7 +2777,7 @@ describe("the arc-C review pins — CAS width", () => {
   test("a failing adapter call under a dead lease still logs the adapter's complaint (F3)", async () => {
     const { writer, host, fake, reports } = await openWorld()
     let revoked = false
-    const tend = makeTendHandle({
+    const tend = makeTendHandle({ running: STATION_CLOSURE,
       stationId: "workers",
       writer,
       sessionVerbs: (lease) => host.verbsFor("workers", lease),

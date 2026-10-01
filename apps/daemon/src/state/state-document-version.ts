@@ -548,6 +548,35 @@ const bareModels: StateDocumentRung = {
 /** A conversation's glance may say `stopping` while a stop the person asked
  *  for has not landed; an older document never does. */
 const stoppingStatus = bumpOnly("a conversation's glance may say stopping")
+/** Mail carries stamped metadata beside its body (docs/adr/
+ *  2026-10-01-mail-metadata.md). A message's top-level `delivery` moves into
+ *  `meta`, and a message that named none was queued, so it reads `queue`.
+ *  Nothing older was sent through a station the daemon recorded, so no
+ *  message gains `via` or tags. */
+const mailMeta: StateDocumentRung = {
+  summary: "mail carries stamped metadata beside its body",
+  apply: (raw) => {
+    const withMeta = ifRecord((message) => {
+      const { delivery, ...rest } = message
+      return { ...rest, meta: { delivery: delivery ?? "queue" } }
+    })
+    const metaSession = ifRecord((session) => ({
+      ...session,
+      ...mapped(session, "mail", ifRecord((mail) => ({ ...mail, ...mapped(mail, "messages", (messages) => mapArray(messages, withMeta)) }))),
+    }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, metaSession)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", metaSession),
+      })))),
+    }
+  },
+}
 
 /** The ladder, oldest first. A rung's place is the version it lifts, and the
  *  ladder's length is the version this build writes: adding a migration is
@@ -568,6 +597,7 @@ const LADDER: readonly StateDocumentRung[] = [
   closedBoardRecency,
   bareModels,
   stoppingStatus,
+  mailMeta,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

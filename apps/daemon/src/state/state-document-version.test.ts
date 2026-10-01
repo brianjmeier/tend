@@ -1101,8 +1101,7 @@ describe("the stopping rung", () => {
     },
   })
 
-  test("is the newest rung, and a document written before it climbs it unchanged", () => {
-    expect(stoppingRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("a document written before it climbs it unchanged", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
     raw.schemaVersion = stoppingRung
     const restored = restore(raw)
@@ -1120,5 +1119,43 @@ describe("the stopping rung", () => {
     expect(() => restore(raw)).toThrow(/says "waiting" with 0 pending requests/)
     raw.stations[0].sessions[0].run.summary = { status: "running", revision: 4, epoch: 1, pendingRequests: 1 }
     expect(() => restore(raw)).toThrow(/says "running" with 1 pending requests/)
+  })
+})
+
+describe("the mail-metadata rung", () => {
+  const metaRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("mail carries stamped metadata"))
+  const mailbox = (messages: unknown[]) => ({ revision: messages.length, bytes: 2 * messages.length, messages })
+  const legacyMessage = (revision: number, extra: Record<string, unknown>) =>
+    ({ id: `m${revision}`, revision, from: { kind: "user" }, body: "hi", createdAt: "2026-09-30T10:00:00Z", ...extra })
+
+  test("is the newest rung", () => {
+    expect(metaRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("a message's delivery moves into meta, a missing one reads queue, live and archived alike", () => {
+    const legacy = { ...documentOf([session("lane")]), archived: [{ stationId: "workers", session: session("shelved") }] }
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.stations[0].sessions[0].mail = mailbox([legacyMessage(1, {}), legacyMessage(2, { delivery: "steer" })])
+    raw.archived[0].session.mail = mailbox([legacyMessage(1, { to: { kind: "user" } })])
+    raw.schemaVersion = metaRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(metaRung))
+    expect(restored.document.stations[0]!.sessions[0]!.mail!.messages.map((message) => message.meta)).toEqual([
+      { delivery: "queue" },
+      { delivery: "steer" },
+    ])
+    expect(Object.hasOwn(restored.document.stations[0]!.sessions[0]!.mail!.messages[1]!, "delivery")).toBe(false)
+    expect(restored.document.archived[0]!.session.mail!.messages[0]).toMatchObject({ to: { kind: "user" }, meta: { delivery: "queue" } })
+    const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.document).toEqual(restored.document)
+  })
+
+  test("at the current schema a message without meta, or with the old key, is refused", () => {
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
+    raw.stations[0].sessions[0].mail = mailbox([legacyMessage(1, {})])
+    expect(() => restore(raw)).toThrow(/"meta"/)
+    raw.stations[0].sessions[0].mail = mailbox([legacyMessage(1, { meta: { delivery: "queue" }, delivery: "steer" })])
+    expect(() => restore(raw)).toThrow(/"delivery"/)
   })
 })

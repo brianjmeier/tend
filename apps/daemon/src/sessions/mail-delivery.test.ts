@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { mailDeliveryMessage } from "./mail-delivery"
 import {
   deliveredMail,
+  deliveredMessages,
   MAIL_DELIVERY_HEADER,
 } from "../../../../packages/protocol/src/conversation-pages"
 import type { SessionMessage } from "../../../../packages/tend/src/index"
@@ -23,8 +24,16 @@ const message = (
   from,
   body,
   createdAt: "2026-09-11T00:00:00.000Z",
+  meta: { delivery: "queue" },
   revision,
 })
+
+const stamped = (
+  revision: number,
+  from: SessionMessage["from"],
+  body: string,
+  meta: SessionMessage["meta"],
+): SessionMessage => ({ ...message(revision, from, body), meta })
 
 describe("mailDeliveryMessage", () => {
   test("it is a coordination message, not ordinary human chat — and says so to the agent", () => {
@@ -72,6 +81,40 @@ describe("mailDeliveryMessage", () => {
     expect(shown).not.toContain(MAIL_DELIVERY_HEADER)
     expect(shown!.startsWith("from the user · message 4")).toBe(true)
     expect(shown).toContain("carry on")
+  })
+
+  test("each message opens with one header line written from its meta, tags prefixed by the station that declared them", () => {
+    const text = mailDeliveryMessage([
+      stamped(7, { kind: "agent", sessionId: "sess-w" }, "Done; PR #12 is green.", {
+        delivery: "queue", via: { stationId: "workers" }, tags: ["report"],
+      }),
+      stamped(8, { kind: "user" }, "Yes", {
+        delivery: "steer", via: { stationId: "workers", action: "reply" }, tags: ["answer", "brief"],
+      }),
+    ])
+
+    expect(text).toContain("from session sess-w · via workers · tags workers/report · message 7\nDone; PR #12 is green.")
+    expect(text).toContain("from the user · via workers/reply · tags workers/answer workers/brief · message 8\nYes")
+  })
+
+  test("the transcript reads each message back apart: its header, then its body verbatim", () => {
+    const text = mailDeliveryMessage([
+      stamped(1, { kind: "station", stationId: "day" }, "Claim d-1.\n\nRead what changed.", {
+        delivery: "queue", via: { stationId: "day" }, tags: ["double-claim"],
+      }),
+      message(2, { kind: "agent", sessionId: "sess-b" }, "from memory · message 3 is not a header here"),
+    ])
+
+    expect(deliveredMessages(deliveredMail(text)!)).toEqual([
+      { header: { from: "station day", via: "day", tags: ["day/double-claim"], revision: 1 }, body: "Claim d-1.\n\nRead what changed." },
+      { header: { from: "session sess-b", via: null, tags: [], revision: 2 }, body: "from memory · message 3 is not a header here" },
+    ])
+  })
+
+  test("a delivery written before metadata still reads back by its old header", () => {
+    expect(deliveredMessages("from session sess-x · message 4\nold words")).toEqual([
+      { header: { from: "session sess-x", via: null, tags: [], revision: 4 }, body: "old words" },
+    ])
   })
 
   test("the person's own words are not mail", () => {

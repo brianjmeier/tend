@@ -296,7 +296,7 @@ const unlistedCommand = (
 ): TendPiRefusal =>
   new TendPiRefusal(
     command === "sessions.kill" && commands.includes("sessions.archive")
-      ? 'No command "sessions.kill" in this session\'s catalogue. To finish without discarding its record, call sessions.archive with {}. To wake another resting session, send it mail with sessions.send.'
+      ? 'No command "sessions.kill" in this session\'s catalogue. To finish without discarding its record, call sessions.archive with {}. To wake another resting session, send it mail with sessions.send { id, body, delivery: "queue" }.'
       : `No command "${command}" in this session's catalogue. The commands are: ${commands.join(", ")}.`,
   )
 

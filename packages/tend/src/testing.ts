@@ -30,6 +30,9 @@ import type {
   ConversationSettingChange,
   ConversationSpawnDetails,
   MessageAuthor,
+  MessageDelivery,
+  MessageTag,
+  SessionSendAnswer,
   RequestForgetInput,
   RequestListAnswer,
   RequestListInput,
@@ -81,7 +84,7 @@ export type TestConversation = {
     attachments?: UploadedFile[]
     mode?: string
   }[]
-  sends: { body: string; to?: "user" }[]
+  sends: { body: string; to?: "user"; delivery: MessageDelivery; tags?: MessageTag[] }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
@@ -110,8 +113,10 @@ export type ConversationTestKit = {
     /** Replaces the lane's unsent composer words. */
     draft(input: { id: string; draft: string }): Promise<void>
     /** The daemon's mail: recorded on the lane, and a resting one is
-     *  revived to hear it, exactly as `revive` would. */
-    send(input: { id: string; body: string; to?: "user" }): Promise<void>
+     *  revived to hear it, exactly as `revive` would. Delivery is named
+     *  every time, as the daemon requires; the answer is the delivery
+     *  asked, since the fake program steers. */
+    send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; tags?: MessageTag[] }): Promise<SessionSendAnswer>
     prompt(input: {
       id: string
       message: string
@@ -244,9 +249,13 @@ export const conversationTestKit = (): ConversationTestKit => {
         lane.glance.revision += 1
       },
       send: async ({ id, ...message }) => {
+        if ((message as { delivery?: unknown }).delivery === undefined) {
+          speakably('sessions.send needs delivery: "queue" or "steer"; there is no default.')
+        }
         const lane = get(id)
         lane.sends.push(message)
         reviveLane(lane)
+        return { delivery: message.delivery }
       },
       fork: async ({ id, entryId }) => {
         const lane = get(id)

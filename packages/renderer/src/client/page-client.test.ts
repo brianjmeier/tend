@@ -330,9 +330,9 @@ describe("the session", () => {
   test("the rpc's own headers still ride beside it", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
     const client = createPageTendClient({ session: sessionPort(), fetch })
-    await client.sessions.send("s-1", "hello")
+    await client.sessions.send("s-1", "hello", "queue")
     expect(calls[0]?.headers["content-type"]).toBe("application/json")
-    expect(calls[0]?.body).toBe(JSON.stringify({ id: "s-1", body: "hello" }))
+    expect(calls[0]?.body).toBe(JSON.stringify({ id: "s-1", body: "hello", delivery: "queue" }))
   })
 })
 
@@ -551,7 +551,7 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
     await clock.fire()
     expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
     const streams = calls.filter((call) => call.path === "/v1/board/stream").length
-    await expect(client.sessions.send("s-1", "hello")).rejects.toThrow(OUTDATED_SENTENCE)
+    await expect(client.sessions.send("s-1", "hello", "queue")).rejects.toThrow(OUTDATED_SENTENCE)
     /* No session means the daemon answers device-unpaired; that is not a
        verdict on a device whose app is merely old. */
     await expect(client.fetchViewBundle("/v1/views/prs/abc")).rejects.toThrow()

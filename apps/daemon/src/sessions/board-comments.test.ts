@@ -141,7 +141,7 @@ const fillMailbox = (world: World, id: string) =>
           revision: MAIL_MAX_MESSAGES,
           bytes: MAIL_MAX_MESSAGES,
           messages: Array.from({ length: MAIL_MAX_MESSAGES }, (_, index) => ({
-            id: `msg-full-${index}`, revision: index + 1, from: { kind: "user" as const }, body: "x", createdAt: "2026-09-23T09:00:00.000Z",
+            id: `msg-full-${index}`, revision: index + 1, from: { kind: "user" as const }, body: "x", createdAt: "2026-09-23T09:00:00.000Z", meta: { delivery: "queue" as const },
           })),
         },
       }),

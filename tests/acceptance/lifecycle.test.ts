@@ -220,7 +220,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await waitForRest(world, returned.sessionId)
       await expectOk(world, "sessions.send", {
         id: coordinator.sessionId,
-        body: "remember me",
+        delivery: "queue", body: "remember me",
       })
 
       /* The crash a lost delegation leaves behind: an intent written, its

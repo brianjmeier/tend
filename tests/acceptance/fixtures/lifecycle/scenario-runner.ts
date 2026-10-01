@@ -83,7 +83,7 @@ const run = async (resumed: boolean) => {
       log("delegated", { lane: lane.scenario.tag, slot: accepted.slot, sessionId: launched })
     }
     if (scenario.brief) for (const lane of lanes) {
-      await ok("sessions.send", { id: lane.sessionId, body: `brief(${lane.tag}): read the change and report one finding.` })
+      await ok("sessions.send", { id: lane.sessionId, delivery: "queue", body: `brief(${lane.tag}): read the change and report one finding.` })
       log("briefed", { lane: lane.tag })
     }
     if (scenario.synthesize) {
@@ -97,7 +97,7 @@ const run = async (resumed: boolean) => {
     const mail = await collect((messages) => messages.length > 0)
     log("briefed", { parks: mail.parks, bodies: mail.messages.map((message) => message.body) })
     if (supervisor) {
-      await ok("sessions.send", { id: supervisor, body: `report(${goal.slice(0, 60)}): one finding, verified.` })
+      await ok("sessions.send", { id: supervisor, delivery: "queue", body: `report(${goal.slice(0, 60)}): one finding, verified.` })
       log("reported", { to: supervisor })
     }
   } else if (scenario.kind === "inspector") {
@@ -107,7 +107,7 @@ const run = async (resumed: boolean) => {
     const introductions = await collect((messages) => messages.some((message) => message.body.startsWith("peer:")))
     const peer = introductions.messages.find((message) => message.body.startsWith("peer:"))!.body.slice(5)
     log("trespass", await call("sessions.messages", { id: peer }))
-    await ok("sessions.send", { id: peer, body: `hello from ${goal}` }); log("sent", { to: peer })
+    await ok("sessions.send", { id: peer, delivery: "queue", body: `hello from ${goal}` }); log("sent", { to: peer })
     const synced = await collect((messages) => messages.some((message) => message.body.startsWith("hello from")))
     log("synced", { revision: synced.after, parks: synced.parks }); log("parked", { revision: synced.after })
     const started = Date.now()

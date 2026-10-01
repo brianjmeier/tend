@@ -48,7 +48,7 @@ import {
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import { MESSAGE_DELIVERIES, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageDelivery, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
@@ -1071,11 +1071,37 @@ const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
   refuse(`${where}.kind must be "user", "agent", or "station"`)
 }
 
-const decodeDelivery = (record: Record<string, unknown>, where: string): { delivery?: MessageDelivery } => {
-  if (!Object.hasOwn(record, "delivery")) return {}
-  const delivery = MESSAGE_DELIVERIES.find((candidate) => candidate === record.delivery)
+const decodeMeta = (value: unknown, where: string): MessageMeta => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, ["delivery"], ["via", "tags"], where)
+  const delivery = MESSAGE_DELIVERIES.find((candidate) => candidate === value.delivery)
   if (delivery === undefined) refuse(`${where}.delivery must be one of ${MESSAGE_DELIVERIES.join(", ")}`)
-  return { delivery }
+  let via: MessageMeta["via"]
+  if (Object.hasOwn(value, "via")) {
+    if (!isRecord(value.via)) refuse(`${where}.via must be an object`)
+    expectKeys(value.via, ["stationId"], ["action"], `${where}.via`)
+    via = {
+      stationId: expectString(value.via.stationId, `${where}.via.stationId`),
+      ...(Object.hasOwn(value.via, "action") ? { action: expectString(value.via.action, `${where}.via.action`) } : {}),
+    }
+  }
+  let tags: string[] | undefined
+  if (Object.hasOwn(value, "tags")) {
+    if (!Array.isArray(value.tags) || value.tags.length === 0 || value.tags.length > MAIL_MAX_TAGS) {
+      refuse(`${where}.tags must be an array of 1 to ${MAIL_MAX_TAGS} tags`)
+    }
+    tags = value.tags.map((tag: unknown, index: number) => {
+      if (typeof tag !== "string" || !MESSAGE_TAG.test(tag)) refuse(`${where}.tags[${index}] is not a message tag`)
+      return tag
+    })
+    if (new Set(tags).size !== tags.length) refuse(`${where}.tags repeat a tag`)
+    if (via === undefined) refuse(`${where}.tags need the via that declared them`)
+  }
+  return {
+    delivery,
+    ...(via === undefined ? {} : { via }),
+    ...(tags === undefined ? {} : { tags }),
+  }
 }
 
 const decodeMessage = (value: unknown, where: string): SessionMessage => {
@@ -1083,8 +1109,8 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
   const record = value
   expectKeys(
     record,
-    ["id", "revision", "from", "body", "createdAt"],
-    ["to", "expectedInputRevision", "advanceInputRevision", "delivery"],
+    ["id", "revision", "from", "body", "createdAt", "meta"],
+    ["to", "expectedInputRevision", "advanceInputRevision"],
     where,
   )
   const revision = expectRevision(record.revision, `${where}.revision`)
@@ -1109,7 +1135,7 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
         ? { advanceInputRevision: true as const }
         : refuse(`${where}.advanceInputRevision must be true`)
       : {}),
-    ...decodeDelivery(record, where),
+    meta: decodeMeta(record.meta, `${where}.meta`),
   }
 }
 

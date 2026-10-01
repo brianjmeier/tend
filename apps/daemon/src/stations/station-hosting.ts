@@ -136,6 +136,7 @@ import {
 import type { StateWriter } from "../state/state-writer"
 import { writeOwnerFile } from "../state/owner-file"
 import { makeTendHandle } from "../sessions/tend-handle"
+import { STATION_CLOSURE } from "../sessions/session-mail"
 import { pendingRequestsFor, requestsAskedBy } from "./station-requests"
 import {
   credentialDeclarationsOf,
@@ -659,6 +660,9 @@ export type StationHost = {
     stationId: string,
     session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[] },
   ): Promise<void>
+  /** The running station's `mail.relations` answer for one agent's send,
+   *  evaluated against its current props; none declared answers none. */
+  mailRelations(stationId: string, sender: string, recipient: string): readonly string[]
   stop(): Promise<void>
 }
 
@@ -1233,6 +1237,13 @@ export const startStationHosting = (options: {
     await restore(activation.handle, session, stationProps(activation.config)())
   }
 
+  const mailRelations = (stationId: string, sender: string, recipient: string): readonly string[] => {
+    const activation = activationOf(stationId)
+    const relations = activation?.config.mail?.relations
+    if (activation === undefined || relations === undefined) return []
+    return relations(sender, recipient, stationProps(activation.config)())
+  }
+
   const invokeAction = async (
     stationId: string,
     actionName: string,
@@ -1297,7 +1308,12 @@ export const startStationHosting = (options: {
     const runAction = async (): Promise<unknown> => {
       const props = stationProps(activation.config)()
       const result = await action.run(
-        activation.handleFor(actorOf(caller, props), start),
+        activation.handleFor(actorOf(caller, props), {
+          kind: "action",
+          action: actionName,
+          caller,
+          tags: action.mail === undefined ? [] : action.mail.tags,
+        }, start),
         decoded as never,
         { ...props, caller, ...(start === undefined ? {} : { start: { program: start.program } }) },
       )
@@ -4151,6 +4167,7 @@ export const startStationHosting = (options: {
       return makeTendHandle({
         stationId,
         writer,
+        running: STATION_CLOSURE,
         // This invocation must not commit for an activation a reload retired.
         revoked: () => activationOf(stationId) !== activation,
       }).draw(view)
@@ -4178,6 +4195,7 @@ export const startStationHosting = (options: {
     declaresSessionLifecycle,
     runSessionRemoval,
     runSessionRestore,
+    mailRelations,
     stop: () => {
       if (stopPromise !== undefined) return stopPromise
       closeAdmission()

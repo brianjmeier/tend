@@ -48,6 +48,61 @@ export const deliveredMail = (text: string): string | undefined => {
   return at < 0 ? "" : text.slice(at + 1).replace(/^\n+/, "")
 }
 
+/** One delivered message's provenance, as Tend prints it from the
+ *  message's stamped author and metadata — never from its body. `via` is
+ *  `station` or `station/action`; each tag arrives prefixed by the station
+ *  that declared it. */
+export type MailHeader = {
+  readonly from: string
+  readonly via: string | null
+  readonly tags: readonly string[]
+  readonly revision: number
+}
+
+/** The one line that opens each message in a delivery
+ *  (`from session s · via workers/reply · tags workers/answer · message 7`). */
+export const mailHeaderLine = (header: MailHeader): string =>
+  [
+    `from ${header.from}`,
+    ...(header.via === null ? [] : [`via ${header.via}`]),
+    ...(header.tags.length === 0 ? [] : [`tags ${header.tags.join(" ")}`]),
+    `message ${header.revision}`,
+  ].join(" · ")
+
+const MAIL_HEADER_LINE = /^from (session \S+|station \S+|the user)(?: · via (\S+))?(?: · tags (\S+(?: \S+)*))? · message (\d+)$/
+
+const parsedHeader = (line: string): MailHeader | null => {
+  const match = MAIL_HEADER_LINE.exec(line)
+  if (match === null) return null
+  return {
+    from: match[1]!,
+    via: match[2] ?? null,
+    tags: match[3] === undefined ? [] : match[3].split(" "),
+    revision: Number(match[4]),
+  }
+}
+
+/** One message of a delivery: its header (null for words before any
+ *  header) and its body verbatim. */
+export type DeliveredMessage = { readonly header: MailHeader | null; readonly body: string }
+
+/** The messages inside delivered mail (what `deliveredMail` answers). A
+ *  header line opens a message only at the start or after a blank line. */
+export const deliveredMessages = (mail: string): readonly DeliveredMessage[] => {
+  const messages: { header: MailHeader | null; lines: string[] }[] = []
+  let previous = ""
+  for (const line of mail.split("\n")) {
+    const header = previous === "" ? parsedHeader(line) : null
+    if (header !== null) messages.push({ header, lines: [] })
+    else if (messages.length === 0) messages.push({ header: null, lines: [line] })
+    else messages[messages.length - 1]!.lines.push(line)
+    previous = line
+  }
+  return messages
+    .map(({ header, lines }) => ({ header, body: lines.join("\n").replace(/\n+$/, "") }))
+    .filter((message) => message.header !== null || message.body.length > 0)
+}
+
 /** The words the author actually submitted, before Tend's own manifest was
  *  appended to them — "" when the manifest is the whole message. */
 export const submittedWords = (text: string): string | undefined => {

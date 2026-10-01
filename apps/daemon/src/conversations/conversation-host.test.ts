@@ -1,4 +1,5 @@
 import { unlinkSessionInDocument } from "../sessions/session-boards"
+import { STATION_CLOSURE } from "../sessions/session-mail"
 import { createSessionHost } from "../sessions/session-host"
 import { makeTendHandle } from "../sessions/tend-handle"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
@@ -2517,13 +2518,14 @@ describe("conversation scope ownership", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
+      mailRelations: () => [],
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
     }] }))
     const { id } = await host.spawnInto("workers", { displayName: "Queued configuration", program: agent })
     let revoked = false
-    const tend = makeTendHandle({ stationId: "workers", writer,
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer,
       sessionVerbs: lease => sessions.verbsFor("workers", lease), revoked: () => revoked })
     const compact = host.configure(id, { setting: "compact", value: null })
     await waitFile(join(control, "held"))
@@ -2542,7 +2544,7 @@ describe("conversation scope ownership", () => {
     expect(runOf(writer, id).configured).toBeUndefined()
     // The current owner can still configure after the old request was refused.
     const currentStationId = loss === "move" ? "destination" : "workers"
-    const currentHandle = makeTendHandle({ stationId: currentStationId, writer,
+    const currentHandle = makeTendHandle({ running: STATION_CLOSURE, stationId: currentStationId, writer,
       sessionVerbs: lease => sessions.verbsFor(currentStationId, lease) })
     await currentHandle.sessions.configure({ id, setting: "model", value: "fixture/current" })
     expect(runOf(writer, id).configured?.model?.modelId).toBe("current")
@@ -2562,13 +2564,14 @@ describe("conversation scope ownership", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
+      mailRelations: () => [],
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
     }] }))
     const { id } = await host.spawnInto("workers", { displayName: "Admitted configuration", program: agent })
     let revoked = false
-    const tend = makeTendHandle({ stationId: "workers", writer,
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer,
       sessionVerbs: lease => sessions.verbsFor("workers", lease), revoked: () => revoked })
     const configured = tend.sessions.configure({ id, setting: "model", value: "fixture/accepted" })
     void configured.catch(() => {})
@@ -7236,6 +7239,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
+      mailRelations: () => [],
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],

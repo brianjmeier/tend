@@ -43,9 +43,11 @@ sentence, which you should relay rather than work around.
 - \`tend board\` — one snapshot of the whole board (every station and
   session), when you need to see what else is going on.
 - \`tend sessions\` — every session, flat, with its state.
-- \`tend send <session> <words…>\` — mail to another session. Mail is durable
-  and delivered by Tend itself: a running agent hears it at the end of its
-  turn, a resting one is revived to hear it.
+- \`tend send <session> --delivery queue|steer <words…>\` — mail to any
+  session on this daemon; delivery is required. Mail is durable and delivered
+  by Tend itself: a running agent hears it at the end of its turn (or now,
+  steered), a resting one is revived to hear it. The recipient reads one
+  header line Tend writes from who sent it — never put headers in the words.
 - \`tend prompt <session> <message…>\` — a prompt into another conversation.
 
 Prefer \`tend call\` with an exact input over the shorthands when the schema

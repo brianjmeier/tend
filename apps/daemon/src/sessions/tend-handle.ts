@@ -67,6 +67,7 @@ import type {
   Tend,
 } from "../../../../packages/tend/src/index"
 import type { ManagedWorkScope } from "../stations/managed-work"
+import type { StationMailRun } from "./session-mail"
 
 /* The walk lives beside the SDK, so the request test kit refuses what the
    daemon refuses with the same words (SDK-08). */
@@ -111,7 +112,9 @@ export type SessionVerbs = {
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
   rest(id: string): Promise<void>
-  send(input: SessionSendInput): Promise<SessionSendAnswer | void>
+  /** `running` is what this handle runs for — the station's own closure or
+   *  an invoked action — from which session-mail stamps author and meta. */
+  send(input: SessionSendInput, running: StationMailRun): Promise<SessionSendAnswer>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(
     input: SessionAwaitInput,
@@ -242,6 +245,10 @@ export const makeTendHandle = (options: {
   readStationSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
   readStationHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
   actor?: StationChangeAuthor
+  /** What this handle runs for: the station's own closure (loop, arrival,
+   *  lifecycle), whose mail is the station's, or an action, with its caller
+   *  and declared mail tags. */
+  running: StationMailRun
   /** `tend.stations.host` for trusted station code; absent on an owned
    *  handle, so an owned station hosts nothing of its own. */
   hostStation?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
@@ -480,7 +487,7 @@ export const makeTendHandle = (options: {
       },
       send: async (input) => {
         assertLive()
-        return sessionVerbs.send(input)
+        return sessionVerbs.send(input, options.running)
       },
       messages: async (input) => {
         assertLive()

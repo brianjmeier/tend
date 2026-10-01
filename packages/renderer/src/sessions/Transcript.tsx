@@ -12,7 +12,7 @@ import { createContext, memo, useContext, useEffect, useId, useRef, useState, ty
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
-import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
+import { deliveredMessages, type ConversationContentRef, type MailHeader } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
@@ -24,6 +24,10 @@ import { shortModel } from "./names"
 /* ————— traces: one folded row per step of the agent's process ————— */
 
 /** A tool's output, as the machine printed it. */
+/** `from · via · tag`: who sent it, the station it went through, its tags. */
+const provenanceOf = (header: MailHeader): string =>
+  [header.from, ...(header.via === null ? [] : [`via ${header.via}`]), ...header.tags].join(" · ")
+
 function Output({ children }: { readonly children: string }) {
   return (
     <pre className="my-1 max-h-[320px] overflow-auto whitespace-pre-wrap break-words font-mono text-fact leading-[1.5] text-muted">
@@ -309,10 +313,16 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
       )
     case "mail":
       /* Messages preserve the delivered sender's words and provenance
-         separately from ordinary human chat (WC-04). */
+         separately from ordinary human chat (WC-04): each body as it was
+         sent, then one muted line Tend wrote from its metadata. */
       return (
         <MailTurn>
-          <Markdown text={entry.text} />
+          {deliveredMessages(entry.text).map((message, index) => (
+            <div key={index} className="flex min-w-0 flex-col gap-0.5" data-mail-message>
+              <Markdown text={message.body} />
+              {message.header === null ? null : <p className="text-meta text-muted">{provenanceOf(message.header)}</p>}
+            </div>
+          ))}
         </MailTurn>
       )
     case "assistant":

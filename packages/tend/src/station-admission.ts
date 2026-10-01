@@ -12,13 +12,16 @@ import { isIconName } from "../../protocol/src/wire-vocabulary"
 import { isRequiredNode, validateInputSchema } from "./action-schema"
 import type {
   ActionAccess,
+  ActionMailSection,
   ActionSection,
   ArrivalSection,
   LoopSection,
   SessionLifecycleSection,
   SessionCapabilitiesSection,
   StationConfig,
+  StationMailSection,
 } from "./station-config"
+import { joinMessageTags } from "./mail-tags"
 import { isMachineDeclaration, type MachineDeclaration } from "./machines"
 import { expectCredentialDeclarations } from "./credentials"
 import {
@@ -45,6 +48,7 @@ const CONFIG_KEYS = Object.keys({
   arrival: true,
   sessionLifecycle: true,
   handoffs: true,
+  mail: true,
 } satisfies Record<keyof StationConfig, true>)
 const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
 const ACTION_KEYS = Object.keys({
@@ -55,8 +59,11 @@ const ACTION_KEYS = Object.keys({
   primary: true,
   delegable: true,
   grantResource: true,
+  mail: true,
   run: true,
 } satisfies Record<keyof ActionSection<unknown, unknown>, true>)
+const ACTION_MAIL_KEYS = Object.keys({ tags: true } satisfies Record<keyof ActionMailSection, true>)
+const STATION_MAIL_KEYS = Object.keys({ relations: true } satisfies Record<keyof StationMailSection, true>)
 const ARRIVAL_KEYS = Object.keys({ run: true } satisfies Record<keyof ArrivalSection<unknown, unknown>, true>)
 const SESSION_LIFECYCLE_KEYS = Object.keys({
   remove: true,
@@ -149,9 +156,23 @@ const expectActionSection = (name: string, action: unknown): void => {
       speakably(`${where} grantResource must name a required string input field.`)
     }
   }
+  if (action.mail !== undefined) {
+    if (!isNonNullObject(action.mail) || !Array.isArray(action.mail.tags)) {
+      speakably(`${where} mail must be { tags: [...] }.`)
+    }
+    refuseUnknownKeys(action.mail, ACTION_MAIL_KEYS, `${where} mail`)
+    joinMessageTags([action.mail.tags], `${where} mail`)
+  }
   if (typeof action.run !== "function") {
     speakably(`${where} needs its run(tend, input, ctx) closure.`)
   }
+}
+
+const expectMailSection = (mail: unknown): void => {
+  if (!isNonNullObject(mail) || typeof mail.relations !== "function") {
+    speakably("mail must be an object with a relations(sender, recipient, ctx) closure.")
+  }
+  refuseUnknownKeys(mail, STATION_MAIL_KEYS, "mail")
 }
 
 const expectActionsSection = (actions: unknown): void => {
@@ -265,6 +286,7 @@ export const admitStation = (config: unknown): void => {
     expectSessionLifecycleSection(config.sessionLifecycle)
   }
   if (config.handoffs !== undefined) expectHandoffs(config.handoffs)
+  if (config.mail !== undefined) expectMailSection(config.mail)
 }
 
 /** The titled actions as the board lists them (ledger 177): name · title ·

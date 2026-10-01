@@ -65,8 +65,8 @@ const verbCalls: readonly {
   {
     name: "send",
     path: "/v1/rpc/sessions.send",
-    keys: ["id", "body"],
-    invoke: (sessions) => sessions.send("sess-1", "ship it"),
+    keys: ["id", "body", "delivery"],
+    invoke: (sessions) => sessions.send("sess-1", "ship it", "queue"),
   },
   {
     name: "messages",

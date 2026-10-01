@@ -43,6 +43,7 @@ const hostingPort = (overrides: Partial<HostingPort> = {}): HostingPort => ({
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},
+  mailRelations: () => [],
   ...overrides,
 })
 

@@ -1127,10 +1127,10 @@ describe("the action dispatcher", () => {
 })
 
 describe("the mail routes", () => {
-  test("send rides sessions.send with the id and the body, and nothing else", async () => {
+  test("send rides sessions.send with the id, the body and the delivery, and nothing else", async () => {
     const world = createHarness({ daemonRequest: () => ({ status: 200, body: {} }) })
 
-    await world.client.sessions.send("sess-15", "use the 3px ring")
+    await world.client.sessions.send("sess-15", "use the 3px ring", "queue")
 
     const request = (
       world.calls[0]?.args as { request: { path: string; body: number[] } }
@@ -1138,7 +1138,7 @@ describe("the mail routes", () => {
     expect(request.path).toBe("/v1/rpc/sessions.send")
     expect(
       JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body))),
-    ).toEqual({ id: "sess-15", body: "use the 3px ring" })
+    ).toEqual({ id: "sess-15", body: "use the 3px ring", delivery: "queue" })
   })
 
   test("messages rides the read with its cursor and decodes the page", async () => {
@@ -1177,6 +1177,7 @@ describe("the mail routes", () => {
           from: { kind: "agent", sessionId: "sess-15" },
           body: "on it",
           createdAt: "2026-08-12T09:00:00.000Z",
+          meta: { delivery: "queue" },
         },
       ],
       nextRevision: 2,
@@ -1215,7 +1216,7 @@ describe("the mail routes", () => {
       }),
     })
 
-    expect(world.client.sessions.send("sess-15", "")).rejects.toThrow(
+    expect(world.client.sessions.send("sess-15", "", "queue")).rejects.toThrow(
       "A message needs a body.",
     )
   })
@@ -1666,7 +1667,7 @@ describe("the explicit diagnostic carrier", () => {
 
     await callProcedure(world.invoke, "sessions.rename", body, parentOf(PARENT_A))
     await callProcedure(world.invoke, "sessions.rename", body)
-    await world.client.sessions.send("sess-15", "use the 3px ring")
+    await world.client.sessions.send("sess-15", "use the 3px ring", "queue")
     await world.client.reloadStation("pr-babysitters", "ready456")
     await settle()
 

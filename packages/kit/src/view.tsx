@@ -34,7 +34,7 @@ import type { StationSearchPreview } from "../../protocol/src/presentation"
 import type { ConversationPresentation } from "./conversation"
 import type { SettingField } from "../../tend/src/settings"
 import type { ConversationProgramsAnswer } from "../../tend/src/handle"
-import type { BoardAddress, TendBoardStation, TendBoardSession, TendMailboxPage, TendUploadedFile } from "../../protocol/src/client"
+import type { BoardAddress, TendBoardStation, TendBoardSession, TendMailboxPage, TendMessageDelivery, TendUploadedFile } from "../../protocol/src/client"
 import {
   EMPTY_SELECTION,
   pickKey,
@@ -424,7 +424,7 @@ export interface SessionAffordances {
   readonly archive: (session: TendBoardSession) => void
   readonly rename: (session: TendBoardSession, displayName: string) => Promise<void>
   readonly messages: (session: TendBoardSession, afterRevision: number) => Promise<TendMailboxPage>
-  readonly send: (session: TendBoardSession, body: string) => Promise<void>
+  readonly send: (session: TendBoardSession, body: string, delivery: TendMessageDelivery) => Promise<void>
   readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>, session: TendBoardSession) => void
   readonly isDragging: (session: TendBoardSession) => boolean
   readonly failureFor: (session: TendBoardSession) => string | undefined
