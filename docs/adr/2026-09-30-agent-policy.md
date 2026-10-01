@@ -132,10 +132,13 @@ the state document, per hosting daemon.
    session-owned one) and runs the one the document names; an id no running
    station supplies falls back to `compactOnTarget`, and the lane and the
    switch note name the missing id. The id `compact-on-target` is Tend's own.
-   A warning runs the strategy once per conversation and window — keyed by
-   the program and account that heard it — until the window changes or the
-   limit clears; the warnings that follow in that window are shown, not
-   handed over again.
+   A warning runs the strategy once per conversation and `(program,
+   account, window)` until a turn on that program and account hears no
+   limit; the warnings that follow are shown, not handed over again. And a
+   conversation a warning has moved is not moved by another warning — on
+   the program it moved to, or back — until an exhaustion, or until a limit
+   it was warned of clears, so a strategy that moves on warnings cannot
+   ping-pong between two programs.
 
 6. **Exhaustion acts only on structured frames** (the determinism ruling: no
    prose matching of error notes).

@@ -7564,6 +7564,18 @@ describe("a usage limit", () => {
     await writer.write(document => ({ ...document, agents: { fallback, ...(handoff === undefined ? {} : { handoff }) } }))
   }
 
+  /** A watched turn once the move a limit started has finished: the
+   *  target's last line can land before the host has let go of the move. */
+  const settledAfterMove = async (host: ConversationHost, writer: StateWriter, id: string, message: string): Promise<void> => {
+    const deadline = Date.now() + 8_000
+    for (;;) {
+      const refusal = await settledTurn(host, writer, id, () => host.prompt(id, { message }), `You said: ${message}`).then(() => undefined, (error: Error) => error)
+      if (refusal === undefined) return
+      if (!refusal.message.includes("moving to another agent") || Date.now() > deadline) throw refusal
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+  }
+
   /** The target's own session file, entry by entry: who spoke and what. */
   const sessionLinesOf = (writer: StateWriter, id: string, program: string, count: number) =>
     until(() => {
@@ -7571,7 +7583,8 @@ describe("a usage limit", () => {
       if (run.program !== program || run.stateDir === undefined) return undefined
       const file = fakeSessionFileOf(run.stateDir, run.resume)
       if (!existsSync(file)) return undefined
-      const entries = readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line) as { who: string; parts: { text?: string }[] })
+      const text = readFileSync(file, "utf8")
+      const entries = text.slice(0, text.lastIndexOf("\n") + 1).trim().split("\n").filter(line => line !== "").map(line => JSON.parse(line) as { who: string; parts: { text?: string }[] })
       const lines = entries.map(entry => ({ who: entry.who, text: entry.parts.map(part => part.text ?? "").join("") }))
       return lines.length >= count ? lines : undefined
     }, `${String(count)} lines on ${program}`)
@@ -7594,7 +7607,7 @@ describe("a usage limit", () => {
     expect(lines[3]!.text).toBe(CUE)
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is reached until") && note.endsWith("switched to fake-b."))).toBe(true)
-    await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the move" }), "You said: after the move")
+    await settledAfterMove(host, writer, id, "after the move")
     await host.kill(id)
   }, 20_000)
 
@@ -7643,7 +7656,7 @@ describe("a usage limit", () => {
     expect(marks).toHaveLength(1)
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "note"])
     expect(lines[0]!.text).toContain(CUE)
-    await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the move" }), "You said: after the move")
+    await settledAfterMove(host, writer, id, "after the move")
     const after = await sessionLinesOf(writer, id, "fake-b", 5)
     expect(after.filter(line => line.who === "user" && line.text === CUE)).toEqual([])
     await host.kill(id)
@@ -7734,6 +7747,30 @@ describe("a usage limit", () => {
     await host.prompt(id, { message: CUE })
     await until(() => runs.length > 1 ? true : undefined, "the warning after the limit cleared")
     expect(runs).toEqual(["seven_day", "seven_day"])
+    await host.kill(id)
+  }, 20_000)
+
+  test("a strategy that moves on a warning moves a conversation once, never back on the warning of the program it moved to", async () => {
+    const runs: string[] = []
+    const movesOnWarning: HandoffStrategy = {
+      id: "moves-on-warning",
+      handOff: async (input, operations) => {
+        runs.push(`${input.source.program}->${input.target.program}`)
+        await operations.handOverToTarget({ message: "Carry on." })
+        return "moved"
+      },
+    }
+    const { policy } = policyOf([limitedAgent("fake-a", WARNED), limitedAgent("fake-b", WARNED)], [movesOnWarning])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }], "moves-on-warning")
+    const { id } = await spawnSettled(host, writer, { displayName: "Ping-pong", program: limitedAgent("fake-a", WARNED) }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    await sessionLinesOf(writer, id, "fake-b", 2)
+    await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
+    await settledAfterMove(host, writer, id, CUE)
+    await settledAfterMove(host, writer, id, "after the warning")
+    expect(runs).toEqual(["fake-a->fake-b"])
+    expect(runOf(writer, id).program).toBe("fake-b")
     await host.kill(id)
   }, 20_000)
 

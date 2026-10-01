@@ -1551,10 +1551,13 @@ export const createConversationHost = (options: {
   /** Sessions a usage limit is moving: the composer and mail wait until the
    *  handoff strategy finishes. */
   const governing = new Set<string>()
-  /** The limit window each conversation's last warning was handed over in,
-   *  keyed by the program and account that heard it: a warning runs its
-   *  strategy once per window, until the window changes or the limit clears. */
-  const warnedWindows = new Map<string, string>()
+  /** Each conversation's warned `(program, account, window)` keys: a
+   *  warning runs its strategy once per key, until that program and
+   *  account's limit clears. */
+  const warnedWindows = new Map<string, Set<string>>()
+  /** The conversations a warning has already moved: no other warning moves
+   *  them until an exhaustion, or a limit they were warned of clears. */
+  const movedOnWarning = new Set<string>()
   /** One answer per (session, epoch, request) in flight: a second press
    *  while the program is being told joins the first attempt instead of
    *  speaking to it twice. */
@@ -4001,11 +4004,25 @@ export const createConversationHost = (options: {
     return lastReplyOf(requireRunning(id).state.items)
   }
 
+  const warnedPrefixOf = (choice: AgentChoice): string => `${choice.program}\u0000${choice.account ?? ""}\u0000`
+
+  /** A turn that heard no limit clears the warnings of the program and
+   *  account it ran on. */
+  const clearWarnings = (id: string): void => {
+    const run = writer.current().contexts.flatMap(context => context.sessions).find(session => session.id === id)?.run
+    const warned = warnedWindows.get(id)
+    if (run?.kind !== "conversation" || warned === undefined) return
+    const prefix = warnedPrefixOf(choiceOfRun(run))
+    const cleared = [...warned].filter(key => key.startsWith(prefix))
+    cleared.forEach(key => warned.delete(key))
+    if (cleared.length > 0) movedOnWarning.delete(id)
+  }
+
   /** Hand a heard usage limit to the policy, after the turn it arrived in
    *  has been read back. */
   const actOnLimit = (entry: Running, after: Promise<void>): void => {
     const limit = entry.heardLimit
-    if (limit === undefined && entry.state.limit === undefined) warnedWindows.delete(entry.sessionId)
+    if (limit === undefined && entry.state.limit === undefined) clearWarnings(entry.sessionId)
     if (limit === undefined || policy === undefined) return
     const isTurnRefused = entry.isTurnRefused === true
     entry.heardLimit = undefined
@@ -4032,6 +4049,7 @@ export const createConversationHost = (options: {
     const label = programLabelOf(run)
     const reason = limitReasonOf(label, limit)
     if (limit.exhausted) {
+      movedOnWarning.delete(id)
       await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     }
@@ -4042,9 +4060,11 @@ export const createConversationHost = (options: {
       if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
       return
     }
-    const warned = `${current.program}\u0000${current.account ?? ""}\u0000${limit.window}`
-    if (!limit.exhausted && warnedWindows.get(id) === warned) return
-    if (!limit.exhausted) warnedWindows.set(id, warned)
+    const warned = `${warnedPrefixOf(current)}${limit.window}`
+    const warnings = warnedWindows.get(id) ?? new Set<string>()
+    if (!limit.exhausted && warnings.has(warned)) return
+    if (!limit.exhausted) warnedWindows.set(id, warnings.add(warned))
+    if (!limit.exhausted && movedOnWarning.has(id)) return
     const named = handoffStrategyOf(agents?.handoff, agentPolicy.strategies())
     const movedBecause = named === undefined
       ? `${reason} (the handoff strategy "${agents?.handoff ?? ""}" is not supplied by any running station, so compactOnTarget hands the conversation over instead)`
@@ -4095,6 +4115,7 @@ export const createConversationHost = (options: {
         limit,
       }, handoffOperations)
       if (outcome === "moved") await stand()
+      if (hasStood && !limit.exhausted) movedOnWarning.add(id)
     } catch (error) {
       noteOn(id, `${reason}; the move to ${target.program} did not finish: ${messageOf(error)}`)
     } finally {
