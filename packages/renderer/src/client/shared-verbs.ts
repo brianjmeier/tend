@@ -41,6 +41,7 @@ import type {
   TendMessageAuthor,
   TendMessageMeta,
   TendStation,
+  TendStationCatalog,
 } from "../../../protocol/src/client"
 
 /** How a transport calls one procedure: the name and its JSON body. */
@@ -385,11 +386,11 @@ const decodeStation = (value: unknown): TendStation => {
     ...(value.needsSetup === undefined ? {} : { needsSetup: value.needsSetup }),
   }
 }
-const decodeStations = (value: unknown): readonly TendStation[] => {
-  if (!isObject(value) || !Array.isArray(value.stations)) {
+const decodeStations = (value: unknown): TendStationCatalog => {
+  if (!isObject(value) || typeof value.directory !== "string" || !Array.isArray(value.stations)) {
     throw new Error("The daemon answered stations.list with an unknown shape.")
   }
-  return value.stations.map(decodeStation)
+  return { directory: value.directory, stations: value.stations.map(decodeStation) }
 }
 
 const decodeRepairReceipt = (value: unknown): { readonly sessionId: string } => {

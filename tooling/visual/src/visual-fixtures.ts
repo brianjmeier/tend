@@ -30,6 +30,7 @@ import type {
   TendSessionVerbsPort,
   TendSettings,
   TendStation,
+  TendStationCatalog,
 } from "../../../packages/protocol/src/client"
 import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
 import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generated"
@@ -250,10 +251,15 @@ const s2MarketDeskBoard = {
   ),
 }
 
+const STATIONS_DIRECTORY = "/Users/sample/.config/tend/stations"
+
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({
   appearance,
-  stationsDirectory: "/Users/sample/.config/tend/stations",
+  stationsDirectory: STATIONS_DIRECTORY,
 })
+
+const listed = (stations: readonly TendStation[]): Promise<TendStationCatalog> =>
+  Promise.resolve({ directory: STATIONS_DIRECTORY, stations })
 
 const session = (
   id: string,
@@ -3637,7 +3643,7 @@ const workersStation = (repositories: readonly string[], login: string): TendSta
 
 const workersSettingsClient = (repositories: readonly string[]): FakeTendClientOptions => ({
   ...workersDeskClientOptions,
-  listStations: () => Promise.resolve([workersStation(repositories, repositories.length === 0 ? "" : "example")]),
+  listStations: () => listed([workersStation(repositories, repositories.length === 0 ? "" : "example")]),
   configureStation: async () => {},
   repairStation: async () => ({ sessionId: "w-repair" }),
 })
@@ -3672,7 +3678,7 @@ const stationsClient: FakeTendClientOptions = (() => {
     },
   ]
   return {
-    listStations: () => Promise.resolve(rows.map((row) => ({ ...row }))),
+    listStations: () => listed(rows.map((row) => ({ ...row }))),
     customizeStation: (name) =>
       new Promise((resolve) => {
         setTimeout(() => {
@@ -3710,7 +3716,7 @@ const dayStation: TendStation = {
     file: "/Users/brian/.config/tend/stations/day/settings.json",
   },
 }
-const dayClientOptions: FakeTendClientOptions = { chat: s2Chat("w-extract"), fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}), listStations: () => Promise.resolve([dayStation]), configureStation: async () => {} }
+const dayClientOptions: FakeTendClientOptions = { chat: s2Chat("w-extract"), fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}), listStations: () => listed([dayStation]), configureStation: async () => {} }
 /* A Day fixture whose daemon answers every arrange with one refusal, so the row's reason shows. */
 const dayRefusing = (refusal: string): FakeTendClientOptions => ({
   fetchViewBundle: fetchFixtureView,

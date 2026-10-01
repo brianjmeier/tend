@@ -2515,8 +2515,10 @@ describe("settings", () => {
     return view.getByRole("tab", { name: /Settings/ })
   }
 
-  test("opens from the sidebar's foot as a page, with the served settings in it", () => {
-    const view = renderBoard(createFakeTendClient(ready([])))
+  test("opens from the sidebar's foot as a page, with the served settings and the daemon's stations directory in it", async () => {
+    const view = renderBoard(createFakeTendClient(ready([]), {
+      listStations: async () => ({ directory: "/Users/sample/dev/stations", stations: [] }),
+    }))
 
     expect(view.queryByRole("tab", { name: /Settings/ })).toBeNull()
     openSettings(view)
@@ -2530,8 +2532,8 @@ describe("settings", () => {
     expect((view.container.querySelector("[data-settings-measure]") as HTMLElement).style.maxWidth).toBe("560px")
     fireEvent.click(view.getByRole("button", { name: "Stations" }))
     expect(
-      (view.getByLabelText("Stations directory") as HTMLInputElement).value,
-    ).toBe("/Users/sample/.config/tend/stations")
+      ((await view.findByLabelText("Stations directory")) as HTMLInputElement).value,
+    ).toBe("/Users/sample/dev/stations")
     expect(view.queryByLabelText("Repository path")).toBeNull()
   })
 
@@ -2569,12 +2571,13 @@ describe("settings", () => {
       updateSettings: async (settings) => {
         saved.push(settings)
       },
+      listStations: async () => ({ directory: "/Users/sample/.config/tend/stations", stations: [] }),
     })
     const view = renderBoard(client)
     openSettings(view)
     fireEvent.click(view.getByRole("button", { name: "Stations" }))
 
-    const field = view.getByLabelText("Stations directory")
+    const field = await view.findByLabelText("Stations directory")
     fireEvent.input(field, { target: { value: "/Users/sample/stations" } })
     fireEvent.blur(field)
 

@@ -274,6 +274,8 @@ export const buildProcedures = (options: {
   ): Promise<StationReloadReceipt>
   releaseMachinePin(stationId: string): Promise<void>
   stations?: {
+    /** Where this host reads written stations — the directory Settings names. */
+    readonly directory: string
     list(): Promise<readonly StationRow[]>
     customize(name: string): Promise<void>
     configure(name: string, values: Readonly<Record<string, unknown>>): Promise<void>
@@ -843,7 +845,7 @@ export const buildProcedures = (options: {
         speakably("stations.list takes no input.")
       }
       if (!options.stations) throw new Error("Stations are unavailable on this daemon.")
-      return { stations: await options.stations.list() }
+      return { directory: options.stations.directory, stations: await options.stations.list() }
     },
     "stations.customize": async (input, execution) => {
       requireUser(execution)

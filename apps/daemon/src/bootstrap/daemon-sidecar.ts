@@ -593,6 +593,7 @@ const boot = bootDaemonWithRollback({
         hosting.reload(stationId, expectedFingerprint, retainedInvocationId),
       releaseMachinePin: (stationId) => hosting.releaseMachinePin(stationId),
       stations: {
+        directory: stationsRoot,
         list: async () => hosting.stations(),
         customize: (name) => hosting.customizeStation(name),
         configure: (name, values) => hosting.configureStation(name, values),

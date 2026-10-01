@@ -316,6 +316,7 @@ export function SettingsPage({
   initialSources,
   boardStations,
   stations,
+  stationsDirectory,
   stationsRefusal,
   pins,
   reloading,
@@ -341,6 +342,9 @@ export function SettingsPage({
   readonly boardStations: readonly TendBoardStation[]
   /** The stations the shell lists; this page reads them, never fetches them. */
   readonly stations: readonly TendStation[]
+  /** Where the daemon reads written stations from; undefined until the
+   *  shell's first stations read lands. */
+  readonly stationsDirectory: string | undefined
   /** Why the shell's last stations read failed (ST-27): said in the Shipped
    *  section in place of a list that would be wrongly empty. */
   readonly stationsRefusal?: string
@@ -476,6 +480,7 @@ export function SettingsPage({
     onReload(boardStation.id)
   }
   const live = settings === undefined ? undefined : { ...settings, ...pending }
+  const shownStationsDirectory = pending.stationsDirectory ?? stationsDirectory
   /* New station… (CB-01): the copy in hand is a durable record (local
      storage, new-station-request.ts) — its request id and directory
      outlive this page, a path edit and a restart, so an admitted copy the
@@ -570,7 +575,7 @@ export function SettingsPage({
   const boardStationsById = new Map(boardStations.map((boardStation) => [boardStation.id, boardStation]))
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
-    stations: live?.stationsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
+    stations: shownStationsDirectory?.replace(/^\/Users\/[^/]+/, "~") ?? "",
     agents: "",
     credentials: "",
     phone: "",
@@ -599,19 +604,20 @@ export function SettingsPage({
       case "stations":
         return (
           <div className="grid content-start gap-[18px]">
-            {live === undefined ? null : (
+            {shownStationsDirectory === undefined ? null : (
               <form
                 className={cx("grid content-start gap-[18px]", phone ? "px-4 py-2" : "px-[10px] py-1")}
                 onSubmit={(event) => event.preventDefault()}
                 onBlur={(event) => {
                   const data = new FormData(event.currentTarget)
-                  save({ stationsDirectory: String(data.get("stationsDirectory") ?? live.stationsDirectory) })
+                  save({ stationsDirectory: String(data.get("stationsDirectory") ?? shownStationsDirectory) })
                 }}
               >
                 <PathField
+                  key={shownStationsDirectory}
                   label="Stations directory"
                   name="stationsDirectory"
-                  defaultValue={live.stationsDirectory}
+                  defaultValue={shownStationsDirectory}
                   disabled={false}
                   suggest={directorySuggestions}
                 />
@@ -924,7 +930,7 @@ export function SettingsPage({
                   />
                 )}
                 <p className="m-0 text-meta text-muted">
-                  {newStationOffer(settings?.stationsDirectory)} {NEW_STATION_TEMPLATE} <DocsLink />
+                  {newStationOffer(stationsDirectory)} {NEW_STATION_TEMPLATE} <DocsLink />
                 </p>
               </section>
             )}

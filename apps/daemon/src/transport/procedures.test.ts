@@ -982,7 +982,7 @@ describe("the hosting procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("stations.list answers the user's stations and is the user's alone", async () => {
+  test("stations.list answers the user's stations, where they are read from, and is the user's alone", async () => {
     const rows = [
       {
         name: "workers",
@@ -993,13 +993,14 @@ describe("the hosting procedures", () => {
     ]
     const { writer, procedures } = await openWorld({
       stations: {
+        directory: "/Users/brian/.config/tend/stations",
         list: async () => rows,
         customize: async () => {},
         configure: async () => {},
         repair: async () => ({ sessionId: "sess-repair" }),
       },
     })
-    expect(await procedures["stations.list"]({})).toEqual({ stations: rows })
+    expect(await procedures["stations.list"]({})).toEqual({ directory: "/Users/brian/.config/tend/stations", stations: rows })
     await expect(procedures["stations.list"]({ all: true })).rejects.toThrow(
       "stations.list takes no input.",
     )
@@ -1016,6 +1017,7 @@ describe("the hosting procedures", () => {
     const customized: string[] = []
     const { writer, procedures } = await openWorld({
       stations: {
+        directory: "/stations",
         list: async () => [],
         customize: async (name) => {
           customized.push(name)
@@ -1038,6 +1040,7 @@ describe("the hosting procedures", () => {
   test("stations.customize is the user's alone", async () => {
     const { writer, procedures } = await openWorld({
       stations: {
+        directory: "/stations",
         list: async () => [],
         customize: async () => {},
         configure: async () => {},
@@ -1057,6 +1060,7 @@ describe("the hosting procedures", () => {
     const configured: Array<{ name: string; values: Readonly<Record<string, unknown>> }> = []
     const { writer, procedures } = await openWorld({
       stations: {
+        directory: "/stations",
         list: async () => [],
         customize: async () => {},
         configure: async (name, values) => {
@@ -1083,6 +1087,7 @@ describe("the hosting procedures", () => {
   test("stations.configure is the user's alone", async () => {
     const { writer, procedures } = await openWorld({
       stations: {
+        directory: "/stations",
         list: async () => [],
         customize: async () => {},
         configure: async () => {},
@@ -1139,6 +1144,7 @@ describe("the hosting procedures", () => {
     const repaired: string[] = []
     const { writer, procedures } = await openWorld({
       stations: {
+        directory: "/stations",
         list: async () => [],
         customize: async () => {},
         configure: async () => {},
@@ -1162,6 +1168,7 @@ describe("the hosting procedures", () => {
   test("stations.repair is the user's alone", async () => {
     const { writer, procedures } = await openWorld({
       stations: {
+        directory: "/stations",
         list: async () => [],
         customize: async () => {},
         configure: async () => {},

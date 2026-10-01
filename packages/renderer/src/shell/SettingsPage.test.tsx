@@ -137,10 +137,10 @@ const mount = (
       ...(facts.stations === undefined
         ? {}
         : {
-            listStations: () => {
+            listStations: async () => {
               calls.listed += 1
               const answer = facts.stations!
-              return typeof answer === "function" ? answer() : Promise.resolve(answer)
+              return { directory: "/Users/sample/.config/tend/stations", stations: typeof answer === "function" ? await answer() : answer }
             },
           }),
       ...(facts.customizeStation === undefined
@@ -173,13 +173,16 @@ const mount = (
      stage, refreshed on demand. The page itself never fetches. */
   const Host = () => {
     const [stations, setStations] = useState<readonly TendStation[]>([])
+    const [stationsDirectory, setStationsDirectory] = useState<string | undefined>("/Users/sample/.config/tend/stations")
     const [revision, setRevision] = useState(0)
     const refresh = useCallback(() => setRevision((value) => value + 1), [])
     useEffect(() => {
       let reading = true
       client.listStations().then(
-        (rows) => {
-          if (reading) setStations(rows)
+        (listed) => {
+          if (!reading) return
+          setStations(listed.stations)
+          setStationsDirectory(listed.directory)
         },
         () => {},
       )
@@ -195,6 +198,7 @@ const mount = (
         {...(facts.initialSources === undefined ? {} : { initialSources: facts.initialSources })}
         boardStations={facts.boardStations ?? boardStations}
         stations={stations}
+        stationsDirectory={stationsDirectory}
         pins={facts.pins ?? pins}
         reloading={facts.reloading ?? new Set()}
         releasing={facts.releasing ?? new Set()}
@@ -233,6 +237,7 @@ describe("saving (ledger 240 #4)", () => {
         settings={settings}
         boardStations={[]}
         stations={[]}
+        stationsDirectory="/Users/sample/.config/tend/stations"
         pins={[]}
         reloading={new Set()}
         releasing={new Set()}
@@ -267,6 +272,7 @@ describe("saving (ledger 240 #4)", () => {
         settings={settings}
         boardStations={[]}
         stations={[]}
+        stationsDirectory="/Users/sample/.config/tend/stations"
         pins={[]}
         reloading={new Set()}
         releasing={new Set()}
@@ -286,6 +292,57 @@ describe("saving (ledger 240 #4)", () => {
     /* And a choice made elsewhere still reaches this page. */
     view.rerender(page({ ...settings, appearance: "system" }))
     expect(view.getByRole("radio", { name: /system/i }).getAttribute("aria-checked")).toBe("true")
+  })
+})
+
+describe("the stations directory", () => {
+  test("names the directory the daemon reads stations from, not the client's own settings", () => {
+    const settings: TendSettings = { appearance: "light", stationsDirectory: "~/.config/tend/stations" }
+    const client = createFakeTendClient({ status: "ready", settings, snapshot: { revision: 1, stations: [] } })
+    const view = render(
+      <SettingsPage
+        client={client}
+        settings={settings}
+        boardStations={[]}
+        stations={[]}
+        stationsDirectory="/Users/sample/dev/stations"
+        pins={[]}
+        reloading={new Set()}
+        releasing={new Set()}
+        onReload={() => {}}
+        onRelease={() => {}}
+        onOpenStation={() => {}}
+        onRefreshStations={() => {}}
+        phone
+      />,
+    )
+    expect(view.getByRole("button", { name: /^Stations/ }).textContent).toContain("~/dev/stations")
+    fireEvent.click(view.getByRole("button", { name: /^Stations/ }))
+    expect((view.getByLabelText("Stations directory") as HTMLInputElement).value).toBe("/Users/sample/dev/stations")
+  })
+
+  test("names no directory until the daemon has said where it reads them", () => {
+    const settings: TendSettings = { appearance: "light", stationsDirectory: "~/.config/tend/stations" }
+    const client = createFakeTendClient({ status: "ready", settings, snapshot: { revision: 1, stations: [] } })
+    const view = render(
+      <SettingsPage
+        client={client}
+        settings={settings}
+        boardStations={[]}
+        stations={[]}
+        stationsDirectory={undefined}
+        pins={[]}
+        reloading={new Set()}
+        releasing={new Set()}
+        onReload={() => {}}
+        onRelease={() => {}}
+        onOpenStation={() => {}}
+        onRefreshStations={() => {}}
+        initialSection="stations"
+      />,
+    )
+    expect(view.queryByLabelText("Stations directory")).toBeNull()
+    expect(view.container.textContent).not.toContain(".config/tend/stations")
   })
 })
 
@@ -1067,6 +1124,7 @@ test("Settings › Credentials lists every host's declared credentials, on the p
       settings={client.getState().settings}
       boardStations={[]}
       stations={[]}
+      stationsDirectory="/Users/sample/.config/tend/stations"
       pins={[]}
       reloading={new Set()}
       releasing={new Set()}
@@ -1116,6 +1174,7 @@ test("Settings › Agents renders the daemon's agent policy view, on the pane an
       settings={client.getState().settings}
       boardStations={[]}
       stations={[]}
+      stationsDirectory="/Users/sample/.config/tend/stations"
       pins={[]}
       reloading={new Set()}
       releasing={new Set()}

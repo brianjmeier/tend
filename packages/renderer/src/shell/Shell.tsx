@@ -595,6 +595,7 @@ export function Shell({
   /* The stations the daemon lists: one read for Settings and every page's
      stage, refreshed on demand and after a verb — never polled. */
   const [catalog, setCatalog] = useState<readonly TendStation[]>([])
+  const [stationsDirectory, setStationsDirectory] = useState<string | undefined>(undefined)
   /* Why the last read failed (ST-27): kept for Settings to say, never
      dropped — a list that will not decode is otherwise an empty Shipped
      with the shipped station standing under Yours. Cleared by a read that
@@ -606,13 +607,16 @@ export function Shell({
      stands is answered "unpaired", and the page client takes that word for
      the device — the stream is what proves the door is open. */
   const hasBoard = snapshot !== undefined
+  /* A chosen directory relaunches the daemon on it: read where it reads now. */
+  const chosenStationsDirectory = state.settings?.stationsDirectory
   useEffect(() => {
     if (!hasBoard) return
     let reading = true
     client.listStations().then(
-      (rows) => {
+      (listed) => {
         if (!reading) return
-        setCatalog(rows)
+        setCatalog(listed.stations)
+        setStationsDirectory(listed.directory)
         setStationsRefusal(null)
       },
       (error: unknown) => {
@@ -622,7 +626,7 @@ export function Shell({
     return () => {
       reading = false
     }
-  }, [client, stationsRevision, hasBoard])
+  }, [client, stationsRevision, hasBoard, chosenStationsDirectory])
   /* Shells whose attachment failed (G8, ledger 247). */
   const [lostTerminals, setLostTerminals] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -1753,6 +1757,7 @@ export function Shell({
             {...(state.initialSources === undefined ? {} : { initialSources: state.initialSources })}
             boardStations={stations}
             stations={catalog}
+            stationsDirectory={stationsDirectory}
             {...(stationsRefusal === null ? {} : { stationsRefusal })}
             pins={snapshot?.machinePins ?? []}
             reloading={reloading}

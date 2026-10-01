@@ -772,6 +772,12 @@ export interface TendStation {
   readonly needsSetup?: string
 }
 
+/** The stations a host lists and the directory it reads written ones from. */
+export interface TendStationCatalog {
+  readonly directory: string
+  readonly stations: readonly TendStation[]
+}
+
 export interface TendClientPort {
   readonly getState: () => TendClientState
   readonly subscribe: (listener: () => void) => () => void
@@ -804,7 +810,7 @@ export interface TendClientPort {
    *  definition. Rejects with the daemon's speakable refusal. */
   readonly releaseStation: (stationId: string) => Promise<void>
   /** The stations the board lists. */
-  readonly listStations: () => Promise<readonly TendStation[]>
+  readonly listStations: () => Promise<TendStationCatalog>
   /** Copy a shipped station into the user's stations directory under its own
    *  name; from then on it is theirs. Rejects with the daemon's speakable
    *  refusal. */
@@ -891,7 +897,7 @@ export interface FakeTendClientOptions {
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
   readonly releaseStation?: (stationId: string) => Promise<void>
-  readonly listStations?: () => Promise<readonly TendStation[]>
+  readonly listStations?: () => Promise<TendStationCatalog>
   readonly customizeStation?: (name: string) => Promise<void>
   readonly configureStation?: (
     name: string,

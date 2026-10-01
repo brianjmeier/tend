@@ -1453,8 +1453,10 @@ describe("the resting stage", () => {
     expect(view.getByRole("tab", { name: /New tab/ })).toBeDefined()
   })
 
-  test("zero stations: 'No stations yet' and New station… lands on Settings › Stations, where the shipped builder is offered as a copy and the docs stand (CB-01)", () => {
-    const view = render(<TendApp client={createFakeTendClient(withStations([]))} />)
+  test("zero stations: 'No stations yet' and New station… lands on Settings › Stations, where the shipped builder is offered as a copy and the docs stand (CB-01)", async () => {
+    const view = render(<TendApp client={createFakeTendClient(withStations([]), {
+      listStations: async () => ({ directory: "/Users/sample/.config/tend/stations", stations: [] }),
+    })} />)
     expect(stage(view)?.dataset.restingStage).toBe("empty")
     expect(view.getByText("No stations yet")).toBeDefined()
     expect(view.queryByRole("button", { name: /Home layout|Open|Add a station/ })).toBeNull()
@@ -1468,7 +1470,7 @@ describe("the resting stage", () => {
     expect(offer.dataset.newStation).toBe("absent")
     expect((within(offer).getByRole("button", { name: "New station…" }) as HTMLButtonElement).disabled).toBe(true)
     expect(within(offer).getByRole("combobox", { name: "Shipped template" })).toBeDefined()
-    expect(offer.textContent).toContain("/Users/sample/.config/tend/stations/station-builder")
+    await waitFor(() => expect(offer.textContent).toContain("/Users/sample/.config/tend/stations/station-builder"))
     expect(within(offer).getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
     /* The list under the field is honest about the empty board too. */
     expect(within(view.container.querySelector("[data-discovered-stations]") as HTMLElement).getByText("No stations yet")).toBeDefined()
@@ -1479,7 +1481,7 @@ describe("the resting stage", () => {
     const failed = boardStation("dir:beta", "beta", [], { frame: { kind: "reload-failing", detail: sentence } })
     const state = withStations([failed])
     const client = createFakeTendClient(state, {
-      listStations: async () => [{ name: "beta", origin: "native", title: "Beta" }],
+      listStations: async () => ({ directory: "/Users/sample/.config/tend/stations", stations: [{ name: "beta", origin: "native", title: "Beta" }] }),
       repairStation: async () => ({ sessionId: "w-fix-beta" }),
     })
     const view = render(<TendApp client={client} />)
@@ -1511,7 +1513,7 @@ describe("the resting stage", () => {
     let available = false
     const client = createFakeTendClient(withStations([workers]), {
       listStations: () => available
-        ? Promise.resolve([{ name: "workers", origin: "native" as const, stationId: "workers", title: "Workers" }])
+        ? Promise.resolve({ directory: "/Users/sample/.config/tend/stations", stations: [{ name: "workers", origin: "native" as const, stationId: "workers", title: "Workers" }] })
         : Promise.reject(new Error("The daemon answered stations.list with an unknown shape.")),
     })
     const view = render(<TendApp client={client} />)

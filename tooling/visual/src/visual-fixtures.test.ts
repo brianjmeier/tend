@@ -532,7 +532,7 @@ describe("the Day scenes", () => {
 
 describe("the client options", () => {
   test("the Workers station's settings ride the client: desk-workers is configured, workers-setup is not, and both lend configure and fix", async () => {
-    const stationOfName = async (name: string) => (await getVisualClientOptions(name)!.listStations!())[0]!
+    const stationOfName = async (name: string) => (await getVisualClientOptions(name)!.listStations!()).stations[0]!
     expect((await stationOfName("desk-workers")).settings?.values).toMatchObject({ login: "example", repositories: ["example-org/monorepo"] })
     expect((await stationOfName("workers-setup")).settings?.values).toMatchObject({ repositories: [] })
     for (const name of ["desk-workers", "workers-setup"]) {

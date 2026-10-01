@@ -227,15 +227,24 @@ describe("the user's hand on stations", () => {
     const calls: Array<{ name: string; body: object }> = []
     const ports = wireVerbs(async (name, body) => {
       calls.push({ name, body })
-      return { stations: rows }
+      return { directory: "/Users/brian/stations", stations: rows }
     })
 
-    expect(await ports.listStations()).toEqual(rows)
+    expect(await ports.listStations()).toEqual({ directory: "/Users/brian/stations", stations: rows })
     expect(calls).toEqual([{ name: "stations.list", body: {} }])
+  })
+
+  test("refuses a list that does not say where its stations are read from", async () => {
+    const ports = wireVerbs(async () => ({ stations: rows }))
+
+    await expect(ports.listStations()).rejects.toThrow(
+      "The daemon answered stations.list with an unknown shape.",
+    )
   })
 
   test("admits a declared settings schema and a needs-setup sentence", async () => {
     const ports = wireVerbs(async () => ({
+      directory: "/stations",
       stations: [
         {
           name: "alpha",
@@ -253,7 +262,7 @@ describe("the user's hand on stations", () => {
       ],
     }))
 
-    expect(await ports.listStations()).toEqual([
+    expect((await ports.listStations()).stations).toEqual([
       {
         name: "alpha",
         origin: "written",
@@ -280,10 +289,11 @@ describe("the user's hand on stations", () => {
       file: "/stations/workers/settings.json",
     }
     const ports = wireVerbs(async () => ({
+      directory: "/stations",
       stations: [{ name: "workers", origin: "native", stationId: "workers", title: "Workers", settings }],
     }))
 
-    expect(await ports.listStations()).toEqual([
+    expect((await ports.listStations()).stations).toEqual([
       { name: "workers", origin: "native", stationId: "workers", title: "Workers", settings },
     ])
   })
@@ -299,16 +309,18 @@ describe("the user's hand on stations", () => {
     expect(settings.schema.gcloudAuth).toEqual({ kind: "switch", title: "Google Cloud sign-in for workers" })
     expect("default" in settings.schema.tunnels).toBe(false)
     const ports = wireVerbs(async () => ({
+      directory: "/stations",
       stations: [{ name: "workers", origin: "native", stationId: "workers", title: "Workers", settings }],
     }))
 
-    expect(await ports.listStations()).toEqual([
+    expect((await ports.listStations()).stations).toEqual([
       { name: "workers", origin: "native", stationId: "workers", title: "Workers", settings },
     ])
   })
 
   test("refuses a station whose settings field has no known kind", async () => {
     const ports = wireVerbs(async () => ({
+      directory: "/stations",
       stations: [
         {
           name: "alpha",
@@ -325,10 +337,11 @@ describe("the user's hand on stations", () => {
 
   test("admits a declared switch and refuses a secret, which no station can declare", async () => {
     const station = (kind: string) => ({
+      directory: "/stations",
       stations: [{ name: "alpha", origin: "written", settings: { schema: { field: { kind, title: "Field" } }, values: {}, file: "x" } }],
     })
 
-    expect((await wireVerbs(async () => station("switch")).listStations())[0]?.settings?.schema.field).toEqual({ kind: "switch", title: "Field" })
+    expect((await wireVerbs(async () => station("switch")).listStations()).stations[0]?.settings?.schema.field).toEqual({ kind: "switch", title: "Field" })
     await expect(wireVerbs(async () => station("secret")).listStations()).rejects.toThrow(
       "The daemon answered stations.list with an unknown shape.",
     )
@@ -336,6 +349,7 @@ describe("the user's hand on stations", () => {
 
   test("refuses a malformed declared setting before Settings renders it", async () => {
     const ports = wireVerbs(async () => ({
+      directory: "/stations",
       stations: [{ name: "alpha", origin: "written", settings: {
         schema: { files: { kind: "list", title: "Files", default: 7 } }, values: {}, file: "x",
       } }],
@@ -345,6 +359,7 @@ describe("the user's hand on stations", () => {
 
   test("refuses an unknown station shape", async () => {
     const ports = wireVerbs(async () => ({
+      directory: "/stations",
       stations: [{ name: "workers", origin: "ghost", on: true }],
     }))
 
