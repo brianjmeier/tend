@@ -52,6 +52,12 @@ research.
 | --- | --- | --- |
 | [CAL-01 — Research a solid calendar connector before building one](calendar-connector/issues/01-research-safe-calendar-library.md) | research | ready-for-agent |
 
+## Code quality
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [CQ-02 — Inject the clock and IO interfaces; no wall time or patched globals in tests](code-quality/issues/02-inject-io-interfaces.md) | task | needs-triage |
+
 ## Day station
 
 [Plan](day-station/plan.md). The alpha station is installed; these tickets

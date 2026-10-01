@@ -1,0 +1,247 @@
+# CQ-02 — Inject the clock and IO interfaces; no wall time or patched globals in tests
+
+ID: CQ-02
+Status: needs-triage
+Type: task
+Priority: alpha (step 0 is a test on main that went red at 2026-10-01T14:10Z)
+Created: 2026-10-01
+Blocked by: none (pairs with CQ-01: most clock seams are optional with a wall-clock default)
+
+## Problem
+
+Brian (2026-10-01): "inject a time dependency to control that and avoid having
+tests that depend on IO; we inject IO interfaces instead (both in code and in
+tests, not magically just on tests with mock() or fake())."
+
+The tree already has the seam the rule asks for. `packages/protocol/src/timers.ts`
+holds `Timers` and `realTimers`, `packages/protocol/src/test-clock.ts` holds the
+`TestClock` that moves only through `advance`, and the kit has `TimersContext`.
+The problems are where code doesn't use them:
+
+1. **The seams are optional.** About 95 owners default the seam to the wall
+   clock (`options.now ?? Date.now`, `options.timers ?? realTimers`,
+   `now = Date.now()` as a parameter default). A test that forgets to pass the
+   seam gets wall time without any error. This is how the live time bomb below
+   got in.
+2. **Code skips seams it already has.** In about 30 sites, an owner has
+   `timers` or `now` in scope and still calls `Date.now()` or `setTimeout`
+   directly.
+3. **There are 12 or more clock shapes and 4 test clocks.** The clock types are
+   `Timers`, `KitTimers`, `ClockTimers`/`Clock`, `StreamTimers`,
+   `IntervalTimers`, `DiagramTimers`, `ChatRetentionTimers`, `PresenceTimers`,
+   `ProgramMenuTimers`, `WorkerAlarmClock`, `StateDocumentClock`,
+   `PlanningClock` and an inline copy in `pi-extension.ts`. The test clocks are
+   protocol `TestClock`, daemon `ManualTimers`, kit `ManualClock` and renderer
+   `ManualTimers`. In 51 signatures `now` returns a number; in 27 it returns an
+   ISO string or a `Date`.
+4. **Stations can't get a clock.** The station SDK (`packages/tend`) gives no
+   clock to station code, so `examples/stations/brian` reads the clock directly
+   in 38 places. The view runtime's `now` is optional (`kit/view.tsx:459`), and
+   `useNow` falls back to `Date.now()`.
+
+No gate stops any of this from growing.
+
+## Evidence: moving the clock under the whole suite
+
+Audit tool (not committed): a preload that offsets `Date`/`Date.now` by N ms and
+keeps it ticking. The full sharded suite (10,497 tests) ran in this worktree at
+offsets 0, +30 days and +365 days:
+
+- **Baseline (0): 14 failing.** Three of them are a time bomb that already went
+  off (below). The other 11 are unrelated to time: process groups, local Worker
+  suite reporting, two `check-boundaries` cases, the `context` vocabulary test,
+  two renderer cases. They are probably caused by the worktree environment. They
+  are outside this ticket but must be triaged separately.
+- **+30 days and +365 days: no new in-process failures.** The 1,007 hard-coded
+  ISO dates in tests are almost all compared against an injected `now`, so the
+  suite has no latent calendar time bombs in-process. The one new failure is
+  cross-process: `litellm-model-discovery.test.ts:125` writes a cache stamp
+  with the test's clock, and the real `pi` child checks it against its own wall
+  clock (`litellm-model-discovery.ts:74`).
+- **-6 hours: `conversation-host.test.ts -t "a usage limit"` goes from
+  2 failing to 21/21 passing.** This confirms the bomb.
+
+So the main risk isn't the calendar. It's **real sleeps, elapsed-time
+thresholds, deadline polling and patched globals**: they are load-dependent,
+slow, and invisible to a clock offset.
+
+## Top 10 time bombs (ranked)
+
+| # | Where | What depends on wall time | Interface it should take |
+| --- | --- | --- | --- |
+| 1 | `apps/daemon/src/conversations/conversation-host.test.ts:7544` (`describe("a usage limit")`) | `RESETS = "2026-10-01T14:10:00.000Z"`. The host is built without `now`, so `conversation-host.ts:1412` (`options.now ?? Date.now`) compares the reset against the wall clock at `:4237`/`:4271`. **Red since 14:10Z today**: 2–3 tests, each taking 8.4 s to time out. Committed 2026-09-30 in 377ee33f9. | Required `clock` on `ConversationHost` options, with a `TestClock` in the suite |
+| 2 | `examples/stations/brian/lib/litellm-model-discovery.test.ts:92,125` + `litellm-model-discovery.ts:74,135` | The cache stamp comes from `Date.now()`. The reader refuses stamps more than 5 min in the future or older than `MAX_AGE_MS`, against its own wall clock, in a real child process. The test also patches `globalThis.fetch` and `globalThis.setInterval` (`:67-68`). | `CatalogFetch` (already exists in `litellm-catalog-cache.ts:22`) + `Clock` passed in by the extension's root |
+| 3 | `apps/daemon/src/conversations/conversation-host.ts:1457-1462` (`prepareUpdate`) | A deadline loop on `Date.now()` and a raw `setTimeout(…,100)` poll, even though `timers`/`now` are in scope at `:1409/:1412` | the host's `clock` |
+| 4 | `packages/renderer/src/chat/chat-session.test.ts:1179-1215` + `chat-session.ts:566,663,1497` | The test swaps `globalThis.setTimeout`/`clearTimeout` to step the reconnect backoff | `Timers` on the chat controller |
+| 5 | `packages/renderer/src/shell/PhoneSettings.test.tsx:180-208` + `PhoneSettings.tsx:241` | The test swaps `globalThis.setInterval` for the status refresh | an interval on the `Clock` (or a `Timers`-driven re-arm) |
+| 6 | `packages/renderer/src/shell/client-wire.test.ts:91-250` (7 swaps) | Swaps `globalThis.fetch`, even though `createPageTendClient({ fetch })` (`page-client.ts:145`) already takes `FetchLike` | the existing `fetch` option, made required |
+| 7 | Elapsed thresholds: `test-dom.test.ts:34` (<200 ms), `examples/stations/command.test.ts:116` (<200 ms), `mobile-conversation-performance.test.tsx:27` (<1.5 s), `chat-markdown.test.tsx:651` (<2 s), `examples/file-authoring/typescript-completion.test.ts:66` (<4 s), `station-hosting.test.ts:7197` (<5 s), `managed-model-discovery.test.ts:228` (<5 s) | Pass or fail depends on how loaded the machine is | Count the work (steps, renders, calls) instead, or move to `tooling/benchmarks` / the gate |
+| 8 | Workers view fixtures built from `Date.now() - N`: `workers/tend.view.test.tsx:43,304,369,496,796,1184`, `profile-visibility.test.ts:78`, `BoardCanvas.comments.test.tsx:26` | The code reads the clock itself (`tend.view.tsx:158` floors to the minute, `view-model-rows.ts:432`, `profile-visibility.ts:47`, `BoardComments.tsx:191`), so an age can flip at a minute boundary between building the fixture and rendering | `now` from the view runtime (`useNow`) made required, passed in as a prop |
+| 9 | Deadline polling in tests: `conversations/test-support/waits.ts:11`, `child.test.ts:36,45,80`, `station-hosting.test.ts:7050`, `program-preflight.test.ts:52`, `conversation-host.test.ts:7588` (8 s), `day/tend.station.test.ts:2278` (2 s), `relay/worker-door-state.test.ts:136-277` | Each waits on real time for a real child, socket or loop to finish | `TestClock.advance` where the code owns the wait; an event or promise the owner exposes where it doesn't |
+| 10 | Real sleeps across product timers: `machine-ssh.test.ts` (27 sleeps, `machine-ssh.ts:102` has a raw 50 ms exit timer), `session-host.test.ts` (33), `daemon-server.test.ts:1606,1608` (50 ms; `daemon-server.ts:1132/1185/1305` raw 5 s `setTimeout` beside `timers` at `:541`), `daemon-sidecar.test.ts:1105` | Each sleeps past a timer the code arms with the global `setTimeout` | the owner's `timers`, made required |
+
+## Findings by area
+
+Counts are of non-test source (apps/, packages/, examples/stations/brian;
+node_modules and generated outputs skipped). They were found with a grep, then
+classified by hand. Where a classification column is marked ≈, it is
+approximate. The raw counts include the harness files that live beside the
+source (`*.gate.ts`, `relay/relay-suite.ts`, `relay/worker-test-runtime.ts`,
+`packages/tend/src/testing.ts`): 8 of the 11 `Bun.sleep` sites, for example.
+
+### (1) Direct time reads in non-test code
+
+| Read | Total | daemon | relay | renderer | kit | protocol | tend | desktop/mobile/cli | examples/brian |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `Date.now()` | 80 | 15 | 6 | 17 | 3 | 0 | 1 | 0 | 38 |
+| `Date.now` passed as a function (defaults) | 26 | 14 | 3 | 2 | 1 | 0 | 0 | 1 (site) | 5 |
+| `new Date()` no-arg | 31 | 11 | 0 | 2 | 0 | 0 | 0 | 1 | 17 |
+| `performance.now()` | 5 | 2 | 0 | 2 | 0 | 0 | 0 | 1 | 0 |
+| `setTimeout` | 48 | 13 | 0 | 11 | 2 | 3 | 1 | 7 | 11 |
+| `setInterval` | 12 | 3 | 0 | 7 | 0 | 0 | 0 | 0 | 2 |
+| `queueMicrotask` | 5 | 4 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `Bun.sleep` | 11 | 6 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Classification:
+
+| Class | ≈ Sites | Examples |
+| --- | --- | --- |
+| Seam definition / composition root (fine) | ≈20 | `protocol/timers.ts:16`, `kit/clock.ts:25-26`, `renderer/shell/clock.ts:39,45`, `page-client.ts:78`, `program-menu.tsx:56`, `combined-model-picker.tsx:87`, `boards/presence.ts:29`, `phone-connection.ts:11`, `mobile/bootstrap/deadline.js:19`, `prs/io.ts:70`, `day/tend.station.ts:17`, `cli.ts:482`, `relay/worker.ts:169`. `queueMicrotask` ×5 and `Bun.sleep(0)` ×2 order work rather than time it. |
+| Optional seam, real default (fix with CQ-01) | ≈95 | 26× `options.timers ?? realTimers` (e.g. `session-host.ts:589`, `daemon-server.ts:541`, `station-hosting.ts:739`, `relay-core.ts:341`, `protocol/deadline.ts:41,73`); `options.now ?? Date.now` (e.g. `conversation-host.ts:1412`, `state-writer.ts:166`, `liveness.ts:42`, `phone-gateway.ts:203,665`, `machine-provisioner.ts:1107`); `now = () => new Date()` defaults (`daemon-log.ts:159`, `session-mail.ts:254`, `board-comments.ts:299`, `agent-accounts.ts:217`, `station-requests.ts:158`); default params (`SessionPane.tsx:36`, `BoardComments.tsx:191`, `kit/chat.tsx:574`, `kit/view.tsx:484`, `day-worker-feed.ts:154-187`, `github-budget.ts:55,190,214`, `asks-actions.ts:151,273`, `worker-folders.ts:172,205`) |
+| Seam in scope but skipped | ≈30 | `conversation-host.ts:1457-1462`; `daemon-server.ts:245,1346` (`performance.now`), `:1132,1185,1305` (and an ad-hoc `schedulePublicationBodyTimeout` seam beside `timers`); `pi-extension.ts:119,385,456,543` (its own copy of `Timers`); `tauri-client.ts:695,705` (has `now` at `:690`); `page-client.ts:222,332,383,431,445,471,495`; `boot-revive.ts:69-70` (has `sleep` at `:44`); `session-host.ts:900,2074,2214`; `use-chat.ts:79` (falls back to the global when `timers` is absent); `monitor-runner.ts:166` (has `now` at `:126`) |
+| Logic with no seam | ≈75 | daemon: `remote-maintenance-bootstrap-ssh.ts:250-251`, `remote-update-hold.ts:21`, `machine-ssh.ts:102,578`, `daemon-supervisor.ts:97`, `terminal-attachments.ts:194`, `managed-model-discovery.ts:265-272`, `daemon-log.ts:230`, `process-groups.ts:89`, `machine-provisioner.ts:1572` (id), `remote-state-migration.ts:660`; protocol: `stream-objects.ts:209`; renderer: `chat-session.ts:566,663,1497`, `chat-draft.ts:63`, `App.tsx:858,949`, `SessionSurface.tsx:144,419`, `Shell.tsx:530`, `new-station-request.ts:100`, `SettingsPage.tsx:521`, `StationPage.tsx:186`, `AccountSettings.tsx:99`, `PhoneSettings.tsx:241`, `own-window-browser.ts:73`, `PenProbe.tsx:149`, `BoardCanvas.tsx:1490-1492`; mobile: `launcher.js:86,118`, `isolated-view.tsx:56`; examples: `prs/station.ts:62,73,113`, `prs/presentation.ts:137`, `prs/io.ts:129`, `backlog/presentation.ts:265`, `workers/station.ts:72,272`, `workers/tend.view.tsx:158`, `profile-visibility.ts:47`, `desk-tree-status.ts:101-129`, `desk-file-door.tsx:108`, `tunnels/controller.ts:45,66,80`, `delegate-requests.ts:69`, `litellm-model-discovery.ts:74,135`, `monitor-runtime.ts:158-169`, `workspace-spares.ts:148`, `desk-backend.ts:124`, `ask-answer.tsx:66,124`, `typescript-completion.ts:49,81-85,119`, `day/station.ts:254`, `day/tend.view.tsx:765`, `litellm-catalog-cache.ts:237`, `managed-command.ts:132,200` |
+
+Ids made from `Date.now()` (`Shell.tsx:530`, `SessionSurface.tsx:144`,
+`new-station-request.ts:100`, `machine-provisioner.ts:1572`,
+`workflow-handoff.ts:42`, `packages/tend/src/testing.ts:607`) should take an
+injected id source rather than the clock.
+
+### (2) Tests that depend on wall time or patch IO
+
+| Pattern | Count | Where (top) | Should take instead |
+| --- | --- | --- | --- |
+| `Date.now()` in tests | 59 | daemon 29, examples 13, relay 10, renderer 6, mobile 1 (see top-10 rows 8–9) | `TestClock.now()` |
+| `new Date()` / `performance.now()` in tests | 6 / 4 | `test-dom.test.ts:32`, `mobile-conversation-performance.test.tsx:20` | the owner's clock; count work, not elapsed time |
+| Elapsed-time thresholds | 7 | top-10 row 7 | count the work, or move to the benchmark/gate target |
+| Real sleeps, non-zero delay | ≈176 (137 `Bun.sleep(n)`, ≈39 `setTimeout` promises / `sleep` helpers) | `session-host.test.ts` 33, `chat-session.test.ts` 27, `machine-ssh.test.ts` 27, `remote-stations.test.ts` 22, `daemon-server.test.ts` 19, `station-hosting.test.ts` 17, `conversation-host.test.ts` 15, `remote-machine-supervisor.test.ts` 14, `worker-desk.test.tsx` 12, `daemon-sidecar.test.ts` 12 | `TestClock.advance(ms)` on the owner's required `clock` |
+| Zero-delay yields | ≈188 (138 `Bun.sleep(0)`, ≈50 `setTimeout(r, 0)`) | spread out | fine as ordering; prefer awaiting the owner's own promise |
+| `globalThis.X =` patches | 20 lines / 4 files | `client-wire.test.ts` (fetch ×7), `chat-session.test.ts:1179` (setTimeout), `PhoneSettings.test.tsx:180` (setInterval), `litellm-model-discovery.test.ts:67-68` (fetch, setInterval) | `FetchLike` / `Timers` passed in |
+| `spyOn` | 4 | `RegionView.test.tsx:200,242,268,346` (`contentWindow.postMessage`) | a `post` port handed to `RegionView` (the frame boundary) |
+| `mock()`, `mock.module`, fake timers, `setSystemTime`, `Date.now =` | 0 | — | keep at 0 (gate) |
+| `process.env.X =` writes | 79 lines / ≈15 files | `conversation-host.test.ts` 25, `workers/tend.station.test.ts` 9, `opencode-transport.test.ts` 8, `human-request-settlement.test.ts` 8, `gcloud-auth.test.ts` 4, `station-source-build.test.ts` 4 | an `env` record passed in at the composition root |
+| Hard-coded ISO dates | 1,007 | examples 724, daemon 155, renderer 84, kit 18, tend 11, protocol 8 | safe where `now` is injected (the +365 d run proves that for in-process); risky only beside an optional seam (row 1) |
+
+### (3) Direct IO in logic where an interface already exists
+
+| IO | Interface already in the tree | Direct calls that could reuse it |
+| --- | --- | --- |
+| HTTP | `FetchLike` (`renderer/shell/pairing.ts:66`, `page-client.ts:145`), `CatalogFetch` (`litellm-catalog-cache.ts:22`), relay `worker-test-runtime.ts` `fetch` | `remote-maintenance-bootstrap-ssh.ts:641`, `monitor-runtime.ts:147`, `litellm-model-discovery.ts` (global `fetch`, which its test patches); the renderer's default `options.fetch ?? fetch` |
+| Child processes | `child.ts:405` `options.spawn`, `station-discovery-worker-client.ts:190` `options.spawn`, `VersionProbeSpawn` (`program-preflight-runner.ts:36`), `Launch` (`managed-model-discovery.ts:71`), `tooling/test-shards.ts` `Spawn`, `managed-command.ts`, `GitHubCommandService`, Linear `runner` | `agent-accounts.ts:347` (sign-in), `terminal-attachments.ts:36`, `pi-extension.ts:16` (`execFile`), `workers/gcloud-auth.ts:37`, `typescript-completion.ts:104`. That's five spawn shapes for one job. `machine-ssh.ts:234,289` and `daemon-sidecar.ts:757` are transport/bootstrap owners (roots). |
+| Filesystem | none shared. `machine-files.ts` is the remote one; tests use real temp dirs | 106 non-test modules import `node:fs` (daemon 69, examples 31, relay 2, kit 2, cli 1, tend 1). Don't blanket-migrate; see open questions. |
+| Environment | none | `process.env` read in logic; 79 test writes (above) |
+
+## Proposal
+
+1. **One `Clock` in `packages/protocol/src/clock.ts`:**
+   `type Clock = Timers & { now(): number }` plus `realClock`. `TestClock`
+   already satisfies it, and `KitTimers` has the same shape. Retire the other
+   shapes and the three extra test clocks (daemon/kit/renderer `ManualTimers`)
+   in favour of protocol `TestClock`. Keep ISO strings and `Date` at the edges:
+   `new Date(clock.now()).toISOString()`.
+2. **Make the seam required (CQ-01 rule):** no `?? realTimers`,
+   `?? Date.now`, or `now = Date.now()` default. Only composition roots
+   construct `realClock`: daemon bootstrap, relay entry/worker, the renderer
+   root (through `TimersContext`, with the kit view runtime's `now` made
+   required), mobile bootstrap, CLI main, desktop client entry, and each
+   station's `tend.station.ts`.
+3. **Effect code** keeps Effect's `Clock`, derived from the same injected
+   `Clock` through `clockOf` (`child.ts:130`), not from `Date.now`. Tests use
+   `TestClock`/Effect `TestClock`.
+4. **Ids** take an injected id source (`crypto.randomUUID` at the root), not
+   `Date.now() + Math.random()`.
+5. **IO ports:** one `Spawn` port in the daemon runtime (unify the five
+   shapes), `FetchLike` made required wherever HTTP is spoken, and an `env`
+   record passed at roots. Filesystem is a separate decision (open question).
+6. **Gate `tooling/check-clock.ts`:** an AST gate in `bun run check-deps`, on
+   the `check-runtime-ownership` allowance model with exact counts that ratchet.
+   - Source rule: outside an allowlist of composition roots, non-test code in
+     apps/, packages/ and examples/stations/brian may not use `Date.now`,
+     no-arg `new Date()`, `performance.now`, global `setTimeout`/`setInterval`,
+     `Bun.sleep(n>0)`, or a `??`/default that falls back to
+     `realTimers`/`realClock`/`hostTimers`/`Date.now`.
+   - Test rule: test files may not use `globalThis.<x> =`, `spyOn`, `mock(`,
+     `mock.module`, `setSystemTime`, or `Date.now =`.
+   - Ratchet rule: `Bun.sleep(n>0)`, elapsed `toBeLessThan` on
+     `Date.now()`/`performance.now()`, and `process.env.X =` in tests carry
+     per-file counts that may only fall.
+
+## Migration order (by risk)
+
+0. **The live bomb.** `conversation-host.test.ts` "a usage limit": give
+   `ConversationHost` a required `clock` and drive the suite with `TestClock`.
+   This makes `bun run test` green on main again.
+1. **The gate**, with today's full allowlist, so nothing new lands.
+2. **Seams in scope but skipped** (≈30 sites; mechanical, no new API):
+   `conversation-host.ts` `prepareUpdate`, `daemon-server.ts` (and fold
+   `schedulePublicationBodyTimeout` into `timers`), `pi-extension.ts`'s
+   `Timers` copy, `page-client.ts`, `tauri-client.ts`, `boot-revive.ts`,
+   `session-host.ts` stamps, `use-chat.ts`, `monitor-runner.ts`.
+3. **Global-patching tests where the port already exists:** `client-wire`
+   (`fetch` option), `chat-session` (controller `Timers`), `PhoneSettings`,
+   `litellm-model-discovery` (`CatalogFetch` + `Clock`), and `RegionView`
+   (`post` port).
+4. **Load-sensitive tests:** the 7 elapsed thresholds (count work, or move to
+   the gate/benchmarks), then the deadline-polling helpers.
+5. **Make the optional seams required** (≈95 sites, alongside CQ-01), owner by
+   owner, daemon first. Each owner's tests move from sleeps to
+   `TestClock.advance`, which retires most of the ≈176 non-zero sleeps
+   (heaviest in session-host, chat-session, machine-ssh, remote-stations,
+   daemon-server).
+6. **Logic with no seam:** daemon machines/ssh, supervisor and heartbeats;
+   then renderer intervals and retry timers; then mobile.
+7. **Stations (examples/stations/brian, ≈38 sites)** after the SDK question
+   below; then the Workers-view fixtures (top-10 row 8).
+8. **IO:** spawn-port unification, required `FetchLike`, the `env` record;
+   filesystem per the open question.
+
+## Acceptance
+
+- [ ] `conversation-host.test.ts` "a usage limit" passes at any wall-clock
+      time (proven by running it with the clock offset ±1 year).
+- [ ] `packages/protocol` exports one `Clock` and `realClock`; `TestClock`
+      satisfies it; the duplicate clock/timer types and test clocks listed
+      above are gone or re-exported aliases.
+- [ ] `tooling/check-clock.ts` is wired into `bun run check-deps`. It refuses a
+      new direct time read, a wall-clock fallback, or a global patch/`spyOn`/
+      `mock` in tests. Its allowlist names only composition roots plus
+      ratcheting rows, and a stale row fails the gate.
+- [ ] No test in the tree assigns `globalThis.*`, uses `spyOn`/`mock`/
+      `setSystemTime`, or asserts an elapsed wall-time bound outside the
+      gate/benchmark targets.
+- [ ] Non-zero real sleeps in unit shards are counted by the gate and only go
+      down. Target: none in the daemon owners migrated in step 5.
+- [ ] Behaviour unchanged. Each step lands tests first (`bun run test`,
+      `bun run check-deps`, `bun run check-types` green).
+
+## Open questions for Brian
+
+- **Station clock:** should the station SDK give station code a clock (for
+  example `ctx.clock`, catalogued in the SDK so humans and agents get the same
+  one), or should each station's `tend.station.ts` construct `realClock` and
+  pass it down? The first changes the authoring surface; the second keeps the
+  rule local but repeats a root in every station.
+- **Filesystem:** inject a `Files` port across the daemon (106 modules), or
+  accept real temp directories as the test IO boundary and inject only clock,
+  spawn, fetch and env? The real-temp-dir tests are deterministic. They're slow
+  rather than flaky.
+- **Time-shift run:** keep the offset-preload run (used for this audit) as an
+  occasional audit tool, or drop it once the gate holds? It patches `Date`
+  globally, which is the very technique this ticket bans inside tests.
+
+## Comments
+
+2026-10-01 — Filed from Brian's ruling. The audit was run on main at e0d26369c,
+with the full suite at clock offsets 0 / +30 d / +365 d and a −6 h targeted
+run. CQ-01 (optionality and defaults) lives on unmerged branches today. This
+ticket adds the `Code quality` section to the index on main, and CQ-01's row
+joins it when that branch lands.
