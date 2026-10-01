@@ -119,8 +119,9 @@ export const dropRetrospective = (book: FrictionBook, id: string): FrictionBook 
   return { ...book, proposals: book.proposals.filter((each) => each.id !== id) }
 }
 
+type AwaitingRun = RetroProposal & { state: "asked" | "stopping" }
 /** Asked, and no run heard of yet: a Take not answered, or one undone before it was. */
-const isAwaitingRun = (proposal: RetroProposal): boolean => proposal.state === "asked" || (proposal.state === "stopping" && proposal.run === "")
+const isAwaitingRun = (proposal: RetroProposal): proposal is AwaitingRun => proposal.state === "asked" || (proposal.state === "stopping" && proposal.run === "")
 
 /** The asks the daemon no longer holds, to open again under their ids. */
 export const reopeningsOf = (book: FrictionBook, held: ReadonlySet<string>, titleOf: TitleOf): RetrospectOpening[] =>
@@ -144,7 +145,11 @@ export const stopRetrospective = (book: FrictionBook, id: string): { book: Frict
 export const stopOpeningsOf = (book: FrictionBook, held: ReadonlySet<string>): StopOpening[] =>
   book.proposals.filter((proposal) => proposal.state === "stopping" && proposal.run !== "" && !held.has(stopRequestOf(proposal.id))).map(stopOpeningOf)
 
-const STOP_ANSWERS: { readonly [K in Exclude<Outcome<unknown>["state"], "pending">]: (proposal: RetroProposal, outcome: Extract<Outcome<unknown>, { state: K }>, title: string) => { proposal: RetroProposal | null; line: string } } = {
+type Answered = { proposal: RetroProposal | null; line: string }
+type Answering = (proposal: RetroProposal, outcome: Outcome<unknown>, title: string) => Answered
+type AnswersByOutcome = { readonly [O in Exclude<Outcome<unknown>["state"], "pending">]: (proposal: RetroProposal, outcome: Extract<Outcome<unknown>, { state: O }>, title: string) => Answered }
+
+const STOP_ANSWERS: AnswersByOutcome = {
   settled: (proposal, _outcome, title) => ({ proposal: null, line: `Retrospective on ${title}'s friction stopped · its run ${proposal.run} archived` }),
   refused: (proposal, outcome, title) => ({ proposal: { ...proposal, state: "accepted" }, line: `The Retrospective did not stop its run on ${title}'s friction · ${outcome.refusal}` }),
 }
@@ -154,7 +159,7 @@ export const heardStops = (book: FrictionBook, outcomes: ReadonlyMap<string, Out
   const answered = book.proposals.flatMap((proposal) => {
     const outcome = outcomes.get(stopRequestOf(proposal.id))
     if (proposal.state !== "stopping" || outcome === undefined || outcome.state === "pending") return []
-    const answer = (STOP_ANSWERS[outcome.state] as (proposal: RetroProposal, outcome: Outcome<unknown>, title: string) => { proposal: RetroProposal | null; line: string })(proposal, outcome, titleOf(proposal.station))
+    const answer = (STOP_ANSWERS[outcome.state] as Answering)(proposal, outcome, titleOf(proposal.station))
     return [{ id: proposal.id, ...answer }]
   })
   return { book: afterAnswers(book, answered), heard: answered.map((each) => stopRequestOf(each.id)), lines: answered.map((each) => each.line) }
@@ -171,12 +176,10 @@ const afterAnswers = (book: FrictionBook, answered: readonly { id: string; propo
   return { ...book, proposals }
 }
 
-type Answered = { proposal: RetroProposal | null; line: string }
-type Answering = (proposal: RetroProposal, outcome: Outcome<unknown>, title: string) => Answered
 const runOf = (outcome: Extract<Outcome<unknown>, { state: "settled" }>): string => decodeRetrospectAccepted(outcome.result)?.run ?? ""
 
 /** A Take answered: started, it is accepted with its run — or, undone meanwhile, kept stopping with the run to stop; refused, it is a row again — or, undone meanwhile, there is nothing to stop. */
-const ANSWERS: { readonly [K in "asked" | "stopping"]: { readonly [O in Exclude<Outcome<unknown>["state"], "pending">]: (proposal: RetroProposal, outcome: Extract<Outcome<unknown>, { state: O }>, title: string) => Answered } } = {
+const ANSWERS: Readonly<Record<AwaitingRun["state"], AnswersByOutcome>> = {
   asked: {
     settled: (proposal, outcome, title) => ({ proposal: { ...proposal, state: "accepted", run: runOf(outcome) }, line: `Retrospective started on ${title}'s friction · ${runOf(outcome)}` }),
     refused: (proposal, outcome, title) => ({ proposal: { ...proposal, state: "refused", reason: outcome.refusal }, line: `Retrospective on ${title}'s friction refused · ${outcome.refusal}` }),
@@ -187,22 +190,18 @@ const ANSWERS: { readonly [K in "asked" | "stopping"]: { readonly [O in Exclude<
   },
 }
 
-const answeredOf = (proposal: RetroProposal & { state: "asked" | "stopping" }, outcome: Exclude<Outcome<unknown>, { state: "pending" }>, title: string): Answered =>
+const answeredOf = (proposal: AwaitingRun, outcome: Exclude<Outcome<unknown>, { state: "pending" }>, title: string): Answered =>
   (ANSWERS[proposal.state][outcome.state] as Answering)(proposal, outcome, title)
 
-const isAnswerable = (proposal: RetroProposal): proposal is RetroProposal & { state: "asked" | "stopping" } => isAwaitingRun(proposal)
-
 /** The Retrospective's answers read in: the proposals they made, the ids answered — to forget — and a Log line each. */
-export const heardRetrospects = (book: FrictionBook, outcomes: ReadonlyMap<string, Outcome<unknown>>, titleOf: TitleOf = capitalised): { book: FrictionBook; heard: string[]; lines: string[] } => {
+export const heardRetrospects = (book: FrictionBook, outcomes: ReadonlyMap<string, Outcome<unknown>>, titleOf: TitleOf): { book: FrictionBook; heard: string[]; lines: string[] } => {
   const answered = book.proposals.flatMap((proposal) => {
     const outcome = outcomes.get(proposal.id)
-    if (!isAnswerable(proposal) || outcome === undefined || outcome.state === "pending") return []
+    if (!isAwaitingRun(proposal) || outcome === undefined || outcome.state === "pending") return []
     return [{ id: proposal.id, ...answeredOf(proposal, outcome, titleOf(proposal.station)) }]
   })
   return { book: afterAnswers(book, answered), heard: answered.map((each) => each.id), lines: answered.map((each) => each.line) }
 }
-
-const capitalised = (words: string): string => (words === "" ? words : `${words[0]!.toUpperCase()}${words.slice(1)}`)
 
 /* ——— Needs you ——— */
 

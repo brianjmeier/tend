@@ -7,7 +7,7 @@ import { defineStation, type ActionProps, type StationRequest, type InferActionI
 
 import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, noteFrictionInput, proposeRetrospectiveInput, retrospectiveInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput, undoStepInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
-import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
+import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf, replacementOperationsOf } from "./assistant-reach"
 import { asksRecord } from "./lib/asks-record"
 import type { Ask } from "./lib/asks"
 import { ASSISTANT_NAME, ASSISTANT_REF_KIND, reachOf, assistantBriefOf, assistantOperationsOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
@@ -20,7 +20,6 @@ import { dayFriction } from "./friction-station"
 import { factsOf, factsProseOf } from "./friction"
 import { NO_RETROSPECTS, RETROSPECTS_FILE, type Retrospects } from "./lib/friction"
 import { readRetrospects } from "./lib/retrospects-file"
-import { REPLACEMENT_VERBS } from "./assistant-reach"
 import { DOUBLE_REF_KIND } from "./doubles/dispatch"
 import type { DrawnNeedStation } from "./presentation"
 import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type FlowAuthor, type NeedStations, type ReplacementAsk, type ReportShelf } from "./needs-you"
@@ -96,6 +95,7 @@ type StationSessions = ActionProps["sessions"]
 const ASSISTANT_AUTHOR: FlowAuthor = { who: "Day's assistant", talk: "Talk to Day's assistant" }
 const DOUBLE_AUTHOR: FlowAuthor = { who: "A double", talk: "Talk to the double" }
 const RETROSPECTIVE_AUTHOR: FlowAuthor = { who: "The Retrospective", talk: "Talk to the Retrospective's worker" }
+const isDoubleSession = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND) === true
 
 const PROPOSED = "Proposed to Brian. He agrees it, edits it or dismisses it on Day; read the north again once he has."
 const ASSISTANT_PROPOSED = "Proposed to Brian on the Day page; he takes it or drops it. Read the day again to see what he did."
@@ -421,7 +421,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   /** Who in Day's flows staged a station change, by session: the assistant, a double, a friction run of the Retrospective's (DAY-06: any agent in a flow may propose a fix). */
   const flowAuthors = async (state: State): Promise<ReadonlyMap<string, FlowAuthor>> => {
     const standing = assistantOn ? standingAssistant(lastSessions, state.assistant, now()) : null
-    const doublesNow = lastSessions.filter((session) => session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND)).map((session) => [session.id, DOUBLE_AUTHOR] as const)
+    const doublesNow = lastSessions.filter(isDoubleSession).map((session) => [session.id, DOUBLE_AUTHOR] as const)
     const runs = [...await friction.runSessions()].map((session) => [session, RETROSPECTIVE_AUTHOR] as const)
     return new Map([...runs, ...doublesNow, ...(standing === null ? [] : [[standing.id, ASSISTANT_AUTHOR] as const])])
   }
@@ -429,8 +429,9 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const replacementAsks = async (state: State): Promise<ReplacementAsk[]> => {
     const authors = await flowAuthors(state)
     return openAsksOrNone().flatMap((ask) => {
-      const author = ask.from.kind === "session" ? authors.get(ask.from.id) : undefined
-      if (author === undefined || ask.from.kind !== "session" || ask.about?.kind !== "station" || ask.kind !== "confirm") return []
+      if (ask.from.kind !== "session" || ask.about?.kind !== "station" || ask.kind !== "confirm") return []
+      const author = authors.get(ask.from.id)
+      if (author === undefined) return []
       return [{ askId: ask.id, sessionId: ask.from.id, question: ask.question, at: Date.parse(ask.askedAt), station: needStationOf(ask.about.id), ...author }]
     })
   }
@@ -846,7 +847,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }
   /** A step walked, and — Brian, 2026-10-01 — each retrospective whose Take it took back asked to stop once the step landed, outside the store's turn since that ask logs. */
-  const step = async (tend: Tend<DayDraw>, direction: Direction, isConfirmed = false): Promise<Record<string, never>> => {
+  const step = async (tend: Tend<DayDraw>, direction: Direction, isConfirmed: boolean): Promise<Record<string, never>> => {
     const undone = await walkStep(tend, direction, isConfirmed)
     for (const take of undone) await friction.stop(tend.requests, take.id)
     if (undone.length > 0) await drawn(tend)
@@ -997,18 +998,18 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   }
   /** DAY-06: a double notes friction and reads Day's facts as a session; its fixes ride a grant of their own. */
   const flowScopesOf = (session: { refs?: readonly { kind: string }[] }): { resources: string[]; operations: string[] }[] =>
-    session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND) ? [{ operations: [`actions.${dayId}.noteFriction`, `actions.${dayId}.frictionFacts`], resources: ["@action"] }] : []
+    isDoubleSession(session) ? [{ operations: [`actions.${dayId}.noteFriction`, `actions.${dayId}.frictionFacts`], resources: ["@action"] }] : []
   /** DAY-06 (Brian: any agent in a flow may propose a fix): each double holds Workers' replacement verbs under an unreviewed grant of its own — a change it stages lands only on Brian's Allow, so no checker stands between. An exact mint again is the same grant. */
   const grantedFixes = new Set<string>()
   const grantDoublesTheirFixes = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
-    const fresh = sessions.filter((session) => session.alive && session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND) && !grantedFixes.has(session.id))
+    const fresh = sessions.filter((session) => session.alive && isDoubleSession(session) && !grantedFixes.has(session.id))
     for (const double of fresh) {
-      await tend.grants.mint({ sessionId: double.id, for: "user", resources: ["@action"], operations: REPLACEMENT_VERBS.map((verb) => `actions.${workersId}.${verb}`), epoch: `day-fixes-${double.id}` })
+      await tend.grants.mint({ sessionId: double.id, for: "user", resources: ["@action"], operations: replacementOperationsOf(workersId), epoch: `day-fixes-${double.id}` })
       grantedFixes.add(double.id)
     }
   }
   /** DAY-06: who may note friction here — Brian, and any agent in Day's flows: the assistant, a meeting's reader, a double, a Worker Day started for a block or a night. A checker's note comes through its reviewer, Day's own code. */
-  const isDouble = (ctx: ActionProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND))
+  const isDouble = (ctx: ActionProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && isDoubleSession(session))
   const isDayStartedWorker = async (sessionId: string): Promise<boolean> => {
     const seat = (await seats()).find((entry) => entry.sessionId === sessionId)
     if (seat === undefined) return false
@@ -2019,7 +2020,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       redo: {
         description: calendarWritable ? "Walk the edit history forward one act again, told to the calendar first like any other change." : "Walk the local Day edit history forward one act; calendars are read-only.",
         input: {}, title: "Redo", access: "user", delegable: true,
-        run: (tend) => step(tend, "redo"),
+        run: (tend) => step(tend, "redo", false),
       },
     },
   })

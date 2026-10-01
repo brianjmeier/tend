@@ -90,11 +90,11 @@ describe("proposing a retrospective — never automatic", () => {
     const taken = takeRetrospective(proposed.book, "rp-1", NOW + 2, titleOf)
     expect(reopeningsOf(taken.book, new Set(), titleOf)).toEqual([taken.opening])
     expect(reopeningsOf(taken.book, new Set(["rp-1"]), titleOf)).toEqual([])
-    const accepted = heardRetrospects(taken.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]))
+    const accepted = heardRetrospects(taken.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf)
     expect(accepted.heard).toEqual(["rp-1"])
     expect(accepted.lines).toEqual(["Retrospective started on Day's friction · friction-rp-1"])
     expect(accepted.book.proposals[0]).toMatchObject({ state: "accepted", run: "friction-rp-1" })
-    const refused = heardRetrospects(taken.book, new Map([["rp-1", { state: "refused", refusal: "No program.", at: "x" }]]))
+    const refused = heardRetrospects(taken.book, new Map([["rp-1", { state: "refused", refusal: "No program.", at: "x" }]]), titleOf)
     const [row] = frictionRowsOf(inputs({ book: refused.book }))
     expect(row).toMatchObject({ title: "Run a retrospective on Day?", word: "Refused", headline: "No program.", lead: { action: "takeRetrospective", label: "Take" } })
     expect(takeRetrospective(refused.book, "rp-1", NOW + 4, titleOf).opening.id).toBe("rp-1")
@@ -105,7 +105,7 @@ describe("undoing a Take — Brian's ruling 2026-10-01: the Retrospective is ask
   const { book, record } = noted()
   const proposed = proposeRetrospective(book, { station: "day", records: [record.id], why: "Night refused two starts" }, { now: NOW + 1, by: "s-assistant", newId: () => "rp-1" })
   const taken = takeRetrospective(proposed.book, "rp-1", NOW + 2, titleOf)
-  const accepted = heardRetrospects(taken.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]])).book
+  const accepted = heardRetrospects(taken.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf).book
   const STOP = { id: "stop-rp-1", kind: STOP_RETROSPECT, input: { request: "rp-1" } } as const
 
   test("a run the Retrospective started is asked to stop at once; a Take not answered yet waits for its run, then is asked; no row stands meanwhile", () => {
@@ -119,10 +119,10 @@ describe("undoing a Take — Brian's ruling 2026-10-01: the Retrospective is ask
     expect(early.opening).toBeNull()
     expect(stopOpeningsOf(early.book, new Set())).toEqual([])
     expect(reopeningsOf(early.book, new Set(), titleOf)).toEqual([taken.opening])
-    const ran = heardRetrospects(early.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]))
+    const ran = heardRetrospects(early.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf)
     expect(ran.book.proposals[0]).toMatchObject({ state: "stopping", run: "friction-rp-1" })
     expect(stopOpeningsOf(ran.book, new Set())).toEqual([STOP])
-    const neverRan = heardRetrospects(early.book, new Map([["rp-1", { state: "refused", refusal: "No program.", at: "x" }]]))
+    const neverRan = heardRetrospects(early.book, new Map([["rp-1", { state: "refused", refusal: "No program.", at: "x" }]]), titleOf)
     expect(neverRan.book.proposals).toEqual([])
     expect(neverRan.lines).toEqual(["Retrospective on Day's friction refused · No program."])
   })

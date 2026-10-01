@@ -69,16 +69,27 @@ export type RetrospectRunner = (id: string, asked: Retrospect) => Promise<string
 
 const SHAPE = `A retrospect request names one station by its id, { station }, and by its title, { title }, its friction records, { records } — 1 to ${RETROSPECT_RECORDS_AT_MOST}, each with its flow, step, what, why, evidence, by and at —, and { why } the retrospective is asked.`;
 
-export const answerRetrospect = async (request: Pick<ContextRequest, "id" | "from" | "input">, policy: RetrospectPolicy, runner: RetrospectRunner): Promise<Answer<RetrospectAccepted>> => {
-	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: `Only ${policy.asker} asks for a retrospective on friction, on Brian's Take there.` };
-	const asked = decodeRetrospect(request.input);
-	if (asked === null) return { refusal: SHAPE };
+type AskedRequest = Pick<ContextRequest, "id" | "from" | "input">;
+type Answering<A, R> = { notTheAsker: string; decode: (value: unknown) => A | null; shape: string; result: (asked: A) => Promise<R> };
+
+const answerFromAsker = async <A, R>(request: AskedRequest, policy: RetrospectPolicy, answering: Answering<A, R>): Promise<Answer<R>> => {
+	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: answering.notTheAsker };
+	const asked = answering.decode(request.input);
+	if (asked === null) return { refusal: answering.shape };
 	try {
-		return { result: { accepted: true, run: await runner(request.id, asked) } };
+		return { result: await answering.result(asked) };
 	} catch (error) {
 		return { refusal: messageOf(error) };
 	}
 };
+
+export const answerRetrospect = (request: AskedRequest, policy: RetrospectPolicy, runner: RetrospectRunner): Promise<Answer<RetrospectAccepted>> =>
+	answerFromAsker(request, policy, {
+		notTheAsker: `Only ${policy.asker} asks for a retrospective on friction, on Brian's Take there.`,
+		decode: decodeRetrospect,
+		shape: SHAPE,
+		result: async (asked) => ({ accepted: true, run: await runner(request.id, asked) }),
+	});
 
 /* ——— stopping a run: Brian's undo of the Take that asked it ——— */
 
@@ -100,16 +111,13 @@ export type RetrospectStopper = (request: string) => Promise<string>;
 
 const STOP_SHAPE = "A stop-retrospect request names the retrospect request whose run it stops, { request }.";
 
-export const answerStopRetrospect = async (request: Pick<ContextRequest, "id" | "from" | "input">, policy: RetrospectPolicy, stopper: RetrospectStopper): Promise<Answer<RetrospectStopped>> => {
-	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: `Only ${policy.asker} stops a retrospective on friction, on Brian's undo there.` };
-	const asked = decodeStopRetrospect(request.input);
-	if (asked === null) return { refusal: STOP_SHAPE };
-	try {
-		return { result: { stopped: true, run: await stopper(asked.request) } };
-	} catch (error) {
-		return { refusal: messageOf(error) };
-	}
-};
+export const answerStopRetrospect = (request: AskedRequest, policy: RetrospectPolicy, stopper: RetrospectStopper): Promise<Answer<RetrospectStopped>> =>
+	answerFromAsker(request, policy, {
+		notTheAsker: `Only ${policy.asker} stops a retrospective on friction, on Brian's undo there.`,
+		decode: decodeStopRetrospect,
+		shape: STOP_SHAPE,
+		result: async (asked) => ({ stopped: true, run: await stopper(asked.request) }),
+	});
 
 /* ——— what the Retrospective publishes of those runs ——— */
 

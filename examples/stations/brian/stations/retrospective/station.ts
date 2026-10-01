@@ -5,7 +5,7 @@
 
 import { dirname, join } from "node:path"
 
-import { type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend"
+import { type ActionProps, type ContextRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { dayWordOf, discussionBrief, frictionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
@@ -14,7 +14,7 @@ import { quietly } from "./lib/errors"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
 import { answerRetrospect, answerStopRetrospect, RETROSPECT, RETROSPECTS_FILE, STOP_RETROSPECT, type Retrospect } from "./lib/friction"
 import { publishRetrospects } from "./lib/retrospects-file"
-import { isStillPending, refuseUnread, requestsOf, settleOnce, type RequestPass } from "./lib/request-pass"
+import { isStillPending, refuseUnread, requestsOf, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { NO_URL } from "./lib/lanes/memory"
 import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
@@ -187,13 +187,13 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     const pass: RequestPass = { tend, ctx }
     const dayId = profile.state.contextId("day")
     const before = new Set((await load()).runs.map((each) => each.session))
-    const waiting = requestsOf(pass, contextId, RETROSPECT).filter((request) => request.outcome.state === "pending")
-    for (const request of waiting) {
-      if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerRetrospect(request, { asker: dayId }, (id, asked) => retrospect(tend, ctx, id, asked)))
+    const answerEach = async (kind: string, answer: (request: ContextRequest) => Promise<Answer<unknown>>): Promise<void> => {
+      for (const request of requestsOf(pass, contextId, kind).filter((each) => each.outcome.state === "pending")) {
+        if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answer(request))
+      }
     }
-    for (const request of requestsOf(pass, contextId, STOP_RETROSPECT).filter((each) => each.outcome.state === "pending")) {
-      if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerStopRetrospect(request, { asker: dayId }, (requestId) => stop(tend, requestId)))
-    }
+    await answerEach(RETROSPECT, (request) => answerRetrospect(request, { asker: dayId }, (id, asked) => retrospect(tend, ctx, id, asked)))
+    await answerEach(STOP_RETROSPECT, (request) => answerStopRetrospect(request, { asker: dayId }, (requestId) => stop(tend, requestId)))
     await quietly(refuseUnread(pass, [RETROSPECT, STOP_RETROSPECT], "Retrospective"))
     return (await load()).runs.map((each) => each.session).filter((session) => !before.has(session))
   }

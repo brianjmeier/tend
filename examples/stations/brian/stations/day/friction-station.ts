@@ -79,11 +79,11 @@ export const dayFriction = (world: FrictionWorld) => {
   const stop = async (requests: Opener, id: string): Promise<void> => {
     const stopping = await changing((book) => {
       const stopped = stopRetrospective(book, id)
-      const isStopping = stopped.book !== book
-      return { book: stopped.book, result: { opening: stopped.opening, isStopping, station: book.proposals.find((proposal) => proposal.id === id)?.station ?? "" } }
+      const stations = stopped.book === book ? [] : book.proposals.filter((proposal) => proposal.id === id).map((proposal) => proposal.station)
+      return { book: stopped.book, result: { opening: stopped.opening, stations } }
     })
     if (stopping.opening !== null) await requests.open({ to: world.ids.retrospective, ...stopping.opening })
-    if (stopping.isStopping) await world.log(`Asked the Retrospective to stop its run on ${titleOf(stopping.station)}`)
+    for (const station of stopping.stations) await world.log(`Asked the Retrospective to stop its run on ${titleOf(station)}`)
   }
 
   const drop = async (id: string): Promise<{ dropped: string }> => {
