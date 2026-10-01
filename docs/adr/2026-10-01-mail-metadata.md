@@ -72,7 +72,10 @@ body ("The person answered: …", "Claim …") and parsing them back.
 
 7. **Storage.** State document rung 13 → 14 (`mailMeta`) moves each message's
    top-level `delivery` into `meta` (absent reads `queue`); no older message
-   gains `via` or tags. The strict decoder requires `meta` thereafter.
+   gains `via` or tags. The strict decoder requires `meta` thereafter. A
+   message also keeps the `requestId` its sender named — the send's
+   deterministic identity — so a sender recovering from an uncertain send
+   finds its own message by it, never by matching words.
 
 ## Consequences
 
