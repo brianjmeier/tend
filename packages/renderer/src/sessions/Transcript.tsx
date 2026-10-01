@@ -21,13 +21,13 @@ import { ConversationPart, DefaultConversationToolBody, type ConversationToolBod
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
 
-/* ————— traces: one folded row per step of the agent's process ————— */
-
-/** A tool's output, as the machine printed it. */
 /** `from · via · tag`: who sent it, the station it went through, its tags. */
 const provenanceOf = (header: MailHeader): string =>
   [header.from, ...(header.via === null ? [] : [`via ${header.via}`]), ...header.tags].join(" · ")
 
+/* ————— traces: one folded row per step of the agent's process ————— */
+
+/** A tool's output, as the machine printed it. */
 function Output({ children }: { readonly children: string }) {
   return (
     <pre className="my-1 max-h-[320px] overflow-auto whitespace-pre-wrap break-words font-mono text-fact leading-[1.5] text-muted">
