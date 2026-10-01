@@ -5,7 +5,7 @@ import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type StationActionListing, type Tend } from "tend"
 
-import { afkInput, allowAssistantInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
+import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
 import { asksRecord } from "./lib/asks-record"
@@ -15,6 +15,7 @@ import { assistantMemoryAt } from "./assistant-memory"
 import { actionTaken, drawnProposalOf, dropProposal, proposeAction, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, proposeUnblock, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { dismissNeed, isSnoozeFor, seeNeeds, snoozedUntil, snoozeNeed, wakeSnoozes } from "./need-memory"
 import { talkToDayOf } from "./need-hops"
+import { meetingTranscripts } from "./meeting-transcripts-station"
 import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type NeedStations, type ReplacementAsk, type ReportShelf } from "./needs-you"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
@@ -423,6 +424,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       state, clock, now: at, stations, blocks, proposals: base.proposals, goalProposals: base.goalProposals, dayProposals, wrapUp: base.wrapUp,
       catchUp, feed, items: ports.items, prs, reports: await reportShelf(), assistant: assistantAsking(lastSessions), standing, setAside: setAsideProposalsOf(await readDoubleClaimBook(doubleRoot)),
       tonight: tonightDecisionsOf(state, ports), repositories: Object.keys(repositories.catalog), refinement: prep.rows, replacements: replacementAsks(state),
+      meetings: await meetings.rows(state.calendar, stations.day, talkToDayOf),
     })
     lastNeeds = needsYou
     await tend.draw({ ...base, blocks,
@@ -430,6 +432,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       calendarConnection: calendarEnabled ? calendarFor(tend).authorization?.label ?? null : null,
       assistant: { isWired: assistantOn, proposals: dayProposals, ...(assistantOn ? { reach: drawnReachOf(listings, reachOf(state.assistant).allowed, workersId) } : {}) },
       night: nightDrawnOf(state, clock, ports, workBySlotOf(feed)),
+      meetings: await meetings.drawn(),
       needsYou,
       knows: knowsOf({ state, items: ports.items, prs, now: at }) })
   }
@@ -688,6 +691,10 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const observeLands = () => changing(async (state) => endedLands(state, await currentPrs(), now()).state)
   /** Snoozes that ran out come back to Needs you, logged. */
   const logging = (words: string): Promise<void> => changing((state) => ({ ...state, log: [...state.log, lineOf(now(), words)] }))
+  /* DAY-04: a meeting that ended is a suggestion; on Brian's yes, or by the per-meeting setting, Workers starts a reader Day asked for. */
+  const meetings = meetingTranscripts({
+    path: join(dirname(settings.statePath), "day.meetings.json"), ids: { day: dayId, backlog: backlogId, workers: workersId }, now, clock, delegated, seats: proposalSeats, log: logging,
+  })
   const wakeNeeds = () => changing((state) => wakeSnoozes(state, now()))
   /** One tick's closure list: the back-burner blocks past a day, saved when the list changed. */
   const listClosures = () => changing((state) => closedState(state, now()))
@@ -932,11 +939,17 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const onlyTheAssistant = (ctx: ActionProps): void => {
     if (!isAssistantCaller(ctx.caller, ctx.sessions)) throw new Error(ONLY_THE_ASSISTANT)
   }
+  /** DAY-04: a meeting's reader Day asked Workers for reads the day and proposes as the assistant does; Brian takes each. */
+  const isAssistantSide = async (ctx: ActionProps): Promise<boolean> =>
+    isAssistantCaller(ctx.caller, ctx.sessions) || (ctx.caller.kind === "agent" && await meetings.isReader(ctx.caller.sessionId))
+  const onlyTheAssistantSide = async (ctx: ActionProps): Promise<void> => {
+    if (!(await isAssistantSide(ctx))) throw new Error(ONLY_THE_ASSISTANT)
+  }
   const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${randomUUID()}`, repositories })
   const takingPorts = (items: Items, at: Instant): TakingPorts => ({ clock, items, newId, newGoalId, at, repositories, rail: railOf(clock, clock.dayOf(at), settings.hours) })
   /** An assistant's proposal filed in its turn and drawn: what it proposed, and what it answers the assistant. */
   const proposing = async <T>(tend: Tend<DayDraw>, ctx: ActionProps, file: (state: State, ports: FilingPorts) => { state: State } & T): Promise<T & { proposed: string }> => {
-    onlyTheAssistant(ctx)
+    await onlyTheAssistantSide(ctx)
     return inTurn(async () => {
       const filed = file(await store.load(), await filingPorts())
       await store.save(filed.state)
@@ -992,6 +1005,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await quietly(startTonight({ tend, ctx: pass.ctx }))
         await quietly(armNight(tend, ctx.sessions))
         await observeMeetings(tend)
+        await quietly(meetings.tick(pass, (await store.load()).calendar))
         await doubles.observe(tend, ctx.sessions, workers)
         await quietly(readListings(tend))
         await quietly(observeAssistant(tend, ctx.sessions, workers))
@@ -1116,7 +1130,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           const caller = callerOf(ctx.caller)
           if (caller.kind === "user") return { now: at }
           const state = await store.load()
-          if (isAssistantCaller(ctx.caller, ctx.sessions)) {
+          if (await isAssistantSide(ctx)) {
             const ports = await eligibility()
             const workers = await currentWorkers()
             const night = { tonight: tonightLinesOf(state, clock, ports, workBySlotOf(workers)), lastNight: await lastNightLines(tend, state, workers) }
@@ -1627,10 +1641,10 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       workers: {
-        description: "Day's assistant only: every worker in Workers' feed, one a line — session id · title · state · Day block · needs you.",
+        description: "Day's assistant and a meeting's reader only: every worker in Workers' feed, one a line — session id · title · state · Day block · needs you.",
         input: {}, title: "Read the workers", access: "all",
         run: async (_tend, _input, ctx) => {
-          onlyTheAssistant(ctx)
+          await onlyTheAssistantSide(ctx)
           const feed = await currentWorkers()
           return { workers: workersProseOf(feed, await store.load()) }
         },
@@ -1799,6 +1813,33 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         input: prepareRefinementInput, title: "Start prep", access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof prepareRefinementInput>) => {
           const asked = await refinement.prepare(tend, (await store.load()).calendar, input)
+          await drawn(tend)
+          return asked
+        },
+      },
+      checkTranscript: {
+        description: "Check the transcript of a meeting that ended (DAY-04): Workers starts a reader for it — it finds the Fireflies transcript, waits for it with a monitor, and proposes what to do with each action point, each a proposal Brian takes. A recurring meeting then asks whether to do this for all of them.",
+        input: meetingInput, title: "Check transcript", access: "user", delegable: true,
+        run: async (tend, input: InferActionInput<typeof meetingInput>, ctx) => {
+          const asked = await meetings.check({ tend, ctx }, (await store.load()).calendar, input.id)
+          await drawn(tend)
+          return asked
+        },
+      },
+      automateMeeting: {
+        description: "Read every occurrence of this recurring meeting's transcript by itself, from now on, instead of suggesting it — a per-meeting Day setting that Ask first takes back.",
+        input: meetingInput, title: "Always", access: "user", delegable: true,
+        run: async (tend, input: InferActionInput<typeof meetingInput>) => {
+          const automated = await meetings.always(input.id)
+          await drawn(tend)
+          return automated
+        },
+      },
+      askFirstMeeting: {
+        description: "Stop reading a recurring meeting's transcript by itself: Day suggests it again when it ends.",
+        input: askFirstMeetingInput, title: "Ask first", access: "user", delegable: true,
+        run: async (tend, input: InferActionInput<typeof askFirstMeetingInput>) => {
+          const asked = await meetings.ask(input.id)
           await drawn(tend)
           return asked
         },

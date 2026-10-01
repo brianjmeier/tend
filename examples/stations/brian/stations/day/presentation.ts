@@ -253,6 +253,11 @@ export type SnoozeFor = (typeof SNOOZES)[number]
 export const SNOOZE_WORDS: Readonly<Record<SnoozeFor, string>> = { hour: "Snooze · 1h", morning: "Snooze · tomorrow 08:00" }
 /** A station group shows this many rows before `+ N more` (v2). */
 export const NEEDS_FOLD_AT = 6
+/** A recurring meeting Brian set to be read every time (DAY-04), with Ask first. */
+export type DrawnAutomaticMeeting = { readonly series: string; readonly title: string; readonly press: DrawnPress }
+/** The meetings Day reads by itself, in Day's settings. */
+export type DrawnMeetings = { readonly automatic: readonly DrawnAutomaticMeeting[] }
+
 /** Something he should know as it happens, and nothing to do: a notice that fades, and a Log line. */
 export type DrawnKnow = { readonly id: string; readonly headline: string; readonly at: number; readonly sessionId?: string }
 
@@ -302,6 +307,8 @@ export type DayDrawLike = {
   readonly night?: DrawnNight
   /** Absent on a draw from before the Needs you list. */
   readonly needsYou?: DrawnNeedsYou
+  /** DAY-04: the meetings Day reads by itself; absent on a draw from before. */
+  readonly meetings?: DrawnMeetings
   readonly knows?: readonly DrawnKnow[]
 }
 

@@ -62,6 +62,8 @@ export type NeedInputs = {
   refinement: readonly NeedRow[]
   /** The station changes the assistant staged, each waiting on Brian's Allow. */
   replacements?: readonly ReplacementAsk[]
+  /** DAY-04's meeting rows (meeting-transcripts.ts), built where their inputs are read. */
+  meetings?: readonly Raw[]
 }
 
 /** A row before Day's memory reads it: everything but whether it is new. */
@@ -522,6 +524,7 @@ const rawRowsOf = (inputs: NeedInputs): Raw[] => {
     ...tidyRowsOf(inputs, facts),
     ...inputs.dayProposals.map(dayProposalRowOf(inputs)),
     ...(inputs.replacements ?? []).map(replacementRowOf(inputs)),
+    ...(inputs.meetings ?? []),
     ...tonightRowsOf(inputs),
     ...assistantRowsOf(inputs),
     ...startRowsOf(inputs),

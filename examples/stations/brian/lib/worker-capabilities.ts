@@ -21,7 +21,8 @@ const PUBLISHED_WORKERS_ACTIONS = ["delegate", "ask", "requestTunnel", "releaseT
 export type WorkerActionStationIds = { day: string; backlog: string; prs: string; retrospective: string };
 
 const TASK_ACTIONS: Record<keyof WorkerActionStationIds, readonly string[]> = {
-	day: ["read", "proposeGoal", "proposeNorth"],
+	/* DAY-04: a meeting's reader Day started proposes through Day; Day admits only its readers. */
+	day: ["read", "proposeGoal", "proposeNorth", "workers", "proposeLater", "proposeBlock", "fileAndSpec", "proposeAction"],
 	backlog: ["update", "read", "search", "comment", "create", "split", "report"],
 	prs: ["fix", "send-review", "report", "babysit"],
 	retrospective: ["report"],

@@ -18,8 +18,9 @@ import { needingYouOf, openingsOf, plannedGroupsOf, workersLaneOf, type PlannedE
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
 import { NeedsYouList } from "./needs-you-view";
 import { AssistantReachPicker } from "./assistant-reach-view";
+import { AutomaticMeetings } from "./meetings-view";
 import type { DrawnReach } from "./assistant-reach";
-import { AFK_MODES, CORNER_FADES_MS, DAY_OPENS, LEGEND, needsCountOf, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, NO_NEEDS, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnCatchUpRow, type DrawnChild, type Hop, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
+import { AFK_MODES, CORNER_FADES_MS, DAY_OPENS, LEGEND, needsCountOf, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, NO_NEEDS, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnCatchUpRow, type DrawnChild, type Hop, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMeetings, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
 /* Day renders one timed plan: personal blocks and blocks with Workers share the clock. Worker desks open beside Day, and the shared command center supplies attention and planning actions. The drawn words and lifecycle facts come from the trusted stations; this view keeps only selection, menus, and gestures. */
@@ -637,7 +638,7 @@ const waitingOf = (item: DrawnMenuItem): { readonly disabled?: boolean; readonly
 const NO_SETTINGS = "This Tend lists no settings for Day.";
 
 /** Day's own settings, the sheet every station draws, in place under the header: Save hands the values to the stage and puts the sheet away; what the stage refused stands on it. */
-function DaySettings({ settings, reach, dispatch, onClose }: { readonly settings: NonNullable<RegionStage["settings"]>; readonly reach: DrawnReach | undefined; readonly dispatch: (action: string, input: object) => Promise<object>; readonly onClose: () => void }) {
+function DaySettings({ settings, reach, meetings, dispatch, onClose }: { readonly settings: NonNullable<RegionStage["settings"]>; readonly reach: DrawnReach | undefined; readonly meetings: DrawnMeetings | undefined; readonly dispatch: (action: string, input: object) => Promise<object>; readonly onClose: () => void }) {
 	const [isSaving, setIsSaving] = useState(false);
 	const [refusal, setRefusal] = useState("");
 	const save = (values: Readonly<Record<string, unknown>>) => {
@@ -651,6 +652,7 @@ function DaySettings({ settings, reach, dispatch, onClose }: { readonly settings
 		<div data-day-settings="" className="px-2 pb-2">
 			<StationSettings title="Day" schema={settings.schema} values={settings.values} file={settings.file} machines={settings.machines} saving={isSaving} {...(refusal === "" ? {} : { refusal })} onSave={save} onCancel={onClose} />
 			{reach === undefined ? null : <AssistantReachPicker reach={reach} dispatch={dispatch} />}
+			{meetings === undefined ? null : <AutomaticMeetings meetings={meetings} dispatch={dispatch} />}
 		</div>
 	);
 }
@@ -1466,7 +1468,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				{/* Q1: Talk to Day, the sun, stands last; Day's ⋯ is the station's one (q41). */}
 				<IconButton name="sun" label="Talk to Day" size={14} busy={talking} disabled={!assistant.isWired} reason="This Day has no assistant configured." onClick={() => { void talkToDay("openAssistant"); }} />
 			</RegionActions>
-			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} reach={draw.assistant?.reach} dispatch={dispatch} onClose={() => setIsConfiguring(false)} /> : null}
+			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} reach={draw.assistant?.reach} meetings={draw.meetings} dispatch={dispatch} onClose={() => setIsConfiguring(false)} /> : null}
 			{calendarPickerOpen ? <CalendarPicker selected={calendarSelected} choices={calendarChoices} busy={calendarBusy} error={calendarError} connection={calendarConnection}
 				onToggle={(id, selected) => setCalendarSelected((current) => selected ? [...new Set([...current, id])] : current.filter((entry) => entry !== id))}
 				onRefresh={() => { void loadCalendars(); }} onSync={() => { void syncCalendars(); }} onSave={() => { void saveCalendars(); }} onCancel={() => setCalendarPickerOpen(false)}

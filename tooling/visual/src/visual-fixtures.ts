@@ -2509,6 +2509,18 @@ const DAY_REACH = { stations: [
   { station: "workers", title: "Workers", actions: [reachAction("actions.workers.fileWorker", "File a Worker in a folder", true), reachAction("actions.workers.archive", "Archive a Worker", false), { ...reachAction("actions.workers.replyToWorker", "Reply to a Worker", false), unoffered: UNOFFERED }, reachAction("actions.workers.replaceStation", "Stage a station change", true, "Always: the assistant may change a station's source; it lands only behind your press.")] },
 ] }
 const dayReach: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [], reach: DAY_REACH } }
+/* DAY-04: two meetings that ended — Check the transcript? leads each, Talk to Day the hop —, then the question a recurring one asks once Brian checked it; Day's settings (`ui=day-settings`) list a meeting read every time, with Ask first. */
+const meetingNeed = (id: string, title: string, word: string, headline: string, ago: string, lead: NonNullable<DayNeed["lead"]>, quoted: string, isNew: boolean) =>
+  dayNeed(NEED_STATIONS.day, id, title, word, headline, ago, { isNew, target: id, lead, canDismiss: true, hop: { lead: talkToDay(`About the meeting "${quoted}" (${headline}): `), others: [] } })
+const CHECK_TRANSCRIPT = { action: "checkTranscript", label: "Check transcript", icon: "file" } as const
+const DAY_MEETING_GROUPS: readonly DayNeedGroup[] = [needGroup([
+  meetingNeed("meeting-suggest:platform", "Check the transcript of Platform sync?", "Meeting ended", "09:30–10:00", "12m", CHECK_TRANSCRIPT, "Platform sync", true),
+  meetingNeed("meeting-always:weekly", "Do you want me to do this automatically for all Team weekly?", "Recurring", "Each one's transcript read when it ends · Ask first in Day's settings takes it back", "1m", { action: "automateMeeting", label: "Always", icon: "refresh" }, "Team weekly", true),
+  meetingNeed("meeting-suggest:design", "Check the transcript of Design review?", "Meeting ended", "08:30–09:15", "57m", CHECK_TRANSCRIPT, "Design review", false),
+])]
+const dayMeetings: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [] },
+  needsYou: { total: 3, newCount: 2, groups: DAY_MEETING_GROUPS },
+  meetings: { automatic: [{ series: "standup@google.com", title: "Daily standup", press: { action: "askFirstMeeting", label: "Ask first", icon: "x" } }, { series: "weekly@google.com", title: "Team weekly", press: { action: "askFirstMeeting", label: "Ask first", icon: "x" } }] } }
 /* Back at 13:34: the doubles' answers wait in Catch up; the two questions nothing answered stand on their workers' own rows in Needs you, blocked, the held answer after the worker's line (v2 #27). */
 const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
   waiting: [],
@@ -3350,6 +3362,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-refinement-dark": ready(dayStationsOf(dayRefinement), "dark", s2Pins),
   "day-reach": ready(dayStationsOf(dayReach), "light", s2Pins),
   "day-reach-dark": ready(dayStationsOf(dayReach), "dark", s2Pins),
+  "day-meetings": ready(dayStationsOf(dayMeetings), "light", s2Pins),
+  "day-meetings-dark": ready(dayStationsOf(dayMeetings), "dark", s2Pins),
   "day-night": ready(dayStationsOf(dayNight), "light", s2Pins),
   "day-night-dark": ready(dayStationsOf(dayNight), "dark", s2Pins),
   "day-afk-dark": ready(dayStationsOf(dayAfk), "dark", s2Pins),
@@ -3749,7 +3763,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark", "day-needs", "day-needs-dark", "day-refinement", "day-refinement-dark", "day-reach", "day-reach-dark", "day-night", "day-night-dark"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark", "day-needs", "day-needs-dark", "day-refinement", "day-refinement-dark", "day-reach", "day-reach-dark", "day-meetings", "day-meetings-dark", "day-night", "day-night-dark"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-afk-planned": dayClientOptions,
   "day-afk-planned-dark": dayClientOptions,

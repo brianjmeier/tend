@@ -270,6 +270,15 @@ export const needInput = {
   id: { type: "string", description: "The Needs you row, by its id." },
 } as const
 
+/** DAY-04: a meeting that ended, by the id its Needs you row carries. */
+export const meetingInput = {
+  id: { type: "string", description: "The meeting, by the id its Needs you row carries." },
+} as const
+
+export const askFirstMeetingInput = {
+  id: { type: "string", description: "The recurring meeting, by the series Day's settings list it under." },
+} as const
+
 export const snoozeInput = {
   ...needInput,
   until: { type: "string", enum: SNOOZES, description: "hour: back in an hour; morning: back tomorrow at 08:00." },
