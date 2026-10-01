@@ -29,19 +29,21 @@ open questions. None of this is built. What exists today is only pieces:
 - A way to read the backlog by project rather than by sprint: projects as
   groups, each with its tickets and their spec state (`none · speccing ·
   specced`), blockers and open questions.
-- A prep queue for the refinement scope that specs tickets one at a time: each
-  ticket ends with a spec and its open questions written where Brian will see
-  them at the meeting.
+- A prep for the refinement Brian scopes: one agent per project (sub-agents
+  per ticket where useful) that Brian specs with in conversation, and one
+  presenting agent; each ticket ends with a spec and its open questions, and
+  each agent's board shows its project visually.
 - An agent may propose splitting a ticket or moving it to another project.
   Brian takes each proposal (the tracker changes only on his press), through
   Backlog's own verbs.
 
 **Day: act on the meeting.**
 - Day recognises a refinement meeting on the calendar in station code (a
-  title pattern, like standup), and before it starts asks Backlog to prepare
-  through a request (Day never touches Linear).
-- The assistant proposes a prep block before the meeting on the timeline;
-  progress shows on that block in Backlog's own words.
+  title pattern, like standup) and reminds Brian several times beforehand,
+  spaced by how heavy the speccing looks; Brian starts the prep, and Day then
+  asks Backlog to set it up through a request (Day never touches Linear).
+- The assistant may propose prep blocks on the timeline; progress shows on
+  them in Backlog's own words.
 - Anything that needs Brian before the meeting (an open question, a proposed
   split) is a Needs you row in Backlog's group with a hop to the agent or
   conversation involved.
@@ -55,26 +57,35 @@ plus an agent that can resolve it, not a dead end); nothing outward without
 Brian's press; tests first; screenshots of the Backlog view and Day's prep
 block in light and dark.
 
-## Open questions for Brian (built with the stated default until answered)
+## Brian's answers (2026-10-01)
 
-1. **Scope.** Which tickets are in a refinement? *Default: the next cycle's
-   tickets plus unscheduled tickets in projects Brian marks for refinement (a
-   setting); grouped by project.*
-2. **How prep is specced.** Background drafts, spec conversations, or both?
-   *Default: the background spec lane drafts every ticket (held as drafts for
-   Post, not posted); tickets whose draft has open questions get a "Spec with
-   me" row in Needs you.*
-3. **Where the prep lives.** *Default: the spec stays a Linear comment (as
-   today); the per-project summary is a Backlog page section and a Day row that
-   opens it.*
-4. **Timing.** *Default: Day asks Backlog to prepare 24 hours before the
-   meeting (a setting), and the assistant proposes a one-hour prep block the
-   morning of the meeting.*
-5. **Recognising the meeting.** *Default: an event whose title matches
-   `/refinement|grooming/i` (a Day setting).*
+1. **Scope: Brian decides each time.** No automatic scope. Starting a prep
+   asks him which projects (and tickets) are in this refinement; the choice is
+   recorded on the prep.
+2. **Agents, not a background lane.** One agent per Linear project (at least),
+   possibly with sub-agents per ticket, plus one general agent that helps Brian
+   present at the refinement meeting. Brian specs each project by talking to
+   that project's agent himself. The project agents use Backlog's verbs to
+   write specs, splits and project moves (his take on anything that changes
+   the tracker stays his press).
+3. **Where the prep lives: Linear and Tend, visually.** Linear projects and
+   tickets stay the source of truth, and each agent's board, files and
+   conversation hold the working material so Brian can organise it visually
+   (Tend prefers visual over prose). The presenting agent's board is the
+   meeting's material.
+4. **Timing: reminders, Brian starts it.** Day does not start prep by itself.
+   Ahead of the meeting it reminds Brian several times, spaced by how heavy the
+   speccing looks (the number of tickets and projects not yet specced), and he
+   decides when to start.
+5. **Recognising the meeting:** a title pattern setting, default
+   `/refinement|grooming/i` (unanswered; default stands).
 
 ## Comments
 
 2026-10-01 — Brian asked whether the grooming/refinement feature existed and,
 since it does not, asked for this ticket and a separate PR built by its own
 agent, stacked on tend#449.
+
+2026-10-01 — Brian answered the five questions (above): he scopes each time;
+per-project agents he specs with plus a presenting agent; Linear plus each
+agent's board/files/conversation, visual first; reminders, he starts it.
