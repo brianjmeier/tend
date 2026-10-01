@@ -3944,6 +3944,10 @@ export const createConversationHost = (options: {
     }
   }
 
+  const relaunchOnly = async (id: string, program: AgentProgram, options?: RelaunchOptions): Promise<void> => {
+    await relaunch(id, program, options)
+  }
+
   /** The exhaustion ledger as the fallback ladder reads it. */
   const ledgerOf = (accounts: ConversationPolicy["accounts"]): ExhaustionLedger => {
     const at = new Date(now())
@@ -4483,8 +4487,8 @@ export const createConversationHost = (options: {
     canSteer,
     draft: admitted(draft),
     fork: admittedStart(fork),
-    switchProgram: admittedStart(relaunch),
-    relaunch: admittedStart(relaunch),
+    switchProgram: admittedStart(relaunchOnly),
+    relaunch: admittedStart(relaunchOnly),
     readRestingTranscript: admitted(async (source: TranscriptSource, transport: ConversationTransport | undefined) => {
       const shaping = transport ?? (source.program === undefined ? undefined : transportsById.get(source.program))
       const native = shaping === undefined ? [] : await readRestingTranscript(source, shaping)
