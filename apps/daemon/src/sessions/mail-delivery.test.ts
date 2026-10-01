@@ -6,7 +6,7 @@ import {
   deliveredMessages,
   MAIL_DELIVERY_HEADER,
 } from "../../../../packages/protocol/src/conversation-pages"
-import type { SessionMessage } from "../../../../packages/tend/src/index"
+import { MAIL_DELIVERY_HEADER as SDK_MAIL_HEADER, type SessionMessage } from "../../../../packages/tend/src/index"
 
 /**
  * What a delivered message SAYS. The watcher's own behaviour is exercised
@@ -36,6 +36,13 @@ const stamped = (
 ): SessionMessage => ({ ...message(revision, from, body), meta })
 
 describe("mailDeliveryMessage", () => {
+  test("the SDK exports the marker the daemon writes, so station code can tell mail in a transcript", () => {
+    const text = mailDeliveryMessage([message(1, { kind: "user" }, "hello")])
+
+    expect(SDK_MAIL_HEADER).toBe("[tend mail]")
+    expect(text.startsWith(`${SDK_MAIL_HEADER} Coordination messages`)).toBe(true)
+  })
+
   test("it is a coordination message, not ordinary human chat — and says so to the agent", () => {
     const text = mailDeliveryMessage([
       message(3, { kind: "user" }, "ship it"),

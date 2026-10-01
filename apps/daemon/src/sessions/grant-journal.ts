@@ -3,6 +3,9 @@ import { lstat, mkdir, readdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
+import type { GrantCallReview } from "../../../../packages/tend/src/handle"
+
+export type { GrantCallReview }
 
 // Legacy bounds remain for validating existing files; history has no admission cap.
 const MAX_LEGACY_BYTES = 1024 * 1024
@@ -10,15 +13,12 @@ const MAX_LEGACY_ENTRIES = 2_000
 const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
 const MAX_LABEL_LENGTH = 256
-const MAX_REASON_LENGTH = 2_000
+export const MAX_REVIEW_REASON_LENGTH = 2_000
 const VERSION = 1
 const CALL_FILE = /^([0-9]{16})-([0-9a-f]{64})\.json$/u
 const TEMP_FILE = /^[0-9]{16}-[0-9a-f]{64}\.json\.[0-9a-f-]{36}\.tmp$/u
 
 export type GrantCallOutcome = "admitted" | "succeeded" | "refused" | "unknown"
-export type GrantCallReview =
-  | { verdict: "allowed" }
-  | { verdict: "refused" | "failed"; reason: string }
 export type GrantCall = {
   id: string
   grantId: string
@@ -51,7 +51,7 @@ const validReview = (value: unknown): value is GrantCallReview => {
   const review = value as Record<string, unknown>
   if (review.verdict === "allowed") return exactKeys(review, ["verdict"])
   return (review.verdict === "refused" || review.verdict === "failed") && exactKeys(review, ["verdict", "reason"]) &&
-    typeof review.reason === "string" && review.reason.length > 0 && review.reason.length <= MAX_REASON_LENGTH
+    typeof review.reason === "string" && review.reason.length > 0 && review.reason.length <= MAX_REVIEW_REASON_LENGTH
 }
 const parse = (text: string): unknown => {
   try { return JSON.parse(text) as unknown } catch { throw invalid() }

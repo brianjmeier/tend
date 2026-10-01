@@ -67,6 +67,7 @@ import {
   type ProgramDescription,
   type ProgramFace,
   type SessionRef,
+  type SessionReviveOptions,
   type SpawnLink,
   type HandoffOperations,
   type HandoffPrompt,
@@ -1154,7 +1155,7 @@ export type ConversationPolicy = {
 }
 /** A revive's options: its program at hand, and the input revision it is
  *  admitted only against, checked in the write that publishes it. */
-export type ReviveOptions = ProgramAtHand & { expectedInputRevision?: number }
+export type ReviveOptions = ProgramAtHand & SessionReviveOptions
 /** How a relaunch dresses its target, beyond the program itself. */
 export type RelaunchOptions = {
   guard?: (record: SessionRecord, ownerStationId: string) => void

@@ -58,7 +58,7 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
-import type { GrantCall, GrantCallReview, GrantJournal } from "./grant-journal"
+import { MAX_REVIEW_REASON_LENGTH, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
 import { grantCallPageSize, projectGrantCallPage } from "./grant-call-projection"
 import { clampDetail } from "../stations/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../stations/program-preflight"
@@ -144,10 +144,9 @@ const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
  *  answer is never observed. */
 export const GRANT_REVIEW_TIMEOUT_MS = 120_000
 const GRANT_REVIEW_TIMEOUT_MESSAGE = "The review did not answer within 2 minutes."
-const GRANT_REVIEW_REASON_LENGTH = 2_000
 const MALFORMED_GRANT_REVIEW = "The review answered neither { allow: true } nor { allow: false, reason }."
 const clampReviewReason = (reason: string): string =>
-  reason.length <= GRANT_REVIEW_REASON_LENGTH ? reason : `${reason.slice(0, GRANT_REVIEW_REASON_LENGTH - 1)}…`
+  reason.length <= MAX_REVIEW_REASON_LENGTH ? reason : `${reason.slice(0, MAX_REVIEW_REASON_LENGTH - 1)}…`
 const verdictOf = (answer: unknown): GrantCallReview => {
   if (answer === null || typeof answer !== "object" || Array.isArray(answer)) return { verdict: "failed", reason: MALFORMED_GRANT_REVIEW }
   const { allow, reason } = answer as { allow?: unknown; reason?: unknown }
@@ -1304,10 +1303,8 @@ export const createSessionHost = (options: {
         admitted = false
         return undefined
       }
+      requireExpectedRevision(session, expectedInputRevision)
       const current = session.inputRevision ?? 0
-      if (expectedInputRevision !== undefined && expectedInputRevision !== current) {
-        speakably(`The session "${id}" input revision changed; expected ${expectedInputRevision}, current ${current}.`)
-      }
       if (current >= Number.MAX_SAFE_INTEGER) {
         speakably(`The session "${id}" input revision cannot advance further.`)
       }

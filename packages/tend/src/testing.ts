@@ -185,6 +185,11 @@ export const conversationTestKit = (): ConversationTestKit => {
     ...(lane.refs === undefined ? {} : { refs: lane.refs.map((ref) => ({ ...ref })) }),
   })
 
+  const requireLaneRevision = (id: string, lane: TestConversation, expectedInputRevision: number | undefined): void => {
+    if (expectedInputRevision !== undefined && expectedInputRevision !== lane.inputRevision) {
+      speakably(`The session "${id}" input revision changed; expected ${expectedInputRevision}, current ${lane.inputRevision}.`)
+    }
+  }
   const reviveLane = (lane: TestConversation): void => {
     if (lane.alive) return
     lane.revives += 1
@@ -264,9 +269,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           if (previous !== words) speakably("The sessions.prompt request changed on retry.")
           return
         }
-        if (expectedInputRevision !== undefined && expectedInputRevision !== lane.inputRevision) {
-          speakably(`The session "${id}" input revision changed; expected ${expectedInputRevision}, current ${lane.inputRevision}.`)
-        }
+        requireLaneRevision(id, lane, expectedInputRevision)
         if (requestId !== undefined) lane.promptRequests.set(requestId, words)
         lane.inputRevision += 1
         lane.prompts.push(rest)
@@ -316,10 +319,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       },
       revive: async (id, options = {}) => {
         const lane = get(id)
-        const { expectedInputRevision } = options
-        if (expectedInputRevision !== undefined && expectedInputRevision !== lane.inputRevision) {
-          speakably(`The session "${id}" input revision changed; expected ${expectedInputRevision}, current ${lane.inputRevision}.`)
-        }
+        requireLaneRevision(id, lane, options.expectedInputRevision)
         reviveLane(lane)
       },
       archive: async (id) => {
