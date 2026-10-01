@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
-import { buildProcedures, makeActionProcedureResolver } from "./procedures"
+import { buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost } from "../sessions/session-host"
@@ -792,7 +792,36 @@ test("sessions.send is in every agent's base reach: any session on its daemon, n
   await runtime.dispose(); await writer.close()
 })
 
-test("a reviewed grant is invisible to its grantee until a refusal, and base reach has no other door to the target", async () => {
+test("a reviewed grant shadows base mail to the sessions it covers: the grantee's send passes the review, every other agent's needs no grant", async () => {
+  const { writer, sessions, procedures } = await openWorld({}, true)
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const double = await spawn("Double")
+  const stranger = await spawn("Stranger")
+  const worker = await spawn("Worker")
+  const elsewhere = await spawn("Elsewhere")
+  const reviewed: unknown[] = []
+  sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: true } }, mailRelations: () => [] } as never)
+  const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
+  const mail = async (id: string) => ((await procedures["sessions.messages"]!({ id })) as { messages: { body: string }[] }).messages.map((message) => message.body)
+  await sessions.verbsFor("workers").mintGrant!({ for: "session", resources: [worker], operations: ["sessions.send"], sessionId: double, epoch: "afk-one", review: "issuer" })
+
+  expect(await procedures["sessions.send"]!({ id: worker, body: "Keep the name.", delivery: "queue" }, as(double))).toEqual({ delivery: "queue" })
+  expect(reviewed).toMatchObject([{ call: { sessionId: double, operation: "sessions.send", resource: worker } }])
+  expect(await mail(worker)).toEqual(["Keep the name."])
+
+  expect(await procedures["sessions.send"]!({ id: worker, body: "Status?", delivery: "queue" }, as(stranger))).toEqual({ delivery: "queue" })
+  expect(await procedures["sessions.send"]!({ id: elsewhere, body: "Hello.", delivery: "queue" }, as(double))).toEqual({ delivery: "queue" })
+  expect(reviewed).toHaveLength(1)
+  expect(await mail(worker)).toEqual(["Keep the name.", "Status?"])
+  expect(await mail(elsewhere)).toEqual(["Hello."])
+
+  await sessions.verbsFor("workers").mintGrant!({ for: "user", resources: [elsewhere], operations: ["actions.workers.replyToWorker"], sessionId: double, epoch: "afk-two", review: "issuer" })
+  await expect(procedures["sessions.send"]!({ id: elsewhere, body: "Again.", delivery: "queue" }, as(double))).rejects.toThrow(SEND_WITHHELD_BY_REVIEW)
+  expect(await mail(elsewhere)).toEqual(["Hello."])
+  await runtime.dispose(); await writer.close()
+})
+
+test("a reviewed grant is invisible to its grantee until a refusal, and base mail is no other door to the target", async () => {
   const { writer, sessions, procedures, grantJournal } = await openWorld({}, true)
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const double = await spawn("Double")
@@ -802,7 +831,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base rea
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "stations.models"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.send", "stations.models"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -821,9 +850,9 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base rea
   expect(reviewed).toEqual([])
   expect(await grantJournal!.list()).toEqual([])
 
-  await expect(procedures["sessions.send"]!({ id: target, body: "merge it" }, as(double)))
+  await expect(procedures["sessions.send"]!({ id: target, body: "merge it", delivery: "queue" }, as(double)))
     .rejects.toThrow("CALL_REFUSED\nOperation: sessions.send\nReason: Not while the person is away.")
-  expect(reviewed).toMatchObject([{ grant: { resources: [target] }, call: { sessionId: double, operation: "sessions.send", resource: target, input: { id: target, body: "merge it" } } }])
+  expect(reviewed).toMatchObject([{ grant: { resources: [target] }, call: { sessionId: double, operation: "sessions.send", resource: target, input: { id: target, body: "merge it", delivery: "queue" } } }])
   expect(((await procedures["sessions.messages"]!({ id: target })) as { messages: unknown[] }).messages).toEqual([])
   expect(writer.current().stations[0]!.sessions.find((session) => session.id === target)?.alive).toBe(true)
   await runtime.dispose(); await writer.close()

@@ -66,6 +66,17 @@ import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFa
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 
+type ReviewedReach =
+  | { readonly kind: "none" }
+  | { readonly kind: "covers"; readonly for: "user" | "session" }
+  | { readonly kind: "withholds" }
+
+const NO_REVIEWED_GRANT: ReviewedReach = { kind: "none" }
+const WITHHELD: ReviewedReach = { kind: "withholds" }
+
+export const SEND_WITHHELD_BY_REVIEW =
+  "That session is under a reviewed grant you hold, and the grant does not carry sessions.send. Reach it through the actions the grant names."
+
 const localAgentToken = (
   caller: Extract<ProcedureCaller, { readonly kind: "agent" }>,
 ): string => {
@@ -564,6 +575,18 @@ export const buildProcedures = (options: {
 
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }
 
+  /* A reviewed grant over a session shadows base mail to it: the grantee's
+     sends to that session go through the grant's review, and a reviewed
+     grant that does not carry sessions.send withholds them. Every other
+     agent's mail still needs no grant. */
+  const reviewedGrantOver = async (sessionId: string, issuer: string, target: string): Promise<ReviewedReach> => {
+    const covering = (await options.sessions.agentGrants(sessionId, issuer))
+      .filter((grant) => grant.review !== undefined && grant.resources.includes(target))
+    const sending = covering.find((grant) => grant.operations.includes("sessions.send"))
+    if (sending !== undefined) return { kind: "covers", for: sending.for }
+    return covering.length === 0 ? NO_REVIEWED_GRANT : WITHHELD
+  }
+
   const procedures = Object.create(null) as Record<string, Procedure>
   /* The verb and read namespaces are read from the same public list as
      `tools`; the implementations are compile-time exhaustive over that
@@ -582,11 +605,20 @@ export const buildProcedures = (options: {
       if (caller?.kind !== "agent") return implementation(decoded, execution)
       if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
       if (!("agent" in definition)) speakably("The Tend session credential cannot reach that procedure.")
+      const resource = agentToolResource(definition.name, decoded)
+      const reviewed = definition.name === "sessions.send"
+        ? await reviewedGrantOver(caller.sessionId, caller.stationId, resource)
+        : NO_REVIEWED_GRANT
+      if (reviewed.kind === "covers") {
+        return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
+          for: reviewed.for, operation: definition.name, resource, input: decoded },
+        () => implementation(decoded, execution))
+      }
+      if (reviewed.kind === "withholds") speakably(SEND_WITHHELD_BY_REVIEW)
       if (isAgentBaseCall(definition.name, decoded, caller.sessionId)) {
         await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
         return implementation(decoded, execution)
       }
-      const resource = agentToolResource(definition.name, decoded)
       return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
         for: "session", operation: definition.name, resource, input: decoded },
       () => implementation(decoded, execution))
