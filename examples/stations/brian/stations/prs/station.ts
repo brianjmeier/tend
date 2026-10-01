@@ -12,7 +12,7 @@ import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { quietly } from "./lib/errors";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
-import { databaseWritesOf, putCloneBack } from "./lib/database-writes";
+import { databaseWritesOf, putClonesBack, type DatabaseWritesReader } from "./lib/database-writes";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { BABYSIT_KINDS, babysittingOf, registerBabysitter } from "./lib/babysit";
@@ -33,7 +33,7 @@ export type { PrsDraw, Row } from "./view";
 
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.identity.login, profile.repositories.catalog), seams: Pick<ProfileWorkersOptions, "workspacesFor"> = {}) => {
 	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", ...seams });
-	const databaseWrites = databaseWritesOf(profile);
+	const databaseWrites: DatabaseWritesReader = databaseWritesOf(profile);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true });
 	const stationId = profile.state.stationId("prs");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog);
@@ -129,7 +129,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				/* A handoff waiting here for a session that leaves for good is refused, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				/* Its clone's env goes back the way Pantry found it before the reclaim reads it; Workers gives the lease back once the lane no longer stands. */
-				await quietly(putCloneBack(databaseWrites, event.session.id));
+				await quietly(putClonesBack(databaseWrites, event.session.id));
 				return delegation.remove(tend, event, ctx);
 			},
 			restore: async (tend, session) => {

@@ -1,12 +1,15 @@
 /**
- * A PRs lane — a reviewer, a babysitter — leases a database through Workers'
- * tool, so Workers' configure wrote Pantry's keys into the lane's clone. When
- * the lane is archived or retired, PRs' remove hook puts the clone's env back
- * before its clone cleanup decides, so a clean clone is reclaimed; Workers
- * gives the lease back once the lane no longer stands.
+ * A clone moves from Workers to PRs with its session (a babysitter stands in
+ * the Worker's own clone), and a PRs lane leases through Workers' tool, so
+ * Workers' configure wrote Pantry's keys into the lane's clone. When the lane
+ * is archived or retired, PRs' remove hook puts the clone's env back from
+ * Workers' record — reading it only — before its clone cleanup decides, so a
+ * clean clone is reclaimed; Workers, the record's one writer, gives the lease
+ * back and forgets the record on its next pass.
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { requestTestKit } from "tend/testing";
 import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +22,7 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile";
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
 import { createPrsStation } from "./station";
+import { createDatabases } from "../workers/database";
 
 const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 const authored = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
@@ -53,7 +57,7 @@ const sh = async (cwd: string, ...argv: string[]) => {
 	if (result.exitCode !== 0) throw new Error(result.stderr);
 };
 
-test("an archived PRs lane that leased a database leaves no Pantry keys behind and its clean clone is reclaimed", async () => {
+test("a PRs lane that leased a database, archived, leaves no Pantry keys and its clean clone is reclaimed; Workers then gives the lease back and drops the record", async () => {
 	const seed = join(scratch, "seed");
 	await mkdir(seed);
 	await writeFile(join(seed, ".gitignore"), ".env\n");
@@ -82,5 +86,11 @@ test("an archived PRs lane that leased a database leaves no Pantry keys behind a
 	await station.sessionLifecycle!.remove(tend as never, { reason: "archive", session: { id: "reviewer", displayName: "Review it", alive: false } }, { sessions: [] } as never);
 
 	expect(await stat(checkout).then(() => "kept", () => "reclaimed")).toBe("reclaimed");
-	expect(await writes.of("reviewer")).toMatchObject({ lease: "l-1" });
+	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });
+
+	const kit = requestTestKit({ stations: ["workers", "pantry"] });
+	const databases = createDatabases({ pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], writes });
+	await databases.tick({ requests: kit.handle("workers"), sessions: { send: async () => undefined } }, kit.props("workers"));
+	expect(kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holder: "reviewer" }, { holders: [] }]);
+	expect(await writes.list()).toEqual([]);
 });

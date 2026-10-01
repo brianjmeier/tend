@@ -74,8 +74,9 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		await tick();
 		return kit.standing.find((request) => request.id === `configure-${lease}`)!.outcome;
 	};
+	const held = async (holder = "worker-a") => (await store.list()).find((record) => record.holder === holder);
 	const leave = (sessionId: string) => { standing = standing.filter((holder) => holder.sessionId !== sessionId); };
-	return { kit, clone, databases, tend, tick, mail, reported, leased, env, store, configured, leave, later: (ms: number) => { at += ms; }, playPantry: (step: typeof pantryStep) => { pantryStep = step; } };
+	return { kit, clone, databases, tend, tick, mail, reported, leased, env, store, configured, leave, held, later: (ms: number) => { at += ms; }, playPantry: (step: typeof pantryStep) => { pantryStep = step; } };
 };
 
 /** Pantry's two moves: ask Workers to configure, then answer the lease with what Workers wrote. */
@@ -256,7 +257,7 @@ describe("putting the clone back", () => {
 		expect(await s.env()).toBe("SUPABASE_URL=http://127.0.0.1:9999\n");
 	});
 
-	test("a second lease keeps the first one's priors", async () => {
+	test("a second lease never replaces the baseline the first one took", async () => {
 		const s = await setup();
 		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://127.0.0.1:54321\n");
 		await s.leased();
@@ -289,56 +290,85 @@ describe("putting the clone back", () => {
 	});
 });
 
-describe("recording the undo ahead of the write", () => {
-	test("a configure that stopped after recording its undo but before touching .env leaves a pending record a release treats as nothing", async () => {
-		const s = await setup([], undefined, (store) => ({ ...store, put: async (writes) => {
-			await store.put(writes);
-			if (writes.isPending) throw new Error("The daemon stopped.");
-		} }));
+describe("the clone's baseline", () => {
+	const stopsOnPut = (isStopping: () => boolean) => (store: DatabaseWritesStore): DatabaseWritesStore => ({
+		...store,
+		put: async (record) => {
+			await store.put(record);
+			if (isStopping()) throw new Error("The daemon stopped.");
+		},
+	});
+
+	test("a configure that stopped after taking the baseline but before the first write leaves the file as it was", async () => {
+		let isStopping = true;
+		const s = await setup([], undefined, stopsOnPut(() => isStopping));
 		await writeFile(join(s.clone, ".env"), "OTHER=1\n\n");
 		expect(await s.configured("l-1")).toMatchObject({ state: "refused", refusal: "The daemon stopped." });
-		expect(await s.store.of("worker-a")).toMatchObject({ lease: "l-1", isPending: true });
+		isStopping = false;
+		expect(await s.held()).toMatchObject({ lease: "l-1", isLeased: true, hadFile: true });
 		await s.databases.release(s.tend.requests, "worker-a");
 		expect(await s.env()).toBe("OTHER=1\n\n");
-		expect(await s.store.of("worker-a")).toBeUndefined();
+		expect(await s.held()).toBeUndefined();
 	});
 
-	test("a configure that stopped after writing .env but before confirming is still undone on release", async () => {
-		const hasLanded = async (clone: string) => (await readFile(join(clone, ".env"), "utf8").catch(() => "")).includes("# tend pantry lease");
-		const s = await setup([], undefined, (store) => ({ ...store, put: async (writes) => {
-			if (await hasLanded(writes.cwd)) throw new Error("The daemon stopped.");
-			await store.put(writes);
-		} }));
-		expect(await s.configured("l-1")).toMatchObject({ state: "refused", refusal: "The daemon stopped." });
-		expect(await s.env()).toContain("# tend pantry lease l-1");
-		await s.databases.release(s.tend.requests, "worker-a");
-		expect(await isGone(join(s.clone, ".env"))).toBe(true);
-	});
-
-	test("a configure whose write fails puts the earlier lease's record back, so a release still undoes it", async () => {
-		const s = await setup();
+	test("a re-lease cut short after its record, or by a write that fails, still puts the clone back to what it was before Pantry", async () => {
+		let isStopping = false;
+		const s = await setup([], undefined, stopsOnPut(() => isStopping));
 		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://127.0.0.1:54321\n");
 		await s.leased();
+		isStopping = true;
+		expect(await s.configured("l-2")).toMatchObject({ state: "refused", refusal: "The daemon stopped." });
+		isStopping = false;
+		expect(await s.env()).toContain("# tend pantry lease l-1");
 		await chmod(join(s.clone, ".env"), 0o400);
-		expect(await s.configured("l-2")).toMatchObject({ state: "refused" });
+		expect(await s.configured("l-3")).toMatchObject({ state: "refused" });
 		await chmod(join(s.clone, ".env"), 0o600);
 		await s.databases.release(s.tend.requests, "worker-a");
 		expect(await s.env()).toBe("SUPABASE_URL=http://127.0.0.1:54321\n");
 	});
 });
 
-describe("a holder that no longer stands", () => {
-	test("Workers gives its leases back and forgets its record once it has left", async () => {
-		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: await scratch(), repository: "monorepo" }]);
+describe("every loop pass", () => {
+	test("a clone that will not go back is tried again each pass, says so on its holder's card after three, and recovers", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "OTHER=1\n");
+		await s.leased();
+		await chmod(join(s.clone, ".env"), 0o400);
+		await s.databases.release(s.tend.requests, "worker-a");
+		await s.tick();
+		expect(s.databases.chips(s.kit.props("workers").asked).get("worker-a")).toBeUndefined();
+		await s.tick();
+		expect(await s.held()).toMatchObject({ isLeased: false, failures: 3 });
+		expect(s.databases.chips(s.kit.props("workers").asked).get("worker-a")).toContain("needs you: its clone's .env would not go back");
+		expect(s.reported).toHaveLength(3);
+		await chmod(join(s.clone, ".env"), 0o600);
+		await s.tick();
+		expect(await s.env()).toBe("OTHER=1\n");
+		expect(await s.held()).toBeUndefined();
+		expect(s.databases.chips(s.kit.props("workers").asked).get("worker-a")).toBeUndefined();
+	});
+
+	test("a clone that no longer exists drops its record", async () => {
+		const s = await setup();
+		await s.leased();
+		await rm(s.clone, { recursive: true, force: true });
+		await s.tick();
+		expect(await s.held()).toBeUndefined();
+	});
+
+	test("a holder that left gives its leases back and its clone goes back, then the record is forgotten", async () => {
+		const reviewer = await scratch();
+		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: reviewer, repository: "monorepo" }]);
 		await s.kit.handle("pantry").open({ id: "configure-l-9", to: "workers", kind: "configure", input: { lease: "l-9", holder: { station: "prs", sessionId: "reviewer" }, connect: CONNECT } });
 		await s.tick();
-		expect(await s.store.of("reviewer")).toMatchObject({ lease: "l-9", isPending: false });
+		expect(await s.held("reviewer")).toMatchObject({ clone: reviewer, lease: "l-9", isLeased: true });
 		await s.tick();
 		expect(s.kit.props("pantry").requests.filter((request) => request.kind === "release")).toEqual([]);
 		s.leave("reviewer");
 		await s.tick();
 		expect(s.kit.props("pantry").requests.filter((request) => request.kind === "release").map((request) => request.input)).toEqual([{ holder: "reviewer" }]);
-		expect(await s.store.of("reviewer")).toBeUndefined();
+		expect(await isGone(join(reviewer, ".env"))).toBe(true);
+		expect(await s.held("reviewer")).toBeUndefined();
 	});
 });
 

@@ -1,11 +1,11 @@
 // database-config.ts — a clone pointed at a Pantry database, and the gate
 // that keeps that pointing out of its commits. The write is the adapter's
 // keys in its env file, every other line kept, under one marker line naming
-// the lease, and a record of what it changed so a release puts the file back;
+// the lease, and the clone's baseline so ending a lease puts the file back;
 // the gate reads the Worker's diff for a local `project_id` or
 // port in `supabase/config.toml`, or a changed adapter key in a tracked file.
 
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DatabaseAdapter } from "./database-adapters";
@@ -26,77 +26,82 @@ const readOrMissing = async (path: string): Promise<string | undefined> => {
 	}
 };
 
-/** What Pantry changed in one clone's env file, so a release undoes exactly that:
- *  each key's lines before Pantry wrote it (none when absent) and the line it wrote.
- *  A pending record is written before the file; the file may never have changed. */
-export type DatabaseWrites = {
-	cwd: string;
+/** A clone's env file as Pantry first found it — each adapter key's lines
+ *  (none when absent) and whether the file was there — and the lines Pantry
+ *  wrote for each key on its last two configures: a re-lease cut short
+ *  leaves either in the file. Taken once per clone, before the first write. */
+export type CloneBaseline = {
+	clone: string;
 	file: string;
-	lease: string;
-	didCreateFile: boolean;
-	isPending: boolean;
-	keys: Record<string, { prior: string[]; written: string }>;
+	hadFile: boolean;
+	keys: Record<string, { original: string[]; written: string[] }>;
 };
 
-/** The env file one configure would write, and the record that undoes it, still pending. */
-export type DatabaseConfigPlan = { path: string; text: string; configured: Configured; writes: DatabaseWrites };
+/** The env file one configure writes, and the baseline that undoes every configure so far. */
+export type DatabaseConfigPlan = { path: string; text: string; configured: Configured; baseline: CloneBaseline };
 
-const markerOf = (lease: string): string => `${MARKER} ${lease}`;
 const linesOf = (lines: readonly string[], key: string): string[] => lines.filter((line) => keyOf(line) === key);
-const isStillWritten = (lines: readonly string[], key: string, written: string): boolean => {
+const isPantrys = (lines: readonly string[], key: string, written: readonly string[]): boolean => {
 	const held = linesOf(lines, key);
-	return held.length === 1 && held[0] === written;
+	return held.length === 1 && written.includes(held[0]!);
 };
-const hasLanded = (lines: readonly string[], writes: DatabaseWrites): boolean => !writes.isPending || lines.includes(markerOf(writes.lease));
 
-/** The adapter's keys for `lease` in the clone at `root`: earlier values of
- *  those keys and earlier marker lines go, everything else stays. `earlier`
- *  is what an earlier lease wrote here, so its priors carry over. */
-export const planDatabaseConfig = async (root: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, earlier?: DatabaseWrites): Promise<DatabaseConfigPlan> => {
-	const path = join(root, adapter.file);
+/** The adapter's keys for `lease` in `clone`: earlier values of those keys and
+ *  earlier marker lines go, everything else stays. `baseline` is the clone's
+ *  from an earlier configure; without one, this configure takes it. */
+export const planDatabaseConfig = async (clone: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, baseline?: CloneBaseline): Promise<DatabaseConfigPlan> => {
+	const path = join(clone, adapter.file);
 	const before = await readOrMissing(path);
 	const lines = (before ?? "").split("\n");
-	const carried = earlier !== undefined && hasLanded(lines, earlier) ? earlier : undefined;
 	const owned = new Set<string>(adapter.keys);
 	const isKept = (line: string): boolean => !line.startsWith(MARKER) && !owned.has(keyOf(line) ?? "");
 	const kept = lines.filter(isKept);
 	while (kept.length > 0 && kept[kept.length - 1]!.trim() === "") kept.pop();
 	const values = adapter.values(connect);
 	const writtenOf = (key: string): string => `${key}=${values[key as keyof typeof values]}`;
-	const priorOf = (key: string): string[] => {
-		const previous = carried?.keys[key];
-		return previous !== undefined && isStillWritten(lines, key, previous.written) ? previous.prior : linesOf(lines, key);
+	const keyBaseline = (key: string) => {
+		const earlier = baseline?.keys[key];
+		return { original: earlier?.original ?? linesOf(lines, key), written: [...(earlier?.written ?? []).slice(-1), writtenOf(key)] };
 	};
-	const written = [markerOf(lease), ...adapter.keys.map(writtenOf)];
-	const keys = Object.fromEntries(adapter.keys.map((key) => [key, { prior: priorOf(key), written: writtenOf(key) }]));
+	const written = [`${MARKER} ${lease}`, ...adapter.keys.map(writtenOf)];
 	return {
 		path,
 		text: `${[...kept, ...(kept.length === 0 ? [] : [""]), ...written].join("\n")}\n`,
 		configured: { file: adapter.file, keys: [...adapter.keys] },
-		writes: { cwd: root, file: adapter.file, lease, didCreateFile: carried?.didCreateFile ?? before === undefined, isPending: true, keys },
+		baseline: { clone, file: adapter.file, hadFile: baseline?.hadFile ?? before !== undefined, keys: Object.fromEntries(adapter.keys.map((key) => [key, keyBaseline(key)])) },
 	};
 };
 
 export const writeDatabaseConfig = (plan: DatabaseConfigPlan): Promise<void> => writeFile(plan.path, plan.text, { mode: 0o600 });
 
-/** Undo what `writes` records: each key Pantry wrote and nobody changed since
- *  goes back to its prior lines, Pantry's marker goes, and a file Pantry
- *  created is deleted when nothing else is left in it. A pending record whose
- *  write never landed changes nothing. */
-export const restoreDatabaseConfig = async (writes: DatabaseWrites): Promise<void> => {
-	const path = join(writes.cwd, writes.file);
+/** Where a recorded clone stands: gone, carrying Pantry's marker, or without it. */
+export const cloneStateOf = async (baseline: CloneBaseline): Promise<"missing" | "marked" | "clean"> => {
+	const isThere = await stat(baseline.clone).then(() => true, (error: unknown) => {
+		if (isMissing(error)) return false;
+		throw error;
+	});
+	if (!isThere) return "missing";
+	const text = await readOrMissing(join(baseline.clone, baseline.file));
+	return (text ?? "").split("\n").some((line) => line.startsWith(MARKER)) ? "marked" : "clean";
+};
+
+/** Put the clone back to its baseline: each key still holding a line Pantry
+ *  wrote gets its original lines back (a key someone edited since is left
+ *  alone), Pantry's marker goes, and a file Pantry created is deleted when
+ *  nothing else is left in it. */
+export const restoreDatabaseConfig = async (baseline: CloneBaseline): Promise<void> => {
+	const path = join(baseline.clone, baseline.file);
 	const text = await readOrMissing(path);
 	if (text === undefined) return;
 	const lines = text.split("\n");
-	if (!hasLanded(lines, writes)) return;
-	const isRestored = (key: string): boolean => isStillWritten(lines, key, writes.keys[key]!.written);
-	const restored = new Set(Object.keys(writes.keys).filter(isRestored));
+	const isRestored = (key: string): boolean => isPantrys(lines, key, baseline.keys[key]!.written);
+	const restored = new Set(Object.keys(baseline.keys).filter(isRestored));
 	const back = lines.filter((line) => !line.startsWith(MARKER)).flatMap((line) => {
 		const key = keyOf(line) ?? "";
-		return restored.has(key) ? writes.keys[key]!.prior : [line];
+		return restored.has(key) ? baseline.keys[key]!.original : [line];
 	});
 	while (back.length > 0 && back[back.length - 1]!.trim() === "") back.pop();
-	if (writes.didCreateFile && back.length === 0) {
+	if (!baseline.hadFile && back.length === 0) {
 		await rm(path, { force: true });
 		return;
 	}

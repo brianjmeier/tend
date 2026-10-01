@@ -1,91 +1,96 @@
-// database-writes.ts — what Pantry's configure changed in each holder's clone,
-// kept in Workers' private state beside its roster (never inside the clone),
-// so whichever station's session lets the clone go can put its env file back
-// the way Pantry found it. The record is written ahead of the file.
+// database-writes.ts — each clone Pantry's configure has touched, by its
+// canonical path: the baseline that puts its env file back (taken once,
+// before the first write), the holder and lease that stand on it, and how
+// often putting it back has failed. Workers is the one writer, in its private
+// state beside its roster (never inside the clone); PRs only reads it, to put
+// a lane's clone back before its own clone cleanup decides.
+
+import { realpath } from "node:fs/promises";
 
 import type { DatabaseAdapter } from "./database-adapters";
-import { planDatabaseConfig, restoreDatabaseConfig, writeDatabaseConfig, type DatabaseWrites } from "./database-config";
+import { planDatabaseConfig, restoreDatabaseConfig, writeDatabaseConfig, type CloneBaseline } from "./database-config";
 import { isRecord } from "./decode";
 import type { Configured, DatabaseConnect } from "./pantry-protocol";
 import { listShapeOf } from "./private-list";
 import { createPrivateList, defaultRosterRoot } from "./worker-roster";
 import type { WorkflowProfile } from "./workflow-profile";
 
-/** One holder's writes, and when Workers made them (ms). */
-export type HeldWrites = DatabaseWrites & { holder: string; configuredAt: number };
+/** One clone's record. `isLeased` turns false when its lease ends; Workers
+ *  then puts the clone back and forgets the record. */
+export type CloneRecord = CloneBaseline & {
+	holder: string;
+	lease: string;
+	isLeased: boolean;
+	/** When Workers last configured it (ms): a renew asked earlier says nothing about this lease. */
+	configuredAt: number;
+	/** Consecutive failed attempts to put it back, and the last reason. */
+	failures: number;
+	failure?: string;
+};
 
-export type DatabaseWritesStore = {
-	list(): Promise<HeldWrites[]>;
-	of(holder: string): Promise<HeldWrites | undefined>;
-	put(writes: HeldWrites): Promise<void>;
-	drop(holder: string): Promise<void>;
+export type DatabaseWritesReader = { list(): Promise<CloneRecord[]> };
+
+export type DatabaseWritesStore = DatabaseWritesReader & {
+	of(clone: string): Promise<CloneRecord | undefined>;
+	put(record: CloneRecord): Promise<void>;
+	drop(clone: string): Promise<void>;
 };
 
 const STATE_ERROR = "Workers' record of Pantry's writes is not private owned state.";
 const SHAPE_ERROR = "Workers' record of Pantry's writes is not readable.";
 
 const isText = (value: unknown): value is string => typeof value === "string";
-const isKeyWrite = (value: unknown): boolean =>
-	isRecord(value) && isText(value.written) && Array.isArray(value.prior) && value.prior.every(isText);
+const isLines = (value: unknown): boolean => Array.isArray(value) && value.every(isText);
+const isKeyBaseline = (value: unknown): boolean => isRecord(value) && isLines(value.original) && isLines(value.written);
 
-const heldWrites = (value: unknown): HeldWrites => {
+const cloneRecord = (value: unknown): CloneRecord => {
 	if (
-		!isRecord(value) || !isText(value.holder) || typeof value.configuredAt !== "number" || !isText(value.cwd) || !isText(value.file) ||
-		!isText(value.lease) || typeof value.didCreateFile !== "boolean" || typeof value.isPending !== "boolean" || !isRecord(value.keys) || !Object.values(value.keys).every(isKeyWrite)
+		!isRecord(value) || !isText(value.clone) || !isText(value.file) || typeof value.hadFile !== "boolean" || !isRecord(value.keys) ||
+		!Object.values(value.keys).every(isKeyBaseline) || !isText(value.holder) || !isText(value.lease) || typeof value.isLeased !== "boolean" ||
+		typeof value.configuredAt !== "number" || typeof value.failures !== "number" || (value.failure !== undefined && !isText(value.failure))
 	) {
 		throw new Error(SHAPE_ERROR);
 	}
-	return value as HeldWrites;
+	return value as CloneRecord;
 };
 
 export const createDatabaseWrites = ({ root }: { root: string }): DatabaseWritesStore => {
 	const list = createPrivateList({
 		root,
 		name: "database-writes.json",
-		key: "writes",
-		decode: listShapeOf("writes", heldWrites, (writes) => writes.holder, SHAPE_ERROR),
-		item: heldWrites,
+		key: "clones",
+		decode: listShapeOf("clones", cloneRecord, (record) => record.clone, SHAPE_ERROR),
+		item: cloneRecord,
 		stateError: STATE_ERROR,
 		shapeError: SHAPE_ERROR,
 	});
-	const without = (items: HeldWrites[], holder: string): HeldWrites[] => items.filter((writes) => writes.holder !== holder);
+	const without = (items: CloneRecord[], clone: string): CloneRecord[] => items.filter((record) => record.clone !== clone);
 	return {
 		list: list.read,
-		of: async (holder) => (await list.read()).find((writes) => writes.holder === holder),
-		put: (writes) => list.mutate((items) => ({ items: [...without(items, writes.holder), writes], result: undefined })),
-		drop: (holder) => list.mutate((items) => ({ items: without(items, holder), result: undefined })),
+		of: async (clone) => (await list.read()).find((record) => record.clone === clone),
+		put: (record) => list.mutate((items) => ({ items: [...without(items, record.clone), record], result: undefined })),
+		drop: (clone) => list.mutate((items) => ({ items: without(items, clone), result: undefined })),
 	};
 };
 
-/** The one record every station reads: Workers' state root. */
+/** The one record: Workers' state root. */
 export const databaseWritesOf = (profile: WorkflowProfile, environment: Readonly<Record<string, string | undefined>> = process.env): DatabaseWritesStore =>
 	createDatabaseWrites({ root: defaultRosterRoot(environment, profile.state.namespace("workers")) });
 
-/** Point `holder`'s clone at a database: the undo is recorded pending, the env file written, then the record confirmed. */
+/** A checkout by the path it really stands at, so a clone is one record whoever holds it. */
+export const canonicalClone = (cwd: string): Promise<string> => realpath(cwd).catch(() => cwd);
+
+/** Point `holder`'s clone at a database (Workers only): the record — its
+ *  baseline taken now if the clone has none — is written before the env file. */
 export const configureClone = async (store: DatabaseWritesStore, holder: string, cwd: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, at: number): Promise<Configured> => {
-	const earlier = await store.of(holder);
-	const plan = await planDatabaseConfig(cwd, adapter, lease, connect, earlier?.cwd === cwd ? earlier : undefined);
-	await store.put({ ...plan.writes, holder, configuredAt: at });
-	try {
-		await writeDatabaseConfig(plan);
-	} catch (error) {
-		if (earlier === undefined) await store.drop(holder);
-		else await store.put(earlier);
-		throw error;
-	}
-	await store.put({ ...plan.writes, isPending: false, holder, configuredAt: at });
+	const clone = await canonicalClone(cwd);
+	const plan = await planDatabaseConfig(clone, adapter, lease, connect, await store.of(clone));
+	await store.put({ ...plan.baseline, holder, lease, isLeased: true, configuredAt: at, failures: 0 });
+	await writeDatabaseConfig(plan);
 	return plan.configured;
 };
 
-/** `holder`'s clone put back the way Pantry's configure found it. The record
- *  stays for Workers, which gives the lease back and then forgets it. */
-export const putCloneBack = async (store: DatabaseWritesStore, holder: string): Promise<void> => {
-	const writes = await store.of(holder);
-	if (writes !== undefined) await restoreDatabaseConfig(writes);
-};
-
-/** `holder`'s clone put back, and its record forgotten. */
-export const restoreClone = async (store: DatabaseWritesStore, holder: string): Promise<void> => {
-	await putCloneBack(store, holder);
-	await store.drop(holder);
+/** Every clone `holder` stands on, put back to its baseline. Reads the record only. */
+export const putClonesBack = async (records: DatabaseWritesReader, holder: string): Promise<void> => {
+	for (const record of (await records.list()).filter((candidate) => candidate.holder === holder)) await restoreDatabaseConfig(record);
 };
