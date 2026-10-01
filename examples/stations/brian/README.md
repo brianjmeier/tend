@@ -11,6 +11,7 @@ The live setup is managed separately; this directory contains only sanitized sou
 - `stations/prs/`: one shared pull-request store, reviews, fixing, and PR list/detail views.
 - `stations/shells/`: shell sessions on the Work machine.
 - `stations/tunnels/`: local forwarding; a devbox Worker asks for a port through Workers' `requestTunnel`.
+- `stations/pantry/`: the databases Workers use; a Worker asks for one through Workers' `database`.
 - `lib/`: shared workflow policy, process management, GitHub access, and durable state.
 - `docs/`: selected workflow and board reference notes.
 

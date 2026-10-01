@@ -23,6 +23,14 @@ test("the Retrospective station collects a self-contained source snapshot: its v
   }
 })
 
+test("the Pantry station collects a self-contained source snapshot: its kind, its pool and the shared protocol", async () => {
+  const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "pantry"))
+  const files = new Set(snapshot.files.map(file => file.path))
+  for (const own of ["tend.station.ts", "tend.view.tsx", "station.ts", "pool.ts", "store.ts", "view.ts", "presentation.ts", "kinds/supabase.ts", "lib/pantry-protocol.ts", "lib/request-pass.ts"]) {
+    expect(files.has(own)).toBe(true)
+  }
+})
+
 for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "day"]) {
   test(`${name} carries the shared Pi adapter and model cache in its transfer`, async () => {
     const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", name))

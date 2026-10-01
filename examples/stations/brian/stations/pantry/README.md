@@ -1,0 +1,44 @@
+# Pantry
+
+Keeps the databases Workers eat from (`backlog/pantry/design.md`). A Worker
+calls Workers' `database` tool; Workers opens a `lease` request here; Pantry
+reuses the shared Supabase instance of the same schema or starts one from
+its own workdir, asks Workers back with a `configure` request (the clone's
+owner writes the clone's `.env` through the repository's adapter), and
+answers the lease with the connect info.
+
+- **Instances** run from `~/.local/state/tend/pantry/instances/<id>/supabase`,
+  a copy of the asking clone's `supabase/` with `project_id = "pantry-<id>"`
+  and the port block `55000 + 100·n`. Started with
+  `supabase start --workdir … -x studio,meta,inbucket,analytics,vector,imgproxy`,
+  then `docker update --restart=no`: nothing Pantry starts comes back by itself.
+- **Sharing** is by digest: `config.toml` less `project_id` and ports, the
+  migrations, the seed files `[db.seed]` names, and the functions.
+- **Leases** are `shared` (one instance per digest) or `isolated` (its own
+  instance, dropped with the lease). One lease per holder and mode.
+- **Cap** — at most `maxInstances` (15) running; past it a lease waits in
+  line (the Worker's card says so) and is refused after 10 minutes. An idle
+  shared instance is stopped to make room.
+- **Generations** — a shared instance whose holders all left is reset
+  (`supabase db reset`) before the next holder is let in.
+- **Putting away** — an idle shared instance stops after 30 minutes and its
+  data goes after a day; an isolated one goes with its lease. A lease nobody
+  renews for 30 minutes goes (Workers renews its standing holders every 10).
+- **Strays** — Supabase stacks Pantry did not start are listed with a Stop
+  press (the person's; their data stays). Nothing is stopped automatically.
+
+Requests read: `lease`, `release`, `renew`, from the Workers station only;
+anything else is refused. Pantry must run on the same daemon as Workers — a
+request reaches only stations on its own daemon.
+
+## Settings
+
+- `machine` — where Pantry runs: the machine Workers runs on.
+- `maxInstances` — most databases running at once (default 15).
+- `exclude` — Supabase containers left out of every database.
+- `cli` — the Supabase CLI Pantry runs (default `supabase` on the daemon's PATH).
+
+Turn on Workers' `pantry` switch once Pantry is installed: it adds the
+`database`/`releaseDatabase` tools, the `worker-databases` skill and the
+`supabase` PATH shim, and makes `done` refuse a diff that carries a local
+`project_id`/port or a Pantry-written key.
