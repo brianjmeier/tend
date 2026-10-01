@@ -3,7 +3,10 @@
  * `docker compose up` in the checkout runs outside the Worker's process
  * group, so archive never reached it: seven stacks of a dozen containers
  * outlived their Workers on the devbox, and Docker re-created their mount
- * points as root after the clone was gone.
+ * points as root after the clone was gone. A project label is not an
+ * owner, though — Supabase's `project_id` and Compose's default name
+ * (`checkout`) repeat across clones — so a stack goes whole only when
+ * nothing of it reaches into another place the person works in.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -11,21 +14,33 @@ import { describe, expect, test } from "bun:test";
 import type { ManagedCommandOptions, ManagedCommandRunner } from "./managed-command";
 import { releaseServicesIn } from "./clone-services";
 
-const SLOT = "/state/workers/workspaces/slot-a";
+const HOME = "/home/brian";
+const SLOT = `${HOME}/.local/state/tend/workers/workspaces/slot-a`;
+const OTHER = `${HOME}/.local/state/tend/workers/workspaces/slot-b`;
 
-type Container = { id: string; mounts: string[]; labels?: Record<string, string> };
+type Container = { id: string; binds?: string[]; volumes?: string[]; labels?: Record<string, string> };
 
-const docker = (containers: Container[], resources: Record<string, string[]> = {}) => {
+const docker = (containers: Container[], resources: Record<string, string[]> = {}, inspectExit = 0) => {
 	const calls: string[][] = [];
+	const standing = new Set(containers.map((each) => each.id));
 	const runner: ManagedCommandRunner = {
 		run: async (argv: readonly string[], _options?: ManagedCommandOptions) => {
 			calls.push([...argv]);
 			const [, verb, ...rest] = argv;
 			if (verb === "ps") return { exitCode: 0, stdout: containers.map((each) => each.id).join("\n"), stderr: "" };
 			if (verb === "inspect") {
-				const asked = containers.filter((each) => rest.includes(each.id));
-				return { exitCode: 0, stdout: JSON.stringify(asked.map((each) => ({ Id: each.id, Mounts: each.mounts.map((Source) => ({ Source })), Config: { Labels: each.labels ?? null } }))), stderr: "" };
+				const asked = containers.filter((each) => rest.includes(each.id) && standing.has(each.id));
+				return {
+					exitCode: inspectExit,
+					stdout: JSON.stringify(asked.map((each) => ({
+						Id: each.id,
+						Mounts: [...(each.binds ?? []).map((Source) => ({ Type: "bind", Source })), ...(each.volumes ?? []).map((Name) => ({ Type: "volume", Name, Source: `/var/lib/docker/volumes/${Name}/_data` }))],
+						Config: { Labels: each.labels ?? null },
+					}))),
+					stderr: inspectExit === 0 ? "" : "Error: No such object: gone",
+				};
 			}
+			if (verb === "rm") for (const id of rest.filter((word) => word !== "-f")) standing.delete(id);
 			if ((verb === "volume" || verb === "network") && rest[0] === "ls") {
 				const filter = rest[rest.indexOf("--filter") + 1]!;
 				return { exitCode: 0, stdout: (resources[`${verb} ${filter}`] ?? []).join("\n"), stderr: "" };
@@ -36,41 +51,73 @@ const docker = (containers: Container[], resources: Record<string, string[]> = {
 	return { runner, calls, removals: () => calls.filter((call) => call.includes("rm")).map((call) => call.join(" ")) };
 };
 
+const supabase = (id: string) => ({ "com.docker.compose.project": id, "com.supabase.cli.project": id });
+const resourcesOf = (id: string) => ({
+	[`volume label=com.supabase.cli.project=${id}`]: [`supabase_db_${id}`],
+	[`network label=com.supabase.cli.project=${id}`]: [`supabase_network_${id}`],
+});
+
 describe("releasing what runs in a clone", () => {
-	test("takes down every project that mounts something inside the clone — its containers, volumes and network — and nothing else", async () => {
-		const project = { "com.docker.compose.project": "the5432", "com.supabase.cli.project": "the5432" };
+	test("a stack the clone started goes whole — its containers, volumes and network — and system mounts like the docker socket do not make it anyone else's", async () => {
 		const d = docker(
 			[
-				{ id: "db", mounts: [], labels: project },
-				{ id: "studio", mounts: [`${SLOT}/checkout/supabase/snippets`], labels: project },
-				{ id: "other", mounts: ["/state/workers/workspaces/slot-b/checkout/supabase/snippets"], labels: { "com.docker.compose.project": "live" } },
-				{ id: "loose", mounts: [`${SLOT}/checkout/docker/nginx.conf`] },
+				{ id: "db", volumes: ["supabase_db_the5432"], labels: supabase("the5432") },
+				{ id: "studio", binds: [`${SLOT}/checkout/supabase/snippets`], labels: supabase("the5432") },
+				{ id: "vector", binds: ["/var/run/docker.sock"], labels: supabase("the5432") },
+				{ id: "other", binds: [`${OTHER}/checkout/supabase/snippets`], labels: supabase("live") },
+				{ id: "loose", binds: [`${SLOT}/checkout/docker/nginx.conf`] },
 			],
-			{
-				"volume label=com.docker.compose.project=the5432": [],
-				"volume label=com.supabase.cli.project=the5432": ["supabase_db_the5432", "supabase_storage_the5432"],
-				"network label=com.docker.compose.project=the5432": [],
-				"network label=com.supabase.cli.project=the5432": ["supabase_network_the5432"],
-			},
+			resourcesOf("the5432"),
 		);
-		expect(await releaseServicesIn(d.runner, SLOT)).toEqual(["the5432", "loose"]);
+		expect(await releaseServicesIn(d.runner, SLOT, HOME)).toEqual(["the5432", "loose"]);
 		expect(d.removals()).toEqual([
-			"docker rm -f db studio",
-			"docker volume rm supabase_db_the5432 supabase_storage_the5432",
+			"docker rm -f db studio vector",
+			"docker volume rm supabase_db_the5432",
 			"docker network rm supabase_network_the5432",
 			"docker rm -f loose",
 		]);
 	});
 
+	test("a stack another clone or Brian's own checkout started keeps running: only this clone's containers go, and the stack's volumes stay while any of it stands", async () => {
+		const d = docker(
+			[
+				{ id: "db", volumes: ["supabase_db_theo"], labels: supabase("theo") },
+				{ id: "studio", binds: [`${HOME}/dev/theo/supabase/snippets`], labels: supabase("theo") },
+				{ id: "functions", binds: [`${SLOT}/checkout/supabase/functions`], labels: supabase("theo") },
+			],
+			resourcesOf("theo"),
+		);
+		expect(await releaseServicesIn(d.runner, SLOT, HOME)).toEqual(["functions"]);
+		expect(d.removals()).toEqual(["docker rm -f functions"]);
+	});
+
+	test("two clones' `docker compose up` share the project name `checkout`: archiving one leaves the other's containers, volumes and network", async () => {
+		const compose = { "com.docker.compose.project": "checkout" };
+		const d = docker(
+			[
+				{ id: "web-a", binds: [`${SLOT}/checkout/web`], labels: compose },
+				{ id: "web-b", binds: [`${OTHER}/checkout/web`], labels: compose },
+			],
+			{ "volume label=com.docker.compose.project=checkout": ["checkout_data"], "network label=com.docker.compose.project=checkout": ["checkout_default"] },
+		);
+		expect(await releaseServicesIn(d.runner, SLOT, HOME)).toEqual(["web-a"]);
+		expect(d.removals()).toEqual(["docker rm -f web-a"]);
+	});
+
 	test("a slot whose name prefixes another's is not the other slot", async () => {
-		const d = docker([{ id: "twin", mounts: [`${SLOT}-2/checkout/supabase`], labels: { "com.docker.compose.project": "twin" } }]);
-		expect(await releaseServicesIn(d.runner, SLOT)).toEqual([]);
+		const d = docker([{ id: "twin", binds: [`${SLOT}-2/checkout/supabase`], labels: supabase("twin") }]);
+		expect(await releaseServicesIn(d.runner, SLOT, HOME)).toEqual([]);
 		expect(d.removals()).toEqual([]);
 	});
 
+	test("a container that exits between the listing and the inspect does not refuse the archive", async () => {
+		const d = docker([{ id: "studio", binds: [`${SLOT}/checkout/supabase/snippets`], labels: supabase("the5432") }], resourcesOf("the5432"), 1);
+		expect(await releaseServicesIn(d.runner, SLOT, HOME)).toEqual(["the5432"]);
+	});
+
 	test("with no containers, or no docker at all, there is nothing to release", async () => {
-		expect(await releaseServicesIn(docker([]).runner, SLOT)).toEqual([]);
+		expect(await releaseServicesIn(docker([]).runner, SLOT, HOME)).toEqual([]);
 		const absent: ManagedCommandRunner = { run: async () => { throw new Error("docker: command not found"); } };
-		expect(await releaseServicesIn(absent, SLOT)).toEqual([]);
+		expect(await releaseServicesIn(absent, SLOT, HOME)).toEqual([]);
 	});
 });

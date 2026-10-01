@@ -108,10 +108,16 @@ kept clones.
   removal that fails is recorded and the record still goes.
 
 What a Worker started in its clone ends with it. Before either verb touches
-the clone, the hook takes down every Docker project with a container that
-bind-mounts something inside the slot (a `supabase start`, a `docker compose
-up`): its containers, volumes and network, by the Compose or Supabase CLI
-project label (`lib/clone-services.ts`). Docker runs outside the Worker's
+the clone, the hook finds the Docker containers that bind-mount something
+inside the slot (a `supabase start`, a `docker compose up`). A project label
+is not an owner: Supabase's `project_id` and Compose's default name
+(`checkout`) repeat across clones. So a project goes whole (containers,
+volumes and network, by the Compose or Supabase CLI label) only when none of
+its containers binds a path under the home directory outside this clone. A
+stack another clone or the person's own checkout started keeps running, and
+only the containers that reach into this clone go; the project's volumes and
+network go once nothing with its label is left (`lib/clone-services.ts`).
+Docker runs outside the Worker's
 process group, so archiving never reached these; left running, they re-created
 their mount points as root once the clone was gone. A clone another session
 still works in keeps its services. A teardown that fails refuses the archive,

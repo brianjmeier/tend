@@ -6,6 +6,7 @@
    spare protocol (workspace-spares.ts) are re-exported or reached from here. */
 import { createHash, randomUUID } from "node:crypto";
 import { readdir, rename, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
@@ -223,14 +224,14 @@ export const createManagedWorkspaces = ({
 	const size = async (slotInput: string): Promise<number> => {
 		const owned = await ownedRoot();
 		const destination = inside(owned.path, join(owned.path, validSlot(slotInput)));
-		const usage = await runChecked(runner, ["du", "-sk", destination], { cwd: owned.path, source: "workers.clone-size" });
+		const usage = await runChecked(runner, ["du", "-sk", destination], { cwd: owned.path, timeoutMs: 5_000, source: "workers.clone-size" });
 		return Number.parseInt(usage, 10) * 1024;
 	};
 
 	const release = async (slotInput: string): Promise<string[]> => {
 		if (!UUID_SLOT.test(slotInput)) return [];
 		const owned = await ownedRoot();
-		return releaseServicesIn(runner, inside(owned.path, join(owned.path, validSlot(slotInput))));
+		return releaseServicesIn(runner, inside(owned.path, join(owned.path, validSlot(slotInput))), homedir());
 	};
 
 	return {
