@@ -1,6 +1,6 @@
 // station.ts — the station: the store's one activation, the loop, the actions, and the reports' way in. Imports everything to its left.
 //
-//   facts ← memory ← rules ← briefs ← lanes ← view ← landing ← store ← published ← report ← io ← station
+//   facts ← memory ← rules ← briefs ← lanes ← view ← landing ← store ← published ← report ← io ← checks ← station
 //   (each file imports only from the ones to its left)
 
 import { dirname, join } from "node:path";
@@ -24,6 +24,8 @@ import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
 import { settingsOf } from "./lib/prs-settings";
 import { activationOf } from "./lib/lane-session";
 import { githubRunnerOf, tendIoOf, type Activation, type PrsTend } from "./io";
+import { runChecked } from "./lib/managed-command";
+import { CHECKS_FIELDS, prChecksWidgets } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
 import type { Mode, Report } from "./memory";
@@ -80,6 +82,10 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	   (the daemon's sessions as of now): the Io reads the latest, never the
 	   one it was built with, or every session would soon read as departed. */
 	const { current, set } = activationOf<Activation>("PRs");
+	const checks = prChecksWidgets(
+		{ read: (input) => current().tend.board.read(input), patch: (input) => current().tend.board.patch(input) },
+		(pr) => runChecked(githubRunnerOf(current().tend), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
+	);
 
 	let store: Store | null = null;
 	const storeOf = async (tend: PrsTend, ctx: StationProps): Promise<Store> => {
@@ -180,6 +186,9 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND, CLEAR_LAND], "Pull Requests"));
 				await standing.tick();
 				await quietly(publish(standing));
+				for (const failure of await checks.tick(Date.now(), standing.listed())) {
+					console.warn(`[prs] the checks widget on session ${failure.place.session} could not be drawn: ${failure.why}`);
+				}
 				await tend.draw(drawOf(standing));
 			},
 		},

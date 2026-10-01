@@ -15,6 +15,8 @@ import { GitHubRateLimited, makeStore } from "../store"
 import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
+import { memoryBoard } from "../lib/memory-board"
+import { PR_BOARD, prChecksWidgets } from "../checks"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
@@ -116,6 +118,20 @@ const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt:
   if (ask === undefined) return []
   const askedAt = ask.beforeMyReview ? myReviewedAt - MINUTE_MS : ask.at ?? now - 5 * MINUTE_MS
   return [{ author: { login: loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) }, body: ask.words ?? `@${dev} re-review`, createdAt: iso(askedAt) }]
+}
+
+/** GitHub's checks at a pull request's head, as `gh pr view --json headRefOid,statusCheckRollup` answers them. */
+const checksAnswerOf = (pull: WorldPull): string => {
+  const ci = pull.ci ?? "green"
+  const run = (name: string, status: string, conclusion: string) => ({ __typename: "CheckRun", workflowName: "CI", name, status, conclusion, startedAt: "2026-09-11T11:00:00Z" })
+  const failing = (pull.failingChecks ?? ["test"]).map((name) => run(name, "COMPLETED", "FAILURE"))
+  const rollup = {
+    green: [run("build", "COMPLETED", "SUCCESS"), run("test", "COMPLETED", "SUCCESS")],
+    failing: [run("build", "COMPLETED", "SUCCESS"), ...failing],
+    running: [run("build", "COMPLETED", "SUCCESS"), run("test", "IN_PROGRESS", "")],
+    unknown: [],
+  }[ci]
+  return JSON.stringify({ headRefOid: pull.head ?? headOf(pull.number), statusCheckRollup: rollup })
 }
 
 /** `hold`: the reviewer holds the review for Brian; `why` its reason either way. */
@@ -370,6 +386,17 @@ export const tendOf = async (world: World) => {
   await store.load()
   await store.refresh()
 
+  const boards = memoryBoard()
+  let checksReads = 0
+  const checks = prChecksWidgets(boards.board, async (number) => {
+    checksReads += 1
+    return checksAnswerOf(pull(number))
+  })
+  const tickStation = async () => {
+    await store.tick()
+    await checks.tick(nowMs, store.listed())
+  }
+
   const file = (session: string, report: Report) => { mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }]) }
   const currentHead = (number: number) => pull(number).head ?? headOf(number)
   const subjectOf = (session: string): number => {
@@ -385,13 +412,17 @@ export const tendOf = async (world: World) => {
     now: () => nowMs,
     tick: async () => {
       nowMs += 4 * MINUTE_MS
-      await store.tick()
+      await tickStation()
     },
     /** The next tick, half a minute on: sooner than GitHub is read again, so the snapshot is the one the last tick acted on. */
     tickSoon: async () => {
       nowMs += MINUTE_MS / 2
-      await store.tick()
+      await tickStation()
     },
+    /** The HTML shapes on a conversation's PR board, as the person sees them there. */
+    widgetsOn: (session: string) => boards.shapesOn(session, PR_BOARD).flatMap((shape) => (shape.kind === "html" ? [{ id: shape.id, html: shape.html }] : [])),
+    /** How many times the checks were read off GitHub. */
+    checksReads: () => checksReads,
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
     /** What happens out in the world while GitHub is still answering the next read. */
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },

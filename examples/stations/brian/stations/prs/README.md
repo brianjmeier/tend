@@ -9,7 +9,7 @@ and the worker's own word on whether its work landed or held, and why.
 ## The files, in one direction
 
 ```
-facts ← memory ← rules ← briefs ← lanes ← view ← store ← mailbox ← report ← io ← station
+facts ← memory ← rules ← briefs ← lanes ← view ← store ← mailbox ← report ← io ← checks ← station
 ```
 
 Each file imports only from the ones to its left. `memory`, `rules`, `lanes`
@@ -274,6 +274,24 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   worker delegation and the sessions API, the mailbox and the ledger. The
   store is built once, but every activation brings a fresh `ctx`, so the Io
   reads the latest through `current`, never the one it was built with.
+- **checks.ts** — the PR-checks monitor and its widget, built on
+  [`lib/board-widget`](../../lib/board-widget.ts) (Brian, 2026-10-01: a
+  stateful board widget is a prebuilt monitor and widget pair, no agent in
+  the loop). Every tick, each open PR's conversations on the board (the
+  `memory.sessions` of both sides, `offBoard` ones skipped) get one HTML
+  shape, `pr-checks`, on their `pr` board — the board is started if the
+  conversation has none. One `gh pr view <n> --json
+  headRefOid,statusCheckRollup` per PR per due tick, under the shared budget,
+  serves every conversation of that PR: the state word and dot (`running` ·
+  `green` · `red` · `no checks`), the counts, a bar, the head and `live · PR
+  checks · updated HH:MM UTC`. A read is due every minute while checks run,
+  every two while none are reported, every ten once settled, and at once
+  when the head moves; a failed read says `unavailable`, the reason and the
+  last good time, never the old counts. The widget lands at the board's
+  top-left once and is only ever rewritten in place after (`set` of its
+  `html`), so a moved widget stays moved; one a hand removed comes back on
+  the next due tick, and a hand-edit of its HTML lasts until then. A merged
+  or closed PR's widget is no longer refreshed.
 - **station.ts** — the station: the store's one activation, the loop, the
   actions (`pressing` acts on the store and draws again), and the reports'
   way in. A report is accepted only for a session some PR remembers, or one
