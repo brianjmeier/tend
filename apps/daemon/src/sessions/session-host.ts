@@ -284,6 +284,7 @@ export type UserSessionVerbs = {
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
+  rest(id: string): Promise<void>
   /** How this session's desk was left (DK-08). The daemon keeps the string
    *  beside the session and hands it back on the next snapshot; it never
    *  looks inside. `null` forgets. */
@@ -2420,12 +2421,20 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  const archiveSession = async (
+  /** Archive and a live delete share one way off the board: custody stops,
+   *  the owner's hook runs, and the commit keeps the record in the archive
+   *  or keeps nothing. */
+  const removeFromBoard = async (
     id: string,
+    reason: SessionRemovalReason,
     withinStationId?: string,
     lease?: MutationLease,
     credentialToken?: string,
   ) => {
+    const words = {
+      archive: { clause: "a station archives only its own sessions", can: "it can be archived" },
+      delete: { clause: "a station deletes only its own sessions", can: "it can be deleted" },
+    }[reason]
     const found = requireSession(id)
     if (
       credentialToken !== undefined &&
@@ -2433,17 +2442,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     ) {
       speakably("The Tend session credential is invalid.")
     }
-    requireOwnership(
-      id,
-      found.stationId,
-      withinStationId,
-      "a station archives only its own sessions",
-    )
+    requireOwnership(id, found.stationId, withinStationId, words.clause)
     const lifecycleOwner = found.session.lifecycleOwner?.stationId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
-    refuseHeldForRemoval(id, "it can be archived")
+    refuseHeldForRemoval(id, words.can)
     const releaseHold =
-      lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "archive")
+      lifecycleOwner === undefined ? () => {} : holdForRemoval(id, reason)
     try {
       /* Archive's contract holds for conversations too: custody stops, the
          record survives whole. The child is rested through the conversation
@@ -2460,6 +2464,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const terminalSessionId = found.session.terminalSessionId
       const expected = incarnationOf(found.session)
       let killedExternally = false
+      let removed = found.session
       if (adapter !== undefined && terminalSessionId !== null) {
         await throughAdapter(
           found.stationId,
@@ -2475,7 +2480,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         /* §5's ordering, archive's half: custody stopped, then the owner's
            hook outside the writer lock, and only then the disposition. */
         if (lifecycleOwner !== undefined) {
-          await dispatchRemoval(id, lifecycleOwner, "archive", found.session)
+          await dispatchRemoval(id, lifecycleOwner, reason, found.session)
         }
         await writer.write((document: StateDocument) => {
           lease?.assertLive()
@@ -2487,7 +2492,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             document,
             id,
             expected,
-            `The session "${id}" left the board mid-archive.`,
+            `The session "${id}" left the board mid-${reason}.`,
             isIncarnationOrItsDeath,
           )
           if (
@@ -2501,24 +2506,23 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             current.stationId !== withinStationId
           ) {
             speakably(
-              `The session "${id}" changed owners mid-archive; it now belongs to "${current.stationId}".`,
+              `The session "${id}" changed owners mid-${reason}; it now belongs to "${current.stationId}".`,
             )
           }
-          const fresh = current.session
+          removed = { ...current.session, alive: false }
+          const stations = document.stations.map((candidate) => ({
+            ...candidate,
+            sessions: candidate.sessions.filter(
+              (session) => session.id !== id,
+            ),
+          }))
+          if (reason === "delete") return { ...document, stations }
           return {
             ...document,
-            stations: document.stations.map((candidate) => ({
-              ...candidate,
-              sessions: candidate.sessions.filter(
-                (session) => session.id !== id,
-              ),
-            })),
+            stations,
             archived: [
               ...document.archived,
-              {
-                stationId: current.stationId,
-                session: { ...fresh, alive: false },
-              },
+              { stationId: current.stationId, session: removed },
             ],
           }
         })
@@ -2528,10 +2532,21 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }
         throw error
       }
+      if (reason === "delete") {
+        await cleanupDeletedArchive(removed)
+        pruneAdapterRegistry()
+      }
     } finally {
       releaseHold()
     }
   }
+
+  const archiveSession = (
+    id: string,
+    withinStationId?: string,
+    lease?: MutationLease,
+    credentialToken?: string,
+  ) => removeFromBoard(id, "archive", withinStationId, lease, credentialToken)
 
   /** Where a restored record would land: nowhere else may already hold the
    *  id, and the owning station must be on the board to receive it. */
@@ -2707,7 +2722,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const select = (document: StateDocument) => {
       if (id !== undefined) {
         if (liveSessionIn(document, id) !== undefined) {
-          speakably(`The session "${id}" is not archived; archive it first.`)
+          speakably(`The session "${id}" returned to the board mid-delete; delete it again.`)
         }
         const entry = document.archived.find(candidate => candidate.session.id === id)
         if (entry === undefined) speakably(`The session "${id}" is not in the archive.`)
@@ -2781,6 +2796,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     withinStationId?: string,
     lease?: MutationLease,
   ): Promise<void> => {
+    if (liveSessionIn(writer.current(), id) !== undefined) {
+      await removeFromBoard(id, "delete", withinStationId, lease)
+      return
+    }
     await deleteArchives({ id, withinStationId }, lease)
   }
 
@@ -2829,6 +2848,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       clause: "a station renames only its own sessions",
       departed: `The session "${id}" left the board mid-rename.`,
     }, applyIdentity)
+  }
+
+  /** A conversation's program stops; its session stays on the board,
+   *  resting, its record and words whole. */
+  const restSession = async (id: string, withinStationId?: string, lease?: MutationLease): Promise<void> => {
+    requireOwnedConversation(id, withinStationId, "a station rests only its own sessions")
+    lease?.assertLive()
+    await conversationsOr().rest(id)
   }
 
   /** Lists a session spawned unlisted; a listed one is left alone. */
@@ -3170,6 +3197,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       rename: (id, identity) =>
         renameSession(id, identity, stationId, lease),
       show: (id) => showSession(id, stationId, lease),
+      rest: (id) => restSession(id, stationId, lease),
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
       prompt: (input) => conversationPrompt(input, stationId),
@@ -3193,6 +3221,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       deleteArchived: () => deleteArchivedSessions(),
       rename: (id, identity) => renameSession(id, identity),
       show: (id) => showSession(id),
+      rest: (id) => restSession(id),
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),
       prompt: (input) => conversationPrompt(input),

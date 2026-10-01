@@ -1910,6 +1910,15 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("rest is a conversation's alone, and only its own station's", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({ displayName: "Terminal", launch: { executable: "sh" } })
+    await expect(host.verbsFor("planner").rest(id)).rejects.toThrow(/workers/)
+    await expect(host.verbsFor("workers").rest(id)).rejects.toThrow(/is not a conversation/)
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ id, alive: true })
+    await runtime.dispose(); await writer.close()
+  })
+
   test("an unlisted spawn is recorded and projected unlisted until its own station shows it", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({ displayName: "Draft", launch: { executable: "sh" }, unlisted: true })
@@ -2103,23 +2112,45 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("delete refuses live, unknown, and another station's archived session", async () => {
+  test("delete refuses unknown and another station's session, live or archived", async () => {
     const { writer, host } = await openWorld()
     const live = await host.verbsFor("workers").spawn({
       displayName: "Still here",
       launch: { executable: "sh" },
     })
-    await expect(host.userVerbs().delete(live.id)).rejects.toThrow(
-      `The session "${live.id}" is not archived; archive it first.`,
-    )
     await expect(host.userVerbs().delete("sess-missing")).rejects.toThrow(
       'The session "sess-missing" is not in the archive.',
+    )
+    await expect(host.verbsFor("planner").delete(live.id)).rejects.toThrow(
+      /belongs to "workers".*station deletes only its own sessions/,
     )
     await host.verbsFor("workers").archive(live.id)
     await expect(host.verbsFor("planner").delete(live.id)).rejects.toThrow(
       /belongs to "workers".*station deletes only its own archived sessions/,
     )
     expect(writer.current().archived).toHaveLength(1)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("delete takes a live session whole: its process stops and neither the board nor the archive keeps it", async () => {
+    const { writer, host, fake } = await openWorld()
+    const cleaned: string[] = []
+    host.wireConversations({
+      deleteArchived: async (id: string) => {
+        cleaned.push(id)
+      },
+    } as never)
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Let go",
+      launch: { executable: "sh" },
+    })
+
+    await host.verbsFor("workers").delete(id)
+
+    expect(fake.kills).toEqual(["fake-1"])
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    expect(writer.current().archived).toEqual([])
+    expect(cleaned).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -4698,6 +4729,38 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
+  test("deleting a live session stops custody, runs the owner's delete hook once, then drops the record", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Draft")
+
+    await world.host.userVerbs().delete(id)
+
+    expect(world.hooks.removals.map((call) => call.reason)).toEqual(["delete"])
+    const [call] = world.hooks.removals
+    expect(call.killedTerminals).toEqual(["fake-1"])
+    expect(call.onBoard).toEqual([id])
+    expect(sessionsOf(world.writer, "workers")).toEqual([])
+    expect(world.writer.current().archived).toEqual([])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a live delete whose hook throws leaves the session resting on the board, and a retry goes through", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Busy clone")
+    world.hooks.onRemove = () => { throw new Error("clone busy") }
+
+    await expect(world.host.userVerbs().delete(id)).rejects.toThrow(
+      `The station "workers" could not release "${id}" before the delete: clone busy`,
+    )
+    expect(sessionsOf(world.writer, "workers").map((session) => [session.id, session.alive])).toEqual([[id, false]])
+
+    world.hooks.onRemove = undefined
+    await world.host.userVerbs().delete(id)
+    expect(sessionsOf(world.writer, "workers")).toEqual([])
+    expect(world.writer.current().archived).toEqual([])
+    await runtime.dispose(); await world.writer.close()
+  })
+
   test("clear all retains archives when owned resource deletion fails, then retries", async () => {
     const world = await lifecycleWorld()
     const first = await spawnOwned(world, "First")
@@ -4903,10 +4966,9 @@ describe("session lifecycle hooks (§6)", () => {
     expect(clear).toEqual({ deleted: 0, skipped: 1 })
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([id])
     /* The hold lifts with the restore: the record is on the board now, and
-       a delete refuses for the reason it should. */
-    await expect(world.host.userVerbs().delete(id)).rejects.toThrow(
-      `The session "${id}" is not archived; archive it first.`,
-    )
+       a delete takes it from there. */
+    await world.host.userVerbs().delete(id)
+    expect(sessionsOf(world.writer, "workers")).toEqual([])
     await runtime.dispose(); await world.writer.close()
   })
 

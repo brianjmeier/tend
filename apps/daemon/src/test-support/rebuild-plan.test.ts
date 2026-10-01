@@ -5,10 +5,12 @@ test("the rebuild plan names the catalogued SDK consistently", async () => {
     new URL("../../../../docs/rebuild-plan.md", import.meta.url),
   ).text()
 
-  expect(plan).toContain("The thirty verbs are all writes")
-  expect(plan).not.toContain("- rest a conversation")
+  expect(plan).toContain("The thirty-one verbs are all writes")
+  expect(plan).toContain("- rest a conversation")
   expect(plan).toContain("- show a session spawned unlisted")
-  expect(plan).toContain("- permanently delete one archived session")
+  expect(plan).toContain("- permanently delete one session, live or archived")
+  expect(plan).not.toContain("- permanently delete one archived session")
+  expect(plan).not.toContain("archive it first")
   expect(plan).toContain(
     "- permanently delete every archived session in scope",
   )
@@ -18,7 +20,7 @@ test("the rebuild plan names the catalogued SDK consistently", async () => {
   expect(plan).not.toContain("The nine verbs are all writes")
   expect(plan).not.toContain("The ten verbs are all writes")
   expect(plan).not.toContain("The twenty-nine verbs are all writes")
-  expect(plan).not.toContain("The thirty-one verbs are all writes")
+  expect(plan).not.toContain("The thirty verbs are all writes")
 })
 
 test("the amended law admits the 2026-08-12 collaboration contract", async () => {

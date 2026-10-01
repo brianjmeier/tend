@@ -62,10 +62,10 @@ exactly.
   the shape is the author's own type, declared once and imported
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
-- **Verb** — one of the thirty SDK write operations (§4). The only writes
+- **Verb** — one of the thirty-one SDK write operations (§4). The only writes
   Tend can do. The handle also carries eleven reads, which change nothing.
 - **SDK / the `tend` handle** — the object passed into every closure
-  Tend calls. It holds the thirty verbs, the reads, and `manage`, the
+  Tend calls. It holds the thirty-one verbs, the reads, and `manage`, the
   public lifecycle boundary for activation-owned asynchronous work.
   Agents' tools and the app's affordances are derived only from the one
   descriptor catalogue (§4) — verbs and reads alike.
@@ -256,7 +256,7 @@ There are no magic export names and no implicit contracts:
 write plain `async`/`await` TypeScript; Effect stays inside the daemon.
 
 *One SDK.* The `tend` handle is passed into every closure Tend calls. Its
-thirty verbs and reads are the same SDK for the user's station code, for
+thirty-one verbs and reads are the same SDK for the user's station code, for
 agents, and for the app: an agent's toolset and the app's affordances are
 mechanically derived from the one descriptor catalogue — each entry
 `kind: "verb"` or `kind: "read"`, one list read twice — and callers differ
@@ -272,10 +272,11 @@ the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
 
-**The thirty verbs — all Tend can do** (three joined by amendment,
+**The thirty-one verbs — all Tend can do** (three joined by amendment,
 2026-08-03: the archive box and the rename pencil kept their meanings;
 send joined by amendment, 2026-08-12; permanent archive deletion joined by
-amendment, 2026-09-03; show joined by amendment, 2026-09-30):
+amendment, 2026-09-03; show joined by amendment, 2026-09-30; rest joined
+by ruling, 2026-10-01):
 
 - draw to the station
 - move sessions to another station
@@ -284,16 +285,23 @@ amendment, 2026-09-03; show joined by amendment, 2026-09-30):
 - update a session's card ui
 - archive a session
 - restore an archived session
-- permanently delete one archived session
+- permanently delete one session, live or archived (amendment,
+  2026-10-01): a running one stops first, then its record and what its
+  station's removal hook releases go for good — nothing is archived first
 - permanently delete every archived session in scope
 - rename a session
 - show a session spawned unlisted (amendment, 2026-09-30): a spawn may be
   `unlisted` — openable by id and seen by its owning station, but named by
   no sidebar, palette, count or picker — until `sessions.show` lists it.
-  Workers starts a New worker this way before its first word; a draft the
-  person steps away from keeps running, and the draft and its clone stay
-  until it is sent or discarded — nothing ages it out. Resting a
-  conversation is not a verb (ruling, 2026-10-01)
+  Workers starts a New worker this way before its first word: a draft is an
+  ordinary Worker, unlisted until its first word, and archive, restore and
+  delete treat it as they treat any Worker — discarding it is one delete
+- rest a conversation (ruling, 2026-10-01): its program stops; the
+  session stays on its board with its record and words, revivable — not an
+  ending. Workers rests a New worker draft when the person steps away from
+  its screen and revives it when the draft is on screen again; the draft
+  and its clone stay until it is sent, archived or deleted — nothing ages
+  it out
 - send a message to a session
 - open, settle and forget a request between stations (amendment,
   2026-09-23; SDK-08)
@@ -465,7 +473,8 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  region, alive: false, revivable. A missing owner is a speakable
      *  error. */
     restore(id: string): Promise<void>
-    /** Verb: permanently delete one archived session. */
+    /** Verb: permanently delete one session, live or archived — a running
+     *  one stops first. */
     delete(id: string): Promise<void>
     /** Verb: permanently delete every archived session this caller owns. */
     deleteArchived(): Promise<{ deleted: number; skipped: number }>
@@ -474,6 +483,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     rename(id: string, identity: { displayName: string; subtitle?: string | null; refs?: SessionRef[] | null }): Promise<void>
     /** Verb: list a session spawned unlisted. */
     show(id: string): Promise<void>
+    /** Verb: rest a conversation — its program stops, the session stays. */
+    rest(id: string): Promise<void>
     /** Verb: send a message to a session's mailbox. The author is stamped
      *  from the caller's credential, never from input. The send ends at the
      *  commit; the daemon then delivers the message to the recipient. */
@@ -576,7 +587,7 @@ export type ManagedWork<T> = {
 }
 ```
 
-- **Reads are props.** The thirty verbs are all writes. What a closure
+- **Reads are props.** The thirty-one verbs are all writes. What a closure
   needs to know arrives as an argument: `loop.run(tend, ctx)` and
   `run(tend, input, ctx)` receive `ctx` as `{id, title, sessions}` — the
   station's own identity and its sessions as
@@ -671,10 +682,10 @@ export type ManagedWork<T> = {
   process can no longer write into its workspace, invokes that station's
   `sessionLifecycle.remove` hook outside the state-writer lock, and only
   after the hook succeeds commits the one requested disposition —
-  archive retains the whole dead record, delete removes an archived one
-  for good. There is no kill: archive already stops the whole process
-  group, and a session that should leave no record is archived and then
-  deleted (amendment, 2026-09-30). Failure is
+  archive retains the whole dead record, delete removes the record, live
+  or archived, for good. There is no kill: archive and delete each stop the
+  whole process group, and a session that should leave no record is
+  deleted where it stands (amendments, 2026-09-30 and 2026-10-01). Failure is
   fail-closed and visible: a hook that throws, exceeds its bound, or
   cannot be reached refuses the verb with the speakable error, and the
   stopped session stays on the canvas as resting — retry is safe.
@@ -1003,7 +1014,7 @@ socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
 
 Procedure routes are one namespace: `POST /v1/rpc/<name>`. The
-namespace, whole: the thirty verbs and `actions.<stationId>.<action>`,
+namespace, whole: the thirty-one verbs and `actions.<stationId>.<action>`,
 mirroring the SDK; the read procedures — `sessions.attach` (answers the
 `AttachCommand`, §10), `sessions.archived` (the archived records, for
 the Session-history drawer), `sessions.messages` and `sessions.await`

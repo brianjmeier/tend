@@ -104,6 +104,8 @@ export type ConversationTestKit = {
     rename(id: string, identity: SessionIdentity): Promise<void>
     /** Lists a lane spawned unlisted. */
     show(id: string): Promise<void>
+    /** Rests the lane: its program stops, the lane stays, revivable. */
+    rest(id: string): Promise<void>
     /** Replaces the lane's unsent composer words. */
     draft(input: { id: string; draft: string }): Promise<void>
     /** The daemon's mail: recorded on the lane, and a resting one is
@@ -283,12 +285,19 @@ export const conversationTestKit = (): ConversationTestKit => {
         onBoard.delete(id)
       },
       delete: async (id) => {
-        if (onBoard.has(id) || !lanes.some((candidate) => candidate.id === id)) {
-          speakably(`The conversation "${id}" is not archived.`)
-        }
+        const lane = lanes.find((candidate) => candidate.id === id)
+        if (lane === undefined) speakably(`No conversation "${id}" was spawned.`)
+        lane.alive = false
+        lane.glance.status = "exited"
+        onBoard.delete(id)
       },
       show: async (id) => {
         delete get(id).unlisted
+      },
+      rest: async (id) => {
+        const lane = get(id)
+        lane.alive = false
+        lane.glance.status = "exited"
       },
       draft: async ({ id, draft }) => {
         get(id).draft = draft

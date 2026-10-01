@@ -736,7 +736,8 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  region, alive: false, revivable. A missing owner is a speakable
      *  error. */
     restore(id: string): Promise<void>
-    /** Verb: permanently delete one archived session. */
+    /** Verb: permanently delete one session, live or archived — a running
+     *  one stops first; its station's removal hook runs either way. */
     delete(id: string): Promise<void>
     /** Verb: permanently delete every archived session this caller owns. */
     deleteArchived(): Promise<{ deleted: number; skipped: number }>
@@ -744,6 +745,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  preserved, `null` clears it, and a string replaces it. Omitted refs
      *  are preserved; a list replaces them whole; `null` or `[]` clears. */
     rename(id: string, identity: SessionIdentity): Promise<void>
+    /** Verb: rest a conversation — its program stops; the session stays on
+     *  its board, its words kept, revivable. Resting a resting one is a no-op. */
+    rest(id: string): Promise<void>
     /** Verb: list a session spawned `unlisted` — it joins the sidebar,
      *  palette and counts. Showing a listed session is a no-op. */
     show(id: string): Promise<void>

@@ -147,6 +147,30 @@ describe("the conversation test kit", () => {
     expect(kit.conversations).toHaveLength(1)
     expect(() => kit.get(id)).toThrow(/not on the board/)
   })
+
+  test("a lane deleted while it runs stops and leaves the board; an unknown one is refused", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({
+      displayName: "draft",
+      conversation: {},
+    })
+    await kit.sessions.delete(id)
+    expect(kit.props()).toEqual([])
+    expect(kit.conversations[0]!.alive).toBe(false)
+    await expect(kit.sessions.delete("lane-missing")).rejects.toThrow(/lane-missing/)
+  })
+
+  test("a rested lane stops and stays on the board, revivable", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({
+      displayName: "draft",
+      conversation: {},
+    })
+    await kit.sessions.rest(id)
+    expect(kit.get(id)).toMatchObject({ alive: false })
+    await kit.sessions.revive(id)
+    expect(kit.get(id)).toMatchObject({ alive: true })
+  })
 })
 
 describe("the fake agent (SDK-03's second program)", () => {

@@ -390,7 +390,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.delete",
     kind: "verb",
-    description: "Permanently delete an archived session.",
+    description: "Permanently delete a session, live or archived: a running one stops first.",
     input: sessionIdInputSchema,
   },
   {
@@ -418,6 +418,17 @@ export const TEND_TOOL_DEFINITIONS = [
         subtitle: { type: ["string", "null"] },
         refs: { ...sessionRefsToolSchema, type: ["array", "null"] },
       },
+    },
+  },
+  {
+    name: "sessions.rest",
+    kind: "verb",
+    description: "Rest a conversation: its program stops; the session stays on its board with its record and words, revivable — not an ending.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
     },
   },
   {

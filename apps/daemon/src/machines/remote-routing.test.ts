@@ -1384,6 +1384,17 @@ test("session-id verbs route by the owning machine while local sessions stay loc
   )
 })
 
+test("a delete follows a live session to its machine and outlives the owner's lifecycle hook", async () => {
+  const { remoteCalls, routed } = world()
+  await routed.procedures["sessions.delete"]!({ id: "session-remote" })
+
+  expect(
+    remoteCalls.filter(({ name }) => name !== "sessions.archived"),
+  ).toEqual([
+    { name: "sessions.delete", input: { id: "session-remote" }, deadlineMs: 70_000 },
+  ])
+})
+
 test("mail follows the session it addresses, and a parked wait names its own deadline", async () => {
   const { localCalls, remoteCalls, routed } = world()
 
