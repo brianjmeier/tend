@@ -1616,14 +1616,14 @@ describe("one supervised SSH master per machine", () => {
 
     /* The autossh posture, spelled out: a probe every five seconds, four
        misses is a dead line (never one), a black-hole dial gives up in
-       ten. Whatever ~/.ssh/config says, Tend says this itself. */
+       thirty — the master's readiness budget. Whatever ~/.ssh/config says, Tend says this itself. */
     const liveness = [
       "-o",
       "ServerAliveInterval=5",
       "-o",
       "ServerAliveCountMax=4",
       "-o",
-      "ConnectTimeout=10",
+      "ConnectTimeout=30",
     ]
     expect(spawnArgv).toHaveLength(2)
     for (const argv of spawnArgv) {
@@ -1656,7 +1656,7 @@ describe("one supervised SSH master per machine", () => {
     )
     expect(effective.get("serveraliveinterval")).toBe("5")
     expect(effective.get("serveralivecountmax")).toBe("4")
-    expect(effective.get("connecttimeout")).toBe("10")
+    expect(effective.get("connecttimeout")).toBe("30")
   })
 
   test("shutdown terminates and joins every admitted long-lived remote channel", async () => {

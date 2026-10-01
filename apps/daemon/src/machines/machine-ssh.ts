@@ -380,7 +380,13 @@ const validAlias = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/
 const validUser = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/
 const validHostname = /^[A-Za-z0-9][A-Za-z0-9.:%_-]{0,254}$/
 const validSetting = /^[a-z][a-z0-9-]*$/i
-const MASTER_READINESS_WAIT_BUDGET_MS = 30_000
+/** How long a dial may take before it is a failure: both ssh's own
+ *  ConnectTimeout and the pool's wait for a master to come up. One number,
+ *  because a ConnectTimeout shorter than the wait killed every master
+ *  behind a gcloud IAP ProxyCommand that a loaded Mac slowed past ten
+ *  seconds (2026-10-01). */
+const SSH_CONNECT_BUDGET_MS = 30_000
+const MASTER_READINESS_WAIT_BUDGET_MS = SSH_CONNECT_BUDGET_MS
 /** How long the pool waits between redials of a master that will not come
  *  up: 100 ms doubling, held at thirty seconds, never giving up — a Wi-Fi
  *  roam, a VPN redial, or an IAP tunnel rebuild all outlast a short
@@ -390,7 +396,7 @@ export const BULK_IDLE_CLOSE_MS = 3 * 60_000
 /** Every SSH Tend spawns carries its own liveness — the same posture as an
  *  autossh session: a probe every `intervalMs` (five seconds by default),
  *  dead only at `missesBeforeDead` misses (four — several, never one), and
- *  a dial into a black hole is refused in ten seconds rather than riding
+ *  a dial into a black hole is refused at the connect budget rather than riding
  *  the command timeout. The numbers are the shared heartbeat policy
  *  (`connection-state.ts`), configurable through the shell's settings. A
  *  user's ssh_config may say more; Tend never depends on it saying this. */
@@ -400,7 +406,7 @@ export const sshLivenessOptions = (policy: HeartbeatPolicy): readonly string[] =
   "-o",
   `ServerAliveCountMax=${policy.missesBeforeDead}`,
   "-o",
-  "ConnectTimeout=10",
+  `ConnectTimeout=${SSH_CONNECT_BUDGET_MS / 1_000}`,
 ]
 /** The default policy's options, for the probe that proves ssh takes them. */
 export const SSH_LIVENESS_OPTIONS: readonly string[] = sshLivenessOptions(DEFAULT_HEARTBEAT_POLICY)

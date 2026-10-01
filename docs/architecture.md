@@ -1195,7 +1195,7 @@ remote holder's state is unknown until a person looks.
 
 The SSH transport beneath the supervisor keeps its own liveness rather than
 borrowing it from `~/.ssh/config`: every `ssh` Tend spawns carries
-`ServerAliveInterval=5`, `ServerAliveCountMax=4` and `ConnectTimeout=10`
+`ServerAliveInterval=5`, `ServerAliveCountMax=4` and `ConnectTimeout=30` (the master readiness budget, so a slow IAP proxy is not cut short)
 (`sshLivenessOptions` over the shared heartbeat policy — a probe every five
 seconds, dead at the fourth miss, never one; `settings.json`'s `heartbeat`
 rides the daemon's argv as `--heartbeat-interval-ms` / `--heartbeat-misses`,
