@@ -26,7 +26,7 @@ const tree = async (files: Record<string, string>) => {
  *  violation, a missing root, a walk that fails partway, the clean
  *  repository); the rest read the check's own answer in-process. */
 const cli = async (root: string) => {
-  const child = Bun.spawn([process.execPath, checker, root], { stdout: "pipe", stderr: "pipe" })
+  const child = Bun.spawn([process.execPath, checker, root], { stdout: "pipe", stderr: "pipe", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" } })
   const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   return { exit, stdout: stdout.trim(), violations: stderr.trim().split("\n").filter(Boolean).sort() }
 }

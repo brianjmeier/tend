@@ -3,7 +3,7 @@
  *  exists — the leader announces its pid — so a test never guesses. */
 export const spawnDetachedGroup = async (): Promise<{ leader: number; loop: number; end(): void }> => {
   const leader = Bun.spawn([process.execPath, "-e",
-    `const loop = Bun.spawn([process.execPath, "-e", "while(true){}"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }); console.log(loop.pid); setInterval(() => {}, 1000)`],
+    `const loop = Bun.spawn([process.execPath, "-e", "while(true){}"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }); process.stdout.write(String(loop.pid) + \"\\n\"); setInterval(() => {}, 1000)`],
     { detached: true, stdin: "ignore", stdout: "pipe", stderr: "ignore" })
   const reader = leader.stdout.getReader()
   const { value } = await reader.read()

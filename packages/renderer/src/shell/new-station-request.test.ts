@@ -34,7 +34,7 @@ describe("the new-station record", () => {
     // UI suites share a window; prove the absent-storage case in a fresh process.
     const source = `import { writeNewStationRecord, EMPTY_NEW_STATION_RECORD } from ${JSON.stringify(new URL("./new-station-request.ts", import.meta.url).pathname)};
       console.log(typeof window, writeNewStationRecord(EMPTY_NEW_STATION_RECORD, undefined));`
-    const child = Bun.spawn([process.execPath, "-e", source], { stdout: "pipe", stderr: "pipe" })
+    const child = Bun.spawn([process.execPath, "-e", source], { stdout: "pipe", stderr: "pipe", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" } })
     const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     expect(exit).toBe(0)
     expect(stderr).toBe("")

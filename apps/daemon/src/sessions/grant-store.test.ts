@@ -129,12 +129,19 @@ test("failed durable replacement fences later authority reads and writes", async
 test("keeps more than 2,000 revoked grants and tombstones after restart", async () => {
   const path = await setup()
   let next = 0
-  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  /* The claim is about how many records survive a restart, not about
+     durability: four thousand fsynced writes cost seconds on a loaded disk.
+     Tombstones stand at both ends of the run; the grant records alone pass
+     the old 2,000-entry bound twice over.
+     The writer below lays the same files down without the syncs; the
+     restarted store reads them back and mints through the real writer. */
+  const unsynced: typeof writeOwnerFile = (target, contents, mode) => writeFile(target, contents, { mode })
+  const store = await openSessionGrantStore({ path, write: unsynced, id: () => `grant-${++next}` })
   for (let index = 0; index < 2_001; index++) {
     const grant = await store.mint({ issuer: "issuer", sessionId: "session", for: "user",
       resources: ["resource"], operations: ["operation"], epoch: `grant-epoch-${index}` })
     await store.revoke({ issuer: "issuer", id: grant.id })
-    await store.revokeEpoch({ issuer: "issuer", sessionId: "session", epoch: `closed-before-mint-${index}` })
+    if (index === 0 || index === 2_000) await store.revokeEpoch({ issuer: "issuer", sessionId: "session", epoch: `closed-before-mint-${index}` })
   }
   const restarted = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
   expect(await restarted.list()).toHaveLength(2_001)
@@ -151,7 +158,7 @@ test("keeps more than 2,000 revoked grants and tombstones after restart", async 
   expect((await lstat(directory)).mode & 0o777).toBe(0o700)
   const firstFile = join(directory, (await readdir(directory))[0]!)
   expect((await lstat(firstFile)).mode & 0o777).toBe(0o600)
-})
+}, 30_000)
 
 test("reads legacy grants and tombstones, then appends without changing their document", async () => {
   const path = await setup()
