@@ -126,13 +126,13 @@ export const createWorkersStation = (
 	const dayFeedRoot = dayWorkerFeedRoot(process.env, profile.state.namespace("workers"));
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
-	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile, {
+	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace } = createProfileWorkers(profile, {
 		machine,
 		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
 	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster);
 	const prsSettings = prsSettingsOf(process.env, profile.identity.login, profile.repositories.catalog);
-	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog);
+	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace);
 	const login = profile.identity.login;
 	/* The folders, beside the roster in this station's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });

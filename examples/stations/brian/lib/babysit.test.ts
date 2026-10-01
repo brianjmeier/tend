@@ -21,11 +21,15 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createPrBabysitting, type Advance, type Babysitter, type Handoff } from "./babysit";
+import { createPrBabysitting, registerBabysitter, type Advance, type Babysitter, type Handoff } from "./babysit";
+import type { HandedClone } from "./clone-transfer";
+import { repositoriesOf } from "./managed-repositories";
+import { createWorkerRoster } from "./worker-roster";
 import { legacyQueue, type LegacyQueue } from "./legacy-requests";
 import type { RequestPass } from "./request-pass";
 
 type Session = { id: string; alive: boolean; conversation?: { status: string } };
+const CLONE: HandedClone = { namespace: "workers", slot: "w1", cwd: "/clones/w1", repository: "example-org/tend", branch: "main" };
 const idle = (id: string): Session => ({ id, alive: true, conversation: { status: "idle" } });
 const busy = (id: string): Session => ({ id, alive: true, conversation: { status: "streaming" } });
 const dead = (id: string): Session => ({ id, alive: false });
@@ -68,7 +72,7 @@ const world = () => {
 			watched.push(item);
 		},
 	});
-	const babysitter = (sessionId: string): Babysitter => ({ sessionId, slot: "w1", checkout: "/clones/w1", checkoutOwner: "workers" });
+	const babysitter = (sessionId: string): Babysitter => ({ sessionId, slot: "w1", checkout: "/clones/w1", clones: [CLONE] });
 	return {
 		kit,
 		babysitter,
@@ -95,7 +99,7 @@ describe("a Worker hands its session to PRs", () => {
 		const answer = await w.ask("workers", 42, "s-fix");
 		expect(answer).toEqual({ pr: 42, sessionId: "s-fix", status: "accepted", message: "Handoff saved. End your turn so Tend can compact this session and start watching; do not launch another worker or polling loop." });
 		expect(w.inbox().pending("babysit")).toHaveLength(1);
-		expect(w.inbox().pending("babysit")[0]).toMatchObject({ from: { kind: "station", stationId: "workers" }, to: "prs", input: { pr: 42, sessionId: "s-fix", slot: "w1", checkout: "/clones/w1", checkoutOwner: "workers", source: "workers" } });
+		expect(w.inbox().pending("babysit")[0]).toMatchObject({ from: { kind: "station", stationId: "workers" }, to: "prs", input: { pr: 42, sessionId: "s-fix", slot: "w1", checkout: "/clones/w1", clones: [CLONE], source: "workers" } });
 	});
 
 	test("Workers' tick compacts and moves the idle session; PRs' tick binds the watch once it has arrived, and the request is settled", async () => {
@@ -277,7 +281,7 @@ describe("a Worker hands its session to PRs", () => {
 	test("the ask is refused before anything is prepared: a bad PR number, or a preparation that names another session", async () => {
 		const w = world();
 		await expect(w.ask("workers", 0, "s-fix")).rejects.toThrow("Supply a positive PR number.");
-		await expect(w.ask("workers", 42, "s-fix", async () => ({ sessionId: "s-other", slot: "w2", checkout: "/clones/w2" }))).rejects.toThrow("The babysitter must be the calling session.");
+		await expect(w.ask("workers", 42, "s-fix", async () => ({ sessionId: "s-other", slot: "w2", checkout: "/clones/w2", clones: [] }))).rejects.toThrow("The babysitter must be the calling session.");
 		expect(w.inbox().pending("babysit")).toEqual([]);
 	});
 
@@ -373,5 +377,17 @@ describe("a Worker hands its session to PRs", () => {
 			revive: async () => {}, watch: async () => {},
 		}));
 		expect(spoken).toEqual(["compacts s-fix", "moves s-fix"]);
+	});
+});
+
+describe("PRs takes the handed-over session in (ADR 2026-10-01, one owner per clone)", () => {
+	test("the babysitter's record owns the Worker's clone where it lives; a session that brought no clone works in its checkout; a handoff from before clones were carried brings none", async () => {
+		const roster = createWorkerRoster({ root: mkdtempSync(join(tmpdir(), "tend-babysitter-")), catalog: repositoriesOf(["example-org/tend"]) });
+		await registerBabysitter(roster, { sessionId: "s-1", slot: "w1", checkout: "/clones/w1", clones: [CLONE], pr: 7, source: "workers" });
+		await registerBabysitter(roster, { sessionId: "s-2", slot: "w2", checkout: "/shared/tend", clones: [], pr: 8, source: "workers" });
+		expect((await roster.entries()).map((entry) => entry.workspace)).toEqual([
+			{ mode: "inherited", cwd: "/clones/w1", repository: "example-org/tend", branch: "main", clone: { namespace: "workers", slot: "w1" } },
+			{ mode: "shared", cwd: "/shared/tend" },
+		]);
 	});
 });

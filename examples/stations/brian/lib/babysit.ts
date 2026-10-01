@@ -32,6 +32,7 @@
 // session even when the move's reply was lost. A compaction pi refuses is
 // reported, not a reason to keep the session.
 
+import { clonesOwnedBy, takingOver, type HandedClone } from "./clone-transfer";
 import { messageOf } from "./errors";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories } from "./managed-workspaces";
@@ -40,10 +41,11 @@ import type { StationRequest } from "tend";
 import { isRecord } from "./decode";
 import { asRequest, carryAsked, type LegacyQueue } from "./legacy-requests";
 import { requestsOf, settleOnce, type Held, type RequestPass } from "./request-pass";
-import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./worker-roster";
+import { createWorkerRoster, defaultRosterRoot, type RosterEntry, type WorkerRoster } from "./worker-roster";
 import type { Settings } from "./prs-settings";
 
-export type Babysitter = { sessionId: string; slot: string; checkout: string; checkoutOwner?: "workers" };
+/** The session handed over, its checkout, and the clone it takes with it (ADR 2026-10-01, one owner per clone): none when it works in no clone of its own. */
+export type Babysitter = { sessionId: string; slot: string; checkout: string; clones: HandedClone[] };
 export type Handoff = Babysitter & { pr: number; source: string };
 type Session = { id: string; alive: boolean; conversation?: { status: string } };
 type Sessions = readonly Session[];
@@ -56,12 +58,21 @@ export const BABYSIT_KINDS: readonly string[] = [BABYSIT, BABYSITTING, BABYSIT_W
 const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
 
+const isHandedClone = (value: unknown): value is HandedClone =>
+	isRecord(value) && ["namespace", "slot", "cwd", "repository", "branch"].every((key) => isWord(value[key]));
+
+/** The clones a handoff carries; one written before handoffs carried them carries none, and the next handover pass settles it (clone-transfer.ts). */
+const clonesIn = (item: Record<string, unknown>): HandedClone[] => {
+	if (item.clones === undefined) return [];
+	if (!Array.isArray(item.clones) || !item.clones.every(isHandedClone)) throw new Error("Invalid PR babysitting handoff.");
+	return item.clones;
+};
+
 const decodeHandoff = (raw: unknown): Handoff => {
 	if (typeof raw !== "object" || raw === null) throw new Error("Invalid PR babysitting handoff.");
 	const item = raw as Record<string, unknown>;
-	if (!isPr(item.pr) || !["sessionId", "slot", "checkout", "source"].every((key) => isWord(item[key])) ||
-		!(item.checkoutOwner === undefined || item.checkoutOwner === "workers")) throw new Error("Invalid PR babysitting handoff.");
-	return item as Handoff;
+	if (!isPr(item.pr) || !["sessionId", "slot", "checkout", "source"].every((key) => isWord(item[key]))) throw new Error("Invalid PR babysitting handoff.");
+	return { sessionId: item.sessionId as string, slot: item.slot as string, checkout: item.checkout as string, clones: clonesIn(item), pr: item.pr as number, source: item.source as string };
 };
 const withHandoff = (request: StationRequest): Held<Handoff> => ({ ...request, input: decodeHandoff(request.input) }) as Held<Handoff>;
 /** The requests this protocol reads, decoded; one that will not decode is nobody's to act on. */
@@ -291,23 +302,21 @@ type Station = { sessions: readonly { id: string }[] };
 /** Who stands where: this station's id, and the PRs station's — where the handoff goes. */
 export type Stations = { me: string; prs: string };
 
-/** The handed-over session joins the PRs roster, so the store's roster read sees it. */
+/** The handed-over session joins the PRs roster, so the store's roster read sees it, and its record takes over the clone the session brought (ADR 2026-10-01, one owner per clone). */
 export const registerBabysitter = (roster: WorkerRoster, item: Handoff) =>
 	roster.mutate((entries) => {
 		const existing = entries.find((entry) => entry.sessionId === item.sessionId);
 		if (existing !== undefined) return { entries, result: undefined };
-		return {
-			entries: [...entries, {
-				slot: item.slot, sessionId: item.sessionId, role: "frontline", supervisor: null, root: item.slot,
-				origin: { kind: "station", stationId: "prs", goal: `Babysit PR #${item.pr}` },
-				goal: `Babysit PR #${item.pr}`, workspace: { mode: "shared", cwd: item.checkout },
-			}],
-			result: undefined,
+		const arriving: RosterEntry = {
+			slot: item.slot, sessionId: item.sessionId, role: "frontline", supervisor: null, root: item.slot,
+			origin: { kind: "station", stationId: "prs", goal: `Babysit PR #${item.pr}` },
+			goal: `Babysit PR #${item.pr}`, workspace: { mode: "shared", cwd: item.checkout },
 		};
+		return { entries: [...entries, item.clones.reduce(takingOver, arriving)], result: undefined };
 	});
 
-/** The calling Worker's checkout, and that it stands on this PR's head branch. */
-const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories): Promise<Babysitter> => {
+/** The calling Worker's checkout, that it stands on this PR's head branch, and the clone it takes along. */
+const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories, cloneNamespace: string): Promise<Babysitter> => {
 	const roots = [defaultRosterRoot(process.env, source), defaultRosterRoot(process.env, "prs")];
 	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog }).entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
@@ -316,11 +325,11 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRef
 	const runner = createManagedCommandRunner(tend);
 	const branch = (await runChecked(runner, ["git", "-C", checkout, "branch", "--show-current"])).trim();
 	if (branch !== headRefName) throw new Error("The calling Worker's checkout must be on this PR's head branch.");
-	return { sessionId, slot: entry.slot, checkout, checkoutOwner: "workers" };
+	return { sessionId, slot: entry.slot, checkout, clones: clonesOwnedBy(entry, cloneNamespace) };
 };
 
 /** The handoff as one station works it: a Worker's request to PRs, and this station's part of every pass — the source compacts and moves, PRs binds the watch. */
-export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories) => {
+export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories, cloneNamespace: string) => {
 	const handoff = createPrBabysitting(stations.prs);
 	let lastReported = new Map<number, string>();
 	return {
@@ -333,7 +342,7 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 					const parsed = JSON.parse(await runChecked(runner, ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
 					if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
 					if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
-					return babysitterOf(tend, babysitter, parsed.headRefName, stations.me, catalog);
+					return babysitterOf(tend, babysitter, parsed.headRefName, stations.me, catalog, cloneNamespace);
 				},
 			});
 		},

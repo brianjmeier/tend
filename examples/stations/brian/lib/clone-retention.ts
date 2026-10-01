@@ -23,7 +23,6 @@ export const CLONE_RETENTION = {
 	localCommits: said("local commits outside origin", "Local commits or stashes are not covered by the recorded origin refs."),
 	clean: said("clean", "No local file changes or commits outside the recorded origin refs."),
 	/* The roster's, not git's: who holds the clone (worker-delegation.ts `clones`). */
-	heldElsewhere: said("in use elsewhere", "A session in another station still works in this clone."),
 	notOwned: said("workspace not owned", "This clone has no confirmed removed owner; it may still be in use."),
 	/* A departed session never reached the archive hook; nothing was recorded. */
 	leftWithoutArchiving: said("left without archiving", "The session left without archiving; the clone stayed."),

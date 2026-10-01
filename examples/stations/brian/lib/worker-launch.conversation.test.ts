@@ -46,6 +46,8 @@ const fixture = (repositories: string[]) => {
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesFor: workspacesFor as never,
+		workspacesAt: workspacesFor as never,
+		settleHandovers: async () => {},
 		createSlot: () => `slot-${++slot}`,
 		now: () => "2026-09-27T00:00:00.000Z",
 		policy: policy(repositories),

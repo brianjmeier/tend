@@ -18,6 +18,9 @@ export type WorkerWorkspace =
 	| { mode: "conversation" }
 	| { mode: "shared"; cwd: string }
 	| { mode: "isolated"; cwd: string; repository: string; branch: string }
+	/** A clone this record took over from another (clone-transfer.ts): it
+	 *  owns it where it lives, under `clone.namespace` at `clone.slot`. */
+	| { mode: "inherited"; cwd: string; repository: string; branch: string; clone: { namespace: string; slot: string } }
 	/** A session adopted from elsewhere (dragged in): it works in a checkout
 	 *  of its own that Tend never provisioned, never reclaims, never restores. */
 	| { mode: "foreign" };

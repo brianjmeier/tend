@@ -65,7 +65,8 @@ export const createWorkerDelegation = ({
 	thinkingLevel,
 	namerFor,
 	policy,
-	heldElsewhere,
+	workspacesAt,
+	settleHandovers,
 	ownerStationId = "workers",
 	workersStationId = "workers",
 	actionStationIds,
@@ -73,8 +74,10 @@ export const createWorkerDelegation = ({
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
-	/** The checkouts other stations' live sessions work in (worker-lifecycle.ts). */
-	heldElsewhere?: () => Promise<ReadonlySet<string>>;
+	/** A managed root by its namespace: where a clone one of this roster's records took over lives (clone-transfer.ts). */
+	workspacesAt(tend: WorkerTend, namespace: string): ManagedWorkspaces;
+	/** This roster's half of every handover between it and its peers, settled once a pass (clone-transfer.ts). */
+	settleHandovers(): Promise<void>;
 	ownerStationId?: string;
 	workersStationId?: string;
 	actionStationIds?: WorkerActionStationIds;
@@ -99,7 +102,7 @@ export const createWorkerDelegation = ({
 		cleanup,
 		isolatedWorkspaces: (tend) => workspacesFor(tend, ISOLATED_NAMESPACE),
 		catalog: policy.catalog,
-		...(heldElsewhere === undefined ? {} : { heldElsewhere }),
+		workspacesAt,
 	});
 	const { mailLaunchFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
@@ -147,6 +150,7 @@ export const createWorkerDelegation = ({
 	): Promise<WorkersProjection> => {
 		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
 		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
+		await settleHandovers();
 		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const repairedAtStart = await roster.mutate((current) => {
 			const entries = reconciledEntries(current, ctx.sessions);

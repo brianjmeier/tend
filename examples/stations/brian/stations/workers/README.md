@@ -102,10 +102,19 @@ kept clones.
   were, or reprovisions a missing one; the subtitle goes back to its goal.
 - **Delete** from the Archive dispatches the `remove` hook with reason
   `delete`: the clone goes with the record, local work included. The record is
-  what is being deleted, so the clone's fate never blocks it. A clone another
-  session still works in — the PRs babysitter after a handoff, or a live
-  Worker of this roster sharing the checkout — stays with that session, and a
-  removal that fails is recorded and the record still goes.
+  what is being deleted, so the clone's fate never blocks it, and a removal
+  that fails is recorded and the record still goes.
+
+**A clone has exactly one owner record**
+(`docs/adr/2026-10-01-one-owner-per-clone.md`). A record owns the clone it
+provisioned (`isolated`) or one it took over (`inherited`, naming the managed
+namespace and slot the clone lives under). A handover moves ownership through
+`lib/clone-transfer.ts`; nothing shares a clone. When a Worker hands its
+session to PRs (babysit), the handoff carries its clone: PRs' record takes it
+over, the session's lifecycle owner moves to PRs with the session, and the
+Worker leaves this roster — dropped, not archived. Archive, delete and restore
+of that session then run PRs' hooks, which dispose of the clone where it
+lives, its services with it.
 
 What a Worker started in its clone ends with it. Before either verb touches
 the clone, the hook finds the Docker containers that bind-mount something
@@ -123,13 +132,13 @@ project names (`serviceData`). Restore finds the database where it was, and
 Delete drops what was recorded along with the clone.
 Docker runs outside the Worker's
 process group, so archiving never reached these; left running, they re-created
-their mount points as root once the clone was gone. A clone another session
-still works in keeps its services. A teardown that fails refuses the archive,
+their mount points as root once the clone was gone. Services follow the clone:
+whoever owns the clone stops them. A teardown that fails refuses the archive,
 which can then be retried; a delete goes ahead regardless.
 
-A Worker whose session moved to another station keeps this station as its
-lifecycle owner, so its archive and delete reach the same hook wherever it
-stands.
+A Worker whose session moved into a station that declares no
+`sessionLifecycle` — a workflow node — keeps this station as its lifecycle
+owner, so its archive and delete reach the same hook wherever it stands.
 
 Shared checkouts, active Workers, and unrostered directories are never swept.
 Activation resumes interrupted cleanup and checks archived clones left behind,

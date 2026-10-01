@@ -15,7 +15,7 @@ import { WorkspacePreservedError, type ManagedWorkspaces } from "./managed-works
 import { repositoriesOf } from "./managed-repositories";
 import { admissionPolicyOf } from "./profile-workers";
 import { createWorkerDelegation, type WorkerTend } from "./worker-delegation";
-import { cloneInUseOf, createWorkerLifecycle } from "./worker-lifecycle";
+import { createWorkerLifecycle } from "./worker-lifecycle";
 import { createCleanupQueue, createWorkerRoster, type RosterEntry } from "./worker-roster";
 import { createWorkflowProfile } from "./workflow-profile";
 
@@ -32,7 +32,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 	...over,
 });
 
-const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false) => {
+const standing = async (entries: RosterEntry[], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false) => {
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
 	const roster = createWorkerRoster({ root, catalog });
@@ -57,14 +57,15 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], re
 		list: async () => [...onDisk],
 		size: async () => 1_503_238_553,
 	} as unknown as ManagedWorkspaces;
-	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, heldElsewhere: async () => new Set(heldElsewhere), catalog });
+	const asked: string[] = [];
+	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog });
 	const tend = {
 		sessions: {
 			archive: async () => {},
 			rename: async (id: string, identity: { displayName: string; subtitle?: string | null }) => { renamed.push({ id, subtitle: identity.subtitle }); },
 		},
 	};
-	return { roster, lifecycle, removed, discarded, renamed, order, tend };
+	return { roster, lifecycle, removed, discarded, renamed, order, tend, asked };
 };
 
 const gone = (id: string) => ({ id, displayName: id, alive: false });
@@ -80,7 +81,7 @@ describe("what a Worker started in its clone", () => {
 	});
 
 	test("a clone the archive keeps keeps its data too, recorded on the record; restore clears the record and a delete drops what it recorded", async () => {
-		const kept = await standing([entry("kept", { sessionId: "sess-kept" })], [], (slot, discard) => (discard ? null : dirtyFor(slot)));
+		const kept = await standing([entry("kept", { sessionId: "sess-kept" })], (slot, discard) => (discard ? null : dirtyFor(slot)));
 		await kept.lifecycle.remove(kept.tend, { reason: "archive", session: here("sess-kept") }, { sessions: [here("sess-kept")] });
 		expect(kept.order).toEqual(["stop kept", "remove kept"]);
 		expect((await kept.roster.entries())[0]).toMatchObject({ archived: true, serviceData: ["stack-kept"] });
@@ -95,10 +96,10 @@ describe("what a Worker started in its clone", () => {
 	});
 
 	test("a teardown that fails refuses the archive, so the Worker stays and the archive can be retried; a delete still goes", async () => {
-		const archived = await standing([entry("done", { sessionId: "sess-done" })], [], () => null, true);
+		const archived = await standing([entry("done", { sessionId: "sess-done" })], () => null, true);
 		await expect(archived.lifecycle.remove(archived.tend, { reason: "archive", session: here("sess-done") }, { sessions: [here("sess-done")] })).rejects.toThrow("docker rm failed");
 		expect(archived.removed).toEqual([]);
-		const deleted = await standing([entry("old", { sessionId: "sess-old", archived: true })], [], () => null, true);
+		const deleted = await standing([entry("old", { sessionId: "sess-old", archived: true })], () => null, true);
 		await deleted.lifecycle.remove(deleted.tend, { reason: "delete", session: gone("sess-old") }, { sessions: [] });
 		expect(deleted.discarded).toEqual(["old"]);
 	});
@@ -121,7 +122,7 @@ describe("archiving a Worker", () => {
 	});
 
 	test("keeps a clone with work of its own on the archived record, and the record's subtitle says why", async () => {
-		const { lifecycle, removed, renamed, roster, tend } = await standing([entry("kept", { sessionId: "sess-kept" })], [], (slot) => dirtyFor(slot));
+		const { lifecycle, removed, renamed, roster, tend } = await standing([entry("kept", { sessionId: "sess-kept" })], (slot) => dirtyFor(slot));
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-kept") }, { sessions: [here("sess-kept")] });
 		expect(removed).toEqual([]);
 		expect(renamed).toEqual([{ id: "sess-kept", subtitle: "Clone kept · 1.4 GB · changed or untracked files" }]);
@@ -129,14 +130,14 @@ describe("archiving a Worker", () => {
 	});
 
 	test("a removal that fails for any other reason reads as could not verify", async () => {
-		const { lifecycle, renamed, roster, tend } = await standing([entry("odd", { sessionId: "sess-odd" })], [], () => new Error("disk went away"));
+		const { lifecycle, renamed, roster, tend } = await standing([entry("odd", { sessionId: "sess-odd" })], () => new Error("disk went away"));
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-odd") }, { sessions: [here("sess-odd")] });
 		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ reason: "Could not verify the checkout: disk went away", fragment: "could not verify" });
 		expect(renamed).toEqual([{ id: "sess-odd", subtitle: "Clone kept · 1.4 GB · could not verify" }]);
 	});
 
 	test("a Worker that moved to another station keeps its clone the same way, but only its owner may rename it", async () => {
-		const { lifecycle, renamed, roster, tend } = await standing([entry("handed", { sessionId: "sess-handed", departed: true })], [], (slot) => dirtyFor(slot));
+		const { lifecycle, renamed, roster, tend } = await standing([entry("handed", { sessionId: "sess-handed", departed: true })], (slot) => dirtyFor(slot));
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-handed") }, { sessions: [] });
 		expect(renamed).toEqual([]);
 		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ fragment: "changed or untracked files" });
@@ -158,7 +159,6 @@ describe("deleting the archived record", () => {
 	test("takes the clone with it, local work included — a clone the ordinary reclaim would have kept is discarded, and the record settles", async () => {
 		const { lifecycle, discarded, roster, tend } = await standing(
 			[entry("kept", { sessionId: "sess-kept", archived: true })],
-			[],
 			(slot, discard) => (discard ? null : dirtyFor(slot)),
 		);
 		await lifecycle.remove(tend, { reason: "delete", session: gone("sess-kept") }, { sessions: [] });
@@ -168,32 +168,9 @@ describe("deleting the archived record", () => {
 		expect(kept.cloneRetention).toBeUndefined();
 	});
 
-	test("leaves a clone another station's session still works in, recorded as held, and does not refuse", async () => {
-		const { lifecycle, removed, roster, tend } = await standing(
-			[entry("handed", { sessionId: "sess-handed", departed: true })],
-			["/clones/handed/checkout"],
-		);
-		await lifecycle.remove(tend, { reason: "delete", session: gone("sess-handed") }, { sessions: [] });
-		expect(removed).toEqual([]);
-		const handed = (await roster.entries()).find((each) => each.slot === "handed")!;
-		expect(handed.archived).toBe(true);
-		expect(handed.cloneRetention).toMatchObject({ fragment: "in use elsewhere" });
-	});
-
-	test("leaves a clone another live Worker of this roster shares, the same way", async () => {
-		const { lifecycle, removed, roster, tend } = await standing([
-			entry("old", { sessionId: "sess-old", archived: true }),
-			entry("twin", { sessionId: "sess-twin", workspace: { mode: "isolated", cwd: "/clones/old/checkout", repository: "tend", branch: "main" } }),
-		]);
-		await lifecycle.remove(tend, { reason: "delete", session: gone("sess-old") }, { sessions: [{ id: "sess-twin", displayName: "twin", alive: true }] });
-		expect(removed).toEqual([]);
-		expect((await roster.entries()).find((each) => each.slot === "old")!.cloneRetention).toMatchObject({ fragment: "in use elsewhere" });
-	});
-
 	test("a removal that fails records why and still lets the record go", async () => {
 		const { lifecycle, roster, tend } = await standing(
 			[entry("odd", { sessionId: "sess-odd", archived: true })],
-			[],
 			() => new Error("disk went away"),
 		);
 		await lifecycle.remove(tend, { reason: "delete", session: gone("sess-odd") }, { sessions: [] });
@@ -210,20 +187,39 @@ describe("deleting the archived record", () => {
 	});
 });
 
-describe("whether a clone is in use", () => {
-	const held = new Set(["/clones/handed/checkout"]);
-	test("a clone is in use when another station holds it, when a live entry here shares it, or when its own session is on the board; a shared checkout never is", () => {
-		const entries = [
-			entry("handed", { sessionId: "sess-handed", departed: true }),
-			entry("old", { sessionId: "sess-old", archived: true }),
-			entry("twin", { sessionId: "sess-twin", workspace: { mode: "isolated", cwd: "/clones/old/checkout", repository: "tend", branch: "main" } }),
-			entry("back", { sessionId: "sess-back", archived: true }),
-			entry("alone", { sessionId: "sess-alone", archived: true }),
-			entry("joined", { sessionId: "sess-joined", archived: true, workspace: { mode: "shared", cwd: "/shared/tend" } }),
-		];
-		const visible = new Set(["sess-back", "sess-twin"]);
-		const inUse = entries.filter(cloneInUseOf(entries, held, visible)).map((each) => each.slot);
-		expect(inUse).toEqual(["handed", "old", "twin", "back"]);
+describe("a clone one record took over from another (ADR 2026-10-01, one owner per clone)", () => {
+	const inherited = (slot: string, over: Partial<RosterEntry>) => entry(slot, {
+		workspace: { mode: "inherited", cwd: "/clones/w1/checkout", repository: "tend", branch: "main", clone: { namespace: "workers-ns", slot: "w1" } },
+		...over,
+	});
+
+	test("is reclaimed where it lives when its owner is archived, what was started in it stopped first", async () => {
+		const { lifecycle, order, asked, roster, tend } = await standing([inherited("p1", { sessionId: "sess-p" })]);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-p") }, { sessions: [here("sess-p")] });
+		expect(order).toEqual(["stop w1", "remove w1", "drop stack-w1"]);
+		expect(new Set(asked)).toEqual(new Set(["workers-ns"]));
+		expect((await roster.entries())[0]!.archived).toBe(true);
+	});
+
+	test("goes with its owner's deleted record, local work included", async () => {
+		const { lifecycle, discarded, tend } = await standing([inherited("p1", { sessionId: "sess-p", archived: true })], (slot, discard) => (discard ? null : dirtyFor(slot)));
+		await lifecycle.remove(tend, { reason: "delete", session: gone("sess-p") }, { sessions: [] });
+		expect(discarded).toEqual(["w1"]);
+	});
+
+	test("is provisioned again where it lives when its owner is restored", async () => {
+		const { lifecycle, asked, roster, tend } = await standing([inherited("p1", { sessionId: "sess-p", archived: true })]);
+		await lifecycle.restore(tend, { id: "sess-p", displayName: "sess-p" });
+		expect(new Set(asked)).toEqual(new Set(["workers-ns"]));
+		expect((await roster.entries())[0]!.archived).toBeUndefined();
+	});
+
+	test("the record that handed its clone over owns none: its archive and its delete leave the clone be", async () => {
+		const { lifecycle, order, removed, tend } = await standing([entry("w1", { sessionId: "sess-w", workspace: { mode: "shared", cwd: "/clones/w1/checkout" } })]);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-w") }, { sessions: [] });
+		await lifecycle.remove(tend, { reason: "delete", session: gone("sess-w") }, { sessions: [] });
+		expect(order).toEqual([]);
+		expect(removed).toEqual([]);
 	});
 });
 
@@ -231,7 +227,6 @@ describe("a New worker draft", () => {
 	test("archived keeps a clone that holds work, as any Worker's archive does", async () => {
 		const { lifecycle, discarded, roster, tend } = await standing(
 			[entry("d", { sessionId: "sess-d", provisional: true })],
-			[],
 			(slot, discard) => (discard ? null : dirtyFor(slot)),
 		);
 		await lifecycle.remove(tend, { reason: "archive", session: { id: "sess-d", displayName: "worker:d · New worker", alive: false } }, { sessions: [] });
@@ -273,6 +268,8 @@ describe("the naming controller", () => {
 			roster: roster as never,
 			cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 			workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+			workspacesAt: () => new Proxy({ list: async () => [] }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+			settleHandovers: async () => {},
 			namerFor: () => ({ name: async () => { named.push("called"); return "Never used" } }),
 			now: () => "2026-09-18T00:00:00.000Z",
 			policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),

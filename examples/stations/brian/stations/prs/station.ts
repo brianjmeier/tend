@@ -32,11 +32,11 @@ import type { PrsDraw } from "./view";
 export type { PrsDraw, Row } from "./view";
 
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.identity.login, profile.repositories.catalog), seams: Pick<ProfileWorkersOptions, "workspacesFor"> = {}) => {
-	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", ...seams });
+	const { delegation, roster, cloneNamespace } = createProfileWorkers(profile, { namespace: "prs", ...seams });
 	const databaseWrites: DatabaseWritesReader = databaseWritesOf(profile);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true });
 	const stationId = profile.state.stationId("prs");
-	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog);
+	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace);
 	const repository = `${settings.owner}/${settings.repo}`;
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"));
 	/* The store is built once, but every activation brings a fresh `ctx`

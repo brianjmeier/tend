@@ -85,7 +85,7 @@ const exactOrigin = (raw: unknown): WorkerOrigin => {
 };
 
 const exactWorkspace = (value: unknown): WorkerWorkspace => {
-	const record = exactly(value, ["mode"], ["cwd", "repository", "branch"]);
+	const record = exactly(value, ["mode"], ["cwd", "repository", "branch", "clone"]);
 	if (record.mode === "conversation") {
 		exactly(value, ["mode"]);
 		return { mode: "conversation" };
@@ -97,6 +97,17 @@ const exactWorkspace = (value: unknown): WorkerWorkspace => {
 	if (record.mode === "shared") {
 		exactly(value, ["mode", "cwd"]);
 		return { mode: "shared", cwd: text(record.cwd) };
+	}
+	if (record.mode === "inherited") {
+		exactly(value, ["mode", "cwd", "repository", "branch", "clone"]);
+		const clone = exactly(record.clone, ["namespace", "slot"]);
+		return {
+			mode: "inherited",
+			cwd: text(record.cwd),
+			repository: text(record.repository),
+			branch: text(record.branch),
+			clone: { namespace: text(clone.namespace), slot: text(clone.slot) },
+		};
 	}
 	if (record.mode === "isolated") {
 		exactly(value, ["mode", "cwd", "repository", "branch"]);

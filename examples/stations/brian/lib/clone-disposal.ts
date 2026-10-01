@@ -1,49 +1,56 @@
-import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
-import { cloneInUseOf } from "./clone-in-use";
+import { couldNotVerify, type CloneRetention } from "./clone-retention";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
 import { WorkspacePreservedError, type ManagedWorkspaces } from "./managed-workspaces";
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
-import type { LifecycleSession } from "./worker-lifecycle";
 import type { CleanupQueue, WorkerRoster } from "./worker-roster";
+
+/** A clone a record owns, where it lives — the managed root it stands under and its slot there — and what it checked out where. */
+export type OwnedClone = { workspaces: ManagedWorkspaces; slot: string; cwd: string; repository: string; branch: string };
 
 /**
  * How a Worker's clone leaves the disk and its record settles: the intent
  * queued first, the clone removed and proven gone — or kept, with the
  * sentence that says why on the record — and the intent forgotten last.
  * Every hook and verb of the lifecycle is one of these sentences in order.
+ * A record owns at most one clone (ADR 2026-10-01, one owner per clone): the
+ * one it provisioned under this station's root, or one it took over, under
+ * the root it lives in.
  */
 export const createCloneDisposal = <Handle>({
 	roster,
 	cleanup,
 	isolatedWorkspaces,
-	heldElsewhere,
+	workspacesAt,
 	now,
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
 	isolatedWorkspaces(tend: Handle): ManagedWorkspaces;
-	heldElsewhere?: () => Promise<ReadonlySet<string>>;
+	workspacesAt(tend: Handle, namespace: string): ManagedWorkspaces;
 	now: () => string;
 }) => {
-	/** The checkouts other stations' live sessions work in, read when asked. */
-	const heldCheckouts = async (): Promise<ReadonlySet<string>> => (heldElsewhere === undefined ? new Set() : heldElsewhere());
+	/** The clone a record owns, where it lives; none for a record that owns no clone. */
+	const ownedClonesOf = (tend: Handle, entry: RosterEntry): OwnedClone[] => {
+		const workspace = entry.workspace;
+		if (workspace?.mode === "isolated") return [{ workspaces: isolatedWorkspaces(tend), slot: entry.slot, cwd: workspace.cwd, repository: workspace.repository, branch: workspace.branch }];
+		if (workspace?.mode === "inherited") return [{ workspaces: workspacesAt(tend, workspace.clone.namespace), slot: workspace.clone.slot, cwd: workspace.cwd, repository: workspace.repository, branch: workspace.branch }];
+		return [];
+	};
 	/** Remove the clone and prove it is gone before the intent may be dropped. */
 	const removedAndGone = async (
-		tend: Handle,
-		slot: string,
+		clone: OwnedClone,
 		how: { discardLocalWork: true } | undefined,
 		stillThere: string,
 	): Promise<void> => {
-		const workspaces = isolatedWorkspaces(tend);
-		await workspaces.remove(slot, how);
-		if ((await workspaces.list()).includes(slot)) throw new Error(stillThere);
+		await clone.workspaces.remove(clone.slot, how);
+		if ((await clone.workspaces.list()).includes(clone.slot)) throw new Error(stillThere);
 	};
-	const reclaim = (tend: Handle, slot: string): Promise<void> =>
-		removedAndGone(tend, slot, undefined, `The managed clone for worker ${slot} is still on disk.`);
+	const reclaim = (clone: OwnedClone): Promise<void> =>
+		removedAndGone(clone, undefined, `The managed clone for worker ${clone.slot} is still on disk.`);
 	/** Local work and all. */
-	const discard = (tend: Handle, slot: string): Promise<void> =>
-		removedAndGone(tend, slot, { discardLocalWork: true }, "The clone is still on disk.");
+	const discard = (clone: OwnedClone): Promise<void> =>
+		removedAndGone(clone, { discardLocalWork: true }, "The clone is still on disk.");
 
 	const forgetIntent = (slot: string): Promise<void> =>
 		cleanup.mutate((intents) => ({
@@ -63,15 +70,17 @@ export const createCloneDisposal = <Handle>({
 	};
 
 	/** A failed proof or cleanup preserves the clone without trapping the session. */
-	const reclaimOrRetain = async (tend: Handle, slot: string): Promise<CloneRetention | undefined> => {
+	const reclaimOrRetain = async (tend: Handle, entry: RosterEntry): Promise<CloneRetention | undefined> => {
 		let retained: CloneRetention | undefined;
-		try { await reclaim(tend, slot); }
-		catch (error) {
-			retained = error instanceof WorkspacePreservedError
-				? { fragment: error.assessment.fragment, sentence: error.assessment.reason }
-				: couldNotVerify(messageOf(error));
+		for (const clone of ownedClonesOf(tend, entry)) {
+			try { await reclaim(clone); }
+			catch (error) {
+				retained = error instanceof WorkspacePreservedError
+					? { fragment: error.assessment.fragment, sentence: error.assessment.reason }
+					: couldNotVerify(messageOf(error));
+			}
 		}
-		return settle(slot, retained);
+		return settle(entry.slot, retained);
 	};
 
 	const queue = async (intent: CleanupIntent): Promise<void> => {
@@ -81,49 +90,31 @@ export const createCloneDisposal = <Handle>({
 		}));
 	};
 
-	/* The record's own session is the one leaving; only the others count. */
-	const isHeldByOthers = async (sessions: readonly LifecycleSession[], entries: readonly RosterEntry[], entry: RosterEntry): Promise<boolean> =>
-		cloneInUseOf(entries, await heldCheckouts(), new Set(sessions.filter((session) => session.id !== entry.sessionId).map((session) => session.id)))(entry);
-
 	/** What the Worker started in its clone and left running stops before the
-	 *  clone is touched — unless another session still works in it. Answers
-	 *  the projects whose volumes and network are now the clone's alone. */
-	const stopUnlessHeld = async (
-		tend: Handle,
-		sessions: readonly LifecycleSession[],
-		entries: readonly RosterEntry[],
-		entry: RosterEntry,
-	): Promise<string[]> => {
-		if (entry.workspace?.mode !== "isolated" || (await isHeldByOthers(sessions, entries, entry))) return [];
-		return (await isolatedWorkspaces(tend).stopServices?.(entry.slot)) ?? [];
+	 *  clone is touched — services follow the clone. Answers the projects
+	 *  whose volumes and network are now the clone's alone. */
+	const stopServices = async (tend: Handle, entry: RosterEntry): Promise<string[]> => {
+		const stopped: string[] = [];
+		for (const clone of ownedClonesOf(tend, entry)) stopped.push(...((await clone.workspaces.stopServices?.(clone.slot)) ?? []));
+		return stopped;
 	};
 
 	/**
 	 * The clone goes with the record, local work included: permanent
 	 * deletion of the archived record, with the service data its archive
-	 * kept. A clone another session still works in is that session's: the
-	 * record settles and the clone stays, recorded as held. Nothing here
-	 * refuses: a removal that fails is recorded as could-not-verify, and the
-	 * record still goes.
+	 * kept. Nothing here refuses: a removal that fails is recorded as
+	 * could-not-verify, and the record still goes.
 	 */
-	const discardOrKeep = async (
-		tend: Handle,
-		sessions: readonly LifecycleSession[],
-		entries: readonly RosterEntry[],
-		entry: RosterEntry,
-	): Promise<CloneRetention | undefined> => {
-		if (entry.workspace?.mode !== "isolated") return settle(entry.slot);
-		if (await isHeldByOthers(sessions, entries, entry)) return settle(entry.slot, CLONE_RETENTION.heldElsewhere);
-		const workspaces = isolatedWorkspaces(tend);
-		const stopped = (await workspaces.stopServices?.(entry.slot).catch(() => undefined)) ?? [];
-		await workspaces.dropServiceData?.([...new Set([...stopped, ...(entry.serviceData ?? [])])]).catch(() => undefined);
-		try {
-			await discard(tend, entry.slot);
-			return settle(entry.slot);
-		} catch (error) {
-			return settle(entry.slot, couldNotVerify(messageOf(error)));
+	const discardOrKeep = async (tend: Handle, entry: RosterEntry): Promise<CloneRetention | undefined> => {
+		let retained: CloneRetention | undefined;
+		for (const clone of ownedClonesOf(tend, entry)) {
+			const stopped = (await clone.workspaces.stopServices?.(clone.slot).catch(() => undefined)) ?? [];
+			await clone.workspaces.dropServiceData?.([...new Set([...stopped, ...(entry.serviceData ?? [])])]).catch(() => undefined);
+			try { await discard(clone); }
+			catch (error) { retained = couldNotVerify(messageOf(error)); }
 		}
+		return settle(entry.slot, retained);
 	};
 
-	return { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, stopUnlessHeld };
+	return { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, stopServices, ownedClonesOf };
 };

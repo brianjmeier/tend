@@ -7,7 +7,6 @@ import type { RosterEntry } from "./roster-entry";
 import { supervisedDescendants } from "./supervised-descendants";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
-export { cloneInUseOf } from "./clone-in-use";
 export { isRetired } from "./roster-entry";
 export { supervisedDescendants, type Supervised } from "./supervised-descendants";
 export { slotFromDisplayName } from "./worker-roster";
@@ -60,9 +59,11 @@ export type CleanupFailure = { slot: string; message: string };
  *  the Archive page's row, where Restore and Delete are. */
 const CLONE_KEPT = "Clone kept";
 
-/** An isolated clone nothing has yet said must stay. */
-const hasUnretainedClone = (entry: RosterEntry): boolean =>
-	entry.workspace?.mode === "isolated" && entry.cloneRetention === undefined;
+/** Whether a record owns a clone: one it provisioned here, or one it took over. */
+const ownsClone = (entry: RosterEntry): boolean => entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited";
+
+/** A clone the record owns that nothing has yet said must stay. */
+const hasUnretainedClone = (entry: RosterEntry): boolean => ownsClone(entry) && entry.cloneRetention === undefined;
 
 /** The entry a session stands for: by the join key its name still wears, else by id. */
 const entryFor = (
@@ -79,19 +80,18 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	roster,
 	cleanup,
 	isolatedWorkspaces,
-	heldElsewhere,
+	workspacesAt,
 	catalog,
 	now = () => new Date().toISOString(),
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
-	/** Only the isolated managed root is ever reclaimed. Shared checkouts and
-	 *  every path outside this root are untouchable. */
+	/** This station's isolated managed root, where the clones it provisions live. */
 	isolatedWorkspaces(tend: Handle): ManagedWorkspaces;
-	/** The checkouts live entries of OTHER stations' rosters work in — the PRs
-	 *  babysitter after a handoff stands in the Worker's own clone while the
-	 *  Worker reads as departed here. Never reclaimed while held. */
-	heldElsewhere?: () => Promise<ReadonlySet<string>>;
+	/** A managed root by its namespace: where a clone a record took over lives
+	 *  (ADR 2026-10-01, one owner per clone). Shared checkouts and every path
+	 *  outside a managed root are untouchable. */
+	workspacesAt(tend: Handle, namespace: string): ManagedWorkspaces;
 	/** The repositories this station's profile manages. */
 	catalog: ManagedRepositories;
 	now?: () => string;
@@ -102,11 +102,11 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 		return value;
 	};
-	const { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, stopUnlessHeld } = createCloneDisposal<Handle>({
+	const { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, stopServices, ownedClonesOf } = createCloneDisposal<Handle>({
 		roster,
 		cleanup,
 		isolatedWorkspaces,
-		...(heldElsewhere === undefined ? {} : { heldElsewhere }),
+		workspacesAt,
 		now,
 	});
 
@@ -128,11 +128,11 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		if (entry === undefined) return;
 
 		if (event.reason === "delete") {
-			await discardOrKeep(tend, ctx.sessions, entries, entry);
+			await discardOrKeep(tend, entry);
 			return;
 		}
 
-		if (entry.workspace?.mode === "isolated") {
+		if (entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited") {
 			await queue({
 				slot: entry.slot,
 				sessionId: event.session.id,
@@ -148,20 +148,20 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			await tend.sessions.archive(child.sessionId);
 		}
 
-		if (entry.workspace?.mode !== "isolated") {
+		const [clone] = ownedClonesOf(tend, entry);
+		if (clone === undefined) {
 			await settle(entry.slot);
 			return;
 		}
-		const workspaces = isolatedWorkspaces(tend);
-		const serviceData = await stopUnlessHeld(tend, ctx.sessions, entries, entry);
-		const kept = await reclaimOrRetain(tend, entry.slot);
+		const serviceData = await stopServices(tend, entry);
+		const kept = await reclaimOrRetain(tend, entry);
 		if (kept === undefined) {
-			await workspaces.dropServiceData?.(serviceData);
+			await clone.workspaces.dropServiceData?.(serviceData);
 			return;
 		}
 		if (serviceData.length > 0) await roster.patch(entry.slot, (current) => ({ ...current, serviceData }));
 		if (!ctx.sessions.some((session) => session.id === event.session.id)) return;
-		const bytes = await workspaces.size?.(entry.slot).catch(() => undefined);
+		const bytes = await clone.workspaces.size?.(clone.slot).catch(() => undefined);
 		const subtitle = [CLONE_KEPT, ...(bytes === undefined ? [] : [diskSize(bytes)]), kept.fragment].join(" · ");
 		await tend.sessions.rename(event.session.id, { displayName: event.session.displayName, subtitle });
 	};
@@ -182,14 +182,14 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		if (entry.sessionId !== undefined) {
 			throw new Error(`Worker ${slot} has a session; archive it instead.`);
 		}
-		if (entry.workspace?.mode === "isolated") {
+		if (entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited") {
 			await queue({
 				slot: entry.slot,
 				reason: "archive",
 				cwd: entry.workspace.cwd,
 				at: now(),
 			});
-			await reclaimOrRetain(tend, entry.slot);
+			await reclaimOrRetain(tend, entry);
 		} else await settle(entry.slot);
 	};
 
@@ -205,13 +205,13 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const entries = await roster.entries();
 		const entry = entryFor(entries, session);
 		if (entry === undefined) return;
-		if (entry.workspace?.mode === "isolated") {
-			const prepared = await isolatedWorkspaces(tend).prepare({
-				slot: entry.slot,
-				repository: managedRepository(entry.workspace.repository, entry.slot),
-				branch: entry.workspace.branch,
+		for (const clone of ownedClonesOf(tend, entry)) {
+			const prepared = await clone.workspaces.prepare({
+				slot: clone.slot,
+				repository: managedRepository(clone.repository, entry.slot),
+				branch: clone.branch,
 			});
-			if (prepared.checkout !== entry.workspace.cwd) {
+			if (prepared.checkout !== clone.cwd) {
 				throw new Error(
 					`The restored clone for worker ${entry.slot} is not at its recorded path.`,
 				);
@@ -246,12 +246,12 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		entries: readonly RosterEntry[],
 	): Promise<CleanupFailure[]> => {
 		const failures: CleanupFailure[] = [];
-		const attempt = async (slot: string): Promise<void> => {
+		const attempt = async (entry: RosterEntry): Promise<void> => {
 			try {
-				await reclaimOrRetain(tend, slot);
-				provenGone.add(slot);
+				await reclaimOrRetain(tend, entry);
+				provenGone.add(entry.slot);
 			} catch (error) {
-				failures.push({ slot, message: messageOf(error) });
+				failures.push({ slot: entry.slot, message: messageOf(error) });
 			}
 		};
 		const visible = new Set(sessions.map((session) => session.id));
@@ -263,7 +263,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const queued = await cleanup.intents();
 		for (const intent of queued) {
 			const entry = bySlot.get(intent.slot);
-			if (entry !== undefined && isReclaimable(entry)) await attempt(intent.slot);
+			if (entry !== undefined && isReclaimable(entry)) await attempt(entry);
 		}
 
 		const queuedSlots = new Set(queued.map((intent) => intent.slot));
@@ -274,10 +274,9 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 				!provenGone.has(entry.slot) &&
 				!queuedSlots.has(entry.slot),
 		);
-		if (stale.length > 0) {
-			const present = new Set(await isolatedWorkspaces(tend).list());
-			for (const entry of stale) {
-				if (present.has(entry.slot)) await attempt(entry.slot);
+		for (const entry of stale) {
+			for (const clone of ownedClonesOf(tend, entry)) {
+				if ((await clone.workspaces.list()).includes(clone.slot)) await attempt(entry);
 				else provenGone.add(entry.slot);
 			}
 		}

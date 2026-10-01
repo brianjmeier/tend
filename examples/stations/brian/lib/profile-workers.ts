@@ -18,6 +18,8 @@ import {
 	type WorkerDelegation,
 	type WorkerTend,
 } from "./worker-delegation";
+import { settleHandovers, type HandoverPeer } from "./clone-transfer";
+import { ISOLATED_NAMESPACE } from "./worker-launch";
 import { createMonitorStore, type MonitorStore } from "./worker-monitors";
 import {
 	createCleanupQueue,
@@ -32,6 +34,8 @@ import type { ProfileMachine, WorkflowProfile } from "./workflow-profile";
 export type ProfileWorkers = {
 	delegation: WorkerDelegation;
 	roster: WorkerRoster;
+	/** The managed namespace this station's isolated clones live under: what a handover names (clone-transfer.ts). */
+	cloneNamespace: string;
 	/** The Workers' monitors, beside the roster in the same root. */
 	monitors: MonitorStore;
 };
@@ -58,18 +62,9 @@ export type ProfileWorkersOptions = {
 	workspacesFor?(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 };
 
-const isStandingInACheckout = (entry: RosterEntry): entry is RosterEntry & { workspace: { cwd: string } } =>
-	entry.archived !== true && entry.workspace !== undefined && "cwd" in entry.workspace;
-
-/** The checkouts live entries of the given rosters work in. */
-const checkoutsHeldBy = async (roots: readonly string[], catalog: ManagedRepositories): Promise<ReadonlySet<string>> => {
-	const held = new Set<string>();
-	for (const root of roots) {
-		const entries = await createWorkerRoster({ root, catalog }).entries().catch((): RosterEntry[] => []);
-		for (const entry of entries.filter(isStandingInACheckout)) held.add(entry.workspace.cwd);
-	}
-	return held;
-};
+/** The entries of the given rosters, read as they stand; one that does not read is none. */
+const entriesOf = async (roots: readonly string[], catalog: ManagedRepositories): Promise<RosterEntry[]> =>
+	(await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog }).entries().catch((): RosterEntry[] => [])))).flat();
 
 export const admissionPolicyOf = (profile: WorkflowProfile, machine: ProfileMachine = profile.execution.machine()): WorkerAdmissionPolicy => {
 	return {
@@ -100,19 +95,25 @@ export const createProfileWorkers = (
 	const environment = options.environment ?? process.env;
 	const rosterRoot = defaultRosterRoot(environment, profile.state.namespace(namespace));
 	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot, catalog: profile.repositories.catalog });
-	/* The other station's roster: a PR babysitter handed over from Workers
-	   stands in the Worker's own clone, registered there (prs/babysit.ts)
-	   under the bare namespace and the profile's. Never reclaimed while held. */
+	/* The other station's roster: a Worker's session handed over to PRs
+	   takes its clone with it (prs/babysit.ts, ADR 2026-10-01, one owner per
+	   clone), read under the bare namespace and the profile's. */
 	const sibling = namespace === "prs" ? "workers" : "prs";
 	const siblingRosterRoots = [...new Set([defaultRosterRoot(environment, sibling), defaultRosterRoot(environment, profile.state.namespace(sibling))])].filter((root) => root !== rosterRoot);
 	const cleanup = options.cleanup ?? createCleanupQueue({ root: rosterRoot });
 	const runnerFor = options.runnerFor ?? ((tend: WorkerTend) => createManagedCommandRunner(tend));
-	const workspaceNamespace = (workerNamespace: string): string =>
+	const workspaceNamespaceOf = (owner: string) => (workerNamespace: string): string =>
 		profile.state.namespace(
-			namespace === "workers"
+			owner === "workers"
 				? workerNamespace
-				: `${namespace}-${workerNamespace}`,
+				: `${owner}-${workerNamespace}`,
 		);
+	const workspaceNamespace = workspaceNamespaceOf(namespace);
+	const cloneNamespace = workspaceNamespace(ISOLATED_NAMESPACE);
+	const peersOf = async (): Promise<HandoverPeer[]> => [{
+		entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog),
+		namespace: workspaceNamespaceOf(sibling)(ISOLATED_NAMESPACE),
+	}];
 	const createWorkspaces =
 		options.workspacesFor ??
 		((tend: WorkerTend, managedNamespace: string) =>
@@ -124,6 +125,7 @@ export const createProfileWorkers = (
 
 	return {
 		roster,
+		cloneNamespace,
 		monitors: createMonitorStore({ root: rosterRoot }),
 		delegation: createWorkerDelegation({
 			ownerStationId: profile.state.stationId(namespace),
@@ -136,9 +138,10 @@ export const createProfileWorkers = (
 			},
 			roster,
 			cleanup,
-			heldElsewhere: () => checkoutsHeldBy(siblingRosterRoots, profile.repositories.catalog),
 			workspacesFor: (tend, workerNamespace) =>
 				createWorkspaces(tend, workspaceNamespace(workerNamespace)),
+			workspacesAt: createWorkspaces,
+			settleHandovers: async () => settleHandovers(roster, cloneNamespace, await peersOf()),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
 			policy: admissionPolicyOf(profile, options.machine),
 		}),

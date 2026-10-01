@@ -36,7 +36,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 	const delegation = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 		namerFor: () => ({ name: async () => "A literal name" }),
 		now: () => "2026-09-14T00:00:00.000Z",
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
@@ -61,7 +61,7 @@ test("launch carries the authored goal as the session subtitle", async () => {
 	const delegation = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		createSlot: () => "slot-1",
 		now: () => "2026-09-14T00:00:00.000Z",
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
@@ -75,7 +75,7 @@ test("a new shared checkout is refused before admission", async () => {
 	const delegation = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
 	const tend = { sessions: {} } as unknown as WorkerTend
@@ -107,7 +107,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	const delegation = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
-		workspacesFor: () => ({
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({
 			prepare: async ({ repository, branch }: { repository: string; branch: string }) => {
 				prepared++
 				return { checkout: "/clones/open", repository, branch, created: true }
@@ -126,7 +126,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	const refusing = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
-		workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
 		policy: { ...policy, resolveModel: (route) => route === "blocked/model" ? undefined : policy.resolveModel(route) },
 	})
 	await expect(refusing.delegate(tend, ctx, { ...input, model: "blocked/model" })).rejects.toThrow("The worker model is refused by policy")
@@ -142,7 +142,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	const defaulting = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
-		workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
 		createSlot: () => "slot-default",
 		policy: { ...policy, resolveModel: requested => requested ?? "litellm/pi-only" },
 	})
@@ -153,7 +153,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	const aliases = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
-		workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
 		createSlot: () => "slot-claude",
 		policy,
 	})
@@ -179,7 +179,7 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 	const delegation = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => "2026-09-14T00:00:00.000Z",
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
@@ -234,14 +234,15 @@ const worker = (slot: string, sessionId: string, over: Record<string, unknown> =
 	slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `Do ${slot}`, workspace: isolated(slot), ...over,
 })
 
-const standing = (entries: any[], held: string[] = []) => {
+const standing = (entries: any[]) => {
 	const { roster, read } = rosterOf(entries)
 	const clones = clonesOf(entries.map((entry) => entry.slot))
 	const delegation = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesFor: () => clones.workspaces as never,
-		heldElsewhere: async () => new Set(held),
+		workspacesAt: () => clones.workspaces as never,
+		settleHandovers: async () => {},
 		now: () => "2026-09-17T00:00:00.000Z",
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
@@ -287,7 +288,7 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	const delegation = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => "2026-09-17T00:00:00.000Z",
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
@@ -335,7 +336,7 @@ test("a Worker's log keeps speech, notices, and failed tool markers in order —
 	const delegation = createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		now: () => "2026-09-18T00:00:00.000Z",
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
@@ -364,7 +365,7 @@ test("a delegate request replayed after the process dropped between admission an
 	const activation = () => createWorkerDelegation({
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => "2026-09-23T00:00:00.000Z",
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
@@ -393,7 +394,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	const delegation = createWorkerDelegation({
 		roster: { entries: async () => [entry] } as never,
 		cleanup: {} as never,
-		workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 		ownerStationId: "my-workers", workersStationId: "my-workers",
 		actionStationIds: { day: "my-day", backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
@@ -418,13 +419,13 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger" })).toEqual([])
 	const occupied = createWorkerDelegation({
 		roster: { entries: async () => [{ ...entry, sessionId: "real-worker" }] } as never,
-		cleanup: {} as never, workspacesFor: () => ({}) as never,
+		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
 	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed" })).toEqual([])
 	const backlog = createWorkerDelegation({
 		roster: { entries: async () => [{ ...entry, origin: { kind: "station", stationId: "my-backlog", goal: "Spec" } }] } as never,
-		cleanup: {} as never, workspacesFor: () => ({}) as never,
+		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 		ownerStationId: "my-workers", workersStationId: "my-workers",
 		actionStationIds: { day: "my-day", backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
