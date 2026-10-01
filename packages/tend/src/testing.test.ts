@@ -60,12 +60,12 @@ describe("the conversation test kit", () => {
   test("a prompt keeps the daemon's admission: an exact request id retry says nothing twice, a changed one or a moved revision is refused", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: {} })
-    await kit.sessions.prompt({ id, message: "Keep it.", requestId: "reply-one", expectedInputRevision: 0 })
-    await kit.sessions.prompt({ id, message: "Keep it.", requestId: "reply-one", expectedInputRevision: 0 })
-    expect(kit.get(id).prompts).toEqual([{ message: "Keep it." }])
+    await kit.sessions.prompt({ id, message: "Keep it.", recall: null, requestId: "reply-one", expectedInputRevision: 0 })
+    await kit.sessions.prompt({ id, message: "Keep it.", recall: null, requestId: "reply-one", expectedInputRevision: 0 })
+    expect(kit.get(id).prompts).toEqual([{ message: "Keep it.", recall: null }])
     expect(kit.props()[0]!.inputRevision).toBe(1)
-    await expect(kit.sessions.prompt({ id, message: "Rename it.", requestId: "reply-one" })).rejects.toThrow("changed on retry")
-    await expect(kit.sessions.prompt({ id, message: "Default.", expectedInputRevision: 0 })).rejects.toThrow("input revision changed")
+    await expect(kit.sessions.prompt({ id, message: "Rename it.", recall: null, requestId: "reply-one" })).rejects.toThrow("changed on retry")
+    await expect(kit.sessions.prompt({ id, message: "Default.", recall: null, expectedInputRevision: 0 })).rejects.toThrow("input revision changed")
     expect(kit.get(id).prompts).toHaveLength(1)
   })
 

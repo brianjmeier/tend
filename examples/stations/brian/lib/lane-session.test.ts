@@ -35,7 +35,7 @@ describe("continueSession", () => {
 
     const running = recording()
     await continueSession(running.sessions, { id: "s-1", running: true }, "Pick it up.", ["brief"])
-    expect(running.calls).toEqual([["prompt", { id: "s-1", message: "Pick it up.", mode: "followUp" }]])
+    expect(running.calls).toEqual([["prompt", { id: "s-1", message: "Pick it up.", mode: "followUp", recall: null }]])
   })
 
   test("words with no tags go untagged", async () => {

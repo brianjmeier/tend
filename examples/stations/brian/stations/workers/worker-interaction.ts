@@ -96,6 +96,7 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
 		await tend.sessions.prompt({
 			id: input.workerId,
 			message: text,
+			recall: null,
 			requestId: `reply-${claimId}`,
 			...guardOf(input, isResting ? 1 : 0),
 		})

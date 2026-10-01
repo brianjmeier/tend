@@ -60,8 +60,8 @@ const world = async () => {
   return { ...daemon, directory, delivered, refuse }
 }
 
-const prompt = (host: Awaited<ReturnType<typeof world>>["host"], input: Omit<ConversationPromptInput, "id">) =>
-  host.userVerbs().prompt({ id: ID, ...input })
+const prompt = (host: Awaited<ReturnType<typeof world>>["host"], input: Omit<ConversationPromptInput, "id" | "recall">) =>
+  host.userVerbs().prompt({ id: ID, recall: null, ...input })
 
 test("a prompt carrying a request id reaches the program exactly as a bare one, once for any number of exact retries", async () => {
   const { host, delivered, revision } = await world()
@@ -101,7 +101,7 @@ test("a request id outlives the daemon that admitted it", async () => {
   await prompt(host, { message: "Keep the existing name.", requestId: "reply-one" })
   await dispose()
   const next = await daemonOver(directory, delivered)
-  await next.host.userVerbs().prompt({ id: ID, message: "Keep the existing name.", requestId: "reply-one" })
+  await next.host.userVerbs().prompt({ id: ID, message: "Keep the existing name.", recall: null, requestId: "reply-one" })
   expect(delivered).toHaveLength(1)
 })
 

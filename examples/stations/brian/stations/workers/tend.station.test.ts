@@ -438,12 +438,12 @@ test("a granted double's reply reaches the Worker exactly as the person's own pr
   const claimId = `double-claim-${"a".repeat(64)}`
   const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
   await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name." }])
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name.", recall: null }])
   expect(f.mail).toEqual([])
   await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
   expect(f.kit.get(f.isolated.id).prompts).toHaveLength(1)
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." })
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name." }, { message: "Keep the existing name." }])
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name.", recall: null }, { message: "Keep the existing name.", recall: "Keep the existing name." }])
   await expect(f.invoke("replyToWorker", { ...input, claimId: `double-claim-${"b".repeat(64)}`, text: "Default.", expectedInputRevision: 7 }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("input revision changed")
 })
 
@@ -454,7 +454,7 @@ test("a double's retry is recognised by the daemon, not by the Workers instance 
   const reloaded = createWorkersStation(work())
   const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map(session => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "double-session" } }
   await reloaded.actions!.replyToWorker!.run(f.tend, input as never, ctx)
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name." }])
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name.", recall: null }])
   await expect(f.invoke("replyToWorker", { ...input, text: "Rename it." }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("changed on retry")
 })
 
@@ -466,7 +466,7 @@ test("a double's timed default reaches a Worker still at the revision it named, 
   f.kit.rest(f.isolated.id)
   await f.invoke("replyToWorker", { workerId: f.isolated.id, claimId: `double-claim-${"b".repeat(64)}`, text: "Default again.", expectedInputRevision: revision() }, double)
   expect(f.kit.get(f.isolated.id).revives).toBe(1)
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Default." }, { message: "Default again." }])
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Default.", recall: null }, { message: "Default again.", recall: null }])
 })
 
 test("a double's timed default to a resting Worker whose input moved since the double read it is refused at the revive: the Worker is not woken and hears nothing", async () => {
@@ -479,7 +479,7 @@ test("a double's timed default to a resting Worker whose input moved since the d
   const revives = f.kit.get(f.isolated.id).revives
   await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, claimId: `double-claim-${"c".repeat(64)}`, text: "Default.", expectedInputRevision: read }, double)).rejects.toThrow("input revision changed")
   expect(f.kit.get(f.isolated.id).revives).toBe(revives)
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "I'll take it from here." }])
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "I'll take it from here.", recall: "I'll take it from here." }])
 })
 
 test("the person and a granted double can each reply to one Worker", async () => {
