@@ -54,7 +54,9 @@ const gone = async (pid: number) => {
 const frameCollector = (child: NdjsonChild) => collector<unknown>(listener => child.frames(listener), "frame")
 const pongOf = (id: string) => (frame: unknown) => (frame as { pong?: string }).pong === id
 
+const strays: number[] = []
 afterEach(async () => {
+  for (const pid of strays.splice(0)) { if (alive(pid)) process.kill(pid, 9) }
   for (const child of children.splice(0)) await child.close()
   await runtime.dispose()
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
@@ -469,6 +471,7 @@ describe("the ndjson child owner", () => {
     })
     const pid = Number(await waitFile(join(directory, "pid")))
     const loop = Number(await waitFile(join(directory, "loop-pid")))
+    strays.push(pid, loop)
     try {
       expect(alive(loop)).toBe(true)
       expect(notes.recorded).toEqual([pid])
@@ -480,7 +483,6 @@ describe("the ndjson child owner", () => {
       expect(await gone(loop)).toBe(true)
       expect(notes.forgotten()).toBe(1)
     } finally {
-      for (const orphan of [pid, loop]) { if (alive(orphan)) process.kill(orphan, 9) }
       await local.dispose()
     }
   })

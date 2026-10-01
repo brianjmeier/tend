@@ -521,7 +521,9 @@ const rawLaunchOf = (writer: StateWriter, id: string) => {
   return launch
 }
 
+const detachedGroups: { end(): void }[] = []
 afterEach(async () => {
+  for (const group of detachedGroups.splice(0)) group.end()
   for (const { runtime, writer } of worlds.splice(0)) {
     await runtime.dispose()
     await writer.close()
@@ -767,14 +769,13 @@ describe("the conversation host", () => {
     /* What the previous daemon left: a detached leader with a backgrounded
        loop, and the note it wrote for it before dying. */
     const group = await spawnDetachedGroup()
-    try {
-      await processGroupLedger(conversations, "sess-dead-daemon").record(group.leader)
-      const rebooted = await rebootedWorld(directory)
-      await rebooted.host.bootReconcile()
-      expect(alive(group.leader)).toBe(false)
-      expect(alive(group.loop)).toBe(false)
-      expect(readdirSync(conversations).filter(name => name.endsWith(".process-group"))).toEqual([])
-    } finally { group.end() }
+    detachedGroups.push(group)
+    await processGroupLedger(conversations, "sess-dead-daemon").record(group.leader)
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    expect(alive(group.leader)).toBe(false)
+    expect(alive(group.loop)).toBe(false)
+    expect(readdirSync(conversations).filter(name => name.endsWith(".process-group"))).toEqual([])
   })
 
   test("a refused program command leaves no prepared sources, no state directory and no session", async () => {

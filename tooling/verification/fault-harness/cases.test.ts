@@ -261,6 +261,7 @@ const ownedChildParent = async () => {
   const parent = Bun.spawn([process.execPath, parentScript], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   const line = await readLine(parent.stdout, "child ")
   const childPid = Number(line.split(" ")[1])
+  running.push({ stop: () => { for (const pid of [parent.pid, childPid]) { if (alive(pid)) process.kill(pid, "SIGKILL") } } })
   expect(alive(childPid)).toBe(true)
   return { parent, childPid }
 }

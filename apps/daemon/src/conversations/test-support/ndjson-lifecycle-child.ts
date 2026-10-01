@@ -4,6 +4,8 @@
 import { appendFileSync, existsSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
+import { holdWhileParentLives, spawnBusyLoop } from "./busy-loop"
+
 const args = process.argv.slice(2)
 const flag = (name: string) => args[args.indexOf(name) + 1]
 const directory = flag("--control-directory")
@@ -11,13 +13,13 @@ if (!args.includes("--control-directory") || !directory) throw new Error("A priv
 writeFileSync(join(directory, "pid"), String(process.pid))
 if (args.includes("--ignore-term")) {
   process.on("SIGTERM", () => writeFileSync(join(directory, "term"), "received"))
-  setInterval(() => {}, 10_000)
+  holdWhileParentLives()
 }
 /* What a worker's shell leaves behind (CS-08): a busy loop backgrounded in
    this process's group, never waited on, that outlives this process unless
-   the group is ended as a unit. */
+   the group is ended as a unit — but not the test run. */
 if (args.includes("--background-loop")) {
-  const loop = Bun.spawn([process.execPath, "-e", "while(true){}"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" })
+  const loop = spawnBusyLoop(process.ppid)
   loop.unref()
   writeFileSync(join(directory, "loop-pid"), String(loop.pid))
 }

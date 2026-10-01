@@ -3,11 +3,13 @@
  * way the daemon owns pi (`startOwnedSubprocess` on the one runtime) and
  * drains on SIGTERM the way the daemon does. systemd's `KillMode=process`
  * signals only this process; whether the child outlives it is what the
- * harness observes. Prints `child <pid>` once the child is up.
+ * harness observes. Prints `child <pid>` once the child is up. Both
+ * end with the test run, so a killed run leaves nothing behind.
  */
 import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 import { startOwnedSubprocess } from "../../../apps/daemon/src/runtime/disposable-subprocess"
 
+const run = process.ppid
 const runtime = createDaemonRuntime()
 await runtime.boot(async () => {})
 /* The handler stands before the pid is announced: the harness signals as
@@ -18,7 +20,7 @@ process.on("SIGTERM", () => {
   void runtime.dispose().then(() => process.exit(0), () => process.exit(1))
 })
 const child = startOwnedSubprocess(runtime, () =>
-  Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }),
+  Bun.spawn([process.execPath, "-e", `setInterval(() => { try { process.kill(${run}, 0) } catch { process.exit(0) } }, 100)`], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }),
 )
 console.log(`child ${child.pid}`)
-setInterval(() => {}, 60_000)
+setInterval(() => { if (process.ppid !== run) process.exit(0) }, 100)
