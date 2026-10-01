@@ -98,6 +98,30 @@ export const compareBuildVersions = (
   return compareNumbers(a.prerelease.length, b.prerelease.length)
 }
 
+const LAST_DEVELOPMENT_PATCH = 96
+
+const isDevelopmentBuild = (version: BuildVersion): boolean =>
+  version.major === 0 &&
+  version.minor === 1 &&
+  version.patch <= LAST_DEVELOPMENT_PATCH &&
+  version.prerelease.length === 0
+
+/** The order in which Tend actually shipped its builds. The development line
+ *  `0.1.0`…`0.1.96` came before the public version restarted at
+ *  `0.0.1-alpha.1` (adr/2026-09-04-alpha-versioning.md), so it is older than
+ *  every later build; SemVer precedence orders the rest. */
+export const compareTendBuilds = (
+  left: string,
+  right: string,
+): -1 | 0 | 1 | undefined => {
+  const a = parseBuildVersion(left)
+  const b = parseBuildVersion(right)
+  if (a === undefined || b === undefined) return undefined
+  const lineage = compareNumbers(Number(!isDevelopmentBuild(a)), Number(!isDevelopmentBuild(b)))
+  if (lineage !== 0) return lineage
+  return compareBuildVersions(left, right)
+}
+
 /** A newer remote build that was adopted rather than replaced. */
 export type BuildSkew = Readonly<{
   remoteBuildId: string

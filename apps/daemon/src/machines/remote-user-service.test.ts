@@ -152,8 +152,8 @@ describe("remote systemd-user service plan", () => {
       expect(plan.daemon.process.argv).not.toContain("--stations-directory")
     }
     expect(UNIT_LADDER.map((rung) => [rung.name, rung.launchFloor])).toEqual([
-      ["before-oom-containment-v1", "0.0.0"],
-      ["before-station-rename-v1", "0.0.0"],
+      ["before-oom-containment-v1", "0.1.0"],
+      ["before-station-rename-v1", "0.1.0"],
       ["current", "0.0.1-alpha.59"],
     ])
   })

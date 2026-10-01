@@ -1,7 +1,6 @@
 /** Maintenance-only moves of a persistent user unit along the unit ladder. */
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { compareBuildVersions } from "../../../../packages/protocol/src/build-version"
 
 import {
   createBunSshProcessRunner,
@@ -22,6 +21,7 @@ import {
 import {
   createRemoteUserServicePlanAtRung,
   identifyInstalledUnit,
+  isBelowLaunchFloor,
   remoteUserServiceInstallCommand,
   UNIT_LADDER,
   unitRungNamed,
@@ -115,11 +115,9 @@ const refuseBelowLaunchFloor = (
   path: readonly UnitRungName[],
 ): void => {
   for (const name of path) {
-    const rung = unitRungNamed(name)
-    const order = compareBuildVersions(buildId, rung.launchFloor)
-    if (order === undefined || order < 0) {
+    if (isBelowLaunchFloor(buildId, name)) {
       throw new Error(
-        `The standing build ${buildId} is older than ${rung.launchFloor}, the oldest build that accepts the ${name} unit's launch; the unit stays ${installed}.`,
+        `The standing build ${buildId} is older than ${unitRungNamed(name).launchFloor}, the oldest build that accepts the ${name} unit's launch; the unit stays ${installed}.`,
       )
     }
   }

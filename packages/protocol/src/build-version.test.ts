@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   compareBuildVersions,
+  compareTendBuilds,
   describeBuildSkew,
   parseBuildVersion,
   relateBuilds,
@@ -55,6 +56,25 @@ describe("build-version", () => {
     expect(parseBuildVersion(value)).toBeUndefined()
     expect(compareBuildVersions(value, "1.2.3")).toBeUndefined()
     expect(relateBuilds("1.2.3", value)).toBe("incomparable")
+  })
+
+  test.each([
+    ["0.1.96", "0.0.1-alpha.1", -1],
+    ["0.1.0", "0.0.1-alpha.59", -1],
+    ["0.1.96", "0.0.1-alpha.59", -1],
+    ["0.1.8", "0.1.13", -1],
+    ["0.0.1-alpha.58", "0.0.1-alpha.59", -1],
+    ["0.0.1-alpha.59", "0.0.1-alpha.59+rebuilt", 0],
+    ["0.0.1-alpha.60", "0.0.1", -1],
+    ["0.0.2-alpha.1", "0.1.97", -1],
+    ["0.1.97", "1.0.0", -1],
+  ] as const)("in Tend's lineage %s against %s is %d", (left, right, expected) => {
+    expect(compareTendBuilds(left, right)).toBe(expected)
+    expect(compareTendBuilds(right, left)).toBe((expected === 0 ? 0 : -expected) as -1 | 0 | 1)
+  })
+
+  test("Tend's lineage refuses what is not a version", () => {
+    expect(compareTendBuilds("alpha", "0.0.1-alpha.59")).toBeUndefined()
   })
 
   test("relateBuilds names the remote's side of the order", () => {

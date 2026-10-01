@@ -168,15 +168,15 @@ describe("moving a devbox's unit along the ladder", () => {
     ])
   })
 
-  test("a build older than the target's launch floor is refused before anything moves", async () => {
+  test.each(["0.0.1-alpha.57", "0.1.96"])("a build older than the target's launch floor (%s) is refused before anything moves", async (buildId) => {
     const box = devbox({
       installed: "before-station-rename-v1",
       launchedBy: "before-station-rename-v1",
-      buildId: "0.0.1-alpha.57",
+      buildId,
     })
 
     await expect(moveRemoteUserServiceUnit(box.port, "current")).rejects.toThrow(
-      "The standing build 0.0.1-alpha.57 is older than 0.0.1-alpha.59, the oldest build that accepts the current unit's launch; the unit stays before-station-rename-v1.",
+      `The standing build ${buildId} is older than 0.0.1-alpha.59, the oldest build that accepts the current unit's launch; the unit stays before-station-rename-v1.`,
     )
     expect(box.calls).not.toContain("prove-mac-closed")
     expect(box.state().unit).toBe("before-station-rename-v1")

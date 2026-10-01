@@ -2,6 +2,8 @@
 
 import { createHash } from "node:crypto"
 
+import { compareTendBuilds } from "../../../../packages/protocol/src/build-version"
+
 import {
   createRemoteDaemonPlanLaunchedAs,
   type RemoteDaemonLaunchSpelling,
@@ -32,13 +34,13 @@ export const UNIT_LADDER = [
     name: "before-oom-containment-v1",
     launch: "contexts-directory",
     oomPolicy: "unset",
-    launchFloor: "0.0.0",
+    launchFloor: "0.1.0",
   },
   {
     name: "before-station-rename-v1",
     launch: "contexts-directory",
     oomPolicy: "continue",
-    launchFloor: "0.0.0",
+    launchFloor: "0.1.0",
   },
   {
     name: "current",
@@ -55,6 +57,14 @@ export const unitRungPosition = (name: UnitRungName): number =>
 
 export const unitRungNamed = (name: UnitRungName): UnitRung =>
   UNIT_LADDER[unitRungPosition(name)]!
+
+/** Whether a build is too old to accept the rung's launch argv; a build id
+ *  that is not a version is treated as too old. */
+export const isBelowLaunchFloor = (buildId: string, name: UnitRungName): boolean => {
+  const order = compareTendBuilds(buildId, unitRungNamed(name).launchFloor)
+  return order === undefined || order < 0
+}
+
 const PREPARE_RUNTIME_DIRECTORY =
   'set -eu; runtime=$1; uid=$2; ' +
   'if [ ! -e "$runtime" ] && [ ! -L "$runtime" ]; then umask 077; mkdir -- "$runtime"; fi; ' +
