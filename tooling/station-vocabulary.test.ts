@@ -98,6 +98,7 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^packages\/tend\/src\/catalogue\.ts$/, /deprecated `contexts` alias/, "the one-alpha tool alias"],
   [/^apps\/daemon\/src\/machines\/(remote-daemon-plan\.ts|remote-user-service(\.test)?\.ts|persistent-remote-daemon-adoption\.test\.ts|machine-provisioner\.test\.ts)$/, /contexts-directory/, "the before-station-rename-v1 unit rung launches with the old flag"],
   [/^apps\/daemon\/src\/machines\/(remote-daemon-plan|machine-provisioner)(\.test)?\.ts$/, /\/contexts[`"]/, "a devbox's persistent unit keeps its pre-rename stations root"],
+  [/^examples\/stations\/brian\/stations\/prs\/checks\.ts$/, /\bcontext\?: string|entry\.context\b/, "GitHub's status-check context, a check's name"],
 ]
 
 const TOKEN = /[A-Za-z0-9_$]*[Cc][Oo][Nn][Tt][Ee][Xx][Tt][A-Za-z0-9_$]*/g
