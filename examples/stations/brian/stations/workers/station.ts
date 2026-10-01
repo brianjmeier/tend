@@ -180,8 +180,6 @@ export const createWorkersStation = (
 	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner });
 	/* The last monitor facts the loop drew: a cue redraws with them. */
 	let standingMonitors: MonitorFacts = {};
-	/** The default repository's spare, warmed once per activation; every claim warms the next. */
-	let hasWarmedSpare = false;
 	/* The monitor chip each session's card wears, so a card is redrawn
 	   only when it changed. */
 	const wornChips = new Map<string, string>();
@@ -362,10 +360,7 @@ export const createWorkersStation = (
 				/* Drafts nobody holds, and unlisted sessions no draft owns, go first;
 				   the default repository keeps a spare so a New worker claims, not clones. */
 				await quietly(workerController.drafts.reap(tend, ctx));
-				if (!hasWarmedSpare && profile.repositories.default !== undefined) {
-					hasWarmedSpare = true;
-					await quietly(workerController.warmSpare(tend, profile.repositories.default));
-				}
+				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
 				/* Workers launched for a workflow node that landed while no
 				   landing hook heard them — a reload in between — go in now. */
@@ -557,17 +552,19 @@ export const createWorkersStation = (
 				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
 					/* A draft's first word from the person locks it into the Worker it asks for. */
 					const isDraft = ctx.caller.kind === "user" && ctx.sessions.some((session) => session.id === input.workerId && session.unlisted === true);
-					const isLocked = isDraft && (await workerController.drafts.lock(tend, ctx, input.workerId, input.text));
+					const isLocked = isDraft && (await workerController.drafts.lock(tend, input.workerId, input.text));
 					const answered = await interactionFor(ctx).reply(tend, input);
 					if (isLocked) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
 					return answered;
 				},
 			},
 			prestart: {
-				description: "Start a New worker draft before its first word: a waiting conversation on the chosen workspace, kept off the lists until the person's first message. User only.",
+				description: "Open New worker: the draft the person stepped away from, its program standing again — or, with fresh or when none stands, a new draft started before its first word on the chosen workspace, kept off the lists until the person's first message. User only.",
 				input: prestartInput(profile),
 				access: "user",
 				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => {
+					const draft = input.fresh === true ? undefined : await workerController.drafts.standing(ctx);
+					if (draft !== undefined) return workerController.drafts.reopen(tend, draft);
 					const selected = await workerController.validateSelection(tend, ctx, { program: ctx.start?.program, model: input.model, thinkingLevel: undefined });
 					const accepted = await workerController.enqueue(tend, ctx, {
 						role: "frontline",
@@ -583,6 +580,15 @@ export const createWorkersStation = (
 					}, selected);
 					await drafted(tend, ctx);
 					return accepted;
+				},
+			},
+			restDraft: {
+				description: "The person stepped away from a New worker draft: its program stops, and the draft keeps its words for when New worker reopens it. User only.",
+				input: draftInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
+					await workerController.drafts.rest(tend, ctx, input.slot);
+					return {};
 				},
 			},
 			holdDraftWords: {

@@ -28,9 +28,10 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	dispatchRef.current = props.dispatch;
 	const sessionsRef = useRef(sessions);
 	sessionsRef.current = sessions;
-	/* Leaving a New worker draft unsent lets it go. A remount — a relayout, a
+	/* Leaving a New worker draft unsent rests it: its program stops, its
+	   words wait for New worker to reopen it. A remount — a relayout, a
 	   reloaded bundle — is not leaving: the draft still standing in the page
-	   a moment later keeps it. */
+	   a moment later keeps running. */
 	const staged = sessionOfKey(props.staged) ?? props.staged;
 	useEffect(() => {
 		return () => {
@@ -40,7 +41,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 			const dispatch = dispatchRef.current;
 			window.setTimeout(() => {
 				if (document.querySelector(`[data-draft-session="${staged}"]`) !== null) return;
-				letDraftGo(dispatch, slot);
+				void dispatch("restDraft", { slot }).catch(() => {});
 			}, 1_000);
 		};
 	}, [staged]);
@@ -103,23 +104,32 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 	const [pending, setPending] = useState<string | null>(null);
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const next = draftSessionOf(sessions, pending);
+	/* Started over on another workspace: the desk moves to the new draft,
+	   and the one it leaves is let go — nobody comes back to it. */
 	useEffect(() => {
-		if (next !== undefined) stage.open(sessionKey(next.id), "replace");
+		if (next === undefined) return;
+		stage.open(sessionKey(next.id), "replace");
+		if (slot !== null) letDraftGo(dispatch, slot);
 	}, [next?.id]);
 	const choose = async (workspace: DraftWorkspace) => {
 		setChosen(workspace);
 		setRefusal(null);
 		try {
-			const answer = await dispatch("prestart", { requestId: crypto.randomUUID(), workspace: workspaceWire(workspace) });
+			const answer = await dispatch("prestart", { requestId: crypto.randomUUID(), workspace: workspaceWire(workspace), fresh: true });
 			setPending(slotOf(answer));
 		} catch (error) {
 			setChosen(null);
 			setRefusal(messageOf(error));
 		}
 	};
-	return <div className="mx-auto w-full max-w-[680px] px-4 pt-3" data-draft-head="">
+	const discard = () => {
+		if (slot !== null) letDraftGo(dispatch, slot);
+		stage.close();
+	};
+	return <div className="mx-auto flex w-full max-w-[680px] flex-col gap-2 px-4 pt-3" data-draft-head="">
 		<DraftChoices workspace={chosen ?? standing} repositories={draw?.repositories ?? []} onChoose={(workspace) => void choose(workspace)} />
-		{refusal === null ? null : <p role="alert" className="m-0 pt-2 text-note text-red">{refusal}</p>}
+		<div><Press kind="ghost" size="sm" icon="x" onClick={discard}>Discard draft</Press></div>
+		{refusal === null ? null : <p role="alert" className="m-0 text-note text-red">{refusal}</p>}
 	</div>;
 }
 

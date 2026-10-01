@@ -24,10 +24,11 @@ import {
 	useSessionAffordances,
 	useRuntime,
 	type IntakePrefill,
+	refusalOf,
 } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
-import { NewWorker } from "./intake";
+import { defaultWorkspaceOf, draftSessionOf, slotOf, workspaceWire } from "./intake";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
@@ -312,8 +313,36 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 			clearSelection();
 		}
 	};
-	const [draftOpen, setDraftOpen] = useState(false);
-	const [draftPrefill, setDraftPrefill] = useState<IntakePrefill>();
+	/* New worker opens the draft's own desk: the one stepped away from, its
+	   program standing again, or a fresh one the moment its record stands. */
+	const [awaited, setAwaited] = useState<{ readonly slot: string; readonly words?: string } | null>(null);
+	const openDesk = (sessionId: string, words: string | undefined) => {
+		if (words !== undefined && words !== "") void dispatch("holdDraftWords", { workerId: sessionId, words }).catch(() => {});
+		stage.open(sessionKey(sessionId));
+	};
+	const newWorker = async (prefill?: IntakePrefill) => {
+		const isFresh = prefill?.prompt !== undefined || prefill?.link !== undefined;
+		try {
+			const answer = await dispatch("prestart", {
+				requestId: crypto.randomUUID(),
+				workspace: workspaceWire(defaultWorkspaceOf(draw)),
+				...(isFresh ? { fresh: true } : {}),
+				...(prefill?.link === undefined ? {} : { link: prefill.link }),
+			});
+			const slot = slotOf(answer);
+			const sessionId = typeof answer === "object" && answer !== null && "sessionId" in answer && typeof answer.sessionId === "string" ? answer.sessionId : undefined;
+			if (sessionId !== undefined) openDesk(sessionId, prefill?.prompt);
+			else if (slot !== null) setAwaited({ slot, ...(prefill?.prompt === undefined ? {} : { words: prefill.prompt }) });
+		} catch (error) {
+			setClearError(refusalOf(error));
+		}
+	};
+	useEffect(() => {
+		const standing = awaited === null ? undefined : draftSessionOf(sessions, awaited.slot);
+		if (awaited === null || standing === undefined) return;
+		setAwaited(null);
+		openDesk(standing.id, awaited.words);
+	}, [awaited, sessions]);
 	const handledIntake = useRef<number | null>(null);
 	useEffect(() => {
 		if (intakeRequest === undefined) {
@@ -324,9 +353,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		}
 		if (handledIntake.current === intakeRequest.id) return;
 		handledIntake.current = intakeRequest.id;
-		setDraftPrefill(intakeRequest.prefill);
-		setDraftOpen(true);
-		if (stage.key !== null) stage.close();
+		void newWorker(intakeRequest.prefill);
 		consumeIntake?.();
 	}, [intakeRequest, consumeIntake, stage]);
 
@@ -475,7 +502,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	return (
 		<>
 			<RegionActions>
-				<Press kind="primary" size="comfortable" icon="plus" onClick={() => setDraftOpen(true)}>New worker</Press>
+				<Press kind="primary" size="comfortable" icon="plus" onClick={() => void newWorker()}>New worker</Press>
 				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
 					<>
@@ -555,11 +582,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					onClose={() => setFolderMenu(null)}
 				/>
 			)}
-			<NewWorker dispatch={dispatch} open={draftOpen} prefill={draftPrefill} onClose={() => setDraftOpen(false)} onHandedOff={(sessionId) => {
-				setDraftOpen(false);
-				stage.open(sessionKey(sessionId));
-			}} />
-			<div style={{ display: draftOpen ? "none" : undefined }}>
 			{/* A cleanup that could not finish: one banner row, Retry = archive
 			    the slot again (h8; ledger 139 a). */}
 			{screen.failures.map((failure) => (
@@ -592,7 +614,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					<EmptyState
 						icon="users"
 						verb={
-							<Press kind="primary" size="comfortable" icon="plus" onClick={() => setDraftOpen(true)}>
+							<Press kind="primary" size="comfortable" icon="plus" onClick={() => void newWorker()}>
 								New worker
 							</Press>
 						}
@@ -674,7 +696,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					})}
 				</div>
 			)}
-			</div>
 		</>
 	);
 }

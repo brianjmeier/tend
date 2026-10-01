@@ -10,7 +10,7 @@ const draft = (slot: string, sessionId?: string): RosterEntry => ({
 	...(sessionId === undefined ? {} : { sessionId }),
 });
 
-const world = (seed: RosterEntry[], now?: () => number) => {
+const world = (seed: RosterEntry[]) => {
 	let entries = seed;
 	const calls: string[] = [];
 	const discardedPending: string[] = [];
@@ -18,6 +18,8 @@ const world = (seed: RosterEntry[], now?: () => number) => {
 		sessions: {
 			archive: async (id) => { calls.push(`archive ${id}`); },
 			delete: async (id) => { calls.push(`delete ${id}`); },
+			rest: async (id) => { calls.push(`rest ${id}`); },
+			revive: async (id) => { calls.push(`revive ${id}`); },
 			show: async (id) => { calls.push(`show ${id}`); },
 			rename: async (id, identity) => { calls.push(`rename ${id} ${identity.displayName} | ${identity.subtitle}`); },
 			draft: async ({ id, draft: words }) => { calls.push(`draft ${id} ${words}`); },
@@ -30,31 +32,44 @@ const world = (seed: RosterEntry[], now?: () => number) => {
 			patch: async (slot, change) => { entries = entries.map((row) => (row.slot === slot ? change(row) : row)); },
 		},
 		discardPending: async (_tend, slot) => { discardedPending.push(slot); },
-		...(now === undefined ? {} : { now }),
 	});
-	const session = (id: string, displayName: string, unlisted = true): WorkerSession => ({ id, displayName, alive: true, ...(unlisted ? { unlisted: true as const } : {}) });
+	const session = (id: string, displayName: string, more: Partial<WorkerSession> = {}): WorkerSession => ({ id, displayName, alive: true, unlisted: true, ...more });
 	return { drafts, tend, calls, discardedPending, session, entries: () => entries };
 };
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-test("the first word locks a draft: renamed from the words, shown before it stops being a draft, and the other drafts let go", async () => {
+test("the first word locks a draft: renamed from the words, shown before it stops being a draft; other drafts stay", async () => {
 	const w = world([draft("a", "sess-a"), draft("b", "sess-b")]);
-	const ctx = { sessions: [w.session("sess-a", "worker:a · New worker"), w.session("sess-b", "worker:b · New worker")] };
-	expect(await w.drafts.lock(w.tend, ctx, "sess-a", "  Fix the flaky login test\nand add a regression  ")).toBe(true);
-	await settle();
-	expect(w.calls.slice(0, 2)).toEqual([
+	expect(await w.drafts.lock(w.tend, "sess-a", "  Fix the flaky login test\nand add a regression  ")).toBe(true);
+	expect(w.calls).toEqual([
 		"rename sess-a worker:a · Fix the flaky login test | Fix the flaky login test\nand add a regression",
 		"show sess-a",
 	]);
-	expect(w.calls).toContain("delete sess-b");
-	expect(w.entries()).toEqual([{ ...draft("a", "sess-a"), provisional: undefined, goal: "Fix the flaky login test\nand add a regression" }].map(({ provisional: _, ...entry }) => entry));
+	expect(w.entries().map((entry) => [entry.slot, entry.provisional, entry.goal])).toEqual([
+		["a", undefined, "Fix the flaky login test\nand add a regression"],
+		["b", true, "New worker"],
+	]);
+	expect(await w.drafts.lock(w.tend, "sess-z", "hello")).toBe(false);
 });
 
-test("a session that is no draft is not locked", async () => {
-	const w = world([{ ...draft("a", "sess-a"), provisional: false }]);
-	expect(await w.drafts.lock(w.tend, { sessions: [] }, "sess-a", "hello")).toBe(false);
-	expect(w.calls).toEqual([]);
+test("a draft stepped away from rests — program down, session and words kept; one already resting is left be", async () => {
+	const w = world([draft("a", "sess-a"), draft("b", "sess-b")]);
+	const ctx = { sessions: [w.session("sess-a", "worker:a · New worker"), w.session("sess-b", "worker:b · New worker", { alive: false })] };
+	await w.drafts.rest(w.tend, ctx, "a");
+	await w.drafts.rest(w.tend, ctx, "b");
+	expect(w.calls).toEqual(["rest sess-a"]);
+	expect(w.entries()).toHaveLength(2);
+});
+
+test("New worker reopens the newest standing draft and stands its program again; a draft whose session left is passed over", async () => {
+	const w = world([draft("old", "sess-old"), draft("gone", "sess-gone"), draft("new", "sess-new")]);
+	const ctx = { sessions: [w.session("sess-old", "worker:old · New worker"), w.session("sess-new", "worker:new · New worker", { alive: false })] };
+	const standing = await w.drafts.standing(ctx);
+	expect(standing?.slot).toBe("new");
+	expect(w.drafts.reopen(w.tend, standing!)).toEqual({ slot: "new", sessionId: "sess-new" });
+	expect(w.calls).toEqual(["revive sess-new"]);
+	const launching = world([draft("pending")]);
+	expect(await launching.drafts.standing({ sessions: [] })).toEqual({ slot: "pending" });
+	expect(await world([]).drafts.standing({ sessions: [] })).toBeUndefined();
 });
 
 test("a discarded draft leaves nothing: its session archived then deleted, clone and all, or its pending launch disposed, and the entry gone", async () => {
@@ -70,29 +85,23 @@ test("a discarded draft leaves nothing: its session archived then deleted, clone
 test("discarding a Worker that is no longer a draft does nothing", async () => {
 	const locked = { ...draft("a", "sess-a"), provisional: false };
 	const w = world([locked]);
-	await w.drafts.discard(w.tend, { sessions: [w.session("sess-a", "worker:a · Real work", false)] }, "a");
+	await w.drafts.discard(w.tend, { sessions: [w.session("sess-a", "worker:a · Real work", { unlisted: undefined })] }, "a");
 	expect(w.calls).toEqual([]);
 	expect(w.entries()).toEqual([locked]);
 });
 
-test("the first reap of an activation lets every draft go; every reap lets go an unlisted session no draft owns", async () => {
-	const w = world([draft("a", "sess-a")]);
-	await w.drafts.reap(w.tend, { sessions: [w.session("sess-a", "worker:a · New worker")] });
-	expect(w.calls).toEqual(["archive sess-a", "delete sess-a"]);
-	expect(w.entries()).toEqual([]);
-
-	const later = world([]);
-	await later.drafts.reap(later.tend, { sessions: [] });
-	(later.entries() as RosterEntry[]).push(draft("c", "sess-c"), draft("d"));
-	await later.drafts.reap(later.tend, {
+test("the reap keeps every draft and lets go only an unlisted session no draft owns", async () => {
+	const w = world([draft("c", "sess-c"), draft("d")]);
+	await w.drafts.reap(w.tend, {
 		sessions: [
-			later.session("sess-c", "worker:c · New worker"),
-			later.session("sess-d", "worker:d · New worker"),
-			later.session("sess-orphan", "worker:gone · New worker"),
-			later.session("sess-listed", "worker:e · Real work", false),
+			w.session("sess-c", "worker:c · New worker", { alive: false }),
+			w.session("sess-d", "worker:d · New worker"),
+			w.session("sess-orphan", "worker:gone · New worker"),
+			w.session("sess-listed", "worker:e · Real work", { unlisted: undefined }),
 		],
 	});
-	expect(later.calls).toEqual(["archive sess-orphan", "delete sess-orphan"]);
+	expect(w.calls).toEqual(["archive sess-orphan", "delete sess-orphan"]);
+	expect(w.entries()).toHaveLength(2);
 });
 
 test("words typed before the session stood become the draft's composer draft", async () => {
@@ -100,20 +109,4 @@ test("words typed before the session stood become the draft's composer draft", a
 	await w.drafts.hold(w.tend, "sess-a", "half a thought");
 	expect(w.calls).toEqual(["draft sess-a half a thought"]);
 	await expect(w.drafts.hold(w.tend, "sess-z", "x")).rejects.toThrow(/no New worker draft/);
-});
-
-test("a draft left open past the hour is let go on a later pass; a younger one stays", async () => {
-	const at = Date.parse("2026-09-30T12:00:00.000Z");
-	let clock = at;
-	const w = world([], () => clock);
-	await w.drafts.reap(w.tend, { sessions: [] });
-	(w.entries() as RosterEntry[]).push({ ...draft("old", "sess-old"), createdAt: "2026-09-30T12:00:00.000Z" }, { ...draft("young", "sess-young"), createdAt: "2026-09-30T12:50:00.000Z" });
-	const ctx = { sessions: [w.session("sess-old", "worker:old · New worker"), w.session("sess-young", "worker:young · New worker")] };
-	clock = at + 30 * 60 * 1000;
-	await w.drafts.reap(w.tend, ctx);
-	expect(w.calls).toEqual([]);
-	clock = at + 61 * 60 * 1000;
-	await w.drafts.reap(w.tend, ctx);
-	expect(w.calls).toEqual(["archive sess-old", "delete sess-old"]);
-	expect(w.entries().map((entry) => entry.slot)).toEqual(["young"]);
 });

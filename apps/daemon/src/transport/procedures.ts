@@ -424,6 +424,10 @@ export const buildProcedures = (options: {
         },
       )
     },
+    "sessions.rest": async (input, execution) => {
+      requireUser(execution)
+      await user.rest((input as Record<string, unknown>).id as string)
+    },
     "sessions.show": async (input, execution) => {
       requireUser(execution)
       await user.show((input as Record<string, unknown>).id as string)

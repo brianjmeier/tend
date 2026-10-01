@@ -27,7 +27,7 @@ const resume = (entry: RosterEntry, options: {
 	let entries = [entry];
 	const prepared: unknown[] = [];
 	const spawned: unknown[] = [];
-	const killed: string[] = [];
+	const letGo: string[] = [];
 	const validated: unknown[] = [];
 	let managed: Promise<unknown> | undefined;
 	const basePolicy = policy();
@@ -62,14 +62,15 @@ const resume = (entry: RosterEntry, options: {
 	const tend = {
 		sessions: {
 			spawn: async (input: unknown) => { spawned.push(input); options.onSpawn?.(() => { entries = []; }); return { id: "session-1" }; },
-			kill: async (id: string) => { killed.push(id); },
+			archive: async (id: string) => { letGo.push(`archive ${id}`); },
+			delete: async (id: string) => { letGo.push(`delete ${id}`); },
 			draw: async () => {},
 			...(options.agentInfo === undefined ? {} : { agentInfo: options.agentInfo }),
 		},
 		manage: (work: () => { result: Promise<unknown> }) => { managed = work().result; return managed; },
 	} as unknown as WorkerTend;
 	launches.scheduleLaunch(tend, { sessions: options.sessions ?? [] }, entry.slot);
-	return { outcome: managed!, prepared, spawned, killed, validated, entries: () => entries };
+	return { outcome: managed!, prepared, spawned, letGo, validated, entries: () => entries };
 };
 
 test("a legacy accepted launch with no program resumes on the current declared default", async () => {
@@ -169,11 +170,11 @@ test("a delegated Worker's first message is its delegator's goal word for word â
 	expect(spawned[0]).toMatchObject({ conversation: { prompt: "Finish the old accepted job" } });
 });
 
-test("a New worker draft let go while its session was spawning takes that session down with it", async () => {
+test("a New worker draft let go while its session was spawning takes that session down with it: archived, then deleted", async () => {
 	const draft = { ...persisted({ workspace: { mode: "conversation" }, program: "opencode", interactive: true }), provisional: true };
-	const { outcome, spawned, killed, entries } = resume(draft, { onSpawn: (drop) => drop() });
+	const { outcome, spawned, letGo, entries } = resume(draft, { onSpawn: (drop) => drop() });
 	await expect(outcome).resolves.toBeUndefined();
 	expect(spawned[0]).toMatchObject({ unlisted: true });
-	expect(killed).toEqual(["session-1"]);
+	expect(letGo).toEqual(["archive session-1", "delete session-1"]);
 	expect(entries()).toEqual([]);
 });

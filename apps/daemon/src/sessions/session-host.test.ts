@@ -1910,6 +1910,15 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("rest is a conversation's alone, and only its own station's", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({ displayName: "Terminal", launch: { executable: "sh" } })
+    await expect(host.verbsFor("planner").rest(id)).rejects.toThrow(/workers/)
+    await expect(host.verbsFor("workers").rest(id)).rejects.toThrow(/only a conversation rests/)
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ id, alive: true })
+    await runtime.dispose(); await writer.close()
+  })
+
   test("an unlisted spawn is recorded and projected unlisted until its own station shows it", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({ displayName: "Draft", launch: { executable: "sh" }, unlisted: true })

@@ -11,7 +11,7 @@
  * see them.
  */
 import { createHash } from "node:crypto";
-import { readdir, rename, rm } from "node:fs/promises";
+import { readdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ManagedRepository } from "./managed-repositories";
@@ -25,6 +25,26 @@ const spareStand = (repository: ManagedRepository, branch: string): string =>
 const SPARE_STAND = /^\.spare-[a-z0-9-]+-[a-f0-9]{16}$/;
 
 const trackingRef = (branch: string): string => `refs/remotes/origin/${branch}`;
+
+/** A spare brought to its branch's head this recently is claimed as it stands. */
+export const SPARE_FRESH_MS = 2 * 60 * 1000;
+/** A standing spare older than this is brought forward again by the next warm. */
+export const SPARE_REFRESH_MS = 60 * 1000;
+
+/** When the spare's tree last moved: only a clone and a reset write its index. */
+const freshnessOf = async (checkout: string): Promise<number> =>
+	(await stat(join(checkout, ".git", "index")).catch(() => undefined))?.mtimeMs ?? 0;
+
+const fetchHead = async (root: ManagedRoot, checkout: string, branch: string): Promise<void> => {
+	/* The refspec names the remote-tracking ref on purpose: a bare branch
+	   name only writes FETCH_HEAD in a single-branch clone, and a checkout
+	   whose head no origin ref reaches is retained forever as local work. */
+	await root.git(["fetch", "--depth", "1", "origin", `+refs/heads/${branch}:${trackingRef(branch)}`], {
+		cwd: checkout,
+		timeoutMs: CLONE_TIMEOUT_MS,
+	});
+	await root.git(["reset", "--hard", trackingRef(branch)], { cwd: checkout });
+};
 
 /** The background spare clones in flight, at most one per root.
  *  Module state on purpose: instances are created per call, the work is per
@@ -45,9 +65,11 @@ export const trimSpares = async (root: ManagedRoot, keep: number): Promise<strin
 };
 
 /** Clone the next spare in the background, at most one for the entire
- *  root. Repository and branch choose its contents, never the number of
- *  spares. A warm that fails costs nothing: the next prepare simply pays
- *  for its own clone, which is exactly today's behavior. */
+ *  root — or, when this repository and branch's spare already stands and
+ *  has not moved for `SPARE_REFRESH_MS`, bring it to today's head, so a
+ *  claim takes it without a fetch. Repository and branch choose its
+ *  contents, never the number of spares. A warm that fails costs nothing:
+ *  the next prepare simply pays for its own fetch or clone. */
 export const warmSpare = (
 	root: ManagedRoot,
 	repository: ManagedRepository,
@@ -58,7 +80,14 @@ export const warmSpare = (
 	const stand = inside(root.path, join(root.path, spareStand(repository, branch)));
 	const operation = (async () => {
 		// Sharing one budget across repositories/branches also reclaims old per-branch spares.
-		if ((await trimSpares(root, 1)).length > 0) return;
+		const standing = await trimSpares(root, 1);
+		if (standing.length > 0) {
+			if (standing[0] !== spareStand(repository, branch)) return;
+			const checkout = join(stand, "checkout");
+			if (Date.now() - (await freshnessOf(checkout)) < SPARE_REFRESH_MS) return;
+			await fetchHead(root, checkout, branch);
+			return;
+		}
 		await withTemporary(root, "spare", async (temporary) => {
 			await cloneInto(root, temporary, origin, branch);
 			await rename(temporary, stand);
@@ -101,14 +130,13 @@ export const claimSpare = (
 		   cloned from, and the fetch of exactly `expected.branch` below is
 		   the guarantee — which is also why a spare of the default branch
 		   may seed a checkout of another. */
-		/* The refspec names the remote-tracking ref on purpose: a bare branch
-		   name only writes FETCH_HEAD in a single-branch clone, and a checkout
-		   whose head no origin ref reaches is retained forever as local work. */
-		await root.git(["fetch", "--depth", "1", "origin", `+refs/heads/${expected.branch}:${trackingRef(expected.branch)}`], {
-			cwd: checkout,
-			timeoutMs: CLONE_TIMEOUT_MS,
-		});
-		await root.git(["reset", "--hard", trackingRef(expected.branch)], { cwd: checkout });
+		/* A spare of this very branch that a warm brought forward moments ago
+		   — and no warm touching it now — is today's head already. */
+		const isFresh =
+			spareBranch === expected.branch &&
+			!warming.has(root.configured) &&
+			Date.now() - (await freshnessOf(checkout)) < SPARE_FRESH_MS;
+		if (!isFresh) await fetchHead(root, checkout, expected.branch);
 		if (spareBranch !== expected.branch) {
 			/* The tree already sits at the fetched head; this only makes the
 			   checkout wear the expected branch's own name, so a session

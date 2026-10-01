@@ -5,7 +5,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -77,5 +77,32 @@ describe("claimSpare", () => {
 		expect((await shell(["git", "rev-parse", "refs/remotes/origin/feature"], checkout)).trim()).toBe((await shell(["git", "rev-parse", "HEAD"], checkout)).trim());
 		const local = await shell(["git", "rev-list", "--max-count=1", "--all", "--reflog", "HEAD", "--not", "--remotes=origin"], checkout);
 		expect(local.trim()).toBe("");
+	});
+
+	test("a spare a warm brought forward moments ago is claimed as it stands, with no fetch; a stale one is brought forward by the next warm", async () => {
+		const fetches: string[] = [];
+		const counted: ManagedRoot = { ...root, git: (argv, options) => { if (argv[0] === "fetch") fetches.push(argv.join(" ")); return root.git(argv, options); } };
+		warmSpare(counted, "tend", origin, "main");
+		await untilSpareStands(root.path);
+		const fresh = await claimSpare(counted, { version: 1, slot: "slot-fresh", repository: "tend", origin, branch: "main" }, join(root.path, "slot-fresh"), "main");
+		expect(fresh).toBeDefined();
+		expect(fetches).toEqual([]);
+
+		warmSpare(counted, "tend", origin, "main");
+		await untilSpareStands(root.path);
+		const stand = (await readdir(root.path)).find(isSpareStand)!;
+		const before = (await shell(["git", "rev-parse", "HEAD"], join(root.path, stand, "checkout"))).trim();
+		const work = join(scratch, "work");
+		await shell(["git", "clone", "-q", "-b", "main", origin, work], scratch);
+		await writeFile(join(work, "next.md"), "next\n");
+		await shell(["git", "add", "."], work);
+		await shell(["git", "commit", "-q", "-m", "next"], work, authored);
+		await shell(["git", "push", "-q", "origin", "main"], work);
+		const long = new Date(Date.now() - 10 * 60 * 1000);
+		await utimes(join(root.path, stand, "checkout", ".git", "index"), long, long);
+		warmSpare(counted, "tend", origin, "main");
+		for (let attempt = 0; attempt < 200 && (await shell(["git", "rev-parse", "HEAD"], join(root.path, stand, "checkout"))).trim() === before; attempt += 1) await Bun.sleep(25);
+		expect((await shell(["git", "rev-parse", "HEAD"], join(root.path, stand, "checkout"))).trim()).toBe((await shell(["git", "rev-parse", "HEAD"], work)).trim());
+		expect(fetches).toHaveLength(1);
 	});
 });

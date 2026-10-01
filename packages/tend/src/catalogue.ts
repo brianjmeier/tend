@@ -421,6 +421,17 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "sessions.rest",
+    kind: "verb",
+    description: "Rest a conversation: its program stops, and the session stays on its board with its words, revivable.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
     name: "sessions.show",
     kind: "verb",
     description: "List a session spawned unlisted: it joins the sidebar, palette and counts.",

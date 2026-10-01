@@ -145,6 +145,7 @@ export const prestartInput = (profile: WorkflowProfile) => {
 		workspace,
 		model,
 		link,
+		fresh: { type: "boolean", optional: true, description: "Start a new draft even when one stands — another workspace, or a board shape's own words." },
 	} as const;
 };
 
