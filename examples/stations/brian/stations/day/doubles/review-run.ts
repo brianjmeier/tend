@@ -46,6 +46,8 @@ export type ReviewPorts = {
 
 type Checked = { verdict: ReviewVerdict; checkerId?: string }
 
+const TIMED_OUT: ReviewVerdict = { verdict: "refuse", reason: "The review did not finish in time, so the call was not made." }
+
 /** One call to judge: whose checker, the worker it reaches, the checker's standing instructions, and the material. */
 type Job = { owner: string; workerId: string; displayName: string; instructions: string; material: ReviewMaterial }
 
@@ -98,7 +100,7 @@ const runChecker = async (ports: ReviewPorts, job: Job, sessions: readonly Sessi
     if (verdict !== null) return { verdict, checkerId }
     await tend.sessions.await({ session: { id: checkerId, until: "alive" }, timeoutMs: 5_000 })
   }
-  return { verdict: { verdict: "refuse", reason: "The review did not finish in time, so the call was not made." }, checkerId }
+  return { verdict: TIMED_OUT, checkerId }
 }
 
 /** The checker inside the budget, queued behind its caller's earlier reviews; whatever does not answer in it refuses. */
@@ -109,7 +111,7 @@ const withinBudget = async (ports: ReviewPorts, job: Job, sessions: readonly Ses
   const late = new Promise<Checked>((resolve) => {
     timer = setTimeout(() => {
       isLate = true
-      resolve({ verdict: { verdict: "refuse", reason: "The review did not finish in time, so the call was not made." }, ...(spawned.id === undefined ? {} : { checkerId: spawned.id }) })
+      resolve({ verdict: TIMED_OUT, ...(spawned.id === undefined ? {} : { checkerId: spawned.id }) })
     }, ports.budgetMs)
   })
   const checked = ports.queue(job.owner, () => (isLate ? Promise.reject(new Error("Its turn came after the budget.")) : runChecker(ports, job, sessions, spawned, () => isLate))).catch((error: unknown): Checked => ({

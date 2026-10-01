@@ -1,6 +1,7 @@
 // afk.ts — the AFK rail, which is the state: `off · on`. On opens a named or unnamed actual window from now; a scheduled AFK block may link to it but never supplies its actual end. Back closes the window. Both are undoable. Routing is not connected here. Imports lib/decode, log, time and undo; types from memory. No Tend import; nothing here reaches node.
 
 import { boundedLine, isRecord, isTimestamp } from "./lib/decode"
+import { oneLine } from "./lib/text"
 import { isOccurrenceKey } from "./calendar/occurrence"
 import { lineOf } from "./log"
 import type { State } from "./memory"
@@ -51,7 +52,7 @@ export const turnAfkOn = (state: State, clock: PlanningClock, at: Instant, name 
 export const turnAfkOnFromMeeting = (state: State, clock: PlanningClock, at: Instant, occurrence: string, title: string, calendarStale: boolean): State => {
   if (isAfkOn(state.afk)) throw new Error(`AFK is already on since ${clock.timeOf(doubledFrom(state.afk))}. Only Back ends it.`)
   if (!isOccurrenceKey(occurrence)) throw new Error("A meeting AFK window needs its occurrence key.")
-  const name = title.replace(/\s+/g, " ").trim().slice(0, OCCURRENCE_AT_MOST)
+  const name = oneLine(title).slice(0, OCCURRENCE_AT_MOST)
   const opened: AfkWindow = { ...newWindow(at, "meeting, unrefused"), occurrence, calendarStale, ...(name === "" ? {} : { name }) }
   const next = { ...state, afk: [...state.afk, opened], log: [...state.log, lineOf(at, `AFK on · ${name || "meeting"}`)] }
   return acted(state, next, { what: "turned AFK on for a meeting", before: [], after: [], afk: { before: [], after: [opened] } }, at)

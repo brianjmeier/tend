@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import type { AfkWindow } from "../afk"
-import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFeed, type DayWorkerLifecycleFact } from "../lib/day-worker-feed"
 
 /** A ticket a Worker suggested (needs-you rulings): the proposal it rides on — a north's or a Goal's —, by its id, and the words. */
 export type DoubleTicket = { readonly kind: "north" | "goal"; readonly proposalId: string; readonly title: string }
@@ -184,8 +184,6 @@ export const recordReview = (book: DoubleClaimBook, review: DoubleReview): Doubl
   return reviews.some((each) => JSON.stringify(each) === JSON.stringify(bounded)) ? book : { ...book, reviews: [...reviews, bounded] }
 }
 
-const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
-  facts.flatMap((fact) => [fact, ...flattened(fact.children)])
 
 const TICKET_ID_PARTS = (ticket: DoubleTicket | undefined): string[] => (ticket === undefined ? [] : [ticket.proposalId])
 const BLOCKER_ID_PARTS = (blocker: string | undefined): string[] => (blocker === undefined ? [] : [blocker])
@@ -228,7 +226,7 @@ export const claimSignals = (
   const known = new Set(book.claims.map(claimKey))
   const retired = new Set(book.retiredSlots)
   const added: DoubleSignal[] = []
-  const eligible = flattened(feed.workers)
+  const eligible = everyWorkerOf(feed.workers)
   for (const worker of eligible) if (worker.lifecycle === "retired") retired.add(worker.slot)
   for (const worker of eligible) {
     const signal = signalOf(worker, openWindow, retired)
@@ -243,56 +241,42 @@ export const claimSignals = (
   }
 }
 
-/** A new blocker on work running tonight anyway, as Night reads it (ruling 15, 2026-10-01). */
-export type BlockerSuggestion = { readonly workerId: string; readonly slot: string; readonly workerTitle: string; readonly at: number; readonly blocker: string }
+/** A claim Day raises on a worker rather than reads off its rest — a ticket it suggested, a new blocker on its work —, and once per window. */
+type Suggested = { readonly workerId: string; readonly slot: string; readonly workerTitle: string; readonly at: number }
+type Claimed = { readonly book: DoubleClaimBook; readonly added: readonly DoubleSignal[] }
 
-const blockerSignalOf = (suggestion: BlockerSuggestion, window: Pick<AfkWindow, "epoch">): DoubleSignal => {
+const suggestedSignalOf = (suggestion: Suggested, window: Pick<AfkWindow, "epoch">, lifecycle: "ticket-suggested" | "blocker-appeared", part: Pick<DoubleSignal, "ticket" | "blocker">): DoubleSignal => {
   const signal = { epoch: window.epoch, slot: suggestion.slot, sessionId: suggestion.workerId, workerTitle: suggestion.workerTitle,
-    lifecycle: "blocker-appeared" as const, signalAt: new Date(suggestion.at).toISOString(), blocker: suggestion.blocker }
+    lifecycle, signalAt: new Date(suggestion.at).toISOString(), ...part }
   const id = doubleSignalId(signal)
   return { ...signal, id, mailBody: mailBodyFor({ ...signal, id }) }
 }
 
-/** Ruling 15: each new blocker on a worker running tonight anyway is claimed for its double once per window — the double, not Day, judges whether the worker pauses. */
-export const claimBlockers = (
-  book: DoubleClaimBook,
-  blockers: readonly BlockerSuggestion[],
-  openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined,
-): { readonly book: DoubleClaimBook; readonly added: readonly DoubleSignal[] } => {
-  if (openWindow === undefined) return { book, added: [] }
-  const known = new Set(book.claims.map(claimKey))
-  const retired = new Set(book.retiredSlots)
-  const added = blockers.filter((blocker) => !retired.has(blocker.slot)).map((blocker) => blockerSignalOf(blocker, openWindow)).filter((signal) => !known.has(claimKey(signal)))
-  if (added.length === 0) return { book, added }
-  return { book: { ...book, claims: [...book.claims, ...added] }, added }
-}
-
-/** A ticket a Worker suggested, as Day holds it on the Worker's proposal. */
-export type TicketSuggestion = { readonly workerId: string; readonly slot: string; readonly workerTitle: string; readonly at: number; readonly ticket: DoubleTicket }
-
-const ticketSignalOf = (suggestion: TicketSuggestion, window: Pick<AfkWindow, "epoch">): DoubleSignal => {
-  const signal = { epoch: window.epoch, slot: suggestion.slot, sessionId: suggestion.workerId, workerTitle: suggestion.workerTitle,
-    lifecycle: "ticket-suggested" as const, signalAt: new Date(suggestion.at).toISOString(), ticket: suggestion.ticket }
-  const id = doubleSignalId(signal)
-  return { ...signal, id, mailBody: mailBodyFor({ ...signal, id }) }
-}
-
-/** Needs-you rulings: every ticket a Worker suggested that is still unfiled — while he is away, or before and left waiting — is claimed for its double once per window: the double carries on with his work as he would. */
-export const claimTicketSuggestions = (
-  book: DoubleClaimBook,
-  suggestions: readonly TicketSuggestion[],
-  openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined,
-): { readonly book: DoubleClaimBook; readonly added: readonly DoubleSignal[] } => {
+const claimSuggested = <T extends Suggested>(book: DoubleClaimBook, suggestions: readonly T[], openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined, signalOf: (suggestion: T, window: Pick<AfkWindow, "epoch">) => DoubleSignal): Claimed => {
   if (openWindow === undefined) return { book, added: [] }
   const known = new Set(book.claims.map(claimKey))
   const retired = new Set(book.retiredSlots)
   const added = suggestions
     .filter((suggestion) => !retired.has(suggestion.slot))
-    .map((suggestion) => ticketSignalOf(suggestion, openWindow))
+    .map((suggestion) => signalOf(suggestion, openWindow))
     .filter((signal) => !known.has(claimKey(signal)))
   if (added.length === 0) return { book, added }
   return { book: { ...book, claims: [...book.claims, ...added] }, added }
 }
+
+/** A new blocker on work running tonight anyway, as Night reads it (ruling 15, 2026-10-01). */
+export type BlockerSuggestion = Suggested & { readonly blocker: string }
+
+/** Ruling 15: each new blocker on a worker running tonight anyway is claimed for its double once per window — the double, not Day, judges whether the worker pauses. */
+export const claimBlockers = (book: DoubleClaimBook, blockers: readonly BlockerSuggestion[], openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined): Claimed =>
+  claimSuggested(book, blockers, openWindow, (suggestion, window) => suggestedSignalOf(suggestion, window, "blocker-appeared", { blocker: suggestion.blocker }))
+
+/** A ticket a Worker suggested, as Day holds it on the Worker's proposal. */
+export type TicketSuggestion = Suggested & { readonly ticket: DoubleTicket }
+
+/** Needs-you rulings: every ticket a Worker suggested that is still unfiled — while he is away, or before and left waiting — is claimed for its double once per window: the double carries on with his work as he would. */
+export const claimTicketSuggestions = (book: DoubleClaimBook, suggestions: readonly TicketSuggestion[], openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined): Claimed =>
+  claimSuggested(book, suggestions, openWindow, (suggestion, window) => suggestedSignalOf(suggestion, window, "ticket-suggested", { ticket: suggestion.ticket }))
 
 const signalOf = (worker: DayWorkerLifecycleFact, window: Pick<AfkWindow, "epoch" | "from">, retired: ReadonlySet<string>): DoubleSignal | undefined => {
   if (retired.has(worker.slot) || worker.sessionId === null || worker.signalAt === undefined) return undefined
@@ -526,7 +510,6 @@ const decodeRetirement = (value: unknown): DoubleRetirement => {
   return { doubleId: value.doubleId, workerId: value.workerId, at: value.at }
 }
 
-/** The parts a later slice added, each absent from a book written before it. */
 const decodeReview = (claims: readonly DoubleSignal[]) => (value: unknown): DoubleReview => {
   if (!isRecord(value) || !claims.some((claim) => claim.id === value.claimId) || !isLabel(value.doubleId) || !isLabel(value.operation) || !isLabel(value.resource) ||
       !isLabel(value.grantEpoch) || !isLabel(value.inputHash) || !isText(value.said, 2_000) || !isText(value.question, 2_000) ||
@@ -542,42 +525,35 @@ const decodeNudge = (claims: readonly DoubleSignal[]) => (value: unknown): Doubl
   return { claimId: value.claimId as string, state: value.state, at: value.at }
 }
 
-const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSignal[]): Pick<DoubleClaimBook, "tickets" | "undoGrants" | "retiredDoubles" | "reviews" | "changed" | "reviewers" | "nudges"> => {
-  const parts: { tickets?: DoubleTicketFiling[]; undoGrants?: DoubleUndoGrant[]; retiredDoubles?: DoubleRetirement[]; reviews?: DoubleReview[]; changed?: string[]; reviewers?: Reviewer[]; nudges?: DoubleNudge[] } = {}
-  if (value.nudges !== undefined) {
-    if (!Array.isArray(value.nudges)) throw malformedBook()
-    parts.nudges = value.nudges.map(decodeNudge(claims))
-    if (new Set(parts.nudges.map((entry) => entry.claimId)).size !== parts.nudges.length) throw malformedBook()
+type LaterParts = Pick<DoubleClaimBook, "tickets" | "undoGrants" | "retiredDoubles" | "reviews" | "changed" | "reviewers" | "nudges">
+
+/** One later part as written: absent, or a list whose entries each decode — and, given `keyOf`, name each key once. */
+const partOf = <T>(raw: unknown, decode: (value: unknown) => T, keyOf?: (entry: T) => string): T[] | undefined => {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw)) throw malformedBook()
+  const decoded = raw.map((entry: unknown) => decode(entry))
+  if (keyOf !== undefined && new Set(decoded.map(keyOf)).size !== decoded.length) throw malformedBook()
+  return decoded
+}
+
+const changedOf = (raw: unknown, claims: readonly DoubleSignal[]): string[] | undefined => {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw) || !raw.every((id: unknown) => isText(id, 128) && claims.some((claim) => claim.id === id))) throw malformedBook()
+  return [...new Set(raw as string[])]
+}
+
+/** The parts a later slice added, each absent from a book written before it. */
+const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSignal[]): LaterParts => {
+  const parts: { [K in keyof LaterParts]: LaterParts[K] | undefined } = {
+    nudges: partOf(value.nudges, decodeNudge(claims), (entry) => entry.claimId),
+    changed: changedOf(value.changed, claims),
+    reviewers: partOf(value.reviewers, decodeReviewer, (entry) => entry.owner),
+    tickets: partOf(value.tickets, decodeTicketFiling(claims), (entry) => entry.claimId),
+    undoGrants: partOf(value.undoGrants, decodeUndoGrant(claims), (entry) => JSON.stringify([entry.doubleId, entry.epoch])),
+    retiredDoubles: partOf(value.retiredDoubles, decodeRetirement, (entry) => entry.doubleId),
+    reviews: partOf(value.reviews, decodeReview(claims)),
   }
-  if (value.changed !== undefined) {
-    if (!Array.isArray(value.changed) || !value.changed.every((id: unknown) => isText(id, 128) && claims.some((claim) => claim.id === id))) throw malformedBook()
-    parts.changed = [...new Set(value.changed as string[])]
-  }
-  if (value.reviewers !== undefined) {
-    if (!Array.isArray(value.reviewers)) throw malformedBook()
-    parts.reviewers = value.reviewers.map(decodeReviewer)
-    if (new Set(parts.reviewers.map((entry) => entry.owner)).size !== parts.reviewers.length) throw malformedBook()
-  }
-  if (value.tickets !== undefined) {
-    if (!Array.isArray(value.tickets)) throw malformedBook()
-    parts.tickets = value.tickets.map(decodeTicketFiling(claims))
-    if (new Set(parts.tickets.map((entry) => entry.claimId)).size !== parts.tickets.length) throw malformedBook()
-  }
-  if (value.undoGrants !== undefined) {
-    if (!Array.isArray(value.undoGrants)) throw malformedBook()
-    parts.undoGrants = value.undoGrants.map(decodeUndoGrant(claims))
-    if (new Set(parts.undoGrants.map((entry) => JSON.stringify([entry.doubleId, entry.epoch]))).size !== parts.undoGrants.length) throw malformedBook()
-  }
-  if (value.retiredDoubles !== undefined) {
-    if (!Array.isArray(value.retiredDoubles)) throw malformedBook()
-    parts.retiredDoubles = value.retiredDoubles.map(decodeRetirement)
-    if (new Set(parts.retiredDoubles.map((entry) => entry.doubleId)).size !== parts.retiredDoubles.length) throw malformedBook()
-  }
-  if (value.reviews !== undefined) {
-    if (!Array.isArray(value.reviews)) throw malformedBook()
-    parts.reviews = value.reviews.map(decodeReview(claims))
-  }
-  return parts
+  return Object.fromEntries(Object.entries(parts).filter(([, part]) => part !== undefined)) as LaterParts
 }
 
 export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {

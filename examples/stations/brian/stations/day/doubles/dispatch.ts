@@ -6,6 +6,10 @@ import { grantEpochOf, TICKET_DOORS, type DoubleClaimBook, type DoubleSignal } f
 
 export const DOUBLE_REF_KIND = "double-for"
 
+/** Whether a session Day holds is the double for that Worker. */
+export const isDoubleOf = (sessions: readonly SessionSummary[], doubleId: string, workerId: string): boolean =>
+  sessions.some((session) => session.id === doubleId && session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND && ref.id === workerId))
+
 type DoublePorts = {
   readonly dayId: string
   readonly workersId: string

@@ -1,6 +1,6 @@
 // tidy.ts — Day's side of tidying the workers (Q9; rulings 9, 10 and 12, 2026-09-30). Folders are Workers': the assistant files a worker, makes a folder or renames one by proposing it, and Workers applies each at once; a fresh start, an archive and a clone's deletion wait on Workers' page for Brian's confirmation, row by row — Day draws none of them. Day asks Workers once with a `tidy` request and writes to its Log what it asked and, from the answer, what became of each. Each proposal's id is its kind and what it names, and the request's id is its input's, so a retried proposal reopens the request Workers already holds and a proposal Brian dismissed is not raised again. Imports lib/day-worker-feed, lib/tidy-requests, stable-id; types from lib/request-pass. No Tend import; nothing here reaches node.
 
-import type { DayWorkerFeed, DayWorkerFolder, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFeed, type DayWorkerFolder, type DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { decodeTidied, decodeTidy, tidyOf, TIDY_KINDS, type ConfirmedKind, type ConfirmedProposal, type Tidy, type TidyKind, type TidyProposal, type TidyResult } from "./lib/tidy-requests"
 import type { Outcome } from "./lib/request-pass"
 import { stableIdOf } from "./stable-id"
@@ -16,7 +16,6 @@ const refuse = (reason: string): never => { throw new Error(reason) }
 
 const isTidyKind = (value: string): value is TidyKind => TIDY_KINDS.some((kind) => kind === value)
 
-const flatten = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...flatten(fact.children)])
 
 const isNamedBy = (workerId: string) => (fact: DayWorkerLifecycleFact): boolean => fact.slot === workerId || fact.sessionId === workerId
 
@@ -41,7 +40,7 @@ type Titles = (workerId: string) => string
 
 const standingWorker = (feed: DayWorkerFeed, workerId: string): string => {
   if (feed.status === "missing") return refuse("Workers has published no workers yet: there is no worker to tidy.")
-  const fact = flatten(feed.workers).find(isNamedBy(workerId)) ?? refuse(`${workerId} is not a worker in Workers' feed; read the workers again.`)
+  const fact = everyWorkerOf(feed.workers).find(isNamedBy(workerId)) ?? refuse(`${workerId} is not a worker in Workers' feed; read the workers again.`)
   return fact.title
 }
 
@@ -86,7 +85,7 @@ const WORDS: { readonly [K in TidyKind]: (proposal: ProposalOf<K>, titleOf: Titl
 const wordsOf = (proposal: TidyProposal, titleOf: Titles): string => (WORDS[proposal.kind] as (proposal: TidyProposal, titleOf: Titles) => string)(proposal, titleOf)
 
 const titlesIn = (feed: DayWorkerFeed): Titles => {
-  const facts = feed.status === "missing" ? [] : flatten(feed.workers)
+  const facts = feed.status === "missing" ? [] : everyWorkerOf(feed.workers)
   return (workerId) => facts.find(isNamedBy(workerId))?.title ?? workerId
 }
 

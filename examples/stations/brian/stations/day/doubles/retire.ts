@@ -1,9 +1,8 @@
 // retire.ts — when a double retires (needs-you rulings, 2026-09-30): only once its Worker retired, every window it served is closed, and every answer it gave in Catch up is marked Stands or Change. Until then it rests under Day in the sidebar, a witness he can open. Retiring archives the session and revokes any re-grant left; the claims, decisions, calls and handovers stay in the book. Pure. Imports nothing from Tend.
 
-import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFeed } from "../lib/day-worker-feed"
 import type { DoubleClaimBook, DoubleRetirement } from "./claims"
 
-const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...flattened(fact.children)])
 
 /** Each double Day ever assigned, with the one Worker it served. */
 const doublesOf = (book: DoubleClaimBook): Map<string, string> => new Map([
@@ -16,7 +15,7 @@ const isWorkerRetired = (book: DoubleClaimBook, feed: DayWorkerFeed, workerId: s
   const slots = new Set(book.claims.filter((claim) => claim.sessionId === workerId).map((claim) => claim.slot))
   if ([...slots].some((slot) => book.retiredSlots.includes(slot))) return true
   if (feed.status !== "fresh") return false
-  return flattened(feed.workers).some((fact) => fact.sessionId === workerId && fact.lifecycle === "retired")
+  return everyWorkerOf(feed.workers).some((fact) => fact.sessionId === workerId && fact.lifecycle === "retired")
 }
 
 const isEveryWindowClosed = (book: DoubleClaimBook, workerId: string): boolean =>

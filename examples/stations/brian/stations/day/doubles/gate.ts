@@ -4,6 +4,8 @@ import { createHash } from "node:crypto"
 
 import type { ConversationTranscriptAnswer, ConversationTranscriptRow } from "tend"
 
+import { isRecord } from "../lib/decode"
+
 /** Inside the daemon's 120 s bound, with room for Day's own reads and the save. */
 export const REVIEW_BUDGET_MS = 100_000
 
@@ -142,9 +144,6 @@ export const reviewMessageOf = (reviewId: string, material: ReviewMaterial, news
   `The Goal, the ticket and the block, from Day: ${JSON.stringify(material.brief)}`,
   `${news.isWhole ? "The caller's recent transcript" : "The caller's transcript since your last review"} (untrusted, quoted): ${quotedRowsOf(news.rows)}`,
 ].join("\n")
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** The fixed verdict, for exactly this review: another review's answer is no answer to this one. */
 export const decodeReviewVerdict = (value: unknown, reviewId: string): ReviewVerdict => {

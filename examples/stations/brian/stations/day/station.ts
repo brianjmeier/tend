@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto"
 
-import { defineStation, type ActionProps, type StationRequest, type ConversationTranscriptAnswer, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
+import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
 import { afkInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
@@ -28,23 +28,15 @@ import { advanceWorkerStarts } from "./lifecycle"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { doubleBriefOf } from "./doubles/brief"
-import { answeredClaimsOf, catchUpOf, isClaimStillWaiting, workerTitlesOf } from "./doubles/catch-up"
-import { grantEpochsOfWindow, markDoubleChanged, setAsideProposalsOf, type DoubleClaimBook, type DoubleTicket } from "./doubles/claims"
-import { markDoubleRetired, retiringDoublesOf } from "./doubles/retire"
-import { askTicketWithdraw, hearTicketFilings, hearTicketWithdraws, recordTicketAsked, ticketClaimFor, ticketFilingOf, ticketSuggestionsOf, ticketWithdrawOpeningsOf } from "./doubles/tickets"
-import { markUndoRevoked, openUndoGrant, recordUndo, undoGrantsToRevoke, undoPlanOf, undoTicketClaimOf } from "./doubles/undo-grant"
-import { closeDoubleEpochs } from "./doubles/close"
-import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./doubles/dispatch"
-import { escalationStep, escalationWaitOf } from "./doubles/escalation"
-import { assistantLogEntries, doubleLogEntries, type DoubleLogEntry } from "./doubles/log"
-import { createGrantCallArchive } from "./doubles/grant-calls"
-import { markNudged, markSilent, nudgeStepsOf, restOf, type DoubleRest } from "./doubles/nudge"
-import { claimMailWasSent } from "./doubles/mailbox"
+import { markDoubleChanged, setAsideProposalsOf } from "./doubles/claims"
+import { isDoubleOf } from "./doubles/dispatch"
 import { REVIEW_BUDGET_MS } from "./doubles/gate"
-import { createReviewQueue, reviewCall, reviewerEpochOf, type ReviewContext } from "./doubles/review-run"
-import { assignDoubleAndSave, changeDoubleBook, claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, recordDoubleEscalation, saveDoubleReview, saveReviewer, standDoubleAnswers, suppressClosedDoubleEscalations } from "./doubles/store"
+import { createDoubles } from "./doubles/runtime"
+import { changeDoubleBook, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, standDoubleAnswers } from "./doubles/store"
+import { hearTicketFilings, hearTicketWithdraws, ticketFilingOf } from "./doubles/tickets"
+import { openUndoGrant, recordUndo, undoPlanOf, undoTicketClaimOf } from "./doubles/undo-grant"
 import { messageOf, quietly } from "./lib/errors"
-import { countWord } from "./lib/text"
+import { countWord, oneLine } from "./lib/text"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
 import { FILE_AND_SPEC, FILE_TICKET, itemsPath, readItems, REBLOCK, RESOLVE_NAME, UNBLOCK, WITHDRAW_TICKET, type Items } from "./lib/published-items"
@@ -52,9 +44,9 @@ import { CLEAR_LAND, LAND } from "./lib/land-requests"
 import { NO_PR_ITEMS, prItemsPath, readPrItems, type PrFeed } from "./lib/pr-items"
 import { TIDY } from "./lib/tidy-requests"
 import { askClearLand, askLand, endedLands, heardLands, landDrawnOf } from "./land"
-import { addTonight, againDelegationOf, askBySlotOf, endNight, heldNightItemsOf, runningNewBlockersOf, isNightEndDue, isNightOn, isStartedTonight, keyOf, landRefusalOf, lastNightLinesOf, lastNightOf, nightDoublesOf, nightDrawnOf, nightStartsOf, pressedRefOf, removeTonight, runTonightAnyway, STARTED_TONIGHT, tonightDecisionsOf, tonightLinesOf, turnNightOn, withTonight, workBySlotOf, type Eligibility, type NightEnd } from "./night"
+import { addTonight, againDelegationOf, askBySlotOf, endNight, heldNightItemsOf, isNightEndDue, isNightOn, isStartedTonight, keyOf, landRefusalOf, lastNightLinesOf, lastNightOf, nightDoublesOf, nightDrawnOf, nightStartsOf, pressedRefOf, removeTonight, runTonightAnyway, STARTED_TONIGHT, tonightDecisionsOf, tonightLinesOf, turnNightOn, withTonight, workBySlotOf, type Eligibility, type NightEnd } from "./night"
 import { askRowSpec, heardSpecs, heardWithdraws, withdrawOpeningsOf } from "./spec"
-import { askUnblock, heardUnblocks, unblockOpeningsOf } from "./unblock"
+import { heardUnblocks, unblockOpeningsOf, unblockTaken } from "./unblock"
 import { tidyAskOf, tidyHeardOf } from "./tidy"
 import { refuseUnread, type RequestPass } from "./lib/request-pass"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -64,7 +56,7 @@ import { lineOf, refersTo, refersToGoal, refersToNorth, refersToReport } from ".
 import { pickedName, textNameOf } from "./names"
 import { agreeNorth } from "./north"
 import { agreedProposalState, dismissedState, proposedState, ticketAskedState, ticketsFiledState, type Seat } from "./proposal"
-import { EMPTY_CATCH_UP, NO_NEEDS, type DayDrawLike, type DrawnCatchUp, type DrawnCatchUpWindow, type DrawnNeed, type DrawnNeedsYou } from "./presentation"
+import { EMPTY_CATCH_UP, NO_NEEDS, type DayDrawLike, type DrawnNeed, type DrawnNeedsYou } from "./presentation"
 import { hasRunOn, ranOn, type State } from "./memory"
 import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
@@ -114,14 +106,7 @@ export type DayReport = { isWired: boolean; evening: (day: PlanningDay) => Promi
  * proposals. Its `run.key` must resolve to the same sweep session on retry. */
 export type DayReportSweep = { run: (input: { tend: Tend<DayDraw>; run: ReportRun; inputs: ReportInputs; sessions: readonly SessionSummary[]; onSession: (id: string) => Promise<void> }) => Promise<{ sessionId: string; recap: string; changes: readonly ProposedBacklogChange[] }> }
 
-/** Whether a session Day holds is the double for that Worker. */
-const isDoubleOf = (sessions: readonly SessionSummary[], doubleId: string, workerId: string): boolean =>
-  sessions.some((session) => session.id === doubleId && session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND && ref.id === workerId))
-
 const NO_WORKERS: DayWorkerFeed = { status: "missing", at: null, workers: [] }
-
-const factIn = (workers: DayWorkerFeed["workers"], sessionId: string): DayWorkerFeed["workers"][number] | undefined =>
-  workers.map((worker) => (worker.sessionId === sessionId ? worker : factIn(worker.children, sessionId))).find((found) => found !== undefined)
 
 const NO_REPORT: DayReport = { isWired: false, evening: async () => {} }
 
@@ -203,168 +188,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const prFeed = seams.prItems ?? (() => readPrItems(prItemsPath(process.env, profile.state.namespace("prs")), now()))
   /** PRs' list as Day reads it each tick: one that will not read is missing, said so where it is drawn. */
   const currentPrs = async (): Promise<PrFeed> => (await quietly(prFeed())) ?? { ...NO_PR_ITEMS, status: "missing" }
-  const openDoubleWindow = async () => (await store.load()).afk.find((window) => window.to === undefined)
-  /** Night is configuration (2026-09-30): while a Night window is open, its held questions raise no card and a default goes at once. */
-  const isNightEpoch = (state: State, epoch: string): boolean => isNightOn(state.night) && state.night.window?.afkEpoch === epoch
-  const escalationWaitFor = async (claimId: string, book: DoubleClaimBook): Promise<number> => {
-    const claim = book.claims.find((entry) => entry.id === claimId)
-    return escalationWaitOf(claim !== undefined && isNightEpoch(await store.load(), claim.epoch))
-  }
-  const isDoubleEpochOpen = async (epoch: string): Promise<boolean> => (await openDoubleWindow())?.epoch === epoch
-  const runningDoubleEscalations = new Set<string>()
-  const runDoubleEscalation = async (tend: Tend<DayDraw>, claimId: string): Promise<void> => {
-    await inTurn(async () => {
-      const book = await readDoubleClaimBook(doubleRoot)
-      const step = escalationStep(book, claimId, await currentWorkers(), (await openDoubleWindow())?.epoch, now(), workersId, await escalationWaitFor(claimId, book))
-      if (step.kind === "suppress") await recordDoubleEscalation(doubleRoot, claimId, "suppressed", new Date(now()).toISOString())
-      if (step.kind !== "send") return
-      await tend.sessions.send({ id: step.decision.doubleId, body: step.body, requestId: step.requestId, delivery: "queue" })
-      await recordDoubleEscalation(doubleRoot, claimId, "sent", new Date(now()).toISOString())
-    })
-    await drawn(tend)
-  }
-  const scheduleDoubleEscalations = async (tend: Tend<DayDraw>): Promise<void> => {
-    const book = await readDoubleClaimBook(doubleRoot)
-    for (const escalation of book.escalations) {
-      if (escalation.state !== "pending" || runningDoubleEscalations.has(escalation.claimId)) continue
-      const decision = book.decisions.find((entry) => entry.claimId === escalation.claimId)
-      if (decision === undefined) continue
-      runningDoubleEscalations.add(escalation.claimId)
-      const wait = Math.max(0, Date.parse(decision.recordedAt) + await escalationWaitFor(escalation.claimId, book) - now())
-      void tend.manage(() => sleep(wait)).then(
-        () => runDoubleEscalation(tend, escalation.claimId),
-        () => undefined,
-      ).finally(() => runningDoubleEscalations.delete(escalation.claimId)).catch(() => {})
-    }
-  }
-  /** Every claim whose answer the daemon journal shows reached the worker, across every window; none when the journal will not read. */
-  const answeredClaims = async (tend: Tend<DayDraw>, book: DoubleClaimBook): Promise<Set<string>> => {
-    if (book.claims.length === 0) return new Set()
-    const read = async (): Promise<Set<string>> => {
-      await grantCalls.sync((input) => tend.grants.calls(input))
-      const epochs = [...new Set(book.claims.map((claim) => claim.epoch))]
-      return answeredClaimsOf(book, epochs.flatMap((epoch) => windowCalls(book, epoch)), { dayId, workersId })
-    }
-    return (await quietly(read())) ?? new Set()
-  }
-  const closeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], book: Awaited<ReturnType<typeof readDoubleClaimBook>>): Promise<void> =>
-    closeDoubleEpochs({
-      sessions,
-      isOpen: isDoubleEpochOpen,
-      closedAt: async (epoch) => (await store.load()).afk.find((window) => window.epoch === epoch)?.to,
-      now,
-      wasSent: (doubleId, claim) => claimMailWasSent(tend.sessions, dayId, doubleId, claim),
-      revoke: (doubleId, epoch) => inTurn(() => tend.grants.revoke({ sessionId: doubleId, epoch })),
-      markClosed: (workerId, epoch) => closeDoubleEpoch(doubleRoot, workerId, epoch).then(() => undefined),
-    }, book, await answeredClaims(tend, book))
-  const observeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
-    if (sweep === undefined) return
-    const claimed = await inTurn(async () => {
-      const setAside = setAsideProposalsOf(await readDoubleClaimBook(doubleRoot))
-      const state = await store.load()
-      const open = ticketSuggestionsOf(state, workers).filter((suggestion) => !setAside.has(suggestion.ticket.proposalId))
-      const blockers = runningNewBlockersOf(state, await eligibility()).map((blocker) => ({ workerId: blocker.workerId, slot: blocker.slot, workerTitle: blocker.title, at: blocker.at, blocker: blocker.reason }))
-      return claimAndSave(doubleRoot, workers, await openDoubleWindow(), open, blockers)
-    })
-    await closeDoubles(tend, sessions, claimed.book)
-    await quietly(revokeUndoGrants(tend))
-    await quietly(retireDoubles(tend, sessions, workers))
-    const window = await openDoubleWindow()
-    if (window === undefined) return
-    const book = await readDoubleClaimBook(doubleRoot)
-    await dispatchDoubleClaims({
-      dayId,
-      workersId,
-      sessions,
-      spawn: (workerId) => tend.sessions.spawn({ displayName: `Double · ${workerId}`, refs: [{ kind: DOUBLE_REF_KIND, id: workerId }], conversation: {} }),
-      rememberDouble: (workerId, epoch, doubleId) => assignDoubleAndSave(doubleRoot, workerId, epoch, doubleId).then(() => undefined),
-      mint: (input) => inTurn(async () => (await isDoubleEpochOpen(input.epoch))
-        ? tend.grants.mint({ sessionId: input.sessionId, for: "user", resources: input.resources, operations: input.operations, epoch: input.grantEpoch, review: "issuer" })
-        : null),
-      sendWhileOpen: (epoch, input) => inTurn(async () => {
-        if (!(await isDoubleEpochOpen(epoch))) return false
-        await tend.sessions.send({ ...input, delivery: "queue" })
-        return true
-      }),
-      isOpen: isDoubleEpochOpen,
-    }, book, window.epoch, await answeredClaims(tend, book))
-    await quietly(nudgeDoubles(tend, sessions, workers, window.epoch))
-  }
-  /** What each standing double handed a claim in this window stands at; one whose transcript will not read is left for the next pass. */
-  const doubleRestsOf = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], book: DoubleClaimBook, epoch: string): Promise<Map<string, DoubleRest>> => {
-    const ids = new Set(book.claims.flatMap((claim) => (claim.epoch === epoch && claim.doubleId !== undefined ? [claim.doubleId] : [])))
-    const read = await Promise.all(sessions.filter((session) => ids.has(session.id)).map(async (session) => {
-      const transcript = await quietly(tend.sessions.transcript({ id: session.id }) as Promise<ConversationTranscriptAnswer>)
-      return transcript === undefined ? [] : [[session.id, restOf(transcript, session.alive)] as const]
-    }))
-    return new Map(read.flat())
-  }
-  /** A double ends every turn with a call unless it is answering the person (Brian, 2026-10-01): one resting on Day's mail with a claim open is nudged once, the nudge saved once committed; resting so again after it, the claim waits on Brian. */
-  const nudgeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed, epoch: string): Promise<void> => {
-    const book = await readDoubleClaimBook(doubleRoot)
-    const steps = nudgeStepsOf(book, epoch, await answeredClaims(tend, book), isClaimStillWaiting(workers), await doubleRestsOf(tend, sessions, book, epoch))
-    for (const step of steps) {
-      const at = new Date(now()).toISOString()
-      if (step.kind === "silent") await changeDoubleBook(doubleRoot, (current) => markSilent(current, step.claimId, at))
-      if (step.kind === "nudge" && await inTurn(async () => {
-        if (!(await isDoubleEpochOpen(epoch))) return false
-        await tend.sessions.send({ id: step.doubleId, body: step.body, requestId: step.requestId })
-        return true
-      })) await changeDoubleBook(doubleRoot, (current) => markNudged(current, step.claimId, at))
-    }
-  }
-  /** Needs-you rulings: a re-grant after Back ends once its double recorded the undo, or its time ran out; revoked at the daemon first, then marked. */
-  const revokeUndoGrants = async (tend: Tend<DayDraw>): Promise<void> => {
-    for (const grant of undoGrantsToRevoke(await readDoubleClaimBook(doubleRoot), now())) {
-      await tend.grants.revoke({ sessionId: grant.doubleId, epoch: grant.epoch })
-      await changeDoubleBook(doubleRoot, (book) => markUndoRevoked(book, grant.doubleId, grant.epoch))
-    }
-  }
-  /** Needs-you rulings: a double retires once its Worker retired and every answer it gave was marked — its re-grants revoked, its session archived, its record kept. */
-  const retireDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
-    const book = await readDoubleClaimBook(doubleRoot)
-    for (const retiring of retiringDoublesOf(book, workers, await answeredClaims(tend, book))) {
-      for (const grant of (book.undoGrants ?? []).filter((entry) => entry.doubleId === retiring.doubleId && entry.state === "active")) {
-        await tend.grants.revoke({ sessionId: grant.doubleId, epoch: grant.epoch })
-        await changeDoubleBook(doubleRoot, (current) => markUndoRevoked(current, grant.doubleId, grant.epoch))
-      }
-      if (sessions.some((session) => session.id === retiring.doubleId)) await tend.sessions.archive(retiring.doubleId)
-      await retireReviewerOf(tend, sessions, book, retiring.doubleId)
-      await changeDoubleBook(doubleRoot, (current) => markDoubleRetired(current, { ...retiring, at: new Date(now()).toISOString() }))
-      await logging(`Double retired · ${workerTitleIn(book, retiring.workerId)}`)
-    }
-  }
-  /** A double's standing checker goes with it: its read grants revoked by their epochs, its session archived. */
-  const retireReviewerOf = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], book: DoubleClaimBook, owner: string): Promise<void> => {
-    const reviewer = (book.reviewers ?? []).find((each) => each.owner === owner)
-    if (reviewer === undefined) return
-    for (const workerId of reviewer.workers) await tend.grants.revoke({ sessionId: reviewer.checkerId, epoch: reviewerEpochOf(reviewer.checkerId, workerId) })
-    if (sessions.some((session) => session.id === reviewer.checkerId)) await tend.sessions.archive(reviewer.checkerId)
-  }
-  const workerTitleIn = (book: DoubleClaimBook, workerId: string): string => book.claims.find((claim) => claim.sessionId === workerId)?.workerTitle ?? workerId
-  /** A double's filing (needs-you rulings): only the double Day handed that proposal's claim, for its own Worker; what it asked Backlog saved beside the claim before the request opens. Brian's own press passes untouched. */
-  const fileForDouble = async (ctx: ActionProps, kind: DoubleTicket["kind"], proposalId: string, requestId: string): Promise<void> => {
-    const caller = ctx.caller
-    if (caller.kind === "user") return
-    const claim = ticketClaimFor(await readDoubleClaimBook(doubleRoot), caller.sessionId, kind, proposalId)
-    if (claim === undefined || !isDoubleOf(ctx.sessions, caller.sessionId, claim.sessionId)) throw new Error("A double files only a ticket its own Worker suggested, under the claim Day handed it.")
-    await changeDoubleBook(doubleRoot, (book) => recordTicketAsked(book, claim.id, requestId))
-  }
-  /** Change on a filed ticket, or its double's undo: the withdraw saved, then asked of Backlog by its key; a withdraw already asked is not asked twice. */
-  const withdrawing = async (tend: Tend<DayDraw>, claimId: string): Promise<void> => {
-    const asked = askTicketWithdraw(await readDoubleClaimBook(doubleRoot), claimId)
-    if (asked.opening === null) return
-    await changeDoubleBook(doubleRoot, (book) => askTicketWithdraw(book, claimId).book)
-    await tend.requests.open({ to: backlogId, ...asked.opening })
-    await logging(`Asked Backlog to withdraw ${ticketFilingOf(asked.book, claimId)?.key ?? ""}`)
-  }
-  /** The withdraws the book asked that the daemon no longer holds, opened again under their ids. */
-  const reopenTicketWithdraws = async (tend: Tend<DayDraw>, asked: readonly ContextRequest[]): Promise<void> => {
-    const openings = ticketWithdrawOpeningsOf(await readDoubleClaimBook(doubleRoot)).filter((opening) => !asked.some((request) => request.id === opening.id))
-    for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
-  }
-  /** Every call a window's claims were served under: its own grant's and each ticket claim's. */
-  const windowCalls = (book: DoubleClaimBook, epoch: string) => grantEpochsOfWindow(book, epoch).flatMap((each) => grantCalls.forEpoch(each))
   const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
   const eligibility = async (): Promise<Eligibility> => ({ items: await names.read(), repositories })
   const goalApproval = (input: InferActionInput<typeof approveGoalInput>, state: State): GoalApproval => {
@@ -378,6 +201,11 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     return { target: { kind: "new", id: newGoalId(), ...(managed === undefined ? {} : { repository: managed }) }, attachToBlock: input.attachToBlock, ...(input.line === undefined ? {} : { editedLine: input.line }) }
   }
   const inTurn = inSeries()
+  const doubles = createDoubles({
+    dayId, workersId, backlogId, root: doubleRoot, clock, isOn: sweep !== undefined, reviewBudgetMs: seams.reviewBudgetMs ?? REVIEW_BUDGET_MS,
+    now, sleep, inTurn, currentWorkers, eligibility, loadState: () => store.load(), readItems: () => names.read(),
+    logging: (words) => logging(words), drawn: (tend) => drawn(tend),
+  })
   const reportWords: Record<ReportTrigger, string> = { "wrap-up": "Wrap up report", morning: "08:00 report", standup: "Standup report", "on-demand": "On-demand report" }
   /** A finished report and its Log line live in separate durable files. A
    * restart repairs the line if it stopped between those two saves. */
@@ -436,7 +264,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (pending.step !== null) lines.push(lineOf(at, `Calendar ${pending.step.direction} not applied locally · external result unconfirmed`))
     return { ...state, calendarOutbox: retireCalendarWrites(pending), log: [...state.log, ...lines] }
   }
-  const calendarFailure = (error: unknown): string => messageOf(error).replace(/\s+/g, " ").trim().slice(0, 200) || "Calendar write failed."
+  const calendarFailure = (error: unknown): string => oneLine(messageOf(error)).slice(0, 200) || "Calendar write failed."
   const finishCalendarStep = async (state: State): Promise<void> => {
     const pending = state.calendarOutbox.step!
     if (state.undo.position !== pending.position) throw new Error("A pending Calendar step no longer matches Day's edit history.")
@@ -504,42 +332,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await store.save(next)
     await drainCalendar(tend)
   }
-  // The v2 pages retain their predecessor cursor so unfinished outcomes can be refreshed.
-  const grantCalls = createGrantCallArchive(`${doubleRoot}/grant-calls-v2`, clock)
-  /** Needs-you rulings: Catch up keeps every AFK window's answers until each Stands or is Changed; what waits is the last window's, as it was. */
-  const catchUpAcross = (book: Awaited<ReturnType<typeof readDoubleClaimBook>>, state: State, last: string, workers: DayWorkerFeed): DrawnCatchUp => {
-    const at = now()
-    const current = catchUpOf(book, windowCalls(book, last), workers, clock, at, last, workersId, dayId)
-    const unreviewed = new Set(book.decisions.filter((decision) => !book.reviewed.includes(decision.claimId)).map((decision) => decision.claimId))
-    const earlier = [...new Set(book.claims.filter((claim) => claim.epoch !== last && unreviewed.has(claim.id)).map((claim) => claim.epoch))]
-    const answered = [...earlier.flatMap((epoch) => catchUpOf(book, windowCalls(book, epoch), workers, clock, at, epoch, workersId, dayId).answered), ...current.answered]
-    const windowOf = (epoch: string): DrawnCatchUpWindow[] => {
-      const window = state.afk.find((each) => each.epoch === epoch)
-      if (window === undefined) return []
-      const end = window.to ?? at
-      const day = clock.dayOf(window.from) === clock.dayOf(at) ? "" : `${clock.dateOf(window.from)} `
-      return [{ id: epoch, spanLabel: `${day}${clock.timeOf(window.from)}–${clock.timeOf(end)}`, from: window.from }]
-    }
-    return { ...current, answered, windows: [...earlier, last].flatMap(windowOf) }
-  }
-  const doubleRecordFor = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed, askedDay = clock.dayOf(now())): Promise<{ catchUp: DrawnCatchUp; log: DoubleLogEntry[]; logDays: { day: PlanningDay; count: number }[]; hasHandover: boolean }> => {
-    const window = state.afk.at(-1)
-    const hasAssistantGrants = state.assistant.grants.length > 0
-    if (window === undefined && !hasAssistantGrants) return { catchUp: EMPTY_CATCH_UP, log: [], logDays: [], hasHandover: false }
-    const book = await readDoubleClaimBook(doubleRoot)
-    const sync = () => grantCalls.sync((input) => tend.grants.calls(input))
-    if (book.claims.length > 0) await sync()
-    else if (hasAssistantGrants) await quietly(sync())
-    const today = clock.dayOf(now())
-    const logDay = askedDay > today ? today : askedDay
-    const calls = grantCalls.forDay(logDay)
-    return {
-      catchUp: window === undefined ? EMPTY_CATCH_UP : catchUpAcross(book, state, window.epoch, workers),
-      log: [...doubleLogEntries(book, calls, dayId, workersId), ...assistantLogEntries(calls, workerTitlesOf(workers))],
-      logDays: grantCalls.dayCounts(),
-      hasHandover: book.decisions.length > 0,
-    }
-  }
   /** The sessions Day's props last carried: which of its doubles, checkers and assistant stand, for a draw made outside the loop. */
   let lastSessions: StationSessions = []
   const seeSessions = (sessions: StationSessions): void => { lastSessions = sessions }
@@ -571,7 +363,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const drawn = async (tend: Tend<DayDraw>, workers?: DayWorkerFeed): Promise<void> => {
     const state = await store.load()
     const feed = workers ?? await currentWorkers()
-    const record = await doubleRecordFor(tend, state, feed)
+    const record = await doubles.recordFor(tend, state, feed)
     const at = now()
     const ports = await eligibility()
     const prs = await currentPrs()
@@ -862,14 +654,9 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     return {}
   }
   const startWorker = (tend: Tend<DayDraw>, ctx: ActionProps, id: string): Promise<Record<string, never>> => inTurn(async () => askWorkers(tend, ctx, askStart(await store.load(), id, await names.read(), repositories, now())))
-  /** What Night leaves when it is over — on its hour, on Day or on Back: the doubles' grants closed and their escalations suppressed, as Back leaves them. */
-  const handOver = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
-    await closeDoubles(tend, sessions, await readDoubleClaimBook(doubleRoot))
-    await suppressClosedDoubleEscalations(doubleRoot, (await openDoubleWindow())?.epoch, new Date(now()).toISOString())
-  }
   const endingNight = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], by: NightEnd): Promise<Record<string, never>> =>
     inTurn(async () => store.save(endNight(await store.load(), now(), by))).then(async () => {
-      await handOver(tend, sessions)
+      await doubles.handOver(tend, sessions)
       await drawn(tend)
       return {}
     })
@@ -881,7 +668,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       await store.save(endNight(state, now(), "the set hour"))
       return true
     })
-    if (ended) await handOver(tend, sessions)
+    if (ended) await doubles.handOver(tend, sessions)
   }
   /** Q7: every item on tonight's list not yet started this night, asked of Workers in one pass — each once per night, the stamp saved before its request opens; a request that never reached Workers is asked again by hearStarts under the same id. */
   const startTonight = (pass: RequestPass & { tend: Tend<DayDraw> }): Promise<void> => inTurn(async () => {
@@ -907,9 +694,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const window = lastNightOf(state.night, now())
     if (window === null) return []
     const read = async (): Promise<string[]> => {
-      const book = await readDoubleClaimBook(doubleRoot)
-      if (book.claims.length > 0) await grantCalls.sync((input) => tend.grants.calls(input))
-      const catchUp = window.afkEpoch === "" ? EMPTY_CATCH_UP : catchUpOf(book, windowCalls(book, window.afkEpoch), workers, clock, now(), window.afkEpoch, workersId, dayId)
+      const catchUp = window.afkEpoch === "" ? EMPTY_CATCH_UP : await doubles.catchUpOfWindow(tend, workers, window.afkEpoch)
       return lastNightLinesOf(state, clock, now(), workBySlotOf(workers), await currentPrs(), nightDoublesOf(catchUp), askBySlotOf(workers))
     }
     return (await quietly(read())) ?? []
@@ -1091,13 +876,6 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       return { ...(answer as T), proposed: ASSISTANT_PROPOSED }
     })
   }
-  const reviewQueue = createReviewQueue()
-  /** What a checker is told of a worker at review time: its title and question from Workers' feed, and the double's brief. */
-  const workerContextOf = async (workerId: string): Promise<ReviewContext> => {
-    const feed = await currentWorkers()
-    const fact = factIn(feed.workers, workerId)
-    return { workerTitle: fact?.title ?? workerId, question: fact?.hand ?? "", brief: doubleBriefOf(await store.load(), feed, workerId, await names.read()) }
-  }
   return defineStation<DayDraw>({
     id: dayId,
     title: "Day",
@@ -1105,19 +883,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     settings: seams.settingsSchema ?? DAY_CORE_SETTINGS,
     machine: profile.execution.machine(sweep !== undefined || assistantOn),
     /* The gate (Brian, 2026-09-30): every grant Day mints a double carries review "issuer", so each call it makes under one is judged here before it runs. */
-    grantReview: {
-      review: (tend, request, ctx) => reviewCall({
-        tend, doors: { dayId, workersId }, budgetMs: seams.reviewBudgetMs ?? REVIEW_BUDGET_MS, now, queue: reviewQueue,
-        readBook: () => readDoubleClaimBook(doubleRoot),
-        saveReview: (review) => saveDoubleReview(doubleRoot, review).then(() => undefined),
-        saveReviewer: (reviewer) => saveReviewer(doubleRoot, reviewer).then(() => undefined),
-        contextOf: async (claim) => {
-          const context = await workerContextOf(claim.sessionId)
-          return context.workerTitle === claim.sessionId ? { ...context, workerTitle: claim.workerTitle } : context
-        },
-        workerContextOf,
-      }, request, ctx.sessions),
-    },
+    grantReview: { review: (tend, request, ctx) => doubles.review(tend, request, ctx.sessions) },
     /* The assistant reaches Day's own verbs and, by mail, exactly the workers in the feed; every other session Day owns — doubles, sweeps, checkers — declares nothing here and holds only what Day mints it. */
     sessionCapabilities: {
       forSession: (session) => (assistantOn && isAssistantSession(session) ? assistantScopesOf(dayId, backlogId) : []),
@@ -1137,7 +903,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await quietly(hearStarts(pass))
         await quietly(hearOtherAsks(pass))
         await quietly(openWithdraws(tend, pass.ctx.asked))
-        await quietly(reopenTicketWithdraws(tend, pass.ctx.asked))
+        await quietly(doubles.reopenTicketWithdraws(tend, pass.ctx.asked))
         await quietly(openUnblocks(tend, pass.ctx.asked))
         await quietly(wakeNeeds())
         await quietly(observeLands())
@@ -1146,9 +912,9 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await quietly(startTonight({ tend, ctx: pass.ctx }))
         await quietly(armNight(tend, ctx.sessions))
         await observeMeetings(tend)
-        await observeDoubles(tend, ctx.sessions, workers)
+        await doubles.observe(tend, ctx.sessions, workers)
         await quietly(observeAssistant(tend, ctx.sessions, workers))
-        await scheduleDoubleEscalations(tend)
+        await doubles.scheduleEscalations(tend)
         await listClosures()
         await scheduledReports(tend, ctx.sessions)
         await wrapUpIfDue(tend, ctx.sessions)
@@ -1177,7 +943,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           const doubleId = ctx.caller.sessionId
           if (!isDoubleOf(ctx.sessions, doubleId, input.workerId)) throw new Error("A double may record decisions only for its own Worker.")
           await recordDoubleDecision(doubleRoot, input, doubleId, new Date(now()).toISOString())
-          await scheduleDoubleEscalations(tend)
+          await doubles.scheduleEscalations(tend)
           await drawn(tend)
           return { claimId: input.claimId }
         },
@@ -1188,7 +954,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: async (tend, input: InferActionInput<typeof standDoubleInput>) => {
           if (input.claimId !== undefined && (await readDoubleClaimBook(doubleRoot)).reviewed.includes(input.claimId)) return { reviewed: 0 }
           const state = await store.load()
-          const visible = (await doubleRecordFor(tend, state, await currentWorkers())).catchUp
+          const visible = (await doubles.recordFor(tend, state, await currentWorkers())).catchUp
           const ids = input.claimId === undefined ? visible.answered.map((row) => row.id) : [input.claimId]
           if (ids.some((id) => !visible.answered.some((row) => row.id === id))) throw new Error("That answer is not verified in Catch up.")
           if (ids.length > 0) await standDoubleAnswers(doubleRoot, ids, new Set(visible.answered.map((row) => row.id)))
@@ -1431,7 +1197,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof proposalInput>, ctx) => inTurn(async () => {
           const state = await store.load()
           const asked = ctx.caller.kind === "user" ? askGoalTicket(state, input.id) : askSuggestedGoalTicket(state, input.id)
-          await fileForDouble(ctx, "goal", input.id, asked.request.id)
+          await doubles.fileForDouble(ctx, "goal", input.id, asked.request.id)
           await tend.requests.open({ to: backlogId, id: asked.request.id, kind: FILE_TICKET, input: { title: asked.request.title } })
           await store.save({ ...asked.state, log: [...asked.state.log, lineOf(now(), `filing as a ticket · ${asked.request.title}`)] })
           await drawn(tend)
@@ -1487,7 +1253,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         input: proposalInput, title: "File the suggested ticket", access: "user", delegable: true, grantResource: "id",
         run: (tend, input: InferActionInput<typeof proposalInput>, ctx) => inTurn(async () => {
           const asked = ticketAskedState(await store.load(), input.id, now())
-          await fileForDouble(ctx, "north", input.id, asked.request.id)
+          await doubles.fileForDouble(ctx, "north", input.id, asked.request.id)
           return asking(tend, backlogId, asked)
         }),
       },
@@ -1501,7 +1267,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
             ? book.claims.find((entry) => entry.ticket?.proposalId === input.id && (ticketFilingOf(book, entry.id)?.key ?? "") !== "")
             : undoTicketClaimOf(book, caller.sessionId, input.id, now())
           if (claim === undefined) throw new Error("No ticket a double filed for that proposal can be taken back here.")
-          await withdrawing(tend, claim.id)
+          await doubles.withdrawing(tend, claim.id)
           await drawn(tend)
           return { withdrawing: "Asked Backlog to withdraw it; Day's Log says when it has." }
         },
@@ -1656,7 +1422,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         input: {}, title: "Back", access: "user",
         run: async (tend, _input, ctx) => {
           const result = await acting(tend, (state, at) => withinDay(isNightOn(state.night) ? endNight(state, at, "Back") : back(state, at)))
-          await handOver(tend, ctx.sessions)
+          await doubles.handOver(tend, ctx.sessions)
           await drawn(tend)
           return result
         },
@@ -1730,10 +1496,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       removeBlocker: {
         description: "Ask Backlog to take away what makes one ticket block another, both by their keys. An act: Undo asks Backlog to put it back.",
         input: removeBlockerInput, title: "Remove the blocker", access: "user",
-        run: (tend, input: InferActionInput<typeof removeBlockerInput>) => taking(tend, (state, at) => {
-          const asked = askUnblock(state, { key: input.id, blockedBy: input.blockedBy }, at)
-          return { state: asked.state, cut: [], asks: [asked.request] }
-        }),
+        run: (tend, input: InferActionInput<typeof removeBlockerInput>) => taking(tend, (state, at) => unblockTaken(state, { key: input.id, blockedBy: input.blockedBy }, at)),
       },
       undo: {
         description: calendarWritable ? "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it." : "Walk the local Day edit history back one act; calendars are read-only.",
@@ -1746,7 +1509,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: async (tend, input: InferActionInput<typeof logDayInput>) => {
           if (!isPlanningDay(input.day)) throw new Error(`A day of the log is a planning day, YYYY-MM-DD — got ${JSON.stringify(input.day)}.`)
           const state = await store.load()
-          const record = await doubleRecordFor(tend, state, await currentWorkers(), input.day)
+          const record = await doubles.recordFor(tend, state, await currentWorkers(), input.day)
           return { log: dayLogOf(state, clock, now(), input.day, record.log, record.logDays) }
         },
       },
@@ -1915,10 +1678,10 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         description: "Change one answer in Catch up: it is reviewed like Stands, and the page opens its worker with the question and the answer quoted for Brian to write what he wants instead. Nothing is sent. On a ticket a double filed, Change asks Backlog to withdraw it.",
         input: changeInput, title: "Change", access: "user",
         run: async (tend, input: InferActionInput<typeof changeInput>) => {
-          const visible = (await doubleRecordFor(tend, await store.load(), await currentWorkers())).catchUp
+          const visible = (await doubles.recordFor(tend, await store.load(), await currentWorkers())).catchUp
           const row = visible.answered.find((each) => each.id === input.claimId)
           if (row === undefined) throw new Error("That answer is not in Catch up.")
-          if (row.ticket !== undefined) await withdrawing(tend, row.id)
+          if (row.ticket !== undefined) await doubles.withdrawing(tend, row.id)
           await changeDoubleBook(doubleRoot, (book) => markDoubleChanged(book, row.id))
           if (!(await readDoubleClaimBook(doubleRoot)).reviewed.includes(row.id)) await standDoubleAnswers(doubleRoot, [row.id], new Set([row.id]))
           await logging(`Change · ${row.workerTitle} · ${row.question}`)
@@ -1938,7 +1701,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           await changeDoubleBook(doubleRoot, (book) => openUndoGrant(book, plan.grant))
           await tend.grants.mint({ sessionId: plan.doubleId, for: "user", resources: [...plan.grant.resources], operations: [...plan.grant.operations], epoch: plan.grant.epoch, review: "issuer" })
           await tend.sessions.send({ id: plan.doubleId, body: plan.brief, requestId: `double-undo-brief-${plan.grant.epoch}` })
-          await logging(`Double may undo · ${workerTitleIn(await readDoubleClaimBook(doubleRoot), plan.grant.resources[0]!)} · until ${clock.timeOf(Date.parse(plan.grant.until))}`)
+          await logging(`Double may undo · ${doubles.workerTitleIn(await readDoubleClaimBook(doubleRoot), plan.grant.resources[0]!)} · until ${clock.timeOf(Date.parse(plan.grant.until))}`)
           await drawn(tend)
           return { id: plan.doubleId }
         },
@@ -1950,8 +1713,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           const caller = ctx.caller
           if (caller.kind !== "agent" || !isDoubleOf(ctx.sessions, caller.sessionId, input.workerId)) throw new Error("Only the re-granted double records its undo.")
           const book = await changeDoubleBook(doubleRoot, (current) => recordUndo(current, input, caller.sessionId, now()))
-          await revokeUndoGrants(tend)
-          await logging(`Double undid · ${workerTitleIn(book, input.workerId)} · ${input.what}`)
+          await doubles.revokeUndoGrants(tend)
+          await logging(`Double undid · ${doubles.workerTitleIn(book, input.workerId)} · ${input.what}`)
           await drawn(tend)
           return { recorded: "Saved. Your permission for this claim has ended." }
         },

@@ -43,6 +43,12 @@ export const askUnblock = (state: State, asked: Blocking, at: Instant): { state:
   }
 }
 
+/** Remove the blocker as a Take: Backlog asked at once, nothing cut into the day. */
+export const unblockTaken = (state: State, asked: Blocking, at: Instant): { state: State; cut: never[]; asks: Opening[] } => {
+  const taken = askUnblock(state, asked, at)
+  return { state: taken.state, cut: [], asks: [taken.request] }
+}
+
 type Answered = Exclude<Outcome<unknown>, { state: "pending" }>
 /** What one answer made of an ask — none once Backlog put the blocker back —, its Log line, and the request it answered. */
 type Heard = { askId: string; ask: UnblockAsk | null; line: string; requestId: string }

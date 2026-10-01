@@ -2,11 +2,12 @@
 
 import { back, doubledEpoch, isAfkOn, turnAfkOn } from "./afk"
 import { isNameDone, titleOf, type Block, type BlockName } from "./block"
-import type { DayWorkerFact, DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFact, type DayWorkerFeed } from "./lib/day-worker-feed"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import type { Delegation } from "./lib/delegate-requests"
 import type { PrFeed } from "./lib/pr-items"
 import type { Item, Items, SpecState } from "./lib/published-items"
+import { oneLine } from "./lib/text"
 import { lineOf, refersTo } from "./log"
 import type { State } from "./memory"
 import type { DrawnBlock, DrawnCatchUp, DrawnLater, DrawnMenuItem, DrawnNight, DrawnPress, DrawnTonight } from "./presentation"
@@ -137,9 +138,9 @@ const isNotSpecced = (subject: Subject): boolean => isNamedByItem(subject) && re
 
 const SPEC_WORDS: Readonly<Record<Readiness["spec"], string>> = { unsaid: "Backlog has not said it is specced.", none: "Backlog has no spec for it yet.", speccing: "Backlog is still speccing it.", specced: "" }
 
-/** Q6, rulings 16 and 17: the deterministic `if` every Tonight item passes, in order; the first that fails is the reason. Brian's press stands for a line of text's brief and for its spec; the assistant's proposal needs Backlog's word, and what Backlog says nothing of is not eligible. */
 const unlessAnyway = (fails: Check["fails"]): Check["fails"] => (subject, asked) => !asked.isAnyway && fails(subject, asked)
 
+/** Q6, rulings 16 and 17: the deterministic `if` every Tonight item passes, in order; the first that fails is the reason. Brian's press stands for a line of text's brief and for its spec; the assistant's proposal needs Backlog's word, and what Backlog says nothing of is not eligible. */
 const CHECKS: readonly Check[] = [
   { fails: (subject) => subject.isAfk, reason: () => "An AFK break runs no worker.", hold: "refused" },
   { fails: (subject) => subject.isLand, reason: () => "A Land block is PRs' to land, and Night never merges.", hold: "refused" },
@@ -205,7 +206,7 @@ export const pressedRefOf = (state: State, id: string): TonightRef => {
 }
 
 const readNote = (note: string): string => {
-  const line = note.replace(/\s+/g, " ").trim()
+  const line = oneLine(note)
   if (line.length > NOTE_AT_MOST) return refuse(`A Tonight brief is at most ${NOTE_AT_MOST} characters.`)
   return line
 }
@@ -412,11 +413,10 @@ export type TonightWord = "Waiting" | "Running" | "Held" | "Idle" | "Done" | "No
 /** Ruling 18: an idle worker is Idle, not Held. */
 const BY_WORK: Record<DayWorkerFact["work"], TonightWord> = { needs: "Held", working: "Running", idle: "Idle", done: "Done" }
 
-const flatten = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...flatten(fact.children)])
 
 /** Workers' word for each slot, from a fresh feed; none from a stale one. */
 export const workBySlotOf = (feed: DayWorkerFeed): ReadonlyMap<string, DayWorkerFact["work"]> =>
-  new Map(feed.status === "fresh" ? flatten(feed.workers).map((fact) => [fact.slot, fact.work] as const) : [])
+  new Map(feed.status === "fresh" ? everyWorkerOf(feed.workers).map((fact) => [fact.slot, fact.work] as const) : [])
 
 const STAMP_WORDS: { readonly [K in WorkerStart["state"]]: (start: Extract<WorkerStart, { state: K }>, work: ReadonlyMap<string, DayWorkerFact["work"]>) => { word: TonightWord; reason: string } } = {
   asked: () => ({ word: "Running", reason: "starting" }),
@@ -432,7 +432,7 @@ export type Asks = ReadonlyMap<string, string>
 export const NO_ASKS: Asks = new Map()
 
 export const askBySlotOf = (feed: DayWorkerFeed): Asks =>
-  new Map(feed.status === "fresh" ? flatten(feed.workers).filter((fact) => fact.work === "needs" && fact.hand !== "").map((fact) => [fact.slot, fact.hand] as const) : [])
+  new Map(feed.status === "fresh" ? everyWorkerOf(feed.workers).filter((fact) => fact.work === "needs" && fact.hand !== "").map((fact) => [fact.slot, fact.hand] as const) : [])
 
 const slotOfStart = (state: State, started: NightStart): string => {
   const stamp = startOf(state.starts, started.block)
@@ -489,7 +489,6 @@ export const nightDoublesOf = (catchUp: DrawnCatchUp): NightDoubles => {
 const endedWordsOf = (clock: PlanningClock, window: NightWindow): string =>
   window.endedAt === undefined ? `on until ${clock.timeOf(window.until)}` : `ended ${clock.timeOf(window.endedAt)} on ${window.endedBy ?? "the set hour"}`
 
-/** The morning's "last night", built by `if`s from the night's own record: the window, each item and where it stands, the pull requests PRs saw move in it, and the doubles' calls — what waits first. The assistant words it; Day only lists it. */
 /** Answer 16: last night's items whose worker stalled on a question, each with that question — what the morning plan asks the assistant to propose for. */
 export const heldNightItemsOf = (state: State, now: Instant, work: ReadonlyMap<string, DayWorkerFact["work"]>, asks: Asks = NO_ASKS): { title: string; question: string }[] => {
   const window = lastNightOf(state.night, now)
@@ -502,6 +501,7 @@ export const heldNightItemsOf = (state: State, now: Instant, work: ReadonlyMap<s
 /** Answer 16: a Night item that stalled — its worker held on a question with nothing left to do — reads Held, its question first. */
 export const heldLineOf = (held: { title: string; question: string }): string => ["Held", held.question, held.title].filter((words) => words !== "").join(" · ")
 
+/** The morning's "last night", built by `if`s from the night's own record: the window, each item and where it stands, the pull requests PRs saw move in it, and the doubles' calls — what waits first. The assistant words it; Day only lists it. */
 export const lastNightLinesOf = (state: State, clock: PlanningClock, now: Instant, work: ReadonlyMap<string, DayWorkerFact["work"]>, prs: PrFeed, doubles: NightDoubles, asks: Asks = NO_ASKS): string[] => {
   const window = lastNightOf(state.night, now)
   if (window === null) return []

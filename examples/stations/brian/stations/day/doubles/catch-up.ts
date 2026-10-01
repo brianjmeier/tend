@@ -1,6 +1,6 @@
 import type { GrantCallSummary } from "tend"
 
-import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFeed, type DayWorkerLifecycleFact } from "../lib/day-worker-feed"
 import type { DrawnCatchUp, DrawnCatchUpRow } from "../presentation"
 import type { PlanningClock } from "../time"
 import { isRecordedDecision, type DoubleClaimBook, type DoubleDecision, type DoubleReview, type DoubleSignal } from "./claims"
@@ -8,12 +8,10 @@ import { isSilent } from "./nudge"
 import { ticketFilingOf, ticketWordsOf } from "./tickets"
 import { executedAnswers, refusedAnswers, reviewOfCall, type DoubleDoors } from "./verification"
 
-const workersIn = (workers: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
-  workers.flatMap((worker) => [worker, ...workersIn(worker.children)])
 
 /** Each worker's title by its session, children too. */
 export const workerTitlesOf = (feed: DayWorkerFeed): Map<string, string> =>
-  new Map(workersIn(feed.workers).flatMap((worker) => worker.sessionId === null ? [] : [[worker.sessionId, worker.title] as const]))
+  new Map(everyWorkerOf(feed.workers).flatMap((worker) => worker.sessionId === null ? [] : [[worker.sessionId, worker.title] as const]))
 
 const reachCost: Record<DrawnCatchUpRow["reach"], number> = { local: 0, shared: 1, product: 2, architecture: 3 }
 
@@ -66,7 +64,7 @@ const isStillWaiting = (claim: DoubleSignal, feed: DayWorkerFeed, facts: readonl
 }
 
 /** Whether a claim's worker still stands at the rest it was claimed on, as the feed says now. */
-export const isClaimStillWaiting = (feed: DayWorkerFeed) => (claim: DoubleSignal): boolean => isStillWaiting(claim, feed, workersIn(feed.workers))
+export const isClaimStillWaiting = (feed: DayWorkerFeed) => (claim: DoubleSignal): boolean => isStillWaiting(claim, feed, everyWorkerOf(feed.workers))
 
 const refusalOf = (call: GrantCallSummary, review: DoubleReview | undefined): string => {
   if (review !== undefined) return review.reason
@@ -135,7 +133,7 @@ export const catchUpOf = (
   dayId = "day",
 ): DrawnCatchUp => {
   const doors = { dayId, workersId }
-  const facts = workersIn(feed.workers)
+  const facts = everyWorkerOf(feed.workers)
   const titles = workerTitlesOf(feed)
   const executed = executedAnswers(book, calls, doors)
   const refused = refusedAnswers(book, calls, doors)

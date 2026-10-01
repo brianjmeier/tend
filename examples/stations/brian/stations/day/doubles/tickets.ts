@@ -1,13 +1,12 @@
 // tickets.ts — a ticket a Worker suggested while Brian is away (needs-you rulings, 2026-09-30): the suggestions Day holds on its Workers' north and Goal proposals, read as claims for each Worker's double; what the double's filing asked Backlog and what Backlog answered, kept beside its claim; and Change — or the double's own undo after Back — asking Backlog to withdraw it. Every transition is pure; the key is Backlog's, Day never touches the tracker. Imports lib/item-shapes and proposal; types from the rest. No Tend import.
 
 import type { Asked, Opening } from "../asked"
-import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFeed, type DayWorkerLifecycleFact } from "../lib/day-worker-feed"
 import { decodeResolved, WITHDRAW_TICKET } from "../lib/item-shapes"
 import type { State } from "../memory"
 import { hasTicket } from "../proposal"
 import type { DoubleClaimBook, DoubleSignal, DoubleTicket, DoubleTicketFiling, TicketSuggestion } from "./claims"
 
-const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...flattened(fact.children)])
 
 const GONE: readonly DayWorkerLifecycleFact["lifecycle"][] = ["retired", "failed"]
 
@@ -16,7 +15,7 @@ const isUnfiled = (ticket: { filing: string; note: string }): boolean => ticket.
 /** Every ticket a standing Worker suggested and nobody filed yet, from Day's own proposals; a Worker gone from a fresh feed has no double to hand it to. */
 export const ticketSuggestionsOf = (state: State, feed: DayWorkerFeed): TicketSuggestion[] => {
   if (feed.status !== "fresh") return []
-  const workers = new Map(flattened(feed.workers).filter((fact) => fact.sessionId !== null && !GONE.includes(fact.lifecycle)).map((fact) => [fact.sessionId!, fact]))
+  const workers = new Map(everyWorkerOf(feed.workers).filter((fact) => fact.sessionId !== null && !GONE.includes(fact.lifecycle)).map((fact) => [fact.sessionId!, fact]))
   const suggestionOf = (workerId: string, at: number, ticket: DoubleTicket): TicketSuggestion[] => {
     const worker = workers.get(workerId)
     return worker === undefined ? [] : [{ workerId, slot: worker.slot, workerTitle: worker.title, at, ticket }]

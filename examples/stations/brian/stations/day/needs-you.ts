@@ -1,20 +1,21 @@
-// needs-you.ts — Needs you (the needs-you rulings and designs v2/v3, 2026-09-30): Day's one list of what needs Brian's attention or action, read from what Day already holds and what the stations it reads publish — Workers' feed, PRs' pull requests and lands, Backlog's items — never a second store. Each row is grouped under the station it comes from, by that station's name and icon; new rows lead a group, newest first, then rows where someone is blocked, then the rest oldest first; the group with the newest unseen row leads, else the one with the oldest blocked row. A row's id is stable across ticks, so seen, dismissed and snoozed stick (need-memory.ts). Nothing leaves because it was read: a row leaves by its own verb, by Dismiss where nobody is blocked, by Clear, or by Stands and Change in Catch up. Every row carries one hop (`DrawnHop`) to the agent whose words are on it — else the thing itself — and to every other agent involved, gone ones disabled with the reason, Talk to Day last with the row quoted; a hop pre-fills a composer and never sends, and what a worker is handed never mentions AFK or doubles. What he should only know — a spec conversation opened, a pull request merged, a spec written — is a `DrawnKnow`: a notice that fades and a Log line, never a row. What holds a thing on tonight's list back is a row too (the refusal audit), never a flat refusal. Imports block, land, log, need-memory, night, spec, stable-id, lib/text; types from the rest. No Tend import; nothing here reaches node.
+// needs-you.ts — Needs you (the needs-you rulings and designs v2/v3, 2026-09-30): Day's one list of what needs Brian's attention or action, read from what Day already holds and what the stations it reads publish — Workers' feed, PRs' pull requests and lands, Backlog's items — never a second store. Each row is grouped under the station it comes from, by that station's name and icon; new rows lead a group, newest first, then rows where someone is blocked, then the rest oldest first; the group with the newest unseen row leads, else the one with the oldest blocked row. A row's id is stable across ticks, so seen, dismissed and snoozed stick (need-memory.ts). Nothing leaves because it was read: a row leaves by its own verb, by Dismiss where nobody is blocked, by Clear, or by Stands and Change in Catch up. Every row carries one hop (`DrawnHop`) to the agent whose words are on it — else the thing itself — and to every other agent involved, gone ones disabled with the reason, Talk to Day last with the row quoted; a hop pre-fills a composer and never sends, and what a worker is handed never mentions AFK or doubles. What he should only know — a spec conversation opened, a pull request merged, a spec written — is a `DrawnKnow`: a notice that fades and a Log line, never a row. What holds a thing on tonight's list back is a row too (the refusal audit, needs-you-tonight.ts), never a flat refusal. Imports block, land, log, need-hops, need-memory, needs-you-tonight, night, spec, stable-id, lib/text; types from the rest. No Tend import; nothing here reaches node.
 
 import { titleOf, type Block } from "./block"
-import type { DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFeed, type DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import type { PrFeed, PrSession } from "./lib/pr-items"
 import type { Item, Items } from "./lib/published-items"
 import { clip, countWord } from "./lib/text"
 import { CLEAR_ITEM, LAND_PRESS, membersOf, type LandAsk } from "./land"
 import type { State } from "./memory"
 import { isDismissed, isSeen, isSnoozed } from "./need-memory"
-import { askBySlotOf, heldLineOf, heldNightItemsOf, isNightOn, RUN_ANYWAY, workBySlotOf, type TonightDecision } from "./night"
-import type { DrawnBlock, DrawnCatchUp, DrawnCatchUpRow, DrawnDayProposal, DrawnGoalProposal, DrawnHop, DrawnKnow, DrawnMenuItem, DrawnNeed, DrawnNeedGroup, DrawnNeedStation, DrawnNeedsYou, DrawnPress, DrawnProposal, DrawnTarget, DrawnWrapUp, Hop } from "./presentation"
+import { askBySlotOf, heldLineOf, heldNightItemsOf, isNightOn, workBySlotOf, type TonightDecision } from "./night"
+import { hopOf, pageHop, prsDeskHop, sessionHop, stationHop, TALK_TO_DAY, talkToDayOf } from "./need-hops"
+import { tonightRowsOf, unblockRowsOf } from "./needs-you-tonight"
+import type { DrawnBlock, DrawnCatchUp, DrawnCatchUpRow, DrawnDayProposal, DrawnGoalProposal, DrawnKnow, DrawnMenuItem, DrawnNeed, DrawnNeedGroup, DrawnNeedStation, DrawnNeedsYou, DrawnPress, DrawnProposal, DrawnTarget, DrawnWrapUp, Hop } from "./presentation"
 import type { ReportDraft, ReportRun } from "./report"
 import { isSpecced, type SpecAsk } from "./spec"
 import { stableIdOf } from "./stable-id"
 import { startOf, type WorkerStart } from "./start"
-import type { UnblockAsk } from "./unblock"
 import type { Instant, PlanningClock } from "./time"
 
 const MINUTE = 60 * 1000
@@ -57,7 +58,7 @@ export type NeedInputs = {
 }
 
 /** A row before Day's memory reads it: everything but whether it is new. */
-type Raw = Omit<DrawnNeed, "isNew" | "age">
+export type Raw = Omit<DrawnNeed, "isNew" | "age">
 
 const isWritten = (words: string): boolean => words !== ""
 
@@ -69,34 +70,11 @@ const ageOf = (elapsed: number): string => {
   return `${Math.floor(elapsed / DAY)}d`
 }
 
-const TALK_TO_DAY = "Talk to Day"
-
-/** Talk to Day, with the row quoted: it is on every row's ⋯, last. */
-export const talkToDayOf = (compose: string): Hop => ({ label: TALK_TO_DAY, to: { kind: "day" }, compose })
-
 const quoteOf = (station: DrawnNeedStation, title: string, word: string, headline: string): string =>
   `About "${title}" on ${station.title} (${[word, headline].filter(isWritten).join(" · ")}): `
 
-const NO_SESSION_YET = "It has no session yet."
 
-/** A hop into a session; with none yet, or one that is gone, disabled saying why. */
-const sessionHop = (label: string, sessionId: string | null, compose: string, gone: string): Hop => {
-  if (sessionId === null) return { label, to: { kind: "session", sessionId: "" }, compose, reason: NO_SESSION_YET }
-  if (gone !== "") return { label, to: { kind: "session", sessionId }, compose, reason: gone }
-  return { label, to: { kind: "session", sessionId }, compose }
-}
-
-const pageHop = (label: string, target: DrawnTarget): Hop => ({ label, to: { kind: "page", target }, compose: "" })
-
-/** Another station's own page (stage.openStation). */
-const stationHop = (label: string, station: DrawnNeedStation): Hop => ({ label, to: { kind: "station", stationId: station.id }, compose: "" })
-
-/** v3 §3: ↗ is `lead`, the ⋯ lists the others and Talk to Day last — once. */
-const hopOf = (lead: Hop, others: readonly Hop[], day: Hop): DrawnHop => ({ lead, others: lead.to.kind === "day" ? others : [...others, day] })
-
-const allFacts = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...allFacts(fact.children)])
-
-const factsOf = (feed: DayWorkerFeed): DayWorkerLifecycleFact[] => (feed.status === "missing" ? [] : allFacts(feed.workers))
+const factsOf = (feed: DayWorkerFeed): DayWorkerLifecycleFact[] => (feed.status === "missing" ? [] : everyWorkerOf(feed.workers))
 
 const GONE_LIFECYCLES: readonly DayWorkerLifecycleFact["lifecycle"][] = ["retired", "failed"]
 
@@ -302,8 +280,6 @@ const startRowsOf = (inputs: NeedInputs): Raw[] => inputs.blocks.flatMap((drawn)
 
 const blockOf = (state: State, id: string): Block | undefined => state.blocks.find((block) => block.id === id)
 
-const prsDeskHop = (context: string, number: number): Hop => ({ label: "Open in PRs", to: { kind: "desk", context, desk: String(number) }, compose: "" })
-
 /** PRs' refusal is its merge gate and stands (the refusal audit): the row keeps Land to press again, PRs' page at the pull request and Talk to Day a hop away. */
 const landRefusedRowsOf = (inputs: NeedInputs): Raw[] => inputs.state.lands.filter((ask) => ask.state === "refused").flatMap((ask) => {
   const block = blockOf(inputs.state, ask.block)
@@ -403,89 +379,6 @@ const lastNightRowsOf = (inputs: NeedInputs): Raw[] => {
     canDismiss: true, canSnooze: true, severity: "needs",
   }]
 }
-
-/* ---------- Tonight (the refusal audit) ---------- */
-
-/** Where a listed thing stands on the page, when it does: the hop to it and what the row opens. */
-type Place = { hops: Hop[]; opens?: DrawnTarget }
-const NOWHERE: Place = { hops: [] }
-const PLACES: { readonly [K in TonightDecision["ref"]["kind"]]: (id: string) => Place } = {
-  block: (id) => ({ hops: [pageHop("Show the block", { kind: "block", id })], opens: { kind: "block", id } }),
-  later: (id) => ({ hops: [pageHop("Show the row in Later", { kind: "later", id })], opens: { kind: "later", id } }),
-  ticket: () => NOWHERE,
-  project: () => NOWHERE,
-}
-
-const withoutStop = (reason: string): string => reason.replace(/\.$/, "")
-
-const DECISION_WORDS: { readonly [K in TonightDecision["hold"]]: (decision: TonightDecision) => { word: string; compose: string } } = {
-  blocked: (decision) => ({
-    word: withoutStop(decision.reason),
-    compose: `"${decision.title}" is on tonight's list, but Backlog publishes it ${withoutStop(decision.reason).replace(/^Blocked/, "blocked")}. Help me decide: remove or relate the blocker in Backlog, split off what can run now, take it off tonight, or run it tonight anyway. `,
-  }),
-  repository: (decision) => ({
-    word: "Needs a repository",
-    compose: `"${decision.title}" is on tonight's list, but Night has no repository to run it in. Help me decide which repository it runs in, or take it off tonight. `,
-  }),
-}
-
-const REMOVE_TONIGHT: DrawnMenuItem = { label: "Remove from Tonight", action: "untonight" }
-
-const REMOVE_BLOCKER = "Remove the blocker"
-
-/** Remove the blocker (the refusal audit): Backlog asked to take away one of the blockers it publishes, each a choice — none it was already asked about; with none left, disabled saying so. */
-const removeBlockerOf = (blocking: NonNullable<TonightDecision["blocking"]>, unblocks: readonly UnblockAsk[]): DrawnMenuItem[] => {
-  const asked = new Set(unblocks.filter((ask) => ask.key === blocking.key && ask.state !== "refused").map((ask) => ask.blockedBy))
-  const left = blocking.blockedBy.filter((key) => !asked.has(key))
-  const item = { label: REMOVE_BLOCKER, action: "removeBlocker", subject: blocking.key }
-  if (left.length === 0) return [{ ...item, reason: `Backlog was asked to remove ${blocking.blockedBy.join(", ")}; it answers on its next pass.` }]
-  return [{ ...item, choice: { field: "blockedBy", options: left.map((key) => ({ value: key, label: key })) } }]
-}
-
-/** The fix Brian may make in place: run it anyway over its blockers, or ask Backlog to remove one; attach a repository to its block or row of Later, when Workers manages one. */
-const fixesOf = (decision: TonightDecision, place: Place, inputs: NeedInputs): DrawnMenuItem[] => {
-  if (decision.hold === "blocked") return [RUN_ANYWAY, ...(decision.blocking === undefined ? [] : removeBlockerOf(decision.blocking, inputs.state.unblocks))]
-  const { repositories } = inputs
-  if (place.opens === undefined || repositories.length === 0) return []
-  return [{ label: "Attach a repository", action: "attach", subject: decision.ref.id, choice: { field: "repository", options: repositories.map((name) => ({ value: name, label: name })) } }]
-}
-
-/** Blocked Tonight (the needs-you rulings, the refusal audit): what holds a listed thing back is brought to Brian, not refused — Night waits on him, so it neither dismisses nor snoozes; ↗ is Day's assistant with the refusal and the options quoted, the block or row in ⋯; he decides there, or runs it anyway, attaches a repository or takes it off right on the row. */
-/** Ruling 15 (2026-10-01): what Backlog publishes blocking a thing sits in Backlog's group — it is the source of truth; what only Day knows — no repository — in Day's. */
-const TONIGHT_STATIONS: Readonly<Record<TonightDecision["hold"], (stations: NeedStations) => DrawnNeedStation>> = {
-  blocked: (stations) => stations.backlog,
-  repository: (stations) => stations.day,
-}
-
-const tonightRowsOf = (inputs: NeedInputs): Raw[] => inputs.tonight.map((decision) => {
-  const station = TONIGHT_STATIONS[decision.hold](inputs.stations)
-  const words = DECISION_WORDS[decision.hold](decision)
-  const place = PLACES[decision.ref.kind](decision.ref.id)
-  return {
-    id: `tonight:${decision.key}:${stableIdOf(decision.reason)}`, station, title: decision.title, word: words.word, headline: "decide", at: decision.at,
-    isBlocked: true, target: decision.key, lead: null, menu: [...fixesOf(decision, place, inputs), REMOVE_TONIGHT],
-    ...(place.opens === undefined ? {} : { opens: place.opens }),
-    hop: hopOf(talkToDayOf(words.compose), place.hops, talkToDayOf("")),
-    canDismiss: false, canSnooze: false, severity: "needs",
-  }
-})
-
-/** A blocker Backlog would not remove, or would not put back on Brian's undo: its words, Talk to Day — nobody waits on it, so it dismisses. */
-const UNBLOCK_TROUBLES: { readonly [K in UnblockAsk["state"]]?: string } = { refused: "Not removed", reblocking: "Not put back" }
-
-const unblockRowsOf = (inputs: NeedInputs): Raw[] => inputs.state.unblocks.flatMap((ask) => {
-  const word = UNBLOCK_TROUBLES[ask.state]
-  if (word === undefined || ask.reason === "") return []
-  const station = inputs.stations.backlog
-  const title = `${ask.blockedBy} blocking ${ask.key}`
-  const verb = ask.state === "refused" ? "remove" : "put back"
-  return [{
-    id: `unblock-${ask.state}:${ask.id}:${stableIdOf(ask.reason)}`, station, title, word, headline: ask.reason, at: ask.at,
-    isBlocked: false, target: "", lead: null, menu: [],
-    hop: hopOf(talkToDayOf(`Backlog did not ${verb} ${title}: ${ask.reason} `), [], talkToDayOf("")),
-    canDismiss: true, canSnooze: true, severity: "needs",
-  }]
-})
 
 /* ---------- PRs ---------- */
 

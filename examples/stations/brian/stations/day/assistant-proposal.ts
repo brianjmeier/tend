@@ -10,7 +10,7 @@ import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import type { PrRef } from "./lib/land-requests"
 import type { PrFeed } from "./lib/pr-items"
 import { NO_ITEMS, type Items } from "./lib/item-shapes"
-import { clip, countWord } from "./lib/text"
+import { clip, countWord, oneLine } from "./lib/text"
 import { lineOf, refersToGoal } from "./log"
 import type { State } from "./memory"
 import { pickedName, textNameOf } from "./names"
@@ -19,7 +19,7 @@ import { attachRepository, checkedRepository, type DayRepositories } from "./rep
 import { DROP_PROPOSAL, TAKE_PRESS, type DrawnDayProposal } from "./presentation"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
 import { askSpec, specRequestOfTitle, WITHDRAWING } from "./spec"
-import { askUnblock, standingUnblockOf } from "./unblock"
+import { standingUnblockOf, unblockTaken } from "./unblock"
 import { acted, squashedLast, withTakenProposal } from "./undo"
 
 export type ItemRef = { kind: "ticket" | "project"; id: string }
@@ -53,7 +53,7 @@ export type ProposalInput = { title: string; start: number; end: number; later?:
 export type FilingPorts = { clock: PlanningClock; now: Instant; items: Items; newId: () => string; repositories: DayRepositories }
 
 const readReason = (reason: string): string => {
-  const line = reason.replace(/\s+/g, " ").trim()
+  const line = oneLine(reason)
   if (!boundedLine(line, REASON_AT_MOST)) return refuse(`A proposal's reason is one line of at most ${REASON_AT_MOST} characters.`)
   return line
 }
@@ -128,7 +128,7 @@ export const proposeLand = (state: State, input: { pr: number; start: number; en
   if (prs.status === "missing") return refuse("PRs has published no pull requests yet; read the day again once it has.")
   const item = prs.items.find((each) => each.number === input.pr) ?? refuse(`#${input.pr} is not among PRs' pull requests; read the day again.`)
   if (!isNotClosed(item)) refuse(`#${input.pr} was closed without merging; there is nothing to land.`)
-  const title = clip(`Land #${item.number} · ${item.title}`.replace(/\s+/g, " ").trim(), LAND_TITLE_AT_MOST)
+  const title = clip(oneLine(`Land #${item.number} · ${item.title}`), LAND_TITLE_AT_MOST)
   checkSpan(title, input, ports)
   const proposal: LandProposal = { id: ports.newId(), kind: "land", title, start: input.start, end: input.end, pr: { repository: item.repository, number: item.number }, reason: readReason(input.reason), at: ports.now, cut: "" }
   return withProposal(state, proposal, `Day proposed · ${title}`)
@@ -144,7 +144,7 @@ const HINTS: Readonly<Record<Hold, string>> = {
 }
 
 const readAnyway = (anyway: string | undefined): string => {
-  const line = (anyway ?? "").replace(/\s+/g, " ").trim()
+  const line = oneLine(anyway ?? "")
   if (line !== "" && !boundedLine(line, REASON_AT_MOST)) return refuse(`Why it runs anyway is one line of at most ${REASON_AT_MOST} characters.`)
   return line
 }
@@ -162,7 +162,7 @@ const checkRunAnyway = (state: State, ref: TonightRef, anyway: string, ports: Fi
 export const proposeTonight = (state: State, input: { ref: TonightRef; note?: string; reason: string; anyway?: string }, ports: FilingPorts): { state: State; id: string } => {
   if (!isTonightRef(input.ref)) return refuse("Name what runs tonight by its kind — block, later, ticket or project — and its id, as read gives them.")
   const ref: TonightRef = { kind: input.ref.kind, id: input.ref.id }
-  const note = (input.note ?? "").replace(/\s+/g, " ").trim()
+  const note = oneLine(input.note ?? "")
   const anyway = readAnyway(input.anyway)
   if (state.assistantProposals.some((proposal) => proposal.kind === "tonight" && keyOf(proposal.ref) === keyOf(ref))) return refuse("You already proposed it for tonight.")
   if (isOnTonight(state.night, ref)) checkRunAnyway(state, ref, anyway, ports)
@@ -299,10 +299,8 @@ const takeSpec = (state: State, proposal: SpecProposal, ports: TakingPorts): Tak
 }
 
 /** The refusal audit: Backlog asked to take the blocker away, as Brian's own Remove the blocker asks it; undo asks it to put it back. */
-const takeUnblock = (state: State, proposal: UnblockProposal, ports: TakingPorts): Taken => {
-  const asked = askUnblock(state, { key: proposal.key, blockedBy: proposal.blockedBy }, ports.at)
-  return { state: asked.state, cut: [], asks: [asked.request] }
-}
+const takeUnblock = (state: State, proposal: UnblockProposal, ports: TakingPorts): Taken =>
+  unblockTaken(state, { key: proposal.key, blockedBy: proposal.blockedBy }, ports.at)
 
 const TAKES: { readonly [K in DayProposal["kind"]]: (state: State, proposal: Extract<DayProposal, { kind: K }>, ports: TakingPorts) => Taken } = {
   block: takeBlock,

@@ -5,11 +5,11 @@ import type { SessionSummary } from "tend"
 import { titleOf } from "./block"
 import { prLinesOf } from "./land"
 import { staleLaterOf } from "./later"
-import type { DayWorkerFeed, DayWorkerFolder, DayWorkerLifecycleFact, DayWorkerTidy } from "./lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFeed, type DayWorkerFolder, type DayWorkerLifecycleFact, type DayWorkerTidy } from "./lib/day-worker-feed"
 import type { PrFeed } from "./lib/pr-items"
 import { boundedLine, isRecord, isStringArray, isTimestamp } from "./lib/decode"
 import type { Items } from "./lib/published-items"
-import { clip, countWord } from "./lib/text"
+import { clip, countWord, oneLine } from "./lib/text"
 import type { State } from "./memory"
 import { specLinesOf } from "./spec"
 import { unblockLinesOf } from "./unblock"
@@ -51,14 +51,13 @@ export const isAssistantCaller = (caller: { kind: string; sessionId?: string }, 
 
 export const ONLY_THE_ASSISTANT = "Only Day's assistant proposes this way; Brian cuts, plans and writes Goals with his own presses."
 
-const flatten = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...flatten(fact.children)])
 
 const isStanding = (fact: DayWorkerLifecycleFact): fact is DayWorkerLifecycleFact & { sessionId: string } =>
   fact.sessionId !== null && fact.lifecycle !== "retired" && boundedLine(fact.sessionId, 128)
 
 /** Every worker session in the feed, once each, in the feed's order. */
 const workerSessionsOf = (feed: DayWorkerFeed): string[] =>
-  feed.status === "missing" ? [] : [...new Set(flatten(feed.workers).filter(isStanding).map((fact) => fact.sessionId))]
+  feed.status === "missing" ? [] : [...new Set(everyWorkerOf(feed.workers).filter(isStanding).map((fact) => fact.sessionId))]
 
 const chunksOf = (values: readonly string[]): string[][] =>
   Array.from({ length: Math.ceil(values.length / GRANT_RESOURCES_AT_MOST) }, (_, index) => values.slice(index * GRANT_RESOURCES_AT_MOST, (index + 1) * GRANT_RESOURCES_AT_MOST))
@@ -153,7 +152,7 @@ export const WRAP_UP_TIDY_RULE = "assistant-tidy"
 
 export const RECUT_PROMPT = "Re-cut the rest of today: read the day again, then file a fresh cut with proposeCut from now to the end of the working day. It replaces your earlier cut."
 
-const clipped = (value: string, max: number): string => clip(value.replace(/\s+/g, " ").trim(), max)
+const clipped = (value: string, max: number): string => clip(oneLine(value), max)
 
 /** The worker a block's start stands in, by slot: the block's title, or none. */
 const blockOfWorker = (state: State, slot: string): string => {
@@ -185,7 +184,7 @@ const folderWordsOf = (fact: DayWorkerLifecycleFact, folders: readonly DayWorker
 /** The feed as the assistant reads it: the folders, then one worker a line: `id · title · state · block · folder · needs you · your tidy`. */
 export const workersProseOf = (feed: DayWorkerFeed, state: State): string => {
   if (feed.status === "missing") return "Workers has published nothing yet: no workers are known."
-  const lines = flatten(feed.workers).filter(isStanding).map((fact) =>
+  const lines = everyWorkerOf(feed.workers).filter(isStanding).map((fact) =>
     [fact.sessionId, clipped(fact.title, 120), fact.lifecycle, blockOfWorker(state, fact.slot), ...folderWordsOf(fact, feed.folders), ...(fact.ownNeeds ? ["needs you"] : []), ...tidyWordsOf(fact)].join(" · "))
   const head = feed.status === "stale" ? "Workers' feed is stale; these may have changed." : `${lines.length} workers.`
   return [head, ...foldersLinesOf(feed.folders), ...lines].join("\n")

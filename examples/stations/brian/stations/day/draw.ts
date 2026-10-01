@@ -13,7 +13,7 @@ import { cutByPlus, hasLength } from "./cutting"
 import { landCornerOf } from "./land"
 import { staleLaterOf, type LaterRow } from "./later"
 import type { Item, Items, SpecState } from "./lib/published-items"
-import type { DayWorkerFact, DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
+import { everyWorkerOf, type DayWorkerFact, type DayWorkerFeed, type DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { logPageOf, northKeyOf, NO_REFERENCE, type LogLine } from "./log"
 import type { State } from "./memory"
 import { latestName, linkOf } from "./names"
@@ -144,12 +144,10 @@ const refusalFactsOf = (start: WorkerStart): string[] => (start.state === "refus
 const hasVisibleSession = (fact: DayWorkerLifecycleFact): fact is DayWorkerLifecycleFact & { sessionId: string } =>
   fact.sessionId !== null && ["running", "resting", "dialog-waiting", "returned"].includes(fact.lifecycle)
 
-const allWorkerFacts = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
-  facts.flatMap((fact) => [fact, ...allWorkerFacts(fact.children)])
 
 const knownWorkerSessions = (facts: readonly DayWorkerLifecycleFact[]): ReadonlyMap<string, string | null> => {
   const known = new Map<string, string | null>()
-  for (const fact of allWorkerFacts(facts).filter(hasVisibleSession)) known.set(fact.slot, known.has(fact.slot) ? null : fact.sessionId)
+  for (const fact of everyWorkerOf(facts).filter(hasVisibleSession)) known.set(fact.slot, known.has(fact.slot) ? null : fact.sessionId)
   return known
 }
 

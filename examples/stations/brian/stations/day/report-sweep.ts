@@ -2,6 +2,7 @@ import type { ConversationTranscriptAnswer, SessionSummary, Tend } from "tend"
 
 import type { DayDraw } from "./station"
 import type { Item, ItemTicket } from "./lib/published-items"
+import { oneLine } from "./lib/text"
 import type { ReportInputs, ReportRun, ProposedBacklogChange } from "./report"
 
 const REF_KIND = "report-run"
@@ -32,7 +33,7 @@ const reportableWorkers = (inputs: ReportInputs): WorkerFact[] => flatten(inputs
 
 const clipped = (value: string | undefined, max: number): string | undefined => {
   if (value === undefined) return undefined
-  const singleLine = value.replace(/\s+/g, " ").trim()
+  const singleLine = oneLine(value)
   return singleLine.length <= max ? singleLine : `${singleLine.slice(0, max - 1)}…`
 }
 

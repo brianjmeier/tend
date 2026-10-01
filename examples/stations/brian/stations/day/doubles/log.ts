@@ -1,6 +1,7 @@
 import type { GrantCallSummary } from "tend"
 
 import { ASSISTANT_MAIL, isAssistantEpoch } from "../assistant"
+import { oneLine } from "../lib/text"
 import type { Settlement } from "../presentation"
 import { grantEpochOf, type DoubleClaimBook, type DoubleDecision } from "./claims"
 import { claimOfCall, decisionInputHash, doorKindOf, executedAnswers, reviewOfCall } from "./verification"
@@ -22,15 +23,15 @@ const actionWord = (operation: string): string => {
   return name === undefined ? "used a granted action" : words[name] ?? "used a granted action"
 }
 
-const oneLine = (words: string): string => words.replace(/\s+/g, " ").trim().slice(0, 180)
+const clippedLine = (words: string): string => oneLine(words).slice(0, 180)
 
 const refusalOf = (call: GrantCallSummary): string =>
   call.review !== undefined && call.review.verdict !== "allowed" ? call.review.reason : "refused"
 
-/** Every returned daemon call gets one Log line. An answer that reached the worker reads as answered, with the gate's reason; a call the gate refused reads as refused, with why; the double's own account enriches only the line of the call it matches. */
 /** The Log filter each reported outcome stands under; an answer is the journal's to say. A provisional choice is an answer taken for now; a ticket set aside needed nothing filed. */
 const SETTLEMENTS: Readonly<Record<DoubleDecision["outcome"], Settlement>> = { answered: "", held: "held", declined: "declined", "nothing needed": "nothing needed", provisional: "answered", folded: "nothing needed", "not needed": "nothing needed" }
 
+/** Every returned daemon call gets one Log line. An answer that reached the worker reads as answered, with the gate's reason; a call the gate refused reads as refused, with why; the double's own account enriches only the line of the call it matches. */
 export const doubleLogEntries = (
   book: DoubleClaimBook,
   calls: readonly GrantCallSummary[],
@@ -53,20 +54,20 @@ export const doubleLogEntries = (
     const review = reviewOfCall(book, call)
     if (answering.has(call.id)) {
       const decision = decisionOf(claim?.id)
-      const question = oneLine(decision?.question ?? review?.question ?? "") || "the worker's question"
+      const question = clippedLine(decision?.question ?? review?.question ?? "") || "the worker's question"
       return { ...base, what: [title, question, "answered", ...(decision === undefined ? [] : [decision.reach])].join(" · "), settlement: "answered",
         ...(decision?.reading === undefined ? {} : { reading: decision.reading }),
         ...(review === undefined ? {} : { checkerReason: review.reason }) }
     }
     if (call.outcome === "refused" && doorKindOf(doors, call.operation) !== "read") {
-      return { ...base, what: `${title} · ${actionWord(call.operation)} · refused · ${oneLine(refusalOf(call))}`, settlement: "", checkerReason: refusalOf(call) }
+      return { ...base, what: `${title} · ${actionWord(call.operation)} · refused · ${clippedLine(refusalOf(call))}`, settlement: "", checkerReason: refusalOf(call) }
     }
     const decision = call.operation === `actions.${dayId}.recordDoubleDecision`
       ? decisionByCall.get(decisionKey(call.epoch, call.sessionId, call.resource, call.inputHash))
       : undefined
     if (decision !== undefined && call.outcome === "succeeded") {
       const settlement = SETTLEMENTS[decision.outcome]
-      return { ...base, what: `${title} · ${oneLine(decision.question) || "nothing needed"} · double reported ${decision.outcome} · ${decision.reach}`, settlement,
+      return { ...base, what: `${title} · ${clippedLine(decision.question) || "nothing needed"} · double reported ${decision.outcome} · ${decision.reach}`, settlement,
         ...(decision.reading === undefined ? {} : { reading: decision.reading }) }
     }
     return { ...base, what: `${title} · ${actionWord(call.operation)} · ${call.outcome}`, settlement: "" }
@@ -81,5 +82,5 @@ export const assistantLogEntries = (calls: readonly GrantCallSummary[], titles: 
     const at = Date.parse(call.at)
     if (!Number.isFinite(at)) throw new Error("Day's grant journal has an invalid call time.")
     const reason = refusalOf(call)
-    return { id: call.id, at, workerId: call.resource, settlement: "", what: `${titles.get(call.resource) ?? call.resource} · Day assistant's message · refused · ${oneLine(reason)}`, checkerReason: reason }
+    return { id: call.id, at, workerId: call.resource, settlement: "", what: `${titles.get(call.resource) ?? call.resource} · Day assistant's message · refused · ${clippedLine(reason)}`, checkerReason: reason }
   })
