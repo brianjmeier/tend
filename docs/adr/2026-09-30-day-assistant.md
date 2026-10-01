@@ -762,3 +762,33 @@ Brian's later rulings the same day, on the round two build.
   The sentinel is not exported by the `tend` SDK, so Day spells it locally.
 - **Nudging on every rest.** One nudge per claim; a second silent rest is
   the double's answer, and the question goes to Brian.
+
+## What the assistant may do (DAY-05, 2026-10-01)
+
+Brian, 2026-10-01: everything a station's page can do, an agent can do; he
+picks per agent. Built on the [one action seam](2026-10-01-one-action-seam.md).
+
+1. **The picker.** Day's settings carry **What the assistant may do**: every
+   running station's agent-callable action, from `tend.stations.actions()`,
+   one switch each. A switch is Brian's own press (`allowAssistant`, never
+   delegable). An action that names a grant resource is listed but not
+   pickable yet.
+2. **Ticked rides one reviewed grant.** Day mints the assistant one
+   `for: "user"` grant, `review: "issuer"`, over the ticked operations and
+   Workers' replacement verbs, under its own epochs `assistant-reach-<n>`; a
+   changed set takes the next epoch and revokes the old. Day's review lets a
+   call under it through by an `if` while its action is still ticked.
+3. **Unticked is a proposal.** `proposeAction {station, action, input,
+   reason}` files a Day proposal, checked against the listing; a
+   confirmation field in the input is refused. Its Take presses the owning
+   station's action on the page as Brian through `stage.dispatchStation`,
+   asking the declared confirmation first, then `tookAction` takes it off the
+   list. Day's own `takeDayProposal` refuses it, and Take all of Day's own
+   proposals leaves it out; Take all in Needs you presses it like its row.
+4. **The main checkout, no outside shell.** The assistant spawns in the
+   `assistantCheckout` setting's directory. Its brief forbids shell commands
+   that act outside Tend (tracker CLI, gh, git push, deploys).
+5. **It changes stations behind Brian's Allow.** It holds Workers'
+   `contextSource`, `replaceContext` and `landReplacement`. The confirm ask
+   `replaceContext` opens stands in Day's Needs you; Allow and Refuse are
+   Workers' own `answer`, pressed as Brian.

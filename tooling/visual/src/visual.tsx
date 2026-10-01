@@ -469,7 +469,7 @@ if (ui.startsWith("more:") || isDaySettings || isProposalEdit) {
     }
     const box = more.getBoundingClientRect()
     more.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + box.width / 2, clientY: box.bottom }))
-    if (isDaySettings) window.setTimeout(() => document.querySelector<HTMLElement>('[role="menuitem"]')?.click(), 100)
+    if (isDaySettings) window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Settings")?.click(), 100)
     if (isProposalEdit) window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Edit")?.click(), 100)
   }
   window.setTimeout(() => open(0), 200)

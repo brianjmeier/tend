@@ -2500,6 +2500,14 @@ const dayRefinement: DayDrawLike = {
   needsYou: { total: REFINEMENT_GROUPS.reduce((count, group) => count + group.rows.length, 0), newCount: REFINEMENT_GROUPS.reduce((count, group) => count + group.newCount, 0), groups: REFINEMENT_GROUPS },
   assistant: { isWired: true, proposals: [] },
 }
+/* DAY-05: What the assistant may do, in Day's settings (`ui=day-settings`) — a switch per station action; Workers' replacement verbs always on, a per-resource action not pickable yet. */
+const reachAction = (operation: string, title: string, isAllowed: boolean, reason?: string) => ({ operation, title, description: title, isAllowed, ...(reason === undefined ? {} : { reason }) })
+const DAY_REACH = { stations: [
+  { station: "prs", title: "Pull Requests", actions: [reachAction("actions.prs.refresh", "Refresh pull requests", true), reachAction("actions.prs.review", "review", true), reachAction("actions.prs.mute", "mute", false), reachAction("actions.prs.close", "close", false), reachAction("actions.prs.push", "push", false)] },
+  { station: "backlog", title: "Backlog", actions: [reachAction("actions.backlog.spec", "spec", false), reachAction("actions.backlog.notNow", "notNow", true)] },
+  { station: "workers", title: "Workers", actions: [reachAction("actions.workers.fileWorker", "fileWorker", true), reachAction("actions.workers.archive", "archive", false), reachAction("actions.workers.replyToWorker", "replyToWorker", false, "Granted per workerId: not pickable for the assistant yet."), reachAction("actions.workers.replaceContext", "replaceContext", true, "Always: the assistant may change a station's source; it lands only behind your press.")] },
+] }
+const dayReach: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [], reach: DAY_REACH } }
 /* Back at 13:34: the doubles' answers wait in Catch up; the two questions nothing answered stand on their workers' own rows in Needs you, blocked, the held answer after the worker's line (v2 #27). */
 const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
   waiting: [],
@@ -3339,6 +3347,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-needs-dark": ready(dayStationsOf(dayNeeds), "dark", s2Pins),
   "day-refinement": ready(dayStationsOf(dayRefinement), "light", s2Pins),
   "day-refinement-dark": ready(dayStationsOf(dayRefinement), "dark", s2Pins),
+  "day-reach": ready(dayStationsOf(dayReach), "light", s2Pins),
+  "day-reach-dark": ready(dayStationsOf(dayReach), "dark", s2Pins),
   "day-night": ready(dayStationsOf(dayNight), "light", s2Pins),
   "day-night-dark": ready(dayStationsOf(dayNight), "dark", s2Pins),
   "day-afk-dark": ready(dayStationsOf(dayAfk), "dark", s2Pins),
@@ -3738,7 +3748,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark", "day-needs", "day-needs-dark", "day-refinement", "day-refinement-dark", "day-night", "day-night-dark"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark", "day-needs", "day-needs-dark", "day-refinement", "day-refinement-dark", "day-reach", "day-reach-dark", "day-night", "day-night-dark"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-afk-planned": dayClientOptions,
   "day-afk-planned-dark": dayClientOptions,

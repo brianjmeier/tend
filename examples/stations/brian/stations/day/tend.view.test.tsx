@@ -962,6 +962,39 @@ describe("one planned Day surface", () => {
     ]))
   })
 
+  test("DAY-05: Take of another station's action asks its confirmation, presses that station's own action as Brian, then tells Day; No presses nothing", async () => {
+    const pressed: { station: string; action: string; input: object }[] = []
+    const close = need("proposal:dp-9", { title: "Close pull request", word: "Action proposed", target: "dp-9", input: { pr: 7 },
+      lead: { action: "close", label: "Take", icon: "check", elsewhere: { station: "prs", after: "tookAction", confirm: { field: "confirmed", question: "Pull Requests: Close pull request?" } } } })
+    const { view, dispatched } = mount({ ...draw, needsYou: { total: 1, newCount: 0, groups: [{ station: DAY_STATION, rows: [close], newCount: 0 }] } }, "",
+      { ...stage, dispatchStation: async (station: string, action: string, input: object) => { pressed.push({ station, action, input }); return {} } } as RegionStage)
+    fireEvent.click(within(q(view, '[data-need="proposal:dp-9"]')).getByRole("button", { name: "Take" }))
+    fireEvent.click(within(await view.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull())
+    expect(pressed).toEqual([])
+    fireEvent.click(within(q(view, '[data-need="proposal:dp-9"]')).getByRole("button", { name: "Take" }))
+    expect(within(await view.findByRole("alertdialog")).getByText("Pull Requests: Close pull request?")).toBeTruthy()
+    fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Confirm" }))
+    await waitFor(() => expect(pressed).toEqual([{ station: "prs", action: "close", input: { id: "dp-9", pr: 7, confirmed: true } }]))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "tookAction", input: { id: "dp-9" } }))
+  })
+
+  test("DAY-05: Day's settings carry What the assistant may do, a switch per station action; flipping one asks Day to let the assistant call it", async () => {
+    const reach = { stations: [{ station: "prs", title: "Pull Requests", actions: [
+      { operation: "actions.prs.close", title: "Close pull request", description: "Close it.", isAllowed: false },
+      { operation: "actions.prs.refresh", title: "Refresh pull requests", description: "Read again.", isAllowed: true },
+    ] }, { station: "workers", title: "Workers", actions: [{ operation: "actions.workers.replyToWorker", title: "replyToWorker", description: "Reply.", isAllowed: false, reason: "Granted per workerId: not pickable for the assistant yet." }] }] }
+    const settings: NonNullable<RegionStage["settings"]> = { schema: {}, values: {}, file: "/day/settings.json", machines: [], configure: async () => {}, fix: async () => {} }
+    const staged = { ...stage, settings }
+    const { view, dispatched, openThroughMenu } = mount({ ...draw, assistant: { isWired: true, proposals: [], reach } }, "", staged)
+    openThroughMenu("settings", staged)
+    const picker = q(view, "[data-assistant-reach]")
+    expect(picker.textContent).toContain("What the assistant may do")
+    fireEvent.click(within(picker).getByRole("switch", { name: "Pull Requests · Close pull request" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "allowAssistant", input: { operation: "actions.prs.close", isAllowed: true } }))
+    expect(within(picker).getByRole("switch", { name: "Workers · replyToWorker" }).getAttribute("aria-disabled")).toBe("true")
+  })
+
   test("a group folds at six: + N more opens the rest in place", () => {
     const rows = Array.from({ length: 8 }, (_, index) => need(`r-${index}`, { title: `Row ${index}` }))
     const { view } = mount({ ...draw, needsYou: { total: 8, newCount: 0, groups: [{ station: DAY_STATION, rows, newCount: 0 }] } })

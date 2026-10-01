@@ -1,4 +1,4 @@
-// settings.ts — what Day is told: the zone it keeps time in (its own setting until the daemon holds one for every station), the working hours the rail draws, the time Wrap up runs at (the end of the working hours unless set), the hour Night ends itself (07:00 unless set), the repository a named block's worker starts in when what was published places it nowhere, and where its store lives. Imports lib/private-state, memory, night and time.
+// settings.ts — what Day is told: the zone it keeps time in (its own setting until the daemon holds one for every station), the working hours the rail draws, the time Wrap up runs at (the end of the working hours unless set), the hour Night ends itself (07:00 unless set), the repository a named block's worker starts in when what was published places it nowhere, the checkout Day's assistant works in (DAY-05), and where its store lives. Imports lib/private-state, memory, night and time.
 
 import { join } from "node:path"
 
@@ -17,6 +17,7 @@ export const DAY_CORE_SETTINGS = {
   repository: setting.text({ title: "Default repository — one Workers manages", default: "" }),
   nightEnds: setting.text({ title: "Night ends — HH:MM in that zone", default: DEFAULT_NIGHT_ENDS }),
   refinementMeeting: setting.text({ title: "Refinement meeting — its title, a pattern in any case", default: DEFAULT_REFINEMENT_TITLE }),
+  assistantCheckout: setting.text({ title: "Assistant checkout — the main repo it works in", default: "" }),
 }
 
 /** The shipped station offers gog; Day's core accepts other calendar ports. */

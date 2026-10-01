@@ -17,6 +17,8 @@ import { matchesOf, type Pick } from "./names";
 import { needingYouOf, openingsOf, plannedGroupsOf, workersLaneOf, type PlannedEntry, type PlannedGroup } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
 import { NeedsYouList } from "./needs-you-view";
+import { AssistantReachPicker } from "./assistant-reach-view";
+import type { DrawnReach } from "./assistant-reach";
 import { AFK_MODES, CORNER_FADES_MS, DAY_OPENS, LEGEND, needsCountOf, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, NO_NEEDS, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnCatchUpRow, type DrawnChild, type Hop, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
@@ -635,7 +637,7 @@ const waitingOf = (item: DrawnMenuItem): { readonly disabled?: boolean; readonly
 const NO_SETTINGS = "This Tend lists no settings for Day.";
 
 /** Day's own settings, the sheet every station draws, in place under the header: Save hands the values to the stage and puts the sheet away; what the stage refused stands on it. */
-function DaySettings({ settings, onClose }: { readonly settings: NonNullable<RegionStage["settings"]>; readonly onClose: () => void }) {
+function DaySettings({ settings, reach, dispatch, onClose }: { readonly settings: NonNullable<RegionStage["settings"]>; readonly reach: DrawnReach | undefined; readonly dispatch: (action: string, input: object) => Promise<object>; readonly onClose: () => void }) {
 	const [isSaving, setIsSaving] = useState(false);
 	const [refusal, setRefusal] = useState("");
 	const save = (values: Readonly<Record<string, unknown>>) => {
@@ -648,6 +650,7 @@ function DaySettings({ settings, onClose }: { readonly settings: NonNullable<Reg
 	return (
 		<div data-day-settings="" className="px-2 pb-2">
 			<StationSettings title="Day" schema={settings.schema} values={settings.values} file={settings.file} machines={settings.machines} saving={isSaving} {...(refusal === "" ? {} : { refusal })} onSave={save} onCancel={onClose} />
+			{reach === undefined ? null : <AssistantReachPicker reach={reach} dispatch={dispatch} />}
 		</div>
 	);
 }
@@ -1463,7 +1466,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				{/* Q1: Talk to Day, the sun, stands last; Day's ⋯ is the station's one (q41). */}
 				<IconButton name="sun" label="Talk to Day" size={14} busy={talking} disabled={!assistant.isWired} reason="This Day has no assistant configured." onClick={() => { void talkToDay("openAssistant"); }} />
 			</RegionActions>
-			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} onClose={() => setIsConfiguring(false)} /> : null}
+			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} reach={draw.assistant?.reach} dispatch={dispatch} onClose={() => setIsConfiguring(false)} /> : null}
 			{calendarPickerOpen ? <CalendarPicker selected={calendarSelected} choices={calendarChoices} busy={calendarBusy} error={calendarError} connection={calendarConnection}
 				onToggle={(id, selected) => setCalendarSelected((current) => selected ? [...new Set([...current, id])] : current.filter((entry) => entry !== id))}
 				onRefresh={() => { void loadCalendars(); }} onSync={() => { void syncCalendars(); }} onSave={() => { void saveCalendars(); }} onCancel={() => setCalendarPickerOpen(false)}
@@ -1482,7 +1485,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				</div> : null}
 				{draw.afk === "on" ? <DoubledBand band={draw.doubled} controls={controls} onMore={(event) => setDoubledAt({ x: event.clientX, y: event.clientY })} /> : null}
 				{draw.calendar.prompt !== null && draw.afk === "off" ? <MeetingPrompt prompt={draw.calendar.prompt} controls={controls} /> : null}
-				<NeedsYouList needs={draw.needsYou ?? NO_NEEDS} hands={{ controls, dispatch, openHop, openTarget, openHref: (href) => openOutside(openExternal, href) }} />
+				<NeedsYouList needs={draw.needsYou ?? NO_NEEDS} hands={{ controls, dispatch, openHop, openTarget, openHref: (href) => openOutside(openExternal, href), ...(stage?.dispatchStation === undefined ? {} : { dispatchStation: stage.dispatchStation }) }} />
 				<TonightPlate rows={night.rows} controls={controls} more={more} />
 				{onlyNeeds ? <div data-needs-filter="" className="mb-2 ml-[60px] flex items-center gap-2 text-note text-warning-text">Showing blocks whose Workers need you <Press kind="quiet" size="sm" onClick={() => setOnlyNeeds(false)}>Show all</Press></div> : null}
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>

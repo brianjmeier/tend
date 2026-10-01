@@ -298,3 +298,17 @@ export const assistantGoalInput = {
   ...proposeGoalInput,
   reason: { type: "string", optional: true, description: "Day's assistant only: why, in one line Brian reads beside the proposal." },
 } as const
+
+/** DAY-05: one of a station's own actions, proposed for Brian's Take. */
+export const proposeActionInput = {
+  station: { type: "string", description: "The station that owns the action, by its id as actions lists it." },
+  action: { type: "string", description: "The action, by its name as actions lists it." },
+  input: { type: "string", optional: true, description: "The action's exact input, as one JSON object; leave out a confirmation field — confirming is Brian's, on Take." },
+  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
+} as const
+
+/** DAY-05: Brian's tick in "What the assistant may do". */
+export const allowAssistantInput = {
+  operation: { type: "string", description: "The action, by its operation: actions.<station>.<action>." },
+  isAllowed: { type: "boolean", description: "True lets the assistant call it directly; false leaves it a proposal." },
+} as const

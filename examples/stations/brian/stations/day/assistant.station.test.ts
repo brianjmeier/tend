@@ -202,39 +202,50 @@ describe("verbs only the assistant calls", () => {
   })
 })
 
+/** The assistant's grants over workers, without its reach grant (DAY-05), which counts epochs of its own. */
+const workerGrants = <T extends { epoch: string }>(all: readonly T[]) => (): T[] => all.filter((each) => !each.epoch.startsWith("assistant-reach-"))
+
 describe("the grants over every worker (ruling 15)", () => {
   test("the tick mints a user grant to read each worker's transcript, and a changed set takes a fresh epoch, revoking the old", async () => {
     let feed: DayWorkerFeed = { status: "fresh", at: NOW, workers: [fact("w-1")] }
     const station = dayWith({ workerFeed: async () => feed })
-    const { tend, minted, revoked } = harness()
+    const harnessed = harness()
+    const { tend } = harnessed
+    const minted = workerGrants(harnessed.minted)
+    const revoked = workerGrants(harnessed.revoked)
     await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(minted).toEqual([{ sessionId: "s-1", for: "user", resources: ["w-1"], operations: ["actions.workers.readWorkerTranscript", "sessions.send"], epoch: "assistant-1", review: "issuer" }])
+    expect(minted()).toEqual([{ sessionId: "s-1", for: "user", resources: ["w-1"], operations: ["actions.workers.readWorkerTranscript", "sessions.send"], epoch: "assistant-1", review: "issuer" }])
     await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(minted).toHaveLength(1)
+    expect(minted()).toHaveLength(1)
     feed = { ...feed, workers: [fact("w-1"), fact("w-2")] }
     await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(revoked).toEqual([{ sessionId: "s-1", epoch: "assistant-1" }])
-    expect(minted.at(-1)).toMatchObject({ resources: ["w-1", "w-2"], epoch: "assistant-2" })
+    expect(revoked()).toEqual([{ sessionId: "s-1", epoch: "assistant-1" }])
+    expect(minted().at(-1)).toMatchObject({ resources: ["w-1", "w-2"], epoch: "assistant-2" })
   })
 
   test("past 128 workers every one is read, across a grant per chunk; nothing is said to be left out", async () => {
     const many = Array.from({ length: 130 }, (_, index) => fact(`w-${String(index).padStart(3, "0")}`))
     const station = dayWith({ workerFeed: async () => ({ status: "fresh", at: NOW, workers: many }) })
-    const { tend, minted } = harness()
+    const harnessed = harness()
+    const { tend } = harnessed
+    const minted = workerGrants(harnessed.minted)()
     await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(minted.map((each) => [each.epoch, each.resources.length])).toEqual([["assistant-1", 128], ["assistant-2", 2]])
+    expect(workerGrants(harnessed.minted)().map((each) => [each.epoch, each.resources.length])).toEqual([["assistant-1", 128], ["assistant-2", 2]])
     const read = await station.actions!.workers!.run(tend, {} as never, propsWith([assistantSession], { kind: "agent", sessionId: "s-1" })) as { workers: string }
     expect(read.workers.split("\n")).toHaveLength(131)
     expect(read.workers).not.toContain("not in your grant")
-    expect(minted.map((each) => each.operations)).toEqual([["actions.workers.readWorkerTranscript", "sessions.send"], ["actions.workers.readWorkerTranscript", "sessions.send"]])
+    expect(minted).toEqual([])
+    expect(workerGrants(harnessed.minted)().map((each) => each.operations)).toEqual([["actions.workers.readWorkerTranscript", "sessions.send"], ["actions.workers.readWorkerTranscript", "sessions.send"]])
   })
 
   test("with no assistant standing, every grant is revoked", async () => {
     const station = dayWith({ workerFeed: async () => ({ status: "fresh", at: NOW, workers: [fact("w-1")] }), now: () => NOW })
-    const { tend, revoked } = harness()
+    const harnessed = harness()
+    const { tend } = harnessed
     await station.loop!.run(tend, loopProps([assistantSession]))
     await station.loop!.run(tend, loopProps([]))
-    expect(revoked.map((each) => each.epoch)).toEqual(["assistant-1"])
+    expect(workerGrants(harnessed.revoked)().map((each) => each.epoch)).toEqual(["assistant-1"])
+    expect(harnessed.revoked.map((each) => each.epoch)).toContain("assistant-reach-1")
   })
 
   test("answer 2: its mail to workers rides its reviewed grants, never a capability; Day's other sessions declare nothing", async () => {

@@ -2,6 +2,7 @@
 
 import type { SessionSummary } from "tend"
 
+import { decodeReach, encodeReach, NO_REACH, type Reach } from "./assistant-reach"
 import { titleOf } from "./block"
 import { prLinesOf } from "./land"
 import { staleLaterOf } from "./later"
@@ -28,10 +29,12 @@ const SPAWN_SETTLES_MS = 60_000
 
 /** A grant as last minted — or saved before minting, `isMinted` false until the daemon answered. `isReviewed` once it carries mail under Day's review (answer 2, 2026-10-01); one minted before stands for nothing and is replaced. */
 export type AssistantGrant = { sessionId: string; epoch: string; resources: string[]; isMinted: boolean; isReviewed?: boolean }
-/** What Day keeps of its assistant: the session it last spawned and when, how many grant epochs it has used, and the grants over the workers standing now, one per chunk of at most 128. */
-export type AssistantRecord = { sessionId: string | null; spawnedAt: Instant; epochs: number; grants: AssistantGrant[] }
+/** What Day keeps of its assistant: the session it last spawned and when, how many grant epochs it has used, the grants over the workers standing now, one per chunk of at most 128, and — DAY-05 — what Brian ticked for it and the grant that carries that reach. */
+export type AssistantRecord = { sessionId: string | null; spawnedAt: Instant; epochs: number; grants: AssistantGrant[]; reach?: Reach }
 
 export const NO_ASSISTANT: AssistantRecord = { sessionId: null, spawnedAt: 0, epochs: 0, grants: [] }
+
+export const reachOf = (record: AssistantRecord): Reach => record.reach ?? NO_REACH
 
 type Refd = Pick<SessionSummary, "id" | "refs">
 
@@ -101,7 +104,7 @@ export const ASSISTANT_MAIL = "sessions.send"
 export const assistantOperationsOf = (workersId: string): string[] => [...readOperationsOf(workersId), ASSISTANT_MAIL]
 
 /** Day's own verbs the assistant is granted as a session, by name. */
-export const ASSISTANT_VERBS = ["read", "recall", "remember", "workers", "readReport", "proposeBlock", "proposeLater", "proposeCut", "proposeGoal", "proposeLand", "proposeTidy", "fileAndSpec", "proposeTonight", "proposeRepository"] as const
+export const ASSISTANT_VERBS = ["read", "recall", "remember", "workers", "readReport", "proposeBlock", "proposeLater", "proposeCut", "proposeGoal", "proposeLand", "proposeTidy", "fileAndSpec", "proposeTonight", "proposeRepository", "actions", "proposeAction"] as const
 
 /** Backlog's reads the assistant may make (the refusal audit): enough to judge what blocks a ticket before it proposes a way round it. Never a Backlog write: a write there lands on the tracker at once. */
 export const backlogReadsOf = (backlogId: string): string[] => [`actions.${backlogId}.read`, `actions.${backlogId}.search`]
@@ -126,6 +129,9 @@ export const assistantBriefOf = (dayId: string, workersId: string, backlogId: st
   "At Wrap up and when you plan the morning, read To close in the day: back-burner blocks past a day and Later rows older than yesterday. Name each to Brian with what you would do — Later, a tidy of its worker, a spec with Backlog, or letting it go — in one line each, and file the proposals that fit.",
   `Night runs, all at once, only what Brian put on tonight's list. Propose candidates with actions.${dayId}.proposeTonight — a block, a Later row or a Backlog item by its kind and id as read gives them, a one-line reason, and a brief when its name is only a line of text. Day files only what passes its check (a Backlog ticket published specced and unblocked, or a line of text you brief; its repository known, not done, nothing asked of Backlog about it still unanswered, not already running) and tells you why when it refuses. Night never merges.`,
   `When something holds a thing back tonight — Backlog publishes it blocked, or it has no repository — Day brings it to Brian in Needs you and he talks it through with you. Read the ticket and its blockers through actions.${backlogId}.read (and actions.${backlogId}.search), then lay out the ways round it: remove or relate the blocker in Backlog, split off what can run now (a spec with fileAndSpec), take it off tonight, or run it anyway. You never write to Backlog; Brian changes the tracker. To run it anyway, propose it with proposeTonight and anyway, your one-line why, whether or not it is on the list already; for a missing repository, propose one with actions.${dayId}.proposeRepository — a block or Later row id, a repository Workers manages and a reason. Brian takes each or drops it. Never set aside a Land block, a done thing or a running worker.`,
+  `Everything a station's page can do, an agent can do once Brian lets it. Read what you may call directly and what you may only propose through actions.${dayId}.actions. Call what Brian ticked for you as any tool; for anything else, file actions.${dayId}.proposeAction with the station, the action, its exact input and a one-line reason — Brian's Take runs it as his own press, its confirmation asked of him first.`,
+  `You may improve a station on the fly: copy its source with actions.${workersId}.contextSource, edit the draft in place, then stage it with actions.${workersId}.replaceContext and a commit message. Nothing lands until Brian presses Allow on it in Day's Needs you; his answer reaches you as mail, then call actions.${workersId}.landReplacement with the askId.`,
+  "You work in Brian's main checkout. Read and edit files there freely, but never run a shell command that acts outside Tend: no tracker CLI, no gh, no git push, no curl to a service, no deploy. Act through stations — their tools and your proposals — so every act is checked and recorded where Brian sees it.",
   "Never tell a worker where Brian is, whether he is at his desk, in a meeting or away, that it is night, or that you are standing in for him.",
   "Write your replies and your tool inputs as short plain prose. Never paste JSON at Brian.",
 ].join("\n\n")
@@ -234,6 +240,7 @@ export const encodeAssistant = (record: AssistantRecord) => ({
   spawnedAt: writtenOf(record.spawnedAt),
   epochs: record.epochs,
   grants: record.grants.map(grantCopy),
+  ...(record.reach === undefined ? {} : { reach: encodeReach(record.reach) }),
 })
 
 const isGrant = (value: unknown): value is AssistantGrant =>
@@ -254,5 +261,5 @@ export const decodeAssistant = (value: unknown): AssistantRecord => {
       typeof value.epochs !== "number" || !Number.isSafeInteger(value.epochs) || value.epochs < 0) {
     throw new Error("Day's assistant record in day.json is not one: a session, when it was spawned, its grant epochs and its grants.")
   }
-  return { sessionId: value.sessionId, spawnedAt: Date.parse(value.spawnedAt), epochs: value.epochs, grants }
+  return { sessionId: value.sessionId, spawnedAt: Date.parse(value.spawnedAt), epochs: value.epochs, grants, ...(value.reach === undefined ? {} : { reach: decodeReach(value.reach) }) }
 }

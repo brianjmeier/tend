@@ -1,4 +1,4 @@
-// needs-you.ts — Needs you (the needs-you rulings and designs v2/v3, 2026-09-30): Day's one list of what needs Brian's attention or action, read from what Day already holds and what the stations it reads publish — Workers' feed, PRs' pull requests and lands, Backlog's items — never a second store. Each row is grouped under the station it comes from, by that station's name and icon; new rows lead a group, newest first, then rows where someone is blocked, then the rest oldest first; the group with the newest unseen row leads, else the one with the oldest blocked row. A row's id is stable across ticks, so seen, dismissed and snoozed stick (need-memory.ts). Nothing leaves because it was read: a row leaves by its own verb, by Dismiss where nobody is blocked, by Clear, or by Stands and Change in Catch up. Every row carries one hop (`DrawnHop`) to the agent whose words are on it — else the thing itself — and to every other agent involved, gone ones disabled with the reason, Talk to Day last with the row quoted; a hop pre-fills a composer and never sends, and what a worker is handed never mentions AFK or doubles. What he should only know — a spec conversation opened, a pull request merged, a spec written — is a `DrawnKnow`: a notice that fades and a Log line, never a row. What holds a thing on tonight's list back is a row too (the refusal audit, needs-you-tonight.ts), never a flat refusal. Imports block, land, log, need-hops, need-memory, needs-you-tonight, night, spec, stable-id, lib/text; types from the rest. No Tend import; nothing here reaches node.
+// needs-you.ts — Needs you (the needs-you rulings and designs v2/v3, 2026-09-30): Day's one list of what needs Brian's attention or action, read from what Day already holds and what the stations it reads publish — Workers' feed, PRs' pull requests and lands, Backlog's items — never a second store. Each row is grouped under the station it comes from, by that station's name and icon; new rows lead a group, newest first, then rows where someone is blocked, then the rest oldest first; the group with the newest unseen row leads, else the one with the oldest blocked row. A row's id is stable across ticks, so seen, dismissed and snoozed stick (need-memory.ts). Nothing leaves because it was read: a row leaves by its own verb, by Dismiss where nobody is blocked, by Clear, or by Stands and Change in Catch up. Every row carries one hop (`DrawnHop`) to the agent whose words are on it — else the thing itself — and to every other agent involved, gone ones disabled with the reason, Talk to Day last with the row quoted; a hop pre-fills a composer and never sends, and what a worker is handed never mentions AFK or doubles. What he should only know — a spec conversation opened, a pull request merged, a spec written — is a `DrawnKnow`: a notice that fades and a Log line, never a row. What holds a thing on tonight's list back is a row too (the refusal audit, needs-you-tonight.ts), never a flat refusal. A station change the assistant staged waits here on Brian's Allow, Workers' own answer pressed as him (DAY-05). Imports block, land, log, need-hops, need-memory, needs-you-tonight, night, spec, stable-id, lib/text; types from the rest. No Tend import; nothing here reaches node.
 
 import type { ConfirmedKind } from "./lib/tidy-requests"
 import { titleOf, type Block } from "./block"
@@ -29,6 +29,8 @@ const KNOWN_FOR = DAY
 export type NeedStations = { day: DrawnNeedStation; workers: DrawnNeedStation; prs: DrawnNeedStation; backlog: DrawnNeedStation }
 /** Day's assistant while it waits on Brian in its chat: its session, its question, since when; none while it does not. */
 export type AssistantAsking = { sessionId: string; question: string; at: Instant } | null
+/** A change to a station's source the assistant staged (DAY-05), waiting on Brian's one press: Workers' confirm ask, by its id, the question the assistant wrote. */
+export type ReplacementAsk = { askId: string; sessionId: string; question: string; at: Instant }
 /** The reports Day holds, the runs that made them, and each report revision already sent to Backlog, as `reportId:revision`. */
 export type ReportShelf = { drafts: readonly ReportDraft[]; runs: readonly ReportRun[]; sent: ReadonlySet<string> }
 
@@ -58,6 +60,8 @@ export type NeedInputs = {
   setAside?: ReadonlySet<string>
   /** The refinement prep's rows (refinement.ts, DAY-03), built where its inputs are read. */
   refinement: readonly NeedRow[]
+  /** The station changes the assistant staged, each waiting on Brian's Allow. */
+  replacements?: readonly ReplacementAsk[]
 }
 
 /** A row before Day's memory reads it: everything but whether it is new. */
@@ -249,8 +253,24 @@ const dayProposalRowOf = (inputs: NeedInputs) => (drawn: DrawnDayProposal): Raw 
   const proposal = inputs.state.assistantProposals.find((each) => each.id === drawn.id)
   return {
     id: `proposal:${drawn.id}`, station, title: drawn.title, word, headline, at: drawn.at ?? inputs.now,
-    isBlocked: false, target: drawn.id, lead: drawn.press, menu: drawn.menu,
+    isBlocked: false, target: drawn.id, lead: drawn.press, menu: drawn.menu, ...(drawn.input === undefined ? {} : { input: drawn.input }),
     hop: hopOf(talkToDayOf(`About your proposal "${drawn.title}" (${proposal?.reason ?? drawn.headline}): ${staleWordsOf(drawn.press)}`), [], talkToDayOf("")),
+    canDismiss: false, canSnooze: true, severity: "needs",
+  }
+}
+
+/** DAY-05: the assistant asks to replace a station's source. Allow and Refuse are Workers' own answer to its ask, pressed as Brian; the assistant hears it as mail and lands it, or not. */
+const replacementRowOf = (inputs: NeedInputs) => (ask: ReplacementAsk): Raw => {
+  const station = inputs.stations.day
+  const workers = inputs.stations.workers.id
+  const title = clip(ask.question.split("\n")[0]!, 200)
+  const answer = (confirmed: boolean) => ({ sessionId: ask.sessionId, confirmed })
+  return {
+    id: `replacement:${ask.askId}`, station, title, word: "Change asked", headline: "Day's assistant · lands only on your Allow", at: ask.at,
+    isBlocked: true, target: "", input: answer(true),
+    lead: { action: "answer", label: "Allow", icon: "check", elsewhere: { station: workers } },
+    menu: [{ label: "Refuse", action: "answer", danger: true, elsewhere: { station: workers, input: answer(false) } }],
+    hop: hopOf(sessionHop("Talk to Day's assistant", ask.sessionId, `About your change "${title}": `, ""), [], talkToDayOf("")),
     canDismiss: false, canSnooze: true, severity: "needs",
   }
 }
@@ -501,6 +521,7 @@ const rawRowsOf = (inputs: NeedInputs): Raw[] => {
     ...inputs.goalProposals.filter((drawn) => drawn.status === "pending" || !isSetAside(inputs, drawn.id)).map(goalProposalRowOf(inputs, facts)),
     ...tidyRowsOf(inputs, facts),
     ...inputs.dayProposals.map(dayProposalRowOf(inputs)),
+    ...(inputs.replacements ?? []).map(replacementRowOf(inputs)),
     ...tonightRowsOf(inputs),
     ...assistantRowsOf(inputs),
     ...startRowsOf(inputs),

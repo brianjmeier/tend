@@ -7,17 +7,20 @@ import { clip, countWord } from "./lib/text"
 import type { Scope } from "./north"
 import type { LaneRow } from "./ordering"
 import { laneCountsOf } from "./page"
+import type { DrawnReach } from "./assistant-reach"
 
 export type Tone = "bad" | "warn" | "ok" | "none"
 
-/** A row's lead press, drawn as a bare glyph: the action it dispatches with the row's id, the word in its tooltip — or, with `reason`, drawn in its place but disabled, the reason naming what is missing. */
-export type DrawnPress = { readonly action: string; readonly label: string; readonly icon: IconName; readonly reason?: string }
+/** A row's lead press, drawn as a bare glyph: the action it dispatches with the row's id, the word in its tooltip — or, with `reason`, drawn in its place but disabled, the reason naming what is missing. With `elsewhere` it presses another station's action as Brian — its input the row's, its `confirm` field set only after the page asked — and then dispatches `after` here with the row's id. */
+export type DrawnPress = { readonly action: string; readonly label: string; readonly icon: IconName; readonly reason?: string; readonly elsewhere?: DrawnElsewhere }
+/** Another station's own action, pressed as Brian (ADR 2026-10-01, one action seam): `question` is what the page asks first when the action declares `confirm`. */
+export type DrawnElsewhere = { readonly station: string; readonly confirm?: { readonly field: string; readonly question: string }; readonly after?: string }
 /** A choice a ⋯ entry makes in place: the input field the value chosen goes under, and the values with the word each wears. */
 export type DrawnChoice = { readonly field: string; readonly options: readonly { readonly value: string; readonly label: string }[] }
 /** Something on the page a ⋯ entry brings into view: a block in the day or on the back burner, a row of Later, a north by its scope. */
 export type DrawnTarget = { readonly kind: "block" | "later" | "north" | "goal" | "report" | "worker" | "proposal" | "goalProposal" | "catchUp" | "lastNight"; readonly id: string }
 /** One entry of a row's ⋯: an action dispatched with the row's id — or `subject`'s, when it names another —, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen, or — with `opens` — that thing on the page selected and brought into view, the daemon asked nothing; with `reason`, drawn disabled, the reason naming what is missing. */
-export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly picks?: DrawnPicks; readonly opens?: DrawnTarget; readonly reason?: string; readonly subject?: string }
+export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly picks?: DrawnPicks; readonly opens?: DrawnTarget; readonly reason?: string; readonly subject?: string; readonly elsewhere?: { readonly station: string; readonly input: Readonly<Record<string, unknown>> } }
 /** Several picked in place (DAY-03): the input field the values picked go under, the verb that takes them, and the values with the word each wears. */
 export type DrawnPicks = DrawnChoice & { readonly verb: string }
 
@@ -184,9 +187,10 @@ export type DrawnGoalProposal =
     }
 
 /** A proposal of Day's assistant on the page: its words, the kind word beside them, `span · reason` under them, Take as its lead press — disabled with the reason once what it names is gone — and Drop in its ⋯. */
-export type DrawnDayProposal = { readonly id: string; readonly title: string; readonly word: string; readonly headline: string; readonly spanLabel: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[]; readonly at?: number }
+export type DrawnDayProposal = { readonly id: string; readonly title: string; readonly word: string; readonly headline: string; readonly spanLabel: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[]; readonly at?: number; readonly input?: Readonly<Record<string, unknown>> }
 /** Day's assistant as the page sees it: whether this Day has one, and what it proposed. */
-export type DrawnAssistant = { readonly isWired: boolean; readonly proposals: readonly DrawnDayProposal[] }
+/** `reach`: what Brian lets the assistant call directly, per station action (DAY-05); absent without an assistant. */
+export type DrawnAssistant = { readonly isWired: boolean; readonly proposals: readonly DrawnDayProposal[]; readonly reach?: DrawnReach }
 export const NO_DRAWN_ASSISTANT: DrawnAssistant = { isWired: false, proposals: [] }
 export const TAKE_PRESS: DrawnPress = { action: "takeDayProposal", label: "Take", icon: "check" }
 export const DROP_PROPOSAL: DrawnMenuItem = { label: "Drop", action: "dropDayProposal", danger: true }

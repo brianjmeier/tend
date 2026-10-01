@@ -5,7 +5,7 @@ import { dayCoreSettingsOf, daySettingsOf } from "./settings"
 
 test("Day keeps its own zone, an IANA name, and its store under the state root", () => {
   const settings = daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/state" })
-  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00", repository: "", nightEnds: "07:00", refinementMeeting: "sprint grooming", googleAccount: "", calendarId: "", statePath: join("/state", "tend", "day", "day.json") })
+  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00", repository: "", nightEnds: "07:00", refinementMeeting: "sprint grooming", assistantCheckout: "", googleAccount: "", calendarId: "", statePath: join("/state", "tend", "day", "day.json") })
 })
 
 test("the backlog refinement meeting is recognised by its title, Sprint Grooming unless set (DAY-03)", () => {
@@ -45,7 +45,7 @@ test("gog account is optional and an older Day event calendar ID remains admitte
 test("a Day station using another calendar connector has no gog settings", () => {
   expect(dayCoreSettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/state" })).toEqual({
     zone: "Europe/Madrid", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00",
-    repository: "", nightEnds: "07:00", refinementMeeting: "sprint grooming", statePath: join("/state", "tend", "day", "day.json"),
+    repository: "", nightEnds: "07:00", refinementMeeting: "sprint grooming", assistantCheckout: "", statePath: join("/state", "tend", "day", "day.json"),
   })
 })
 

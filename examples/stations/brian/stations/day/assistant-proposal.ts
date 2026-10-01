@@ -1,4 +1,6 @@
-// assistant-proposal.ts — what Day's assistant proposes and Brian takes (Q1, Q4, 2026-09-30). A proposal is a row in day.json, checked by `if`s when it is filed (its span inside today, its Later row, item and Goal standing) and again when taken. Taking one runs the same act as Brian's own press — cut, plan from Later, put in Later, create or revise a Goal, cut a Land block, put a thing on tonight's list — or run one listed anyway —, ask Backlog to file and spec a ticket (ruling 11), attach a repository or ask Backlog to remove a blocker (the refusal audit) — and every Take lands in the edit history (needs-you rulings): undoing it puts the proposal back on the plate (ruling 13), a Goal as it stood, tonight's list without it, a spec asked of Backlog to withdraw, and a blocker asked of it to put back; Take all is one entry. A block whose span passed is placed at the next free time today. The kinds are a table, so a later slice adds a kind by adding a row. Imports block, goal, later, log, names, night, repository, spec, unblock, undo; types from asked, memory, time and lib. No Tend import; nothing here reaches node.
+// assistant-proposal.ts — what Day's assistant proposes and Brian takes (Q1, Q4, 2026-09-30). A proposal is a row in day.json, checked by `if`s when it is filed (its span inside today, its Later row, item and Goal standing) and again when taken. Taking one runs the same act as Brian's own press — cut, plan from Later, put in Later, create or revise a Goal, cut a Land block, put a thing on tonight's list — or run one listed anyway —, ask Backlog to file and spec a ticket (ruling 11), attach a repository or ask Backlog to remove a blocker (the refusal audit) — or, for another station's own action (DAY-05), press it on the page as Brian, never in Day's code — and every Take of Day's own acts lands in the edit history (needs-you rulings): undoing it puts the proposal back on the plate (ruling 13), a Goal as it stood, tonight's list without it, a spec asked of Backlog to withdraw, and a blocker asked of it to put back; Take all is one entry. A block whose span passed is placed at the next free time today. The kinds are a table, so a later slice adds a kind by adding a row. Imports block, goal, later, log, names, night, repository, spec, unblock, undo; types from asked, memory, time and lib. No Tend value; nothing here reaches node.
+
+import type { StationActionListing } from "tend"
 
 import type { Opening } from "./asked"
 import { cutBlock, readName, textName, titleOf, type Block, type BlockName } from "./block"
@@ -16,7 +18,7 @@ import type { State } from "./memory"
 import { pickedName, textNameOf } from "./names"
 import { addTonight, heldOf, isAnywayStanding, isOnTonight, isTonightRef, keyOf, runTonightAnyway, titleOfRef, type Eligibility, type Hold, type TonightRef } from "./night"
 import { attachRepository, checkedRepository, type DayRepositories } from "./repository"
-import { DROP_PROPOSAL, TAKE_PRESS, type DrawnDayProposal } from "./presentation"
+import { DROP_PROPOSAL, TAKE_PRESS, type DrawnDayProposal, type DrawnPress } from "./presentation"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
 import { askSpec, specRequestOfTitle, WITHDRAWING } from "./spec"
 import { standingUnblockOf, unblockTaken } from "./unblock"
@@ -39,7 +41,9 @@ export type SpecProposal = Filed & { kind: "spec"; title: string; notes: string;
 export type RepositoryProposal = Filed & { kind: "repository"; title: string; target: string; repository: string }
 /** The refusal audit: what makes `blockedBy` block the ticket `key`, for Backlog to take away; `title` is the ticket's. Taking it opens Backlog's `unblock` request, and undo its `reblock`. */
 export type UnblockProposal = Filed & { kind: "unblock"; title: string; key: string; blockedBy: string }
-export type DayProposal = BlockProposal | LaterProposal | GoalLineProposal | LandProposal | TonightProposal | SpecProposal | RepositoryProposal | UnblockProposal
+/** DAY-05: another station's own action, with its exact input, that Brian did not let the assistant call itself. Taking it presses that action on the page as Brian — never in Day's code — its `confirm` field ("" when none) asked of him first. */
+export type ActionProposal = Filed & { kind: "action"; title: string; station: string; stationTitle: string; action: string; input: Record<string, unknown>; confirm: string }
+export type DayProposal = BlockProposal | LaterProposal | GoalLineProposal | LandProposal | TonightProposal | SpecProposal | RepositoryProposal | UnblockProposal | ActionProposal
 
 export const PROPOSALS_AT_MOST = 40
 export const CUT_AT_MOST = 24
@@ -213,6 +217,31 @@ export const proposeSpec = (state: State, input: { title: string; notes?: string
   return withProposal(state, proposal, `Day proposed a spec · ${title}`)
 }
 
+const ACTION_INPUT_AT_MOST = 8 * 1024
+
+const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length
+
+/** DAY-05: one of a station's own actions, filed only when a running station lists it as agent-callable, its input a JSON object that fits, and not already waiting with the same input. A confirmation it declares is Brian's to give on Take: an input that sets it already is refused. */
+export const proposeAction = (state: State, input: { station: string; action: string; input?: Record<string, unknown>; reason: string }, ports: FilingPorts, listings: readonly StationActionListing[]): { state: State; id: string } => {
+  const listing = listings.find((each) => each.station === input.station && each.action === input.action) ?? refuse(`${input.station} lists no action ${input.action} an agent can be granted; read actions again.`)
+  const acted = input.input ?? {}
+  if (!isRecord(acted) || bytesOf(acted) > ACTION_INPUT_AT_MOST) return refuse(`An action's input is one JSON object of at most ${ACTION_INPUT_AT_MOST / 1024} KiB.`)
+  const confirm = listing.confirm ?? ""
+  if (confirm !== "" && acted[confirm] !== undefined) return refuse(`Leave ${confirm} out: confirming is Brian's, on Take.`)
+  const isSame = (proposal: DayProposal): boolean => proposal.kind === "action" && proposal.station === input.station && proposal.action === input.action && JSON.stringify(proposal.input) === JSON.stringify(acted)
+  if (state.assistantProposals.some(isSame)) return refuse("You already proposed that.")
+  const title = clip(oneLine(listing.title ?? `${listing.stationTitle} · ${listing.action}`), ID_AT_MOST)
+  const proposal: ActionProposal = { id: ports.newId(), kind: "action", title, station: listing.station, stationTitle: clip(oneLine(listing.stationTitle), ID_AT_MOST), action: listing.action, input: { ...acted }, confirm, reason: readReason(input.reason), at: ports.now, cut: "" }
+  return withProposal(state, proposal, `Day proposed · ${proposal.stationTitle} · ${title}`)
+}
+
+/** Brian's Take of an action proposal ran on the page: off the list, logged. The act was the station's own; Day's undo does not reach it. */
+export const actionTaken = (state: State, id: string, at: Instant): State => {
+  const proposal = proposalIn(state, id)
+  if (proposal.kind !== "action") return refuse("That proposal is Day's to take.")
+  return { ...state, assistantProposals: state.assistantProposals.filter((each) => each.id !== id), log: [...state.log, lineOf(at, `Took · ${proposal.stationTitle} · ${proposal.title}`)] }
+}
+
 /** The morning cut (B8): a whole plan for today. A new cut replaces the rows of an earlier one Brian has not taken. */
 export const proposeCut = (state: State, blocks: readonly ProposalInput[], ports: FilingPorts): { state: State; ids: string[] } => {
   if (blocks.length === 0 || blocks.length > CUT_AT_MOST) return refuse(`A cut holds 1 to ${CUT_AT_MOST} blocks.`)
@@ -302,7 +331,12 @@ const takeSpec = (state: State, proposal: SpecProposal, ports: TakingPorts): Tak
 const takeUnblock = (state: State, proposal: UnblockProposal, ports: TakingPorts): Taken =>
   unblockTaken(state, { key: proposal.key, blockedBy: proposal.blockedBy }, ports.at)
 
+/** Another station's action is pressed on the page as Brian, never by Day's code. */
+const takeElsewhere = (_state: State, proposal: ActionProposal): Taken =>
+  refuse(`It runs ${proposal.stationTitle}'s own ${proposal.action} as Brian: take it on the Day page.`)
+
 const TAKES: { readonly [K in DayProposal["kind"]]: (state: State, proposal: Extract<DayProposal, { kind: K }>, ports: TakingPorts) => Taken } = {
+  action: takeElsewhere,
   block: takeBlock,
   later: takeLater,
   goal: takeGoal,
@@ -326,14 +360,17 @@ const proposalIn = (state: State, id: string): DayProposal =>
 export const takeProposal = (state: State, id: string, ports: TakingPorts): Taken => takeOne(state, proposalIn(state, id), ports)
 
 /** Every waiting proposal in the order it came, as one press: all land or none, and ⌘Z takes the day back whole. */
+const isDayAct = (proposal: DayProposal): boolean => proposal.kind !== "action"
+
 export const takeAllProposals = (state: State, ports: TakingPorts): Taken => {
-  if (state.assistantProposals.length === 0) return refuse("Day has no proposals waiting.")
-  const done = state.assistantProposals.reduce((sofar: Taken, proposal) => {
+  const acts = state.assistantProposals.filter(isDayAct)
+  if (acts.length === 0) return refuse("Day has no proposals waiting.")
+  const done = acts.reduce((sofar: Taken, proposal) => {
     const taken = takeOne(sofar.state, proposal, ports)
     return { state: taken.state, cut: [...sofar.cut, ...taken.cut], asks: [...sofar.asks, ...taken.asks] }
   }, { state, cut: [], asks: [] })
-  const what = `took ${countWord(state.assistantProposals.length, "proposal")} from Day`
-  return { state: squashedLast(done.state, state.assistantProposals.length, what), cut: done.cut, asks: done.asks }
+  const what = `took ${countWord(acts.length, "proposal")} from Day`
+  return { state: squashedLast(done.state, acts.length, what), cut: done.cut, asks: done.asks }
 }
 
 export const dropProposal = (state: State, id: string, at: Instant): State => {
@@ -380,13 +417,14 @@ export const staleReasonOf = (state: State, proposal: DayProposal, items: Items 
   return ""
 }
 
-const WORDS: { readonly [K in DayProposal["kind"]]: string } = { block: "block", later: "Later", goal: "Goal", land: "Land", tonight: "Tonight", spec: "Spec", repository: "Repository", unblock: "Unblock" }
+const WORDS: { readonly [K in DayProposal["kind"]]: string } = { block: "block", later: "Later", goal: "Goal", land: "Land", tonight: "Tonight", spec: "Spec", repository: "Repository", unblock: "Unblock", action: "Action" }
 
 const factOf = (state: State, proposal: DayProposal): string => {
   if (proposal.kind === "block") return proposal.later === "" ? "" : "from Later"
   if (proposal.kind === "tonight") return proposal.anyway === undefined ? "" : `runs anyway: ${proposal.anyway}`
   if (proposal.kind === "repository") return proposal.repository
   if (proposal.kind === "unblock") return `removes ${proposal.blockedBy} blocking ${proposal.key}`
+  if (proposal.kind === "action") return `${proposal.stationTitle} · ${proposal.action}`
   if (proposal.kind === "later" || proposal.kind === "land" || proposal.kind === "spec") return ""
   const goal = goalOf(state.goals, proposal.goalId)
   return goal === null ? "new Goal" : `revises ${goal.line}`
@@ -415,10 +453,19 @@ export const drawnProposalOf = (state: State, clock: PlanningClock, placing: Pla
     word: WORDS[proposal.kind],
     headline: [passed.fact, factOf(state, proposal), proposal.reason].filter(isWritten).join(" · "),
     spanLabel: isPlacedProposal(proposal) ? `${clock.timeOf(proposal.start)} – ${clock.timeOf(proposal.end)}` : "",
-    press: stale === "" ? TAKE_PRESS : { ...TAKE_PRESS, reason: stale },
+    press: pressOf(proposal, stale),
     menu: [DROP_PROPOSAL],
     at: proposal.at,
+    ...(proposal.kind === "action" ? { input: { ...proposal.input } } : {}),
   }
+}
+
+/** Take: Day's own press, or — for another station's action — that action pressed as Brian, asking its confirmation first, then `tookAction` here. */
+const pressOf = (proposal: DayProposal, stale: string): DrawnPress => {
+  const press: DrawnPress = proposal.kind === "action"
+    ? { ...TAKE_PRESS, action: proposal.action, elsewhere: { station: proposal.station, after: "tookAction", ...(proposal.confirm === "" ? {} : { confirm: { field: proposal.confirm, question: `${proposal.stationTitle}: ${proposal.title}?` } }) } }
+    : TAKE_PRESS
+  return stale === "" ? press : { ...press, reason: stale }
 }
 
 export const encodeProposal = (proposal: DayProposal) => ({
@@ -427,6 +474,7 @@ export const encodeProposal = (proposal: DayProposal) => ({
   ...(isPlacedProposal(proposal) ? { start: writtenOf(proposal.start), end: writtenOf(proposal.end) } : {}),
   ...(proposal.kind === "land" ? { pr: encodePr(proposal.pr) } : {}),
   ...(proposal.kind === "tonight" ? { ref: { kind: proposal.ref.kind, id: proposal.ref.id } } : {}),
+  ...(proposal.kind === "action" ? { input: JSON.parse(JSON.stringify(proposal.input)) as Record<string, unknown> } : {}),
   ...("item" in proposal && proposal.item !== undefined ? { item: { ...proposal.item } } : {}),
 })
 
@@ -458,6 +506,9 @@ const DECODERS: { readonly [K in DayProposal["kind"]]: (value: Record<string, un
     : null),
   unblock: (value) => (boundedLine(value.title, ID_AT_MOST) && boundedLine(value.key, ID_AT_MOST) && boundedLine(value.blockedBy, ID_AT_MOST)
     ? { id: value.id as string, kind: "unblock", title: value.title, key: value.key, blockedBy: value.blockedBy, ...filedOf(value) }
+    : null),
+  action: (value) => (boundedLine(value.title, ID_AT_MOST) && boundedLine(value.station, ID_AT_MOST) && boundedLine(value.stationTitle, ID_AT_MOST) && boundedLine(value.action, ID_AT_MOST) && isRecord(value.input) && isString(value.confirm)
+    ? { id: value.id as string, kind: "action", title: value.title, station: value.station, stationTitle: value.stationTitle, action: value.action, input: { ...value.input }, confirm: value.confirm, ...filedOf(value) }
     : null),
   spec: (value) => (boundedLine(value.title, ID_AT_MOST) && isString(value.notes) && value.notes.length <= NOTES_AT_MOST && isLineOrNone(value.repository)
     ? { id: value.id as string, kind: "spec", title: value.title, notes: value.notes, repository: value.repository as string, ...filedOf(value) }
