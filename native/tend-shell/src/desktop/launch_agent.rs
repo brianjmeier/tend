@@ -54,7 +54,7 @@ fn document(label: &str, program: &Path, arguments: &[String], log_path: &Path) 
   <key>KeepAlive</key>
   <true/>
   <key>ProcessType</key>
-  <string>Background</string>
+  <string>Standard</string>
   <key>StandardOutPath</key>
   <string>{log_path}</string>
   <key>StandardErrorPath</key>
@@ -417,6 +417,7 @@ mod tests {
         ));
         assert!(plist.contains("<key>StandardOutPath</key>"));
         assert!(plist.contains("<key>KeepAlive</key>"));
+        assert!(plist.contains("<key>ProcessType</key>\n  <string>Standard</string>"));
         assert!(plist.contains("/Applications/Tend &amp; Tools/tend-daemon"));
         assert!(plist.contains("/Users/test/&lt;repo&gt;"));
         assert!(!plist.contains("Tend.app/Contents/MacOS/tend-native"));
