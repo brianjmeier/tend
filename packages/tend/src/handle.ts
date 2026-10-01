@@ -547,6 +547,23 @@ export type StationChange = {
 export type StationHistoryInput = { stationId: string; /** At most this many entries, newest first; the daemon's bound otherwise. */ limit?: number }
 
 export type StationHistoryReceipt = { stationId: string; changes: readonly StationChange[] }
+/** One action an agent of another station can be granted — `access: "all"`,
+ *  or `access: "user"` with `delegable` — as its station declares it. */
+export type StationActionListing = {
+  station: string
+  stationTitle: string
+  action: string
+  /** The exact operation a grant names: `actions.<station>.<action>`. */
+  operation: string
+  title?: string
+  description: string
+  access: "all" | "user"
+  delegable: boolean
+  /** The input field matched against grant resources; absent = `@action`. */
+  grantResource?: string
+  /** The boolean input field an agent's call must set to `true`; absent = none. */
+  confirm?: string
+}
 
 export type StationLoadInput = {
   /** Stable operation identity; reuse it to recover the original captured source. */
@@ -654,6 +671,12 @@ export interface Tend<Region = unknown, Card = unknown> {
      * change with its author, digests, file delta, subject and body. A
      * hosting daemon answers what the owner shipped it. */
     history(input: StationHistoryInput): Promise<StationHistoryReceipt>
+    /** Trusted station code only — no wire verb, no agent tool. Every
+     *  running station's agent-callable actions, as declared: what a
+     *  station offers the person to pick from when it grants its agents
+     *  reach. It grants nothing; each call is still admitted against a
+     *  current grant. A session-owned station is not listed. */
+    actions(): Promise<StationActionListing[]>
     /** Trusted station code only — no wire verb, no agent tool. Host an
      * ordinary station tree from a directory outside the stations root,
      * owned by a session; it lives until released or its owner leaves the

@@ -45,6 +45,7 @@ export default defineStation<TunnelsDraw>({
 			description: "Forward a devbox port to this Mac; answers with the http://localhost:<port> URL.",
 			input: portInput,
 			access: "user",
+			delegable: true,
 			run: async (tend, input: InferActionInput<typeof portInput>) => {
 				const runner = createManagedCommandRunner(tend);
 				const opened = await controller.open(runner, input.port);
@@ -56,6 +57,7 @@ export default defineStation<TunnelsDraw>({
 			description: "Stop the tunnel on a forwarded port.",
 			input: portInput,
 			access: "user",
+			delegable: true,
 			run: async (tend, input: InferActionInput<typeof portInput>) => {
 				const runner = createManagedCommandRunner(tend);
 				const closed = await controller.close(runner, input.port);
@@ -67,6 +69,7 @@ export default defineStation<TunnelsDraw>({
 			description: "Read the tunnels that are up on this Mac.",
 			input: {},
 			access: "user",
+			delegable: true,
 			run: (tend) => redrawn(tend, createManagedCommandRunner(tend)),
 		},
 	},

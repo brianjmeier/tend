@@ -36,6 +36,7 @@ type TendNonToolKey = "manage" | "contexts"
 type TendHandleOnlyPath =
   | "stations.host"
   | "stations.release"
+  | "stations.actions"
   | "credentials.read"
   | "credentials.write"
 

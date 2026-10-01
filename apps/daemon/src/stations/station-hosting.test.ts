@@ -4980,6 +4980,34 @@ describe("the walking skeleton", () => {
     expect(await grantJournal!.list()).toHaveLength(2)
   })
 
+  test("a station lists every running station's agent-callable actions, and an agent's call to a confirmed one needs its confirmation", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld({ grants: true })
+    const source = (id: string, actions: string) => `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineContext({ id: ${JSON.stringify(id)}, title: ${JSON.stringify(id.toUpperCase())}, machine: local({ terminal }), actions: { ${actions} } })
+    `
+    await writeContextDirectory(contextsRoot, "day", source("day", `pick: { description: "List what may be picked.", input: {}, access: "user", run: (tend) => tend.stations.actions() }`))
+    await writeContextDirectory(contextsRoot, "prs", source("prs", `close: {
+      description: "Close a pull request.", input: { pr: "number", confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed",
+      run(_tend, input) { return { closed: input.pr } },
+    }, refresh: { description: "Read again.", input: {}, title: "Refresh", access: "user", run() { return {} } },
+    fix: { description: "Fix a pull request.", input: { pr: "number" }, title: "Fix", access: "all", run() { return {} } },
+    report: { description: "A worker's report.", input: {}, run() { return {} } }`))
+    await host.tick()
+    expect(await host.invokeAction("day", "pick", {})).toEqual([
+      { station: "prs", stationTitle: "PRS", action: "close", operation: "actions.prs.close", description: "Close a pull request.", access: "user", delegable: true, confirm: "confirmed" },
+      { station: "prs", stationTitle: "PRS", action: "fix", operation: "actions.prs.fix", title: "Fix", description: "Fix a pull request.", access: "all", delegable: false },
+    ])
+    const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
+    const token = writer.current().contexts.find((context) => context.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
+    await sessions.verbsFor("day").mintGrant!({ sessionId: assistant.id, for: "user", resources: ["@action"], operations: ["actions.prs.close"], epoch: "picked" })
+    await expect(host.invokeAction("prs", "close", { pr: 7 }, token)).rejects.toThrow("an agent's call sets confirmed: true")
+    expect(await host.invokeAction("prs", "close", { pr: 7, confirmed: true }, token)).toEqual({ closed: 7 })
+    expect(await host.invokeAction("prs", "close", { pr: 8 })).toEqual({ closed: 8 })
+  })
+
   test("the issuing station reviews every call under its reviewed grant before the action runs", async () => {
     const { contextsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
     await writeContextDirectory(contextsRoot, "day", `

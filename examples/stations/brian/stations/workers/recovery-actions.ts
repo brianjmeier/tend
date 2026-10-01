@@ -72,6 +72,7 @@ export const recoveryActions = (workerController: WorkerDelegation): Record<stri
 			"Stop the visible background work in one Worker tree, deepest first. Frontline Workers in the tree are peers and are left running.",
 		input: stopTreeInput,
 		access: "user",
+		delegable: true,
 		run: (tend, input: InferActionInput<typeof stopTreeInput>, ctx) => workerController.stopTree(tend, ctx, input),
 	},
 });

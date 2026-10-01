@@ -53,6 +53,7 @@ import type {
   StationLoadInput,
   StationLoadReceipt,
   StationReleaseInput,
+  StationActionListing,
   StationChangeAuthor,
   StationHistoryInput,
   StationHistoryReceipt,
@@ -255,6 +256,9 @@ export const makeTendHandle = (options: {
   hostStation?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
   /** `tend.stations.release`: the same reach, letting a hosted station go. */
   releaseStation?: (input: StationReleaseInput, lease: MutationLease) => Promise<void>
+  /** `tend.stations.actions`: every running station's agent-callable
+   *  declarations; absent on an owned handle. */
+  listStationActions?: () => StationActionListing[]
   /** A session-owned station's handle: its reach is a Worker's, so every
    *  `stations.*` verb refuses with that reason rather than as a daemon gap. */
   owned?: boolean
@@ -355,6 +359,12 @@ export const makeTendHandle = (options: {
       assertReach()
       if (!options.releaseStation) throw new Error("Station release is unavailable on this daemon.")
       return options.releaseStation(input, lease)
+    },
+    actions: async () => {
+      assertLive()
+      assertReach()
+      if (!options.listStationActions) throw new Error("Station action listing is unavailable on this daemon.")
+      return options.listStationActions()
     },
   }
 

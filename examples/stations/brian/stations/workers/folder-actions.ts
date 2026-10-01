@@ -138,6 +138,7 @@ export const folderActions = ({
 				"The folders this station's Workers are filed in: each folder's id, name, the Workers in it in order, and the order it keeps — plus the unfiled. Read this before filing so you name a folder that exists.",
 			input: {},
 			title: "Folders",
+			access: "all",
 			run: async () => {
 				const record = await folders.read();
 				return {

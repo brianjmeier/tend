@@ -23,6 +23,7 @@ import type {
   StationMailSection,
 } from "./station-config"
 import { joinMessageTags } from "./mail-tags"
+import type { StationActionListing } from "./handle"
 import { isMachineDeclaration, type MachineDeclaration } from "./machines"
 import { expectCredentialDeclarations } from "./credentials"
 import {
@@ -62,6 +63,7 @@ const ACTION_KEYS = Object.keys({
   delegable: true,
   grantResource: true,
   mail: true,
+  confirm: true,
   run: true,
 } satisfies Record<keyof ActionSection<unknown, unknown>, true>)
 const ACTION_MAIL_KEYS = Object.keys({ tags: true } satisfies Record<keyof ActionMailSection, true>)
@@ -165,6 +167,13 @@ const expectActionSection = (name: string, action: unknown): void => {
     }
     refuseUnknownKeys(action.mail, ACTION_MAIL_KEYS, `${where} mail`)
     joinMessageTags([action.mail.tags], `${where} mail`)
+  }
+  if (action.confirm !== undefined) {
+    const field = action.confirm
+    const node = typeof field === "string" && Object.hasOwn(action.input, field) ? action.input[field] : undefined
+    if (node !== "boolean" && !(isNonNullObject(node) && node.type === "boolean")) {
+      speakably(`${where} confirm must name a boolean input field.`)
+    }
   }
   if (typeof action.run !== "function") {
     speakably(`${where} needs its run(tend, input, ctx) closure.`)
@@ -317,6 +326,32 @@ export const stationActionFacts = (
             ...(action.primary === true ? { primary: true as const } : {}),
           },
         ],
+  )
+
+const isCallableAcrossStations = (action: ActionSection<unknown, unknown>): boolean =>
+  action.access === "all" || action.delegable === true
+
+/** The actions an agent of another station can be granted, as declared. */
+export const stationAgentCallableActions = (
+  config: Pick<StationConfig, "id" | "title" | "actions">,
+): StationActionListing[] =>
+  Object.entries(config.actions ?? {}).flatMap(([name, action]) =>
+    isCallableAcrossStations(action)
+      ? [
+          {
+            station: config.id,
+            stationTitle: config.title,
+            action: name,
+            operation: `actions.${config.id}.${name}`,
+            ...(action.title === undefined ? {} : { title: action.title }),
+            description: action.description,
+            access: action.access as "all" | "user",
+            delegable: action.delegable === true,
+            ...(action.grantResource === undefined ? {} : { grantResource: action.grantResource }),
+            ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
+          },
+        ]
+      : [],
   )
 
 /** The machine a station runs on once its settings are known: `machineOf`'s

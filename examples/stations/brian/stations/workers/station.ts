@@ -687,9 +687,10 @@ export const createWorkersStation = (
 			}),
 			/* Day's confirmed proposals (ruling 9): Brian's press on one row does its act; dismiss lets it go. */
 			confirmTidy: reconciling({
-				description: "Do what one of Day's tidy proposals on this page proposes — replace the Worker with a fresh session (a blank conversation) in the same checkout, archive it, or delete its retained clone — and take the row off. User only: Day proposes, the person confirms.",
+				description: "Do what one of Day's tidy proposals on this page proposes — replace the Worker with a fresh session (a blank conversation) in the same checkout, archive it, or delete its retained clone — and take the row off. Day proposes; the person confirms, or an agent the person granted this to.",
 				input: proposalInput,
 				access: "user",
+				delegable: true,
 				run: async (tend, input: InferActionInput<typeof proposalInput>, ctx) => {
 					const held = await tidy.pending(input.id);
 					const done = await TIDY_ACTS[held.kind](tend, held.slot, ctx);
@@ -698,9 +699,10 @@ export const createWorkersStation = (
 				},
 			}),
 			dismissTidy: redrawing({
-				description: "Let one of Day's tidy proposals on this page go without doing it; the same proposal is not raised again. User only.",
+				description: "Let one of Day's tidy proposals on this page go without doing it; the same proposal is not raised again.",
 				input: proposalInput,
 				access: "user",
+				delegable: true,
 				run: async (_tend, input: InferActionInput<typeof proposalInput>) => {
 					await tidy.dismiss(input.id);
 					return { dismissed: input.id };

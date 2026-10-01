@@ -107,6 +107,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	const modeInput = { mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: workers start by themselves, and each decides whether its work lands or holds for your eyes, saying why." } } as const;
 	const draftInput = { ...prInput, draft: { type: "boolean", description: "True to convert to draft; false to mark ready for review." } } as const;
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
+	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
 
 	/** A press from the page: the store acts on the input, then the page is drawn again. */
 	const pressing = <I,>(act: (standing: Store, input: I, caller: ActionProps["caller"]) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
@@ -171,32 +172,32 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 			},
 			review: {
 				description: "Review this pull request: a reviewer starts on the next tick, or the words reach the reviewer already on it.",
-				input: wordsInput, access: "user",
+				input: wordsInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof wordsInput>) => standing.actions.review(input.pr, input.instruction ?? null)),
 			},
 			send: {
 				description: "Say something to the worker on this pull request; with none, the words wait for the worker to come.",
-				input: textInput, access: "user",
+				input: textInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof textInput>) => standing.actions.send(input.pr, input.text)),
 			},
 			answer: {
 				description: "Answer the worker's question; it resumes with the answer on the next tick.",
-				input: textInput, access: "user",
+				input: textInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof textInput>) => standing.actions.answer(input.pr, input.text)),
 			},
 			stop: {
 				description: "Stop the worker on this pull request.",
-				input: prInput, access: "user",
+				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.stop(input.pr)),
 			},
 			mute: {
 				description: "Mute this pull request: theirs until its head moves, mine until Unmute.",
-				input: prInput, access: "user",
+				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.mute(input.pr)),
 			},
 			unmute: {
 				description: "Unmute this pull request.",
-				input: prInput, access: "user",
+				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.unmute(input.pr)),
 			},
 			push: {
@@ -206,7 +207,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 			},
 			post: {
 				description: "Post the drafted review at the head it reviewed.",
-				input: prInput, access: "user",
+				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.post(input.pr)),
 			},
 			"send-review": {
@@ -216,46 +217,46 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 			},
 			discard: {
 				description: "Discard the review on the desk.",
-				input: prInput, access: "user",
+				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.discard(input.pr)),
 			},
 			"set-draft": {
-				description: "Convert your PR to draft or mark it ready for review.", input: draftInput, access: "user",
+				description: "Convert your PR to draft or mark it ready for review.", input: draftInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof draftInput>) => standing.actions.setDraft(input.pr, input.draft)),
 			},
 			"auto-merge": {
 				description: "Switch GitHub's auto merge on or off for this pull request of mine.",
-				input: autoMergeInput, access: "user",
+				input: autoMergeInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
 			},
 			close: {
 				description: "Close this pull request of mine on GitHub without merging it. Its branch and commits stay; it can be reopened on GitHub.",
-				input: prInput, access: "user",
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.close(input.pr)),
+				input: closeInput, access: "user", delegable: true, confirm: "confirmed",
+				run: pressing((standing, input: InferActionInput<typeof closeInput>) => standing.actions.close(input.pr)),
 			},
 			"cancel-land": {
 				description: "Cancel the land this pull request is in: auto merge goes off on every PR of it not yet merged; a PR it already merged stays listed as Merged until cleared.",
-				input: prInput, access: "user",
+				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.cancelLand(input.pr)),
 			},
 			"clear-land": {
 				description: "Clear the ended land this pull request is in: its merged PRs and its end leave the page and what PRs publishes.",
-				input: prInput, access: "user",
+				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.clearLand(input.pr)),
 			},
 			fixing: {
 				description: "Whether fixing starts on its own for pull requests of mine: off, or on (every one that owes a fix gets a worker, which pushes or holds the fix for my eyes and says why).",
-				input: modeInput, access: "user",
+				input: modeInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof modeInput>) => standing.actions.setSwitch("fixing", input.mode as Mode)),
 			},
 			reviewing: {
 				description: "Whether reviewing starts on its own: off, or on (every pull request that asks me, or wants an approval with green CI, gets a reviewer, which posts its review or holds it for my eyes and says why).",
-				input: modeInput, access: "user",
+				input: modeInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof modeInput>) => standing.actions.setSwitch("reviewing", input.mode as Mode)),
 			},
 			refresh: {
 				description: "Read GitHub again now.",
-				input: {}, title: "Refresh pull requests", access: "user",
+				input: {}, title: "Refresh pull requests", access: "user", delegable: true,
 				run: pressing(async (standing) => { standing.quicken(); await standing.tick(); }),
 			},
 			report: {

@@ -340,9 +340,17 @@ to the station, never a loop-side provisioning step. An action may opt into
 delegated invocation with
 `delegable: true` beside `access: "user"`; this does not make either grant
 verb delegable. An action may declare `grantResource`, naming a required string
-input field; without it the exact resource is `@action`. Core matches that
-resource and the exact action path
-against a current grant issued by the agent session's current owner. A grant
+input field; without it the exact resource is `@action`. An action may declare
+`confirm`, naming a boolean input field: Tend refuses an agent's call that does
+not set it `true`, the confirmation the station's page asks of the person. Core
+matches that resource and the exact action path
+against a current grant issued by the agent session's current owner.
+Everything a station's UI can do, an agent can do once a grant reaches it:
+every action the page dispatches is `access: "all"` or `delegable`, and trusted
+station code reads every running station's agent-callable declarations through
+the handle-only `tend.stations.actions()` so a person can pick, per agent, what
+it may use (amendment, 2026-10-01; ADR
+`2026-10-01-every-ui-action-is-agent-callable.md`). A grant
 can admit an opted-in action in another station while the authenticated
 caller remains the agent; that station's own handle performs any nested work.
 Direct agent conversation verbs stay closed. `grants.calls` is a trusted-station

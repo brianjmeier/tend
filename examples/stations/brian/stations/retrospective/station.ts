@@ -148,12 +148,12 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     actions: {
       run: {
         description: "Run the retrospective now: one worker reads the last seven days of both ledgers — nothing younger than a day — and what happened since on GitHub, Linear and Slack, then files findings, proposed edits and the facts it kept. Nothing runs on its own.",
-        input: {}, title: "Run retrospective", access: "user",
+        input: {}, title: "Run retrospective", access: "user", delegable: true,
         run: async (tend, _input, ctx: ActionProps) => answered(tend, ctx, await run(tend as RetrospectiveTend, ctx)),
       },
       discard: {
         description: "Discard a proposed edit: the card leaves the page; the run keeps the report as filed.",
-        input: discardInput, access: "user",
+        input: discardInput, access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof discardInput>, ctx: ActionProps) => {
           const standing = await load()
           const target = standing.runs.find((candidate) => candidate.id === input.run)
@@ -166,7 +166,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
       },
       discuss: {
         description: "Discuss one finding with a session of its own, in your words: the first message briefs a frontline session with the finding, the run's whole report and the seven questions — free to open a ticket here or in ai-sharing or to propose a fix, decided in the conversation — and ends with what you said; a later message reaches the session already on the finding.",
-        input: discussInput, access: "user",
+        input: discussInput, access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof discussInput>, ctx: ActionProps) => answered(tend, ctx, await discuss(tend as RetrospectiveTend, ctx, input.finding, input.message)),
       },
       report: {

@@ -97,6 +97,11 @@ export type ActionSection<Region, Card> = {
   /** A required string input field matched exactly against grant resources.
    *  Without this field, the exact resource is `@action` for every invocation. */
   grantResource?: string
+  /** A boolean input field an agent's call must set to `true`: the same
+   *  confirmation the station's page asks of the person before it
+   *  dispatches. Tend refuses an agent's call without it before the action
+   *  runs; the person's own call is the station's to confirm. */
+  confirm?: string
   /** The verb people see in ⌘K and on the page ('New worker…'): one line,
    *  at most 60 characters. Untitled = an agent's alone, never listed. */
   title?: string

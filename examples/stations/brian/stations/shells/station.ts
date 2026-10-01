@@ -20,6 +20,8 @@ export const createShellsStation = (profile: WorkflowProfile) => defineStation({
 			/* The +: 'Open shell…' in the sidebar and ⌘K. */
 			title: "Open shell…",
 			primary: true,
+			access: "user",
+			delegable: true,
 			run: (tend) =>
 				tend.sessions.spawn({
 					displayName: "Shell",

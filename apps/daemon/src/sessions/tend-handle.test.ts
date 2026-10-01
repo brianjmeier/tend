@@ -855,8 +855,9 @@ test("stations.host and stations.release reach their daemon owner with the handl
     await expect(hosting.stations.release({ stationId: "wf-review" })).rejects.toThrow("retired")
     await expect(bare.stations.host(input)).rejects.toThrow("Station hosting is unavailable on this daemon.")
     await expect(bare.stations.release({ stationId: "wf-review" })).rejects.toThrow("Station release is unavailable on this daemon.")
+    await expect(bare.stations.actions()).rejects.toThrow("Station action listing is unavailable on this daemon.")
     /* An owned handle refuses every stations.* verb with its reach, whatever it was wired with. */
-    for (const verb of [owned.stations.host(input), owned.stations.release({ stationId: "wf-review" }), owned.stations.load({} as never), owned.stations.source({} as never), owned.stations.models({} as never), owned.stations.history({} as never)]) {
+    for (const verb of [owned.stations.host(input), owned.stations.release({ stationId: "wf-review" }), owned.stations.load({} as never), owned.stations.source({} as never), owned.stations.models({} as never), owned.stations.history({} as never), owned.stations.actions()]) {
       await expect(verb).rejects.toThrow("A session-owned station has no stations.* verbs; its owner hosts, loads and releases for it.")
     }
   } finally { await writer.close() }

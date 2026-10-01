@@ -865,15 +865,15 @@ test("a draft stepped away from rests and stands again when its screen is back; 
 
 /* ————— Day keeps Workers organized (rulings 9, 10 — 2026-09-30): folders are Workers' collaboration with Day, the destructive acts proposals Brian confirms ————— */
 
-test("the shelf's verbs keep the access they had before Day: no granted twins, nothing on the shelf delegable", async () => {
+test("the shelf's verbs keep the access they had before Day, with no granted twins; the tidy rows are the person's and delegable (everything the UI does, an agent can be granted)", async () => {
   const { context } = await fixture()
   const actions = context.actions ?? {}
   for (const name of ["grantedFolders", "grantedFileWorker", "grantedNewFolder"]) expect(actions[name]).toBeUndefined()
   for (const name of ["groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "orderFolders", "sortFolder"]) {
     expect([name, actions[name]?.access, actions[name]?.delegable]).toEqual([name, "context", undefined])
   }
-  expect(actions.confirmTidy?.delegable).toBeUndefined()
-  expect(actions.dismissTidy?.delegable).toBeUndefined()
+  expect(actions.confirmTidy).toMatchObject({ access: "user", delegable: true })
+  expect(actions.dismissTidy).toMatchObject({ access: "user", delegable: true })
 })
 
 const tidyPass = async (f: Awaited<ReturnType<typeof fixture>>, requests: RequestTestKit, context = f.context) => {

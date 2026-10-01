@@ -1,4 +1,4 @@
-// station.ts — the one that declares the station to Tend: Brian's presses, the agents' verbs (every one `access: "all"` — a builder is a Workers session, and the daemon reaches an agent of another station only at `all` — but `writeSpec`, a spec conversation's own), `report`, and `ask`/`answer` from lib/asks, over one store built once from the Io (`io.ts`) and drawn by `draw.ts`; the spec conversations (`conversation.ts`) read the repository through one shared checkout (lib/shared-checkout).
+// station.ts — the one that declares the station to Tend: Brian's presses (each `access: "user"` and `delegable` — an agent reaches one only through a grant a station Brian configured mints), the agents' verbs (every one `access: "all"` — a builder is a Workers session, and the daemon reaches an agent of another station only at `all` — but `writeSpec`, a spec conversation's own), `report`, and `ask`/`answer` from lib/asks, over one store built once from the Io (`io.ts`) and drawn by `draw.ts`; the spec conversations (`conversation.ts`) read the repository through one shared checkout (lib/shared-checkout).
 //
 //   sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← station
 //   builders · filters · report · asks · io · draw · action-inputs · filed · withdraw · unblock beside (each imports only to its left)
@@ -373,82 +373,82 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     actions: {
       spec: {
         description: "Spec this ticket: a spec worker starts on the next tick, or the words reach the one already on it. A specced ticket is specced afresh.",
-        input: wordsInput, access: "user",
+        input: wordsInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof wordsInput>>((standing, input) => standing.actions.spec(input.id, input.instruction ?? null)),
       },
       start: {
         description: "Start this ticket: Workers is asked for a builder on the next tick. A ticket in Next or Later moves to In progress first.",
-        input: wordsInput, access: "user",
+        input: wordsInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof wordsInput>>((standing, input) => standing.actions.start(input.id, input.instruction ?? null)),
       },
       open: {
         description: "Open the pull request the builder holds: it is told to open it, and files done.",
-        input: idInput, access: "user",
+        input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.open(input.id)),
       },
       post: {
         description: "Post what waits on this ticket — a held spec, a held comment, ticket or update — to the source.",
-        input: idInput, access: "user",
+        input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.post(input.id)),
       },
       newTicket: {
         description: "Spec a new ticket with you: a conversation opens beside the page, asks you what it needs, drafts the title and the spec, and files both once you agree.",
-        input: {}, access: "user",
+        input: {}, access: "user", delegable: true,
         run: (tend, _input, ctx) => acting(tend, ctx, () => openConversation(tend as BacklogTend, ctx, { ticket: null, notes: "" }, settings.workspaceRepo)),
       },
       specWithMe: {
         description: "Spec this ticket with you: a conversation opens beside the page — the one already on it, if there is one — and posts the spec once you agree.",
-        input: idInput, access: "user",
+        input: idInput, access: "user", delegable: true,
         run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, async (standing) => openConversation(tend as BacklogTend, ctx, { ticket: await ticketNamed(standing, input.id), notes: "" }, settings.workspaceRepo)),
       },
       keep: {
         description: "Keep the spec as it stands: the ticket is specced at today's text, no worker starts.",
-        input: idInput, access: "user",
+        input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.keep(input.id)),
       },
       discard: {
         description: "Discard what waits on this ticket.",
-        input: idInput, access: "user",
+        input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.discard(input.id)),
       },
       stop: {
         description: "Stop the spec worker on this ticket. A builder is Workers' and stays.",
-        input: idInput, access: "user",
+        input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.stop(input.id)),
       },
       notNow: {
         description: "Not now: the ticket leaves the page until Unmute; the source keeps it.",
-        input: idInput, access: "user",
+        input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.notNow(input.id)),
       },
       unmute: {
         description: "Back onto the page.",
-        input: idInput, access: "user",
+        input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.unmute(input.id)),
       },
       setSwitch: {
         description: "Whether a lane starts on its own: off, or on — its worker decides whether the work lands or holds for your eyes, saying why.",
-        input: modeInput, access: "user",
+        input: modeInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof modeInput>>((standing, input) => standing.actions.setSwitch(input.name as SwitchName, input.mode as Mode)),
       },
       filters: {
         description: "Select what the page lists: clauses OR-ed, each an AND of assignee · cycle · status · project. The selection drives the source's read.",
-        input: filtersInput, access: "user",
+        input: filtersInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof filtersInput>>(async (standing, input) => { filters.select(filterChosen(input.clauses as FilterClause[])); standing.quicken(); await standing.tick() }),
       },
       saveFilters: {
         description: "Save the selection as the default.",
-        input: {}, access: "user",
+        input: {}, access: "user", delegable: true,
         run: press(async () => { filters.save() }),
       },
       resetFilters: {
         description: "Back to the saved default.",
-        input: {}, access: "user",
+        input: {}, access: "user", delegable: true,
         run: press(async (standing) => { filters.reset(); standing.quicken(); await standing.tick() }),
       },
       refresh: {
         description: "Read the source again now.",
-        input: {}, title: "Refresh backlog", access: "user",
+        input: {}, title: "Refresh backlog", access: "user", delegable: true,
         run: press(async (standing) => { standing.quicken(); await refreshFacets(); await standing.tick() }),
       },
       update: {

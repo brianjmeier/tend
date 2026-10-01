@@ -141,6 +141,7 @@ import { pendingRequestsFor, requestsAskedBy } from "./station-requests"
 import {
   credentialDeclarationsOf,
   stationActionFacts,
+  stationAgentCallableActions,
   parseEvery,
   settingsOf,
   type ActionCaller,
@@ -939,6 +940,7 @@ export const startStationHosting = (options: {
       readStationHistory: options.readStationHistory === undefined || isOwned ? undefined : input => options.readStationHistory!(config.id, input),
       hostStation: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseStation: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
+      listStationActions: isOwned ? undefined : () => listStationActions(),
       owned: isOwned,
       sessionVerbs: options.sessions === undefined ? undefined : sessionVerbsFor,
       settings: ready.settings,
@@ -1336,6 +1338,9 @@ export const startStationHosting = (options: {
       return carried
     }
     if (caller.kind !== "agent") return runAction()
+    if (action.confirm !== undefined && decoded[action.confirm] !== true) {
+      throw new Error(`The action "${actionName}" asks for the person's confirmation: an agent's call sets ${action.confirm}: true.`)
+    }
     if (action.access === "user" && action.delegable !== true) {
       throw new Error(`The action "${actionName}" is the user's; the Tend session credential cannot reach it.`)
     }
@@ -1349,6 +1354,12 @@ export const startStationHosting = (options: {
       for: action.access === "user" ? "user" : "session",
       operation: `actions.${stationId}.${actionName}`, resource, input: decoded }, runAction)
   }
+
+  const listStationActions = () =>
+    writer.current().contexts.flatMap((context) => {
+      const activation = activationOf(context.id)
+      return activation === undefined || activation.ownerSessionId !== undefined ? [] : stationAgentCallableActions(activation.config)
+    })
 
   const actionTools = (audience: ActionToolAudience) => {
     const tools: ActionTool[] = []

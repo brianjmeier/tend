@@ -17,6 +17,7 @@ import {
   type TendVerbName,
   type Terminal,
   stationActionFacts,
+  stationAgentCallableActions,
 } from "./index"
 import { pi, piTransport } from "./agents"
 import { fakeTerminalSpawn } from "../../../apps/daemon/src/test-support/test-terminal"
@@ -999,6 +1000,33 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     expect(stationActionFacts(config)).toEqual([
       { name: "delegate", title: "New worker…", takesInput: true, primary: true },
       { name: "refresh", title: "Refresh", takesInput: false },
+    ])
+  })
+
+  test("an action may name the boolean input an agent's call must confirm with", () => {
+    const close = { description: "Close a PR.", input: { pr: "number", confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed", run: () => undefined } as const
+    expect(defineStation({ ...minimalConfig(), actions: { close } }).actions?.close?.confirm).toBe("confirmed")
+    expect(() => defineStation({ ...minimalConfig(), actions: { close: { ...close, confirm: "pr" } } })).toThrow('The action "close" confirm must name a boolean input field.')
+    expect(() => defineStation({ ...minimalConfig(), actions: { close: { ...close, confirm: "missing" } } })).toThrow('The action "close" confirm must name a boolean input field.')
+  })
+
+  test("stationAgentCallableActions lists what another station's agent can be granted, as declared", () => {
+    const config = defineStation({
+      ...minimalConfig(),
+      actions: {
+        close: { description: "c", input: { pr: "number", confirmed: "boolean" }, access: "user", delegable: true, confirm: "confirmed", run: () => undefined },
+        answer: { description: "a", input: { sessionId: "string" }, access: "user", delegable: true, grantResource: "sessionId", run: () => undefined },
+        fix: { description: "f", input: {}, title: "Fix", access: "all", run: () => undefined },
+        push: { description: "p", input: {}, access: "user", run: () => undefined },
+        report: { description: "r", input: {}, access: "context", run: () => undefined },
+        inspect: { description: "i", input: {}, run: () => undefined },
+      },
+    })
+    const id = config.id
+    expect(stationAgentCallableActions(config)).toEqual([
+      { station: id, stationTitle: config.title, action: "close", operation: `actions.${id}.close`, description: "c", access: "user", delegable: true, confirm: "confirmed" },
+      { station: id, stationTitle: config.title, action: "answer", operation: `actions.${id}.answer`, description: "a", access: "user", delegable: true, grantResource: "sessionId" },
+      { station: id, stationTitle: config.title, action: "fix", operation: `actions.${id}.fix`, title: "Fix", description: "f", access: "all", delegable: false },
     ])
   })
 })
