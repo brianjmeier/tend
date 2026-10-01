@@ -11,6 +11,7 @@ type Count = { value: number };
 /** A monitor over a counter the test turns: it reads the number, or fails with the reason the test gives. */
 const counterWidget = (source: { value: number | Error }, overrides: Partial<Widget<Count>> = {}): Widget<Count> => ({
 	place: { session: "sess-1", board: "pr", shape: "counter" },
+	boardName: "Counter board",
 	size: { w: 240, h: 120 },
 	source: "the counter",
 	stamp: "a",
@@ -30,19 +31,20 @@ const htmlOf = (shapes: { id: string }[], id: string): string => {
 };
 
 describe("a board widget", () => {
-	test("the first tick starts the board and adds the widget at its corner, saying its source and freshness", async () => {
+	test("the first tick starts the board under the widget's board name and adds the widget at its corner, saying its source and freshness", async () => {
 		const boards = memoryBoard();
 		const widgets = boardWidgets(boards.board);
 
 		expect(await widgets.tick(START, [counterWidget({ value: 3 })])).toEqual([]);
 
-		expect(boards.patches).toEqual([{ session: "sess-1", board: "pr", create: true, ops: [{ op: "add", shape: expect.objectContaining({ id: "counter", kind: "html", x: 0, y: 0, w: 240, h: 120 }) }] }]);
+		expect(boards.patches).toEqual([{ session: "sess-1", board: "pr", create: true, ops: [{ op: "rename", name: "Counter board" }, { op: "add", shape: expect.objectContaining({ id: "counter", kind: "html", x: 0, y: 0, w: 240, h: 120 }) }] }]);
+		expect(boards.nameOf("sess-1", "pr")).toBe("Counter board");
 		const html = htmlOf(boards.shapesOn("sess-1", "pr"), "counter");
 		expect(html).toContain("count 3");
 		expect(html).toContain("live · the counter · updated 21:32 UTC");
 	});
 
-	test("on a board that already exists the widget is added at its corner and what is drawn stays untouched", async () => {
+	test("on a board that already exists the widget is added at its corner, and the board's name and drawing stay untouched", async () => {
 		const boards = memoryBoard();
 		boards.draw("sess-1", "pr", [{ id: "note", kind: "rect", x: 400, y: 40, w: 120, h: 60, text: "mine" }]);
 		const widgets = boardWidgets(boards.board);

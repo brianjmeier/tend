@@ -421,6 +421,8 @@ export const tendOf = async (world: World) => {
     },
     /** The HTML shapes on a conversation's PR board, as the person sees them there. */
     widgetsOn: (session: string) => boards.shapesOn(session, PR_BOARD).flatMap((shape) => (shape.kind === "html" ? [{ id: shape.id, html: shape.html }] : [])),
+    /** The name a conversation's PR board carries. */
+    prBoardNameOf: (session: string) => boards.nameOf(session, PR_BOARD),
     /** How many times the checks were read off GitHub. */
     checksReads: () => checksReads,
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },

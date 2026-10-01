@@ -26,6 +26,7 @@ export const memoryBoard = () => {
 			if (!board.shapes.some((shape) => shape.id === op.id)) throw new Error(`the board holds no shape "${op.id}".`);
 			return { ...board, shapes: board.shapes.map((shape) => (shape.id === op.id ? ({ ...shape, ...op.fields } as Shape) : shape)) };
 		}
+		if (op.op === "rename") return { ...board, name: op.name };
 		throw new Error(`the memory board does not draw "${op.op}".`);
 	};
 
@@ -58,6 +59,7 @@ export const memoryBoard = () => {
 		/** Every patch sent, in order. */
 		patches,
 		shapesOn: (session: string, id: string): Shape[] => sessions.get(session)?.get(id)?.shapes ?? [],
+		nameOf: (session: string, id: string): string | undefined => sessions.get(session)?.get(id)?.name,
 		/** A hand that is not the widget's draws or moves on the board. */
 		draw: (session: string, id: string, shapes: Shape[]) => { boardsOf(session).set(id, { revision: 1, shapes }); },
 	};

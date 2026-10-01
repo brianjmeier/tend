@@ -12,6 +12,8 @@ export type WidgetPlace = { session: string; board: string; shape: string };
  */
 export type Widget<R> = {
 	place: WidgetPlace;
+	/** The name a board this widget starts is given: "Pull request #42". A board that already stands keeps its own. */
+	boardName: string;
 	size: { w: number; h: number };
 	/** What the card is about, said in its footer: "PR checks". */
 	source: string;
@@ -61,7 +63,7 @@ export const unavailableCard = (source: string, why: string, lastGoodAt: number 
 };
 
 /**
- * The runner a station drives from its loop: `tick(now, widgets)` with the widgets that should stand now. A widget is read when due — its interval ran out, or its stamp moved — and drawn as one op on its own shape: `add` (starting the board if the conversation has none by that id) where the shape is absent, else `set` of its `html`. It never reads, moves or writes another shape. A widget the station stops naming is forgotten here; its shape stays as last drawn.
+ * The runner a station drives from its loop: `tick(now, widgets)` with the widgets that should stand now. A widget is read when due — its interval ran out, or its stamp moved — and drawn as one op on its own shape: `add` where the shape is absent — on a board the conversation does not hold yet, the board is started under `boardName` in the same patch — else `set` of its `html`. It never reads, moves or writes another shape. A widget the station stops naming is forgotten here; its shape stays as last drawn.
  */
 export const boardWidgets = (board: WidgetBoard) => {
 	const held = new Map<string, Held>();
@@ -88,7 +90,11 @@ export const boardWidgets = (board: WidgetBoard) => {
 			return;
 		}
 		const add = { op: "add", shape: { id: shape, kind: "html", ...WIDGET_ORIGIN, ...widget.size, html } } as const;
-		await board.patch({ session, board: id, ...(standing === "absent-board" ? { create: true } : {}), ops: [add] });
+		if (standing === "absent-shape") {
+			await board.patch({ session, board: id, ops: [add] });
+			return;
+		}
+		await board.patch({ session, board: id, create: true, ops: [{ op: "rename", name: widget.boardName }, add] });
 	};
 
 	const run = async (widget: Widget<unknown>, standing: Held | undefined, now: number): Promise<{ next: Held; failure: WidgetFailure | null }> => {

@@ -38,6 +38,14 @@ describe("the checks widget", () => {
 		expect(widget!.html).toContain("live · PR checks · updated 12:04 UTC");
 	});
 
+	test("the PR board the widget starts is named for the pull request", async () => {
+		const tend = await standing({ prs: [withConversation(7)] });
+
+		await tend.tick();
+
+		expect(tend.prBoardNameOf("author-7")).toBe("Pull request #7");
+	});
+
 	test("the widget follows the checks as they move", async () => {
 		const tend = await standing({ prs: [withConversation(7, { ci: "running" })] });
 		await tend.tick();

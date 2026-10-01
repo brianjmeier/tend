@@ -106,6 +106,7 @@ const widgetsOf = (readChecks: (pr: number) => Promise<string>) => (pr: PullRequ
 	const read = () => (reading ??= readChecks(pr.gh.number).then(checksOf))
 	return conversationsOf(pr).map((session) => ({
 		place: { session, board: PR_BOARD, shape: CHECKS_SHAPE },
+		boardName: `Pull request #${pr.gh.number}`,
 		size: SIZE,
 		source: SOURCE,
 		stamp: pr.gh.head,
