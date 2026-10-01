@@ -5,7 +5,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { refusalSentenceOf } from "../../../../packages/protocol/src/refusal-sentence"
-import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
+import { isStationRefusal } from "../../../../packages/protocol/src/station-refusals"
 import { STREAM_BOARD_MAX_BYTES, STREAM_CHAT_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { createLatestObjectStream, createObjectEncodingRuntime } from "./object-encoding"
 import { encodeConversationEvents, encodeFiniteObject } from "./encoded-events"
@@ -831,7 +831,7 @@ export const startDaemonServer = async (options: {
       /* An unreachable machine is no answer to a stamped call: retained, the
          same id would replay "unreachable" after the machine is back. */
       if (error instanceof MachineUnavailable && execution?.invocationId !== undefined) throw new ProcedureInfrastructureFailure(error.message)
-      if (error instanceof StationHeldElsewhere) return { outcome: "error", message: speakable(error), code: error.code }
+      if (isStationRefusal(error)) return { outcome: "error", message: speakable(error), code: error.code }
       return { outcome: "error", message: speakable(error) }
     }
   }

@@ -1619,6 +1619,12 @@ test("remote transcript preserves recognized cursor failures but refuses unknown
   await expect(make("anything").rpc("sessions.transcript", { id: "s" })).rejects.toThrow(/unreachable/)
 })
 
+test("a host's not-held refusal arrives as the coded TransferNotHeld", async () => {
+  const { TransferNotHeld } = await import("../../../../packages/protocol/src/station-refusals")
+  const client = createDaemonChannelClient({ socketPath: "/tmp/sync.sock", machineId: "remote", fetch: async () => Response.json({ error: { code: "transfer-not-held", message: "The hosted context transfer is not held." } }, { status: 400 }) })
+  expect(await client.rpc("host.sync", { contextId: "workers" }).catch(e => e)).toBeInstanceOf(TransferNotHeld)
+})
+
 test("remote transcript refuses oversized encoded bodies and cancels the source", async () => {
   const { STREAM_OBJECT_CONTENT_TYPE } = await import("../../../../packages/protocol/src/stream-objects")
   let cancelled = false

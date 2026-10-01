@@ -7,7 +7,8 @@
  * smaller than the filesystem work hidden here.
  */
 
-import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/station-view-surface"
+import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/context-view-surface"
+import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import {
   lstat,
   mkdir,
@@ -144,7 +145,6 @@ const reducedBound = (selected: number | undefined, product: number): number => 
 const maximumManifestBytes = 8_192 + DEFAULT_MAXIMUM_HOSTED_FILES * 640
 
 const refused = (): Error => new Error("The hosted station transfer was refused.")
-export const TRANSFER_NOT_HELD = "The hosted station transfer is not held."
 
 const codeOf = (error: unknown): unknown =>
   typeof error === "object" && error !== null
@@ -997,7 +997,7 @@ export const startRemoteHostingController = (options: {
           activeFingerprint,
         }
       }
-      if (isAskingHeld) throw new Error(TRANSFER_NOT_HELD)
+      if (isAskingHeld) throw new TransferNotHeld()
 
       const incoming = join(stagingRoot, `.incoming-${crypto.randomUUID()}`)
       await ensurePrivateDirectory(incoming, uid)

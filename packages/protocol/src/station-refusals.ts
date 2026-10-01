@@ -14,5 +14,21 @@ const hostNamedIn = (message: string): string => {
   return found === null ? "" : found[1]!
 }
 
-export const decodeStationRefusal = (code: unknown, message: string): StationHeldElsewhere | undefined =>
-  code === "station-held-elsewhere" ? new StationHeldElsewhere(hostNamedIn(message), message) : undefined
+export class TransferNotHeld extends Error {
+  readonly code = "transfer-not-held" as const
+  constructor() {
+    super("The hosted context transfer is not held.")
+    this.name = "TransferNotHeld"
+  }
+}
+
+export type StationRefusal = StationHeldElsewhere | TransferNotHeld
+
+export const isStationRefusal = (error: unknown): error is StationRefusal =>
+  error instanceof StationHeldElsewhere || error instanceof TransferNotHeld
+
+export const decodeStationRefusal = (code: unknown, message: string): StationRefusal | undefined => {
+  if (code === "station-held-elsewhere") return new StationHeldElsewhere(hostNamedIn(message), message)
+  if (code === "transfer-not-held") return new TransferNotHeld()
+  return undefined
+}

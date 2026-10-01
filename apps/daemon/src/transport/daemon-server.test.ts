@@ -3260,6 +3260,14 @@ test("a station held on another machine answers with its code and a host-naming 
   expect(await response.json()).toEqual({ error: { code: "station-held-elsewhere", message: '"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.' } })
 })
 
+test("a hosted transfer the host does not hold answers with its code", async () => {
+  const { TransferNotHeld } = await import("../../../../packages/protocol/src/station-refusals")
+  const { socketPath } = await startTestDaemon({ "test.sync": async () => { throw new TransferNotHeld() } })
+  const response = await rpc(socketPath, "test.sync")
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({ error: { code: "transfer-not-held", message: "The hosted context transfer is not held." } })
+})
+
 const sealRequest = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26) }
 const sealPath = "/v1/machines/seal-binding"
 test("machine seal binding is an exact public read on the private socket alone", async () => {

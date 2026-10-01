@@ -61,6 +61,7 @@ export type {
 import { report as defaultReport } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
+import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -98,6 +99,12 @@ const throwShutdownFailures = (
     )
   }
 }
+
+/** The answer a host that predates the held question gives it. */
+const OLDER_HOST_REFUSES_ASK = "host.sync files must be an array."
+
+const isAskedForUpload = (error: unknown): boolean =>
+  error instanceof TransferNotHeld || (error instanceof Error && error.message === OLDER_HOST_REFUSES_ASK)
 
 const packagedArtifactRefused = (): Error =>
   new Error("A packaged Tend artifact could not be read safely.")
@@ -1100,7 +1107,7 @@ export const createRemoteStationCoordinator = (options: {
         try {
           answer = await client.rpc("host.sync", transfer, { signal })
         } catch (error) {
-          if (isUnavailable(machine.id, error)) throw error
+          if (!isAskedForUpload(error)) throw error
           isUploading = true
           answer = await client.rpc("host.sync", { ...transfer, files }, {
             signal, deadlineMs: uploadDeadlineMs(transferBytes(files)), lane: "bulk",
