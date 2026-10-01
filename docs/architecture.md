@@ -293,10 +293,12 @@ as the same key and is saved under the new one.
 The agent policy is the exception: which program, model, effort and account a
 conversation runs on is resolved where it spawns, so the Tend-wide default, the
 fallback ladder and each station's override live in that hosting daemon's
-state document (`docs/adr/2026-09-30-agent-policy.md`); a policy that names
-no ladder walks Tend's own. A conversation the ladder moved keeps the choice it
-came from on its record and goes back at its first idle moment after that
-choice's limit resets, whoever moved it since.
+state document (`docs/adr/2026-09-30-agent-policy.md`). The ladder is the
+person's configuration, never Tend's: their setup declares it on a station
+(`defineStation({ fallback })`), and a ladder written in Settings › Agents
+stands over it; with neither there is no fallback. A conversation the ladder
+moved keeps the choice it came from on its record and goes back at its first
+idle moment after that choice's limit resets, whoever moved it since.
 
 ### The wire
 

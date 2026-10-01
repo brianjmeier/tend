@@ -40,7 +40,8 @@ export type CombinedModelPickerProps = {
 
 const matches = (choice: ModelChoice, query: string): boolean => {
   const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
-  const haystack = `${choice.name} ${choice.value} ${choice.provider}/${choice.id}`.toLocaleLowerCase()
+  const route = "provider" in choice ? `${choice.provider}/${choice.id}` : choice.id
+  const haystack = `${choice.name} ${choice.value} ${route}`.toLocaleLowerCase()
   return terms.every(term => haystack.includes(term))
 }
 

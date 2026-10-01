@@ -1,6 +1,6 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
-import type { HandoffStrategy, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
+import type { AgentChoice, HandoffStrategy, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Hosting (§2): a daemon discovering, running, supervising, and
@@ -630,6 +630,10 @@ export type StationHost = {
   /** Every handoff strategy a running station supplies (`handoffs`); a
    *  session-owned station supplies none. */
   handoffStrategies(): readonly HandoffStrategy[]
+  /** The fallback ladder the station declares (`fallback`) — its owner's,
+   *  for a session-owned station; empty when it declares none or is not
+   *  running. */
+  fallbackLadder(stationId: string): readonly AgentChoice[]
   /** Opaque active generation for cache-read fencing. */
   catalogGeneration(stationId: string): object | undefined
   /** The activation scope that cancels an authored catalog read on reload. */
@@ -1146,6 +1150,9 @@ export const startStationHosting = (options: {
       const activation = state.activation
       return activation === undefined || activation.ownerSessionId !== undefined ? [] : activation.config.handoffs ?? []
     })
+
+  const fallbackLadder = (stationId: string): readonly AgentChoice[] =>
+    activationOf(resolvesAs(stationId))?.config.fallback ?? []
 
   const catalogGeneration = (stationId: string): object | undefined => runsOn(stationId)
   const catalogReadScope = (stationId: string, generation: object): DaemonScope | undefined => {
@@ -4169,6 +4176,7 @@ export const startStationHosting = (options: {
     agentPrograms,
     resolvesAs,
     handoffStrategies,
+    fallbackLadder,
     sessionCapabilityGeneration,
     runSessionCapabilities,
     catalogGeneration,

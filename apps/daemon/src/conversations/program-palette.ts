@@ -36,8 +36,7 @@ export const publicModelChoices = (
     seen.add(option.value)
     const detail = rows.find(row => isRecord(row) && (
       row.value === option.value ||
-      (typeof row.provider === "string" && typeof row.id === "string" &&
-        (row.provider === "" ? row.id === option.value : `${row.provider}/${row.id}` === option.value))
+      (typeof row.id === "string" && (typeof row.provider === "string" ? `${row.provider}/${row.id}` : row.id) === option.value)
     ))
     const row = isRecord(detail) ? detail : {}
     const slash = option.value.indexOf("/")

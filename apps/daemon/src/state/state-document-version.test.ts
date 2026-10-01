@@ -1028,3 +1028,45 @@ describe("the closed-board recency rung", () => {
     expect(restored.document).toEqual(legacy)
   })
 })
+
+describe("the bare-model rung", () => {
+  const bareRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a model named by its bare id"))
+  const opus = { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" }
+  const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" }
+  const legacyRaw = () => {
+    const legacy = { ...documentOf([configuredSession("talk")]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.stations[0].defaults = { agent: { program: "claude-code", model: { provider: "", modelId: "sonnet" } } }
+    raw.stations[0].sessions[0].run.configured = { model: { provider: "", modelId: "opus" }, account: "work" }
+    raw.stations[0].sessions[0].run.fallbackFrom = { choice: opus, window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }
+    raw.archived[0].session.run.configured = { model: { provider: "litellm", modelId: "sol" } }
+    raw.agents = { default: opus, fallback: [opus, kimi] }
+    raw.composer = { recents: [{ provider: "", modelId: "opus" }, { provider: "litellm", modelId: "sol" }] }
+    raw.schemaVersion = bareRung
+    return raw
+  }
+
+  test("a model written with an empty provider names none; one with a provider keeps it", () => {
+    const restored = restore(legacyRaw())
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(bareRung))
+    const bareOpus = { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" }
+    const station = restored.document.stations[0]!
+    expect(station.defaults).toEqual({ agent: { program: "claude-code", model: { modelId: "sonnet" } } })
+    expect(station.sessions[0]!.run).toMatchObject({
+      configured: { model: { modelId: "opus" }, account: "work" },
+      fallbackFrom: { choice: bareOpus },
+    })
+    expect(restored.document.archived[0]!.session.run).toMatchObject({ configured: { model: { provider: "litellm", modelId: "sol" } } })
+    expect(restored.document.agents).toEqual({ default: bareOpus, fallback: [bareOpus, kimi] })
+    expect(restored.document.composer).toEqual({ recents: [{ modelId: "opus" }, { provider: "litellm", modelId: "sol" }] })
+    const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.document).toEqual(restored.document)
+  })
+
+  test("a current document that still carries an empty provider is refused for it", () => {
+    const raw = legacyRaw()
+    raw.schemaVersion = STATE_DOCUMENT_SCHEMA_VERSION
+    expect(() => restore(raw)).toThrow(/provider must be a non-empty string/)
+  })
+})

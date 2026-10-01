@@ -22,15 +22,18 @@ const catalogOf = (models: ReadonlyArray<{ value: string; label: string }>) => (
 const HERE: AgentPolicyHost = {
   machine: "brian@dev-brian",
   local: true,
-  default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
+  default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
   fallback: [{ program: "codex", effort: "high" }, { program: "claude-code", account: "work" }],
-  isTendsLadder: false,
   handoff: "compact-on-target",
   stations: [{
     stationId: "workers",
     title: "Workers",
     declared: "pi",
-    effective: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
+    effective: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
+    ladder: [
+      { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
+      { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
+    ],
     programs: [
       { id: "pi", label: "Pi", state: "installed", available: true, catalog: catalogOf([{ value: "litellm/sol", label: "Sol" }]) },
       { id: "claude-code", label: "Claude Code", state: "ready", available: true, efforts: ["low", "medium", "high", "xhigh", "max"], catalog: catalogOf([{ value: "claude-opus-5-5", label: "Opus 5.5" }, { value: "claude-sonnet-5", label: "Sonnet 5" }]) },
@@ -42,6 +45,7 @@ const HERE: AgentPolicyHost = {
     declared: "codex",
     override: { program: "codex", effort: "low" },
     effective: { program: "codex", effort: "low" },
+    ladder: [],
     programs: [{ id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"], catalog: null }],
   }],
   accounts: [
@@ -50,11 +54,6 @@ const HERE: AgentPolicyHost = {
     { program: "codex", name: "own", state: "own" },
   ],
 }
-
-const TENDS_LADDER = [
-  { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
-  { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
-]
 
 const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: AgentSignInStatus[]; readonly refusal?: string } = {}) => {
   let listing = initial
@@ -71,8 +70,7 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
       hostsWith(({ default: _default, ...host }) => ({
         ...host,
         ...(change.default === null ? {} : { default: change.default ?? _default! }),
-        fallback: change.fallback === undefined ? host.fallback : [...(change.fallback ?? TENDS_LADDER)],
-        isTendsLadder: change.fallback === undefined ? host.isTendsLadder : change.fallback === null,
+        fallback: change.fallback === undefined ? host.fallback : [...change.fallback],
       }))
       return { hosts: listing.hosts.map(({ machine, local }) => ({ machine, local })), unreachable: [] }
     },
@@ -152,12 +150,12 @@ test("the default is chosen program, then model, then effort, and each choice is
   fireEvent.click(within(choice).getByRole("button", { name: "Default model: claude-opus-5-5" }))
   fireEvent.click(within(view.getByRole("menu", { name: "Default model" })).getByRole("menuitemradio", { name: /Sonnet 5/ }))
   await waitFor(() => expect(configured(calls)).toEqual([
-    { default: { program: "claude-code", model: { provider: "", modelId: "claude-sonnet-5" }, effort: "medium" } },
+    { default: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "medium" } },
   ]))
 
   fireEvent.click(within(view.getByRole("group", { name: "Default effort" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "max" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "claude-code", model: { provider: "", modelId: "claude-sonnet-5" }, effort: "max" } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "max" } }))
 
   fireEvent.click(within(view.getByRole("group", { name: "Default" })).getByRole("button", { name: /^Provider: / }))
   fireEvent.click(view.getByRole("menuitemradio", { name: "Codex" }))
@@ -200,22 +198,24 @@ test("the fallback ladder is added to, reordered and cut, each time written whol
   await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [{ program: "pi" }] }))
 })
 
-test("Tend's own ladder says so, and a ladder of one's own goes back to Tend's in one press", async () => {
-  const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
+test("a station's row shows the ladder its setup declares, and says when the ladder written here stands over it", async () => {
+  const { client } = daemon({ hosts: [HERE], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   expect(await view.findByText(/goes back to the agent it left once that limit resets/)).toBeDefined()
-  expect(view.queryByText("Tend's ladder")).toBeNull()
-
-  fireEvent.click(view.getByRole("button", { name: "Use Tend's ladder" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: null }))
-  expect(await view.findByText("Tend's ladder")).toBeDefined()
-  expect(view.queryByRole("button", { name: "Use Tend's ladder" })).toBeNull()
-  expect(within(view.getByRole("group", { name: "Fallback 1 effort" })).getByText("medium")).toBeDefined()
-  expect(within(view.getByRole("group", { name: "Fallback 2 effort" })).getByText("xhigh")).toBeDefined()
+  const workers = view.container.querySelector('[data-agent-station="workers"] [data-agent-station-ladder]')!
+  expect(workers.textContent).toMatch(/^Fallback from the setup: Claude Code · .+ · medium → Pi · .+ · xhigh\. The ladder written above stands over it\.$/)
+  expect(view.container.querySelector('[data-agent-station="prs"] [data-agent-station-ladder]')).toBeNull()
 
   fireEvent.click(view.getByRole("button", { name: "Remove fallback 2" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [TENDS_LADDER[0]] }))
-  expect(await view.findByRole("button", { name: "Use Tend's ladder" })).toBeDefined()
+  fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
+  expect(await view.findByText("None written: each station walks the ladder its setup declares")).toBeDefined()
+  await waitFor(() => expect(view.container.querySelector('[data-agent-station="workers"] [data-agent-station-ladder]')!.textContent).not.toContain("stands over it"))
+})
+
+test("a rung's effort shows even when its program lists none", async () => {
+  const { client } = daemon({ hosts: [{ ...HERE, fallback: [{ program: "pi", effort: "xhigh" }] }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  expect(within(await view.findByRole("group", { name: "Fallback 1 effort" })).getByText("xhigh")).toBeDefined()
 })
 
 test("a refused write says the daemon's reason and changes nothing drawn", async () => {

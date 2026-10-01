@@ -43,8 +43,11 @@
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import {
   compactOnTarget,
+  modelOfValue,
+  modelValueOf,
   expectConversationTransport,
   type AgentChoice,
+  type AgentModel,
   type AgentProgram,
   type AgentWear,
   type ConversationAnswer,
@@ -124,7 +127,7 @@ import {
   type ConversationRow,
   type ConversationState,
 } from "./conversation-state"
-import { agentInfoOf, splitModelValue } from "./program-palette"
+import { agentInfoOf } from "./program-palette"
 import { activityStampAfter } from "./activity-stamp"
 import { createProgramStatusReader, missingProgramSentence, programAvailability, resolveExecutable, type ProgramStatusRun } from "./program-availability"
 import { createVersionProbeRunner } from "../stations/program-preflight-runner"
@@ -933,7 +936,7 @@ export type ConversationSpawnInput = {
   env?: Record<string, string>
   /** Worn before the first prompt, recorded, and re-worn at every revive —
    *  the one way a lane carries an explicit model. */
-  model?: { provider: string; modelId: string }
+  model?: AgentModel
   thinkingLevel?: string
   /** The account the conversation runs under, recorded and re-worn at
    *  every revive; absent = the person's own home. */
@@ -1010,10 +1013,6 @@ const NO_ACCOUNTS: AccountHomes = Object.freeze({
     account === undefined ? {} : speakably(`This daemon keeps no agent accounts, so "${account}" cannot be worn.`),
 })
 
-/** A model as a program's model setting names it. */
-const modelValueOf = (model: { readonly provider: string; readonly modelId: string }): string =>
-  model.provider === "" ? model.modelId : `${model.provider}/${model.modelId}`
-
 /** The recorded configuration as the setting changes a standing child is
  *  asked to wear, in a fixed order: the model, the effort, then every other
  *  worn setting as the record holds them. */
@@ -1031,8 +1030,7 @@ const wornChanges = (configured: ConversationConfigured): ConversationSettingCha
 const wornRecordOf = (change: ConversationSettingChange, program: ProgramDescription): ConversationConfigured | undefined => {
   if (typeof change.value !== "string") return undefined
   if (change.setting === RESERVED_SETTINGS.model) {
-    const { provider, id } = splitModelValue(change.value)
-    return { model: { provider, modelId: id } }
+    return { model: modelOfValue(change.value) }
   }
   if (change.setting === RESERVED_SETTINGS.effort) return { thinkingLevel: change.value }
   const declared = program.settings.find(setting => setting.id === change.setting)
@@ -1148,6 +1146,8 @@ export type ConversationPolicy = {
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
+  /** The fallback ladder the station's setup declares. */
+  ladderOf(stationId: string): readonly AgentChoice[]
 }
 
 /** How a relaunch dresses its target, beyond the program itself. */
@@ -3612,9 +3612,8 @@ export const createConversationHost = (options: {
       const standingAccount = accountNamed(found.session.run.configured?.account)
       const isSameProgram = found.session.run.program === program.id
       const account = options?.account === undefined && isSameProgram ? standingAccount : accountNamed(options?.account)
-      const targetModel = options?.targetModel === undefined ? undefined : splitModelValue(options.targetModel.value)
       const launchConfigured: ConversationConfigured = {
-        ...(targetModel === undefined ? {} : { model: { provider: targetModel.provider, modelId: targetModel.id } }),
+        ...(options?.targetModel === undefined ? {} : { model: modelOfValue(options.targetModel.value) }),
         ...(options?.effort === undefined ? {} : { thinkingLevel: options.effort }),
         ...(account === undefined ? {} : { account }),
       }
@@ -4192,7 +4191,7 @@ export const createConversationHost = (options: {
       await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     }
-    const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents)]
+    const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents, agentPolicy.ladderOf(found.stationId))]
     const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
     if (target === undefined) {

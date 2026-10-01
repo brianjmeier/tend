@@ -1,4 +1,4 @@
-import type { StationLoadReceipt, StationProps } from "tend"
+import type { AgentModel, StationLoadReceipt, StationProps } from "tend"
 
 export type ChildClaim = {
   key: string
@@ -9,7 +9,7 @@ export type ChildClaim = {
   status: "pending" | "spawned"
   result?: string
 }
-export type SetupPolicy = { model: { provider: string; modelId: string }; instructions: string }
+export type SetupPolicy = { model: AgentModel; instructions: string }
 export type SetupRequest = {
   requestId: string
   sessionId: string

@@ -121,17 +121,13 @@ export const resolveStationChoice = (
   })
 }
 
-/** The ladder a policy that names none walks: the person's own Claude
- *  subscription on Opus 5.5 at medium effort, then Pi on Kimi
- *  K3 at xhigh. A conversation goes back up once the rung it left resets. */
-export const TENDS_FALLBACK_LADDER: readonly AgentChoice[] = Object.freeze([
-  { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
-  { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
-])
-
-/** The ladder the policy names — an empty one is no fallback — else Tend's. */
-export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined): readonly AgentChoice[] =>
-  policy?.fallback ?? TENDS_FALLBACK_LADDER
+/** The ladder a station's conversations walk: the one written in Settings
+ *  › Agents, else the one the station's setup declares (`fallback`); with
+ *  neither, there is no fallback. */
+export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined, declared: readonly AgentChoice[]): readonly AgentChoice[] => {
+  const written = policy?.fallback ?? []
+  return written.length > 0 ? written : declared
+}
 
 const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>

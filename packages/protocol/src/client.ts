@@ -31,7 +31,9 @@ import type {
   HomeLinkStatus,
   PairedPhoneView,
 } from "./phone-gateway-wire"
+import { modelValueOf } from "../../tend/src/agent-model"
 import type {
+  AgentModel,
   AgentOverride,
   BoardCommentDeleteInput,
   BoardCommentDraftInput,
@@ -215,12 +217,10 @@ export interface TendBoardFrame {
   readonly detail: string
 }
 
-/** A model as the daemon names it — the provider and its id, the pair
- *  `sessions.configure` and a spawn both speak. */
-export interface TendModelRef {
-  readonly provider: string
-  readonly modelId: string
-}
+/** A model as the daemon names it — the id, beside its provider for a
+ *  program that routes through one: what `sessions.configure` and a spawn
+ *  both speak. */
+export type TendModelRef = AgentModel
 
 /** What a session start picks (AG-03): the catalog id of the program a
  *  conversation the action spawns starts on. */
@@ -1129,7 +1129,7 @@ export const createFakeTendClient = (
         const snapshot = state.snapshot
         if (snapshot === undefined) return Promise.resolve()
         const rest = (snapshot.composer?.recents ?? []).filter(
-          (entry) => entry.provider !== model.provider || entry.modelId !== model.modelId,
+          (entry) => modelValueOf(entry) !== modelValueOf(model),
         )
         publish({ ...state, snapshot: { ...snapshot, composer: { recents: [model, ...rest].slice(0, 5) } } })
         return Promise.resolve()

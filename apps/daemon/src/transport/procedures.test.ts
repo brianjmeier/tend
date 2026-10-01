@@ -8,7 +8,6 @@ import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
-import { TENDS_FALLBACK_LADDER } from "../conversations/agent-policy"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost } from "../sessions/session-host"
@@ -1546,6 +1545,7 @@ describe("Settings › Agents procedures", () => {
     stationAgents: ({ stationId }) => stationId === "workers"
       ? { stationId, declared: "pi", offered: ["pi", "codex"] }
       : { stationId, declared: undefined, offered: [] },
+    fallbackLadder: ({ stationId }) => stationId === "workers" ? [{ program: "codex", effort: "xhigh" }] : [],
     stationPrograms: async ({ stationId }) => {
       if (stationId !== "workers") throw new Error(`The station "${stationId}" runs no agent.`)
       return {
@@ -1649,7 +1649,6 @@ describe("Settings › Agents procedures", () => {
         local: true,
         default: { program: "codex", effort: "high" },
         fallback: [{ program: "pi" }, { program: "codex", account: "work" }],
-        isTendsLadder: false,
         handoff: "compact-on-target",
         stations: [{
           stationId: "workers",
@@ -1657,6 +1656,7 @@ describe("Settings › Agents procedures", () => {
           declared: "pi",
           override: { effort: "low" },
           effective: { program: "codex", effort: "low" },
+          ladder: [{ program: "codex", effort: "xhigh" }],
           programs: [
             {
               id: "pi", label: "pi", state: "installed", available: true,
@@ -1690,20 +1690,15 @@ describe("Settings › Agents procedures", () => {
     expect(demanding!.stations[0]).not.toHaveProperty("effective")
 
     await procedures["agents.configure"]!({ default: null, fallback: [], handoff: null })
-    expect(writer.current().agents).toEqual({ fallback: [] })
-    expect((await procedures["agents.policy"]!({}) as { hosts: Array<{ fallback: unknown; isTendsLadder: boolean }> }).hosts[0]).toMatchObject({ fallback: [], isTendsLadder: false })
-
-    await procedures["agents.configure"]!({ fallback: null })
     expect("agents" in writer.current()).toBe(false)
-    expect((await procedures["agents.policy"]!({}) as { hosts: Array<{ fallback: unknown; isTendsLadder: boolean }> }).hosts[0]).toMatchObject({ fallback: TENDS_FALLBACK_LADDER, isTendsLadder: true })
     await runtime.dispose(); await writer.close()
   })
 
   test("agents.configure keeps a model a program names by its bare id, with no provider", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await procedures["agents.configure"]!({ default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "high" } })
-    expect(writer.current().agents?.default).toEqual({ program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "high" })
-    await expect(procedures["agents.configure"]!({ default: { program: "claude-code", model: { provider: "", modelId: "" } } })).rejects.toThrow("model.modelId must be a non-empty string.")
+    await procedures["agents.configure"]!({ default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" } })
+    expect(writer.current().agents?.default).toEqual({ program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" })
+    await expect(procedures["agents.configure"]!({ default: { program: "claude-code", model: { modelId: "" } } })).rejects.toThrow("model.modelId must be a non-empty string.")
     await runtime.dispose(); await writer.close()
   })
 

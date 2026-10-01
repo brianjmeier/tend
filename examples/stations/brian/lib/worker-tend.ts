@@ -3,6 +3,7 @@
  * shapes it reads them through. Every other delegation file speaks to the
  * daemon through this seam and nothing wider.
  */
+import type { AgentModel } from "tend";
 import type { Card } from "./card";
 import type { ManagedCommandHost } from "./managed-command";
 import type { WorkerTranscript } from "./worker-diagnostics";
@@ -43,7 +44,7 @@ export interface WorkerTend extends ManagedCommandHost {
 				program?: string;
 				prompt?: string;
 				cwd?: string;
-				model?: { provider: string; modelId: string };
+				model?: AgentModel;
 				thinkingLevel?: string;
 			};
 			/** The daemon's SpawnLink: the shape this session stands for. */

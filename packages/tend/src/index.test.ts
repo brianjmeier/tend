@@ -753,6 +753,15 @@ describe("defineStation", () => {
     expect(() => defineStation({ ...minimalConfig(), handoffs: [writeAFile, writeAFile] })).toThrow('"write-a-file" is declared twice')
   })
 
+  test("a station declares the fallback ladder its conversations walk, each rung an agent choice", () => {
+    const ladder = [{ program: "claude-code", effort: "medium" }, { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" }]
+    expect(defineStation({ ...minimalConfig(), fallback: ladder }).fallback).toEqual(ladder)
+    expect(defineStation({ ...minimalConfig(), fallback: [] }).fallback).toEqual([])
+    expect(() => defineStation({ ...minimalConfig(), fallback: { program: "pi" } as never })).toThrow("fallback must be an array of agent choices")
+    expect(() => defineStation({ ...minimalConfig(), fallback: [{ effort: "high" }] as never })).toThrow("The fallback ladder is refused: fallback[0].program")
+    expect(() => defineStation({ ...minimalConfig(), fallback: [{ program: "pi", token: "x" }] as never })).toThrow("The fallback ladder is refused")
+  })
+
   test("a sessionLifecycle needs its remove, and takes restore beside it", () => {
     expect(() =>
       defineStation({

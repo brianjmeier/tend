@@ -537,7 +537,7 @@ describe("decodeStateDocument", () => {
     })
     const legacy = conversation({ model: { provider: "fake", modelId: "fake-1" }, thinkingLevel: "high" })
     expect(decodeStateDocument(JSON.parse(JSON.stringify(legacy)))).toEqual(legacy)
-    const worn = conversation({ model: { provider: "", modelId: "fake-2" }, settings: { permissionMode: "careful", voice: "terse" } })
+    const worn = conversation({ model: { modelId: "fake-2" }, settings: { permissionMode: "careful", voice: "terse" } })
     expect(decodeStateDocument(JSON.parse(JSON.stringify(worn)))).toEqual(worn)
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversation({ settings: { permissionMode: 3 } }))))).toThrow(/settings\.permissionMode/)
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversation({ settings: ["careful"] }))))).toThrow(/settings must be an object/)

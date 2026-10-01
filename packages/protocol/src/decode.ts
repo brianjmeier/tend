@@ -29,6 +29,7 @@ import {
   type ConversationQuestion,
   type WireSessionRef,
 } from "./wire-vocabulary"
+import type { AgentModel } from "../../tend/src/agent-model"
 
 export type Refuse = (detail: string) => never
 
@@ -140,19 +141,20 @@ export const decoderWith = (refuse: Refuse) => ({
   expectOneOf: <T extends string>(value: unknown, words: readonly T[], where: string) => expectOneOf(value, words, where, refuse),
 })
 
-/** A model as an agent choice names it: a program that names its models by
- *  a bare id (Claude Code, Codex) routes them through no provider, so the
- *  provider may be empty; the id may not. */
+/** A model as an agent choice names it: `{ modelId }` for a program that
+ *  names its models by a bare id (Claude Code, Codex), `{ provider, modelId }`
+ *  for one that routes them through a provider. Neither may be empty. */
 export const decodeAgentModel = (
   value: unknown,
   where: string,
   refuse: Refuse,
-): { provider: string; modelId: string } => {
-  const model = expectExactRecord(value, ["provider", "modelId"], where, refuse)
-  return {
-    provider: expectString(model.provider, `${where}.provider`, refuse),
-    modelId: expectNonEmptyString(model.modelId, `${where}.modelId`, refuse),
-  }
+): AgentModel => {
+  const model = expectRecord(value, where, refuse)
+  expectKeys(model, ["modelId"], ["provider"], where, refuse)
+  const modelId = expectNonEmptyString(model.modelId, `${where}.modelId`, refuse)
+  return Object.hasOwn(model, "provider")
+    ? { provider: expectNonEmptyString(model.provider, `${where}.provider`, refuse), modelId }
+    : { modelId }
 }
 
 /** One layer's words about an agent choice, exactly: a program id, a
@@ -161,7 +163,7 @@ export const decodeAgentOverride = (
   value: unknown,
   where: string,
   refuse: Refuse,
-): { program?: string; model?: { provider: string; modelId: string }; effort?: string; account?: string } => {
+): { program?: string; model?: AgentModel; effort?: string; account?: string } => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, [], ["program", "model", "effort", "account"], where, refuse)
   return {
@@ -177,7 +179,7 @@ export const decodeAgentChoice = (
   value: unknown,
   where: string,
   refuse: Refuse,
-): { program: string; model?: { provider: string; modelId: string }; effort?: string; account?: string } => {
+): { program: string; model?: AgentModel; effort?: string; account?: string } => {
   const override = decodeAgentOverride(value, where, refuse)
   return { ...override, program: expectNonEmptyString(override.program, `${where}.program`, refuse) }
 }

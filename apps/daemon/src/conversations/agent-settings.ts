@@ -22,7 +22,7 @@ import type {
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
-import { fallbackLadderOf, NO_AGENT_OVERRIDE, resolveStationChoice, type StationAgents } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, resolveStationChoice, type StationAgents } from "./agent-policy"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
@@ -30,6 +30,8 @@ export type AgentStationsPort = {
   /** What a spawn on the station resolves against: its authored agent and
    *  what its machine offers. */
   stationAgents(input: { stationId: string }): StationAgents
+  /** The fallback ladder the station's setup declares. */
+  fallbackLadder(input: { stationId: string }): readonly AgentChoice[]
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
 }
@@ -56,8 +58,8 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyChange): A
   const next: AgentPolicyRecord = { ...current }
   if (change.default === null) delete next.default
   if (change.default !== undefined && change.default !== null) next.default = change.default
-  if (change.fallback === null) delete next.fallback
-  if (change.fallback !== undefined && change.fallback !== null) next.fallback = [...change.fallback]
+  if (change.fallback !== undefined) next.fallback = [...change.fallback]
+  if (next.fallback?.length === 0) delete next.fallback
   if (change.handoff === null) delete next.handoff
   if (change.handoff !== undefined && change.handoff !== null) next.handoff = change.handoff
   return next
@@ -112,6 +114,7 @@ export const createAgentSettings = (options: {
       title: record.title,
       declared: station.declared,
       ...(override === undefined ? {} : { override }),
+      ladder: options.stations.fallbackLadder({ stationId: record.id }),
       ...resolutionOf(document, station),
       programs: await Promise.all(offered.programs.map((program) => programRowOf(record.id, program))),
     }]
@@ -125,8 +128,7 @@ export const createAgentSettings = (options: {
       machine: options.machine,
       local: true,
       ...(record.default === undefined ? {} : { default: record.default }),
-      fallback: fallbackLadderOf(record),
-      isTendsLadder: record.fallback === undefined,
+      fallback: record.fallback ?? [],
       handoff: record.handoff ?? compactOnTarget.id,
       stations: stations.flat(),
       accounts: await options.accounts.list(),

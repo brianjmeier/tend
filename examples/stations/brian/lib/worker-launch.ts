@@ -464,7 +464,7 @@ export const createWorkerLaunches = ({
 		...(launch.interactive === true
 			? {}
 			: { prompt: entry.goal }),
-		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) ?? { provider: "", modelId: modelRoute } }),
+		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) ?? { modelId: modelRoute } }),
 		...(launch.thinkingLevel === undefined ? {} : { thinkingLevel: launch.thinkingLevel }),
 	});
 

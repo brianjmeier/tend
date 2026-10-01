@@ -38,8 +38,8 @@ test("a model menu without a default action renders no star", () => {
 test("legacy rows are collapsed until opened, and select with one click", () => {
   const calls: string[] = []
   const rows: ModelChoice[] = [
-    { value: "sonnet", provider: "", id: "sonnet", name: "Sonnet" },
-    { value: "opus-old", provider: "", id: "opus-old", name: "Opus Old", legacy: true },
+    { value: "sonnet", id: "sonnet", name: "Sonnet" },
+    { value: "opus-old", id: "opus-old", name: "Opus Old", legacy: true },
   ]
   const view = render(<ModelMenu rows={rows} current={null} defaultKey={null} onChoose={choice => calls.push(choice.value)} />)
   expect(view.getByRole("menuitemradio", { name: /Sonnet/ })).toBeDefined()
@@ -53,14 +53,14 @@ test("legacy rows are collapsed until opened, and select with one click", () => 
 })
 
 test("the selected legacy model is visible when the menu opens", () => {
-  const row: ModelChoice = { value: "opus-old", provider: "", id: "opus-old", name: "Opus Old", legacy: true }
+  const row: ModelChoice = { value: "opus-old", id: "opus-old", name: "Opus Old", legacy: true }
   const view = render(<ModelMenu rows={[row]} current={row.value} defaultKey={null} onChoose={() => {}} />)
   expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true")
   expect(view.getByRole("menuitemradio", { name: /Opus Old/ }).getAttribute("aria-checked")).toBe("true")
 })
 
 test("a starred legacy default is visible when the menu opens", () => {
-  const row: ModelChoice = { value: "opus-old", provider: "", id: "opus-old", name: "Opus Old", legacy: true }
+  const row: ModelChoice = { value: "opus-old", id: "opus-old", name: "Opus Old", legacy: true }
   const view = render(<ModelMenu rows={[row]} current={null} defaultKey={row.value} onChoose={() => {}} onDefault={() => {}} />)
   expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true")
   expect(view.getByRole("button", { name: /Opus Old.*is the station's default/ })).toBeDefined()

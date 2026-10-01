@@ -29,7 +29,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
+import { decodeAgentModel, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -302,15 +302,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
     expectKeys(record.defaults, [], ["model"], `${where}.defaults`)
     defaults = {}
     if (Object.hasOwn(record.defaults, "model")) {
-      const modelRecord = record.defaults.model
-      if (!isRecord(modelRecord)) refuse(`${where}.defaults.model must be an object`)
-      expectExactKeys(modelRecord, ["provider", "modelId"], `${where}.defaults.model`)
-      defaults = {
-        model: {
-          provider: expectString(modelRecord.provider, `${where}.defaults.model.provider`),
-          modelId: expectString(modelRecord.modelId, `${where}.defaults.model.modelId`),
-        },
-      }
+      defaults = { model: decodeAgentModel(record.defaults.model, `${where}.defaults.model`, refuse) }
     }
   }
   let view: TendBoardStation["view"] = null
@@ -450,12 +442,7 @@ const decodeComposer = (value: unknown, where: string): NonNullable<TendBoardSna
   expectExactKeys(value, ["recents"], where)
   if (!Array.isArray(value.recents)) refuse(`${where}.recents must be an array`)
   return {
-    recents: value.recents.map((entry: unknown, index: number) => {
-      const at = `${where}.recents[${index}]`
-      if (!isRecord(entry)) refuse(`${at} must be an object`)
-      expectExactKeys(entry, ["provider", "modelId"], at)
-      return { provider: expectString(entry.provider, `${at}.provider`), modelId: expectString(entry.modelId, `${at}.modelId`) }
-    }),
+    recents: value.recents.map((entry: unknown, index: number) => decodeAgentModel(entry, `${where}.recents[${index}]`, refuse)),
   }
 }
 

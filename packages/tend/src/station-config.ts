@@ -7,7 +7,7 @@
 
 import type { IconName } from "../../protocol/src/wire-vocabulary"
 import type { ActionInputSchema } from "./action-schema"
-import type { SessionRef, StationProps, Tend } from "./handle"
+import type { AgentChoice, SessionRef, StationProps, Tend } from "./handle"
 import type { MachineDeclaration } from "./machines"
 import type { CredentialDeclaration } from "./credentials"
 import type { HandoffStrategy } from "./handoff"
@@ -59,6 +59,12 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  conversation a usage limit stops. Ids are unique across the station
    *  and never "compact-on-target", the one Tend ships. */
   handoffs?: readonly HandoffStrategy[]
+  /** The fallback ladder this station's conversations walk when a usage
+   *  limit spends the agent they run on, in order — the person's own
+   *  configuration, delivered by their setup. A ladder written in Settings
+   *  › Agents stands over it; a session-owned station walks its owner's.
+   *  Absent = no fallback. */
+  fallback?: readonly AgentChoice[]
   /* view — a file, not a key: `tend.view.tsx` beside this entry exports the
      region's React, and may export `present(ctx)` (§8). Absent = the
      default view. */

@@ -11,6 +11,8 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
 
+import type { AgentModel } from "../../packages/tend/src/index"
+
 import {
   FIXTURE_BRANCH,
   TEST_TIMEOUT_MS,
@@ -154,14 +156,14 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       /* Configuration is durable conversation state, while the goal rides
          the transcript. Both are independently observable over the wire. */
-      const configuredModel = (sessionId: string) => {
+      const configuredModel = (sessionId: string): AgentModel | undefined => {
         const run = sessionById(world, sessionId).run
         return run?.kind === "conversation" ? run.configured?.model : undefined
       }
       for (const [fragment, route] of [["correctness", CODE_MODEL], ["ADR impact", ADR_MODEL]]) {
         const lane = lanes.find((entry) => entry.goal.includes(fragment!))!
         const [provider, ...model] = route!.split("/")
-        expect(configuredModel(lane.sessionId!)).toEqual({ provider, modelId: model.join("/") })
+        expect(configuredModel(lane.sessionId!)).toEqual({ provider: provider!, modelId: model.join("/") })
         const transcript = await expectOk(world, "sessions.transcript", { id: lane.sessionId })
         expect(JSON.stringify(transcript.items)).toContain(lane.goal)
         expect(JSON.stringify(transcript.items)).toContain(`Supervisor session: ${coordinator.sessionId}`)

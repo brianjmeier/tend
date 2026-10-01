@@ -15,7 +15,7 @@ import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
-import { noteRecentModel } from "../sessions/composer-recents"
+import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
@@ -388,6 +388,7 @@ const boot = bootDaemonWithRollback({
         accounts: agentAccounts,
         programOf: (stationId, programId) => hosting.agentPrograms(stationId).find((program) => program.id === programId),
         strategies: () => hosting.handoffStrategies(),
+        ladderOf: (stationId) => hosting.fallbackLadder(stationId),
       },
     })
     await conversations.bootReconcile()
@@ -557,7 +558,7 @@ const boot = bootDaemonWithRollback({
         : undefined
 
     const composer = {
-      note: (model: { provider: string; modelId: string }) =>
+      note: (model: ModelRef) =>
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
     }
 
@@ -567,7 +568,7 @@ const boot = bootDaemonWithRollback({
     const agents = createAgentSettings({
       machine: machineId,
       writer,
-      stations: sessions.userVerbs(),
+      stations: { ...sessions.userVerbs(), fallbackLadder: ({ stationId }) => hosting.fallbackLadder(stationId) },
       accounts: agentAccounts,
     })
     const localProcedures = buildProcedures({

@@ -275,7 +275,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   }
 
   for (const [program, model, configured] of [
-    ["claude-code", "sonnet", { provider: "", modelId: "sonnet" }],
+    ["claude-code", "sonnet", { modelId: "sonnet" }],
     ["opencode", "opencode-go/gpt-5.6-luna", { provider: "opencode-go", modelId: "gpt-5.6-luna" }],
     ["codex", "openai/gpt-6-sol", { provider: "openai", modelId: "gpt-6-sol" }],
   ] as const) {

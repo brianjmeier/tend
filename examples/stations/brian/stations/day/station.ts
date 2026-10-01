@@ -20,6 +20,7 @@ import { approveGoalProposal, askGoalTicket, dismissGoalProposal, hearGoalTicket
 import { migrateLegacyGoals } from "./goal-migration"
 import { advanceWorkerStarts } from "./lifecycle"
 import { callerOf } from "./lib/caller"
+import { FALLBACK_LADDER } from "./lib/fallback-ladder"
 import { delegations } from "./lib/delegate-requests"
 import { doubleBriefOf } from "./doubles/brief"
 import { runDoubleCheck } from "./doubles/checker-run"
@@ -852,6 +853,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     icon: "clock",
     settings: seams.settingsSchema ?? DAY_CORE_SETTINGS,
     machine: profile.execution.machine(sweep !== undefined),
+    fallback: FALLBACK_LADDER,
     loop: {
       every: "30s",
       run: async (tend, ctx) => {

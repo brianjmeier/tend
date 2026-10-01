@@ -5,16 +5,20 @@
  * `composer.recent` is the verb.
  */
 
+import { modelValueOf, type AgentModel } from "../../../../packages/tend/src/index"
 import {
   COMPOSER_RECENTS_MAX,
   type ComposerRecord,
   type StateDocument,
 } from "../state/state-document"
 
-export type ModelRef = { provider: string; modelId: string }
+export type ModelRef = AgentModel
 
 const sameModel = (left: ModelRef, right: ModelRef): boolean =>
-  left.provider === right.provider && left.modelId === right.modelId
+  modelValueOf(left) === modelValueOf(right)
+
+const copyOf = (model: ModelRef): ModelRef =>
+  "provider" in model ? { provider: model.provider, modelId: model.modelId } : { modelId: model.modelId }
 
 /** The document with `model` at the head of the recents, deduplicated and
  *  capped; `undefined` when it already leads. */
@@ -28,7 +32,7 @@ export const noteRecentModel = (
     ...document,
     composer: {
       recents: [
-        { provider: model.provider, modelId: model.modelId },
+        copyOf(model),
         ...recents.filter((entry) => !sameModel(entry, model)),
       ].slice(0, COMPOSER_RECENTS_MAX),
     },

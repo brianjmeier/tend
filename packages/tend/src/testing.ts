@@ -39,6 +39,7 @@ import type {
   SessionRef,
   UploadedFile,
 } from "./index"
+import { modelValueOf } from "./agent-model"
 import {
   askedBy,
   decodeRequestForget,
@@ -179,7 +180,7 @@ export const conversationTestKit = (): ConversationTestKit => {
   const routeOf = (details: ConversationSpawnDetails): string | undefined =>
     details.model === undefined
       ? undefined
-      : `${details.model.provider}/${details.model.modelId}`
+      : modelValueOf(details.model)
 
   return {
     sessions: {

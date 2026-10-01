@@ -159,7 +159,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	})
 	await expect(aliases.delegate(tend, ctx, { role: "frontline", goal: "Pi alias", origin: { kind: "user" }, program: "pi", model: "sonnet", workspace: { mode: "attached", cwd: "/work/pi" } })).rejects.toThrow("refused by policy")
 	await aliases.delegate(tend, ctx, { role: "frontline", goal: "Claude alias", origin: { kind: "user" }, program: "claude-code", model: "sonnet", workspace: { mode: "attached", cwd: "/work/claude" } })
-	expect(spawned[2].conversation).toMatchObject({ program: "claude-code", model: { provider: "", modelId: "sonnet" } })
+	expect(spawned[2].conversation).toMatchObject({ program: "claude-code", model: { modelId: "sonnet" } })
 })
 
 test("a Worker delegated on a ticket wears the ref from spawn: it rides the durable launch recipe, is bounded like the daemon bounds it, and is absent when none was given", async () => {

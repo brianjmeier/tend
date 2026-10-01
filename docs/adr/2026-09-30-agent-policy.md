@@ -45,9 +45,14 @@ the state document, per hosting daemon.
    8 → 9). The station override stays in the document; the board snapshot's
    shape is unchanged. A program that takes the model or effort only on its
    command line receives them as `AgentLaunchInput.wear`; Claude Code puts
-   them on its argv over its own options. A model is `{ provider, modelId }`;
-   a program that names its models by a bare id (Claude Code, Codex) gives an
-   empty provider, never an empty id. One decoder in
+   them on its argv over its own options. A model is `AgentModel`
+   (`packages/tend/src/agent-model.ts`): `{ provider, modelId }` for a program
+   that routes its models through a provider (Pi), `{ modelId }` for one that
+   names them by a bare id (Claude Code, Codex) — neither field ever empty
+   (ruling of 2026-10-01; an empty provider was a placeholder, and the 13 → 14
+   rung drops every stored one). `modelValueOf` and `modelOfValue` are the
+   one translation to and from the program's `model` setting value
+   (`provider/id`, or the bare id). One decoder in
    `packages/protocol/src/decode.ts` (`decodeAgentModel`,
    `decodeAgentOverride`, `decodeAgentChoice`) reads a choice wherever one
    crosses a boundary: procedures, the agents answer, the state document, the
@@ -98,17 +103,36 @@ the state document, per hosting daemon.
    five hours (`exhaustedUntilOf`). New spawns re-resolve, and an exhausted
    key is skipped until it resets.
 
-   **Tend's ladder** (ruling of 2026-10-01). A policy that names no ladder
-   walks `TENDS_FALLBACK_LADDER` (`agent-policy.ts`, read only through
-   `fallbackLadderOf`): the person's own Claude subscription on
-   `claude-opus-5-5` at `medium` effort, then Pi on
-   `litellm` / `modal/us/kimi-k3` at `xhigh`. Settings › Agents edits the ladder
-   rung by rung; a written ladder replaces Tend's whole, an empty one is no
-   fallback, and `agents.configure { fallback: null }` ("Use Tend's
-   ladder") puts Tend's back. A second Claude subscription is one more rung
-   naming its account — exhaustion is keyed by `(program, account)`, so the
-   ladder walks from one subscription to the next like from one program to
-   another.
+   **The ladder is the person's configuration** (rulings of 2026-10-01).
+   Tend ships no ladder: a built-in default is configuration, and
+   configuration does not live in the daemon. The person's setup delivers it
+   the way it delivers everything else — as station code:
+   `defineStation({ fallback: AgentChoice[] })`, admitted with the rest of
+   the config (each rung decoded by `decodeAgentChoice`). The ladder a
+   conversation walks is `fallbackLadderOf(policy, declared)`: the ladder
+   written in Settings › Agents (`agents.configure { fallback }`) when it has
+   a rung, else the one its station declares — a session-owned station's
+   owner's (`resolvesAs`), read off the running activation
+   (`StationHosting.fallbackLadder`), so a reloaded station's new ladder
+   takes effect at the next limit. Neither is no fallback. Settings ›
+   Agents shows each station's declared ladder on its row, read-only and
+   marked as the setup's, and says when the written one stands over it;
+   it edits only the written ladder, and emptying that hands every station
+   back to its own. Brian's setup declares his in
+   `examples/stations/brian/lib/fallback-ladder.ts` on every station that
+   runs conversations: his own Claude subscription on `claude-opus-5-5` at
+   `medium` effort, then Pi on `litellm` / `modal/us/kimi-k3` at `xhigh`. A
+   second Claude subscription is one more rung naming its account —
+   exhaustion is keyed by `(program, account)`, so the ladder walks from
+   one subscription to the next like from one program to another.
+
+   Why a station section and not a settings file: the ladder must reach the
+   daemon that spawns (dev-brian for Workers), which cannot read the Mac
+   shell's `settings.json`, while station code already travels to its
+   hosting daemon and reloads in place. A station's `settings.json` is
+   per-station data for the station's own code; a ladder is code-shaped
+   configuration Tend reads, like `handoffs`. Tend interprets nothing in it
+   beyond the agent choices the fallback rule already owns.
 
    **Switch back when the limit resets** (ruling D7, 2026-10-01; this
    replaces "no switch back"). A move the ladder makes records on the

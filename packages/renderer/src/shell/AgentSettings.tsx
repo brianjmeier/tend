@@ -1,10 +1,10 @@
 /**
  * Settings › Agents: the daemon's one view model (`agents.policy`) drawn
  * whole. The Tend-wide policy — the default (program → model → effort →
- * account), the fallback ladder (Tend's own until one is written), the
- * handoff strategy — is written to every
+ * account), the fallback ladder, the handoff strategy — is written to every
  * reachable machine at once, so it stands once; then each host's stations
- * (what a spawn naming nothing starts on, and the station's own override)
+ * (what a spawn naming nothing starts on, the station's own override, and
+ * the fallback ladder its setup declares, walked while none is written here)
  * and its accounts; then the machines out of reach. Every choice is made in
  * one editor: the program menu, the model menu and the effort and account
  * choices the rest of the app already uses. Nothing here resolves a choice —
@@ -30,7 +30,7 @@ import {
 } from "../../../kit/src/index"
 import type { AgentAccountRow, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
 import type { TendClientPort } from "../../../protocol/src/client"
-import type { AgentChoice, AgentOverride } from "../../../tend/src/index"
+import { modelOfValue, modelValueOf, type AgentChoice, type AgentOverride } from "../../../tend/src/index"
 import { ModelMenu } from "../sessions/model-menu"
 import { shortModel } from "../sessions/names"
 import { catalogAgeFromInfo, modelsFromInfo } from "../sessions/use-chat"
@@ -41,9 +41,6 @@ const NO_ACCOUNTS: readonly AgentAccountRow[] = Object.freeze([])
 const NO_OVERRIDE: AgentOverride = Object.freeze({})
 const DEFAULT_EFFORT = ""
 const OWN_ACCOUNT = "own"
-
-const modelValueOf = (model: NonNullable<AgentOverride["model"]>): string =>
-  model.provider === "" ? model.modelId : `${model.provider}/${model.modelId}`
 
 /** Every program the stations offer, once each, the first station's row
  *  (and so its model catalog) standing for it. */
@@ -71,7 +68,7 @@ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgr
 /** Whether every host holds the same Tend-wide policy — an unreachable one
  *  at the last write may not. */
 const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
-  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.isTendsLadder, host.handoff])
+  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff])
   return hosts.every((host) => policyOf(host) === policyOf(hosts[0]!))
 }
 
@@ -139,7 +136,7 @@ function AgentChoiceEditor({
               {...(isCatalogOld ? { note: "This catalog is too old to choose from; start a session to refresh it." } : {})}
               disabled={isCatalogOld}
               programLabel={program?.label ?? programId}
-              onChoose={(choice) => choose({ ...value, program: programId, model: { provider: choice.provider, modelId: choice.id } })}
+              onChoose={(choice) => choose({ ...value, program: programId, model: modelOfValue(choice.value) })}
             />
           </div>
         ) : null}
@@ -285,10 +282,7 @@ export function AgentSettings({
         ))}
         <div className={cx(row, inset)}>
           <span className="w-[72px] flex-none text-muted">{fallback.length === 0 ? "Fallback" : ""}</span>
-          <span className="min-w-0 flex-1 truncate text-muted">{fallback.length === 0 ? "None: an exhausted conversation waits for its limit to reset" : ""}</span>
-          {held.isTendsLadder ? <span className="font-mono text-fact text-muted">Tend's ladder</span> : (
-            <Press kind="quiet" size={pressSize} icon="refresh" onClick={() => configure({ fallback: null })}>Use Tend's ladder</Press>
-          )}
+          <span className="min-w-0 flex-1 truncate text-muted">{fallback.length === 0 ? "None written: each station walks the ladder its setup declares" : ""}</span>
           {offer("Add fallback", (program) => ({ fallback: [...fallback, { program }] }))}
         </div>
         <p className={note}>
@@ -321,6 +315,12 @@ export function AgentSettings({
           ) : null}
         </div>
         {station.refusal === undefined ? null : <p className={cx(note, "text-red")}>{station.refusal}</p>}
+        {station.ladder.length === 0 ? null : (
+          <p className={note} data-agent-station-ladder="">
+            Fallback from the setup: {station.ladder.map((rung) => choiceWords(rung, station.programs)).join(" → ")}
+            {host.fallback.length === 0 ? "" : ". The ladder written above stands over it."}
+          </p>
+        )}
         {isEditing ? (
           <div className="py-2">
             <AgentChoiceEditor

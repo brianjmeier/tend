@@ -16,7 +16,6 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       local: false,
       default: { program: "codex", effort: "high", token: "leak" },
       fallback: [{ program: "claude-code", account: "work" }],
-      isTendsLadder: false,
       handoff: "compact-on-target",
       home: "/Users/brian",
       stations: [{
@@ -25,6 +24,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
         declared: "pi",
         override: { model: { provider: "litellm", modelId: "sol", key: "x" } },
         effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
+        ladder: [{ program: "pi", effort: "xhigh", token: "leak" }],
         programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog, path: "/bin/pi" }],
       }],
       accounts: [{ program: "claude-code", name: "work", state: "signed-in", home: "/x", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } }],
@@ -38,7 +38,6 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       local: false,
       default: { program: "codex", effort: "high" },
       fallback: [{ program: "claude-code", account: "work" }],
-      isTendsLadder: false,
       handoff: "compact-on-target",
       stations: [{
         stationId: "workers",
@@ -46,6 +45,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
         declared: "pi",
         override: { model: { provider: "litellm", modelId: "sol" } },
         effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
+        ladder: [{ program: "pi", effort: "xhigh" }],
         programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog }],
       }],
       accounts: [{ program: "claude-code", name: "work", state: "signed-in", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } }],
@@ -55,10 +55,12 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
 })
 
 test("a policy listing that is not the shape is refused", () => {
-  const host = { machine: "local", local: true, fallback: [], isTendsLadder: false, handoff: "compact-on-target", stations: [], accounts: [] }
+  const host = { machine: "local", local: true, fallback: [], handoff: "compact-on-target", stations: [], accounts: [] }
   expect(() => decodeAgentPolicyListing({ hosts: [host] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, default: { effort: "high" } }], unreachable: [] })).toThrow("The agents answer was refused.")
-  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, isTendsLadder: "yes" }], unreachable: [] })).toThrow("The agents answer was refused.")
+  const station = { stationId: "workers", title: "Workers", declared: "pi", programs: [] }
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, stations: [station] }], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, stations: [{ ...station, ladder: [{ effort: "high" }] }] }], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, accounts: [{ program: "codex", name: "own", state: "asleep" }] }], unreachable: [] }))
     .toThrow("The agents answer was refused.")
 })
@@ -84,15 +86,14 @@ test("a sign-in start carries its key and address; its status is one of three", 
 test("a station's program keeps the efforts it accepts, and a choice may name a model by its bare id", () => {
   const host = {
     machine: "local", local: true, handoff: "compact-on-target", accounts: [],
-    default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" } },
+    default: { program: "claude-code", model: { modelId: "claude-opus-5-5" } },
     fallback: [],
-    isTendsLadder: false,
-    stations: [{ stationId: "workers", title: "Workers", declared: "codex", programs: [
+    stations: [{ stationId: "workers", title: "Workers", declared: "codex", ladder: [], programs: [
       { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["low", "high"], catalog: null },
     ] }],
   }
   const [decoded] = decodeAgentPolicyListing({ hosts: [host], unreachable: [] }).hosts
-  expect(decoded!.default).toEqual({ program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" } })
+  expect(decoded!.default).toEqual({ program: "claude-code", model: { modelId: "claude-opus-5-5" } })
   expect(decoded!.stations[0]!.programs[0]!.efforts).toEqual(["low", "high"])
   const withEfforts = (efforts: unknown) => ({ ...host, stations: [{ ...host.stations[0]!, programs: [{ ...host.stations[0]!.programs[0]!, efforts }] }] })
   expect(() => decodeAgentPolicyListing({ hosts: [withEfforts("high")], unreachable: [] })).toThrow("The agents answer was refused.")

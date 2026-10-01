@@ -36,6 +36,7 @@ import type { ConversationContentRef } from "../../../protocol/src/conversation-
 import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
+import { modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
 import { RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatController, type ChatEntry } from "../chat/chat-session"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
@@ -809,10 +810,10 @@ function Connected({
   }
   const setThinking = (level: string) => void controller.configure({ setting: "effort", value: level })
   const chooseModel = (choice: ModelChoice) => {
-    void client.composer.recent({ provider: choice.provider, modelId: choice.id }).catch(() => {})
+    void client.composer.recent(modelOfValue(choice.value)).catch(() => {})
     void controller.configure({ setting: "model", value: choice.value })
   }
-  const defaultKey = station.defaults?.model === undefined ? null : `${station.defaults.model.provider}/${station.defaults.model.modelId}`
+  const defaultKey = station.defaults?.model === undefined ? null : modelValueOf(station.defaults.model)
   const setDefault = (choice: ModelChoice | null) =>
     void client
       .configureStationDefaults(station.id, stationDefaultChange(station.agent, choice))
@@ -1066,7 +1067,7 @@ function Connected({
   const catalog = fresh?.catalog ?? null
   const catalogExpired = !alive && catalog?.selectable === false
   const catalogNote = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${catalogExpired ? " · too old to select; waiting for refresh" : catalog.stale || failedModelRead === sessionId || stamp - Date.parse(catalog.updatedAt) >= 60 * 60_000 ? " · may be stale" : ""}`
-  const recentKeys = (recents ?? []).map((model) => `${model.provider}/${model.modelId}`)
+  const recentKeys = (recents ?? []).map(modelValueOf)
   const recentsKey = recentKeys.join("\n")
   const modelRows = useMemo(() => {
     const byKey = new Map(models.map((choice) => [modelKey(choice), choice]))

@@ -47,6 +47,9 @@ export type AgentStationRow = {
   /** What a spawn naming nothing starts on; absent when resolution refuses. */
   readonly effective?: AgentChoice
   readonly refusal?: string
+  /** The fallback ladder the station's setup declares (`fallback`), walked
+   *  while the Tend-wide one is empty. */
+  readonly ladder: readonly AgentChoice[]
   readonly programs: readonly AgentStationProgram[]
 }
 
@@ -54,10 +57,7 @@ type AgentHost = { readonly machine: string; readonly local: boolean }
 
 export type AgentPolicyHost = AgentHost & {
   readonly default?: AgentChoice
-  /** The ladder a spent agent walks, in order. */
   readonly fallback: readonly AgentChoice[]
-  /** Whether the ladder is Tend's own, the policy naming none. */
-  readonly isTendsLadder: boolean
   /** The handoff strategy's id; the shipped `compact-on-target` when unset. */
   readonly handoff: string
   readonly stations: readonly AgentStationRow[]
@@ -78,11 +78,10 @@ export type AgentAccountHost = AgentHost & { readonly accounts: readonly AgentAc
 
 export type AgentAccountListing = FannedIn<AgentAccountHost>
 
-/** `agents.configure`: each key present replaces its field; `null` clears —
- *  a cleared ladder is Tend's own, an empty one is no fallback. */
+/** `agents.configure`: each key present replaces its field; `null` clears. */
 export type AgentPolicyChange = {
   readonly default?: AgentChoice | null
-  readonly fallback?: readonly AgentChoice[] | null
+  readonly fallback?: readonly AgentChoice[]
   readonly handoff?: string | null
 }
 
@@ -163,6 +162,7 @@ const stationOf = (value: unknown): AgentStationRow => {
     ...optional(station, "override", decodeAgentOverride),
     ...optional(station, "effective", decodeAgentChoice),
     ...optional(station, "refusal", expectString),
+    ladder: listOf(station.ladder, decodeAgentChoice),
     programs: listOf(station.programs, programOf),
   }
 }
@@ -183,7 +183,6 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
     ...hostOf(host),
     ...optional(host, "default", decodeAgentChoice),
     fallback: listOf(host.fallback, decodeAgentChoice),
-    isTendsLadder: expectBoolean(host.isTendsLadder, "isTendsLadder"),
     handoff: expectNonEmptyString(host.handoff, "handoff"),
     stations: listOf(host.stations, stationOf),
     accounts: listOf(host.accounts, accountOf),

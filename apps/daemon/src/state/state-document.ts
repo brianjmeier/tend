@@ -46,8 +46,8 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentChoice, decodeAgentOverride, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import { MESSAGE_DELIVERIES, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageDelivery, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentOverride, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { MESSAGE_DELIVERIES, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageDelivery, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
@@ -164,7 +164,7 @@ export type ConversationSummary = {
  *  as the value its `configure` was accepted with. Replayed in this order
  *  to every child spawned for the conversation. */
 export type ConversationConfigured = {
-  model?: { provider: string; modelId: string }
+  model?: AgentModel
   thinkingLevel?: string
   settings?: Readonly<Record<string, string>>
   account?: string
@@ -244,7 +244,8 @@ export type TranscriptAccessRecord = {
 /** Where a usage-limit fallback moved a conversation from, and when that
  *  choice's limit resets (docs/adr/2026-09-30-agent-policy.md): the
  *  conversation goes back to it at its first idle moment after the reset.
- *  Only Tend's own fallback writes it; a move the person makes clears it. */
+ *  Only the fallback writes it; it clears once the conversation runs on that
+ *  choice's program and account again, whoever put it there. */
 export type ConversationFallbackFrom = {
   choice: AgentChoice
   window: string
@@ -487,7 +488,7 @@ export type SessionLifecycleOwner = { stationId: string }
  *  the wire so every renderer shows the same default. Absent means the
  *  agent profile decides, as it always did. */
 export type WireStationDefaults = {
-  model?: { provider: string; modelId: string }
+  model?: AgentModel
 }
 
 /** The user's agent override for the station, the one stored default:
@@ -497,8 +498,8 @@ export type StationDefaults = {
 }
 
 /** The daemon's agent policy: the Tend-wide default choice, the fallback
- *  ladder walked when a choice is exhausted, and the handoff strategy a
- *  switch runs, by its id. */
+ *  ladder walked when a choice is exhausted — over every station's own,
+ *  when written — and the handoff strategy a switch runs, by its id. */
 export type AgentPolicyRecord = {
   default?: AgentChoice
   fallback?: AgentChoice[]
@@ -605,7 +606,7 @@ export type StateDocument = {
 }
 
 export type ComposerRecord = {
-  recents: Array<{ provider: string; modelId: string }>
+  recents: AgentModel[]
 }
 
 export const COMPOSER_RECENTS_MAX = 5
@@ -1225,14 +1226,7 @@ const decodeConversationConfigured = (
       Object.entries(value.settings).map(([id, setting]) => [id, expectString(setting, `${where}.settings.${id}`)]),
     )
   }
-  if (value.model !== undefined) {
-    if (!isRecord(value.model)) refuse(`${where}.model must be an object`)
-    expectExactKeys(value.model, ["provider", "modelId"], `${where}.model`)
-    configured.model = {
-      provider: expectString(value.model.provider, `${where}.model.provider`),
-      modelId: expectString(value.model.modelId, `${where}.model.modelId`),
-    }
-  }
+  if (value.model !== undefined) configured.model = decodeAgentModel(value.model, `${where}.model`, refuse)
   if (value.thinkingLevel !== undefined) {
     configured.thinkingLevel = expectString(
       value.thinkingLevel,
@@ -1686,15 +1680,7 @@ export const decodeComposer = (value: unknown, where: string): ComposerRecord =>
     refuse(`${where} keeps at most ${COMPOSER_RECENTS_MAX} recents`)
   }
   return {
-    recents: value.recents.map((entry: unknown, index: number) => {
-      const at = `${where}.recents[${index}]`
-      if (!isRecord(entry)) refuse(`${at} must be an object`)
-      expectKeys(entry, ["provider", "modelId"], [], at)
-      return {
-        provider: expectString(entry.provider, `${at}.provider`),
-        modelId: expectString(entry.modelId, `${at}.modelId`),
-      }
-    }),
+    recents: value.recents.map((entry: unknown, index: number) => decodeAgentModel(entry, `${where}.recents[${index}]`, refuse)),
   }
 }
 

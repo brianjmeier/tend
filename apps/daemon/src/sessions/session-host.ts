@@ -99,7 +99,7 @@ import type {
   SessionRemovalReason,
   Terminal,
 } from "../../../../packages/tend/src/index"
-import { decodeTendToolInput } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, modelValueOf, type AgentModel } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
   initialConversationState,
@@ -113,7 +113,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
-import { publicModelChoices, splitModelValue } from "../conversations/program-palette"
+import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -236,10 +236,8 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
 /** One change to a station's agent override: the whole override (`null`
  *  clears it), or the ★'s model on the declared agent (`null` clears it). */
 export type StationDefaultsChange =
-  | { model: { provider: string; modelId: string } | null }
+  | { model: AgentModel | null }
   | { agent: AgentOverride | null }
-
-type AgentModel = { provider: string; modelId: string }
 
 const refuseConfigure = (detail: string): never => speakably(`stations.configureDefaults: ${detail}.`)
 
@@ -1376,9 +1374,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         speakably(`The station does not offer a program "${programId}".`)
       }
       if (input.targetModel !== undefined && found.run.program === programId) {
-        const requested = splitModelValue(input.targetModel.value)
         const standing = found.run.configured?.model
-        if (standing?.provider === requested.provider && standing.modelId === requested.id) return
+        if (standing !== undefined && modelValueOf(standing) === input.targetModel.value) return
         speakably("The conversation already runs that program; configure its model directly.")
       }
       await conversationsOr().switchProgram(input.id, program, {

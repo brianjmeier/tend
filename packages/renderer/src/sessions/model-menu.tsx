@@ -9,6 +9,7 @@ import type { Ref } from "react"
 
 import { cx, FOCUS_RING, Icon, LegacyModelSection } from "../../../kit/src/index"
 import type { TendStationDefaultsChange } from "../../../protocol/src/client"
+import { modelOfValue } from "../../../tend/src/agent-model"
 import { shortModel } from "./names"
 import type { ModelChoice } from "./use-chat"
 
@@ -18,14 +19,14 @@ export const modelKey = (choice: ModelChoice): string => choice.value
  *  on the station's declared agent — or, for null, no override at all. */
 export const stationDefaultChange = (declared: string | undefined, choice: ModelChoice | null): TendStationDefaultsChange => {
   if (choice === null) return { agent: null }
-  const model = { provider: choice.provider, modelId: choice.id }
+  const model = modelOfValue(choice.value)
   if (declared === undefined) return { agent: { model } }
   return { agent: { program: declared, model } }
 }
 
 /** Keep upstream routes for same-name models; a bare alias wears its program's name. */
 export const modelProviderLabel = (choice: ModelChoice, programLabel?: string): string => {
-  if (choice.provider === "") return programLabel ?? choice.value
+  if (!("provider" in choice)) return programLabel ?? choice.value
   const slash = choice.id.lastIndexOf("/")
   return slash < 0 ? choice.provider : `${choice.provider}/${choice.id.slice(0, slash)}`
 }

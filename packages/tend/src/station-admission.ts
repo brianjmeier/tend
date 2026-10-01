@@ -8,6 +8,7 @@
  * there without its admission here fails to compile.
  */
 
+import { decodeAgentChoice } from "../../protocol/src/decode"
 import { isIconName } from "../../protocol/src/wire-vocabulary"
 import { isRequiredNode, validateInputSchema } from "./action-schema"
 import type {
@@ -45,6 +46,7 @@ const CONFIG_KEYS = Object.keys({
   arrival: true,
   sessionLifecycle: true,
   handoffs: true,
+  fallback: true,
 } satisfies Record<keyof StationConfig, true>)
 const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
 const ACTION_KEYS = Object.keys({
@@ -210,6 +212,11 @@ const expectHandoffs = (handoffs: unknown): void => {
   }
 }
 
+const expectFallback = (fallback: unknown): void => {
+  if (!Array.isArray(fallback)) speakably("fallback must be an array of agent choices: { program, model?, effort?, account? }.")
+  fallback.forEach((rung, index) => decodeAgentChoice(rung, `fallback[${index}]`, (detail) => speakably(`The fallback ladder is refused: ${detail}.`)))
+}
+
 /** Every refusal a station config can meet, in the order its author meets
  *  them. `defineStation` calls this once, then freezes what passed. */
 export const admitStation = (config: unknown): void => {
@@ -265,6 +272,7 @@ export const admitStation = (config: unknown): void => {
     expectSessionLifecycleSection(config.sessionLifecycle)
   }
   if (config.handoffs !== undefined) expectHandoffs(config.handoffs)
+  if (config.fallback !== undefined) expectFallback(config.fallback)
 }
 
 /** The titled actions as the board lists them (ledger 177): name · title ·

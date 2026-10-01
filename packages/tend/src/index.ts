@@ -51,6 +51,7 @@ export type {
   ToolJsonSchema,
 } from "./action-schema"
 export * from "./handle"
+export * from "./agent-model"
 export * from "./handoff"
 export * from "./canonical-json"
 export * from "./catalogue"

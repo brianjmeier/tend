@@ -1,6 +1,6 @@
 import { cp, mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { defineStation, type MachineDeclaration, type Tend, type ActionProps, type StationProps } from "tend"
+import { defineStation, modelValueOf, type AgentModel, type MachineDeclaration, type Tend, type ActionProps, type StationProps } from "tend"
 import { deliveryControl, deliveryFiles, deliveryState, type DeliveryFiles } from "./state"
 import { sourceFingerprint } from "./source"
 import type { ChildClaim, DeliveryDraw, SetupPolicy } from "./types"
@@ -12,7 +12,7 @@ export type DeliveryOptions = {
   stateDirectory: string
   /** Explicit destination policy. Arrival records pending setup; setup applies it on request. */
   setup?: SetupPolicy
-  childModel?: { provider: string; modelId: string }
+  childModel?: AgentModel
   creation?: {
     templateDirectory: string
     sourceDirectory: string
@@ -99,7 +99,7 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles =
             await save()
             try {
               await tend.sessions.transcript({id:input.id})
-              await control.dispatch(permit, () => tend.sessions.configure({id:input.id,setting:"model",value:request!.policy.model.provider===""?request!.policy.model.modelId:`${request!.policy.model.provider}/${request!.policy.model.modelId}`}))
+              await control.dispatch(permit, () => tend.sessions.configure({id:input.id,setting:"model",value:modelValueOf(request!.policy.model)}))
             } catch (error) {
               request.status = "failed"
               request.error = messageOf(error)

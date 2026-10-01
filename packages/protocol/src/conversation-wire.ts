@@ -392,13 +392,17 @@ export const decodeConversationProgress = (value: unknown, where: string, refuse
 export const settingOf = (program: ProgramDescription, id: string): ProgramSetting | undefined =>
   program.settings.find(setting => setting.id === id)
 
+/** A catalog row's route: the id alone for a program that names its models
+ *  by a bare id, else the provider beside it. */
+export type ModelRoute = { readonly id: string } | { readonly provider: string; readonly id: string }
+
 /** The reserved `model` setting's value is spelt `provider/id`, split at
  *  its first slash; a bare value is an id with no provider. */
-export const splitModelValue = (value: string): { provider: string; id: string } => {
+export const splitModelValue = (value: string): ModelRoute => {
   const slash = value.indexOf("/")
   return slash > 0 && slash < value.length - 1
     ? { provider: value.slice(0, slash), id: value.slice(slash + 1) }
-    : { provider: "", id: value }
+    : { id: value }
 }
 
 export const textOfItem = (item: ConversationItem): string =>

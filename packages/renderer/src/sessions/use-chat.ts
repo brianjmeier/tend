@@ -9,14 +9,12 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
 import { createChatController, settingOf, type ChatController, type ChatModel } from "../chat/chat-session"
 import type { TendChatPort } from "../../../protocol/src/client"
-import { splitModelValue } from "../../../protocol/src/conversation-wire"
+import { splitModelValue, type ModelRoute } from "../../../protocol/src/conversation-wire"
 import type { ProgramDescription } from "../../../tend/src/index"
 import { guidanceFactOf, type GuidanceFact } from "./guidance-facts"
 
-export type ModelChoice = {
-  readonly id: string
+export type ModelChoice = ModelRoute & {
   readonly name: string
-  readonly provider: string
   readonly value: string
   /** Pi quotes USD per million tokens. Absent when the program gives no rates. */
   readonly cost?: { readonly input: number; readonly output: number }

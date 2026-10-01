@@ -3,6 +3,7 @@
  * calls receives as `tend`, and the shapes its verbs and reads carry.
  */
 
+import type { AgentModel } from "./agent-model"
 import type { BoardShape, BoardSelector } from "../../boards/src/board-geometry"
 import type {
   BoardComment,
@@ -230,7 +231,7 @@ export type ConversationSpawnDetails = {
   prompt?: string
   cwd?: string
   env?: Record<string, string>
-  model?: { provider: string; modelId: string }
+  model?: AgentModel
   thinkingLevel?: string
 }
 
@@ -238,7 +239,7 @@ export type ConversationSpawnDetails = {
  *  named — the model, the effort and the account it wears there. */
 export type AgentChoice = {
   program: string
-  model?: { provider: string; modelId: string }
+  model?: AgentModel
   effort?: string
   account?: string
 }

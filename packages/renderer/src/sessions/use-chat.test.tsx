@@ -98,7 +98,7 @@ test("the palette is the program's description: the reserved choices as pickers,
   })
   expect(palette.models).toEqual([
     { id: "model-1", name: "Model 1", provider: "test", value: "test/model-1" },
-    { id: "bare", name: "Bare", provider: "", value: "bare" },
+    { id: "bare", name: "Bare", value: "bare" },
   ])
   expect(palette.levels).toEqual(["low", "high"])
   expect(palette.commands).toEqual([{ id: "session-name", label: "/session-name", description: "Name it" }])
@@ -138,7 +138,7 @@ test("a qualified target catalog keeps exact choice values and optional route fa
     { value: "litellm/fireworks/global/deepseek-v4-1-flash", label: "DeepSeek V4.1 Flash", provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", cost: { input: 0.22, output: 0.66 }, image: true, legacy: false },
   ] } })
   expect(choices).toEqual([
-    { value: "sonnet", name: "Sonnet 5", provider: "", id: "sonnet", cost: { input: 3, output: 15 }, legacy: true },
+    { value: "sonnet", name: "Sonnet 5", id: "sonnet", cost: { input: 3, output: 15 }, legacy: true },
     { value: "litellm/fireworks/global/deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", cost: { input: 0.22, output: 0.66 }, images: true, legacy: false },
   ])
   const palette = paletteOf({ settings: [{ id: "model", kind: "choice", label: "Model", options: choices.map(choice => ({ value: choice.value, label: choice.name })) }], commands: [], chips: [], detail: { models: { models: [

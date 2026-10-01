@@ -479,6 +479,55 @@ const closedBoardRecency: StateDocumentRung = {
   },
 }
 
+/** A model a program names by a bare id was written with an empty provider;
+ *  it now names none. Any other shape is left for the decoder. */
+const bareModel = ifRecord((model) => {
+  if (model.provider !== "") return model
+  const { provider: _empty, ...bare } = model
+  return bare
+})
+
+const choiceWithBareModel = ifRecord((choice) => ({ ...choice, ...mapped(choice, "model", bareModel) }))
+
+const sessionWithBareModels = ifRecord((session) => ({
+  ...session,
+  ...mapped(session, "run", ifRecord((run) => ({
+    ...run,
+    ...mapped(run, "configured", choiceWithBareModel),
+    ...mapped(run, "fallbackFrom", ifRecord((from) => ({ ...from, ...mapped(from, "choice", choiceWithBareModel) }))),
+  }))),
+}))
+
+/** A model a program names by its bare id (Claude Code, Codex) is
+ *  `{ modelId }`, no longer `{ provider: "", modelId }`: in a conversation's
+ *  worn configuration and the choice a fallback moved it off, a station's
+ *  agent override, the agent policy's default and ladder, and the composer's
+ *  recents. A model with a provider, and every other byte, stays as it was. */
+const bareModels: StateDocumentRung = {
+  summary: "a model named by its bare id carries no empty provider",
+  apply: (raw) => ({
+    ...raw,
+    ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+      ...station,
+      ...mapped(station, "defaults", ifRecord((defaults) => ({ ...defaults, ...mapped(defaults, "agent", choiceWithBareModel) }))),
+      ...mapped(station, "sessions", (sessions) => mapArray(sessions, sessionWithBareModels)),
+    })))),
+    ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+      ...entry,
+      ...mapped(entry, "session", sessionWithBareModels),
+    })))),
+    ...mapped(raw, "agents", ifRecord((agents) => ({
+      ...agents,
+      ...mapped(agents, "default", choiceWithBareModel),
+      ...mapped(agents, "fallback", (ladder) => mapArray(ladder, choiceWithBareModel)),
+    }))),
+    ...mapped(raw, "composer", ifRecord((composer) => ({
+      ...composer,
+      ...mapped(composer, "recents", (recents) => mapArray(recents, bareModel)),
+    }))),
+  }),
+}
+
 /** The ladder, oldest first. A rung's place is the version it lifts, and the
  *  ladder's length is the version this build writes: adding a migration is
  *  appending its rung here. */
@@ -496,6 +545,7 @@ const LADDER: readonly StateDocumentRung[] = [
   agentPolicy,
   unlistedSessions,
   closedBoardRecency,
+  bareModels,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

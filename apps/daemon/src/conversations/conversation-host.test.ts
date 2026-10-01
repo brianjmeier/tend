@@ -2078,15 +2078,15 @@ describe("the second program through the same host", () => {
 
     /* configure: accepted and refused, in the program's own words. */
     await host.configure(id, { setting: "model", value: "fake-2" })
-    expect(runOf(writer, id).configured).toEqual({ model: { provider: "", modelId: "fake-2" } })
+    expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" } })
     await until(() => runOf(writer, id).summary.model === "Fake 2" ? true : undefined, "the model on the glance")
     await expect(host.configure(id, { setting: "model", value: "fake-9" })).rejects.toThrow(/no model "fake-9"/)
     await expect(host.configure(id, { setting: "effort", value: "low" })).rejects.toThrow(/no setting "effort"/)
-    expect(runOf(writer, id).configured).toEqual({ model: { provider: "", modelId: "fake-2" } })
+    expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" } })
     /* A setting the program declared `worn` is recorded by its id and
        replayed at revive; one it refused is not recorded. */
     await host.configure(id, { setting: "permissionMode", value: "careful" })
-    expect(runOf(writer, id).configured).toEqual({ model: { provider: "", modelId: "fake-2" }, settings: { permissionMode: "careful" } })
+    expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" }, settings: { permissionMode: "careful" } })
     await expect(host.configure(id, { setting: "permissionMode", value: "trusting" })).rejects.toThrow(/no permission mode "trusting"/)
     expect(runOf(writer, id).configured?.settings).toEqual({ permissionMode: "careful" })
     /* agentInfo is the program's description, in the wire's shape. */
@@ -3403,6 +3403,7 @@ describe("configured agent launch storage", () => {
       accounts: { ...accounts, markExhausted: async () => {}, exhaustedAt: () => [] },
       programOf: () => undefined,
       strategies: () => [],
+      ladderOf: () => [],
     }
     const { host, writer } = await world({ policy, spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const program: AgentProgram = {
@@ -5047,7 +5048,7 @@ describe("the third program through the same host: Claude Code", () => {
        the glance does not fall back to the label the record kept from the
        incarnation before: that model is not what the child was just told. */
     await first.host.configure(id, { setting: "model", value: "opus" })
-    expect(runOf(first.writer, id).configured).toEqual({ model: { provider: "", modelId: "opus" } })
+    expect(runOf(first.writer, id).configured).toEqual({ model: { modelId: "opus" } })
     expect(Object.hasOwn(runOf(first.writer, id).summary, "model")).toBe(false)
     expect(Object.hasOwn(glanceOf(first.writer, id), "model")).toBe(false)
 
@@ -5065,7 +5066,7 @@ describe("the third program through the same host: Claude Code", () => {
        glance still shows no model until the init, and then the program's
        own word — the one the person picked. */
     await second.host.revive(id, { program })
-    expect(runOf(second.writer, id).configured).toEqual({ model: { provider: "", modelId: "opus" } })
+    expect(runOf(second.writer, id).configured).toEqual({ model: { modelId: "opus" } })
     expect(Object.hasOwn(runOf(second.writer, id).summary, "model")).toBe(false)
     expect(Object.hasOwn(glanceOf(second.writer, id), "model")).toBe(false)
     await second.host.prompt(id, { message: "after the second revive" })
@@ -6351,7 +6352,7 @@ describe("a program switch", () => {
     expect(JSON.stringify(recordOf(writer, id))).toBe(before)
     expect(switchTargets(directory, id)).toEqual(targetsBefore)
     await host.switchProgram(id, b, { targetModel: { value: "fake-2" } })
-    expect(runOf(writer, id)).toMatchObject({ program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } })
+    expect(runOf(writer, id)).toMatchObject({ program: "fake-b", configured: { model: { modelId: "fake-2" } } })
     expect(host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
     await host.stop()
     await writer.close()
@@ -6359,7 +6360,7 @@ describe("a program switch", () => {
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     await rebooted.host.revive(id, { program: b })
-    expect(runOf(rebooted.writer, id)).toMatchObject({ program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } })
+    expect(runOf(rebooted.writer, id)).toMatchObject({ program: "fake-b", configured: { model: { modelId: "fake-2" } } })
     expect(rebooted.host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
     await rebooted.host.rest(id)
   }, 20_000)
@@ -7571,6 +7572,7 @@ describe("a usage limit", () => {
 
   const policyOf = (programs: readonly AgentProgram[], strategies: readonly HandoffStrategy[] = []) => {
     const marks: ExhaustionEntry[] = []
+    const setup: { ladder: readonly AgentChoice[] } = { ladder: [] }
     const policy: ConversationPolicy = {
       accounts: {
         markExhausted: async (program, account, exhaustion) => { marks.push({ program, account: account ?? "own", ...exhaustion }) },
@@ -7579,8 +7581,9 @@ describe("a usage limit", () => {
       },
       programOf: (_stationId, programId) => programs.find(program => program.id === programId),
       strategies: () => strategies,
+      ladderOf: () => setup.ladder,
     }
-    return { policy, marks }
+    return { policy, marks, setup }
   }
 
   /** The host's clock and waits, both turned by hand: it reads `startsAt`
@@ -7907,6 +7910,51 @@ describe("a usage limit", () => {
     expect(runOf(writer, id).program).toBe("fake-a")
     await host.rest(id)
   })
+
+  test("a station whose setup declares a ladder walks it when Settings writes none", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const { policy, setup } = policyOf([source, plainAgent("fake-b")])
+    setup.ladder = [{ program: "fake-a" }, { program: "fake-b" }]
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { id } = await spawnSettled(host, writer, { displayName: "Declared", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    await sessionLinesOf(writer, id, "fake-b", 5)
+    expect(runOf(writer, id).program).toBe("fake-b")
+    await settledAfterMove(host, writer, id, "after the move")
+    await host.rest(id)
+  }, 20_000)
+
+  test("a ladder written in Settings stands over the one the setup declares", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const { policy, setup } = policyOf([source, plainAgent("fake-b"), plainAgent("fake-c")])
+    setup.ladder = [{ program: "fake-b" }]
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    await governedBy(writer, [{ program: "fake-c" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Written", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    await sessionLinesOf(writer, id, "fake-c", 5)
+    expect(runOf(writer, id).program).toBe("fake-c")
+    await settledAfterMove(host, writer, id, "after the move")
+    await host.rest(id)
+  }, 20_000)
+
+  test("with no ladder written or declared there is no fallback, and a ladder the setup declares later takes effect at the next limit", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const { policy, setup } = policyOf([source, plainAgent("fake-b")])
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    await governedBy(writer, [])
+    const { id } = await spawnSettled(host, writer, { displayName: "Unladdered", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no fallback agent is left")), "the stranded note")
+    expect(runOf(writer, id).program).toBe("fake-a")
+
+    setup.ladder = [{ program: "fake-b" }]
+    await host.prompt(id, { message: CUE })
+    await sessionLinesOf(writer, id, "fake-b", 5)
+    expect(runOf(writer, id).program).toBe("fake-b")
+    await settledAfterMove(host, writer, id, "after the move")
+    await host.rest(id)
+  }, 20_000)
 
   describe("once the limit resets", () => {
     const HOUR = 60 * 60 * 1000

@@ -33,7 +33,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentModel, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError, type StreamObjectBudget } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -249,13 +249,7 @@ const decodeDefaults = (value: unknown): WireStation["defaults"] => {
     if (key !== "model") refuse()
   }
   if (!Object.hasOwn(value, "model")) return {}
-  const model = exact(value.model, ["provider", "modelId"])
-  return {
-    model: {
-      provider: expectString(model.provider),
-      modelId: expectString(model.modelId),
-    },
-  }
+  return { model: decodeAgentModel(value.model, "defaults.model", () => refuse()) }
 }
 
 const STATION_REQUIRED_KEYS = [

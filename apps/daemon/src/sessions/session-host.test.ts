@@ -4157,7 +4157,7 @@ describe("the user's procedures", () => {
       user.configureStationDefaults("nowhere", { model: null }),
     ).rejects.toThrow(/not on the board/)
     await expect(
-      user.configureStationDefaults("planner", { model: { provider: "", modelId: "" } }),
+      user.configureStationDefaults("planner", { model: { modelId: "" } }),
     ).rejects.toThrow(/model\.modelId must be a non-empty string/)
     await runtime.dispose(); await writer.close()
   })
@@ -4405,7 +4405,7 @@ describe("the user's procedures", () => {
       ...document,
       stations: document.stations.map((station) => (station.id === "planner" ? { ...station, agent: "claude-code" } : station)),
     }))
-    const opus = { provider: "", modelId: "claude-opus-5-5" }
+    const opus = { modelId: "claude-opus-5-5" }
     await host.userVerbs().configureStationDefaults("planner", { model: opus })
     expect(writer.current().stations.find((station) => station.id === "planner")?.defaults).toEqual({ agent: { program: "claude-code", model: opus } })
     await runtime.dispose(); await writer.close()
@@ -5423,7 +5423,7 @@ describe("a program switch through sessions.configure", () => {
     await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })
     expect(switched).toEqual([{ id: "sess-switch", program: "fake-b", targetModel: "fake-2" }])
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => session.id === "sess-switch"
-      ? mapConversationRun(session, run => ({ ...run, program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } }))
+      ? mapConversationRun(session, run => ({ ...run, program: "fake-b", configured: { model: { modelId: "fake-2" } } }))
       : session) })) }))
     await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })
     expect(switched).toHaveLength(1)
