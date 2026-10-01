@@ -85,7 +85,7 @@ export type ConversationState = {
   sent: readonly string[]
   /** The base liveness: waiting is DERIVED (pending asks exist), so it
    *  cannot drift from the queue that defines it. */
-  status: Exclude<ConversationStatus, "waiting" | "compacting"> | "starting"
+  status: Exclude<ConversationStatus, "waiting" | "compacting" | "stopping"> | "starting"
   /** The program's own word for an operation that refuses new words
    *  ("compacting"): printed, never matched on. */
   busy: string | null
@@ -366,6 +366,26 @@ const wireStatus = (state: ConversationState): ConversationStatus => {
   if (state.busy !== null) return "compacting"
   if (state.status === "running") return "running"
   return "idle"
+}
+
+/** A glance status as the base liveness it stands on: an ask, a busy word
+ *  and an asked-for stop are all a child that is up and settled underneath. */
+export const baseStatusOf = (status: ConversationStatus): ConversationState["status"] => {
+  if (status === "waiting" || status === "compacting" || status === "stopping") return "idle"
+  return status
+}
+
+/** What the person asked to end and has not ended yet: nothing, the running
+ *  turn, or the child itself. */
+export type ConversationStop = "none" | "turn" | "child"
+
+/** The glance while an asked-for stop has not landed: stopping, until the
+ *  turn settles or the child is gone. A settled conversation has no turn
+ *  to stop, so a turn stop leaves its idle glance alone. */
+export const withStop = (summary: ConversationSummary, stop: ConversationStop): ConversationSummary => {
+  if (stop === "none" || summary.status === "exited") return summary
+  if (stop === "turn" && summary.status === "idle") return summary
+  return { ...summary, status: "stopping" }
 }
 
 /** The station chip, as the glance's percentage. A chip's label is the

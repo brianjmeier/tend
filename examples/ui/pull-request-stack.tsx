@@ -38,8 +38,19 @@ const numberOf = (session: WireSession): number | undefined => {
 
 const stateOf = (session: WireSession): LifeState => {
   if (!session.alive) return "resting"
-  const status = session.conversation?.status
-  return status === "waiting" ? "needs" : status === "running" || status === "compacting" ? "working" : status === "exited" ? "returned" : "settled"
+  switch (session.conversation?.status) {
+    case "waiting":
+      return "needs"
+    case "running":
+    case "compacting":
+      return "working"
+    case "stopping":
+      return "stopping"
+    case "exited":
+      return "returned"
+    default:
+      return "settled"
+  }
 }
 
 const factsOf = (pullRequest: PullRequest, session: WireSession | undefined): PrFact[] => {

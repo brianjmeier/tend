@@ -545,6 +545,10 @@ const bareModels: StateDocumentRung = {
   }),
 }
 
+/** A conversation's glance may say `stopping` while a stop the person asked
+ *  for has not landed; an older document never does. */
+const stoppingStatus = bumpOnly("a conversation's glance may say stopping")
+
 /** The ladder, oldest first. A rung's place is the version it lifts, and the
  *  ladder's length is the version this build writes: adding a migration is
  *  appending its rung here. */
@@ -563,6 +567,7 @@ const LADDER: readonly StateDocumentRung[] = [
   unlistedSessions,
   closedBoardRecency,
   bareModels,
+  stoppingStatus,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

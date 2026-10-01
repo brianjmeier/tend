@@ -83,7 +83,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     card: { station: Card | null; agent: unknown }
     conversation?: {
       program: string
-      status: "idle" | "running" | "compacting" | "waiting" | "exited"
+      status: "idle" | "running" | "compacting" | "waiting" | "stopping" | "exited"
       revision: number
       epoch: number
       pendingRequests: number

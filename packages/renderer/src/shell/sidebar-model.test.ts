@@ -29,7 +29,7 @@ const session = (
 })
 
 const glance = (
-  status: "idle" | "running" | "waiting" | "exited" | "compacting",
+  status: "idle" | "running" | "waiting" | "exited" | "compacting" | "stopping",
   pendingRequests = 0,
 ): NonNullable<TendBoardSession["conversation"]> => ({
   program: "pi",
@@ -160,6 +160,12 @@ describe("the state language off the snapshot", () => {
     expect(sessionState(session("a", "A", { conversation: glance("exited") }))).toBe("resting")
     expect(stateWord("needs")).toBe("needs you")
     expect(stateWord("working")).toBe("working")
+  })
+
+  test("an asked-for stop reads stopping from the press until it lands, over the ask it will end", () => {
+    expect(sessionState(session("a", "A", { conversation: glance("stopping") }))).toBe("stopping")
+    expect(sessionState(session("a", "A", { conversation: glance("stopping", 1) }))).toBe("stopping")
+    expect(stateWord("stopping")).toBe("stopping")
   })
 })
 

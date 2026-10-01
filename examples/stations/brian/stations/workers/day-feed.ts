@@ -9,7 +9,7 @@ const lifeOf = (worker: WorkerSummary | undefined, session: ScreenSession | unde
   if (worker?.retirement !== undefined) return "retired"
   if (worker === undefined) {
     if (session?.conversation?.status === "waiting") return "dialog-waiting"
-    if (session?.conversation?.status === "running" || session?.conversation?.status === "compacting") return "running"
+    if (session?.conversation?.status === "running" || session?.conversation?.status === "compacting" || session?.conversation?.status === "stopping") return "running"
     if (session?.conversation?.status === "idle" || session?.conversation?.status === "exited") return "resting"
     return "unknown"
   }

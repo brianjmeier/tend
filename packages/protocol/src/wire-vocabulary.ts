@@ -255,7 +255,8 @@ export const decodeArtifactGeneration = (
 // terminal. The board glances at one through a summary of facts; these are
 // the words that summary is allowed to use. The statuses are a closed list:
 // idle (child up, agent settled), running (a turn in flight), compacting
-// (pi is rewriting context), waiting (a dialog needs the user), exited (no
+// (pi is rewriting context), waiting (a dialog needs the user), stopping (a
+// stop was asked for and the turn or child has not ended yet), exited (no
 // child — resting or dead).
 // ---------------------------------------------------------------------------
 
@@ -264,6 +265,7 @@ export const CONVERSATION_STATUSES = Object.freeze([
   "running",
   "compacting",
   "waiting",
+  "stopping",
   "exited",
 ] as const)
 
@@ -274,6 +276,12 @@ export const isConversationStatus = (
 ): value is ConversationStatus =>
   typeof value === "string" &&
   (CONVERSATION_STATUSES as readonly string[]).includes(value)
+
+/** waiting ⇔ pending asks, except while stopping: a stop the person asked
+ *  for outranks the ask it will end. The writer sets both in one stroke, so
+ *  any other split is corruption. */
+export const isSummaryStatusConsistent = (status: ConversationStatus, pendingRequests: number): boolean =>
+  status === "waiting" ? pendingRequests > 0 : pendingRequests === 0 || status === "stopping"
 
 /** The summary's field lists, written once: three hostile decoders (the
  *  document's, the daemon-to-daemon one, the renderer's) check against

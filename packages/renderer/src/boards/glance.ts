@@ -25,6 +25,7 @@ import { shortModel } from "../sessions/names"
 export const sessionStateWord = (session: TendBoardSession): string => {
   const conversation = session.conversation
   if (conversation !== undefined && session.alive) {
+    if (conversation.status === "stopping") return "stopping"
     if (conversation.status === "waiting") return "needs you"
     if (
       conversation.status === "running" ||
@@ -37,7 +38,7 @@ export const sessionStateWord = (session: TendBoardSession): string => {
 
 /** The dot's tone: the living states the card stamps, the quiet ones, and
  *  the one for a session that is no longer on the snapshot. */
-export type GlanceTone = "running" | "needs-you" | "settled" | "resting" | "gone"
+export type GlanceTone = "running" | "stopping" | "needs-you" | "settled" | "resting" | "gone"
 
 export type Glance = {
   readonly tone: GlanceTone

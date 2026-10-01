@@ -25,6 +25,7 @@ import {
   GLANCE_LINE_MAX,
   isBuildIdentity,
   isConversationStatus,
+  isSummaryStatusConsistent,
   isFrameKind,
   isRecord,
   TEND_BUILD_ID,
@@ -187,8 +188,7 @@ const decodeConversation = (
   if (Object.hasOwn(record, "ask")) {
     summary.ask = decodeConversationAsk(record.ask, `${where}.ask`, refuse)
   }
-  /* waiting ⇔ pending requests — one writer sets both in one stroke. */
-  if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) {
+  if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) {
     refuse(
       `${where} says "${summary.status}" with ${summary.pendingRequests} pending requests`,
     )

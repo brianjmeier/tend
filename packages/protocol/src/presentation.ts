@@ -2,6 +2,8 @@ import type { BoardShape } from "../../boards/src/board-geometry"
 import type { TendBoardSession } from "./client"
 export type LifeState =
   | "working"
+  /** A stop was asked for and has not landed: quiet, never a refusal. */
+  | "stopping"
   | "settled"
   | "queued"
   | "needs"

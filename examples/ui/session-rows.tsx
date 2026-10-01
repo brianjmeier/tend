@@ -17,6 +17,8 @@ export const stateOf = (session: WireSession): LifeState => {
     case "running":
     case "compacting":
       return "working"
+    case "stopping":
+      return "stopping"
     case "waiting":
       return "needs"
     case "exited":

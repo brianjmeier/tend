@@ -26,7 +26,7 @@ export { slotFromDisplayName } from "./worker-roster";
  *  structurally here so the lifecycle stays importable without the SDK. */
 export type LifecycleConversationGlance = {
 	program: string;
-	status: "idle" | "running" | "waiting" | "compacting" | "exited";
+	status: "idle" | "running" | "waiting" | "compacting" | "stopping" | "exited";
 	revision: number;
 	epoch: number;
 	pendingRequests: number;

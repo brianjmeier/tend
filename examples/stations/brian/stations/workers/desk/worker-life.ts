@@ -10,10 +10,11 @@
 /** The kit's one state language (h1), spelled here so the view-model stays
  *  free of the kit at runtime (a type-only twin of `tend/kit`'s LifeState). */
 export type RowLife =
-	"working" | "settled" | "queued" | "needs" | "returned" | "resting" | "gone" | "broken";
+	"working" | "stopping" | "settled" | "queued" | "needs" | "returned" | "resting" | "gone" | "broken";
 
 export const ROW_WORD: Readonly<Record<RowLife, string>> = {
 	working: "working",
+	stopping: "stopping",
 	settled: "settled",
 	queued: "queued",
 	needs: "needs you",
@@ -39,6 +40,7 @@ export const sessionLife = (session: LifeSession | undefined): RowLife => {
 	if (session.alive === false) return "resting";
 	const conversation = session.conversation;
 	if (conversation === undefined) return "settled";
+	if (conversation.status === "stopping") return "stopping";
 	if ((conversation.pendingRequests ?? 0) > 0 || conversation.status === "waiting") return "needs";
 	if (conversation.status === "running" || conversation.status === "compacting") return "working";
 	if (conversation.status === "exited") return "resting";

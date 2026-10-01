@@ -44,6 +44,7 @@ const SILENT = "border-transparent bg-transparent"
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
   working: "border-green bg-green animate-working",
+  stopping: "border-muted bg-transparent animate-working",
   settled: "border-green bg-green",
   queued: "border-green bg-transparent",
   needs: "border-amber bg-amber",
@@ -62,6 +63,7 @@ const isSilent = (state: DotState): boolean => DOT_LOOK[state] === SILENT
  *  where only the dot is drawn. */
 export const STATE_WORD: Readonly<Record<DotState, string>> = {
   working: "working",
+  stopping: "stopping",
   settled: "settled",
   queued: "queued",
   needs: "needs you",

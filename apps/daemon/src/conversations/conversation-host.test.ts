@@ -8071,3 +8071,50 @@ describe("a usage limit", () => {
     await host.rest(id)
   })
 })
+
+describe("a stop the person asked for wears stopping until the program has stopped", () => {
+  const sleeper = () => ({ ...fakeAgent({ executable: process.execPath }), id: "fake-a" })
+
+  const statusesWhile = async (writer: StateWriter, id: string, act: () => Promise<unknown>): Promise<string[]> => {
+    const statuses: string[] = []
+    const unsubscribe = writer.subscribe((document) => {
+      const run = document.stations.flatMap(station => station.sessions).find(session => session.id === id)?.run
+      const status = run?.kind === "conversation" ? run.summary.status : undefined
+      if (status !== undefined && statuses.at(-1) !== status) statuses.push(status)
+    })
+    try { await act() } finally { unsubscribe() }
+    return statuses
+  }
+
+  test("an abort lands stopping on the glance before the turn settles, and the next turn runs as running", async () => {
+    const { host, writer } = await world()
+    const { id } = await spawnSettled(host, writer, { displayName: "Stops", program: sleeper() }, "first attempt")
+    await host.prompt(id, { message: "sleep forever" })
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the running turn")
+    const statuses = await statusesWhile(writer, id, async () => {
+      await host.abort(id)
+      await until(() => runOf(writer, id).summary.status === "idle" ? true : undefined, "the settle")
+    })
+    expect(statuses).toEqual(["stopping", "idle"])
+    await host.prompt(id, { message: "sleep again" })
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the next turn")
+    await host.abort(id)
+    await host.rest(id)
+  })
+
+  test("an abort of a settled conversation never says stopping", async () => {
+    const { host, writer } = await world()
+    const { id } = await spawnSettled(host, writer, { displayName: "Idle", program: sleeper() }, "first attempt")
+    const statuses = await statusesWhile(writer, id, () => host.abort(id))
+    expect(statuses).not.toContain("stopping")
+    expect(runOf(writer, id).summary.status).toBe("idle")
+    await host.rest(id)
+  })
+
+  test("a rest says stopping while the child is taken, then exited", async () => {
+    const { host, writer } = await world()
+    const { id } = await spawnSettled(host, writer, { displayName: "Rests", program: sleeper() }, "first attempt")
+    const statuses = await statusesWhile(writer, id, () => host.rest(id))
+    expect(statuses).toEqual(["stopping", "exited"])
+  })
+})

@@ -114,6 +114,7 @@ export const stateWord = (state: SidebarRowState): string => STATE_WORD[state]
 const STATE_RANK: Readonly<Record<SidebarRowState, number>> = {
   needs: 0,
   working: 1,
+  stopping: 1,
   settled: 1,
   queued: 1,
   returned: 1,

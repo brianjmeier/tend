@@ -1089,3 +1089,36 @@ describe("the bare-model rung", () => {
     expect(() => restore(raw)).toThrow(/provider must be a non-empty string/)
   })
 })
+
+describe("the stopping rung", () => {
+  const stoppingRung = STATE_DOCUMENT_MIGRATIONS.findIndex((rung) => rung.summary.includes("stopping"))
+  const stopping = (pendingRequests: number) => configuredSession("talk", {
+    run: {
+      kind: "conversation",
+      program: "pi",
+      stateDir: "/state/conversations/talk",
+      summary: { status: "stopping", revision: 4, epoch: 1, pendingRequests },
+    },
+  })
+
+  test("is the newest rung, and a document written before it climbs it unchanged", () => {
+    expect(stoppingRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    raw.schemaVersion = stoppingRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(stoppingRung))
+    expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({ summary: { status: "idle" } })
+  })
+
+  test("a stopping glance reopens whole, with or without the ask its stop will end; waiting without an ask is still refused", () => {
+    for (const pending of [0, 1]) {
+      const again = restore(JSON.parse(encodeStateDocumentFile(documentOf([stopping(pending)]), BUILD)))
+      expect(again.document.stations[0]!.sessions[0]!.run).toMatchObject({ summary: { status: "stopping", pendingRequests: pending } })
+    }
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([stopping(0)]), BUILD))
+    raw.stations[0].sessions[0].run.summary.status = "waiting"
+    expect(() => restore(raw)).toThrow(/says "waiting" with 0 pending requests/)
+    raw.stations[0].sessions[0].run.summary = { status: "running", revision: 4, epoch: 1, pendingRequests: 1 }
+    expect(() => restore(raw)).toThrow(/says "running" with 1 pending requests/)
+  })
+})

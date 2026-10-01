@@ -102,6 +102,7 @@ import type {
 import { decodeTendToolInput, modelValueOf, type AgentModel } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
+  baseStatusOf,
   initialConversationState,
   RESERVED_SETTINGS,
   settingOf,
@@ -1459,7 +1460,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           source = {
             ...withItems(initialConversationState(current.summary.epoch, current.draft ?? "", [], current.sent), rows),
             revision: current.summary.revision,
-            status: current.summary.status === "waiting" || current.summary.status === "compacting" ? "idle" : current.summary.status,
+            status: baseStatusOf(current.summary.status),
           }
           restingStatus = current.summary.status
           restingModel = current.summary.model

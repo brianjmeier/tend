@@ -32,6 +32,7 @@ import {
   FRAME_KINDS,
   GLANCE_LINE_MAX,
   isConversationStatus,
+  isSummaryStatusConsistent,
   isFrameKind,
   isIconName,
   isIsoStamp,
@@ -1204,9 +1205,7 @@ const decodeConversationSummary = (
   if (Object.hasOwn(record, "ask")) {
     summary.ask = decodeConversationAsk(record.ask, `${where}.ask`, refuse)
   }
-  /* The writer sets both in one stroke, so a split is corruption: waiting
-     is what having pending requests is called. */
-  if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) {
+  if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) {
     refuse(`${where} says "${summary.status}" with ${summary.pendingRequests} pending requests`)
   }
   return summary

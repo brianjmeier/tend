@@ -575,6 +575,7 @@ describe("the Board", () => {
     expect(it.patches).toEqual([])
     expect(sessionStateWord({ ...worker, conversation: conversation(undefined, "waiting") })).toBe("needs you")
     expect(sessionStateWord({ ...worker, conversation: conversation(undefined, "idle") })).toBe("settled")
+    expect(sessionStateWord({ ...worker, conversation: conversation(undefined, "stopping") })).toBe("stopping")
     expect(sessionStateWord({ ...worker, alive: false })).toBe("resting")
     expect(sessionStateWord({ ...worker, conversation: undefined })).toBe("working")
   })

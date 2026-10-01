@@ -125,7 +125,9 @@ import {
   withExit,
   withItems,
   withRequestAnswered,
+  withStop,
   type ConversationKeptFacts,
+  type ConversationStop,
   type ConversationRow,
   type ConversationState,
 } from "./conversation-state"
@@ -1287,6 +1289,9 @@ type Running = {
   readonly transport: ConversationTransport
   state: ConversationState
   reconcileGeneration: number
+  /** A stop the person asked for that has not landed: the glance says
+   *  stopping until it does. */
+  stop: ConversationStop
   /** A switched conversation's durable display prefix, ahead of the
    *  standing provider's own rows. Empty for a conversation that never
    *  switched. */
@@ -1780,7 +1785,7 @@ export const createConversationHost = (options: {
     entry: Running,
     aliveOverride?: boolean,
   ): Promise<void> => {
-    const summary: ConversationSummary = summarizeConversation(entry.state, entry.kept)
+    const summary: ConversationSummary = withStop(summarizeConversation(entry.state, entry.kept), entry.stop)
     await writer.writeIfChanged((document) => {
       const { document: next, changed } = mapRecord(
         document,
@@ -2135,6 +2140,7 @@ export const createConversationHost = (options: {
       /* A reconcile read still in flight when the next turn starts or
          speaks must not replace what the turn delivered. */
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) entry.reconcileGeneration += 1
+      if (event.kind === "status" && event.status !== "running") entry.stop = "none"
       if (event.kind === "settled") settled = true
       if (event.kind === "limit") {
         entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
@@ -2246,6 +2252,7 @@ export const createConversationHost = (options: {
         items: input.prefix === undefined ? [] : [...input.prefix],
       },
       reconcileGeneration: 0,
+      stop: "none",
       resume: input.resume,
       kept: input.kept ?? {},
       pages: new Map(),
@@ -2600,6 +2607,8 @@ export const createConversationHost = (options: {
       requireConversation(id)
       const entry = running.get(id)
       if (entry === undefined) return
+      entry.stop = "child"
+      await writeSummary(entry)
       /* Same custody order as an exit: registry first, then the child, then
          the record — the exit handler stays out because the entry left. */
       running.delete(id)
@@ -4302,7 +4311,15 @@ export const createConversationHost = (options: {
 
   const abort = async (id: string): Promise<void> => {
     const entry = requireRunning(id)
-    await request(entry, { kind: "abort" })
+    entry.stop = "turn"
+    await writeSummary(entry)
+    try {
+      await request(entry, { kind: "abort" })
+    } catch (error) {
+      entry.stop = "none"
+      await writeSummary(entry)
+      throw error
+    }
   }
 
   const respond = async (

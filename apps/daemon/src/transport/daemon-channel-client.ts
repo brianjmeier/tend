@@ -28,6 +28,7 @@ import {
   hasExactKeys,
   isBuildIdentity,
   isConversationStatus,
+  isSummaryStatusConsistent,
   isFrameKind,
   isRecord,
   TEND_BUILD_ID,
@@ -173,8 +174,7 @@ const decodeConversation = (
       observedAt: expectStamp(interruption.observedAt),
     }
   }
-  /* waiting ⇔ pending requests — one writer sets both in one stroke. */
-  if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()
+  if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) refuse()
   if (Object.hasOwn(value, "boards")) {
     summary.boards = decodeBoards(value.boards, "boards", () => refuse(), BOARDS_MAX_PER_SESSION)
   }

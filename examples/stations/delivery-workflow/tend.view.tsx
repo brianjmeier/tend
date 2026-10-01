@@ -160,6 +160,7 @@ export const lifeOf = (session: {
   if (!session.alive) return "resting"
   const talk = session.conversation
   if (talk === undefined) return "settled"
+  if (talk.status === "stopping") return "stopping"
   if (talk.pendingRequests > 0 || talk.status === "waiting") return "needs"
   if (talk.status === "running" || talk.status === "compacting") return "working"
   if (talk.status === "exited") return "resting"
@@ -439,7 +440,7 @@ export const observedWords = (target: TargetOutcome): string => {
   const error = target.observationError === null ? "" : ` · observation error · ${target.observationError}`
   if (target.observed === null) return target.observationError === null ? TRANSCRIPT_NOT_REPORTED : `transcript not observed${error}`
   const seen = target.observed
-  const live = seen.status === "running" || seen.status === "compacting" ? ` · ${STILL_RUNNING}` : ""
+  const live = seen.status === "running" || seen.status === "compacting" || seen.status === "stopping" ? ` · ${STILL_RUNNING}` : ""
   return `transcript observed · ${seen.status}${seen.held === true ? " · held" : ""}${seen.epoch === null ? "" : ` · epoch ${seen.epoch}`}${seen.revision === null ? "" : ` · revision ${seen.revision}`}${live}${error}`
 }
 

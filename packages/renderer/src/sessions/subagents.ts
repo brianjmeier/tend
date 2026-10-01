@@ -34,6 +34,7 @@ export { ageOf }
 
 const WORD: Readonly<Record<LifeState, string>> = {
   working: "working",
+  stopping: "stopping",
   settled: "settled",
   queued: "queued",
   needs: "needs you",
@@ -120,12 +121,13 @@ const GLANCE_RANK: Readonly<Record<LifeState, number>> = {
   needs: 0,
   broken: 1,
   working: 2,
-  queued: 3,
-  settled: 4,
-  returned: 5,
-  resting: 6,
-  lost: 7,
-  gone: 8,
+  stopping: 3,
+  queued: 4,
+  settled: 5,
+  returned: 6,
+  resting: 7,
+  lost: 8,
+  gone: 9,
 }
 
 /** The deck's folded line: every state present, with how many wear it. */

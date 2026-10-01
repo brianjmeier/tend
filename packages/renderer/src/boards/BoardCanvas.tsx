@@ -723,6 +723,7 @@ const Label = ({
 
 const DOT_OF: Record<Glance["tone"], string | null> = {
   running: "fill-green stroke-green",
+  stopping: "fill-none stroke-muted",
   "needs-you": "fill-amber stroke-amber",
   settled: "fill-green stroke-green",
   resting: null,

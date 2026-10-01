@@ -102,6 +102,7 @@ export const laneWorking = (session: WorkerSession | undefined): boolean =>
 	(session.conversation === undefined ||
 		session.conversation.status === "running" ||
 		session.conversation.status === "compacting" ||
+		session.conversation.status === "stopping" ||
 		session.conversation.status === "waiting");
 
 /** At rest: the child is gone, or the conversation settled its turn. A
