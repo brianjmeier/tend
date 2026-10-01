@@ -15,11 +15,14 @@ export type HandoffPrompt = {
  *  it can still take a turn. */
 export type HandoffSource = AgentChoice & { readonly isExhausted: boolean }
 
-/** The conversation Tend carries across: how many rows, and the file in
- *  the conversation's state directory holding all of them as text. */
+/** The conversation Tend carries across: how many rows, the file in the
+ *  conversation's state directory holding all of them as text, and how full
+ *  its window is — the glance's `contextPercent`, absent while the program
+ *  has not said. */
 export type CarriedConversation = {
   readonly rows: number
   readonly historyFile: string
+  readonly contextPercent?: number
 }
 
 export type HandoffInput = {
@@ -60,18 +63,37 @@ export type HandoffStrategy = {
 
 export const HANDOFF_ACKNOWLEDGEMENT = "Acknowledge with one word."
 
+/** Under this share of its window a conversation is not worth compacting:
+ *  above pi's floor (about 20k tokens) for any window of 100k or more, and
+ *  Claude Code's two message groups are long behind it. */
+export const COMPACTION_FLOOR_PERCENT = 20
+
+/** The one rule for whether a conversation is worth compacting, by the
+ *  glance's `contextPercent`: an unknown fill is not. Stations that compact
+ *  on their own ask the same question. */
+export const isWorthCompacting = (contextPercent: number | undefined): boolean =>
+  contextPercent !== undefined && contextPercent >= COMPACTION_FLOOR_PERCENT
+
+const fillOf = (contextPercent: number | undefined): string =>
+  contextPercent === undefined ? "an unknown share" : `${String(contextPercent)}%`
+
 /** Stays on a warning. On exhaustion: the carried conversation and a one-word
- *  acknowledgement on the target, a compaction there, then the failed prompt
- *  again. A target that refuses to compact (a conversation under its
- *  program's floor) is noted and skipped, never a reason to stop. */
+ *  acknowledgement on the target, a compaction there when the conversation
+ *  is worth compacting, then the failed prompt again. A skipped compaction,
+ *  and one the target refuses, is noted, never a reason to stop. */
 export const compactOnTarget: HandoffStrategy = Object.freeze({
   id: "compact-on-target",
   handOff: async (input: HandoffInput, operations: HandoffOperations): Promise<HandoffOutcome> => {
     if (!input.source.isExhausted) return "stayed"
     await operations.handOverToTarget({ message: HANDOFF_ACKNOWLEDGEMENT })
-    await operations.compactTarget().catch((refusal: unknown) => {
-      operations.note(`The target did not compact, so compaction was skipped: ${refusal instanceof Error ? refusal.message : String(refusal)}`)
-    })
+    const percent = input.carried.contextPercent
+    if (isWorthCompacting(percent)) {
+      await operations.compactTarget().catch((refusal: unknown) => {
+        operations.note(`The target did not compact, so compaction was skipped: ${refusal instanceof Error ? refusal.message : String(refusal)}`)
+      })
+    } else {
+      operations.note(`The conversation fills ${fillOf(percent)} of its window, under the ${String(COMPACTION_FLOOR_PERCENT)}% floor, so compaction was skipped.`)
+    }
     if (input.failedPrompt !== undefined) await operations.promptTarget(input.failedPrompt)
     return "moved"
   },

@@ -110,7 +110,8 @@ the state document, per hosting daemon.
    is not daemon logic. `packages/tend` exports `HandoffStrategy { id,
    handOff(input, operations): Promise<"moved" | "stayed"> }` in plain
    async/await. `input` carries the source (with `isExhausted`), the target,
-   the carried conversation (row count and the history file), the prompt whose
+   the carried conversation (row count, the history file, and the glance's
+   `contextPercent` when the program has said it), the prompt whose
    turn failed, and the limit that triggered it. `operations` is the whole
    reach: prompt the source, hand the carried conversation to the target,
    prompt the target, compact the target, write and read a file in the
@@ -121,8 +122,17 @@ the state document, per hosting daemon.
    The default, exported as `compactOnTarget`, stays on a warning; on
    exhaustion it hands the conversation to the target with "Acknowledge with
    one word.", compacts the target (the exhausted source cannot compact: that
-   is a model call), then re-sends the failed prompt. Two large calls, then
-   small turns. A target that refuses to compact — pi throws "Nothing to
+   is a model call) when the conversation is worth compacting, then re-sends
+   the failed prompt. Two large calls, then small turns.
+
+   **One place decides whether a conversation is worth compacting** (ruling
+   D6, 2026-10-01): `isWorthCompacting(contextPercent)` in
+   `packages/tend/src/handoff.ts`, exported from `tend` beside
+   `COMPACTION_FLOOR_PERCENT` (20). A conversation whose fill is unknown or
+   under the floor is not; `compactOnTarget` then skips the compaction and
+   says so on the lane. A station that compacts on its own — the prs
+   station's cold compaction — asks the same predicate instead of keeping a
+   floor of its own. A target that refuses to compact — pi throws "Nothing to
    compact" or "Already compacted" under its floor — is noted on the lane
    (`operations.note`) and skipped; the failed prompt is still re-sent.
    `compactTarget` resolves only once the target has settled after the

@@ -7532,16 +7532,18 @@ describe("a usage limit", () => {
 
   const plainAgent = (id: string, args: string[] = []): AgentProgram => ({ ...fakeAgent({ executable: process.execPath, args }), id })
 
-  /** A fake whose program reports `limit` on the turn the cue starts; a
-   *  spent limit refuses that turn unless `isTurnRefused` says otherwise. */
-  const limitedAgent = (id: string, limit: UsageLimit, isTurnRefused = limit.exhausted): AgentProgram => {
+  /** A fake whose program reports `limit` on the turn the cue starts, its
+   *  window `contextPercent` full; a spent limit refuses that turn unless
+   *  `isTurnRefused` says otherwise. */
+  const limitedAgent = (id: string, limit: UsageLimit, isTurnRefused = limit.exhausted, contextPercent = 40): AgentProgram => {
     const base = plainAgent(id)
     const decode: ChildTransport["decode"] = (frame, memo) => {
       const fold = base.transport.decode(frame, memo)
       const isCued = fold.events.some(event => event.kind === "item" && event.item.role === "user" &&
         event.item.parts.some(part => part.kind === "text" && part.text.endsWith(CUE)))
+      const fill: ConversationEvent = { kind: "chips", chips: [{ id: "context", label: "context", value: `${String(contextPercent)}%` }] }
       const heard: ConversationEvent = { kind: "limit", limit, ...(isTurnRefused ? { isTurnRefused } : {}) }
-      return isCued ? { ...fold, events: [...fold.events, heard] } : fold
+      return isCued ? { ...fold, events: [...fold.events, fill, heard] } : fold
     }
     return Object.freeze({ ...base, transport: { ...base.transport, decode } })
   }
@@ -7626,6 +7628,22 @@ describe("a usage limit", () => {
     expect(lines[2]!.text).toBe(CUE)
     expect([...noted].some(note => note.includes("compaction was skipped: Nothing to compact (session too small)"))).toBe(true)
     expect([...noted].some(note => note.includes("did not finish"))).toBe(false)
+    await host.kill(id)
+  }, 20_000)
+
+  test("a conversation under the compaction floor hands over and takes the failed prompt again without compacting, and the lane says why", async () => {
+    const source = limitedAgent("fake-a", SPENT, true, 5)
+    const { policy } = policyOf([source, plainAgent("fake-b")])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Barely started", program: source }, "first attempt")
+    const noted = new Set<string>()
+    host.subscribe(id, (line) => { if (line.type === "snapshot") notesOf(line.state.items).forEach(note => noted.add(note)) })
+    await host.prompt(id, { message: CUE })
+    const lines = await sessionLinesOf(writer, id, "fake-b", 4)
+    expect(lines.map(line => line.who)).toEqual(["user", "agent", "user", "agent"])
+    expect(lines[2]!.text).toBe(CUE)
+    expect([...noted].some(note => note.includes("fills 5% of its window, under the 20% floor, so compaction was skipped"))).toBe(true)
     await host.kill(id)
   }, 20_000)
 

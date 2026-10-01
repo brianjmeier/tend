@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  COMPACTION_FLOOR_PERCENT,
   compactOnTarget,
   HANDOFF_ACKNOWLEDGEMENT,
+  isWorthCompacting,
   type HandoffInput,
   type HandoffOperations,
   type HandoffStrategy,
@@ -26,7 +28,7 @@ const recorded = () => {
 const inputOf = (isExhausted: boolean, extra: Partial<HandoffInput> = {}): HandoffInput => ({
   source: { program: "claude-code", model: { provider: "anthropic", modelId: "claude-opus-5-5" }, isExhausted },
   target: { program: "codex", effort: "high" },
-  carried: { rows: 42, historyFile: "/state/tend-history.md" },
+  carried: { rows: 42, historyFile: "/state/tend-history.md", contextPercent: 40 },
   limit: { window: "five_hour", resetsAt: "2026-09-30T14:10:00Z", exhausted: isExhausted, detail: "Claude Code's five-hour limit" },
   ...extra,
 })
@@ -68,9 +70,31 @@ describe("compactOnTarget", () => {
     ])
   })
 
+  test("a conversation under the compaction floor, or of unknown fill, hands over and re-sends without compacting, and the lane says why", async () => {
+    const failedPrompt = { message: "Fix the flaky test" }
+    for (const contextPercent of [COMPACTION_FLOOR_PERCENT - 1, undefined]) {
+      const { calls, operations } = recorded()
+      const carried = { rows: 3, historyFile: "/state/tend-history.md", ...(contextPercent === undefined ? {} : { contextPercent }) }
+      expect(await compactOnTarget.handOff(inputOf(true, { failedPrompt, carried }), operations)).toBe("moved")
+      expect(calls.map(([name]) => name)).toEqual(["handOverToTarget", "note", "promptTarget"])
+      expect(String(calls[1]![1])).toContain("compaction was skipped")
+    }
+  })
+
   test("is one frozen shared instance named by its id", () => {
     expect(compactOnTarget.id).toBe("compact-on-target")
     expect(Object.isFrozen(compactOnTarget)).toBe(true)
+  })
+})
+
+describe("isWorthCompacting", () => {
+  test("a conversation is worth compacting from the floor up; under it, or of unknown fill, it is not", () => {
+    expect(COMPACTION_FLOOR_PERCENT).toBe(20)
+    expect(isWorthCompacting(undefined)).toBe(false)
+    expect(isWorthCompacting(0)).toBe(false)
+    expect(isWorthCompacting(19)).toBe(false)
+    expect(isWorthCompacting(20)).toBe(true)
+    expect(isWorthCompacting(100)).toBe(true)
   })
 })
 

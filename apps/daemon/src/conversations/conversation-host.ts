@@ -114,6 +114,7 @@ import {
   initialConversationState,
   sentAfter,
   reduceConversationEvent,
+  contextPercentOf,
   summarizeConversation,
   withExit,
   withItems,
@@ -4008,6 +4009,12 @@ export const createConversationHost = (options: {
     return lastReplyOf(requireRunning(id).state.items)
   }
 
+  /** The carried conversation's fill, as the glance reads it. */
+  const contextFillOf = (state: ConversationState): { contextPercent?: number } => {
+    const contextPercent = contextPercentOf(state.chips)
+    return contextPercent === undefined ? {} : { contextPercent }
+  }
+
   const warnedPrefixOf = (choice: AgentChoice): string => `${choice.program}\u0000${choice.account ?? ""}\u0000`
 
   /** A turn that heard no limit clears the warnings of the program and
@@ -4114,7 +4121,7 @@ export const createConversationHost = (options: {
       const outcome = await strategy.handOff({
         source: { ...current, isExhausted: limit.exhausted },
         target,
-        carried: { rows: entry.state.items.length, historyFile },
+        carried: { rows: entry.state.items.length, historyFile, ...contextFillOf(entry.state) },
         ...(failedPrompt === undefined ? {} : { failedPrompt }),
         limit,
       }, handoffOperations)
