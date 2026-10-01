@@ -42,7 +42,7 @@ const observations = async (world: World) => {
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error }
 }
 const drive = async (world: World, id: string, tag: string, steps: {name:string;input?:Record<string,unknown>}[]) => {
-  await expectOk(world,"sessions.prompt",{id,message:JSON.stringify({tag,steps})})
+  await expectOk(world,"sessions.prompt",{id,message:JSON.stringify({tag,steps}),recall:null})
   return until(tag,async()=>{
     const found=(await observations(world)).filter(row=>row.id===id && row.value.tag===tag)
     return found.length===steps.length?found.map(row=>row.value):undefined
@@ -343,7 +343,7 @@ test("authored Pause aborts a real active conversation despite busy claims and p
   await install(world, join(world.stationsRoot, "chunks"), "chunks")
   await world.host.tick()
   const child = await expectOk(world, "actions.chunks.spawn", { key: "pause-child", brief: "Await human steering", invocationId: "spawn-pause-child" })
-  await expectOk(world, "sessions.prompt", { id: child.id, message: JSON.stringify({ tag: "hold", holdUntilAbort: true }) })
+  await expectOk(world, "sessions.prompt", { id: child.id, message: JSON.stringify({ tag: "hold", holdUntilAbort: true }), recall: null })
   await until("worker holds its actual turn", async () => (await observations(world)).some(row => row.id === child.id && row.value.holding) ? true : undefined)
   const { deliveryState } = await import("../../examples/stations/delivery-workflow/state")
   const store = deliveryState(join(world.root, "authored", "chunks", "delivery.json"))
@@ -379,7 +379,7 @@ test("Pause reports actual ownership refusal for a claimed child that moved to a
   await world.host.tick()
   const child = await expectOk(world, "actions.source.spawn", { key: "moved", brief: "Continue elsewhere", invocationId: "spawn-moved" })
   await expectOk(world, "sessions.move", { id: child.id, stationId: "destination" })
-  await expectOk(world, "sessions.prompt", { id: child.id, message: JSON.stringify({ tag: "moved-hold", holdUntilAbort: true }) })
+  await expectOk(world, "sessions.prompt", { id: child.id, message: JSON.stringify({ tag: "moved-hold", holdUntilAbort: true }), recall: null })
   await until("moved peer is holding", async () => (await observations(world)).some(row => row.id === child.id && row.value.tag === "moved-hold") ? true : undefined)
   const paused = await expectOk(world, "actions.source.pause", { invocationId: "pause-old-owner" })
   expect(paused.sessions).toHaveLength(1)
