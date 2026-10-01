@@ -172,6 +172,8 @@ explicitly, because every station does (`docs/rebuild-plan.md` §2).
 Not built yet: promotion, nested workflows, and the cross-program move by
 transcript handoff.
 
+Follow-up (Brian, 2026-10-01, D5): attach files to a message sent with `sessions.send`.
+
 ## 7. Order, if accepted
 
 1. Core 1 (inherit machine and programs), then delete `nodeMachineSource`. Mixed providers work.

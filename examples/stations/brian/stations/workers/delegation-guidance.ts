@@ -22,9 +22,10 @@ so on your behalf — a worse report than your own.
 
 ## Messages
 
-Every message to your supervisor or a sub-Worker goes through
-actions.workers.message { to, body, delivery } — never sessions.send or
-sessions.prompt. Choose delivery every time, there is no default: "queue" is
+Every message between sessions travels through sessions.send. Reach your
+supervisor or a sub-Worker with actions.workers.message { to, body, delivery }:
+it sends through sessions.send, and a report to your supervisor counts only
+when it goes this way. Choose delivery every time, there is no default: "queue" is
 mail read at the recipient's next turn boundary (a report, an answer,
 findings — anything that can wait for a natural pause); "steer" interrupts its
 running turn after the current tool call and redirects it now — only to stop

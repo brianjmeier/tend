@@ -256,8 +256,11 @@ the sidebar and ⌘K rows, `presentation.ts` the shell's related sessions.
 ## Messages between sessions: one verb, the delivery chosen every time
 
 A Worker speaks to another session through `message { to, body, delivery }`
-(`messaging/worker-messaging.ts`, `messaging/message-delivery.ts`) and nothing else — never
-the daemon's `sessions.send` or `sessions.prompt` directly. `to` is a session id
+(`messaging/worker-messaging.ts`, `messaging/message-delivery.ts`). Its `queue`
+is the daemon's `sessions.send`, the way every message between sessions and
+stations travels — workflow briefs, handoffs and `leave` included (Brian,
+2026-10-01); the action adds the addressing rule, the report stamp and `steer`.
+A Worker holds no `sessions.send` grant of its own. `to` is a session id
 or a roster slot. `delivery` is required and has no default (Brian, 2026-09-18:
 the sender must choose, and the tool explains the difference):
 
