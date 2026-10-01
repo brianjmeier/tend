@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test"
 
 import { remoteDaemonHealthCommand } from "./remote-daemon-health"
 import { remoteDaemonProcessReceiptCommand } from "./remote-daemon-process-identity"
-import { createRemoteUserServicePlan } from "./remote-user-service"
+import {
+  createRemoteUserServicePlan,
+  createRemoteUserServicePlanAtRung,
+  remoteUserServiceUnitIdentity,
+  type UnitRungName,
+} from "./remote-user-service"
 import { decodeArtifactGeneration } from "../../../../packages/protocol/src/wire-vocabulary"
 import { READ_ACTIVE_GENERATION_IDENTITY } from "./provision-activation-filesystem"
 import { deriveArtifactGeneration } from "./artifact-generation"
@@ -61,12 +66,12 @@ const activeWire = (
   return `active-generation-v1\nruntime ${identity.runtimeDigest} ${identity.runtimeBytes}\ndaemon ${identity.bundleDigest} ${identity.bundleBytes}\n`
 }
 
-const fixture = () => {
-  const service = createRemoteUserServicePlan({
-    remoteUid: "1000",
-    remoteHome: "/home/brian",
-    machineId: "brian@dev.internal",
-  })
+const fixtureAt = (rung: UnitRungName) => {
+  const service = createRemoteUserServicePlanAtRung(
+    { remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal" },
+    rung,
+  )
+  const unit = remoteUserServiceUnitIdentity(service)
   const activeCommand = [
     "/bin/sh",
     "-c",
@@ -95,7 +100,7 @@ const fixture = () => {
   const answers = [
     { exitCode: 0, stdout: "yes\n", stderr: "" },
     { exitCode: 0, stdout: "", stderr: "" },
-    { exitCode: 0, stdout: "", stderr: "" },
+    { exitCode: 0, stdout: `${unit.digest} ${unit.bytes}\n`, stderr: "" },
     { exitCode: 0, stdout: serviceProofSnapshot(service), stderr: "" },
     { exitCode: 0, stdout: "", stderr: "" },
     { exitCode: 0, stdout: activeWire(), stderr: "" },
@@ -106,6 +111,8 @@ const fixture = () => {
   ]
   return { answers, expectedCalls, service }
 }
+
+const fixture = () => fixtureAt("current")
 
 describe("persistent remote daemon adoption", () => {
   test("one stable service, process, active generation, and health identity is adopted", async () => {
@@ -129,6 +136,32 @@ describe("persistent remote daemon adoption", () => {
     ).resolves.toEqual({ mainPid: "4242" })
     expect(calls).toEqual(expectedCalls)
     expect(answers).toHaveLength(0)
+  })
+
+  test("a daemon standing under an older rung is proved by that rung's launch argv", async () => {
+    const { answers, expectedCalls, service } = fixtureAt("before-station-rename-v1")
+    answers[6] = {
+      exitCode: 0,
+      stdout: health({ buildId: "0.1.7", artifactGeneration: observedGeneration }),
+      stderr: "",
+    }
+    const calls: Array<readonly string[]> = []
+
+    await expect(
+      observePersistentRemoteDaemon(service, async (argv) => {
+        calls.push(argv)
+        const answer = answers.shift()
+        if (answer === undefined) throw new Error("unexpected command")
+        return answer
+      }),
+    ).resolves.toMatchObject({ mainPid: "4242" })
+    expect(calls).toEqual(expectedCalls)
+    const receipts = calls.filter((argv) => argv[3] === "tend-daemon-process-receipt")
+    expect(receipts).toHaveLength(2)
+    for (const receipt of receipts) {
+      expect(receipt).toContain("--contexts-directory")
+      expect(receipt).not.toContain("--stations-directory")
+    }
   })
 
   test("one internally consistent older service is observable without desired-build equality", async () => {

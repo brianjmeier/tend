@@ -46,7 +46,13 @@ import {
 
 
 import { MachineUnavailable, RemoteDaemonNotReady } from "./machine-failures"
-import { RemoteUserServicePrerequisiteFailure } from "./remote-user-service"
+import {
+  createRemoteUserServicePlanAtRung,
+  RemoteUserServicePrerequisiteFailure,
+  remoteUserServiceUnitIdentity,
+  unitRungNamed,
+  type UnitRungName,
+} from "./remote-user-service"
 const result = (
   exitCode: number,
   stdout = "",
@@ -54,6 +60,15 @@ const result = (
 ): SshCommandResult => ({ exitCode, stdout, stderr })
 const passwdRecord =
   "brian:x:1000:1000:Brian:/home/brian:/bin/bash\n"
+const installedUnitAnswer = (rung: UnitRungName): string => {
+  const identity = remoteUserServiceUnitIdentity(
+    createRemoteUserServicePlanAtRung(
+      { remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal" },
+      rung,
+    ),
+  )
+  return `${identity.digest} ${identity.bytes}\n`
+}
 
 const transactionCommandArgv = (argv: readonly string[]): readonly string[] =>
   argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
@@ -341,8 +356,10 @@ test("persistent authority adopts the exact system service without legacy provis
         return result(0)
       }
       if (argv[0] === "loginctl") return result(0, "yes\n")
+      if (argv[3] === "tend-user-service-unit-proof") {
+        return result(0, installedUnitAnswer("current"))
+      }
       if (
-        argv[3] === "tend-user-service-unit-proof" ||
         argv.includes("show-environment") ||
         argv[3] === "tend-daemon-process-receipt"
       ) {
@@ -490,11 +507,13 @@ const persistentUpgradeFixture = (
       if (
         argv[3] === "tend-user-service-runtime" ||
         argv[3] === "tend-user-service-retired-fence" ||
-        argv[3] === "tend-user-service-unit-proof" ||
         argv.includes("show-environment") ||
         argv[3] === "tend-daemon-process-receipt"
       ) {
         return result(0)
+      }
+      if (argv[3] === "tend-user-service-unit-proof") {
+        return result(0, installedUnitAnswer("current"))
       }
       if (argv[0] === "loginctl") return result(0, "yes\n")
       if (
@@ -991,7 +1010,9 @@ const interruptedPersistentUpgradeFixture = (
     | "intent"
     | "start"
     | "start-backoff"
-    | "start-failed",
+    | "start-failed"
+    | "none",
+  installedRung: UnitRungName,
 ) => {
   const oldDaemonBundle = new TextEncoder().encode("older daemon bundle")
   const oldDescriptor = describeLinuxArtifact({
@@ -1089,7 +1110,7 @@ const interruptedPersistentUpgradeFixture = (
         argv.includes("show-environment")
       ) return result(0)
       if (argv[3] === "tend-user-service-unit-proof") {
-        return result(exactUnit ? 0 : 1)
+        return result(0, exactUnit ? installedUnitAnswer(installedRung) : `${"e".repeat(64)} 100\n`)
       }
       if (argv[0] === "loginctl") return result(0, "yes\n")
       if (
@@ -1098,7 +1119,8 @@ const interruptedPersistentUpgradeFixture = (
         )
       ) return result(0, serviceProof())
       if (argv[3] === "tend-daemon-process-receipt") {
-        return service === "stopped" || service === "backoff" || service === "failed" || service !== active
+        const launchedByInstalledUnit = argv.includes(`--${unitRungNamed(installedRung).launch}`)
+        return service === "stopped" || service === "backoff" || service === "failed" || service !== active || !launchedByInstalledUnit
           ? result(1)
           : result(0)
       }
@@ -1236,6 +1258,23 @@ const interruptedPersistentUpgradeFixture = (
   }
 }
 
+test("a deploy upgrades a devbox under the older unit it holds and leaves that unit alone", async () => {
+  const fixture = interruptedPersistentUpgradeFixture("none", "before-station-rename-v1")
+
+  await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+  expect(fixture.state()).toMatchObject({ active: "candidate", service: "candidate", previous: false })
+  const upgradeCalls = fixture.fake.calls.length
+  await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+
+  const receipts = fixture.fake.calls.filter((call) => call.argv[3] === "tend-daemon-process-receipt")
+  expect(receipts.length).toBeGreaterThan(0)
+  for (const receipt of receipts) {
+    expect(receipt.argv).toContain("--contexts-directory")
+  }
+  expect(fixture.fake.calls.some((call) => call.argv.includes("tend-user-service-install"))).toBe(false)
+  expect(fixture.fake.calls.slice(upgradeCalls).some((call) => call.argv.includes("stop"))).toBe(false)
+})
+
 test.each([
   "move",
   "promote",
@@ -1244,7 +1283,7 @@ test.each([
 ] as const)(
   "a fresh deploy resumes persistent upgrade after losing the client following %s",
   async (boundary) => {
-    const fixture = interruptedPersistentUpgradeFixture(boundary)
+    const fixture = interruptedPersistentUpgradeFixture(boundary, "current")
     await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
     const interrupted = fixture.state()
     expect(interrupted.service).toBe(
@@ -1280,7 +1319,7 @@ test.each([
 test.each(["start-backoff", "start-failed"] as const)(
   "a retry after ambiguous %s restarts only the exact candidate",
   async (boundary) => {
-    const fixture = interruptedPersistentUpgradeFixture(boundary)
+    const fixture = interruptedPersistentUpgradeFixture(boundary, "current")
     await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
     fixture.resumeConnection()
     const secondRunAt = fixture.events.length
@@ -1299,7 +1338,7 @@ test.each(["start-backoff", "start-failed"] as const)(
 )
 
 test("a newer host proves the interrupted candidate before upgrading again", async () => {
-  const fixture = interruptedPersistentUpgradeFixture("start-failed")
+  const fixture = interruptedPersistentUpgradeFixture("start-failed", "current")
   await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
   fixture.resumeConnection()
   const retryAt = fixture.events.length
@@ -1321,7 +1360,7 @@ test("a newer host proves the interrupted candidate before upgrading again", asy
 })
 
 test("a fenced retry refuses active bytes changed by another writer", async () => {
-  const fixture = interruptedPersistentUpgradeFixture("start-failed")
+  const fixture = interruptedPersistentUpgradeFixture("start-failed", "current")
   await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
   fixture.resumeConnection()
   fixture.replaceActive()
@@ -1335,7 +1374,7 @@ test("a fenced retry refuses active bytes changed by another writer", async () =
 })
 
 test("restart-backoff recovery stays inert when the persistent unit bytes changed", async () => {
-  const fixture = interruptedPersistentUpgradeFixture("start-backoff")
+  const fixture = interruptedPersistentUpgradeFixture("start-backoff", "current")
   await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
   fixture.resumeConnection()
   fixture.replaceUnit()
@@ -2223,8 +2262,8 @@ describe("remote Tend daemon provisioning", () => {
       `${root}/active/daemon.mjs`,
       "--socket-path",
       `${root}/tend.sock`,
-      "--contexts-directory",
-      `${root}/contexts`,
+      "--stations-directory",
+      `${root}/hosted-stations`,
       "--machine-id",
       "brian@dev.internal",
       "--artifact-manifest-path",
@@ -2291,8 +2330,8 @@ describe("remote Tend daemon provisioning", () => {
       `${root}/active/daemon.mjs`,
       "--socket-path",
       `${root}/tend.sock`,
-      "--contexts-directory",
-      `${root}/contexts`,
+      "--stations-directory",
+      `${root}/hosted-stations`,
       "--machine-id",
       "brian@dev.internal",
       "--artifact-manifest-path",
@@ -2702,8 +2741,8 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       "/tmp/tend-daemon-1000/active/daemon.mjs",
       "--socket-path",
       "/tmp/tend-daemon-1000/tend.sock",
-      "--contexts-directory",
-      "/tmp/tend-daemon-1000/contexts",
+      "--stations-directory",
+      "/tmp/tend-daemon-1000/hosted-stations",
       "--machine-id",
       "brian@dev.internal",
       "--artifact-manifest-path",

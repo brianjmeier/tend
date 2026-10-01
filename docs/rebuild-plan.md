@@ -23,7 +23,8 @@ exactly.
   Tend still reads the old spellings as deprecated aliases —
   `defineContext`, `ContextConfig`, `ContextProps`, `tend.contexts`, the
   `contexts.*` tool names, `access: "context"`, a `tend.context.ts` entry,
-  the `contextsDirectory` setting and the `--contexts-directory` flag —
+  the `contextsDirectory` setting and the `--contexts-directory` flag (which
+  a remote unit written before the rename still passes) —
   and the daemon migrates its own state to station names when it opens
   it. New code and docs use only station; `context` keeps its ordinary
   meanings (a model's context window, React context).

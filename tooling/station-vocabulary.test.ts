@@ -96,6 +96,7 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^native\/tend-shell\/src\/desktop\/initial-sources\.rs$/, /contextsRoot/, "a receipt written before the rename"],
   [/^native\/tend-shell\/src\/desktop\/settings\.rs$/, /legacy_root|legacy root|pre-rename `contexts` root/, "the default keeps a pre-rename root"],
   [/^packages\/tend\/src\/catalogue\.ts$/, /deprecated `contexts` alias/, "the one-alpha tool alias"],
+  [/^apps\/daemon\/src\/machines\/(remote-daemon-plan|remote-user-service|machine-provisioner|persistent-remote-daemon-adoption)(\.test)?\.ts$/, /contexts-directory/, "a unit written before the rename launches with the old flag"],
 ]
 
 const TOKEN = /[A-Za-z0-9_$]*[Cc][Oo][Nn][Tt][Ee][Xx][Tt][A-Za-z0-9_$]*/g

@@ -75,6 +75,7 @@ import {
   type PersistentRemoteDaemonObservation,
 } from "./persistent-remote-daemon-adoption"
 import {
+  identifyInstalledUnit,
   proveRemoteUserServicePrerequisites,
   proveRemoteUserServiceQuiescent,
   proveRemoteUserServiceRestartBackoff,
@@ -2003,6 +2004,13 @@ export const createRemoteDaemonProvisioner = (options: {
         throw unavailable(options.connection.id, undefined, error)
       }
       if (fence.authority === "persistent") {
+        let installedService: RemoteUserServicePlan
+        try {
+          installedService = await identifyInstalledUnit(fence.service, directRunRemote)
+        } catch (error) {
+          if (isStoppedCancellation(error)) throw error
+          throw unavailable(options.connection.id, undefined, error)
+        }
         const desired = await readDesiredArtifact()
         const desiredIdentity: ActiveGenerationIdentity = {
           runtimeDigest: desired.descriptor.runtime.sha256,
@@ -2014,7 +2022,7 @@ export const createRemoteDaemonProvisioner = (options: {
         try {
           await provePersistentRemoteDaemonAdoption(
             {
-              service: fence.service,
+              service: installedService,
               expectedActiveIdentity: desiredIdentity,
               expectedHealth: {
                 buildId: options.buildId,
@@ -2031,13 +2039,13 @@ export const createRemoteDaemonProvisioner = (options: {
           try {
             if (
               !(await recoveryWouldMutate(
-                fence.service.daemon,
+                installedService.daemon,
                 remoteUid,
               ))
             ) {
-              return forwardDaemon(fence.service.daemon.socket.path)
+              return forwardDaemon(installedService.daemon.socket.path)
             }
-            persistentService = fence.service
+            persistentService = installedService
           } catch (error) {
             if (isStoppedCancellation(error)) throw error
             throw unavailable(options.connection.id)
@@ -2047,13 +2055,13 @@ export const createRemoteDaemonProvisioner = (options: {
           try {
             /* Desired equality and standing safety are deliberately separate:
                only one stable, internally consistent predecessor may upgrade. */
-            await observePersistentRemoteDaemon(fence.service, directRunRemote)
-            persistentService = fence.service
+            await observePersistentRemoteDaemon(installedService, directRunRemote)
+            persistentService = installedService
           } catch (error) {
             if (isStoppedCancellation(error)) throw error
             try {
               await proveRemoteUserServicePrerequisites(
-                fence.service,
+                installedService,
                 directRunRemote,
               )
             } catch (prerequisiteError) {
@@ -2064,19 +2072,19 @@ export const createRemoteDaemonProvisioner = (options: {
             }
             try {
               await proveRemoteUserServiceQuiescent(
-                fence.service,
+                installedService,
                 directRunRemote,
               )
-              persistentService = fence.service
+              persistentService = installedService
             } catch (quiescentError) {
               if (isStoppedCancellation(quiescentError)) throw quiescentError
               try {
                 await proveRemoteUserServiceRestartBackoff(
-                  fence.service,
+                  installedService,
                   directRunRemote,
                 )
                 const custody = await observePersistentActiveCustody(
-                  fence.service.daemon,
+                  installedService.daemon,
                   remoteUid,
                   directRunRemote,
                 )
@@ -2090,12 +2098,12 @@ export const createRemoteDaemonProvisioner = (options: {
                 ) {
                   throw unavailable(options.connection.id)
                 }
-                persistentService = fence.service
+                persistentService = installedService
               } catch (backoffError) {
                 if (isStoppedCancellation(backoffError)) throw backoffError
                 try {
                   const standing = await observePersistentRemoteDaemonStanding(
-                    fence.service,
+                    installedService,
                     directRunRemote,
                   )
                   if (
@@ -2104,13 +2112,13 @@ export const createRemoteDaemonProvisioner = (options: {
                       desiredIdentity,
                     ) ||
                     !(await recoveryWouldMutate(
-                      fence.service.daemon,
+                      installedService.daemon,
                       remoteUid,
                     ))
                   ) {
                     throw unavailable(options.connection.id)
                   }
-                  persistentService = fence.service
+                  persistentService = installedService
                 } catch (standingError) {
                   if (isStoppedCancellation(standingError)) throw standingError
                   throw unavailable(options.connection.id)

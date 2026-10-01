@@ -21,16 +21,26 @@ import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-sea
 
 import {
   createRemoteUserServicePlan,
-  createRemoteUserServicePredecessorPlan,
-  REMOTE_USER_SERVICE_PREDECESSOR,
+  createRemoteUserServicePlanAtRung,
+  identifyInstalledUnit,
+  remoteUserServiceUnitIdentity,
+  UNIT_LADDER,
   proveRemoteUserServiceRestartBackoff,
   proveRemoteUserService,
   proveRemoteUserServiceDuringUnitUpgrade,
   proveRemoteUserServiceQuiescent,
   proveRemoteUserServicePrerequisites,
+  RemoteUserServicePrerequisiteFailure,
   remoteUserServiceInstallCommand,
 } from "./remote-user-service"
 import { emptyStateDocument } from "../state/state-document"
+
+const NEW_UNIT = { replacing: "nothing", reloadManager: false } as const
+
+const installedUnitAnswer = (plan: ReturnType<typeof createRemoteUserServicePlan>): string => {
+  const identity = remoteUserServiceUnitIdentity(plan)
+  return `${identity.digest} ${identity.bytes}\n`
+}
 
 const run = async (
   argv: readonly string[],
@@ -117,16 +127,35 @@ describe("remote systemd-user service plan", () => {
     expect(plan.service.unitText).toContain("\nRestart=always\n")
   })
 
-  test("renders, byte for byte, the unit every persistent devbox already holds", () => {
-    const plan = createRemoteUserServicePlan({
-      remoteUid: "1000",
-      remoteHome: "/home/brian",
-      machineId: "brian@dev.internal",
-    })
-
-    expect(createHash("sha256").update(plan.service.unitText).digest("hex")).toBe(
-      "1a0e4058b9a72250f987fcbe6a50d90b0beadbaf558ecaf91dfa86f3166ba0a0",
+  test.each([
+    ["before-oom-containment-v1", "7349da1b2cd527b40bd92aa80b4cb420a77ffac9b2851de30dea4181489beb8c"],
+    ["before-station-rename-v1", "1a0e4058b9a72250f987fcbe6a50d90b0beadbaf558ecaf91dfa86f3166ba0a0"],
+    ["current", "e380705eb64461bcff2f708ca5a8b4bbfa1a2ba57dcb51af3715c65b9ee0b878"],
+  ] as const)("the %s rung renders, byte for byte, the unit it shipped", (name, digest) => {
+    const plan = createRemoteUserServicePlanAtRung(
+      { remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal" },
+      name,
     )
+
+    expect(createHash("sha256").update(plan.service.unitText).digest("hex")).toBe(digest)
+  })
+
+  test("only the current rung launches with the station spelling", () => {
+    const account = { remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal" }
+    const state = "/home/brian/.local/share/dev.michiadas.tend/state"
+
+    expect(createRemoteUserServicePlan(account).daemon.process.argv).toContain("--stations-directory")
+    expect(createRemoteUserServicePlan(account).service.unitText).toContain(`"--stations-directory" "${state}/hosted-stations"`)
+    for (const name of ["before-oom-containment-v1", "before-station-rename-v1"] as const) {
+      const plan = createRemoteUserServicePlanAtRung(account, name)
+      expect(plan.service.unitText).toContain(`"--contexts-directory" "${state}/contexts"`)
+      expect(plan.daemon.process.argv).not.toContain("--stations-directory")
+    }
+    expect(UNIT_LADDER.map((rung) => [rung.name, rung.launchFloor])).toEqual([
+      ["before-oom-containment-v1", "0.0.0"],
+      ["before-station-rename-v1", "0.0.0"],
+      ["current", "0.0.1-alpha.59"],
+    ])
   })
 
   test("systemd signals only the daemon; the daemon's drain owns its children", () => {
@@ -343,16 +372,12 @@ state /home/brian/.local/share/dev.michiadas.tend/state
     expect(plan.preflight.unit).toEqual([
       "/bin/sh",
       "-c",
-      expect.stringContaining(
-        '[ "$(file_digest "$unit")" = "$expected_digest" ]',
-      ),
+      expect.stringContaining('digest=$(file_digest "$unit")'),
       "tend-user-service-unit-proof",
       "/srv/tend-user",
       "/srv/tend-user/.config/systemd/user",
       "/srv/tend-user/.config/systemd/user/dev.michiadas.tend.daemon.service",
       "1000",
-      expect.stringMatching(/^[0-9a-f]{64}$/),
-      String(Buffer.byteLength(plan.service.unitText)),
     ])
     expect(plan.lifecycle).toEqual({
       daemonReload: [
@@ -437,6 +462,9 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         if (argv === plan.preflight.linger) {
           return { exitCode: 0, stdout: "yes\n", stderr: "" }
         }
+        if (argv === plan.preflight.unit) {
+          return { exitCode: 0, stdout: installedUnitAnswer(plan), stderr: "" }
+        }
         return {
           exitCode: 0,
           stdout: "ignored manager output",
@@ -449,6 +477,66 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       plan.preflight.manager,
       plan.preflight.unit,
     ])
+  })
+
+  const answeringUnit = (unitAnswer: string) =>
+    async (argv: readonly string[]) => {
+      if (argv[0] === "loginctl") return { exitCode: 0, stdout: "yes\n", stderr: "" }
+      if (argv[3] === "tend-user-service-unit-proof") {
+        return { exitCode: 0, stdout: unitAnswer, stderr: "" }
+      }
+      return { exitCode: 0, stdout: "", stderr: "" }
+    }
+
+  test.each(UNIT_LADDER.map((rung) => rung.name))(
+    "an installed %s unit is recognised as its rung",
+    async (name) => {
+      const account = { remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal" }
+      const installed = createRemoteUserServicePlanAtRung(account, name)
+
+      const recognised = await identifyInstalledUnit(
+        createRemoteUserServicePlan(account),
+        answeringUnit(installedUnitAnswer(installed)),
+      )
+
+      expect(recognised.rung).toBe(name)
+      expect(recognised.daemon.process.argv).toEqual(installed.daemon.process.argv)
+    },
+  )
+
+  test("a unit no rung renders is refused by its digest", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/home/brian",
+      machineId: "brian@dev.internal",
+    })
+    const foreign = `${"e".repeat(64)} ${Buffer.byteLength(plan.service.unitText)}\n`
+
+    const refusal = await identifyInstalledUnit(plan, answeringUnit(foreign)).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+
+    expect(refusal).toBeInstanceOf(RemoteUserServicePrerequisiteFailure)
+    expect((refusal as RemoteUserServicePrerequisiteFailure).check).toBe("unit")
+    expect((refusal as RemoteUserServicePrerequisiteFailure).refusal).toEqual({
+      check: "unit",
+      unit: "unknown",
+      digest: "e".repeat(64),
+    })
+    expect((refusal as Error).message).toContain(`unknown unit ${"e".repeat(64)}`)
+  })
+
+  test("a plan's prerequisites refuse an older rung by name", async () => {
+    const account = { remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal" }
+    const older = createRemoteUserServicePlanAtRung(account, "before-station-rename-v1")
+
+    await expect(
+      proveRemoteUserServicePrerequisites(
+        createRemoteUserServicePlan(account),
+        answeringUnit(installedUnitAnswer(older)),
+      ),
+    ).rejects.toThrow("the installed user unit is before-station-rename-v1, not current")
   })
 
   test.each([
@@ -574,9 +662,19 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         Buffer.byteLength(plan.service.unitText),
       )
       await writeFile(plan.service.unitPath, changedUnitText)
-      await expect(run(plan.preflight.unit, "")).resolves.toMatchObject({
-        exitCode: 1,
+      const changedDigest = createHash("sha256").update(changedUnitText).digest("hex")
+      await expect(run(plan.preflight.unit, "")).resolves.toEqual({
+        exitCode: 0,
+        stdout: `${changedDigest} ${Buffer.byteLength(changedUnitText)}\n`,
+        stderr: "",
       })
+      await expect(
+        identifyInstalledUnit(plan, async (argv) => {
+          if (argv[0] === "loginctl") return { exitCode: 0, stdout: "yes\n", stderr: "" }
+          if (argv === plan.preflight.unit) return run(argv, "")
+          return { exitCode: 0, stdout: "", stderr: "" }
+        }),
+      ).rejects.toThrow(`unknown unit ${changedDigest}`)
       await writeFile(plan.service.unitPath, plan.service.unitText, {
         mode: 0o600,
       })
@@ -1052,7 +1150,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         remoteHome,
         machineId: "brian@dev.internal",
       })
-      const install = remoteUserServiceInstallCommand(plan, "a".repeat(32))
+      const install = remoteUserServiceInstallCommand(plan, "a".repeat(32), NEW_UNIT)
 
       await expect(run(install, plan.service.unitText)).resolves.toEqual({
         exitCode: 0,
@@ -1074,7 +1172,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
 
       await expect(
         run(
-          remoteUserServiceInstallCommand(plan, "b".repeat(32)),
+          remoteUserServiceInstallCommand(plan, "b".repeat(32), NEW_UNIT),
           plan.service.unitText,
         ),
       ).resolves.toEqual({ exitCode: 0, stdout: "", stderr: "" })
@@ -1089,7 +1187,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await writeFile(foreignPlan.service.unitPath, "foreign\n", { mode: 0o600 })
       await expect(
         run(
-          remoteUserServiceInstallCommand(foreignPlan, "c".repeat(32)),
+          remoteUserServiceInstallCommand(foreignPlan, "c".repeat(32), NEW_UNIT),
           foreignPlan.service.unitText,
         ),
       ).resolves.toMatchObject({ exitCode: 1 })
@@ -1107,7 +1205,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await symlink(target, linkedPlan.service.unitPath)
       await expect(
         run(
-          remoteUserServiceInstallCommand(linkedPlan, "d".repeat(32)),
+          remoteUserServiceInstallCommand(linkedPlan, "d".repeat(32), NEW_UNIT),
           linkedPlan.service.unitText,
         ),
       ).resolves.toMatchObject({ exitCode: 1 })
@@ -1125,7 +1223,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await writeFile(occupiedTarget, "occupied\n", { mode: 0o600 })
       await symlink(occupiedTarget, occupiedStage)
       const occupied = await run(
-        remoteUserServiceInstallCommand(occupiedPlan, occupiedToken),
+        remoteUserServiceInstallCommand(occupiedPlan, occupiedToken, NEW_UNIT),
         occupiedPlan.service.unitText,
       )
       // Shells disagree on the status of a refused noclobber redirection.
@@ -1149,7 +1247,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await chmod(wrongModePlan.service.unitPath, 0o644)
       await expect(
         run(
-          remoteUserServiceInstallCommand(wrongModePlan, "f".repeat(32)),
+          remoteUserServiceInstallCommand(wrongModePlan, "f".repeat(32), NEW_UNIT),
           wrongModePlan.service.unitText,
         ),
       ).resolves.toMatchObject({ exitCode: 1 })
@@ -1172,7 +1270,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await link(hardLinkedPlan.service.unitPath, secondLink)
       await expect(
         run(
-          remoteUserServiceInstallCommand(hardLinkedPlan, "1".repeat(32)),
+          remoteUserServiceInstallCommand(hardLinkedPlan, "1".repeat(32), NEW_UNIT),
           hardLinkedPlan.service.unitText,
         ),
       ).resolves.toMatchObject({ exitCode: 1 })
@@ -1191,7 +1289,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await symlink(configTarget, join(linkedParentHome, ".config"))
       await expect(
         run(
-          remoteUserServiceInstallCommand(linkedParentPlan, "2".repeat(32)),
+          remoteUserServiceInstallCommand(linkedParentPlan, "2".repeat(32), NEW_UNIT),
           linkedParentPlan.service.unitText,
         ),
       ).resolves.toMatchObject({ exitCode: 1 })
@@ -1215,13 +1313,13 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       remoteHome,
       machineId: "brian@dev.internal",
     })
-    const predecessor = createRemoteUserServicePredecessorPlan(
+    const predecessor = createRemoteUserServicePlanAtRung(
       {
         remoteUid: uid,
         remoteHome,
         machineId: "brian@dev.internal",
       },
-      REMOTE_USER_SERVICE_PREDECESSOR,
+      "before-oom-containment-v1",
     )
 
     try {
@@ -1233,7 +1331,8 @@ state /home/brian/.local/share/dev.michiadas.tend/state
 
       const upgraded = await run(
         remoteUserServiceInstallCommand(plan, "3".repeat(32), {
-          replacePredecessor: REMOTE_USER_SERVICE_PREDECESSOR,
+          replacing: "before-oom-containment-v1",
+          reloadManager: false,
         }),
         plan.service.unitText,
       )
@@ -1248,7 +1347,8 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await expect(
         run(
           remoteUserServiceInstallCommand(plan, "4".repeat(32), {
-            replacePredecessor: REMOTE_USER_SERVICE_PREDECESSOR,
+            replacing: "before-oom-containment-v1",
+            reloadManager: false,
           }),
           plan.service.unitText,
         ),
@@ -1264,13 +1364,75 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await expect(
         run(
           remoteUserServiceInstallCommand(plan, "5".repeat(32), {
-            replacePredecessor: REMOTE_USER_SERVICE_PREDECESSOR,
+            replacing: "before-oom-containment-v1",
+            reloadManager: false,
           }),
           plan.service.unitText,
         ),
       ).resolves.toMatchObject({ exitCode: 1 })
       expect(await readFile(plan.service.unitPath, "utf8")).toBe(foreign)
       expect((await stat(plan.service.unitPath)).ino).toBe(foreignInode)
+    } finally {
+      await rm(remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("the same installation moves a unit up the ladder and back down", async () => {
+    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-ladder-"))
+    const account = {
+      remoteUid: String((await stat(remoteHome)).uid),
+      remoteHome,
+      machineId: "brian@dev.internal",
+    }
+    const older = createRemoteUserServicePlanAtRung(account, "before-station-rename-v1")
+    const current = createRemoteUserServicePlan(account)
+
+    try {
+      await mkdir(current.service.unitDirectory, { recursive: true, mode: 0o700 })
+      await writeFile(current.service.unitPath, older.service.unitText, { mode: 0o600 })
+
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(current, "7".repeat(32), {
+            replacing: "before-station-rename-v1",
+            reloadManager: false,
+          }),
+          current.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 0 })
+      expect(await readFile(current.service.unitPath, "utf8")).toBe(current.service.unitText)
+
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(older, "8".repeat(32), {
+            replacing: "current",
+            reloadManager: false,
+          }),
+          older.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 0 })
+      expect(await readFile(current.service.unitPath, "utf8")).toBe(older.service.unitText)
+
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(older, "9".repeat(32), {
+            replacing: "before-oom-containment-v1",
+            reloadManager: false,
+          }),
+          older.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 0 })
+      await writeFile(current.service.unitPath, current.service.unitText, { mode: 0o600 })
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(older, "a".repeat(32), {
+            replacing: "before-oom-containment-v1",
+            reloadManager: false,
+          }),
+          older.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 1 })
+      expect(await readFile(current.service.unitPath, "utf8")).toBe(current.service.unitText)
     } finally {
       await rm(remoteHome, { recursive: true, force: true })
     }
@@ -1297,7 +1459,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
     try {
       await expect(
         run(
-          remoteUserServiceInstallCommand(plan, token),
+          remoteUserServiceInstallCommand(plan, token, NEW_UNIT),
           plan.service.unitText,
           {
             ...process.env,
@@ -1336,7 +1498,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
     try {
       await expect(
         run(
-          remoteUserServiceInstallCommand(plan, "5".repeat(32)),
+          remoteUserServiceInstallCommand(plan, "5".repeat(32), NEW_UNIT),
           plan.service.unitText,
           env,
         ),
@@ -1347,7 +1509,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
 
       await expect(
         run(
-          remoteUserServiceInstallCommand(plan, "6".repeat(32)),
+          remoteUserServiceInstallCommand(plan, "6".repeat(32), NEW_UNIT),
           plan.service.unitText,
           env,
         ),
@@ -1380,7 +1542,7 @@ exit 143
 `,
       { mode: 0o700 },
     )
-    const command = remoteUserServiceInstallCommand(plan, token)
+    const command = remoteUserServiceInstallCommand(plan, token, NEW_UNIT)
     const child = spawn(command[0]!, command.slice(1), {
       stdio: ["pipe", "ignore", "ignore"],
       env: {

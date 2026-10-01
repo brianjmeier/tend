@@ -3,7 +3,8 @@
 import { createHash } from "node:crypto"
 
 import {
-  createRemoteDaemonPlan,
+  createRemoteDaemonPlanLaunchedAs,
+  type RemoteDaemonLaunchSpelling,
   type RemoteDaemonPlan,
 } from "./remote-daemon-plan"
 import { remoteUserCommand, type SshCommandResult } from "./machine-ssh"
@@ -14,10 +15,46 @@ import {
 } from "./remote-state-migration-contract"
 
 const UNIT_NAME = "dev.michiadas.tend.daemon.service"
-export const REMOTE_USER_SERVICE_PREDECESSOR =
-  "before-oom-containment-v1" as const
-export type RemoteUserServicePredecessor =
-  typeof REMOTE_USER_SERVICE_PREDECESSOR
+
+export type UnitRung = Readonly<{
+  name: string
+  launch: RemoteDaemonLaunchSpelling
+  oomPolicy: "unset" | "continue"
+  /** The oldest build that accepts this rung's launch argv. */
+  launchFloor: string
+}>
+
+/** Every unit a build ever installed, oldest first. A rung's bytes never
+ *  change once it ships: an installed unit is recognised by hashing it
+ *  against each rung's render. */
+export const UNIT_LADDER = [
+  {
+    name: "before-oom-containment-v1",
+    launch: "contexts-directory",
+    oomPolicy: "unset",
+    launchFloor: "0.0.0",
+  },
+  {
+    name: "before-station-rename-v1",
+    launch: "contexts-directory",
+    oomPolicy: "continue",
+    launchFloor: "0.0.0",
+  },
+  {
+    name: "current",
+    launch: "stations-directory",
+    oomPolicy: "continue",
+    launchFloor: "0.0.1-alpha.59",
+  },
+] as const satisfies readonly UnitRung[]
+
+export type UnitRungName = (typeof UNIT_LADDER)[number]["name"]
+
+export const unitRungPosition = (name: UnitRungName): number =>
+  UNIT_LADDER.findIndex((rung) => rung.name === name)
+
+export const unitRungNamed = (name: UnitRungName): UnitRung =>
+  UNIT_LADDER[unitRungPosition(name)]!
 const PREPARE_RUNTIME_DIRECTORY =
   'set -eu; runtime=$1; uid=$2; ' +
   'if [ ! -e "$runtime" ] && [ ! -L "$runtime" ]; then umask 077; mkdir -- "$runtime"; fi; ' +
@@ -42,15 +79,13 @@ const VALIDATE_MIGRATION_AUTHORITY =
   '[ "$(file_size "$receipt")" = "$receipt_bytes" ]; [ "$(file_digest "$receipt")" = "$receipt_digest" ]; ' +
   '[ "$(file_size "$marker")" = "$marker_bytes" ]; [ "$(file_digest "$marker")" = "$marker_digest" ]; ' +
   '[ "$(file_size "$document")" -gt 0 ]'
-const VALIDATE_USER_SERVICE_UNIT = `
+const READ_USER_SERVICE_UNIT = `
 set -eu
 set -f
 home=$1
 unit_directory=$2
 unit=$3
 uid=$4
-expected_digest=$5
-expected_bytes=$6
 config_directory="$home/.config"
 systemd_directory="$config_directory/systemd"
 [ "$unit_directory" = "$systemd_directory/user" ]
@@ -96,8 +131,9 @@ done
 [ "$(file_uid "$unit")" = "$uid" ]
 [ "$(file_mode "$unit")" = 600 ]
 [ "$(file_links "$unit")" = 1 ]
-[ "$(file_size "$unit")" = "$expected_bytes" ]
-[ "$(file_digest "$unit")" = "$expected_digest" ]
+digest=$(file_digest "$unit")
+bytes=$(file_size "$unit")
+printf '%s %s\\n' "$digest" "$bytes"
 `
 
 const INSTALL_USER_SERVICE = `set -eu
@@ -303,6 +339,8 @@ const userServiceUnitIdentity = (unitText: string) => ({
 })
 
 export type RemoteUserServicePlan = Readonly<{
+  rung: UnitRungName
+  account: RemoteUserServicePlanInput
   daemon: RemoteDaemonPlan
   owner: Readonly<{
     uid: string
@@ -341,10 +379,6 @@ export type RemoteUserServicePlan = Readonly<{
   }>
 }>
 
-type RemoteUserServiceUnitVariant =
-  | "current"
-  | RemoteUserServicePredecessor
-
 /* `KillMode=process` is deliberate (CS-04): systemd signals the daemon
    alone and the daemon's drain stops the children it owns (pi) within
    `TimeoutStopSec`; the next boot rests and revives their records
@@ -361,7 +395,7 @@ const renderRemoteUserServiceUnit = (
     runtimePreparation: readonly string[]
     legacyFencePreparation: readonly string[]
   }>,
-  variant: RemoteUserServiceUnitVariant,
+  rung: UnitRung,
 ): string => `[Unit]
 Description=Tend remote daemon
 StartLimitIntervalSec=0
@@ -375,7 +409,7 @@ ExecStartPre=${input.legacyFencePreparation.map(systemdWord).join(" ")}
 ExecStart=${input.daemon.process.launcherArgv.map(systemdWord).join(" ")}
 WorkingDirectory=${input.ownerHome}
 Restart=always
-${variant === "current" ? "OOMPolicy=continue\n" : ""}RestartSec=2s
+${rung.oomPolicy === "continue" ? "OOMPolicy=continue\n" : ""}RestartSec=2s
 TimeoutStopSec=15s
 KillMode=process
 UMask=0077
@@ -384,34 +418,33 @@ UMask=0077
 WantedBy=default.target
 `
 
+export const remoteUserServiceUnitIdentity = (
+  plan: RemoteUserServicePlan,
+): Readonly<{ digest: string; bytes: string }> =>
+  userServiceUnitIdentity(plan.service.unitText)
+
+/** `replacing` names the rung whose exact bytes may be replaced in place;
+ *  `"nothing"` publishes only where no unit stands. */
+export type UnitPublication = Readonly<{
+  replacing: UnitRungName | "nothing"
+  reloadManager: boolean
+}>
+
 export const remoteUserServiceInstallCommand = (
   plan: RemoteUserServicePlan,
   token: string,
-  options?: Readonly<{
-    replacePredecessor?: RemoteUserServicePredecessor
-    reloadManager?: boolean
-  }>,
+  publication: UnitPublication,
 ): readonly string[] => {
   if (!/^[0-9a-f]{32}$/.test(token)) {
     throw new Error("The remote user service installation was refused.")
   }
   const unitIdentity = userServiceUnitIdentity(plan.service.unitText)
   const predecessorIdentity =
-    options?.replacePredecessor === REMOTE_USER_SERVICE_PREDECESSOR
-      ? userServiceUnitIdentity(
-          renderRemoteUserServiceUnit(
-            {
-              daemon: plan.daemon,
-              ownerHome: plan.owner.home,
-              migrationReceiptPath: plan.service.migrationReceipt.path,
-              receiptValidation: plan.service.migrationReceipt.validation,
-              runtimePreparation: plan.service.runtimePreparation,
-              legacyFencePreparation: plan.service.legacyFencePreparation,
-            },
-            REMOTE_USER_SERVICE_PREDECESSOR,
-          ),
+    publication.replacing === "nothing"
+      ? { digest: "none", bytes: "0" }
+      : remoteUserServiceUnitIdentity(
+          createRemoteUserServicePlanAtRung(plan.account, publication.replacing),
         )
-      : undefined
   return [
     "sh",
     "-c",
@@ -424,41 +457,103 @@ export const remoteUserServiceInstallCommand = (
     unitIdentity.digest,
     unitIdentity.bytes,
     token,
-    predecessorIdentity?.digest ?? "none",
-    predecessorIdentity?.bytes ?? "0",
-    ...(options?.reloadManager === true ? plan.lifecycle.daemonReload : []),
+    predecessorIdentity.digest,
+    predecessorIdentity.bytes,
+    ...(publication.reloadManager ? plan.lifecycle.daemonReload : []),
   ]
 }
 
-const PREREQUISITE_REFUSALS = {
-  linger: "systemd lingering is not enabled for the remote user.",
-  manager: "the systemd user manager did not answer.",
-  unit: "the installed user unit is not the one this build renders.",
-} as const
+export type RemoteUserServicePrerequisiteRefusal =
+  | Readonly<{ check: "linger" }>
+  | Readonly<{ check: "manager" }>
+  | Readonly<{ check: "unit"; unit: "unreadable" }>
+  | Readonly<{ check: "unit"; unit: "unknown"; digest: string }>
+  | Readonly<{
+      check: "unit"
+      unit: "other-rung"
+      installed: UnitRungName
+      expected: UnitRungName
+    }>
+
+const describePrerequisiteRefusal = (
+  refusal: RemoteUserServicePrerequisiteRefusal,
+): string => {
+  if (refusal.check === "linger") {
+    return "systemd lingering is not enabled for the remote user."
+  }
+  if (refusal.check === "manager") {
+    return "the systemd user manager did not answer."
+  }
+  if (refusal.unit === "unreadable") {
+    return "the installed user unit is missing or not privately owned."
+  }
+  if (refusal.unit === "unknown") return `unknown unit ${refusal.digest}.`
+  return `the installed user unit is ${refusal.installed}, not ${refusal.expected}.`
+}
 
 export class RemoteUserServicePrerequisiteFailure extends Error {
   readonly name = "RemoteUserServicePrerequisiteFailure"
+  readonly check: RemoteUserServicePrerequisiteRefusal["check"]
 
-  constructor(readonly check: "linger" | "manager" | "unit") {
-    super(`The remote user service prerequisites were refused: ${PREREQUISITE_REFUSALS[check]}`)
+  constructor(readonly refusal: RemoteUserServicePrerequisiteRefusal) {
+    super(
+      `The remote user service prerequisites were refused: ${describePrerequisiteRefusal(refusal)}`,
+    )
+    this.check = refusal.check
   }
 }
 
+const INSTALLED_UNIT_ANSWER = /^([0-9a-f]{64}) ([1-9][0-9]*)\n$/
+
+/** Prove linger and the manager, hash the installed unit once, and return
+ *  the plan of the rung whose render it is. */
+export const identifyInstalledUnit = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<RemoteUserServicePlan> => {
+  const linger = await runRemote(plan.preflight.linger)
+  if (linger.exitCode !== 0 || linger.stdout !== "yes\n") {
+    throw new RemoteUserServicePrerequisiteFailure({ check: "linger" })
+  }
+  const manager = await runRemote(plan.preflight.manager)
+  if (manager.exitCode !== 0) {
+    throw new RemoteUserServicePrerequisiteFailure({ check: "manager" })
+  }
+  const unit = await runRemote(plan.preflight.unit)
+  const installed = INSTALLED_UNIT_ANSWER.exec(unit.stdout)
+  if (unit.exitCode !== 0 || installed === null) {
+    throw new RemoteUserServicePrerequisiteFailure({ check: "unit", unit: "unreadable" })
+  }
+  const [, digest, bytes] = installed
+  const recognised = UNIT_LADDER.map((rung) =>
+    createRemoteUserServicePlanAtRung(plan.account, rung.name),
+  ).find((candidate) => {
+    const identity = remoteUserServiceUnitIdentity(candidate)
+    return identity.digest === digest && identity.bytes === bytes
+  })
+  if (recognised === undefined) {
+    throw new RemoteUserServicePrerequisiteFailure({
+      check: "unit",
+      unit: "unknown",
+      digest: digest!,
+    })
+  }
+  return recognised
+}
+
+/** Prove the installed unit is exactly this plan's rung. */
 export const proveRemoteUserServicePrerequisites = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
 ): Promise<void> => {
-  const linger = await runRemote(plan.preflight.linger)
-  if (linger.exitCode !== 0 || linger.stdout !== "yes\n") {
-    throw new RemoteUserServicePrerequisiteFailure("linger")
-  }
-  const manager = await runRemote(plan.preflight.manager)
-  if (manager.exitCode !== 0) {
-    throw new RemoteUserServicePrerequisiteFailure("manager")
-  }
-  const unit = await runRemote(plan.preflight.unit)
-  if (unit.exitCode !== 0) {
-    throw new RemoteUserServicePrerequisiteFailure("unit")
+  const installed = await identifyInstalledUnit(plan, runRemote)
+  if (installed.rung !== plan.rung) {
+    throw new RemoteUserServicePrerequisiteFailure({
+      check: "unit",
+      unit: "other-rung",
+      installed: installed.rung,
+      expected: plan.rung,
+    })
   }
 }
 
@@ -591,17 +686,21 @@ type RemoteUserServicePlanInput = Readonly<{
   readonly machineId: string
 }>
 
-const createRemoteUserServicePlanForVariant = (
+export const createRemoteUserServicePlanAtRung = (
   input: RemoteUserServicePlanInput,
-  unitVariant: RemoteUserServiceUnitVariant,
+  rungName: UnitRungName,
 ): RemoteUserServicePlan => {
+  const rung = unitRungNamed(rungName)
   let daemon: RemoteDaemonPlan
   try {
-    daemon = createRemoteDaemonPlan({
-      remoteUid: input.remoteUid,
-      remoteHome: input.remoteHome,
-      machineId: input.machineId,
-    })
+    daemon = createRemoteDaemonPlanLaunchedAs(
+      {
+        remoteUid: input.remoteUid,
+        remoteHome: input.remoteHome,
+        machineId: input.machineId,
+      },
+      rung.launch,
+    )
   } catch {
     throw new Error("The remote user service plan was refused.")
   }
@@ -666,11 +765,16 @@ const createRemoteUserServicePlanForVariant = (
       runtimePreparation,
       legacyFencePreparation,
     },
-    unitVariant,
+    rung,
   )
-  const unitIdentity = userServiceUnitIdentity(unitText)
 
   return {
+    rung: rungName,
+    account: {
+      remoteUid: input.remoteUid,
+      remoteHome: input.remoteHome,
+      machineId: input.machineId,
+    },
     daemon,
     owner: {
       uid: input.remoteUid,
@@ -702,14 +806,12 @@ const createRemoteUserServicePlanForVariant = (
       unit: [
         "/bin/sh",
         "-c",
-        VALIDATE_USER_SERVICE_UNIT,
+        READ_USER_SERVICE_UNIT,
         "tend-user-service-unit-proof",
         input.remoteHome,
         unitDirectory,
         unitPath,
         input.remoteUid,
-        unitIdentity.digest,
-        unitIdentity.bytes,
       ],
     },
     lifecycle: {
@@ -729,11 +831,4 @@ const createRemoteUserServicePlanForVariant = (
 
 export const createRemoteUserServicePlan = (
   input: RemoteUserServicePlanInput,
-): RemoteUserServicePlan =>
-  createRemoteUserServicePlanForVariant(input, "current")
-
-export const createRemoteUserServicePredecessorPlan = (
-  input: RemoteUserServicePlanInput,
-  predecessor: RemoteUserServicePredecessor,
-): RemoteUserServicePlan =>
-  createRemoteUserServicePlanForVariant(input, predecessor)
+): RemoteUserServicePlan => createRemoteUserServicePlanAtRung(input, "current")

@@ -41,6 +41,21 @@ Old data is migrated once, where it is opened:
   install (ST-32), on host and remote alike; a remote's own copy matters
   because an older Mac hands it `--contexts-directory <state>/contexts`, which
   it accepts as the alias and finds empty.
+- **Remote launch**: a remote daemon's argv lives in its systemd user unit,
+  and every deploy proves the installed unit byte for byte. The units that
+  ever shipped form a ladder (`UNIT_LADDER` in
+  `machines/remote-user-service.ts`): `before-oom-containment-v1`,
+  `before-station-rename-v1` (`--contexts-directory <state>/contexts`) and
+  `current` (`--stations-directory <state>/hosted-stations`). A deploy hashes
+  the installed unit once, recognises its rung or refuses it by digest, and
+  proves the standing daemon by that rung's argv. A unit that still names
+  `<state>/contexts` boots a new build at `hosted-stations/`
+  (`stationsRootAfterRename`). `bun run upgrade:remote-unit` walks a devbox
+  up the ladder, restarting the daemon when the argv changes and proving a
+  new process of the same build; `--to <rung>` walks it back. Each rung
+  records the oldest build that accepts its argv (`current`:
+  0.0.1-alpha.59), and the tool refuses to put a unit in front of a build
+  older than that.
 - **Readers that stay tolerant** are the ones the daemon cannot migrate:
   the initial-sources receipt (the shell's), the renderer's stored board
   preferences and pending New-station attempts (the browser's), and
@@ -73,7 +88,8 @@ Authored code keeps working for one alpha through deprecated aliases:
 from the SDK rename of 2026-09-21), `access: "context"`, a `tend.context.ts` entry,
 the kit's `useContextView`, the settings key, the daemon's
 `--contexts-directory` flag and the CLI's `--context` option. ST-34 removes
-them once the installed setup has moved (ST-32).
+them once the installed setup has moved (ST-32); the flag stays until no
+devbox holds a unit below `current`.
 
 ## Consequences
 

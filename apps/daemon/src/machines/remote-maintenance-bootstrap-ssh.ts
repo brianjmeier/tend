@@ -505,7 +505,7 @@ export const bootstrapRemoteOverSsh = async (options: {
         )
         await requireSuccess(
           connection,
-          remoteUserServiceInstallCommand(service, token()),
+          remoteUserServiceInstallCommand(service, token(), { replacing: "nothing", reloadManager: false }),
           service.service.unitText,
         )
         await requireSuccess(connection, service.lifecycle.daemonReload)

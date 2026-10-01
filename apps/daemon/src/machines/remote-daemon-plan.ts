@@ -123,12 +123,24 @@ export const remoteDaemonSocketPathForUid = (uid: number): string =>
     },
   }).socket.path
 
-export const createRemoteDaemonPlan = (input: {
+/** How a launch names the hosted stations root: builds before the station
+ *  rename read only `--contexts-directory <state>/contexts`. */
+export type RemoteDaemonLaunchSpelling = "stations-directory" | "contexts-directory"
+
+type RemoteDaemonPlanInput = {
   readonly remoteUid: string
   readonly machineId: string
   readonly remoteRoot?: string
   readonly remoteHome?: string
-}): RemoteDaemonPlan => {
+}
+
+export const createRemoteDaemonPlan = (input: RemoteDaemonPlanInput): RemoteDaemonPlan =>
+  createRemoteDaemonPlanLaunchedAs(input, "stations-directory")
+
+export const createRemoteDaemonPlanLaunchedAs = (
+  input: RemoteDaemonPlanInput,
+  spelling: RemoteDaemonLaunchSpelling,
+): RemoteDaemonPlan => {
   if (
     !isRemoteMachineId(input.machineId) ||
     (input.remoteRoot !== undefined && input.remoteHome !== undefined)
@@ -155,8 +167,9 @@ export const createRemoteDaemonPlan = (input: {
     ...(layout.stateDirectory === layout.runtimeDirectory
       ? []
       : ["--state-directory", layout.stateDirectory]),
-    "--contexts-directory",
-    `${layout.stateDirectory}/contexts`,
+    ...(spelling === "stations-directory"
+      ? ["--stations-directory", layout.stationsPath]
+      : ["--contexts-directory", `${layout.stateDirectory}/contexts`]),
     "--machine-id",
     input.machineId,
     "--artifact-manifest-path",

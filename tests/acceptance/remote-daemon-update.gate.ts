@@ -10,6 +10,7 @@ import { createDaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtim
 import { createRemoteDaemonProvisioner } from "../../apps/daemon/src/machines/machine-provisioner"
 import { deriveArtifactGeneration, describeLinuxArtifact } from "../../apps/daemon/src/machines/artifact-generation"
 import type { SshConnection, SshCommandResult } from "../../apps/daemon/src/machines/machine-ssh"
+import { createRemoteUserServicePlan, remoteUserServiceUnitIdentity } from "../../apps/daemon/src/machines/remote-user-service"
 
 const linux = process.platform === "linux" ? test : test.skip
 const answer = (exitCode: number, stdout = "", stderr = ""): SshCommandResult => ({ exitCode, stdout, stderr })
@@ -70,7 +71,11 @@ const exercise = async (candidateHealth: "exact" | "wrong" | "hold-refused") => 
       if (tag === "tend-recovery-mutation-check") return answer(0)
       if (tag === "tend-recover") return answer(0, "valid\n")
       if (tag === "tend-gc") return answer(0)
-      if (tag === "tend-user-service-runtime" || tag === "tend-user-service-retired-fence" || tag === "tend-user-service-unit-proof" || tag === "tend-daemon-process-receipt") return answer(0)
+      if (tag === "tend-user-service-runtime" || tag === "tend-user-service-retired-fence" || tag === "tend-daemon-process-receipt") return answer(0)
+      if (tag === "tend-user-service-unit-proof") {
+        const unit = remoteUserServiceUnitIdentity(createRemoteUserServicePlan({ remoteUid: uid, remoteHome: home, machineId: "gate@linux.test" }))
+        return answer(0, `${unit.digest} ${unit.bytes}\n`)
+      }
       if (command[0] === "loginctl") return answer(0, "yes\n")
       if (command.includes("show-environment")) return answer(0)
       if (command.includes("--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID")) return answer(0, serviceProof())
