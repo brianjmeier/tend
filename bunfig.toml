@@ -3,4 +3,4 @@
 # a file's own `import "./test-dom"` comes too late for the first file to
 # load React: it would decide, once per process, that no window exists.
 [test]
-preload = ["./packages/renderer/test-support/test-dom.ts"]
+preload = ["./tooling/bun-version-guard.ts", "./packages/renderer/test-support/test-dom.ts"]

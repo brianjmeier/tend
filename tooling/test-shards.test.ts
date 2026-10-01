@@ -345,6 +345,8 @@ test("a Bun older than the minimum refuses the run with both versions named, and
   expect(bunVersionRefusal("1.3.2")).toContain(MINIMUM_BUN_VERSION)
   expect(bunVersionRefusal(MINIMUM_BUN_VERSION)).toBeUndefined()
   expect(bunVersionRefusal("9.0.0")).toBeUndefined()
+  expect(bunVersionRefusal(`${MINIMUM_BUN_VERSION}-canary.5`)).toBeUndefined()
+  expect(bunVersionRefusal("1.3.9-canary.1")).toContain("1.3.9-canary.1")
 })
 
 test("the minimum Bun is the version every workflow pins", async () => {

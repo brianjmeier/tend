@@ -29,18 +29,11 @@
  */
 import { readdir } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
+import { bunVersionRefusal } from "./bun-version"
+
+export { bunVersionRefusal, MINIMUM_BUN_VERSION } from "./bun-version"
 
 export type TargetName = "core" | "contexts" | "machines" | "ui" | "examples" | "gate"
-
-/** The oldest Bun the suite runs on: every workflow pins it, and an older one
- *  lacks APIs the tree relies on (1.3.2 has no CompressionStream), which
- *  surfaces as unrelated timeouts rather than as a missing global. */
-export const MINIMUM_BUN_VERSION = "1.4.2"
-
-export const bunVersionRefusal = (version: string): string | undefined =>
-  Bun.semver.order(version, MINIMUM_BUN_VERSION) < 0
-    ? `bun ${version} is older than ${MINIMUM_BUN_VERSION}, the version CI pins; run the suite on ${MINIMUM_BUN_VERSION} or newer`
-    : undefined
 
 /** A shard-wide stall cap; explicit timeouts on individual tests still win. */
 const SHARD_DEFAULT_TEST_TIMEOUT_MS = 30_000
