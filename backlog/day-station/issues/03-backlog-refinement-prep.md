@@ -109,3 +109,4 @@ through once he agrees in conversation (Post stays for splits, moves and
 planning fields); proposals on one ticket stack; no per-ticket sub-agents yet;
 Start prep picks several projects at once (multi-select menu choice);
 previous/current/next cycles are enough. Others' action points: open.
+Others' action points from grooming: on the presenting agent's board, and, when one maps to a ticket, a proposed comment on that ticket naming the owner (Posted by Brian). Grooming may reassign any ticket to any member, as a proposal he Posts.
