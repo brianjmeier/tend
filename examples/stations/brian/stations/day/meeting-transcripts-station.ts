@@ -1,4 +1,4 @@
-// meeting-transcripts-station.ts — DAY-04 as Day's station runs it: the rows and settings drawn each draw, Brian's Check transcript, Always and Ask first, Workers' answers to each read heard and forgotten, the meetings set to be read every time asked for as they end, and whether a caller is one of Day's readers. context.ts wires these in; the decisions are meeting-transcripts.ts's. Imports meeting-transcripts, meetings-store, lib/*.
+// meeting-transcripts-station.ts — DAY-04 as Day's station runs it: the rows and settings drawn each draw, Brian's Check transcript, Always and Ask first, Workers' answers to each read heard and forgotten, the meetings set to be read every time asked for as they end, and whether a caller is one of Day's readers. station.ts wires these in; the decisions are meeting-transcripts.ts's. Imports meeting-transcripts, meetings-store, lib/*.
 
 import type { delegations } from "./lib/delegate-requests"
 import type { StationIds } from "./lib/meeting-transcript"

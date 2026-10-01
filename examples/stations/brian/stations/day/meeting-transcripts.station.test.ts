@@ -17,7 +17,7 @@ import type { ManagedWork, Tend } from "tend"
 import { requestTestKit } from "tend/testing"
 
 import type { CalendarOccurrence } from "./calendar/occurrence"
-import { createDayContext, type DayDraw, type DaySeams } from "./context"
+import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { DELEGATE } from "./lib/delegate-requests"
 import { NO_ITEMS } from "./lib/published-items"
@@ -56,7 +56,7 @@ const withCalendar = async (occurrences: CalendarOccurrence[]) => {
 
 const harness = () => {
   const draws: DayDraw[] = []
-  const requests = requestTestKit({ contexts: ["day", "backlog", "workers"] })
+  const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
   const tend = {
     draw: async (draw: DayDraw) => { draws.push(draw) },
     manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) },
@@ -70,7 +70,7 @@ const harness = () => {
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
-const dayAt = (now: () => number, seats: Seat[], seams: DaySeams = {}) => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
+const dayAt = (now: () => number, seats: Seat[], seams: DaySeams = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
   now, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: now(), workers: [] }), sleep: never, seats: async () => seats, ...seams,
 })
 
