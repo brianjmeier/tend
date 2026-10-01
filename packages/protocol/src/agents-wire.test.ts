@@ -16,7 +16,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       local: false,
       default: { program: "codex", effort: "high", token: "leak" },
       fallback: [{ program: "claude-code", account: "work" }],
-      handoff: "compact-on-target",
+      handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
       home: "/Users/brian",
       stations: [{
         stationId: "workers",
@@ -24,7 +24,6 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
         declared: "pi",
         override: { model: { provider: "litellm", modelId: "sol", key: "x" } },
         effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
-        ladder: [{ program: "pi", effort: "xhigh", token: "leak" }],
         programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog, path: "/bin/pi" }],
       }],
       accounts: [{ program: "claude-code", name: "work", state: "signed-in", home: "/x", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } }],
@@ -38,14 +37,13 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       local: false,
       default: { program: "codex", effort: "high" },
       fallback: [{ program: "claude-code", account: "work" }],
-      handoff: "compact-on-target",
+      handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
       stations: [{
         stationId: "workers",
         title: "Workers",
         declared: "pi",
         override: { model: { provider: "litellm", modelId: "sol" } },
         effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
-        ladder: [{ program: "pi", effort: "xhigh" }],
         programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog }],
       }],
       accounts: [{ program: "claude-code", name: "work", state: "signed-in", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } }],
@@ -55,12 +53,9 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
 })
 
 test("a policy listing that is not the shape is refused", () => {
-  const host = { machine: "local", local: true, fallback: [], handoff: "compact-on-target", stations: [], accounts: [] }
+  const host = { machine: "local", local: true, fallback: [], handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }, stations: [], accounts: [] }
   expect(() => decodeAgentPolicyListing({ hosts: [host] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, default: { effort: "high" } }], unreachable: [] })).toThrow("The agents answer was refused.")
-  const station = { stationId: "workers", title: "Workers", declared: "pi", programs: [] }
-  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, stations: [station] }], unreachable: [] })).toThrow("The agents answer was refused.")
-  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, stations: [{ ...station, ladder: [{ effort: "high" }] }] }], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, accounts: [{ program: "codex", name: "own", state: "asleep" }] }], unreachable: [] }))
     .toThrow("The agents answer was refused.")
 })
@@ -85,10 +80,10 @@ test("a sign-in start carries its key and address; its status is one of three", 
 
 test("a station's program keeps the efforts it accepts, and a choice may name a model by its bare id", () => {
   const host = {
-    machine: "local", local: true, handoff: "compact-on-target", accounts: [],
+    machine: "local", local: true, handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }, accounts: [],
     default: { program: "claude-code", model: { modelId: "claude-opus-5-5" } },
     fallback: [],
-    stations: [{ stationId: "workers", title: "Workers", declared: "codex", ladder: [], programs: [
+    stations: [{ stationId: "workers", title: "Workers", declared: "codex", programs: [
       { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["low", "high"], catalog: null },
     ] }],
   }

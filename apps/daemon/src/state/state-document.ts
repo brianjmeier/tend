@@ -46,8 +46,8 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import { MESSAGE_DELIVERIES, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageDelivery, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeFallbackRules, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { MESSAGE_DELIVERIES, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageDelivery, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type FallbackRules, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
@@ -498,12 +498,13 @@ export type StationDefaults = {
 }
 
 /** The daemon's agent policy: the Tend-wide default choice, the fallback
- *  ladder walked when a choice is exhausted — over every station's own,
- *  when written — and the handoff strategy a switch runs, by its id. */
+ *  ladder walked when a choice is exhausted, the handoff strategy a switch
+ *  runs, by its id, and the fallback's rules. */
 export type AgentPolicyRecord = {
   default?: AgentChoice
   fallback?: AgentChoice[]
   handoff?: string
+  rules?: FallbackRules
 }
 
 /** One declared action as the board lists it (ledger 177): its route name,
@@ -1724,7 +1725,7 @@ const decodePendingVersion = (
 
 export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["default", "fallback", "handoff"], where)
+  expectKeys(value, [], ["default", "fallback", "handoff", "rules"], where)
   if (Object.hasOwn(value, "fallback") && !Array.isArray(value.fallback)) refuse(`${where}.fallback must be an array`)
   return {
     ...(Object.hasOwn(value, "default") ? { default: decodeAgentChoice(value.default, `${where}.default`, refuse) } : {}),
@@ -1732,6 +1733,7 @@ export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRec
       ? { fallback: (value.fallback as unknown[]).map((entry, index) => decodeAgentChoice(entry, `${where}.fallback[${index}]`, refuse)) }
       : {}),
     ...(Object.hasOwn(value, "handoff") ? { handoff: expectString(value.handoff, `${where}.handoff`) } : {}),
+    ...(Object.hasOwn(value, "rules") ? { rules: decodeFallbackRules(value.rules, `${where}.rules`, refuse) } : {}),
   }
 }
 

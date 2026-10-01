@@ -14,7 +14,7 @@ import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { CONVERSATION_RETIRED_MAX, isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
-import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, compactOnTarget, type AgentChoice, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
+import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, type AgentChoice, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
 import { claudeCode, claudeProjectSlug, claudeSessionFileOf, codex, opencode, pi, piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgent, fakeAgentTransport, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
 import type { Report } from "../runtime/report"
@@ -3403,7 +3403,6 @@ describe("configured agent launch storage", () => {
       accounts: { ...accounts, markExhausted: async () => {}, exhaustedAt: () => [] },
       programOf: () => undefined,
       strategies: () => [],
-      ladderOf: () => [],
     }
     const { host, writer } = await world({ policy, spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const program: AgentProgram = {
@@ -7572,7 +7571,6 @@ describe("a usage limit", () => {
 
   const policyOf = (programs: readonly AgentProgram[], strategies: readonly HandoffStrategy[] = []) => {
     const marks: ExhaustionEntry[] = []
-    const setup: { ladder: readonly AgentChoice[] } = { ladder: [] }
     const policy: ConversationPolicy = {
       accounts: {
         markExhausted: async (program, account, exhaustion) => { marks.push({ program, account: account ?? "own", ...exhaustion }) },
@@ -7581,9 +7579,8 @@ describe("a usage limit", () => {
       },
       programOf: (_stationId, programId) => programs.find(program => program.id === programId),
       strategies: () => strategies,
-      ladderOf: () => setup.ladder,
     }
-    return { policy, marks, setup }
+    return { policy, marks }
   }
 
   /** The host's clock and waits, both turned by hand: it reads `startsAt`
@@ -7911,48 +7908,41 @@ describe("a usage limit", () => {
     await host.rest(id)
   })
 
-  test("a station whose setup declares a ladder walks it when Settings writes none", async () => {
+  test("with no ladder written there is no fallback, and a ladder written in Settings later takes effect at the next limit", async () => {
     const source = limitedAgent("fake-a", SPENT)
-    const { policy, setup } = policyOf([source, plainAgent("fake-b")])
-    setup.ladder = [{ program: "fake-a" }, { program: "fake-b" }]
+    const { policy } = policyOf([source, plainAgent("fake-b")])
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
-    const { id } = await spawnSettled(host, writer, { displayName: "Declared", program: source }, "first attempt")
-    await host.prompt(id, { message: CUE })
-    await sessionLinesOf(writer, id, "fake-b", 5)
-    expect(runOf(writer, id).program).toBe("fake-b")
-    await settledAfterMove(host, writer, id, "after the move")
-    await host.rest(id)
-  }, 20_000)
-
-  test("a ladder written in Settings stands over the one the setup declares", async () => {
-    const source = limitedAgent("fake-a", SPENT)
-    const { policy, setup } = policyOf([source, plainAgent("fake-b"), plainAgent("fake-c")])
-    setup.ladder = [{ program: "fake-b" }]
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
-    await governedBy(writer, [{ program: "fake-c" }])
-    const { id } = await spawnSettled(host, writer, { displayName: "Written", program: source }, "first attempt")
-    await host.prompt(id, { message: CUE })
-    await sessionLinesOf(writer, id, "fake-c", 5)
-    expect(runOf(writer, id).program).toBe("fake-c")
-    await settledAfterMove(host, writer, id, "after the move")
-    await host.rest(id)
-  }, 20_000)
-
-  test("with no ladder written or declared there is no fallback, and a ladder the setup declares later takes effect at the next limit", async () => {
-    const source = limitedAgent("fake-a", SPENT)
-    const { policy, setup } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
-    await governedBy(writer, [])
     const { id } = await spawnSettled(host, writer, { displayName: "Unladdered", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
     await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no fallback agent is left")), "the stranded note")
     expect(runOf(writer, id).program).toBe("fake-a")
 
-    setup.ladder = [{ program: "fake-b" }]
+    await governedBy(writer, [{ program: "fake-b" }])
     await host.prompt(id, { message: CUE })
     await sessionLinesOf(writer, id, "fake-b", 5)
     expect(runOf(writer, id).program).toBe("fake-b")
     await settledAfterMove(host, writer, id, "after the move")
+    await host.rest(id)
+  }, 20_000)
+
+  test("a warning under rules that move waits for its turn to end, has the same agent write the handoff, starts the next rung from that alone, and records the way back", async () => {
+    const source = limitedAgent("fake-a", WARNED)
+    const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    await writer.write(document => ({ ...document, agents: { fallback: [{ program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } } }))
+    const { id } = await spawnSettled(host, writer, { displayName: "Handed", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    const [handed] = await sessionLinesOf(writer, id, "fake-b", 1)
+    expect(handed!.who).toBe("user")
+    expect(handed!.text).toBe(`${HANDOFF_FROM_SOURCE}\n\nYou said: ${HANDOFF_REQUEST}`)
+    expect(handed!.text).not.toContain("first attempt")
+    expect(said(host, id)).toContain(`You said: ${CUE}`)
+    expect(marks).toEqual([])
+    await until(() => runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the handoff counted as handed over")
+    expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+    await settledAfterMove(host, writer, id, "after the move")
+    const lines = await sessionLinesOf(writer, id, "fake-b", 4)
+    expect(lines[2]!.text).toBe("after the move")
     await host.rest(id)
   }, 20_000)
 
@@ -7992,6 +7982,15 @@ describe("a usage limit", () => {
       expect(runOf(writer, id).fallbackFrom).toBeUndefined()
       await until(() => notesSaying(host, id, "seven_day limit has reset; switched to fake-a.").length > 0 ? true : undefined, "the note saying why")
       await settledAfterMove(host, writer, id, "home again")
+      await host.rest(id)
+    }, 20_000)
+
+    test("rules that do not go back keep a moved conversation on the fallback after the reset", async () => {
+      const { host, writer, id, passReset } = await movedBeforeReset()
+      await writer.write(document => ({ ...document, agents: { ...document.agents, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: false } } }))
+      passReset()
+      await settledAfterMove(host, writer, id, "still here")
+      expect(runOf(writer, id).program).toBe("fake-b")
       await host.rest(id)
     }, 20_000)
 

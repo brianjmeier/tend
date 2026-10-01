@@ -13,7 +13,7 @@
  * COMPACTION_FLOOR_PERCENT of its window.
  */
 
-import { isWorthCompacting } from "tend";
+import { COMPACTION_FLOOR_PERCENT, isWorthCompacting } from "tend";
 
 /** A session as the station's props show it: whether its process is up, and the context-window share its program last reported. */
 export type CompactionTarget = { alive: boolean; conversation?: { contextPercent?: number } }
@@ -25,7 +25,7 @@ export type CompactingSessions = {
 
 /** A resting conversation has no process to compact in, so it is revived first. */
 export const compactIfWorthIt = async (sessions: CompactingSessions, id: string, target: CompactionTarget | undefined): Promise<void> => {
-	if (target === undefined || !isWorthCompacting(target.conversation?.contextPercent)) return;
+	if (target === undefined || !isWorthCompacting(target.conversation?.contextPercent, COMPACTION_FLOOR_PERCENT)) return;
 	if (!target.alive) await sessions.revive(id);
 	await sessions.configure({ id, setting: "compact", value: null });
 };

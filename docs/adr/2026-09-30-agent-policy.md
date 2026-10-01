@@ -103,39 +103,50 @@ the state document, per hosting daemon.
    five hours (`exhaustedUntilOf`). New spawns re-resolve, and an exhausted
    key is skipped until it resets.
 
-   **The ladder is the person's configuration** (rulings of 2026-10-01).
-   Tend ships no ladder: a built-in default is configuration, and
-   configuration does not live in the daemon. The person's setup delivers it
-   the way it delivers everything else — as station code:
-   `defineStation({ fallback: AgentChoice[] })`, admitted with the rest of
-   the config (each rung decoded by `decodeAgentChoice`). The ladder a
-   conversation walks is `fallbackLadderOf(policy, declared)`: the ladder
-   written in Settings › Agents (`agents.configure { fallback }`) when it has
-   a rung, else the one its station declares — a session-owned station's
-   owner's (`resolvesAs`), read off the running activation
-   (`StationHosting.fallbackLadder`), so a reloaded station's new ladder
-   takes effect at the next limit. Neither is no fallback. Settings ›
-   Agents shows each station's declared ladder on its row, read-only and
-   marked as the setup's, and says when the written one stands over it;
-   it edits only the written ladder, and emptying that hands every station
-   back to its own. Brian's setup declares his in
-   `examples/stations/brian/lib/fallback-ladder.ts` on every station that
-   runs conversations: his own Claude subscription on `claude-opus-5-5` at
-   `medium` effort, then Pi on `litellm` / `modal/us/kimi-k3` at `xhigh`. A
-   second Claude subscription is one more rung naming its account —
-   exhaustion is keyed by `(program, account)`, so the ladder walks from
-   one subscription to the next like from one program to another.
+   **The ladder is the person's configuration, in one place** (rulings of
+   2026-10-01). Tend ships no ladder: a built-in default is configuration,
+   and configuration does not live in the daemon. The ladder is the
+   policy's `fallback`, edited in Settings › Agents and nowhere else; no
+   ladder written is no fallback (`fallbackLadderOf`). The write is
+   `agents.configure`, which the reading daemon fans out to every machine it
+   reaches (`remote-routing.ts`, `acrossMachines`), so a ladder written on
+   the Mac governs the conversations dev-brian runs. A person's setup seeds
+   the policy through that same procedure, never by keeping a copy Tend
+   reads: Brian's setup keeps `examples/stations/brian/agent-policy.json`
+   and applies it with `tend call agents.configure --input "$(cat
+   agent-policy.json)"`. Every key present replaces its field whole, so
+   applying the file again changes nothing, and what it wrote is what
+   Settings › Agents shows and edits. (A station `fallback` section was
+   tried and withdrawn the same day: it was a second source.) A second
+   Claude subscription is one more rung naming its account — exhaustion is
+   keyed by `(program, account)`, so the ladder walks from one subscription
+   to the next like from one program to another.
 
-   Why a station section and not a settings file: the ladder must reach the
-   daemon that spawns (dev-brian for Workers), which cannot read the Mac
-   shell's `settings.json`, while station code already travels to its
-   hosting daemon and reloads in place. A station's `settings.json` is
-   per-station data for the station's own code; a ladder is code-shaped
-   configuration Tend reads, like `handoffs`. Tend interprets nothing in it
-   beyond the agent choices the fallback rule already owns.
+   **The fallback's rules are settings too** (`AgentPolicyRecord.rules`,
+   `FallbackRules` in `packages/tend/src/handoff.ts`), shown in Settings ›
+   Agents as rows and as the sentences of what happens:
+   - `onWarning`: `stay`, or `write-handoff-and-move` — a limit is acted on
+     only once the turn it arrived in has ended; on a warning the same
+     agent, which still has usage, is asked for a handoff
+     (`HANDOFF_REQUEST`), and the next rung starts from that handoff alone
+     (`operations.handOverInstead`: the carried conversation then counts as
+     handed over and is never sent — cheaper than a fresh agent reading the
+     transcript). A source that writes nothing hands the whole conversation
+     over instead. A limit spent before the warned turn ends takes the
+     exhausted path.
+   - `compactFromPercent`: the floor `compactOnTarget` compacts the target
+     from, on exhaustion and on the way back (`isWorthCompacting(percent,
+     floor)`). A station that compacts on its own keeps
+     `COMPACTION_FLOOR_PERCENT`.
+   - `returnOnReset`: whether a conversation a limit moved — on a warning or
+     on exhaustion — goes back once that limit resets.
+
+   A policy with no rules written follows `UNWRITTEN_FALLBACK_RULES` (stay
+   on a warning, compact from 20%, go back at reset): the behaviour before
+   rules existed. The rules ride rung 13 → 14 with the bare-model rewrite.
 
    **Switch back when the limit resets** (ruling D7, 2026-10-01; this
-   replaces "no switch back"). A move the ladder makes records on the
+   replaces "no switch back"; `rules.returnOnReset` turns it off). A move the ladder makes records on the
    conversation where it came from — `ConversationRunRecord.fallbackFrom
    { choice, window, resetsAt }`, written in the same commit as the move,
    in rung 8 → 9, so it survives a daemon restart. A later fallback keeps
@@ -204,25 +215,27 @@ the state document, per hosting daemon.
    `contextPercent` when the program has said it), the prompt whose
    turn failed, and the limit that triggered it. `operations` is the whole
    reach: prompt the source, hand the carried conversation to the target,
-   prompt the target, compact the target, write and read a file in the
+   hand the target other words in its place (`handOverInstead`), prompt the target, compact the target, write and read a file in the
    conversation's state directory, and note a line on the lane. The daemon calls it on a usage **warning**
    as well as on exhaustion, so a strategy can still use a source that has
    capacity (for example, ask it to write what matters to a file and hand the
-   target that file). `AgentPolicyRecord.handoff` names the strategy by id.
-   The default, exported as `compactOnTarget`, stays on a warning; on
-   exhaustion it hands the conversation to the target with "Acknowledge with
+   target that file). The strategy also receives the policy's `rules`.
+   `AgentPolicyRecord.handoff` names the strategy by id.
+   The default, exported as `compactOnTarget`, follows the rules on a
+   warning (above); on exhaustion it hands the conversation to the target with "Acknowledge with
    one word.", compacts the target (the exhausted source cannot compact: that
    is a model call) when the conversation is worth compacting, then re-sends
    the failed prompt. Two large calls, then small turns.
 
    **One place decides whether a conversation is worth compacting** (ruling
-   D6, 2026-10-01): `isWorthCompacting(contextPercent)` in
+   D6, 2026-10-01): `isWorthCompacting(contextPercent, floorPercent)` in
    `packages/tend/src/handoff.ts`, exported from `tend` beside
    `COMPACTION_FLOOR_PERCENT` (20). A conversation whose fill is unknown or
    under the floor is not; `compactOnTarget` then skips the compaction and
-   says so on the lane. A station that compacts on its own — the prs
-   station's cold compaction — asks the same predicate instead of keeping a
-   floor of its own. A target that refuses to compact — pi throws "Nothing to
+   says so on the lane. The fallback's floor is its rules'
+   `compactFromPercent` (amended 2026-10-01, so the floor is a setting); a
+   station that compacts on its own — the prs station's cold compaction —
+   asks the same predicate with `COMPACTION_FLOOR_PERCENT`. A target that refuses to compact — pi throws "Nothing to
    compact" or "Already compacted" under its floor — is noted on the lane
    (`operations.note`) and skipped; the failed prompt is still re-sent.
    `compactTarget` resolves only once the target has settled after the

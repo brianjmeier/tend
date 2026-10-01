@@ -7,7 +7,6 @@ import {
 	type ManagedCommandRunner,
 } from "./managed-command";
 import type { DeskRoot, DeskTypeScript } from "./desk-backend";
-import { FALLBACK_LADDER } from "./fallback-ladder";
 import {
 	createManagedWorkspaces,
 	type ManagedRepositories,
@@ -37,15 +36,13 @@ export type ProfileWorkers = {
 	monitors: MonitorStore;
 };
 
-/** Keep a Worker's direct reach beside the station that owns it, and the
- *  fallback ladder its conversations walk. */
+/** Keep a Worker's direct reach beside the station that owns it. */
 export const defineWorkerStation = <Region, Card>(
 	delegation: WorkerDelegation,
 	config: StationConfig<Region, Card>,
 ): StationConfig<Region, Card> => defineStation({
 	...config,
 	sessionCapabilities: { forSession: delegation.capabilitiesFor },
-	fallback: FALLBACK_LADDER,
 });
 
 export type ProfileWorkersOptions = {

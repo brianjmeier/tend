@@ -121,13 +121,9 @@ export const resolveStationChoice = (
   })
 }
 
-/** The ladder a station's conversations walk: the one written in Settings
- *  › Agents, else the one the station's setup declares (`fallback`); with
- *  neither, there is no fallback. */
-export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined, declared: readonly AgentChoice[]): readonly AgentChoice[] => {
-  const written = policy?.fallback ?? []
-  return written.length > 0 ? written : declared
-}
+/** The ladder written in Settings › Agents; none written is no fallback. */
+export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined): readonly AgentChoice[] =>
+  policy?.fallback ?? []
 
 const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>

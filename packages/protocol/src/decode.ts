@@ -30,6 +30,7 @@ import {
   type WireSessionRef,
 } from "./wire-vocabulary"
 import type { AgentModel } from "../../tend/src/agent-model"
+import { WARNING_MOVES, type FallbackRules } from "../../tend/src/handoff"
 
 export type Refuse = (detail: string) => never
 
@@ -155,6 +156,19 @@ export const decodeAgentModel = (
   return Object.hasOwn(model, "provider")
     ? { provider: expectNonEmptyString(model.provider, `${where}.provider`, refuse), modelId }
     : { modelId }
+}
+
+/** The fallback's rules, exactly: what a warning does, the compaction
+ *  floor (a whole percent), and whether a moved conversation goes back. */
+export const decodeFallbackRules = (value: unknown, where: string, refuse: Refuse): FallbackRules => {
+  const rules = expectExactRecord(value, ["onWarning", "compactFromPercent", "returnOnReset"], where, refuse)
+  const compactFromPercent = expectSafeInteger(rules.compactFromPercent, `${where}.compactFromPercent`, refuse)
+  if (compactFromPercent < 0 || compactFromPercent > 100) refuse(`${where}.compactFromPercent must be a percent from 0 to 100`)
+  return {
+    onWarning: expectOneOf(rules.onWarning, WARNING_MOVES, `${where}.onWarning`, refuse),
+    compactFromPercent,
+    returnOnReset: expectBoolean(rules.returnOnReset, `${where}.returnOnReset`, refuse),
+  }
 }
 
 /** One layer's words about an agent choice, exactly: a program id, a

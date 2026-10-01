@@ -119,12 +119,10 @@ describe("the fallback ladder", () => {
   const piRung: AgentChoice = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" }
   const ladder = [claudeRung, piRung]
 
-  test("a ladder written in Settings stands over the one the station's setup declares; with neither there is none", () => {
-    expect(fallbackLadderOf({ fallback: [{ program: "codex" }] }, ladder)).toEqual([{ program: "codex" }])
-    expect(fallbackLadderOf(undefined, ladder)).toEqual(ladder)
-    expect(fallbackLadderOf({ handoff: "compact-on-target" }, ladder)).toEqual(ladder)
-    expect(fallbackLadderOf({ fallback: [] }, ladder)).toEqual(ladder)
-    expect(fallbackLadderOf(undefined, [])).toEqual([])
+  test("the ladder is the one written in Settings; none written is no fallback", () => {
+    expect(fallbackLadderOf({ fallback: ladder })).toEqual(ladder)
+    expect(fallbackLadderOf(undefined)).toEqual([])
+    expect(fallbackLadderOf({ handoff: "compact-on-target" })).toEqual([])
   })
 
   test("a spent Claude subscription moves to Pi, and Pi spent moves back to Claude once its reset has come", () => {

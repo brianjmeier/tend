@@ -6663,7 +6663,6 @@ export default defineStation({
   id: "teacher",
   title: "Teacher",
   machine: local({ terminal, agent: { ...pi(), id: "taught", label: "Taught" } }),
-  fallback: [{ program: "taught", effort: "high" }],
   actions: {
     activate: {
       description: "Host a tree for one of my sessions.",
@@ -6705,7 +6704,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     /* Its agent layers are its owner's too: the owner's override is the one a spawn in it wears. */
     expect(world.host.resolvesAs("wf-taught")).toBe("teacher")
     expect(world.host.resolvesAs("teacher")).toBe("teacher")
-    expect(world.host.fallbackLadder("wf-taught")).toEqual([{ program: "taught", effort: "high" }])
   })
 
   test("an owner activates a tree outside the root; it survives passes, serves its own agent, and exports nothing across stations", async () => {
@@ -7255,39 +7253,6 @@ export default defineStation({
     "custom",
   ])
   expect(host.agentPrograms("absent")).toEqual([])
-})
-
-test("the fallback ladder a station declares is read from its running activation, and a changed station file takes effect", async () => {
-  const { host, stationsRoot } = await openWorld()
-  const sourceWith = (fallback: string) => `
-import { defineStation, local, type Terminal } from "tend"
-const terminal: Terminal = {
-  id: "fake",
-  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
-  alive: async () => true,
-  kill: async () => {},
-  attach: () => ({ argv: ["fake"] }),
-}
-export default defineStation({ id: "laddered", title: "Laddered", machine: local({ terminal }), ${fallback} })
-`
-  const directory = await writeStationDirectory(stationsRoot, "laddered", sourceWith(`fallback: [{ program: "claude-code", effort: "medium" }, { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" }]`))
-  await host.reconcileBeforeServing()
-  await host.tick()
-  expect(host.fallbackLadder("laddered")).toEqual([
-    { program: "claude-code", effort: "medium" },
-    { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
-  ])
-  expect(host.fallbackLadder("absent")).toEqual([])
-
-  await writeFile(join(directory, "tend.station.ts"), sourceWith(`fallback: [{ program: "codex" }]`))
-  await host.tick()
-  await host.reload("laddered")
-  expect(host.fallbackLadder("laddered")).toEqual([{ program: "codex" }])
-
-  await writeFile(join(directory, "tend.station.ts"), sourceWith(""))
-  await host.tick()
-  await host.reload("laddered")
-  expect(host.fallbackLadder("laddered")).toEqual([])
 })
 
 test("a selected program warms its activation-owned catalog without a session", async () => {

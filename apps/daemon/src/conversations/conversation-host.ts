@@ -43,6 +43,7 @@
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import {
   compactOnTarget,
+  UNWRITTEN_FALLBACK_RULES,
   modelOfValue,
   modelValueOf,
   expectConversationTransport,
@@ -50,6 +51,7 @@ import {
   type AgentModel,
   type AgentProgram,
   type AgentWear,
+  type FallbackRules,
   type ConversationAnswer,
   type ConversationAskRequest,
   type ConversationEvent,
@@ -1146,8 +1148,6 @@ export type ConversationPolicy = {
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
-  /** The fallback ladder the station's setup declares. */
-  ladderOf(stationId: string): readonly AgentChoice[]
 }
 
 /** How a relaunch dresses its target, beyond the program itself. */
@@ -4044,6 +4044,9 @@ export const createConversationHost = (options: {
     return contextPercent === undefined ? {} : { contextPercent }
   }
 
+  /** The fallback's rules as Settings › Agents wrote them. */
+  const rulesOf = (): FallbackRules => writer.current().agents?.rules ?? UNWRITTEN_FALLBACK_RULES
+
   const warnedPrefixOf = (choice: AgentChoice): string => `${choice.program}\u0000${choice.account ?? ""}\u0000`
 
   const conversationRunOf = (id: string): ConversationRunRecord | undefined => {
@@ -4135,6 +4138,17 @@ export const createConversationHost = (options: {
         return replyTo(id, prompt, false)
       },
       handOverToTarget: async (prompt) => { await stand(); return replyTo(id, prompt, true) },
+      handOverInstead: async (prompt) => {
+        await stand()
+        const reply = await replyTo(id, prompt, false)
+        const live = requireRunning(id)
+        if (live.handoff?.lifecycle === "pending") {
+          const sent: ConversationHandoffRecord = { ...live.handoff, lifecycle: "sent" }
+          await writeHandoff(live, sent)
+          live.handoff = sent
+        }
+        return reply
+      },
       promptTarget: async (prompt) => { await stand(); return replyTo(id, prompt, false) },
       compactTarget: async () => {
         await stand()
@@ -4154,6 +4168,7 @@ export const createConversationHost = (options: {
         ...(move.failedPrompt === undefined ? {} : { failedPrompt: move.failedPrompt }),
         limit,
         ...(move.isReturning ? { isReturning: true } : {}),
+        rules: rulesOf(),
       }, handoffOperations)
       if (outcome === "moved") await stand()
     } catch (error) {
@@ -4191,7 +4206,7 @@ export const createConversationHost = (options: {
       await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     }
-    const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents, agentPolicy.ladderOf(found.stationId))]
+    const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents)]
     const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
     if (target === undefined) {
@@ -4235,7 +4250,7 @@ export const createConversationHost = (options: {
     const id = entry.sessionId
     const run = conversationRunOf(id)
     const from = run?.fallbackFrom
-    if (running.get(id) !== entry || run === undefined || from === undefined) return
+    if (running.get(id) !== entry || run === undefined || from === undefined || !rulesOf().returnOnReset) return
     if (now() < returnDueAt(from, ledgerOf(agentPolicy.accounts))) {
       if (shouldRearm) armReturn(entry)
       return

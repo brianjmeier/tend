@@ -1,0 +1,7 @@
+{
+  "fallback": [
+    { "program": "claude-code", "model": { "modelId": "claude-opus-5-5" }, "effort": "medium" },
+    { "program": "pi", "model": { "provider": "litellm", "modelId": "modal/us/kimi-k3" }, "effort": "xhigh" }
+  ],
+  "rules": { "onWarning": "write-handoff-and-move", "compactFromPercent": 20, "returnOnReset": true }
+}

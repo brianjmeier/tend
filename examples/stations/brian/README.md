@@ -18,6 +18,28 @@ Station entries and views own the workflow; the shared libraries show how they
 compose it. The existing relative `lib` links resolve entirely
 inside this snapshot. No link points to ai-sharing or an installed configuration.
 
+## Agent policy
+
+`agent-policy.json` is the setup's agent policy: the fallback ladder (Claude
+Code on `claude-opus-5-5` at medium effort on the person's own subscription,
+then Pi on `litellm` / `modal/us/kimi-k3` at xhigh) and the fallback's rules
+(on a usage warning the same agent writes a handoff and the conversation
+moves; compaction from 20% full; back when the limit resets). It is not
+station code and Tend reads no copy of it: the setup writes it into the one
+policy Settings › Agents edits, through the `agents.configure` procedure,
+from the Mac:
+
+```sh
+tend call agents.configure --input "$(cat agent-policy.json)"
+```
+
+The Mac daemon fans the write out to every machine it reaches (dev-brian
+included), so the ladder governs Workers' conversations where they run. Each
+key in the file replaces that field whole, so applying it again changes
+nothing; a change made in Settings › Agents afterwards stands until the file
+is applied again. The ai-sharing setup applies it the same way after it
+mirrors the stations.
+
 ## What was sanitized
 
 GitHub owners, organization references, identifiable reviewer handles, Linear

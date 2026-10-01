@@ -3,8 +3,7 @@
  * whole. The Tend-wide policy — the default (program → model → effort →
  * account), the fallback ladder, the handoff strategy — is written to every
  * reachable machine at once, so it stands once; then each host's stations
- * (what a spawn naming nothing starts on, the station's own override, and
- * the fallback ladder its setup declares, walked while none is written here)
+ * (what a spawn naming nothing starts on, and the station's own override)
  * and its accounts; then the machines out of reach. Every choice is made in
  * one editor: the program menu, the model menu and the effort and account
  * choices the rest of the app already uses. Nothing here resolves a choice —
@@ -30,7 +29,7 @@ import {
 } from "../../../kit/src/index"
 import type { AgentAccountRow, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
 import type { TendClientPort } from "../../../protocol/src/client"
-import { modelOfValue, modelValueOf, type AgentChoice, type AgentOverride } from "../../../tend/src/index"
+import { modelOfValue, modelValueOf, WARNING_MOVES, type AgentChoice, type AgentOverride, type FallbackRules, type WarningMove } from "../../../tend/src/index"
 import { ModelMenu } from "../sessions/model-menu"
 import { shortModel } from "../sessions/names"
 import { catalogAgeFromInfo, modelsFromInfo } from "../sessions/use-chat"
@@ -41,6 +40,27 @@ const NO_ACCOUNTS: readonly AgentAccountRow[] = Object.freeze([])
 const NO_OVERRIDE: AgentOverride = Object.freeze({})
 const DEFAULT_EFFORT = ""
 const OWN_ACCOUNT = "own"
+
+const WARNING_WORDS: Readonly<Record<WarningMove, string>> = {
+  stay: "Stay until the limit is spent",
+  "write-handoff-and-move": "Write a handoff, then move",
+}
+
+const COMPACTION_FLOORS: readonly number[] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+
+const RETURN_WORDS = { back: "Go back when the limit resets", stay: "Stay on the fallback" } as const
+
+/** The fallback's rules in words: what a warning does, what a spent limit
+ *  does, and the way back — the same sequence the daemon runs. */
+const rulesSentences = (rules: FallbackRules): readonly string[] => [
+  rules.onWarning === "stay"
+    ? "On a usage warning the conversation stays where it is."
+    : "On a usage warning the conversation finishes its turn, the same agent writes a handoff while it still has usage, and the next rung that is not spent starts from that handoff alone.",
+  `When a limit is spent — including before a warned turn ends — the conversation moves to the next rung that is not spent, carrying the whole conversation, compacted there when it fills at least ${String(rules.compactFromPercent)}% of its window, and the prompt the limit refused is sent again.`,
+  rules.returnOnReset
+    ? "Once the limit it left resets, it goes back at its first idle moment, whoever moved it since."
+    : "It stays on the fallback after the limit it left resets.",
+]
 
 /** Every program the stations offer, once each, the first station's row
  *  (and so its model catalog) standing for it. */
@@ -68,7 +88,7 @@ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgr
 /** Whether every host holds the same Tend-wide policy — an unreachable one
  *  at the last write may not. */
 const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
-  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff])
+  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff, host.rules])
   return hosts.every((host) => policyOf(host) === policyOf(hosts[0]!))
 }
 
@@ -243,6 +263,8 @@ export function AgentSettings({
       next.splice(index + by, 0, rung!)
       return next
     }
+    const rules = held.rules
+    const writeRules = (change: Partial<FallbackRules>) => configure({ rules: { ...rules, ...change } })
     return (
       <section aria-label="Every machine" data-agent-policy="">
         <div className={row}>
@@ -282,12 +304,45 @@ export function AgentSettings({
         ))}
         <div className={cx(row, inset)}>
           <span className="w-[72px] flex-none text-muted">{fallback.length === 0 ? "Fallback" : ""}</span>
-          <span className="min-w-0 flex-1 truncate text-muted">{fallback.length === 0 ? "None written: each station walks the ladder its setup declares" : ""}</span>
+          <span className="min-w-0 flex-1 truncate text-muted">{fallback.length === 0 ? "None: an exhausted conversation waits for its limit to reset" : ""}</span>
           {offer("Add fallback", (program) => ({ fallback: [...fallback, { program }] }))}
         </div>
-        <p className={note}>
-          A conversation whose agent's limit is spent moves to the next rung that is not; it goes back to the agent it left once that limit resets, at its first idle moment, whoever moved it since.
-        </p>
+        <div className={cx(row, inset)} data-agent-rule="warning">
+          <span className="w-[72px] flex-none text-muted">Warning</span>
+          <span role="group" aria-label="On a warning" className="min-w-0 flex-1">
+            <IntakeChoice
+              icon="bolt"
+              value={WARNING_WORDS[rules.onWarning]}
+              options={WARNING_MOVES.map((move) => ({ label: WARNING_WORDS[move], value: move }))}
+              onChoose={(move) => writeRules({ onWarning: WARNING_MOVES.find((each) => each === move) ?? rules.onWarning })}
+            />
+          </span>
+        </div>
+        <div className={cx(row, inset)} data-agent-rule="compaction">
+          <span className="w-[72px] flex-none text-muted">Compact</span>
+          <span role="group" aria-label="Compact from" className="min-w-0 flex-1">
+            <IntakeChoice
+              icon="package"
+              value={`from ${String(rules.compactFromPercent)}% full`}
+              options={COMPACTION_FLOORS.map((percent) => ({ label: `from ${String(percent)}% full`, value: String(percent) }))}
+              onChoose={(percent) => writeRules({ compactFromPercent: Number(percent) })}
+            />
+          </span>
+        </div>
+        <div className={cx(row, inset)} data-agent-rule="return">
+          <span className="w-[72px] flex-none text-muted">Return</span>
+          <span role="group" aria-label="After the reset" className="min-w-0 flex-1">
+            <IntakeChoice
+              icon="refresh"
+              value={rules.returnOnReset ? RETURN_WORDS.back : RETURN_WORDS.stay}
+              options={[{ label: RETURN_WORDS.back, value: "back" }, { label: RETURN_WORDS.stay, value: "stay" }]}
+              onChoose={(choice) => writeRules({ returnOnReset: choice === "back" })}
+            />
+          </span>
+        </div>
+        <div data-agent-rules-words="">
+          {rulesSentences(rules).map((sentence) => <p key={sentence} className={note}>{sentence}</p>)}
+        </div>
         <div className={cx(row, inset)} data-agent-handoff={held.handoff}>
           <span className="w-[72px] flex-none text-muted">Handoff</span>
           <span className="min-w-0 flex-1 truncate font-mono">{held.handoff}</span>
@@ -315,12 +370,7 @@ export function AgentSettings({
           ) : null}
         </div>
         {station.refusal === undefined ? null : <p className={cx(note, "text-red")}>{station.refusal}</p>}
-        {station.ladder.length === 0 ? null : (
-          <p className={note} data-agent-station-ladder="">
-            Fallback from the setup: {station.ladder.map((rung) => choiceWords(rung, station.programs)).join(" → ")}
-            {host.fallback.length === 0 ? "" : ". The ladder written above stands over it."}
-          </p>
-        )}
+
         {isEditing ? (
           <div className="py-2">
             <AgentChoiceEditor

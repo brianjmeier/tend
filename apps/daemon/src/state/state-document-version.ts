@@ -502,9 +502,11 @@ const sessionWithBareModels = ifRecord((session) => ({
  *  `{ modelId }`, no longer `{ provider: "", modelId }`: in a conversation's
  *  worn configuration and the choice a fallback moved it off, a station's
  *  agent override, the agent policy's default and ladder, and the composer's
- *  recents. A model with a provider, and every other byte, stays as it was. */
+ *  recents. A model with a provider, and every other byte, stays as it was.
+ *  The agent policy also gains the fallback's `rules`; an older document has
+ *  none written. */
 const bareModels: StateDocumentRung = {
-  summary: "a model named by its bare id carries no empty provider",
+  summary: "a model named by its bare id carries no empty provider; the agent policy may hold the fallback's rules",
   apply: (raw) => ({
     ...raw,
     ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({

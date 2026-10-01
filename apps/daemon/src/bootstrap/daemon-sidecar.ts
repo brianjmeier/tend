@@ -388,7 +388,6 @@ const boot = bootDaemonWithRollback({
         accounts: agentAccounts,
         programOf: (stationId, programId) => hosting.agentPrograms(stationId).find((program) => program.id === programId),
         strategies: () => hosting.handoffStrategies(),
-        ladderOf: (stationId) => hosting.fallbackLadder(stationId),
       },
     })
     await conversations.bootReconcile()
@@ -568,7 +567,7 @@ const boot = bootDaemonWithRollback({
     const agents = createAgentSettings({
       machine: machineId,
       writer,
-      stations: { ...sessions.userVerbs(), fallbackLadder: ({ stationId }) => hosting.fallbackLadder(stationId) },
+      stations: sessions.userVerbs(),
       accounts: agentAccounts,
     })
     const localProcedures = buildProcedures({

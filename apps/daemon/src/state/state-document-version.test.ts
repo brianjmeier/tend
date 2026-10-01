@@ -988,6 +988,10 @@ describe("the agent-policy rung", () => {
     expect(() => restore(bad({ fallback: [{ program: "codex", wear: "x" }] }))).toThrow(/"wear"/)
     expect(() => restore(bad({ default: { program: "" } }))).toThrow(/agents\.default\.program must be a non-empty string/)
     expect(() => restore(bad({ ladder: [] }))).toThrow(/"ladder"/)
+    expect(() => restore(bad({ rules: { onWarning: "stay", compactFromPercent: 20 } }))).toThrow(/agents\.rules/)
+    expect(() => restore(bad({ rules: { onWarning: "later", compactFromPercent: 20, returnOnReset: true } }))).toThrow(/agents\.rules\.onWarning/)
+    const written = { onWarning: "write-handoff-and-move", compactFromPercent: 35, returnOnReset: false } as const
+    expect(restore(bad({ rules: written })).document.agents).toEqual({ rules: written })
   })
 })
 

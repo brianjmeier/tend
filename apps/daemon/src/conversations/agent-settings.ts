@@ -8,6 +8,7 @@
 
 import {
   compactOnTarget,
+  UNWRITTEN_FALLBACK_RULES,
   type AgentChoice,
   type ConversationAgentInfoAnswer,
   type ConversationProgramsAnswer,
@@ -30,8 +31,6 @@ export type AgentStationsPort = {
   /** What a spawn on the station resolves against: its authored agent and
    *  what its machine offers. */
   stationAgents(input: { stationId: string }): StationAgents
-  /** The fallback ladder the station's setup declares. */
-  fallbackLadder(input: { stationId: string }): readonly AgentChoice[]
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
 }
@@ -62,6 +61,8 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyChange): A
   if (next.fallback?.length === 0) delete next.fallback
   if (change.handoff === null) delete next.handoff
   if (change.handoff !== undefined && change.handoff !== null) next.handoff = change.handoff
+  if (change.rules === null) delete next.rules
+  if (change.rules !== undefined && change.rules !== null) next.rules = change.rules
   return next
 }
 
@@ -114,7 +115,6 @@ export const createAgentSettings = (options: {
       title: record.title,
       declared: station.declared,
       ...(override === undefined ? {} : { override }),
-      ladder: options.stations.fallbackLadder({ stationId: record.id }),
       ...resolutionOf(document, station),
       programs: await Promise.all(offered.programs.map((program) => programRowOf(record.id, program))),
     }]
@@ -130,6 +130,7 @@ export const createAgentSettings = (options: {
       ...(record.default === undefined ? {} : { default: record.default }),
       fallback: record.fallback ?? [],
       handoff: record.handoff ?? compactOnTarget.id,
+      rules: record.rules ?? UNWRITTEN_FALLBACK_RULES,
       stations: stations.flat(),
       accounts: await options.accounts.list(),
     }

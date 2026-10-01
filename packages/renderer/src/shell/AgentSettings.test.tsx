@@ -24,16 +24,12 @@ const HERE: AgentPolicyHost = {
   local: true,
   default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
   fallback: [{ program: "codex", effort: "high" }, { program: "claude-code", account: "work" }],
-  handoff: "compact-on-target",
+  handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
   stations: [{
     stationId: "workers",
     title: "Workers",
     declared: "pi",
     effective: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
-    ladder: [
-      { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
-      { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
-    ],
     programs: [
       { id: "pi", label: "Pi", state: "installed", available: true, catalog: catalogOf([{ value: "litellm/sol", label: "Sol" }]) },
       { id: "claude-code", label: "Claude Code", state: "ready", available: true, efforts: ["low", "medium", "high", "xhigh", "max"], catalog: catalogOf([{ value: "claude-opus-5-5", label: "Opus 5.5" }, { value: "claude-sonnet-5", label: "Sonnet 5" }]) },
@@ -45,7 +41,6 @@ const HERE: AgentPolicyHost = {
     declared: "codex",
     override: { program: "codex", effort: "low" },
     effective: { program: "codex", effort: "low" },
-    ladder: [],
     programs: [{ id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"], catalog: null }],
   }],
   accounts: [
@@ -71,6 +66,7 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
         ...host,
         ...(change.default === null ? {} : { default: change.default ?? _default! }),
         fallback: change.fallback === undefined ? host.fallback : [...change.fallback],
+        ...(change.rules === undefined || change.rules === null ? {} : { rules: change.rules }),
       }))
       return { hosts: listing.hosts.map(({ machine, local }) => ({ machine, local })), unreachable: [] }
     },
@@ -198,18 +194,26 @@ test("the fallback ladder is added to, reordered and cut, each time written whol
   await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [{ program: "pi" }] }))
 })
 
-test("a station's row shows the ladder its setup declares, and says when the ladder written here stands over it", async () => {
-  const { client } = daemon({ hosts: [HERE], unreachable: [] })
+test("the fallback's rules read as what happens, and each is written whole when changed", async () => {
+  const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
-  expect(await view.findByText(/goes back to the agent it left once that limit resets/)).toBeDefined()
-  const workers = view.container.querySelector('[data-agent-station="workers"] [data-agent-station-ladder]')!
-  expect(workers.textContent).toMatch(/^Fallback from the setup: Claude Code · .+ · medium → Pi · .+ · xhigh\. The ladder written above stands over it\.$/)
-  expect(view.container.querySelector('[data-agent-station="prs"] [data-agent-station-ladder]')).toBeNull()
+  expect(await view.findByText("On a usage warning the conversation stays where it is.")).toBeDefined()
+  expect(view.getByText(/compacted there when it fills at least 20% of its window/)).toBeDefined()
+  expect(view.getByText(/goes back at its first idle moment, whoever moved it since/)).toBeDefined()
 
-  fireEvent.click(view.getByRole("button", { name: "Remove fallback 2" }))
-  fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
-  expect(await view.findByText("None written: each station walks the ladder its setup declares")).toBeDefined()
-  await waitFor(() => expect(view.container.querySelector('[data-agent-station="workers"] [data-agent-station-ladder]')!.textContent).not.toContain("stands over it"))
+  fireEvent.click(within(view.getByRole("group", { name: "On a warning" })).getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "Write a handoff, then move" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } }))
+  expect(await view.findByText(/the same agent writes a handoff while it still has usage/)).toBeDefined()
+
+  fireEvent.click(within(view.getByRole("group", { name: "Compact from" })).getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "from 40% full" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: true } }))
+
+  fireEvent.click(within(await view.findByRole("group", { name: "After the reset" })).getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "Stay on the fallback" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: false } }))
+  expect(await view.findByText("It stays on the fallback after the limit it left resets.")).toBeDefined()
 })
 
 test("a rung's effort shows even when its program lists none", async () => {

@@ -10,9 +10,9 @@
  */
 
 import { decodeEfforts } from "./conversation-wire"
-import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decoderWith } from "./decode"
+import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeFallbackRules as decodeFallbackRulesOf, decoderWith } from "./decode"
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
-import type { AgentChoice, AgentOverride } from "../../tend/src/index"
+import type { AgentChoice, AgentOverride, FallbackRules } from "../../tend/src/index"
 
 export type AgentAccountState = "own" | "signed-in" | "signed-out" | "unknown"
 
@@ -47,9 +47,6 @@ export type AgentStationRow = {
   /** What a spawn naming nothing starts on; absent when resolution refuses. */
   readonly effective?: AgentChoice
   readonly refusal?: string
-  /** The fallback ladder the station's setup declares (`fallback`), walked
-   *  while the Tend-wide one is empty. */
-  readonly ladder: readonly AgentChoice[]
   readonly programs: readonly AgentStationProgram[]
 }
 
@@ -60,6 +57,8 @@ export type AgentPolicyHost = AgentHost & {
   readonly fallback: readonly AgentChoice[]
   /** The handoff strategy's id; the shipped `compact-on-target` when unset. */
   readonly handoff: string
+  /** The rules the fallback follows on this host. */
+  readonly rules: FallbackRules
   readonly stations: readonly AgentStationRow[]
   readonly accounts: readonly AgentAccountRow[]
 }
@@ -83,6 +82,7 @@ export type AgentPolicyChange = {
   readonly default?: AgentChoice | null
   readonly fallback?: readonly AgentChoice[]
   readonly handoff?: string | null
+  readonly rules?: FallbackRules | null
 }
 
 /** The hosts that took an `agents.configure`, and those it could not reach. */
@@ -162,7 +162,6 @@ const stationOf = (value: unknown): AgentStationRow => {
     ...optional(station, "override", decodeAgentOverride),
     ...optional(station, "effective", decodeAgentChoice),
     ...optional(station, "refusal", expectString),
-    ladder: listOf(station.ladder, decodeAgentChoice),
     programs: listOf(station.programs, programOf),
   }
 }
@@ -184,6 +183,7 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
     ...optional(host, "default", decodeAgentChoice),
     fallback: listOf(host.fallback, decodeAgentChoice),
     handoff: expectNonEmptyString(host.handoff, "handoff"),
+    rules: decodeFallbackRulesOf(knownOf(expectRecord(host.rules, "rules"), ["onWarning", "compactFromPercent", "returnOnReset"]), "rules", refuse),
     stations: listOf(host.stations, stationOf),
     accounts: listOf(host.accounts, accountOf),
   }

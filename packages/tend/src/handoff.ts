@@ -25,6 +25,25 @@ export type CarriedConversation = {
   readonly contextPercent?: number
 }
 
+/** What a usage warning does to a conversation: it stays until the limit
+ *  is spent, or — once the turn the warning arrived in has ended — the same
+ *  agent, which still has usage, writes the handoff and the next rung starts
+ *  from that. */
+export type WarningMove = "stay" | "write-handoff-and-move"
+
+export const WARNING_MOVES: readonly WarningMove[] = Object.freeze(["stay", "write-handoff-and-move"])
+
+/** The fallback's rules, written in Settings › Agents beside the ladder. */
+export type FallbackRules = {
+  readonly onWarning: WarningMove
+  /** On exhaustion and on the way back the target compacts the carried
+   *  conversation when it fills at least this share of its window. */
+  readonly compactFromPercent: number
+  /** Whether a conversation a limit moved goes back to the agent it left
+   *  once that limit resets. */
+  readonly returnOnReset: boolean
+}
+
 export type HandoffInput = {
   readonly source: HandoffSource
   readonly target: AgentChoice
@@ -36,6 +55,7 @@ export type HandoffInput = {
   /** True when the target is the choice a limit moved the conversation off
    *  and `limit` is that choice's, now reset: Tend is moving it back. */
   readonly isReturning?: boolean
+  readonly rules: FallbackRules
 }
 
 /** What a strategy may do. Each prompt resolves with the reply's text once
@@ -45,6 +65,9 @@ export type HandoffOperations = {
   /** Prompts the target with the carried conversation's envelope before
    *  the message; the carried conversation counts as handed over. */
   handOverToTarget(prompt: HandoffPrompt): Promise<string>
+  /** Prompts the target with these words in place of the carried
+   *  conversation, which then counts as handed over: it is never sent. */
+  handOverInstead(prompt: HandoffPrompt): Promise<string>
   promptTarget(prompt: HandoffPrompt): Promise<string>
   compactTarget(): Promise<void>
   /** Writes a file in the conversation's state directory and answers its
@@ -66,37 +89,66 @@ export type HandoffStrategy = {
 
 export const HANDOFF_ACKNOWLEDGEMENT = "Acknowledge with one word."
 
+/** What the warned agent is asked for: its own handoff, as its whole reply. */
+export const HANDOFF_REQUEST =
+  "Your usage limit is nearly reached, so another agent will continue this conversation. " +
+  "Reply with a handoff for it and nothing else: the goal, what is done, what is in progress, " +
+  "the decisions made and why, the files that matter, and the next step."
+
+/** How the next agent is told where it starts. */
+export const HANDOFF_FROM_SOURCE = "You are continuing a conversation another agent started. Its handoff:"
+
 /** Under this share of its window a conversation is not worth compacting:
  *  above pi's floor (about 20k tokens) for any window of 100k or more, and
- *  Claude Code's two message groups are long behind it. */
+ *  Claude Code's two message groups are long behind it. A station that
+ *  compacts on its own reads it; the fallback reads its rules' own. */
 export const COMPACTION_FLOOR_PERCENT = 20
 
-/** The one rule for whether a conversation is worth compacting, by the
- *  glance's `contextPercent`: an unknown fill is not. Stations that compact
- *  on their own ask the same question. */
-export const isWorthCompacting = (contextPercent: number | undefined): boolean =>
-  contextPercent !== undefined && contextPercent >= COMPACTION_FLOOR_PERCENT
+/** The rules a daemon whose policy has none written follows: stay on a
+ *  warning, compact from the floor, go back at reset. */
+export const UNWRITTEN_FALLBACK_RULES: FallbackRules = Object.freeze({
+  onWarning: "stay",
+  compactFromPercent: COMPACTION_FLOOR_PERCENT,
+  returnOnReset: true,
+})
+
+/** Whether a conversation is worth compacting, by the glance's
+ *  `contextPercent` against a floor: an unknown fill is not. */
+export const isWorthCompacting = (contextPercent: number | undefined, floorPercent: number): boolean =>
+  contextPercent !== undefined && contextPercent >= floorPercent
 
 const fillOf = (contextPercent: number | undefined): string =>
   contextPercent === undefined ? "an unknown share" : `${String(contextPercent)}%`
 
-/** Stays on a warning. On exhaustion, and on the way back to an agent whose
- *  limit has reset: the carried conversation and a one-word
- *  acknowledgement on the target, a compaction there when the conversation
- *  is worth compacting, then the failed prompt again. A skipped compaction,
- *  and one the target refuses, is noted, never a reason to stop. */
+/** On a warning, by the rules: stays, or asks the source — it still has
+ *  usage — for its handoff and starts the target from that alone. On
+ *  exhaustion, on the way back to an agent whose limit has reset, and when
+ *  the warned source writes no handoff: the carried conversation and a
+ *  one-word acknowledgement on the target, a compaction there when the
+ *  conversation is worth compacting, then the failed prompt again. A skipped
+ *  compaction, and one the target refuses, is noted, never a reason to stop. */
 export const compactOnTarget: HandoffStrategy = Object.freeze({
   id: "compact-on-target",
   handOff: async (input: HandoffInput, operations: HandoffOperations): Promise<HandoffOutcome> => {
-    if (!input.source.isExhausted && input.isReturning !== true) return "stayed"
+    const isWarning = !input.source.isExhausted && input.isReturning !== true
+    if (isWarning && input.rules.onWarning === "stay") return "stayed"
+    if (isWarning) {
+      const handoff = (await operations.promptSource({ message: HANDOFF_REQUEST })).trim()
+      if (handoff !== "") {
+        await operations.handOverInstead({ message: `${HANDOFF_FROM_SOURCE}\n\n${handoff}` })
+        return "moved"
+      }
+      operations.note("The agent wrote no handoff, so the whole conversation is handed over.")
+    }
     await operations.handOverToTarget({ message: HANDOFF_ACKNOWLEDGEMENT })
     const percent = input.carried.contextPercent
-    if (isWorthCompacting(percent)) {
+    const floor = input.rules.compactFromPercent
+    if (isWorthCompacting(percent, floor)) {
       await operations.compactTarget().catch((refusal: unknown) => {
         operations.note(`The target did not compact, so compaction was skipped: ${refusal instanceof Error ? refusal.message : String(refusal)}`)
       })
     } else {
-      operations.note(`The conversation fills ${fillOf(percent)} of its window, under the ${String(COMPACTION_FLOOR_PERCENT)}% floor, so compaction was skipped.`)
+      operations.note(`The conversation fills ${fillOf(percent)} of its window, under the ${String(floor)}% floor, so compaction was skipped.`)
     }
     if (input.failedPrompt !== undefined) await operations.promptTarget(input.failedPrompt)
     return "moved"
