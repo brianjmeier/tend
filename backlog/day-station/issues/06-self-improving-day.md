@@ -23,13 +23,17 @@ ledgers and proposes edits to the landing criteria, by hand.
 
 ## Outcome and acceptance
 
-1. **Friction is recorded, deterministically.** Each station writes a friction
-   record when something went awkwardly or wrong, from facts it already has:
-   a checker refusal, a nudge or a silent double, an undone Take or a Change in
-   Catch up, a dropped or stale proposal, a refused request between stations,
-   a failed start, a Night item held, a reminder ignored, an error or timeout.
-   The record names the flow, the step and the evidence; no model decides
-   whether something was friction (determinism ruling).
+1. **Friction is noticed by judgment, not only by rules.** Agents in Day's
+   flows (the assistant, doubles, grooming and transcript agents, checkers)
+   notice for themselves when something was awkward or went wrong — a step
+   that took several tries, a confusing tool result, a flow that didn't fit
+   what Brian wanted, a workaround it had to invent — and record it with their
+   reasoning. Facts stations already have (a checker refusal, a nudge, an
+   undone Take or a Change, a dropped proposal, a refused request, a failed
+   start, a Held Night item, an error) are attached as evidence and can prompt
+   that judgment, but they don't decide on their own what counts as friction.
+   A record names the flow, the step, what felt wrong and why, and the
+   evidence.
 2. **In the moment.** When the assistant (or a flow's agent) meets friction it
    can explain, it proposes an improvement to the station's own code through
    the context-replacement tool (DAY-05) — a proposal Brian reviews, landing
@@ -58,3 +62,5 @@ reviewed by Brian); core learns nothing about friction; tests first.
 ## Comments
 
 2026-10-01 — Filed from Brian's note while specifying DAY-04.
+
+2026-10-01 — Brian: noticing friction is model judgment, not hardcoded rules (point 1 rewritten).
