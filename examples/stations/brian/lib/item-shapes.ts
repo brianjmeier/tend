@@ -1,7 +1,7 @@
 // item-shapes.ts — the pure half of published-items.ts: the shape a station publishes its items in, the request names and inputs readers open with the publisher, and their bounds and decoders. No node import, so a view may reach it; published-items.ts adds the durable file and re-exports all of this. Imports decode, text.
 
 import { boundedLine, isRecord, isString, isTimestamp } from "./decode";
-import { clip } from "./text";
+import { clip, oneLine } from "./text";
 
 export type ItemTicket = { id: string; key: string; title: string; isDone: boolean };
 /** `url` is where the source opens the item, a web address; `repository` is the repository the publisher works it in, by the name its workers are cloned under; each empty when there is none. */
@@ -54,7 +54,7 @@ export type Reblocked = { reblocked: string };
 export const REQUEST_AT_MOST_BYTES = 16 * 1024;
 const SESSION_ID_AT_MOST = 200;
 
-const lineOf = (text: string): string => clip(text.replace(/\s+/g, " ").trim(), TITLE_AT_MOST);
+const lineOf = (text: string): string => clip(oneLine(text), TITLE_AT_MOST);
 
 const boundedTicket = (ticket: ItemTicket): ItemTicket => ({ id: ticket.id, key: ticket.key, title: lineOf(ticket.title), isDone: ticket.isDone });
 

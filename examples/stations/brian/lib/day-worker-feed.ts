@@ -73,6 +73,9 @@ const ERROR = "Workers' Day readout is not private owned state."
 const SHAPE = "Workers' Day readout is malformed."
 const MAX_AGE = 90_000
 
+/** Every Worker in the readout, each before the Workers under it. */
+export const everyWorkerOf = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...everyWorkerOf(fact.children)])
+
 export const dayWorkerFeedRoot = (environment: Readonly<Record<string, string | undefined>> = process.env, namespace = "workers"): string => stateRoot(environment, namespace)
 
 const baseOf = (value: unknown, depth: number): Omit<DayWorkerFact, "children"> => {

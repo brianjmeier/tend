@@ -7,6 +7,9 @@
 export const clip = (text: string, limit: number): string =>
 	text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 
+/** Text on one line: every run of whitespace one space, none at the ends. */
+export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+
 /** A goal's first line: what a display name wears and what a row clips,
  *  never the brief that may follow it. */
 export const goalTitle = (goal: string): string => goal.split("\n", 1)[0]!;
