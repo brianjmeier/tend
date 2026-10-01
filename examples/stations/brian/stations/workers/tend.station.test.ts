@@ -19,6 +19,7 @@ import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit, type RequestTestKit } from "tend/testing"
 
+import { nodeStationId, workflowRecords } from "./workflows/workflow-record"
 import { createWorkersStation, FOREIGN_WORKSPACE, type WorkerRegion } from "./station"
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
@@ -620,6 +621,64 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
   /* The handoff itself needs a PR GitHub answers for; what is proven here is the ref, which rides only once the request is accepted. */
   await expect(f.invoke("babysit", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
+})
+
+/** A Worker's workflow with one node its sub-Worker stands in, and a daemon that — as it stands — moves through the owner door but archives only a session its own station holds, running the hook before it commits. */
+const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
+  const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
+  await f.roster.mutate((entries) => ({
+    entries: [...entries, { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
+    result: undefined,
+  }))
+  await workflowRecords().write({
+    owner: f.isolated.id, board: "plan",
+    nodes: [{ id: "review", title: "Review", shape: "b1", prompt: "Review it.", stays: [{ session: sub.id, enteredAt: "2026-09-30T10:00:00.000Z" }] }],
+    edges: [],
+  })
+  const held = new Map<string, string>([[sub.id, nodeStationId(f.isolated.id, "review")]])
+  const archived: string[] = []
+  const handle = f.tend as unknown as Record<string, Record<string, unknown>>
+  handle.board = { read: async () => ({ boards: { plan: { revision: 1, shapes: [] } } }), patch: async () => ({}) }
+  handle.stations = { release: async () => {} }
+  handle.sessions!.move = async (id: string, stationId: string) => { held.set(id, stationId) }
+  handle.sessions!.archive = async (id: string) => {
+    if ((held.get(id) ?? "workers") !== "workers") throw new Error(`Session "${id}" is held by station "${held.get(id)}".`)
+    const lane = f.kit.get(id)
+    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [] }
+    await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
+    archived.push(id)
+  }
+  return { sub, held, archived }
+}
+
+test("archiving a Worker whose sub-Worker stands in one of its workflow's nodes: the sub-Worker comes home first — the daemon archives only a session this station holds — so the hook's cascade takes it too, and the workflow record goes", async () => {
+  const f = await fixture()
+  const { sub, held, archived } = await standingInANode(f)
+  const outcome = await f.invoke("archive", { sessionId: f.isolated.id }) as { slot: string }
+  expect(outcome.slot).toBe("iso")
+  expect(held.get(sub.id)).toBe("workers")
+  expect(archived.sort()).toEqual([sub.id, f.isolated.id].sort())
+  expect((await f.roster.entries()).filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["iso", "sub"])
+  expect(await workflowRecords().read(f.isolated.id)).toBeNull()
+})
+
+test("the removal hook brings the sub-Workers standing in a Worker's workflow home when the Worker is archived from outside Workers, so its cascade takes them too", async () => {
+  const f = await fixture()
+  const { sub, held, archived } = await standingInANode(f)
+  await f.tend.sessions.archive(f.isolated.id)
+  expect(held.get(sub.id)).toBe("workers")
+  expect(archived.sort()).toEqual([sub.id, f.isolated.id].sort())
+  expect(await workflowRecords().read(f.isolated.id)).toBeNull()
+})
+
+test("archiving a sub-Worker that stands in a workflow node brings it home and archives it directly; its stay closes", async () => {
+  const f = await fixture()
+  const { sub, held, archived } = await standingInANode(f)
+  const outcome = await f.invoke("archive", { sessionId: sub.id }) as { slot: string }
+  expect(outcome.slot).toBe("sub")
+  expect(held.get(sub.id)).toBe("workers")
+  expect(archived).toEqual([sub.id])
+  expect((await workflowRecords().read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "came home to be archived" })
 })
 
 /* ————— message: one verb to another session, the delivery the sender's every time ————— */

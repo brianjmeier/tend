@@ -428,6 +428,22 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		}
 	};
 
+	/** Bring a session standing in a node home, closing its stay: the daemon archives only a session its own station holds. True when it moved. */
+	const comeHome = async (tend: Handle, session: string): Promise<boolean> => {
+		const standing = await standingAnywhere(session);
+		if (standing === null) return false;
+		await tend.sessions.move(session, io.home);
+		const record = await io.records.update(standing.record.owner, (held) => withNode(held, standing.node.id, (node) => left(node, session, now(), "came home to be archived")));
+		await draw(tend, record);
+		return true;
+	};
+
+	/** The sessions standing in the nodes of a Worker's own workflow. */
+	const standingUnder = async (owner: string): Promise<string[]> => {
+		const record = await io.records.read(owner);
+		return record === null ? [] : record.nodes.flatMap(occupantsOf);
+	};
+
 	/** A Worker leaving the canvas: its own workflow goes, stations and all; a stay it had open closes. */
 	const removed = async (tend: Handle, session: string): Promise<void> => {
 		const own = await io.records.read(session);
@@ -441,5 +457,5 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		await draw(tend, record);
 	};
 
-	return { defineWorkflow, enter, next, leave, delegating, carry, discard, landed, settle, removed };
+	return { defineWorkflow, enter, next, leave, delegating, carry, discard, landed, settle, comeHome, standingUnder, removed };
 };

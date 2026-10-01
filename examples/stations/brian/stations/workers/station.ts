@@ -44,7 +44,7 @@ import { replacementActions } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import { workflowRecords } from "./workflows/workflow-record";
 import { messageInput, recipientOf, reportingEntryOf, type MessageInput } from "./messaging/worker-messaging";
-import type { RosterEntry } from "./lib/worker-roster";
+import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "tend/kit";
@@ -210,6 +210,10 @@ export const createWorkersStation = (
 		const isNamedBy = (candidate: RosterEntry): candidate is RosterEntry & { sessionId: string } =>
 			candidate.archived !== true && candidate.sessionId !== undefined && (candidate.sessionId === input.sessionId || candidate.slot === input.workerId || candidate.sessionId === input.workerId);
 		return (await roster.entries()).find(isNamedBy) ?? null;
+	};
+	const archiveDirectly = async (tend: Tend<WorkerRegion, WorkerCard>, entry: RosterEntry & { sessionId: string }): Promise<{ slot: string; sessionId: string; role: WorkerRole }> => {
+		await tend.sessions.archive(entry.sessionId);
+		return { slot: entry.slot, sessionId: entry.sessionId, role: entry.role };
 	};
 	/* The last projection this activation drew: a cue redraws from it, so
 	   the region never loses a cleanup failure between reconciles. */
@@ -390,6 +394,9 @@ export const createWorkersStation = (
 				/* An archived Worker's monitors go with it, best-effort, before
 				   the clone is reclaimed. */
 				await quietly(monitorActions.dismissed(event.session.id));
+				/* The sub-Workers standing in its workflow's nodes come home
+				   before the nodes go, so the cascade below finds them here. */
+				for (const sessionId of (await quietly(workflows.standingUnder(event.session.id))) ?? []) await quietly(workflows.comeHome(tend, sessionId));
 				await quietly(workflows.removed(tend, event.session.id));
 				/* A handoff to PRs it had not yet taken is withdrawn, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
@@ -492,7 +499,18 @@ export const createWorkersStation = (
 				description:
 					"Archive a Worker that has reported and returned, preserving its record and mail. Its Tend-managed clone is removed unless it holds work nothing else does (edits, unpushed commits, stashes, ignored files that are not build output); then the clone stays with the archived record until it is restored or deleted. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board.",
 				input: archiveInput,
-				run: (tend, input: InferActionInput<typeof archiveInput>, ctx) => workerController.archive(tend, ctx, input, originOf(ctx.caller)),
+				run: async (tend, input: InferActionInput<typeof archiveInput>, ctx) => {
+					/* The sub-Workers standing in its workflow's nodes, and the
+					   Worker itself if it stands in one, come home first: the
+					   daemon archives only a session this station holds, and the
+					   hook's cascade finds them here. One that came home is not
+					   among this tick's sessions yet, so its archive is direct —
+					   the same one path, this station's hook and all. */
+					const named = await workerNamed(input);
+					if (named === null) return workerController.archive(tend, ctx, input, originOf(ctx.caller));
+					for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, sessionId);
+					return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(ctx.caller));
+				},
 			}),
 
 			/* An agent's question with an answer slot (lib/asks): recorded,
