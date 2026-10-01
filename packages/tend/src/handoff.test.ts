@@ -18,6 +18,7 @@ const recorded = () => {
     compactTarget: async () => { calls.push(["compactTarget"]) },
     writeFile: async (name, text) => { calls.push(["writeFile", name]); files.set(name, text); return `/state/${name}` },
     readFile: async (name) => { calls.push(["readFile", name]); return files.get(name) ?? "" },
+    note: (text) => { calls.push(["note", text]) },
   }
   return { calls, files, operations }
 }
@@ -52,6 +53,19 @@ describe("compactOnTarget", () => {
     const { calls, operations } = recorded()
     expect(await compactOnTarget.handOff(inputOf(true), operations)).toBe("moved")
     expect(calls).toEqual([["handOverToTarget", HANDOFF_ACKNOWLEDGEMENT], ["compactTarget"]])
+  })
+
+  test("a target that refuses to compact still takes the failed prompt, and the lane says why compaction was skipped", async () => {
+    const { calls, operations } = recorded()
+    const refusing: HandoffOperations = { ...operations, compactTarget: async () => { calls.push(["compactTarget"]); throw new Error("Nothing to compact (session too small)") } }
+    const failedPrompt = { message: "Fix the flaky test" }
+    expect(await compactOnTarget.handOff(inputOf(true, { failedPrompt }), refusing)).toBe("moved")
+    expect(calls).toEqual([
+      ["handOverToTarget", HANDOFF_ACKNOWLEDGEMENT],
+      ["compactTarget"],
+      ["note", "The target did not compact, so compaction was skipped: Nothing to compact (session too small)"],
+      ["promptTarget", failedPrompt],
+    ])
   })
 
   test("is one frozen shared instance named by its id", () => {

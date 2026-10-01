@@ -3962,10 +3962,10 @@ export const createConversationHost = (options: {
     broadcast(id, { type: "snapshot", state: entry.state })
   }
 
-  /** One prompt as a handoff speaks it, answered with the agent's reply once
-   *  the turn settles. A child that leaves first, or a daemon that stops,
-   *  refuses it. */
-  const replyTo = async (id: string, prompt: HandoffPrompt, doesCarry: boolean): Promise<string> => {
+  /** Runs `work` on a conversation and waits for the program's next settle
+   *  after it, whenever the program acknowledged it. A child that leaves
+   *  first, or a daemon that stops, refuses it. */
+  const untilSettled = async (id: string, work: () => Promise<void>): Promise<void> => {
     const settled = Promise.withResolvers<void>()
     void settled.promise.catch(() => undefined)
     const waiting = scope.child(() => { settled.reject(new Error("The daemon is stopping.")) })
@@ -3976,12 +3976,18 @@ export const createConversationHost = (options: {
       if (line.event.kind === "exited") settled.reject(new Error("The agent program exited before its turn settled."))
     })
     try {
-      await withGate(id, () => promptLive(requireRunning(id), prompt, doesCarry))
+      await work()
       await settled.promise
     } finally {
       unsubscribe()
       void waiting.close().catch(reportClose(`a handoff turn on the conversation "${id}"`))
     }
+  }
+
+  /** One prompt as a handoff speaks it, answered with the agent's reply once
+   *  the turn settles. */
+  const replyTo = async (id: string, prompt: HandoffPrompt, doesCarry: boolean): Promise<string> => {
+    await untilSettled(id, () => withGate(id, () => promptLive(requireRunning(id), prompt, doesCarry)))
     return lastReplyOf(requireRunning(id).state.items)
   }
 
@@ -4057,9 +4063,13 @@ export const createConversationHost = (options: {
       },
       handOverToTarget: async (prompt) => { await stand(); return replyTo(id, prompt, true) },
       promptTarget: async (prompt) => { await stand(); return replyTo(id, prompt, false) },
-      compactTarget: async () => { await stand(); await configure(id, { setting: RESERVED_SETTINGS.compact, value: null }) },
+      compactTarget: async () => {
+        await stand()
+        await untilSettled(id, () => configure(id, { setting: RESERVED_SETTINGS.compact, value: null }))
+      },
       writeFile: (name, text) => writeStrategyFile(sourceDir, name, text),
       readFile: (name) => readStrategyFile(sourceDir, name),
+      note: (text) => { noteOn(id, text) },
     }
     governing.add(id)
     try {
@@ -4159,9 +4169,10 @@ export const createConversationHost = (options: {
     if (live.state.status !== "idle" || live.state.busy !== null || live.state.pendingRequests.length > 0) {
       speakably("Wait for the conversation to settle before compacting it.")
     }
-    /* The program answers only after its station rewrite; what it is doing
-       meanwhile is its own `busy` word on the run pill. Model work needs
-       the long bound. */
+    /* pi answers only once the program rewrites its context; Codex,
+       OpenCode and Claude Code answer as it starts, and settle when it ends.
+       What the program is doing meanwhile is its own `busy` word on the run
+       pill. Model work needs the long bound. */
     guardCurrent()
     await request(live, { kind: "configure", setting: RESERVED_SETTINGS.compact, value: null }, { timeoutMs: CONVERSATION_COMPACTION_TIMEOUT_MS })
     })

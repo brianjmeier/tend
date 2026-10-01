@@ -7530,7 +7530,7 @@ describe("a usage limit", () => {
   const WARNED: UsageLimit = { window: "seven_day", resetsAt: RESETS, utilization: 0.92, exhausted: false, detail: "allowed_warning" }
   const CUE = "spend it all"
 
-  const plainAgent = (id: string): AgentProgram => ({ ...fakeAgent({ executable: process.execPath }), id })
+  const plainAgent = (id: string, args: string[] = []): AgentProgram => ({ ...fakeAgent({ executable: process.execPath, args }), id })
 
   /** A fake whose program reports `limit` on the turn the cue starts. */
   const limitedAgent = (id: string, limit: UsageLimit): AgentProgram => {
@@ -7593,6 +7593,39 @@ describe("a usage limit", () => {
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is reached until") && note.endsWith("switched to fake-b."))).toBe(true)
     await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the move" }), "You said: after the move")
+    await host.kill(id)
+  }, 20_000)
+
+  test("a target that refuses to compact still takes the failed prompt, and the lane says compaction was skipped", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const target = plainAgent("fake-b", ["--refuse-compact"])
+    const { policy } = policyOf([source, target])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Small", program: source }, "first attempt")
+    const noted = new Set<string>()
+    host.subscribe(id, (line) => { if (line.type === "snapshot") notesOf(line.state.items).forEach(note => noted.add(note)) })
+    await host.prompt(id, { message: CUE })
+    const lines = await sessionLinesOf(writer, id, "fake-b", 4)
+    expect(lines.map(line => line.who)).toEqual(["user", "agent", "user", "agent"])
+    expect(lines[2]!.text).toBe(CUE)
+    expect([...noted].some(note => note.includes("compaction was skipped: Nothing to compact (session too small)"))).toBe(true)
+    expect([...noted].some(note => note.includes("did not finish"))).toBe(false)
+    await host.kill(id)
+  }, 20_000)
+
+  test("a target that acknowledges compaction as it starts takes the failed prompt only once the compaction has settled", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const target = plainAgent("fake-b", ["--compact-later"])
+    const { policy } = policyOf([source, target])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Slow compaction", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    const lines = await sessionLinesOf(writer, id, "fake-b", 5)
+    expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
+    expect(lines[3]!.text).toBe(CUE)
+    expect(notesOf(host.transcript(id)?.items).some(note => note.includes("did not finish"))).toBe(false)
     await host.kill(id)
   }, 20_000)
 

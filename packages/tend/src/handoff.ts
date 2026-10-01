@@ -44,6 +44,8 @@ export type HandoffOperations = {
    *  path. */
   writeFile(name: string, text: string): Promise<string>
   readFile(name: string): Promise<string>
+  /** A system note on the conversation's lane. */
+  note(text: string): void
 }
 
 /** `moved`: the conversation runs on the target from now on. `stayed`: it
@@ -59,13 +61,16 @@ export const HANDOFF_ACKNOWLEDGEMENT = "Acknowledge with one word."
 
 /** Stays on a warning. On exhaustion: the carried conversation and a one-word
  *  acknowledgement on the target, a compaction there, then the failed prompt
- *  again. */
+ *  again. A target that refuses to compact (a conversation under its
+ *  program's floor) is noted and skipped, never a reason to stop. */
 export const compactOnTarget: HandoffStrategy = Object.freeze({
   id: "compact-on-target",
   handOff: async (input: HandoffInput, operations: HandoffOperations): Promise<HandoffOutcome> => {
     if (!input.source.isExhausted) return "stayed"
     await operations.handOverToTarget({ message: HANDOFF_ACKNOWLEDGEMENT })
-    await operations.compactTarget()
+    await operations.compactTarget().catch((refusal: unknown) => {
+      operations.note(`The target did not compact, so compaction was skipped: ${refusal instanceof Error ? refusal.message : String(refusal)}`)
+    })
     if (input.failedPrompt !== undefined) await operations.promptTarget(input.failedPrompt)
     return "moved"
   },

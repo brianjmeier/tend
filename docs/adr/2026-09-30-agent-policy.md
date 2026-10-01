@@ -106,7 +106,7 @@ the state document, per hosting daemon.
    turn failed, and the limit that triggered it. `operations` is the whole
    reach: prompt the source, hand the carried conversation to the target,
    prompt the target, compact the target, write and read a file in the
-   conversation's state directory. The daemon calls it on a usage **warning**
+   conversation's state directory, and note a line on the lane. The daemon calls it on a usage **warning**
    as well as on exhaustion, so a strategy can still use a source that has
    capacity (for example, ask it to write what matters to a file and hand the
    target that file). `AgentPolicyRecord.handoff` names the strategy by id.
@@ -114,7 +114,15 @@ the state document, per hosting daemon.
    exhaustion it hands the conversation to the target with "Acknowledge with
    one word.", compacts the target (the exhausted source cannot compact: that
    is a model call), then re-sends the failed prompt. Two large calls, then
-   small turns. A station supplies its own strategies as code, like every
+   small turns. A target that refuses to compact — pi throws "Nothing to
+   compact" or "Already compacted" under its floor — is noted on the lane
+   (`operations.note`) and skipped; the failed prompt is still re-sent.
+   `compactTarget` resolves only once the target has settled after the
+   compaction, whichever moment its program acknowledges it at (pi at the
+   end; Codex, OpenCode and Claude Code at the start), so the next prompt
+   never lands mid-compaction. That Claude Code still settles (prints its
+   `result`) when it declines a compaction of fewer than two message groups
+   is inferred, not recorded. A station supplies its own strategies as code, like every
    other section: `defineStation({ handoffs: [strategy] })`. When a limit
    arrives the daemon reads the strategies of its running stations (never a
    session-owned one) and runs the one the document names; an id no running

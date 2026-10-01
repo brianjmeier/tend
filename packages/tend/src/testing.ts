@@ -394,10 +394,12 @@ export const requestTestKit = (options: {
  *  fold and a text answer. A cue is read from the message's last line, so
  *  history a message carries ahead of the person's words scripts nothing;
  *  the answer echoes the whole message. `--old` refuses the probe, `--mute` never
- *  acknowledges anything, `--deaf` answers the probe alone. */
+ *  acknowledges anything, `--deaf` answers the probe alone, `--refuse-compact`
+ *  refuses a compaction, `--compact-later` acknowledges one as it starts and
+ *  settles it later. */
 const FAKE_AGENT_SCRIPT = `// The fake agent: a deterministic child that speaks a wire deliberately
 // unlike pi's, far enough for Tend's conversation machinery to be proven
-// against a second program. Argv: --session <file> [--old] [--mute] [--deaf] [--quiet-boot]
+// against a second program. Argv: --session <file> [--old] [--mute] [--deaf] [--quiet-boot] [--refuse-compact] [--compact-later]
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 
@@ -554,7 +556,17 @@ const handle = (frame) => {
         return describe()
       }
       if (frame.key === "compact") {
+        if (argv.includes("--refuse-compact")) return no("Nothing to compact (session too small)")
         ok()
+        if (argv.includes("--compact-later")) {
+          busy = true
+          emit({ is: "busy" })
+          setTimeout(() => {
+            record("note", [{ kind: "note", text: "compacted", note: "compaction" }])
+            settle()
+          }, 300)
+          return
+        }
         emit({ is: "free", doing: "compacting" })
         record("note", [{ kind: "note", text: "compacted", note: "compaction" }])
         emit({ turn: "done", at: String(counter) })
