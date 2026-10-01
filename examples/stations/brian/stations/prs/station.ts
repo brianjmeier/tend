@@ -69,7 +69,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 		return pr;
 	};
 
-	const dayId = profile.state.contextId("day");
+	const dayId = profile.state.stationId("day");
 	const prItemsFile = join(dirname(settings.statePath), PR_ITEMS_FILE);
 	/** What PRs holds, published for another station to read — once GitHub has been read, stamped with when. */
 	const publish = async (standing: Store) => {

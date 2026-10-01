@@ -1018,7 +1018,7 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
         answer: { description: "a", input: { sessionId: "string" }, access: "user", delegable: true, grantResource: "sessionId", run: () => undefined },
         fix: { description: "f", input: {}, title: "Fix", access: "all", run: () => undefined },
         push: { description: "p", input: {}, access: "user", run: () => undefined },
-        report: { description: "r", input: {}, access: "context", run: () => undefined },
+        report: { description: "r", input: {}, access: "station", run: () => undefined },
         inspect: { description: "i", input: {}, run: () => undefined },
       },
     })

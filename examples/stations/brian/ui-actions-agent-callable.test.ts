@@ -33,7 +33,7 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	shells: {},
 }
 
-/** Context-local UI actions the station's own Workers hold through session
+/** Station-local UI actions the station's own Workers hold through session
  *  grants: `user` + `delegable` would take them from those Workers, and `all`
  *  meets station code that refuses a foreign agent. Open for Brian's ruling. */
 const AWAITING_RULING: Readonly<Record<Station, Reasons>> = {
@@ -47,8 +47,6 @@ const AWAITING_RULING: Readonly<Record<Station, Reasons>> = {
 		removeFolder: "the folders are the person's; removal is a deletion, so never all",
 		sortFolder: "the folders are the person's; folder-access refuses any agent but a steward",
 		groupWorkers: "the folders are the person's; folder-access refuses any agent but a steward",
-		promote: "a workflow is a Worker's own; workflow-callers resolves the caller's own node",
-		models: "a Worker's read of its own program's models",
 		babysit: "moves the calling Worker's session into PRs",
 	},
 	retrospective: {},
@@ -67,7 +65,7 @@ const resolvedImport = (from: string, path: string): string | undefined => {
 /** Every source file the station's view reaches through relative imports. */
 const viewSources = (station: Station): string[] => {
 	const seen = new Set<string>()
-	const pending = [join(import.meta.dir, "contexts", station, "tend.view.tsx")]
+	const pending = [join(import.meta.dir, "stations", station, "tend.view.tsx")]
 	while (pending.length > 0) {
 		const file = pending.pop()!
 		if (!seen.has(file)) {
@@ -84,7 +82,7 @@ const isSpelled = (source: string, name: string): boolean =>
 	[`"${name}"`, `'${name}'`, `\`${name}\``].some((quoted) => source.includes(quoted))
 
 const configOf = async (station: Station): Promise<StationConfig> =>
-	(await import(`./contexts/${station}/tend.context.ts`)).default as StationConfig
+	(await import(`./stations/${station}/tend.station.ts`)).default as StationConfig
 
 /** The actions the person reaches: titled ones (⌘K, the +) and every one the view spells. */
 const uiActionsOf = async (station: Station): Promise<string[]> => {
@@ -126,7 +124,7 @@ for (const station of STATIONS) describe(station, () => {
 /** The actions the page dispatches only from behind its Confirm dialog. */
 const CONFIRMED_ON_THE_PAGE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	prs: { close: "confirmed" },
-	workers: { deleteClone: "confirmDelete" },
+	workers: { delete: "confirmed" },
 }
 
 test("an action the page confirms first asks an agent's call for the same confirmation", async () => {

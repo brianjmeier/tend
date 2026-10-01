@@ -264,6 +264,11 @@ export const sortFolderInput = {
 	by: { type: "string", enum: [...FOLDER_SORTS], description: "The order a folder keeps." },
 } as const;
 
+export const deleteInput = {
+	workerId: { type: "string", description: "The Worker to delete, by its slot or its session id." },
+	confirmed: { type: "boolean", description: "True once the person confirmed: the record and its clone go, local work included." },
+} as const;
+
 export const proposalInput = { id: { type: "string", description: "The proposal's id, as Day named it." } } as const;
 
 export const stopTreeInput = {

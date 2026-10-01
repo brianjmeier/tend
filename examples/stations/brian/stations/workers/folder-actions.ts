@@ -157,7 +157,7 @@ export const folderActions = ({
 			description:
 				"Choose how the Workers page groups its rows. The sidebar files its rows the same way, so this is one choice for both.",
 			input: groupWorkersInput,
-			access: "context",
+			access: "station",
 			run: (tend, input: InferActionInput<typeof groupWorkersInput>, ctx) =>
 				reshelve(tend, ctx, (held) => groupWorkersBy(held, input.by)).then(() => ({ by: input.by })),
 		},
@@ -195,7 +195,7 @@ export const folderActions = ({
 		renameFolder: {
 			description: "Rename a folder.",
 			input: renameFolderInput,
-			access: "context",
+			access: "station",
 			run: (tend, input: InferActionInput<typeof renameFolderInput>, ctx) =>
 				reshelve(tend, ctx, (held) => renameFolder(held, input.folder, input.label)).then(() => ({ folder: input.folder })),
 		},
@@ -210,7 +210,7 @@ export const folderActions = ({
 		orderFolders: {
 			description: "Put the folders' plates in an order.",
 			input: orderFoldersInput,
-			access: "context",
+			access: "station",
 			run: (tend, input: InferActionInput<typeof orderFoldersInput>, ctx) =>
 				reshelve(tend, ctx, (held) => orderFolders(held, input.folders)).then((record) => ({
 					folders: record.folders.map((folder) => folder.id),
@@ -219,7 +219,7 @@ export const folderActions = ({
 		sortFolder: {
 			description: "Choose the order a folder keeps: manual, name, newest, active or state.",
 			input: sortFolderInput,
-			access: "context",
+			access: "station",
 			run: (tend, input: InferActionInput<typeof sortFolderInput>, ctx) =>
 				reshelve(tend, ctx, (held) =>
 					(input.folder === undefined ? held.folders.map((folder) => folder.id) : [input.folder]).reduce(

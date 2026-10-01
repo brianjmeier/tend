@@ -131,7 +131,7 @@ export const publishedOf = (intent: LandIntent, standings: Standing[]): PrLand =
 /** A PR a land merged, as its row stands until Brian clears the land: on the Landed plate, saying Merged, offering nothing but the land's own verbs. */
 export const mergedRowOf = (member: LandMember, me: string, land: NonNullable<Row["land"]>): Row => ({
   number: member.pr, title: member.title, url: member.url, author: me, head: "", branch: "", base: "main",
-  isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 0,
+  isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 0,
   parent: member.parent, stackedOn: member.parent, alsoAsked: [], plate: "landed", laterGroup: null,
   headline: "Merged", headlineTone: "ok", headlineGate: null, press: null, next: null, then: [], gates: [],
   question: null, draft: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null,

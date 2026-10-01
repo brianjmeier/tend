@@ -130,7 +130,7 @@ describe("the station's ⋯", () => {
   })
 
   test("a station's entry disabled with its reason stays disabled, the reason its tooltip, in the one menu", () => {
-    const items = verbsOf(contextMenuItems({ from: "page", pending: false, resting: 1, authored: [[{ label: "Good night", disabled: true, title: "AFK is on", onSelect: () => {} }]] }, contextVerbs()))
+    const items = verbsOf(contextMenuItems({ from: "page", pending: false, resting: 1, authored: [[{ label: "Good night", disabled: true, title: "AFK is on", onSelect: () => {} }]] }, stationVerbs()))
     expect(items[0]).toMatchObject({ label: "Good night", disabled: true, title: "AFK is on" })
   })
 })

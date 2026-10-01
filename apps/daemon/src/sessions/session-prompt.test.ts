@@ -19,12 +19,12 @@ type Delivered = { id: string; message: string }
 const seed = (writer: StateWriter, directory: string) =>
   writer.write((document) => ({
     ...document,
-    contexts: [{
+    stations: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
       pendingVersion: null, conditions: [], sessions: [{
         id: ID, displayName: "Conversation", alive: true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
-        launch: { kind: "configured-agent" }, card: { context: null, agent: null },
+        launch: { kind: "configured-agent" }, card: { station: null, agent: null },
         run: {
           kind: "conversation", program: "fake", stateDir: join(directory, "conversations", ID),
           summary: { status: "idle", revision: 3, epoch: 1, pendingRequests: 0 },
@@ -46,7 +46,7 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
       delivered.push({ id, message: input.message })
     },
   } as unknown as ConversationCustody)
-  const revision = () => writer.current().contexts[0]!.sessions[0]!.inputRevision ?? 0
+  const revision = () => writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
   return { host, writer, revision, dispose: () => runtime.dispose() }
 }
 

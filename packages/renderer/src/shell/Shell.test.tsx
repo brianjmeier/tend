@@ -18,7 +18,7 @@ import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
 import { manualClock } from "../../../kit/test-support/manual-timers"
 import { standKit } from "../../../kit/test-support/render-on-clock"
 import { INFO_NOTICE_MS } from "./station-notices"
-import type { ContextNotice } from "../../../protocol/src/presentation"
+import type { StationNotice } from "../../../protocol/src/presentation"
 import { manualTimers } from "./manual-timers.test-support"
 import { resetViewFailures } from "../stations/view-failures"
 import { installExternalLinkPort } from "../platform/external-links"
@@ -1706,9 +1706,9 @@ describe("a station's presentation speaks through the shell's own furniture", ()
   test("its icon stands on the page tab, and a ⋯ entry that opens reaches the view as a standing request it consumes", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
-    const workers = { ...state.snapshot!.contexts[0]!, view: { href: "/v1/views/workers/opensfp", fingerprint: "opensfp" } }
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/opensfp", fingerprint: "opensfp" } }
     const client = createFakeTendClient(
-      { ...state, snapshot: { ...state.snapshot!, contexts: [workers, ...state.snapshot!.contexts.slice(1)] } },
+      { ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } },
       {
         fetchViewBundle: async () =>
           [
@@ -1769,11 +1769,11 @@ describe("a view opens a session with words waiting in its composer", () => {
   test("openSession with compose puts the words in the session's composer beside the page, and sends nothing", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
-    const workers = { ...state.snapshot!.contexts[0]!, view: { href: "/v1/views/workers/composefp", fingerprint: "composefp" } }
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/composefp", fingerprint: "composefp" } }
     const drafts: [string, string][] = []
     const prompts: string[] = []
     const client = createFakeTendClient(
-      { ...state, snapshot: { ...state.snapshot!, contexts: [workers, ...state.snapshot!.contexts.slice(1)] } },
+      { ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } },
       {
         chat: composingChat(drafts, prompts),
         fetchViewBundle: async () =>
@@ -1796,10 +1796,10 @@ describe("a view opens a session with words waiting in its composer", () => {
   test("openSession without compose leaves the session's draft alone", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
-    const workers = { ...state.snapshot!.contexts[0]!, view: { href: "/v1/views/workers/plainfp", fingerprint: "plainfp" } }
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/plainfp", fingerprint: "plainfp" } }
     const drafts: [string, string][] = []
     const client = createFakeTendClient(
-      { ...state, snapshot: { ...state.snapshot!, contexts: [workers, ...state.snapshot!.contexts.slice(1)] } },
+      { ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } },
       {
         chat: composingChat(drafts, []),
         fetchViewBundle: async () =>
@@ -1817,24 +1817,24 @@ describe("a view opens a session with words waiting in its composer", () => {
 })
 
 describe("a station's notice reaches the person from another screen", () => {
-  const withDay = (notices: readonly ContextNotice[], revision = 1): TendClientState => {
+  const withDay = (notices: readonly StationNotice[], revision = 1): TendClientState => {
     const state = world()
     return {
       ...state,
       snapshot: {
         ...state.snapshot!,
         revision,
-        contexts: [...state.snapshot!.contexts, context("day", "Day", [], { icon: "sun", presentation: { notices } })],
+        stations: [...state.snapshot!.stations, boardStation("day", "Day", [], { icon: "sun", presentation: { notices } })],
       },
     }
   }
   const notices = (view: RenderResult) => [...view.container.querySelectorAll<HTMLElement>("[data-station-notice]")]
-  const startOnWorkers = (initial: readonly ContextNotice[] = []) => {
+  const startOnWorkers = (initial: readonly StationNotice[] = []) => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const clock = manualClock()
     const client = createFakeTendClient(withDay(initial))
     const view = render(standKit(<TendApp client={client} />, { timers: clock.timers }))
-    const publish = (next: readonly ContextNotice[], revision: number) => act(() => { client.publish(withDay(next, revision)) })
+    const publish = (next: readonly StationNotice[], revision: number) => act(() => { client.publish(withDay(next, revision)) })
     return { view, clock, publish }
   }
 

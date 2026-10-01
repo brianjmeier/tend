@@ -794,15 +794,15 @@ test("sessions.send is in every agent's base reach: any session on its daemon, n
 
 test("a reviewed grant is invisible to its grantee until a refusal, and base reach has no other door to the target", async () => {
   const { writer, sessions, procedures, grantJournal } = await openWorld({}, true)
-  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const double = await spawn("Double")
   const plain = await spawn("Plain")
   const target = await spawn("Target")
   const reviewed: unknown[] = []
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
-  const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, contextId: "workers", token: "0123456789abcdef0123456789abcdef" } })
+  const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["sessions.archive", "sessions.await", "sessions.draw", "sessions.messages"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "stations.models"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -825,7 +825,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base rea
     .rejects.toThrow("CALL_REFUSED\nOperation: sessions.send\nReason: Not while the person is away.")
   expect(reviewed).toMatchObject([{ grant: { resources: [target] }, call: { sessionId: double, operation: "sessions.send", resource: target, input: { id: target, body: "merge it" } } }])
   expect(((await procedures["sessions.messages"]!({ id: target })) as { messages: unknown[] }).messages).toEqual([])
-  expect(writer.current().contexts[0]!.sessions.find((session) => session.id === target)?.alive).toBe(true)
+  expect(writer.current().stations[0]!.sessions.find((session) => session.id === target)?.alive).toBe(true)
   await runtime.dispose(); await writer.close()
 })
 

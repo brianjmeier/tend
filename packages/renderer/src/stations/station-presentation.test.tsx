@@ -105,34 +105,34 @@ test("a nonempty configuration key remains an opaque presentation fact", () => {
 })
 
 test("an authored icon stands over the declared one while the presentation says it", () => {
-  const value = context({ icon: "clock" })
-  expect(contextIcon(value)).toBe("clock")
-  expect(contextIcon(presentContext(value, () => ({ icon: "sun" })))).toBe("sun")
-  expect(sidebarSections({ contexts: [presentContext(value, () => ({ icon: "moon" }))], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.icon).toBe("moon")
+  const value = station({ icon: "clock" })
+  expect(stationIcon(value)).toBe("clock")
+  expect(stationIcon(presentStation(value, () => ({ icon: "sun" })))).toBe("sun")
+  expect(sidebarSections({ stations: [presentStation(value, () => ({ icon: "moon" }))], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.icon).toBe("moon")
 })
 
 test("a menu entry may ask the view to open something by an opaque key, grouped by the author", () => {
-  const value = context()
+  const value = station()
   const menu = [{ id: "a", label: "Settings", opens: "anything-at-all", group: "reads" }, { id: "b", label: "Run", action: "run", group: "acts" }]
-  expect(presentContext(value, () => ({ menu })).presentation?.menu).toEqual(menu)
+  expect(presentStation(value, () => ({ menu })).presentation?.menu).toEqual(menu)
 })
 
 test("a menu entry, action or opening, may stand disabled with a one-line reason", () => {
-  const value = context()
+  const value = station()
   const menu = [
     { id: "a", label: "Wrap up now", action: "wrap", disabled: { reason: "Nothing to wrap up yet" } },
     { id: "b", label: "Settings", opens: "settings", disabled: { reason: "x".repeat(120) } },
   ]
-  expect(presentContext(value, () => ({ menu })).presentation?.menu).toEqual(menu)
+  expect(presentStation(value, () => ({ menu })).presentation?.menu).toEqual(menu)
 })
 
 test("a count and bounded notices stand as the author gave them", () => {
-  const value = context()
+  const value = station()
   const notices = [
     { id: "held:THE-1", headline: "A worker is blocked on you", severity: "needs", opens: { sessionId: "s1" } },
     ...Array.from({ length: 49 }, (_, index) => ({ id: `n${index}`, headline: "x".repeat(120), severity: "info" })),
   ]
-  const presented = presentContext(value, () => ({ count: 0, notices }) as never).presentation
+  const presented = presentStation(value, () => ({ count: 0, notices }) as never).presentation
   expect(presented?.count).toBe(0)
   expect(presented?.notices).toEqual(notices as never)
 })

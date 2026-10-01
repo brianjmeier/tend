@@ -480,7 +480,6 @@ export const tendOf = async (world: World) => {
     /** What Brian sees now. */
     seen: (): Seen[] => seenRows(store.rows()),
     /** The sessions whose clones the sweep of retired clones leaves on disk. */
-    keptClones: () => store.keptClones(),
     /** Each land PRs keeps, as it publishes them for Day. */
     lands: () => store.lands(),
     /** What PRs publishes for Day, as its tick writes it. */

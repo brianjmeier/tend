@@ -8,7 +8,7 @@ import { canonicalJson, type ActionProps, type GrantCallSummary, type ManagedWor
 import { requestTestKit } from "tend/testing"
 
 import type { Block } from "./block"
-import { createDayContext, type DayDraw } from "./context"
+import { createDayStation, type DayDraw } from "./station"
 import { grantEpochOf } from "./doubles/claims"
 import { DOUBLE_REF_KIND } from "./doubles/dispatch"
 import { dayDoubleRoot, readDoubleClaimBook } from "./doubles/store"
@@ -48,14 +48,14 @@ const dayWithAWorker = async () => {
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const clock = { at: utc("2026-09-21T13:35:00Z") }
   const worker = { current: { slot: "slot-3", sessionId: "s-notes", title: "Tidy the notes", work: "working", ownNeeds: false, word: "working", hand: "", at: null, lifecycle: "running", children: [] } as DayWorkerLifecycleFact }
-  const station = createDayContext(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, {}), statePath: path }, {
+  const station = createDayStation(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, {}), statePath: path }, {
     now: () => clock.at,
     names: { read: async () => NO_ITEMS },
     seats: async () => [{ slot: "slot-3", sessionId: "s-notes", requestId: "start-b-notes-1" }],
     workerFeed: async () => ({ status: "fresh", at: clock.at, workers: [worker.current] }),
     sweep: { run: async () => ({ sessionId: "report-one", recap: "", changes: [] }) },
   })
-  const requests = requestTestKit({ contexts: ["day", "backlog", "workers"] })
+  const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
   const minted: { sessionId: string; resources: string[]; operations: string[]; epoch: string }[] = []
   const revoked: { sessionId: string; epoch: string }[] = []
   const mail: { id: string; body: string; requestId?: string }[] = []
@@ -82,7 +82,7 @@ const dayWithAWorker = async () => {
     },
   } as unknown as Tend<DayDraw>
   const double: SessionSummary = { id: "double-notes", machine: "m", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "s-notes" }] }
-  const props = (sessions: SessionSummary[] = [double]) => ({ machine: "m", id: "day", title: "Day", sessions, ...requests.props("day") })
+  const props = (sessions: SessionSummary[] = [double]) => ({ machine: "m", id: "day", title: "Day", sessions, ...requests.props("day"), fallback: null })
   const user = (sessions?: SessionSummary[]) => ({ ...props(sessions), caller: { kind: "user" as const } })
   const agent = (sessionId: string) => ({ ...props(), caller: { kind: "agent" as const, sessionId } })
   const run = (verb: string, input: Record<string, unknown>, as: ReturnType<typeof user> | ReturnType<typeof agent> = user()) => station.actions![verb]!.run(tend, input as never, as)

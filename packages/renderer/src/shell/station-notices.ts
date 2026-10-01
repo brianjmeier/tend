@@ -14,11 +14,11 @@
  */
 
 import type { TendBoardStation } from "../../../protocol/src/client"
-import type { ContextNotice } from "../../../protocol/src/presentation"
+import type { StationNotice } from "../../../protocol/src/presentation"
 
 export type NoticeMemory = ReadonlyMap<string, ReadonlySet<string>>
 
-export type RaisedNotice = { readonly contextId: string; readonly notice: ContextNotice }
+export type RaisedNotice = { readonly stationId: string; readonly notice: StationNotice }
 
 export type NoticeState = { readonly memory: NoticeMemory; readonly raised: readonly RaisedNotice[] }
 
@@ -35,38 +35,38 @@ const isSameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
 /** The station's facts this reading, or null while it has said nothing yet
  *  (no presentation) — a station not yet heard from is neither raised nor
  *  forgotten. */
-const noticesOf = (context: TendBoardStation): readonly ContextNotice[] | null =>
-  context.presentation === undefined ? null : (context.presentation.notices ?? [])
+const noticesOf = (station: TendBoardStation): readonly StationNotice[] | null =>
+  station.presentation === undefined ? null : (station.presentation.notices ?? [])
 
 export const settleNotices = (
   state: NoticeState,
-  contexts: readonly TendBoardStation[],
-  isInView: (contextId: string) => boolean,
+  stations: readonly TendBoardStation[],
+  isInView: (stationId: string) => boolean,
 ): NoticeState => {
-  const byId = new Map(contexts.map((context) => [context.id, context]))
+  const byId = new Map(stations.map((station) => [station.id, station]))
   const memory = new Map(state.memory)
   const fresh: RaisedNotice[] = []
-  for (const context of contexts) {
-    const notices = noticesOf(context)
+  for (const station of stations) {
+    const notices = noticesOf(station)
     if (notices !== null) {
-      const seen = state.memory.get(context.id) ?? NO_IDS
-      if (!isInView(context.id)) {
-        fresh.push(...notices.filter((notice) => !seen.has(notice.id)).map((notice) => ({ contextId: context.id, notice })))
+      const seen = state.memory.get(station.id) ?? NO_IDS
+      if (!isInView(station.id)) {
+        fresh.push(...notices.filter((notice) => !seen.has(notice.id)).map((notice) => ({ stationId: station.id, notice })))
       }
-      memory.set(context.id, new Set(notices.map((notice) => notice.id)))
+      memory.set(station.id, new Set(notices.map((notice) => notice.id)))
     }
   }
   const kept = state.raised.flatMap((raised): readonly RaisedNotice[] => {
-    const context = byId.get(raised.contextId)
-    if (context === undefined) return []
-    const notices = noticesOf(context)
+    const station = byId.get(raised.stationId)
+    if (station === undefined) return []
+    const notices = noticesOf(station)
     if (notices === null) return [raised]
     const current = notices.find((notice) => notice.id === raised.notice.id)
     if (current === undefined) return []
-    return [current === raised.notice ? raised : { contextId: raised.contextId, notice: current }]
+    return [current === raised.notice ? raised : { stationId: raised.stationId, notice: current }]
   })
   const isMemoryUnchanged = memory.size === state.memory.size &&
-    [...memory].every(([contextId, ids]) => isSameSet(ids, state.memory.get(contextId) ?? NO_IDS))
+    [...memory].every(([stationId, ids]) => isSameSet(ids, state.memory.get(stationId) ?? NO_IDS))
   const isRaisedUnchanged = fresh.length === 0 && kept.length === state.raised.length &&
     kept.every((raised, index) => raised === state.raised[index])
   return {
@@ -75,9 +75,9 @@ export const settleNotices = (
   }
 }
 
-export const dismissNotice = (state: NoticeState, contextId: string, id: string): NoticeState => ({
+export const dismissNotice = (state: NoticeState, stationId: string, id: string): NoticeState => ({
   ...state,
-  raised: state.raised.filter((raised) => raised.contextId !== contextId || raised.notice.id !== id),
+  raised: state.raised.filter((raised) => raised.stationId !== stationId || raised.notice.id !== id),
 })
 
 export const readNoticeMemory = (): NoticeMemory => {
@@ -85,8 +85,8 @@ export const readNoticeMemory = (): NoticeMemory => {
     const stored: unknown = JSON.parse(window.localStorage.getItem(NOTICE_KEY) ?? "{}")
     if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return new Map()
     return new Map(
-      Object.entries(stored).flatMap(([contextId, ids]) =>
-        Array.isArray(ids) ? [[contextId, new Set(ids.filter((id): id is string => typeof id === "string"))] as const] : [],
+      Object.entries(stored).flatMap(([stationId, ids]) =>
+        Array.isArray(ids) ? [[stationId, new Set(ids.filter((id): id is string => typeof id === "string"))] as const] : [],
       ),
     )
   } catch {
@@ -96,7 +96,7 @@ export const readNoticeMemory = (): NoticeMemory => {
 
 export const writeNoticeMemory = (memory: NoticeMemory): void => {
   try {
-    window.localStorage.setItem(NOTICE_KEY, JSON.stringify(Object.fromEntries([...memory].map(([contextId, ids]) => [contextId, [...ids]]))))
+    window.localStorage.setItem(NOTICE_KEY, JSON.stringify(Object.fromEntries([...memory].map(([stationId, ids]) => [stationId, [...ids]]))))
   } catch {
     /* Storage refused: the next launch raises what is still standing once more. */
   }

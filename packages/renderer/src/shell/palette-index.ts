@@ -140,10 +140,10 @@ export const homeLayoutSub = (homeSaved: boolean): string =>
 export const sessionCount = (count: number): string => `${count} ${count === 1 ? "session" : "sessions"}`
 
 /** A station's row: its sessions, then the number its sidebar badge says. */
-const stationSub = (context: TendBoardStation): string => {
-  const count = context.presentation?.count ?? 0
-  if (count === 0) return sessionCount(context.sessions.length)
-  return `${sessionCount(context.sessions.length)} · ${count} need${count === 1 ? "s" : ""} you`
+const stationSub = (station: TendBoardStation): string => {
+  const count = station.presentation?.count ?? 0
+  if (count === 0) return sessionCount(station.sessions.length)
+  return `${sessionCount(station.sessions.length)} · ${count} need${count === 1 ? "s" : ""} you`
 }
 
 export { addVerbOf }

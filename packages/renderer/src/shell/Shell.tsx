@@ -129,7 +129,7 @@ import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, typ
 import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
 import { dismissNotice, INFO_NOTICE_MS, readNoticeMemory, settleNotices, writeNoticeMemory, type NoticeState } from "./station-notices"
-import type { ContextNotice } from "../../../protocol/src/presentation"
+import type { StationNotice } from "../../../protocol/src/presentation"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
 import { PHONE_SIDEBAR_ROW_BUDGET, stationIcon, primaryActionOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
@@ -244,11 +244,11 @@ const speakable = (error: unknown): string =>
 
 const withoutRequest = <R extends { readonly id: number }>(
   current: Readonly<Record<string, R>>,
-  contextId: string,
+  stationId: string,
   id: number,
 ): Readonly<Record<string, R>> => {
-  if (current[contextId]?.id !== id) return current
-  const { [contextId]: _consumed, ...rest } = current
+  if (current[stationId]?.id !== id) return current
+  const { [stationId]: _consumed, ...rest } = current
   return rest
 }
 
@@ -828,7 +828,7 @@ export function Shell({
   const inViewKey = visibleTabs()
     .flatMap((tabId) => {
       const tabRef = decodeTab(tabId)
-      return tabRef.kind === "page" ? [tabRef.contextId] : []
+      return tabRef.kind === "page" ? [tabRef.stationId] : []
     })
     .sort()
     .join("\n")
@@ -844,14 +844,14 @@ export function Shell({
   useEffect(() => {
     if (fixed !== undefined) return
     const inView = new Set(inViewKey.split("\n"))
-    setNoticeState((held) => settleNotices(held, contexts, (contextId) => inView.has(contextId)))
-  }, [contexts, inViewKey, fixed])
+    setNoticeState((held) => settleNotices(held, stations, (stationId) => inView.has(stationId)))
+  }, [stations, inViewKey, fixed])
   useEffect(() => {
     if (fixed === undefined) writeNoticeMemory(noticeState.memory)
   }, [noticeState.memory, fixed])
-  const openNotice = (contextId: string, notice: ContextNotice) => {
+  const openNotice = (stationId: string, notice: StationNotice) => {
     const place = notice.opens === undefined ? null : sessionPlace(notice.opens.sessionId)
-    if (place === null) openTab(pageTab(contextId))
+    if (place === null) openTab(pageTab(stationId))
     else openTab(place, "beside")
   }
   /* A conversation a surface names before the board holds it — the branch
@@ -2446,18 +2446,18 @@ export function Shell({
       ))}
       {noticeState.raised.length === 0 ? null : (
         <div className="fixed bottom-4 right-4 z-[var(--z-drag)] flex max-w-[min(480px,calc(100vw-32px))] flex-col items-end gap-2 phone:bottom-[calc(16px+env(safe-area-inset-bottom))]">
-          {noticeState.raised.map(({ contextId, notice }) => (
-            <div key={`${contextId}\n${notice.id}`} data-station-notice={notice.severity} className="max-w-full">
+          {noticeState.raised.map(({ stationId, notice }) => (
+            <div key={`${stationId}\n${notice.id}`} data-station-notice={notice.severity} className="max-w-full">
               <Suggestion
                 rest
                 ttl={notice.severity === "needs" ? null : INFO_NOTICE_MS}
                 staysOnPress={notice.severity === "needs"}
                 dismissLabel="Clear"
-                action={{ label: "Open", icon: "arrow_ur", onPress: () => openNotice(contextId, notice) }}
-                onDismiss={() => setNoticeState((held) => dismissNotice(held, contextId, notice.id))}
+                action={{ label: "Open", icon: "arrow_ur", onPress: () => openNotice(stationId, notice) }}
+                onDismiss={() => setNoticeState((held) => dismissNotice(held, stationId, notice.id))}
               >
                 <span className="mr-2 inline-flex align-[-2px] text-muted">
-                  <Icon name={contextIcon(contextsById.get(contextId) ?? { id: contextId, title: contextId })} size={13} />
+                  <Icon name={stationIcon(stationsById.get(stationId) ?? { id: stationId, title: stationId })} size={13} />
                 </span>
                 {notice.headline}
               </Suggestion>

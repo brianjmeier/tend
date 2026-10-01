@@ -104,30 +104,6 @@ const readPushApprovals = (text: string | null): Map<number, PushApproval> => {
   }
   return approvals
 }
-/* Ruling 2026-09-30: a PR he closed through Close keeps its workers' clones, for he may reopen it. `closing`: the PRs he closed here, and whether a read has yet seen each closed — only one seen closed and then listed open again was reopened, so a read that lags the close is no reopen; `kept`: the sessions whose clones the sweep of retired clones leaves on disk, under their PR. A PR closed elsewhere, or merged, goes with its clones as before. */
-type Closing = { pr: number; isSeenClosed: boolean }
-type Kept = { pr: number; session: string }
-type ClosedHere = { closing: Closing[]; kept: Kept[] }
-const NOTHING_CLOSED_HERE: ClosedHere = { closing: [], kept: [] }
-const closedHerePath = (statePath: string) => `${statePath}.closed-here.json`
-const closedHereText = (closedHere: ClosedHere) => JSON.stringify({ version: 1, ...closedHere })
-const isClosing = (value: Closing): boolean => isPr(value?.pr) && typeof value.isSeenClosed === "boolean"
-const isKept = (value: Kept): boolean => isPr(value?.pr) && typeof value.session === "string" && value.session !== ""
-const readClosedHere = (text: string | null): ClosedHere => {
-  if (text === null) return NOTHING_CLOSED_HERE
-  const value = JSON.parse(text) as { version?: number } & Partial<ClosedHere>
-  if (value.version !== 1 || !Array.isArray(value.closing) || !value.closing.every(isClosing) || !Array.isArray(value.kept) || !value.kept.every(isKept)) throw new Error("Invalid PR closed-here file.")
-  return { closing: value.closing, kept: value.kept }
-}
-/** What a read that lists `open` says of the PRs closed here: one listed open after a read saw it closed was reopened, and is closed-here no more; a kept clone stays spared while its PR is closed here or open, and goes to the sweep once it has left the list some other way. */
-const closedHereAfterRead = (standing: ClosedHere, open: ReadonlySet<number>): ClosedHere => {
-  const closing = standing.closing.flatMap((each): Closing[] => {
-    if (!open.has(each.pr)) return [{ pr: each.pr, isSeenClosed: true }]
-    return each.isSeenClosed ? [] : [each]
-  })
-  const isStillSpared = (kept: Kept) => open.has(kept.pr) || closing.some((each) => each.pr === kept.pr)
-  return { closing, kept: standing.kept.filter(isStillSpared) }
-}
 const readStackWatches = (text: string | null): Map<number, StackWatch> => {
   if (text === null) return new Map()
   const value = JSON.parse(text) as { version?: number; watches?: Record<string, StackWatch> }
@@ -160,8 +136,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let approvalTail: Promise<unknown> = Promise.resolve()
   let lands = new Map<number, LandIntent>()
   let closed: ClosedFacts[] = []
-  let closedHere = NOTHING_CLOSED_HERE
-  let closedHereTail: Promise<unknown> = Promise.resolve()
   let landTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
 
@@ -176,25 +150,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
 
-  const changeClosedHere = (edit: (standing: ClosedHere) => ClosedHere): Promise<void> => {
-    const task = closedHereTail.then(async () => {
-      const next = edit(closedHere)
-      await outer.file.write(closedHerePath(outer.settings.statePath), closedHereText(next))
-      closedHere = next
-    })
-    closedHereTail = task.catch(() => {})
-    return task
-  }
-  /* A worker on a PR he closed here is archived, its clone kept, and the sweep told to leave it; any other leaves with its clone. */
-  const retire = async (session: Session): Promise<void> => {
-    const subject = subjectOfSession(session.id)
-    if (subject === null || !closedHere.closing.some((each) => each.pr === subject.pr)) return outer.workers.retire(session)
-    await changeClosedHere((standing) => ({ ...standing, kept: [...standing.kept.filter((each) => each.session !== session.id), { pr: subject.pr, session: session.id }] }))
-    await outer.workers.stop(session)
-  }
-
   // Every change Tend makes on GitHub is stamped at this boundary, so no lane can forget to: the PR's lanes wait for a read that began after it.
-  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, workers: { ...outer.workers, retire } })
+  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) } })
 
   // The budget a read reports is the whole read's: every page's cost, and the remaining after the last.
   const readAllPages = async (): Promise<GitHubFacts[]> => {
@@ -216,7 +173,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     } while (after !== null)
     const facts = nodes.map((node) => factsOf(node, who))
     const listedOpen = new Set(facts.map((gh) => gh.number))
-    if (closedHereText(closedHereAfterRead(closedHere, listedOpen)) !== closedHereText(closedHere)) await changeClosedHere((standing) => closedHereAfterRead(standing, listedOpen))
     const parentMerged = async (watch: StackWatch): Promise<boolean> => {
       const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: watch.parent })) as ParentPage
       account(page)
@@ -544,13 +500,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     close: async (n: number) => {
       const pr = core.subjectOf(n)
       if (pr === undefined || pr.gh.isMerged || !isMine.holds(pr, io.settings.me)) throw new Error("Only your pull requests are closed here.")
-      if (io.github.close === undefined) throw new Error("Closing a pull request is unavailable. Refresh and try again.")
-      await changeClosedHere((standing) => ({ ...standing, closing: [...standing.closing.filter((each) => each.pr !== n), { pr: n, isSeenClosed: false }] }))
-      try { await io.github.close(n) }
-      catch (error) {
-        await changeClosedHere((standing) => ({ ...standing, closing: standing.closing.filter((each) => each.pr !== n) }))
-        throw error
-      }
+      if (io.github.close === undefined) throw new Error("Closing a pull request is unavailable: this station's GitHub connection offers no close.")
+      await io.github.close(n)
       core.quicken()
     },
     /** A land asked by request `id`: one PR, or the stack from it up. Asked again — by the same id, or for a PR a land that stands already holds — it answers that land. */
@@ -598,12 +549,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     stackWatches = readStackWatches(await io.file.read(stackWatchPath(io.settings.statePath)))
     pushApprovals = readPushApprovals(await io.file.read(pushApprovalPath(io.settings.statePath)))
     lands = readLands(await io.file.read(landPath(io.settings.statePath)))
-    closedHere = readClosedHere(await io.file.read(closedHerePath(io.settings.statePath)))
     await core.load()
   }
   const tick = async () => {
     await core.tick()
     await advanceLands()
   }
-  return { read, rows, lands: landsPublished, landSessions, closed: closedPublished, keptClones: () => new Set(closedHere.kept.map((each) => each.session)), listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
+  return { read, rows, lands: landsPublished, landSessions, closed: closedPublished, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

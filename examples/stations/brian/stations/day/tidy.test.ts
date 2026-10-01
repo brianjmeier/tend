@@ -11,12 +11,12 @@ const MISSING: DayWorkerFeed = { status: "missing", at: null, workers: [] }
 
 describe("a tidy Day asks of Workers", () => {
   test("names each worker by session or slot, children too, and says what it proposes in the Log's words", () => {
-    const ask = tidyAskOf(FEED, [{ kind: "fresh", workerId: "w-2", reason: " Stuck   since noon. " }, { kind: "deleteClone", workerId: "slot-w-1", reason: "Archived." }])
+    const ask = tidyAskOf(FEED, [{ kind: "fresh", workerId: "w-2", reason: " Stuck   since noon. " }, { kind: "delete", workerId: "slot-w-1", reason: "Archived." }])
     expect(ask.input.proposals).toEqual([
       { id: "fresh:w-2", kind: "fresh", workerId: "w-2", reason: "Stuck since noon." },
-      { id: "deleteClone:slot-w-1", kind: "deleteClone", workerId: "slot-w-1", reason: "Archived." },
+      { id: "delete:slot-w-1", kind: "delete", workerId: "slot-w-1", reason: "Archived." },
     ])
-    expect(ask.words).toBe("Day proposed a tidy · start Worker w-2 fresh · delete the clone of Worker w-1")
+    expect(ask.words).toBe("Day proposed a tidy · start Worker w-2 fresh · delete Worker w-1")
   })
 
   test("files a worker, makes a folder and renames one, folders named by name", () => {

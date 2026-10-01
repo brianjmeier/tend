@@ -23,7 +23,7 @@ const handed = (): { book: DoubleClaimBook; claimId: string; mail: string } => {
   return { book, claimId: book.claims[0]!.id, mail: book.claims[0]!.mailBody }
 }
 
-const mail = (body: string) => ({ isMail: true, text: `[tend mail] Coordination messages delivered to this session.\n\nfrom context day · message 2\n${body}` })
+const mail = (body: string) => ({ isMail: true, text: `[tend mail] Coordination messages delivered to this session.\n\nfrom station day · message 2\n${body}` })
 const person = (text: string) => ({ isMail: false, text })
 const rest = (inputs: DoubleRest["inputs"], isResting = true): ReadonlyMap<string, DoubleRest> => new Map([["double-one", { isResting, inputs }]])
 

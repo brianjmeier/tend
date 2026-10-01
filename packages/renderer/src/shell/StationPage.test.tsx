@@ -447,10 +447,10 @@ describe("an authored ⋯ entry that opens something the view owns", () => {
   test("the shell hands the view its opaque key and asks the daemon nothing; the author's groups lead the one menu", () => {
     const opened: string[] = []
     const dispatched: string[] = []
-    const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_context: string, action: string) => { dispatched.push(action); return {} } }
+    const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} } }
     render(
-      <ContextPage
-        context={context({ presentation: { menu: [{ id: "now", label: "Do it now", action: "now", group: "acts" }, { id: "sheet", label: "Open the sheet", opens: "any-opaque-key", group: "reads" }] } })}
+      <StationPage
+        station={station({ presentation: { menu: [{ id: "now", label: "Do it now", action: "now", group: "acts" }, { id: "sheet", label: "Open the sheet", opens: "any-opaque-key", group: "reads" }] } })}
         pin={pin}
         client={client}
         verbs={verbs}
@@ -474,10 +474,10 @@ describe("an authored ⋯ entry disabled with a reason", () => {
   test("draws disabled with the reason as its tooltip, dispatches and opens nothing, and focus walks past it", () => {
     const opened: string[] = []
     const dispatched: string[] = []
-    const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_context: string, action: string) => { dispatched.push(action); return {} } }
+    const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} } }
     render(
-      <ContextPage
-        context={context({ presentation: { menu: [
+      <StationPage
+        station={station({ presentation: { menu: [
           { id: "wrap", label: "Wrap up now", action: "wrap", disabled: { reason: "AFK is on" } },
           { id: "sheet", label: "Calendars", opens: "calendars", disabled: { reason: "No calendars yet" } },
           { id: "now", label: "Do it now", action: "now" },

@@ -806,7 +806,6 @@ describe("the conversation host", () => {
       `The session "${id}" input revision changed; expected ${resting + 1}, current ${resting + 2}.`)
     expect(recordOf(writer, id)?.alive).toBe(false)
     expect(recordOf(writer, id)?.inputRevision).toBe(resting + 2)
-    await host.kill(id)
   })
 
   test("missing or changed prepared source refuses revive instead of silently losing instructions", async () => {

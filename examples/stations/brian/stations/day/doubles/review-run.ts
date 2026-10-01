@@ -1,11 +1,11 @@
-// review-run.ts — Day's grantReview (Brian, 2026-09-30: the gate; 2026-10-01: one long-standing checker per reviewed session, and the assistant's mail to workers through the same gate). A read of a transcript or brief, and a double's own account in Day's book, pass without a model: they reach nobody. Every other call is judged first: an `if` refuses worker-bound words that name Brian; otherwise the caller's one checker — a Day session spawned on its first judged call and kept, holding only unreviewed read grants on the workers it judged calls to — is handed the exact call, what Day knows of the worker, and only what is new in the caller's transcript since its last review; it answers the fixed verdict naming this review. A checker that is gone is spawned again and primed. Reviews of one caller take turns. It fails closed — an error, an unreadable verdict, or no verdict inside the budget refuses —, and every judged call of a double's is saved before the verdict returns, so Catch up and Log join it onto the journal. Trade-off (Brian's choice): the checker carries context across calls instead of re-reading everything, so earlier material can colour a later verdict; each verdict must name its review, so a stale answer is never read as this one's.
+// review-run.ts — Day's grantReview (Brian, 2026-09-30: the gate; 2026-10-01: one long-standing checker per reviewed session, and the assistant's mail to workers through the same gate). A read of a transcript or brief, and a double's own account in Day's book, pass without a model: they reach nobody. Every other call is judged first: an `if` refuses worker-bound words that name Brian; otherwise the caller's one checker — a Day session spawned on its first judged call and kept, holding only unreviewed read grants on the workers it judged calls to — is handed the exact call, what Day knows of the worker, and only what is new in the caller's transcript since its last review; it answers the fixed verdict naming this review. A checker that is gone is spawned again and primed. Reviews of one caller take turns. It fails closed — an error, an unreadable verdict, or no verdict inside the budget refuses —, and every judged call of a double's is saved before the verdict returns, so Catch up and Log join it onto the journal. Trade-off (Brian's choice): the checker carries station across calls instead of re-reading everything, so earlier material can colour a later verdict; each verdict must name its review, so a stale answer is never read as this one's.
 
 import { createHash } from "node:crypto"
 
 import type { ConversationTranscriptAnswer, GrantReviewRequest, GrantReviewVerdict, SessionSummary, Tend } from "tend"
 
 import { isAssistantSession } from "../assistant"
-import type { DayDraw } from "../context"
+import type { DayDraw } from "../station"
 import { messageOf } from "../lib/errors"
 import type { DoubleClaimBook, DoubleReview, DoubleSignal, Reviewer } from "./claims"
 import { assistantCheckerInstructionsOf, checkerInstructionsOf, decodeReviewVerdict, NAMES_BRIAN, namesBrian, reviewMessageOf, saidOf, seenThroughOf, transcriptNewsOf, type ReviewMaterial, type ReviewVerdict } from "./gate"
@@ -14,7 +14,7 @@ import { claimOfCall, digestOf, doorKindOf, type DoubleDoors } from "./verificat
 export const REVIEW_REF_KIND = "double-review"
 
 /** What the checker is told of the worker, read from Day's own state at review time. */
-export type ReviewContext = { readonly workerTitle: string; readonly question: string; readonly brief: unknown }
+export type ReviewStation = { readonly workerTitle: string; readonly question: string; readonly brief: unknown }
 
 /** One caller's reviews take turns, so its checker judges one call at a time. */
 export type ReviewQueue = <T>(owner: string, run: () => Promise<T>) => Promise<T>
@@ -40,8 +40,8 @@ export type ReviewPorts = {
   readBook(): Promise<DoubleClaimBook>
   saveReview(review: DoubleReview): Promise<void>
   saveReviewer(reviewer: Reviewer): Promise<void>
-  contextOf(claim: DoubleSignal): Promise<ReviewContext>
-  workerContextOf(workerId: string): Promise<ReviewContext>
+  stationOf(claim: DoubleSignal): Promise<ReviewStation>
+  workerStationOf(workerId: string): Promise<ReviewStation>
 }
 
 type Checked = { verdict: ReviewVerdict; checkerId?: string }
@@ -139,15 +139,15 @@ export const reviewDoubleCall = async (ports: ReviewPorts, request: GrantReviewR
   const isItsDouble = claim?.doubleId === request.call.sessionId && sessions.some((session) => session.id === request.call.sessionId)
   if (claim === undefined || !isItsDouble) return { allow: false, reason: "Day holds no claim of this session's that this call answers." }
   const said = saidOf(request.call.operation, request.call.input)
-  const context = await ports.contextOf(claim).catch((): ReviewContext => ({ workerTitle: claim.workerTitle, question: "", brief: null }))
+  const station = await ports.stationOf(claim).catch((): ReviewStation => ({ workerTitle: claim.workerTitle, question: "", brief: null }))
   const checked = await judged(ports, {
-    owner: request.call.sessionId, workerId: claim.sessionId, displayName: `Check · ${context.workerTitle}`,
+    owner: request.call.sessionId, workerId: claim.sessionId, displayName: `Check · ${station.workerTitle}`,
     instructions: checkerInstructionsOf(ports.doors.workersId, claim.sessionId),
-    material: { operation: request.call.operation, input: request.call.input, workerId: claim.sessionId, workerTitle: context.workerTitle, question: context.question, claimMail: claim.mailBody, brief: context.brief },
+    material: { operation: request.call.operation, input: request.call.input, workerId: claim.sessionId, workerTitle: station.workerTitle, question: station.question, claimMail: claim.mailBody, brief: station.brief },
   }, sessions)
   await ports.saveReview({
     claimId: claim.id, doubleId: request.call.sessionId, operation: request.call.operation, resource: request.call.resource, grantEpoch: request.grant.epoch,
-    inputHash: digestOf(request.call.input), said, question: context.question.slice(0, 2_000), verdict: checked.verdict.verdict, reason: checked.verdict.reason.slice(0, 2_000),
+    inputHash: digestOf(request.call.input), said, question: station.question.slice(0, 2_000), verdict: checked.verdict.verdict, reason: checked.verdict.reason.slice(0, 2_000),
     ...(checked.checkerId === undefined ? {} : { checkerId: checked.checkerId }), at: new Date(at).toISOString(),
   })
   return verdictOf(checked.verdict)
@@ -157,11 +157,11 @@ export const reviewDoubleCall = async (ports: ReviewPorts, request: GrantReviewR
 export const reviewAssistantCall = async (ports: ReviewPorts, request: GrantReviewRequest, sessions: readonly SessionSummary[]): Promise<GrantReviewVerdict> => {
   if (request.call.operation === readOperationOf(ports.doors)) return { allow: true }
   const workerId = request.call.resource
-  const context = await ports.workerContextOf(workerId).catch((): ReviewContext => ({ workerTitle: workerId, question: "", brief: null }))
+  const station = await ports.workerStationOf(workerId).catch((): ReviewStation => ({ workerTitle: workerId, question: "", brief: null }))
   const checked = await judged(ports, {
     owner: request.call.sessionId, workerId, displayName: "Check · Day assistant",
     instructions: assistantCheckerInstructionsOf(ports.doors.workersId),
-    material: { operation: request.call.operation, input: request.call.input, workerId, workerTitle: context.workerTitle, question: context.question, brief: context.brief },
+    material: { operation: request.call.operation, input: request.call.input, workerId, workerTitle: station.workerTitle, question: station.question, brief: station.brief },
   }, sessions)
   return verdictOf(checked.verdict)
 }

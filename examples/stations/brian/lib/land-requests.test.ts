@@ -1,6 +1,6 @@
 /**
  * The land request: Day, on Brian's press, asks PRs to land one pull request
- * or a stack from its root up. Only the one context whose press it carries
+ * or a stack from its root up. Only the one station whose press it carries
  * may ask; the input names exactly one target in PRs' repository; PRs'
  * answer is the land recorded, or its refusal in its own words.
  */
@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { answerClearLand, answerLand, decodeClearedLand, decodeClearLand, decodeLand, decodeLanded, type Lander } from "./land-requests";
 
 const POLICY = { asker: "day", repository: "acme/repo" };
-const fromDay = { kind: "context", contextId: "day" } as const;
+const fromDay = { kind: "station", stationId: "day" } as const;
 const recording = () => {
 	const asked: Array<[string, number, boolean]> = [];
 	const lander: Lander = async (id, number, isStack) => {
@@ -34,7 +34,7 @@ describe("a land request", () => {
 	});
 
 	test.each([
-		["another context", { id: "r", from: { kind: "context", contextId: "backlog" }, input: { pr: { repository: "acme/repo", number: 7 } } }, "Only day asks for a land"],
+		["another station", { id: "r", from: { kind: "station", stationId: "backlog" }, input: { pr: { repository: "acme/repo", number: 7 } } }, "Only day asks for a land"],
 		["an agent", { id: "r", from: { kind: "agent", sessionId: "s" }, input: { pr: { repository: "acme/repo", number: 7 } } }, "Only day asks for a land"],
 		["both targets", { id: "r", from: fromDay, input: { pr: { repository: "acme/repo", number: 7 }, stackRoot: { repository: "acme/repo", number: 7 } } }, "names one pull request"],
 		["no number", { id: "r", from: fromDay, input: { pr: { repository: "acme/repo" } } }, "names one pull request"],
@@ -74,7 +74,7 @@ describe("a clear-land request", () => {
 	});
 
 	test.each([
-		["another context", { from: { kind: "context", contextId: "backlog" }, input: { root: { repository: "acme/repo", number: 12 } } }, "Only day asks to clear a land"],
+		["another station", { from: { kind: "station", stationId: "backlog" }, input: { root: { repository: "acme/repo", number: 12 } } }, "Only day asks to clear a land"],
 		["an agent", { from: { kind: "agent", sessionId: "s" }, input: { root: { repository: "acme/repo", number: 12 } } }, "Only day asks to clear a land"],
 		["no root", { from: fromDay, input: { pr: { repository: "acme/repo", number: 12 } } }, "names the land's root"],
 		["another repository", { from: fromDay, input: { root: { repository: "acme/other", number: 12 } } }, "Only lands of acme/repo clear here."],

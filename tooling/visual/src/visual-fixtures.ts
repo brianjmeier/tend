@@ -2424,7 +2424,7 @@ const DAY_NEED_GROUPS: readonly DayNeedGroup[] = [
   ]),
   needGroup([
     dayNeed(NEED_STATIONS.prs, "land:b-5172", "#5172 · fix(gc): portfolio matter import tolerates empty counsel rows", "Held", "#5172 CI · failing", "8m", {
-      isNew: true, target: "b-5172", menu: [{ label: "Clear", action: "clearLand" }], hop: { lead: talkTo("Talk to the held-reply worker", "held-5172"), others: [{ label: "Open #5172 on Pull Requests", to: { kind: "desk", context: "prs", desk: "5172" }, compose: "" }, talkToDay("Land \"#5172\" stopped: CI · failing. ")] },
+      isNew: true, target: "b-5172", menu: [{ label: "Clear", action: "clearLand" }], hop: { lead: talkTo("Talk to the held-reply worker", "held-5172"), others: [{ label: "Open #5172 on Pull Requests", to: { kind: "desk", station: "prs", desk: "5172" }, compose: "" }, talkToDay("Land \"#5172\" stopped: CI · failing. ")] },
     }),
     dayNeed(NEED_STATIONS.prs, "pr-closed:5166", "#5166 · feat(pl): bellwether cohort view reads the MDL pipeline snapshot", "Closed", "Closed without merging", "1h", { canDismiss: true }),
   ]),

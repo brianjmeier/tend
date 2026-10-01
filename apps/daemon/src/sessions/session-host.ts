@@ -166,7 +166,7 @@ type PromptAdmission = { request?: PromptRequestRecord; expectedInputRevision?: 
 const sha256Of = (value: unknown): string =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex")
 
-/** A request id is scoped to whoever prompts — the person, or one context —
+/** A request id is scoped to whoever prompts — the person, or one station —
  *  and remembers the whole prompt, so a retry that changed is refused. */
 const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: string | undefined): PromptAdmission => {
   const { requestId, expectedInputRevision } = input
@@ -947,7 +947,7 @@ export const createSessionHost = (options: {
    *  revoke, and a slow one must not hold other admissions. */
   const reviewGrantCall = async (grant: SessionGrant, use: GrantUse & { input: unknown }): Promise<GrantCallReview> => {
     const port = hostingPort
-    if (port?.runGrantReview === undefined) return { verdict: "failed", reason: `The context "${use.issuer}" cannot review calls on this daemon.` }
+    if (port?.runGrantReview === undefined) return { verdict: "failed", reason: `The station "${use.issuer}" cannot review calls on this daemon.` }
     const pending = Promise.resolve().then(() => port.runGrantReview!(use.issuer, {
       grant: { id: grant.id, epoch: grant.epoch, resources: [...grant.resources], operations: [...grant.operations] },
       call: { sessionId: use.sessionId, operation: use.operation, resource: use.resource, input: use.input },
@@ -1327,14 +1327,14 @@ export const createSessionHost = (options: {
    *  revision it advanced stays advanced (§5, input admission). */
   const forgetPromptRequest = async (id: string, key: string): Promise<void> => {
     await writer.writeIfChanged((document) => {
-      const holds = document.contexts.some(context => context.sessions.some(session =>
+      const holds = document.stations.some(station => station.sessions.some(session =>
         session.id === id && session.promptRequests?.some(entry => entry.key === key) === true))
       if (!holds) return undefined
       return {
         ...document,
-        contexts: document.contexts.map(context => ({
-          ...context,
-          sessions: context.sessions.map(session => session.id === id
+        stations: document.stations.map(station => ({
+          ...station,
+          sessions: station.sessions.map(session => session.id === id
             ? { ...session, promptRequests: (session.promptRequests ?? []).filter(entry => entry.key !== key) }
             : session),
         })),

@@ -5,7 +5,7 @@
 
 import { dirname, join } from "node:path"
 
-import { defineStation, type ActionProps, type ActionSection, type ContextRequest, type StationProps, type InferActionInput, type Tend } from "tend"
+import { defineStation, type ActionProps, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -74,7 +74,7 @@ const NO_ASKER = ""
 /** The conversations whose turn is over — resting on Brian's reply, or on his answer to what they ask. */
 const RESTING: readonly string[] = ["idle", "waiting"]
 const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => new Set(sessions.flatMap((session) => (session.conversation !== undefined && RESTING.includes(session.conversation.status) ? [session.id] : [])))
-const askerOf = (request: Pick<ContextRequest, "from">): string => (request.from.kind === "context" ? request.from.contextId : NO_ASKER)
+const askerOf = (request: Pick<StationRequest, "from">): string => (request.from.kind === "station" ? request.from.stationId : NO_ASKER)
 
 export const createBacklogStation = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: BacklogSeams = {}) => {
   const stationId = profile.state.stationId("backlog")
@@ -150,7 +150,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   /** Which tickets Backlog filed for which station: what a withdraw is checked against. */
   const filed = filedRecord(join(dirname(settings.statePath), FILED_FILE))
   /** A ticket filed on a station's ask, recorded as that station's. */
-  const fileFor = async (standing: Store, title: string, repository: string, request: Pick<ContextRequest, "from">) => {
+  const fileFor = async (standing: Store, title: string, repository: string, request: Pick<StationRequest, "from">) => {
     const ticket = await fileTicket(title, { create: standing.actions.create, label: standing.io.tickets.name, repository })
     const asker = askerOf(request)
     if (asker !== NO_ASKER) await filed.file(ticket.item.key, asker)
@@ -209,7 +209,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       return tend.sessions.spawn({
         displayName: displayNameOf(seed.ticket),
         ...(seed.ticket === null ? {} : { subtitle: seed.ticket.title }),
-        refs: conversationRefs(seed.ticket, contextId, String(now())),
+        refs: conversationRefs(seed.ticket, stationId, String(now())),
         conversation: { prompt: conversationBrief(seed, { repository, checkout }), ...(checkout === null ? {} : { cwd: checkout }) },
       })
     }
@@ -219,7 +219,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const ticketNamed = async (standing: Store, id: string): Promise<ConversationTicket> => conversationTicketOf(standing.subjectOf(id)?.ticket ?? (await standing.io.tickets.read(id)))
 
   /** A ticket another station asked Backlog to file and spec with Brian: filed as `file-ticket` files, then the conversation opened on it with the notes; the answer names both. */
-  const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, request: Pick<ContextRequest, "from" | "input">): Promise<Answer<FiledAndSpeccing>> => {
+  const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, request: Pick<StationRequest, "from" | "input">): Promise<Answer<FiledAndSpeccing>> => {
     const asked = decodeFileAndSpec(request.input)
     if (asked === null) return { refusal: "A file-and-spec request carries a title, and at most notes and a repository, within 16 KiB." }
     const repository = asked.repository ?? settings.workspaceRepo
@@ -243,12 +243,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           answer = { refusal: messageOf(error) }
         }
         const stands = await settle(pass, request.id, answer)
-        if (!stands && "result" in answer) console.error(`[${contextId}] ${request.id} was answered while its ticket was filed and specced; both stand: ${JSON.stringify(answer.result)}`)
+        if (!stands && "result" in answer) console.error(`[${stationId}] ${request.id} was answered while its ticket was filed and specced; both stand: ${JSON.stringify(answer.result)}`)
       }
     }
   }
 
-  const settleEachPending = async (standing: Store, pass: RequestPass, requests: readonly ContextRequest[], answerOf: (request: ContextRequest) => Promise<Answer<unknown>>) => {
+  const settleEachPending = async (standing: Store, pass: RequestPass, requests: readonly StationRequest[], answerOf: (request: StationRequest) => Promise<Answer<unknown>>) => {
     for (const request of requests) {
       if (await isStillPending(pass.tend.requests, request.id)) {
         let answer: Answer<unknown>
@@ -286,7 +286,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   /** A spec conversation that wrote a new ticket wears it from now on: nested under its row, found again by Spec with me. */
   const wearTicket = async (tend: BacklogTend, sessionId: string, ticket: ConversationTicket) =>
-    quietly(tend.sessions.rename(sessionId, { displayName: displayNameOf(ticket), subtitle: ticket.title, refs: conversationRefs(ticket, contextId, String(now())) }))
+    quietly(tend.sessions.rename(sessionId, { displayName: displayNameOf(ticket), subtitle: ticket.title, refs: conversationRefs(ticket, stationId, String(now())) }))
 
   const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now })
 
@@ -359,7 +359,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
     },
     /* A spec conversation reaches what conversation.ts grants it; every other session is a lane worker's, and the delegation says what it reaches. */
-    sessionCapabilities: { forSession: (session, ctx) => (isSpecConversation(session) ? conversationGrants(session.id, contextId) : delegation.capabilitiesFor(session, ctx)) },
+    sessionCapabilities: { forSession: (session, ctx) => (isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)) },
     sessionLifecycle: {
       remove: (tend, event, ctx) => delegation.remove(tend as BacklogTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as BacklogTend, session),
@@ -477,7 +477,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
       writeSpec: {
         description: "A spec conversation's one write, once the person agreed: with `id`, the spec is posted on that ticket as a comment and it is specced; with `title` (and `body`, `priority`), the ticket is filed first. Answers the ticket's id.",
-        input: writeSpecInput, access: "context",
+        input: writeSpecInput, access: "station",
         run: async (tend, input: InferActionInput<typeof writeSpecInput>, ctx: ActionProps) => {
           const sessionId = sessionIdOf(ctx.caller)
           const conversation = ctx.sessions.find((session) => session.id === sessionId)

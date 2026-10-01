@@ -4981,15 +4981,15 @@ describe("the walking skeleton", () => {
   })
 
   test("a station lists every running station's agent-callable actions, and an agent's call to a confirmed one needs its confirmation", async () => {
-    const { contextsRoot, writer, host, sessions } = await openWorld({ grants: true })
+    const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
     const source = (id: string, actions: string) => `
-      import { defineContext, local, type Terminal } from "tend"
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineContext({ id: ${JSON.stringify(id)}, title: ${JSON.stringify(id.toUpperCase())}, machine: local({ terminal }), actions: { ${actions} } })
+      export default defineStation({ id: ${JSON.stringify(id)}, title: ${JSON.stringify(id.toUpperCase())}, machine: local({ terminal }), actions: { ${actions} } })
     `
-    await writeContextDirectory(contextsRoot, "day", source("day", `pick: { description: "List what may be picked.", input: {}, access: "user", run: (tend) => tend.stations.actions() }`))
-    await writeContextDirectory(contextsRoot, "prs", source("prs", `close: {
+    await writeStationDirectory(stationsRoot, "day", source("day", `pick: { description: "List what may be picked.", input: {}, access: "user", run: (tend) => tend.stations.actions() }`))
+    await writeStationDirectory(stationsRoot, "prs", source("prs", `close: {
       description: "Close a pull request.", input: { pr: "number", confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed",
       run(_tend, input) { return { closed: input.pr } },
     }, refresh: { description: "Read again.", input: {}, title: "Refresh", access: "user", run() { return {} } },
@@ -5001,7 +5001,7 @@ describe("the walking skeleton", () => {
       { station: "prs", stationTitle: "PRS", action: "fix", operation: "actions.prs.fix", title: "Fix", description: "Fix a pull request.", access: "all", delegable: false },
     ])
     const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
-    const token = writer.current().contexts.find((context) => context.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
+    const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
     await sessions.verbsFor("day").mintGrant!({ sessionId: assistant.id, for: "user", resources: ["@action"], operations: ["actions.prs.close"], epoch: "picked" })
     await expect(host.invokeAction("prs", "close", { pr: 7 }, token)).rejects.toThrow("an agent's call sets confirmed: true")
     expect(await host.invokeAction("prs", "close", { pr: 7, confirmed: true }, token)).toEqual({ closed: 7 })
@@ -5009,27 +5009,27 @@ describe("the walking skeleton", () => {
   })
 
   test("the issuing station reviews every call under its reviewed grant before the action runs", async () => {
-    const { contextsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
-    await writeContextDirectory(contextsRoot, "day", `
-      import { defineContext, local, type Terminal } from "tend"
+    const { stationsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
+    await writeStationDirectory(stationsRoot, "day", `
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineContext({ id: "day", title: "Day", machine: local({ terminal }),
+      export default defineStation({ id: "day", title: "Day", machine: local({ terminal }),
         grantReview: { async review(tend, { grant, call }) {
           const read = (id) => tend.sessions.transcript({ id }).then(() => "read", (error) => error.message)
           const caller = await read(call.sessionId)
           if (caller !== 'The session "' + call.sessionId + '" is not a conversation.') throw new Error("the caller's transcript was refused: " + caller)
           const target = await read(grant.resources[0])
-          if (!target.includes("a context reads only its own sessions")) throw new Error("the target's transcript crossed stations: " + target)
+          if (!target.includes("a station reads only its own sessions")) throw new Error("the target's transcript crossed stations: " + target)
           return call.input.answer === "merge it" ? { allow: false, reason: "Merging is the person's call." } : { allow: true }
         } },
       })
     `)
-    await writeContextDirectory(contextsRoot, "workers", `
-      import { defineContext, local, type Terminal } from "tend"
+    await writeStationDirectory(stationsRoot, "workers", `
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineContext({ id: "workers", title: "Workers", machine: local({ terminal }), actions: { answer: {
+      export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal }), actions: { answer: {
         description: "Answer for one worker.", input: { workerId: "string", answer: "string" }, access: "user", delegable: true, grantResource: "workerId",
         run(_tend, input) { return { answered: input.answer } },
       } } })
@@ -5037,11 +5037,11 @@ describe("the walking skeleton", () => {
     await host.tick()
     const double = await sessions.userVerbs().spawnInto("day", { displayName: "Double", launch: { executable: "sh" } })
     const worker = await sessions.userVerbs().spawnInto("workers", { displayName: "Worker", launch: { executable: "sh" } })
-    const token = writer.current().contexts.find((context) => context.id === "day")!.sessions.find((session) => session.id === double.id)!.token
-    const toolsBefore = host.actionTools({ kind: "agent", contextId: "day" })
+    const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === double.id)!.token
+    const toolsBefore = host.actionTools({ kind: "agent", stationId: "day" })
     await sessions.verbsFor("day").mintGrant!({ sessionId: double.id, for: "user", resources: [worker.id],
       operations: ["actions.workers.answer"], epoch: "afk-one", review: "issuer" })
-    expect(host.actionTools({ kind: "agent", contextId: "day" })).toEqual(toolsBefore)
+    expect(host.actionTools({ kind: "agent", stationId: "day" })).toEqual(toolsBefore)
     expect(await host.invokeAction("workers", "answer", { workerId: worker.id, answer: "yes, run the tests" }, token)).toEqual({ answered: "yes, run the tests" })
     await expect(host.invokeAction("workers", "answer", { workerId: worker.id, answer: "merge it" }, token))
       .rejects.toThrow("CALL_REFUSED\nOperation: actions.workers.answer\nReason: Merging is the person's call.")
@@ -5052,20 +5052,20 @@ describe("the walking skeleton", () => {
   })
 
   test("a reviewed grant whose issuer declares no review refuses every call", async () => {
-    const { contextsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
-    await writeContextDirectory(contextsRoot, "workers", `
-      import { defineContext, local, type Terminal } from "tend"
+    const { stationsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
+    await writeStationDirectory(stationsRoot, "workers", `
+      import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineContext({ id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal }),
         actions: { tidy: { description: "Tidy.", input: {}, run() { return { tidied: true } } } } })
     `)
     await host.tick()
     const session = await sessions.userVerbs().spawnInto("workers", { displayName: "Agent", launch: { executable: "sh" } })
-    const token = writer.current().contexts.find((context) => context.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
+    const token = writer.current().stations.find((station) => station.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
     await sessions.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "session", resources: ["@action"],
       operations: ["actions.workers.tidy"], epoch: "reviewed", review: "issuer" })
-    await expect(host.invokeAction("workers", "tidy", {}, token)).rejects.toThrow('CALL_REVIEW_UNAVAILABLE\nOperation: actions.workers.tidy\nDiagnostics: The context "workers" declares no grantReview.')
+    await expect(host.invokeAction("workers", "tidy", {}, token)).rejects.toThrow('CALL_REVIEW_UNAVAILABLE\nOperation: actions.workers.tidy\nDiagnostics: The station "workers" declares no grantReview.')
     expect(await grantJournal!.list()).toMatchObject([{ outcome: "refused", review: { verdict: "failed" } }])
   })
 

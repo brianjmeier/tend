@@ -4,7 +4,6 @@ import { listShapeOf, privateListOf } from "./lib/private-list";
 import { stateRoot } from "./lib/private-state";
 import { isConfirmedKind, REASON_AT_MOST, type ConfirmedKind, type ConfirmedProposal, type TidyResult } from "./lib/tidy-requests";
 import { grouped } from "./lib/worker-projection";
-import { isRetainedClone } from "./view-model-rows";
 
 /**
  * Day's confirmed tidy proposals as Workers holds them (rulings 9, 10 —
@@ -27,18 +26,18 @@ const PROPOSAL_STATES: readonly ProposalState[] = ["pending", "dismissed"];
 
 const hasOwnCheckout = (worker: WorkerSummary): boolean => worker.workspace !== undefined && worker.workspace.mode !== "foreign";
 
-/** Whether a Worker is still one the act can be done to: a live frontline session in a workspace Tend keeps to start afresh, a live Worker to archive, a retained clone to delete. */
+/** Whether a Worker is still one the act can be done to: a live frontline session in a workspace Tend keeps to start afresh, a live Worker to archive, an archived Worker to delete. */
 const STANDS_FOR: Record<ConfirmedKind, (worker: WorkerSummary) => boolean> = {
 	fresh: (worker) => grouped(worker.state) && worker.sessionId !== null && worker.role === "frontline" && hasOwnCheckout(worker),
 	archive: (worker) => grouped(worker.state),
-	deleteClone: isRetainedClone,
+	delete: (worker) => worker.state === "archived" && worker.sessionId !== null,
 };
 
 /** Why a proposal naming a Worker that does not stand for its act is refused. */
 const DOES_NOT_STAND: Record<ConfirmedKind, string> = {
 	fresh: "is not a live frontline Worker in a workspace Tend keeps, so there is no session to start afresh.",
 	archive: "is not a live Worker to archive.",
-	deleteClone: "has no retained clone to delete.",
+	delete: "is not an archived Worker to delete.",
 };
 
 const namedBy = (workers: readonly WorkerSummary[], workerId: string): WorkerSummary | undefined =>

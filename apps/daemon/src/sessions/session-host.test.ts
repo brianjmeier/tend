@@ -263,7 +263,7 @@ describe("a reviewed grant", () => {
     expect(refusal).toContain("Reason: Merging is the person's call.")
     expect(refusal).toContain("Do not retry this call or variants")
     expect(await grantJournal!.list()).toMatchObject([{ outcome: "refused", review: { verdict: "refused", reason: "Merging is the person's call." } }])
-    const issuer = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+    const issuer = makeTendHandle({ stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
     const [call] = (await issuer.grants.calls()).calls
     expect(call).toMatchObject({ outcome: "refused", epoch: "afk-one", review: { verdict: "refused", reason: "Merging is the person's call." } })
     expect(JSON.stringify(call)).not.toContain("merge it")
@@ -273,7 +273,7 @@ describe("a reviewed grant", () => {
     for (const [review, diagnostic] of [
       [async () => { throw new Error("model route down") }, "model route down"],
       [async () => ({ allow: false }), "The review answered neither { allow: true } nor { allow: false, reason }."],
-      [async () => { throw new Error('The context "workers" declares no grantReview.') }, "declares no grantReview"],
+      [async () => { throw new Error('The station "workers" declares no grantReview.') }, "declares no grantReview"],
     ] as const) {
       const { host, grantJournal, use } = await reviewedWorld(review as HostingPort["runGrantReview"])
       let ran = false

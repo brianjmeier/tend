@@ -15,7 +15,7 @@ import { requestTestKit } from "tend/testing"
 
 import { ASSISTANT_REF_KIND } from "./assistant"
 import type { Block } from "./block"
-import { createDayContext, type DayDraw, type DaySeams } from "./context"
+import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { DELEGATE } from "./lib/delegate-requests"
 import { LAND } from "./lib/land-requests"
@@ -55,9 +55,9 @@ const PRS: PrFeed = { status: "fresh", repository: "brian/tend", publishedAt: at
   { number: 12, repository: "brian/tend", title: "PR 12", url: "https://github.com/brian/tend/pull/12", reason: "Merge · approved", stack: { root: 12, position: 0, parent: null }, isDraft: false, isMerged: false, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: at("12:00") },
 ], lands: [] }
 
-const harness = (contexts: string[] = ["day", "backlog", "workers", "prs"]) => {
+const harness = (stations: string[] = ["day", "backlog", "workers", "prs"]) => {
   const draws: DayDraw[] = []
-  const kit = requestTestKit({ contexts })
+  const kit = requestTestKit({ stations })
   const tend = {
     draw: async (draw: DayDraw) => { draws.push(draw) },
     manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) },
@@ -71,7 +71,7 @@ const harness = (contexts: string[] = ["day", "backlog", "workers", "prs"]) => {
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
 let now = at("21:00")
-const dayWith = (seams: DaySeams = {}) => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
+const dayWith = (seams: DaySeams = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
   now: () => now, names: { read: async () => ITEMS }, workerFeed: async () => ({ status: "fresh", at: now, workers: [] }), prItems: async () => PRS,
   sleep: never, assistant: true, ...seams,
 })
@@ -89,11 +89,11 @@ const seed = async (): Promise<void> => {
 
 const delegates = (kit: ReturnType<typeof requestTestKit>) => kit.standing.filter((request) => request.to === "workers" && request.kind === DELEGATE)
 
-const goodNight = async (contexts?: string[]) => {
+const goodNight = async (stations?: string[]) => {
   now = at("21:00")
   await seed()
   const station = dayWith()
-  const { tend, draws, kit } = harness(contexts)
+  const { tend, draws, kit } = harness(stations)
   await station.actions!.tonight!.run(tend, { id: "b-wire" } as never, asBrian)
   const proposed = await station.actions!.proposeTonight!.run(tend, { ref: { kind: "ticket", id: "t-11" }, reason: "Specced and small." } as never, asAssistant) as { id: string }
   await station.actions!.takeDayProposal!.run(tend, { id: proposed.id } as never, asBrian)

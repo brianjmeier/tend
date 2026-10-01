@@ -120,7 +120,7 @@ describe("what each row is, and the hop to the agent on it", () => {
     expect(heldRow!.hop.others.map((hop) => [hop.label, hop.reason ?? ""])).toEqual([["Open in PRs", ""], ["Talk to the fix worker on #12", "The fix worker on #12 is gone."], ["Talk to Day", ""]])
     const [landed] = rowsOf(needsYouOf(inputs({ state: ended("Landed"), prs })))
     expect(landed).toMatchObject({ word: "Landed", lead: { action: "clearLand", label: "Clear" }, severity: "info" })
-    expect(landed!.hop.lead.to).toEqual({ kind: "desk", context: "prs", desk: "12" })
+    expect(landed!.hop.lead.to).toEqual({ kind: "desk", station: "prs", desk: "12" })
   })
 
   test("a report with ticket changes not sent is Day's: Apply leads with the revision; ↗ is the assistant with the changes quoted; sent, it leaves", () => {
@@ -262,7 +262,7 @@ describe("the refusal audit: what holds a thing back tonight is a row, the assis
     }
     const row = rowsOf(needsYouOf(inputs({ state })))[0]!
     expect(row.word).toBe("PRs refused")
-    expect(row.hop.others[0]).toEqual({ label: "Open in PRs", to: { kind: "desk", context: "prs", desk: "12" }, compose: "" })
+    expect(row.hop.others[0]).toEqual({ label: "Open in PRs", to: { kind: "desk", station: "prs", desk: "12" }, compose: "" })
   })
 })
 

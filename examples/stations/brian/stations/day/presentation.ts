@@ -202,7 +202,7 @@ export type HopTo =
   | { readonly kind: "double"; readonly sessionId: string; readonly claimId: string }
   | { readonly kind: "day" }
   | { readonly kind: "page"; readonly target: DrawnTarget }
-  | { readonly kind: "desk"; readonly context: string; readonly desk: string }
+  | { readonly kind: "desk"; readonly station: string; readonly desk: string }
   | { readonly kind: "href"; readonly href: string }
   /** Another station's page, by its id (stage.openStation, 2026-10-01). */
   | { readonly kind: "station"; readonly stationId: string }

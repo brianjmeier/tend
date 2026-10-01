@@ -50,10 +50,10 @@ export const conversationBrief = (seed: Seed, reading: Reading) => lines([
 ])
 
 /** The conversation's ref, and — once it has a ticket — the ticket's, targeting this desk so the sidebar nests the session under the row. */
-export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url"> | null, context: string, stamp: string): WornRef[] => {
+export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url"> | null, station: string, stamp: string): WornRef[] => {
   if (ticket === null) return [{ kind: SPEC_CONVERSATION, id: `${NEW}${stamp}` }]
   const ticketRef: Ref = { kind: "ticket", id: ticket.id, ...(ticket.url === null ? {} : { url: ticket.url }) }
-  return [{ kind: SPEC_CONVERSATION, id: ticket.id }, { ...ticketRef, target: { context, desk: ticket.id } }]
+  return [{ kind: SPEC_CONVERSATION, id: ticket.id }, { ...ticketRef, target: { station, desk: ticket.id } }]
 }
 
 export const displayNameOf = (ticket: Pick<ConversationTicket, "id"> | null) => (ticket === null ? "Spec · New ticket" : `Spec · ${ticket.id}`)
@@ -82,8 +82,8 @@ export const withConversations = (subjects: readonly Subject[], conversations: R
   })
 
 /** What a spec conversation may reach: Backlog's reads and its one write, and its own session. Everything else is refused by the daemon. */
-export const conversationGrants = (sessionId: string, context: string) => [
-  { operations: ["read", "search", "writeSpec"].map((action) => `actions.${context}.${action}`), resources: ["@action"] },
+export const conversationGrants = (sessionId: string, station: string) => [
+  { operations: ["read", "search", "writeSpec"].map((action) => `actions.${station}.${action}`), resources: ["@action"] },
   { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]

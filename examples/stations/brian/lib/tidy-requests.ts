@@ -1,6 +1,6 @@
-// tidy-requests.ts — the `tidy` request Day opens with Workers (tend.requests): a list of proposals, each with Day's reason. Filing a Worker in a folder, making a folder and renaming one are Workers' collaboration with Day, applied the moment Workers reads them; a fresh session, an archive and a clone's deletion wait on Workers' page for Brian's press, row by row (rulings 9, 10 — 2026-09-30). Workers answers each proposal: applied, pending, or refused saying why. What became of a pending one is read off Workers' Day feed, never off this answer. Imports decode, errors, request-pass.
+// tidy-requests.ts — the `tidy` request Day opens with Workers (tend.requests): a list of proposals, each with Day's reason. Filing a Worker in a folder, making a folder and renaming one are Workers' collaboration with Day, applied the moment Workers reads them; a fresh session, an archive and a Worker's deletion wait on Workers' page for Brian's press, row by row (rulings 9, 10 — 2026-09-30). Workers answers each proposal: applied, pending, or refused saying why. What became of a pending one is read off Workers' Day feed, never off this answer. Imports decode, errors, request-pass.
 
-import type { ContextRequest } from "tend";
+import type { StationRequest } from "tend";
 
 import { boundedLine, exactKeys, isRecord } from "./decode";
 import { messageOf } from "./errors";
@@ -9,7 +9,7 @@ import type { Answer } from "./request-pass";
 export const TIDY = "tidy";
 
 /** The acts Brian confirms on Workers' page. `fresh` is a new Worker on the same goal in the same checkout and folder, opening on a blank conversation (no brief: it reads the goal itself), the old one archived with its clone kept for the new one. */
-export const CONFIRMED_KINDS = ["fresh", "archive", "deleteClone"] as const;
+export const CONFIRMED_KINDS = ["fresh", "archive", "delete"] as const;
 export type ConfirmedKind = (typeof CONFIRMED_KINDS)[number];
 /** The acts Workers applies at once. A `folder` names one by id or by name. */
 export const DIRECT_KINDS = ["file", "newFolder", "renameFolder"] as const;
@@ -37,7 +37,7 @@ const ID_AT_MOST = 128;
 const WORKER_ID_AT_MOST = 200;
 const FOLDER_AT_MOST = 200;
 export const REASON_AT_MOST = 300;
-const SHAPE = `A tidy request names 1–${PROPOSALS_AT_MOST} proposals, each once, as { id, kind, reason } with fresh | archive | deleteClone naming workerId, file naming workerId and folder, newFolder naming name, renameFolder naming folder and name`;
+const SHAPE = `A tidy request names 1–${PROPOSALS_AT_MOST} proposals, each once, as { id, kind, reason } with fresh | archive | delete naming workerId, file naming workerId and folder, newFolder naming name, renameFolder naming folder and name`;
 
 const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
@@ -45,7 +45,7 @@ const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.string
 const KEYS_OF: Record<TidyKind, Readonly<Record<string, number>>> = {
 	fresh: { workerId: WORKER_ID_AT_MOST },
 	archive: { workerId: WORKER_ID_AT_MOST },
-	deleteClone: { workerId: WORKER_ID_AT_MOST },
+	delete: { workerId: WORKER_ID_AT_MOST },
 	file: { workerId: WORKER_ID_AT_MOST, folder: FOLDER_AT_MOST },
 	newFolder: { name: FOLDER_AT_MOST },
 	renameFolder: { folder: FOLDER_AT_MOST, name: FOLDER_AT_MOST },
@@ -105,14 +105,14 @@ export const decodeTidied = (value: unknown): Tidied | null => {
 	return results.every(isResult) ? tidiedOf(results) : null;
 };
 
-/** Who may ask a tidy: `asker` is the one context whose assistant proposes them. */
+/** Who may ask a tidy: `asker` is the one station whose assistant proposes them. */
 export type TidyPolicy = { asker: string };
 /** Workers' side: applies the direct proposals and records the confirmed ones, in order, answering each; it throws the words of a refusal of the whole request. */
 export type TidyApplier = (tidy: Tidy) => Promise<TidyResult[]>;
 
 /** The answer to one tidy request: each proposal's result, or a refusal of the whole saying why — a stranger's ask, a shape that is not one, or Workers' own refusal. */
-export const answerTidy = async (request: Pick<ContextRequest, "from" | "input">, policy: TidyPolicy, apply: TidyApplier): Promise<Answer<Tidied>> => {
-	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: `Only ${policy.asker} proposes a tidy.` };
+export const answerTidy = async (request: Pick<StationRequest, "from" | "input">, policy: TidyPolicy, apply: TidyApplier): Promise<Answer<Tidied>> => {
+	if (request.from.kind !== "station" || request.from.stationId !== policy.asker) return { refusal: `Only ${policy.asker} proposes a tidy.` };
 	const tidy = decodeTidy(request.input);
 	if (tidy === null) return { refusal: `${SHAPE}, in at most ${TIDY_AT_MOST_BYTES / 1024} KiB.` };
 	try {

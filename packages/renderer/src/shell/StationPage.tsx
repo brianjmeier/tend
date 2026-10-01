@@ -22,7 +22,7 @@ import { childrenIndexOf } from "../sessions/subagents"
 import { listedSessions } from "../../../protocol/src/listed-sessions"
 import { modelsFromInfo, paletteOf, type ModelChoice } from "../sessions/use-chat"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
-import { contextIcon, sessionState } from "./sidebar-model"
+import { stationIcon, sessionState } from "./sidebar-model"
 import { focusIsDropped, useDismiss } from "./use-dismiss"
 
 /** An authored subtitle, or generic session and machine facts. */

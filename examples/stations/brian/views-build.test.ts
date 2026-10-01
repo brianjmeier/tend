@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test"
 import { readdirSync, existsSync } from "node:fs"
 import { join } from "node:path"
-import { buildContextViewModule } from "../../../apps/daemon/src/contexts/context-view"
+import { buildStationViewModule } from "../../../apps/daemon/src/stations/station-view"
 
 /* A view renders in the browser: each station's view must build with the daemon's own view compiler, so a node import reaching any view fails here, not in the installed app. */
-const stations = readdirSync(join(import.meta.dir, "contexts")).filter((name) => existsSync(join(import.meta.dir, "contexts", name, "tend.view.tsx")))
+const stations = readdirSync(join(import.meta.dir, "stations")).filter((name) => existsSync(join(import.meta.dir, "stations", name, "tend.view.tsx")))
 
 test("every station here has a view to build", () => {
   expect(stations.length).toBeGreaterThan(0)
@@ -12,7 +12,7 @@ test("every station here has a view to build", () => {
 
 for (const station of stations) {
   test(`${station}'s view builds for the browser`, async () => {
-    const source = await buildContextViewModule(join(import.meta.dir, "contexts", station, "tend.view.tsx"))
+    const source = await buildStationViewModule(join(import.meta.dir, "stations", station, "tend.view.tsx"))
     expect(source.length).toBeGreaterThan(0)
   }, 60_000)
 }

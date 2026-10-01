@@ -177,7 +177,7 @@ export type StationPresentation = {
   readonly menu?: readonly ContextMenuEntry[]
   /** The station's badge, over the count of its rows that say `needs`. */
   readonly count?: number
-  readonly notices?: readonly ContextNotice[]
+  readonly notices?: readonly StationNotice[]
   readonly relatedSessions?: readonly RelatedSession[]
   /** A board's station action prefills the author's own intake vocabulary. */
   readonly boardIntake?: (source: { readonly session: string; readonly board: string; readonly shape: BoardShape }) => Readonly<Record<string, unknown>>

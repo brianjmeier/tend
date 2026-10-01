@@ -1,8 +1,8 @@
-// runtime.ts — Day's doubles at the Tend boundary: each tick claims what waits on Brian while he is away, closes and retires what is over, dispatches the open window's claims to their doubles, nudges a double that rests with a claim open, and times each held question's default; Catch up and the Log are read from Day's book joined onto the daemon's grant journal; the gate judges every call a double or the assistant makes under a reviewed grant. The pure transitions live beside it in doubles/; the wiring and the verbs are context.ts's.
+// runtime.ts — Day's doubles at the Tend boundary: each tick claims what waits on Brian while he is away, closes and retires what is over, dispatches the open window's claims to their doubles, nudges a double that rests with a claim open, and times each held question's default; Catch up and the Log are read from Day's book joined onto the daemon's grant journal; the gate judges every call a double or the assistant makes under a reviewed grant. The pure transitions live beside it in doubles/; the wiring and the verbs are station.ts's.
 
-import type { ActionProps, ContextRequest, ConversationTranscriptAnswer, GrantReviewRequest, GrantReviewVerdict, ManagedWork, SessionSummary, Tend } from "tend"
+import type { ActionProps, StationRequest, ConversationTranscriptAnswer, GrantReviewRequest, GrantReviewVerdict, ManagedWork, SessionSummary, Tend } from "tend"
 
-import type { DayDraw } from "../context"
+import type { DayDraw } from "../station"
 import { everyWorkerOf, type DayWorkerFeed } from "../lib/day-worker-feed"
 import { quietly } from "../lib/errors"
 import type { Items } from "../lib/published-items"
@@ -21,7 +21,7 @@ import { assistantLogEntries, doubleLogEntries, type DoubleLogEntry } from "./lo
 import { claimMailWasSent } from "./mailbox"
 import { markNudged, markSilent, nudgeStepsOf, restOf, type DoubleRest } from "./nudge"
 import { markDoubleRetired, retiringDoublesOf } from "./retire"
-import { createReviewQueue, reviewCall, reviewerEpochOf, type ReviewContext } from "./review-run"
+import { createReviewQueue, reviewCall, reviewerEpochOf, type ReviewStation } from "./review-run"
 import { assignDoubleAndSave, changeDoubleBook, claimAndSave, closeDoubleEpoch, readDoubleClaimBook, recordDoubleEscalation, saveDoubleReview, saveReviewer, suppressClosedDoubleEscalations } from "./store"
 import { askTicketWithdraw, recordTicketAsked, ticketClaimFor, ticketFilingOf, ticketSuggestionsOf, ticketWithdrawOpeningsOf } from "./tickets"
 import { markUndoRevoked, undoGrantsToRevoke } from "./undo-grant"
@@ -213,7 +213,7 @@ export const createDoubles = (ports: DoublesPorts) => {
     await ports.logging(`Asked Backlog to withdraw ${ticketFilingOf(asked.book, claimId)?.key ?? ""}`)
   }
   /** The withdraws the book asked that the daemon no longer holds, opened again under their ids. */
-  const reopenTicketWithdraws = async (tend: Tend<DayDraw>, asked: readonly ContextRequest[]): Promise<void> => {
+  const reopenTicketWithdraws = async (tend: Tend<DayDraw>, asked: readonly StationRequest[]): Promise<void> => {
     const openings = ticketWithdrawOpeningsOf(await readDoubleClaimBook(root)).filter((opening) => !asked.some((request) => request.id === opening.id))
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }
@@ -259,7 +259,7 @@ export const createDoubles = (ports: DoublesPorts) => {
   }
   const reviewQueue = createReviewQueue()
   /** What a checker is told of a worker at review time: its title and question from Workers' feed, and the double's brief. */
-  const workerContextOf = async (workerId: string): Promise<ReviewContext> => {
+  const workerStationOf = async (workerId: string): Promise<ReviewStation> => {
     const feed = await ports.currentWorkers()
     const fact = everyWorkerOf(feed.workers).find((worker) => worker.sessionId === workerId)
     return { workerTitle: fact?.title ?? workerId, question: fact?.hand ?? "", brief: doubleBriefOf(await ports.loadState(), feed, workerId, await ports.readItems()) }
@@ -270,11 +270,11 @@ export const createDoubles = (ports: DoublesPorts) => {
     readBook: () => readDoubleClaimBook(root),
     saveReview: (each) => saveDoubleReview(root, each).then(() => undefined),
     saveReviewer: (reviewer) => saveReviewer(root, reviewer).then(() => undefined),
-    contextOf: async (claim) => {
-      const context = await workerContextOf(claim.sessionId)
-      return context.workerTitle === claim.sessionId ? { ...context, workerTitle: claim.workerTitle } : context
+    stationOf: async (claim) => {
+      const station = await workerStationOf(claim.sessionId)
+      return station.workerTitle === claim.sessionId ? { ...station, workerTitle: claim.workerTitle } : station
     },
-    workerContextOf,
+    workerStationOf,
   }, request, sessions)
   return { scheduleEscalations, observe, handOver, revokeUndoGrants, workerTitleIn, fileForDouble, withdrawing, reopenTicketWithdraws, recordFor, catchUpOfWindow, review }
 }

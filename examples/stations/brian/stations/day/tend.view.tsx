@@ -1269,7 +1269,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		double: (to, compose) => { void talkToDouble(to, compose); },
 		day: (_to, compose) => { void talkToDayAbout(compose); },
 		page: (to) => openTarget(to.target),
-		desk: (to) => stage?.openDesk?.({ context: to.context, desk: to.desk }, "beside"),
+		desk: (to) => stage?.openDesk?.({ station: to.station, desk: to.desk }, "beside"),
 		href: (to) => openOutside(openExternal, to.href),
 		station: (to) => stage?.openStation?.(to.stationId),
 	};

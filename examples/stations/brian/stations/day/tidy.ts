@@ -1,4 +1,4 @@
-// tidy.ts — Day's side of tidying the workers (Q9; rulings 9, 10 and 12, 2026-09-30). Folders are Workers': the assistant files a worker, makes a folder or renames one by proposing it, and Workers applies each at once; a fresh start, an archive and a clone's deletion wait on Workers' page for Brian's confirmation, row by row — Day draws none of them. Day asks Workers once with a `tidy` request and writes to its Log what it asked and, from the answer, what became of each. Each proposal's id is its kind and what it names, and the request's id is its input's, so a retried proposal reopens the request Workers already holds and a proposal Brian dismissed is not raised again. Imports lib/day-worker-feed, lib/tidy-requests, stable-id; types from lib/request-pass. No Tend import; nothing here reaches node.
+// tidy.ts — Day's side of tidying the workers (Q9; rulings 9, 10 and 12, 2026-09-30). Folders are Workers': the assistant files a worker, makes a folder or renames one by proposing it, and Workers applies each at once; a fresh start, an archive and a Worker's deletion wait on Workers' page for Brian's confirmation, row by row — Day draws none of them. Day asks Workers once with a `tidy` request and writes to its Log what it asked and, from the answer, what became of each. Each proposal's id is its kind and what it names, and the request's id is its input's, so a retried proposal reopens the request Workers already holds and a proposal Brian dismissed is not raised again. Imports lib/day-worker-feed, lib/tidy-requests, stable-id; types from lib/request-pass. No Tend import; nothing here reaches node.
 
 import { everyWorkerOf, type DayWorkerFeed, type DayWorkerFolder, type DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { decodeTidied, decodeTidy, tidyOf, TIDY_KINDS, type ConfirmedKind, type ConfirmedProposal, type Tidy, type TidyKind, type TidyProposal, type TidyResult } from "./lib/tidy-requests"
@@ -28,7 +28,7 @@ export const proposalIdOf = (kind: TidyKind, named: string): string => {
 const SHAPES: Record<TidyKind, string> = {
   fresh: "fresh names workerId",
   archive: "archive names workerId",
-  deleteClone: "deleteClone names workerId",
+  delete: "delete names workerId",
   file: "file names workerId and folder",
   newFolder: "newFolder names name",
   renameFolder: "renameFolder names folder and name",
@@ -48,7 +48,7 @@ const standingWorker = (feed: DayWorkerFeed, workerId: string): string => {
 const PROPOSALS: { readonly [K in TidyKind]: (input: TidyInput, feed: DayWorkerFeed) => TidyProposal } = {
   fresh: (input, feed) => confirmed("fresh", input, feed),
   archive: (input, feed) => confirmed("archive", input, feed),
-  deleteClone: (input, feed) => confirmed("deleteClone", input, feed),
+  delete: (input, feed) => confirmed("delete", input, feed),
   file: (input, feed) => {
     const workerId = given("file", input.workerId)
     standingWorker(feed, workerId)
@@ -64,7 +64,7 @@ const PROPOSALS: { readonly [K in TidyKind]: (input: TidyInput, feed: DayWorkerF
   },
 }
 
-const confirmed = (kind: "fresh" | "archive" | "deleteClone", input: TidyInput, feed: DayWorkerFeed): TidyProposal => {
+const confirmed = (kind: ConfirmedKind, input: TidyInput, feed: DayWorkerFeed): TidyProposal => {
   const workerId = given(kind, input.workerId)
   standingWorker(feed, workerId)
   return { id: proposalIdOf(kind, workerId), kind, workerId, reason: input.reason }
@@ -76,7 +76,7 @@ type ProposalOf<K extends TidyKind> = K extends ConfirmedKind ? ConfirmedProposa
 const WORDS: { readonly [K in TidyKind]: (proposal: ProposalOf<K>, titleOf: Titles) => string } = {
   fresh: (proposal, titleOf) => `start ${titleOf(proposal.workerId)} fresh`,
   archive: (proposal, titleOf) => `archive ${titleOf(proposal.workerId)}`,
-  deleteClone: (proposal, titleOf) => `delete the clone of ${titleOf(proposal.workerId)}`,
+  delete: (proposal, titleOf) => `delete ${titleOf(proposal.workerId)}`,
   file: (proposal, titleOf) => `file ${titleOf(proposal.workerId)} in ${proposal.folder}`,
   newFolder: (proposal) => `make the folder ${proposal.name}`,
   renameFolder: (proposal) => `rename the folder ${proposal.folder} to ${proposal.name}`,

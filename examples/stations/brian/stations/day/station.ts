@@ -184,7 +184,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     seat.sessionId === undefined ? [] : [{ slot: seat.slot, sessionId: seat.sessionId, ...(seat.requestId === undefined ? {} : { requestId: seat.requestId }) }])
   const workerFeed = seams.workerFeed ?? (() => readDayWorkerFeed(dayWorkerFeedRoot(process.env, profile.state.namespace("workers")), now()))
   const currentWorkers = async (): Promise<DayWorkerFeed> => (await quietly(workerFeed())) ?? NO_WORKERS
-  const prsId = profile.state.contextId("prs")
+  const prsId = profile.state.stationId("prs")
   const prFeed = seams.prItems ?? (() => readPrItems(prItemsPath(process.env, profile.state.namespace("prs")), now()))
   /** PRs' list as Day reads it each tick: one that will not read is missing, said so where it is drawn. */
   const currentPrs = async (): Promise<PrFeed> => (await quietly(prFeed())) ?? { ...NO_PR_ITEMS, status: "missing" }
@@ -619,7 +619,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       }
     }
   })
-  const askedOfKind = (pass: RequestPass, to: string, kind: string): ContextRequest[] => pass.ctx.asked.filter((request) => request.to === to && request.kind === kind)
+  const askedOfKind = (pass: RequestPass, to: string, kind: string): StationRequest[] => pass.ctx.asked.filter((request) => request.to === to && request.kind === kind)
   /** One tick's reading of what Day asked other stations beside names and workers: Backlog's specs, PRs' lands and Workers' tidies — each answer saved in Day, then its request forgotten. */
   const hearOtherAsks = (pass: RequestPass): Promise<void> => inTurn(async () => {
     const at = now()
@@ -741,12 +741,12 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     return ""
   }
   /** What Day asks Backlog to withdraw, each once: the specs a step took back that name a ticket and are not asked yet. */
-  const openWithdraws = async (tend: Tend<DayDraw>, asked: readonly ContextRequest[]): Promise<void> => {
+  const openWithdraws = async (tend: Tend<DayDraw>, asked: readonly StationRequest[]): Promise<void> => {
     const openings = withdrawOpeningsOf(await store.load()).filter((opening) => !asked.some((request) => request.id === opening.id))
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }
   /** What Day asks Backlog of the blockers it holds, each once: an unblock not answered yet, a reblock a step asked (unblock.ts). */
-  const openUnblocks = async (tend: Tend<DayDraw>, asked: readonly ContextRequest[]): Promise<void> => {
+  const openUnblocks = async (tend: Tend<DayDraw>, asked: readonly StationRequest[]): Promise<void> => {
     const openings = unblockOpeningsOf(await store.load()).filter((opening) => !asked.some((request) => request.id === opening.id))
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }

@@ -609,8 +609,8 @@ describe("what a session is on", () => {
 
   test("a station's authored count is its badge, over the rows that say needs — zero included", () => {
     const asking = session("p1", "Needs a word", { conversation: glance("waiting", 1) })
-    const counted = context("day", "Day", [asking], { presentation: { count: 7 } })
-    const silenced = context("quiet", "Quiet", [session("q1", "Needs a word", { conversation: glance("waiting", 1) })], { presentation: { count: 0 } })
+    const counted = station("day", "Day", [asking], { presentation: { count: 7 } })
+    const silenced = station("quiet", "Quiet", [session("q1", "Needs a word", { conversation: glance("waiting", 1) })], { presentation: { count: 0 } })
     const [daySection, quietSection] = sections([counted, silenced])
     expect(daySection!.needsYou).toBe(7)
     expect(quietSection!.needsYou).toBe(0)

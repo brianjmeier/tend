@@ -2,20 +2,20 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 
 import type { TendBoardStation } from "../../../protocol/src/client"
-import type { ContextNotice, ContextPresentation } from "../../../protocol/src/presentation"
+import type { StationNotice, StationPresentation } from "../../../protocol/src/presentation"
 import { dismissNotice, readNoticeMemory, settleNotices, writeNoticeMemory, type NoticeState } from "./station-notices"
 
 afterEach(() => window.localStorage.clear())
 
-const station = (id: string, presentation?: ContextPresentation): TendBoardStation => ({
+const station = (id: string, presentation?: StationPresentation): TendBoardStation => ({
   id, title: id, updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null, sessions: [],
   ...(presentation === undefined ? {} : { presentation }),
 })
-const needs = (id: string, headline = `${id} needs you`): ContextNotice => ({ id, headline, severity: "needs" })
-const info = (id: string): ContextNotice => ({ id, headline: `${id} landed`, severity: "info" })
+const needs = (id: string, headline = `${id} needs you`): StationNotice => ({ id, headline, severity: "needs" })
+const info = (id: string): StationNotice => ({ id, headline: `${id} landed`, severity: "info" })
 const EMPTY: NoticeState = { memory: new Map(), raised: [] }
 const nowhere = () => false
-const raisedIds = (state: NoticeState) => state.raised.map((raised) => `${raised.contextId}/${raised.notice.id}`)
+const raisedIds = (state: NoticeState) => state.raised.map((raised) => `${raised.stationId}/${raised.notice.id}`)
 
 describe("a station's notices", () => {
   test("a new id raises once for a station whose page is not in view; the same id never raises again", () => {
@@ -65,10 +65,10 @@ describe("a station's notices", () => {
   })
 
   test("a reading that changes nothing hands the same state back", () => {
-    const contexts = [station("day", { notices: [needs("a")] })]
-    const first = settleNotices(EMPTY, contexts, nowhere)
+    const stations = [station("day", { notices: [needs("a")] })]
+    const first = settleNotices(EMPTY, stations, nowhere)
     expect(settleNotices(first, [station("day", { notices: [needs("a")] })], nowhere)).toEqual(first)
-    const same = settleNotices(first, contexts, nowhere)
+    const same = settleNotices(first, stations, nowhere)
     expect(same.memory).toBe(first.memory)
     expect(same.raised).toBe(first.raised)
   })

@@ -21,7 +21,7 @@ export const pageHop = (label: string, target: DrawnTarget): Hop => ({ label, to
 /** Another station's own page (stage.openStation). */
 export const stationHop = (label: string, station: DrawnNeedStation): Hop => ({ label, to: { kind: "station", stationId: station.id }, compose: "" })
 
-export const prsDeskHop = (context: string, number: number): Hop => ({ label: "Open in PRs", to: { kind: "desk", context, desk: String(number) }, compose: "" })
+export const prsDeskHop = (station: string, number: number): Hop => ({ label: "Open in PRs", to: { kind: "desk", station, desk: String(number) }, compose: "" })
 
 /** v3 §3: ↗ is `lead`, the ⋯ lists the others and Talk to Day last — once. */
 export const hopOf = (lead: Hop, others: readonly Hop[], day: Hop): DrawnHop => ({ lead, others: lead.to.kind === "day" ? others : [...others, day] })

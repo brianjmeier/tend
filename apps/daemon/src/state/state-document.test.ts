@@ -238,9 +238,9 @@ describe("decodeStateDocument", () => {
   })
   test("a session remembers its prompt request ids as keys and digests, and nothing else", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
-    const session = raw.contexts[0].sessions[0]
+    const session = raw.stations[0].sessions[0]
     session.promptRequests = [{ key: "k", digest: "d" }]
-    expect(decodeStateDocument(raw).contexts[0]!.sessions[0]!.promptRequests).toEqual([{ key: "k", digest: "d" }])
+    expect(decodeStateDocument(raw).stations[0]!.sessions[0]!.promptRequests).toEqual([{ key: "k", digest: "d" }])
     session.promptRequests = [{ key: "k", digest: "d", message: "words" }]
     expect(() => decodeStateDocument(raw)).toThrow(/promptRequests/)
     session.promptRequests = "k"

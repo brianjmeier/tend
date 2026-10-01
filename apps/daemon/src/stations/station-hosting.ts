@@ -1356,8 +1356,8 @@ export const startStationHosting = (options: {
   }
 
   const listStationActions = () =>
-    writer.current().contexts.flatMap((context) => {
-      const activation = activationOf(context.id)
+    writer.current().stations.flatMap((station) => {
+      const activation = activationOf(station.id)
       return activation === undefined || activation.ownerSessionId !== undefined ? [] : stationAgentCallableActions(activation.config)
     })
 

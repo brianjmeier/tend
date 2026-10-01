@@ -15,7 +15,7 @@ import type { ManagedWork, SessionSummary, Tend } from "tend"
 import { requestTestKit } from "tend/testing"
 
 import { ASSISTANT_REF_KIND } from "./assistant"
-import { createDayContext, type DayDraw, type DaySeams } from "./context"
+import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import type { DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import type { PrFeed, PrItem, PrLand } from "./lib/pr-items"
@@ -55,7 +55,7 @@ const feedOf = (items: PrItem[], status: PrFeed["status"] = "fresh", lands: PrLa
 
 const harness = () => {
   const draws: DayDraw[] = []
-  const kit = requestTestKit({ contexts: ["day", "backlog", "workers", "prs"] })
+  const kit = requestTestKit({ stations: ["day", "backlog", "workers", "prs"] })
   const tend = {
     draw: async (draw: DayDraw) => { draws.push(draw) },
     manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) },
@@ -73,7 +73,7 @@ const harness = () => {
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
-const dayWith = (seams: DaySeams = {}) => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
+const dayWith = (seams: DaySeams = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
   now: () => NOW, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [fact("w-1")] }), prItems: async () => feedOf(STACK),
   sleep: never, assistant: true, ...seams,
 })

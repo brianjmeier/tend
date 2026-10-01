@@ -3,6 +3,7 @@ import { type ActionProps, type ActionSection, type StationProps, type InferActi
 import {
 	addMonitorInput,
 	archiveInput,
+	deleteInput,
 	delegateInput,
 	doneInput,
 	listMonitorsInput,
@@ -50,6 +51,7 @@ import { workflowActions } from "./workflows/workflow-actions";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
+import { clonesOwnedBy, handingOver, takingOver } from "./lib/clone-transfer";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "tend/kit";
@@ -435,16 +437,17 @@ export const createWorkersStation = (
 		for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, sessionId);
 		return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(ctx.caller));
 	};
-	/* The Worker and the sub-workers standing in its nodes come home
-	   first, so the hook's cascade finds every one of them here when it
-	   archives. */
-	const cleanUpWorker = async (tend: Handle, input: InferActionInput<typeof cleanUpInput>, ctx: ActionProps) => {
-		for (const sessionId of await workflows.standingUnder(input.sessionId)) await workflows.comeHome(tend, ctx, sessionId);
-		return workerController.cleanUp(tend, ctx, input);
-	};
-	const deleteWorkerClone = (tend: Handle, input: InferActionInput<typeof deleteCloneInput>, ctx: ActionProps) => {
-		if (input.confirmDelete !== true) throw new Error("Confirm permanent deletion of the clone and its local work.");
-		return workerController.deleteClone(tend, ctx, input.workerId);
+	/* Tend's Delete, reachable as an action: a Worker's record goes, live
+	   or archived, and the removal hook takes its clone with it, local work
+	   included. */
+	const deleteWorker = async (tend: Handle, input: InferActionInput<typeof deleteInput>) => {
+		if (input.confirmed !== true) throw new Error("Confirm deleting the Worker's record and its clone, local work included.");
+		const isNamedAs = (candidate: RosterEntry): candidate is RosterEntry & { sessionId: string } =>
+			candidate.sessionId !== undefined && (candidate.slot === input.workerId || candidate.sessionId === input.workerId);
+		const entry = (await roster.entries()).find(isNamedAs);
+		if (entry === undefined) throw new Error(`No Worker here answers to ${input.workerId}.`);
+		await tend.sessions.delete(entry.sessionId);
+		return { slot: entry.slot, sessionId: entry.sessionId };
 	};
 	/** Where a fresh session works: the same checkout, or no checkout for a conversation. */
 	const sameWorkspace = (entry: RosterEntry): { mode: "attached"; cwd: string } | { mode: "conversation" } => {
@@ -453,10 +456,23 @@ export const createWorkersStation = (
 	};
 	/* Ruling 9 (2026-09-30): a fresh session is a new Worker on the same
 	   goal, route and refs, in the same checkout and folder — like /new. The
-	   old one is archived as Clean up archives, its clone kept because the
-	   new one works in it; its background sub-workers take an ordinary
-	   archive, their local work kept. Answer 8 (2026-10-01): it opens on a
+	   old one takes an ordinary archive, its clone kept because the new one
+	   works in it; its background sub-workers too, their local work kept. Answer 8 (2026-10-01): it opens on a
 	   blank conversation, no brief — it reads the goal itself. */
+	/** The new Worker takes the old one's clone over before the old one is archived: one owner per clone (ADR 2026-10-01). */
+	const handOverClone = (from: string, to: string): Promise<void> =>
+		roster.mutate((entries) => {
+			const giver = entries.find((entry) => entry.slot === from);
+			const clones = giver === undefined ? [] : clonesOwnedBy(giver, cloneNamespace);
+			return {
+				entries: entries.map((entry) => {
+					if (entry.slot === to) return clones.reduce(takingOver, entry);
+					if (entry.slot === from) return handingOver(entry);
+					return entry;
+				}),
+				result: undefined,
+			};
+		});
 	const startAfresh = async (tend: Handle, slot: string, ctx: ActionProps) => {
 		const named = await workerNamed({ workerId: slot });
 		if (named === null) throw new Error("That Worker has no session left to start afresh.");
@@ -473,7 +489,7 @@ export const createWorkersStation = (
 			...opt("refs", recipe?.refs),
 		});
 		await quietly(shelf.carryFiling(named.slot, fresh.slot));
-		await roster.patch(named.slot, (entry) => ({ ...entry, discardClone: true }));
+		await handOverClone(named.slot, fresh.slot);
 		await archiveWorker(tend, { workerId: named.slot }, ctx);
 		return { slot: fresh.slot, sessionId: fresh.sessionId, replaced: named.slot };
 	};
@@ -481,7 +497,7 @@ export const createWorkersStation = (
 	const TIDY_ACTS: Record<ConfirmedKind, (tend: Handle, slot: string, ctx: ActionProps) => Promise<unknown>> = {
 		fresh: startAfresh,
 		archive: (tend, slot, ctx) => archiveWorker(tend, { workerId: slot }, ctx),
-		deleteClone: (tend, slot, ctx) => deleteWorkerClone(tend, { workerId: slot, confirmDelete: true }, ctx),
+		delete: (tend, slot) => deleteWorker(tend, { workerId: slot, confirmed: true }),
 	};
 
 	/* ————— folders (the page's fifth grouping) ————— */
@@ -685,6 +701,14 @@ export const createWorkersStation = (
 				input: archiveInput,
 				run: archiveWorker,
 			}),
+			delete: reconciling({
+				description: "Permanently delete a Worker, live or archived — Tend's Delete: its record and its clone go, local edits and unpushed commits included. Requires confirmed: true.",
+				input: deleteInput,
+				access: "user",
+				delegable: true,
+				confirm: "confirmed",
+				run: (tend, input: InferActionInput<typeof deleteInput>) => deleteWorker(tend, input),
+			}),
 			/* Day's confirmed proposals (ruling 9): Brian's press on one row does its act; dismiss lets it go. */
 			confirmTidy: reconciling({
 				description: "Do what one of Day's tidy proposals on this page proposes — replace the Worker with a fresh session (a blank conversation) in the same checkout, archive it, or delete its retained clone — and take the row off. Day proposes; the person confirms, or an agent the person granted this to.",
@@ -745,6 +769,7 @@ export const createWorkersStation = (
 				description: "New worker: the draft the person stepped away from, its program standing again, or else a new one on the chosen workspace. Answers the draft's slot, and its session once one stands. User only.",
 				input: prestartInput(profile),
 				access: "user",
+				delegable: true,
 				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) =>
 					(await workerController.drafts.reopen(tend, ctx)) ?? { slot: (await prestart(tend, input, ctx)).slot },
 			},
@@ -752,12 +777,14 @@ export const createWorkersStation = (
 				description: "Start a New worker draft before its first word: a waiting conversation on the chosen workspace, kept off the lists until the person's first message. User only.",
 				input: prestartInput(profile),
 				access: "user",
+				delegable: true,
 				run: (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => prestart(tend, input, ctx),
 			},
 			restDraft: {
 				description: "The person stepped away from a New worker draft's screen: its program stops, and the draft keeps its words for when its screen is back. User only.",
 				input: draftInput,
 				access: "user",
+				delegable: true,
 				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
 					await workerController.drafts.rest(tend, ctx, input.slot);
 					return {};
@@ -767,6 +794,7 @@ export const createWorkersStation = (
 				description: "A New worker draft's screen is back in front of the person: its rested program stands again behind its words. User only.",
 				input: draftInput,
 				access: "user",
+				delegable: true,
 				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
 					await workerController.drafts.revive(tend, ctx, input.slot);
 					return {};
@@ -776,6 +804,7 @@ export const createWorkersStation = (
 				description: "Carry words typed into a New worker draft before its session stood into that session's composer. User only.",
 				input: draftWordsInput,
 				access: "user",
+				delegable: true,
 				run: async (tend, input: InferActionInput<typeof draftWordsInput>) => {
 					await workerController.drafts.hold(tend, input.workerId, input.words);
 					return {};
@@ -785,6 +814,7 @@ export const createWorkersStation = (
 				description: "Let a New worker draft go: its session and clone are discarded, leaving nothing behind. User only.",
 				input: draftInput,
 				access: "user",
+				delegable: true,
 				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
 					await workerController.drafts.discard(tend, ctx, input.slot);
 					await drafted(tend, ctx);

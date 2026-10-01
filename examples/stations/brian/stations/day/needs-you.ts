@@ -217,7 +217,7 @@ const goalProposalRowOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycl
 }
 
 /** Workers keeps the tidy rows Day proposed for Brian to confirm on its page; Day points at them once. */
-const TIDY_WORD: Readonly<Record<ConfirmedKind, string>> = { fresh: "Fresh session", archive: "Archive", deleteClone: "Delete clone" }
+const TIDY_WORD: Readonly<Record<ConfirmedKind, string>> = { fresh: "Fresh session", archive: "Archive", delete: "Delete" }
 
 const tidyRowsOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[]): Raw[] => {
   const pending = facts.flatMap((fact) => (fact.tidy ?? []).filter((tidy) => tidy.state === "pending"))

@@ -208,7 +208,7 @@ export const proposeTidyInput = {
   proposals: { type: "array", description: "What you propose, in order: file a worker in a folder, make a folder or rename one — Workers does these at once — or start a worker fresh, archive it or delete its clone, which Brian confirms on Workers' page.", items: {
     type: "object", properties: {
       kind: { type: "string", enum: TIDY_KINDS },
-      workerId: { type: "string", optional: true, description: "fresh, archive, deleteClone and file: the worker's session id, as workers gives it." },
+      workerId: { type: "string", optional: true, description: "fresh, archive, delete and file: the worker's session id, as workers gives it." },
       folder: { type: "string", optional: true, description: "file and renameFolder: the folder, by the name Brian sees on Workers' page." },
       name: { type: "string", optional: true, description: "newFolder: the new folder's name; renameFolder: its new name." },
       reason: { type: "string", description: "Why, in one line Brian reads beside it." },

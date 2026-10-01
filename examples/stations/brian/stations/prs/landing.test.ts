@@ -5,7 +5,7 @@
  * done. A land ends by itself — Landed, or Held with the reason — and keeps
  * the PRs it merged listed as Merged until Brian clears it. Nothing lands
  * that Brian did not ask for. Phrased over the world
- * (`testing/world.ts`) and the running context (`testing/tend.ts`).
+ * (`testing/world.ts`) and the running station (`testing/tend.ts`).
  */
 
 import { afterEach, describe, expect, test } from "bun:test";

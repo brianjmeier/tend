@@ -589,7 +589,7 @@ const sectionOf = (
       icon: stationIcon(station),
       ...(pin === undefined ? {} : { machine: pin.pinned }),
       count: rows.length,
-      needsYou: context.presentation?.count ?? needsYouOf(ordered),
+      needsYou: station.presentation?.count ?? needsYouOf(ordered),
       rows: shown,
       ...(groups === undefined ? {} : { groups }),
       hidden: ordered.length - shown.length,

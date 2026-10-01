@@ -273,14 +273,6 @@ export const cloneName = (goal: string, slot: string): string => {
  *  the clone is kept — the reason line says which. */
 export const CLONE_KEPT = "clone kept";
 
-/* Retained: archived with a retention record, or departed — the session
-   left without the archive hook, so the clone stayed with no verb to
-   reach it — with an isolated clone still recorded. */
-const isDepartedWithClone = (worker: WorkerSummary): boolean => worker.state === "departed" && worker.workspace?.mode === "isolated";
-/* A clone a session still works in — the PRs babysitter after a handoff — is nobody's to reclaim or delete, so it is not listed as kept. */
-export const isRetainedClone = (worker: WorkerSummary): boolean =>
-	worker.cloneInUse !== true && ((worker.state === "archived" && worker.cloneRetention !== undefined) || isDepartedWithClone(worker));
-
 /** The branch chip's cap (R3): a ticket-keyed branch is 62ch with its owner
  *  gone, and the key stands at its head, so the head is what survives. */
 export const BRANCH_CHIP_CAP = 24;

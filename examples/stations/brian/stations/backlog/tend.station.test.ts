@@ -105,7 +105,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       ...kit.sessions,
       send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
       /* Archived: off the board, recorded. */
-      archive: async (id: string) => { archived.push(id); await kit.sessions.kill(id) },
+      archive: async (id: string) => { archived.push(id); await kit.sessions.archive(id) },
       /* Where a session stands: on the board while the kit lists it. */
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
@@ -514,7 +514,7 @@ test("Spec with me opens the conversation on the ticket, wearing it so the sideb
   expect(conversation.displayName).toBe("Spec · THE-1")
   expect(conversation.refs).toEqual([
     { kind: "spec-conversation", id: "THE-1" },
-    { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } },
+    { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { station: "backlog", desk: "THE-1" } },
   ])
   expect(conversation.details.prompt).toContain("The ticket is THE-1: Emit Deadline events.")
   expect(conversation.details.prompt).toContain("Deadlines never fire.")
@@ -532,7 +532,7 @@ test("the conversation's one write, once Brian agreed, files the ticket and post
   const written = await f.invoke("writeSpec", { title: "A calmer header", body: "The header shouts.", spec: "## The spec\nQuieter." }, { kind: "agent", sessionId })
   expect(written).toMatchObject({ id: "THE-100", specced: true })
   expect(f.happened).toContainEqual({ kind: "commented", ticket: "THE-100", body: "## The spec\nQuieter." })
-  expect(conversationOf(f, sessionId)).toMatchObject({ displayName: "Spec · THE-100", subtitle: "A calmer header", refs: [{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { context: "backlog", desk: "THE-100" } }] })
+  expect(conversationOf(f, sessionId)).toMatchObject({ displayName: "Spec · THE-100", subtitle: "A calmer header", refs: [{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { station: "backlog", desk: "THE-100" } }] })
   f.pass(1)
   await f.loop()
   expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ isSpecced: true })
@@ -587,7 +587,7 @@ test("each ticket Backlog publishes says how far its spec stands — none, Specc
   f.pass(1)
   await f.loop()
   expect(await ticketOf("THE-1")).toMatchObject({ spec: "specced", specSessionId: sessionId })
-  await f.kit.sessions.kill(sessionId)
+  await f.kit.sessions.archive(sessionId)
   f.pass(1)
   await f.loop()
   const specced = await ticketOf("THE-1")
@@ -618,13 +618,13 @@ test("a spec conversation reaches Backlog's reads and its one write and its own 
   await f.loop()
   const { sessionId } = await f.invoke("newTicket", {}) as { sessionId: string }
   const glance = (id: string) => ({ ...f.kit.props().find((session) => session.id === id)!, machine: "m" })
-  const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [] }
-  expect(await f.context.sessionCapabilities!.forSession(glance(sessionId), ctx)).toEqual([
+  const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null }
+  expect(await f.station.sessionCapabilities!.forSession(glance(sessionId), ctx)).toEqual([
     { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec"], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
-  expect(await f.context.sessionCapabilities!.forSession(glance(f.worker.id), ctx)).toEqual([])
+  expect(await f.station.sessionCapabilities!.forSession(glance(f.worker.id), ctx)).toEqual([])
 })
 
 test("a file-and-spec request files the ticket as file-ticket does, opens the conversation on it with the notes, and is settled naming both", async () => {
@@ -636,7 +636,7 @@ test("a file-and-spec request files the ticket as file-ticket does, opens the co
   expect(outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A calmer header", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" } })
   const sessionId = (outcome as { result: { sessionId: string } }).result.sessionId
   const conversation = conversationOf(f, sessionId)
-  expect(conversation.refs).toEqual([{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", target: { context: "backlog", desk: "THE-100" } }])
+  expect(conversation.refs).toEqual([{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", target: { station: "backlog", desk: "THE-100" } }])
   expect(conversation.details.prompt).toContain("The header shouts at me every morning.")
   expect(conversation.details.cwd).toBe(CHECKOUT)
 })
@@ -710,9 +710,9 @@ test("what Backlog filed for Day is a file of its own: a Backlog built again ove
   await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A thought" }, id: "file-1" })
   await f.loop()
   const removed: string[] = []
-  const again = createBacklogContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { checkouts: { ready: async () => null, warm: async () => {}, settled: async () => {} }, tickets: () => ({ name: "Linear · THE", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async (id) => { removed.push(id) }, unblock: async () => {}, block: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { checkouts: { ready: async () => null, warm: async () => {}, settled: async () => {} }, tickets: () => ({ name: "Linear · THE", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async (id) => { removed.push(id) }, unblock: async () => {}, block: async () => {} }) })
   await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-1" })
-  await again.loop!.run({ draw: async () => {}, manage: () => ({ retire: async () => {} }), requests: f.requests.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], ...f.requests.props("backlog") })
+  await again.loop!.run({ draw: async () => {}, manage: () => ({ retire: async () => {} }), requests: f.requests.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], ...f.requests.props("backlog"), fallback: null })
   expect(outcomeOf(f, "day", "undo-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
   expect(removed).toEqual(["THE-100"])
 })

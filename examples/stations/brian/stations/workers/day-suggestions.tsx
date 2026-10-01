@@ -13,7 +13,7 @@ type Dispatch = RegionProps<WorkerRegion, WorkerCard>["dispatch"];
 const KIND: Record<ConfirmedKind, { headline: string; icon: IconName; tone: "danger" | "muted"; consequence: string }> = {
 	fresh: { headline: "Fresh session", icon: "refresh", tone: "muted", consequence: "A new session with a blank conversation in the same checkout and folder; it reads the goal itself. This one is archived, its clone kept." },
 	archive: { headline: "Archive", icon: "archive", tone: "muted", consequence: "Archives it; a clone with local work is kept." },
-	deleteClone: { headline: "Delete clone", icon: "trash", tone: "danger", consequence: "Deletes its clone, local edits and unpushed commits included." },
+	delete: { headline: "Delete", icon: "trash", tone: "danger", consequence: "Deletes its archived record and its clone, local edits and unpushed commits included." },
 };
 
 /**
@@ -60,8 +60,8 @@ export function DaySuggestions({ suggestions, workers, sessions, dispatch, onRef
 									handTitle={`Day: ${suggestion.reason}`}
 									lead={
 										<span className="flex items-center gap-1">
-											<IconButton name={kind.icon} label={kind.headline} tone={kind.tone} size={13} box={24} busy={isBusy} disabled={isBusy} onClick={() => press("confirmTidy", suggestion.id)} />
-											<IconButton name="x" label="Dismiss" size={13} box={24} disabled={isBusy} onClick={() => press("dismissTidy", suggestion.id)} />
+											<IconButton name={kind.icon} label={kind.headline} tone={kind.tone} size={13} box={24} busy={isBusy} onClick={() => press("confirmTidy", suggestion.id)} />
+											<IconButton name="x" label="Dismiss" size={13} box={24} onClick={() => press("dismissTidy", suggestion.id)} />
 										</span>
 									}
 								/>

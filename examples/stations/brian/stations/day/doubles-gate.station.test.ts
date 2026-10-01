@@ -8,7 +8,7 @@ import type { ActionProps, GrantCallSummary, GrantReviewRequest, ManagedWork, Te
 import { turnAfkOn } from "./afk"
 import { turnNightOn } from "./night"
 import { ESCALATION_WAIT_MS } from "./doubles/escalation"
-import { createDayContext, type DayDraw } from "./context"
+import { createDayStation, type DayDraw } from "./station"
 import { grantEpochOf, type DoubleSignal } from "./doubles/claims"
 import { ASSISTANT_REF_KIND } from "./assistant"
 import { DOUBLE_REF_KIND } from "./doubles/dispatch"
@@ -58,7 +58,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
     word: "waiting", hand: QUESTION, at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const sleeps: number[] = []
-  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, {
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, {
     now: () => clock.at, names: { read: async () => NO_ITEMS },
     sleep: (ms) => { sleeps.push(ms); return { result: ms === 0 ? Promise.resolve() : new Promise<void>(() => {}), teardown: () => {} } },
     workerFeed: async () => ({ status: "fresh", at: clock.at, workers: [worker] }),
@@ -114,7 +114,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
   /** The sessions Day holds now: the double, the assistant, and every checker spawned and not gone. */
   const sessionsNow = (): SessionSummary[] => [double, assistant, ...spawned.filter((each) => isChecker(each.refs) && !gone.has(each.id))
     .map((each): SessionSummary => ({ id: each.id, machine: "m", displayName: each.displayName, alive: true, refs: each.refs }))]
-  const props = () => ({ machine: "m", id: "day", title: "Day", sessions: sessionsNow(), requests: [], asked: [] })
+  const props = () => ({ machine: "m", id: "day", title: "Day", sessions: sessionsNow(), requests: [], asked: [], fallback: null })
   const tick = async () => {
     await station.loop!.run(tend, props())
     return draws.at(-1)!
@@ -263,7 +263,7 @@ test("a call from a session that is not the claim's double is refused", async ()
   const verdictOf = await day.station.grantReview!.review(day.tend, {
     grant: { id: "grant-1", epoch: grant.epoch, resources: grant.resources, operations: grant.operations },
     call: { sessionId: "someone-else", operation: "actions.workers.replyToWorker", resource: "worker-one", input: { workerId: "worker-one", text: "Keep it." } },
-  }, { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [], caller: { kind: "user" } } as never)
+  }, { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" } } as never)
   expect(verdictOf).toMatchObject({ allow: false })
 })
 
@@ -333,7 +333,7 @@ const waitUntil = async (isDone: () => boolean): Promise<void> => {
 }
 
 describe("a double ends every turn with a call unless it answers the person (2026-10-01)", () => {
-  const delivered = (body: string) => userSays(`[tend mail] Coordination messages delivered to this session — not ordinary human chat in this conversation.\n\nfrom context day · message 2\n${body}`)
+  const delivered = (body: string) => userSays(`[tend mail] Coordination messages delivered to this session — not ordinary human chat in this conversation.\n\nfrom station day · message 2\n${body}`)
   const nudges = (day: Awaited<ReturnType<typeof dayWithADouble>>) => day.sends.filter((each) => each.requestId === `double-nudge-${day.claim.id}`)
 
   test("resting on Day's mail with the claim open: one nudge, no Waiting row; resting so again after it, the question waits on Brian", async () => {
