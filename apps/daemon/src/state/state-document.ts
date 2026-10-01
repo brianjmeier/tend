@@ -239,6 +239,16 @@ export type TranscriptAccessRecord = {
   readonly roots: readonly TranscriptRootDescriptor[]
 }
 
+/** Where a usage-limit fallback moved a conversation from, and when that
+ *  choice's limit resets (docs/adr/2026-09-30-agent-policy.md): the
+ *  conversation goes back to it at its first idle moment after the reset.
+ *  Only Tend's own fallback writes it; a move the person makes clears it. */
+export type ConversationFallbackFrom = {
+  choice: AgentChoice
+  window: string
+  resetsAt: string
+}
+
 export type ConversationRunRecord = {
   kind: "conversation"
   /** The AgentProgram's self-declared id at spawn, e.g. "pi" — its catalog
@@ -278,6 +288,10 @@ export type ConversationRunRecord = {
    *  Private record state like the draft. Absent = none. */
   sent?: readonly string[]
   configured?: ConversationConfigured
+  /** The choice a usage-limit fallback moved this conversation off, kept
+   *  across later fallbacks until it goes back. Absent = it runs where it
+   *  was put. */
+  fallbackFrom?: ConversationFallbackFrom
   /** The Tend-owned places earlier programs of this conversation kept
    *  their state, retired by a program switch: each a directory (or an
    *  older record's session file) directly inside the conversation store.
@@ -1329,6 +1343,18 @@ const decodeRetired = (value: unknown, where: string): string[] => {
   })
 }
 
+const decodeFallbackFrom = (value: unknown, where: string): ConversationFallbackFrom => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["choice", "window", "resetsAt"], where)
+  const resetsAt = expectString(value.resetsAt, `${where}.resetsAt`)
+  if (Number.isNaN(Date.parse(resetsAt))) refuse(`${where}.resetsAt must be a time`)
+  return {
+    choice: decodeAgentChoice(value.choice, `${where}.choice`, refuse),
+    window: expectString(value.window, `${where}.window`),
+    resetsAt,
+  }
+}
+
 const decodeRun = (value: unknown, where: string): RunRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -1358,6 +1384,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "retired",
         "programLabel",
         "programIcon",
+        "fallbackFrom",
       ],
       where,
     )
@@ -1446,6 +1473,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         : {}),
       ...(Object.hasOwn(record, "retired")
         ? { retired: decodeRetired(record.retired, `${where}.retired`) }
+        : {}),
+      ...(Object.hasOwn(record, "fallbackFrom")
+        ? { fallbackFrom: decodeFallbackFrom(record.fallbackFrom, `${where}.fallbackFrom`) }
         : {}),
       ...(record.configured === undefined
         ? {}

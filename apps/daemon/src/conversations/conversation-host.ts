@@ -87,6 +87,7 @@ import {
   mapConversationRun,
   type ConfiguredAgentLaunchRecord,
   type ConversationConfigured,
+  type ConversationFallbackFrom,
   type ConversationHandoffRecord,
   type ConversationPrefixRow,
   type ConversationRunRecord,
@@ -137,6 +138,7 @@ import {
   handoffNonce,
   limitReasonOf,
   noFallbackNoteOf,
+  resetReasonOf,
   prefixRowsOf,
   stripHandoffEnvelope,
   type CarriedHistory,
@@ -149,7 +151,7 @@ import {
 } from "./conversation-handoff"
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
-import { exhaustedUntilOf, nextFallback, type ExhaustionLedger } from "./agent-policy"
+import { exhaustedUntilOf, isSameAccount, nextFallback, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 import { DEFAULT_REQUEST_TIMEOUT_MS, ProgramRefusal, spawnTransport, type CommandOutcome, type DecodedFrame, type TransportClient, type TransportClientOptions } from "./transport-client"
@@ -165,6 +167,7 @@ import {
   type GrantedExternalRoot,
 } from "./transcript-access"
 import { report as defaultReport, type Report } from "../runtime/report"
+import { foreignCallback } from "../runtime/foreign-work"
 import { realTimers, type Timers } from "../runtime/timers"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationAgentInfoAnswer, MessageDelivery } from "../../../../packages/tend/src/index"
@@ -1161,6 +1164,10 @@ export type RelaunchOptions = {
   /** Why Tend moved the conversation itself; the switch note leads with
    *  it. Absent for a move the person made. */
   reason?: string
+  /** The choice a usage-limit fallback moves the conversation off, kept on
+   *  the record so it can go back once that limit resets. Absent clears
+   *  it: a move the person makes, or the way back, is where it stays. */
+  fallbackFrom?: ConversationFallbackFrom
 }
 
 export type ConversationHost = {
@@ -1559,6 +1566,10 @@ export const createConversationHost = (options: {
   /** The conversations a warning has already moved: no other warning moves
    *  them until an exhaustion, or a limit they were warned of clears. */
   const movedOnWarning = new Set<string>()
+  /** Each conversation's tries to go back, by the `(program, account,
+   *  window)` it came from and that limit's reset: one try per reset, so a
+   *  choice still spent cannot ping-pong a conversation. */
+  const returnsTried = new Set<string>()
   /** One answer per (session, epoch, request) in flight: a second press
    *  while the program is being told joins the first attempt instead of
    *  speaking to it twice. */
@@ -2255,6 +2266,7 @@ export const createConversationHost = (options: {
     running.set(entry.sessionId, entry)
     entry.scope.own(entry.client.decoded(decoded => handleDecoded(entry, decoded)))
     watchExit(entry)
+    armReturn(entry)
   }
 
   type Provisional = { committed: boolean; failure: unknown }
@@ -3118,8 +3130,8 @@ export const createConversationHost = (options: {
     if (input.message.trim() === "" && (input.attachments?.length ?? 0) === 0) {
       speakably("A prompt needs words or an attachment.")
     }
-    if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
+    if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
     return withGate(id, async () => {
       const live = requireRunning(id)
       await promptLive(live, input, true)
@@ -3848,6 +3860,7 @@ export const createConversationHost = (options: {
           retired: _earlierRetired,
           programLabel: _retiredLabel,
           programIcon: _retiredIcon,
+          fallbackFrom: _earlierFallback,
           ...restRun
         } = run
         const handoff: ConversationHandoffRecord = { lifecycle: "pending", from: run.program, nonce: handoffNonce(), prefix: prefixFile }
@@ -3867,6 +3880,7 @@ export const createConversationHost = (options: {
           ...(access === undefined ? {} : { transcriptAccess: access }),
           ...(live.resume === undefined ? {} : { resume: live.resume }),
           handoff,
+          ...(options?.fallbackFrom === undefined ? {} : { fallbackFrom: options.fallbackFrom }),
           summary: summarizeConversation(live.state),
         }
         planned = { handoff, nextRun, overflow: allRetired.slice(0, allRetired.length - retired.length) }
@@ -3929,6 +3943,7 @@ export const createConversationHost = (options: {
       running.delete(id)
       running.set(id, adopted)
       watchExit(adopted)
+      armReturn(adopted)
       broadcast(id, { type: "hello", epoch })
       broadcast(id, { type: "snapshot", state: adopted.state })
       if (standing !== undefined) {
@@ -4017,12 +4032,17 @@ export const createConversationHost = (options: {
 
   const warnedPrefixOf = (choice: AgentChoice): string => `${choice.program}\u0000${choice.account ?? ""}\u0000`
 
+  const conversationRunOf = (id: string): ConversationRunRecord | undefined => {
+    const run = writer.current().contexts.flatMap(context => context.sessions).find(session => session.id === id)?.run
+    return run?.kind === "conversation" ? run : undefined
+  }
+
   /** A turn that heard no limit clears the warnings of the program and
    *  account it ran on. */
   const clearWarnings = (id: string): void => {
-    const run = writer.current().contexts.flatMap(context => context.sessions).find(session => session.id === id)?.run
+    const run = conversationRunOf(id)
     const warned = warnedWindows.get(id)
-    if (run?.kind !== "conversation" || warned === undefined) return
+    if (run === undefined || warned === undefined) return
     const prefix = warnedPrefixOf(choiceOfRun(run))
     const cleared = [...warned].filter(key => key.startsWith(prefix))
     cleared.forEach(key => warned.delete(key))
@@ -4030,11 +4050,20 @@ export const createConversationHost = (options: {
   }
 
   /** Hand a heard usage limit to the policy, after the turn it arrived in
-   *  has been read back. */
+   *  has been read back; a turn that heard none is an idle moment a
+   *  conversation a fallback moved may go back at. */
   const actOnLimit = (entry: Running, after: Promise<void>): void => {
     const limit = entry.heardLimit
     if (limit === undefined && entry.state.limit === undefined) clearWarnings(entry.sessionId)
-    if (limit === undefined || policy === undefined) return
+    if (policy === undefined) return
+    if (limit === undefined) {
+      if (conversationRunOf(entry.sessionId)?.fallbackFrom === undefined) return
+      report(operations, async () => {
+        await after
+        await returnWhenDue(policy, entry, false)
+      }, `[tend] the conversation "${entry.sessionId}" could not go back to the agent it came from:`)
+      return
+    }
     const isTurnRefused = entry.isTurnRefused === true
     entry.heardLimit = undefined
     entry.isTurnRefused = undefined
@@ -4044,48 +4073,33 @@ export const createConversationHost = (options: {
     }, `[tend] the usage limit of "${entry.sessionId}" could not be acted on:`)
   }
 
-  /** A usage limit, acted on (docs/adr/2026-09-30-agent-policy.md): a spent
-   *  `(program, account)` is marked on the ledger until it resets; the
-   *  ladder's next unspent rung the station offers is the target; the
-   *  configured handoff strategy decides how it starts. A warning runs the
-   *  strategy with the source still usable, and it may stay. Nothing ever
-   *  moves back on its own. */
-  const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean): Promise<void> => {
+  /** The move a limit, or its reset, decided: the configured handoff
+   *  strategy decides how the target starts. Answers whether the target
+   *  stood. */
+  const handOffOnLimit = async (agentPolicy: ConversationPolicy, entry: Running, move: {
+    readonly contextId: string
+    readonly run: ConversationRunRecord
+    readonly target: AgentChoice
+    readonly limit: UsageLimit
+    readonly reason: string
+    readonly failedPrompt?: HandoffPrompt
+    readonly fallbackFrom?: ConversationFallbackFrom
+    readonly isReturning: boolean
+  }): Promise<boolean> => {
     const id = entry.sessionId
-    if (running.get(id) !== entry || governing.has(id)) return
-    const found = requireConversation(id)
-    if (found.session.run?.kind !== "conversation") return
-    const run = found.session.run
+    const { run, target, limit } = move
     const current = choiceOfRun(run)
     const label = programLabelOf(run)
-    const reason = limitReasonOf(label, limit)
-    if (limit.exhausted) {
-      movedOnWarning.delete(id)
-      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
-        .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
-    }
     const agents = writer.current().agents
-    const offered = (agents?.fallback ?? []).filter(rung => agentPolicy.programOf(found.contextId, rung.program) !== undefined)
-    const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
-    if (target === undefined) {
-      if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
-      return
-    }
-    const warned = `${warnedPrefixOf(current)}${limit.window}`
-    const warnings = warnedWindows.get(id) ?? new Set<string>()
-    if (!limit.exhausted && warnings.has(warned)) return
-    if (!limit.exhausted) warnedWindows.set(id, warnings.add(warned))
-    if (!limit.exhausted && movedOnWarning.has(id)) return
     const named = handoffStrategyOf(agents?.handoff, agentPolicy.strategies())
     const movedBecause = named === undefined
-      ? `${reason} (the handoff strategy "${agents?.handoff ?? ""}" is not supplied by any running station, so compactOnTarget hands the conversation over instead)`
-      : reason
+      ? `${move.reason} (the handoff strategy "${agents?.handoff ?? ""}" is not supplied by any running station, so compactOnTarget hands the conversation over instead)`
+      : move.reason
     if (named === undefined) noteOn(id, movedBecause)
     const strategy = named ?? compactOnTarget
-    const targetProgram = agentPolicy.programOf(found.contextId, target.program)!
-    const sourceProgram = agentPolicy.programOf(found.contextId, run.program)
+    const targetProgram = agentPolicy.programOf(move.contextId, target.program)!
+    const sourceProgram = agentPolicy.programOf(move.contextId, run.program)
     const sourceDir = run.stateDir ?? stateDirOf(id)
-    const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
     let hasStood = false
     const stand = async (): Promise<void> => {
       if (hasStood) return
@@ -4095,13 +4109,14 @@ export const createConversationHost = (options: {
         ...(target.effort === undefined ? {} : { effort: target.effort }),
         account: target.account ?? OWN_ACCOUNT,
         reason: movedBecause,
+        ...(move.fallbackFrom === undefined ? {} : { fallbackFrom: move.fallbackFrom }),
       })
       if (!hasMoved) throw new Error(`the conversation already runs on ${target.program} with ${target.account ?? OWN_ACCOUNT} as its account`)
       hasStood = true
     }
     const handoffOperations: HandoffOperations = {
       promptSource: async (prompt) => {
-        if (limit.exhausted) speakably(`${label} cannot take a prompt: ${reason}.`)
+        if (limit.exhausted) speakably(`${label} cannot take a prompt: ${move.reason}.`)
         if (hasStood) speakably(`${label} no longer holds this conversation; it moved to ${targetProgram.label ?? targetProgram.id}.`)
         return replyTo(id, prompt, false)
       },
@@ -4122,16 +4137,133 @@ export const createConversationHost = (options: {
         source: { ...current, isExhausted: limit.exhausted },
         target,
         carried: { rows: entry.state.items.length, historyFile, ...contextFillOf(entry.state) },
-        ...(failedPrompt === undefined ? {} : { failedPrompt }),
+        ...(move.failedPrompt === undefined ? {} : { failedPrompt: move.failedPrompt }),
         limit,
+        ...(move.isReturning ? { isReturning: true } : {}),
       }, handoffOperations)
       if (outcome === "moved") await stand()
-      if (hasStood && !limit.exhausted) movedOnWarning.add(id)
     } catch (error) {
-      noteOn(id, `${reason}; the move to ${target.program} did not finish: ${messageOf(error)}`)
+      noteOn(id, `${move.reason}; the move to ${target.program} did not finish: ${messageOf(error)}`)
     } finally {
       governing.delete(id)
     }
+    return hasStood
+  }
+
+  /** A usage limit, acted on (docs/adr/2026-09-30-agent-policy.md): a spent
+   *  `(program, account)` is marked on the ledger until it resets; the
+   *  ladder's next unspent rung the station offers is the target; the
+   *  configured handoff strategy decides how it starts. A warning runs the
+   *  strategy with the source still usable, and it may stay. A conversation
+   *  a limit moved goes back on its own only once that limit resets
+   *  (`returnWhenDue`). */
+  const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean): Promise<void> => {
+    if (running.get(entry.sessionId) !== entry || governing.has(entry.sessionId)) return
+    await moveOnLimit(agentPolicy, entry, limit, isTurnRefused, undefined)
+  }
+
+  /** `governLimit`'s move. `preferred`, when it is free, is tried before the
+   *  ladder: where a conversation that could not go back came from. */
+  const moveOnLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean, preferred: AgentChoice | undefined): Promise<void> => {
+    const id = entry.sessionId
+    const found = requireConversation(id)
+    if (found.session.run?.kind !== "conversation") return
+    const run = found.session.run
+    const current = choiceOfRun(run)
+    const label = programLabelOf(run)
+    const reason = limitReasonOf(label, limit)
+    if (limit.exhausted) {
+      movedOnWarning.delete(id)
+      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
+        .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
+    }
+    const ladder = [...(preferred === undefined ? [] : [preferred]), ...(writer.current().agents?.fallback ?? [])]
+    const offered = ladder.filter(rung => agentPolicy.programOf(found.contextId, rung.program) !== undefined)
+    const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
+    if (target === undefined) {
+      if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
+      return
+    }
+    const warned = `${warnedPrefixOf(current)}${limit.window}`
+    const warnings = warnedWindows.get(id) ?? new Set<string>()
+    if (!limit.exhausted && warnings.has(warned)) return
+    if (!limit.exhausted) warnedWindows.set(id, warnings.add(warned))
+    if (!limit.exhausted && movedOnWarning.has(id)) return
+    const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
+    const isGoingHome = run.fallbackFrom !== undefined && isSameAccount(run.fallbackFrom.choice, target)
+    const fallbackFrom = run.fallbackFrom === undefined || isGoingHome
+      ? { choice: current, window: limit.window, resetsAt: exhaustedUntilOf(limit, now()) }
+      : run.fallbackFrom
+    const hasStood = await handOffOnLimit(agentPolicy, entry, {
+      contextId: found.contextId,
+      run,
+      target,
+      limit,
+      reason,
+      ...(failedPrompt === undefined ? {} : { failedPrompt }),
+      fallbackFrom,
+      isReturning: false,
+    })
+    if (hasStood && !limit.exhausted) movedOnWarning.add(id)
+  }
+
+  const isSettledState = (state: ConversationState): boolean =>
+    state.status === "idle" && state.busy === null && state.pendingRequests.length === 0
+
+  /** Ruling D7: a conversation a limit moved goes back to the choice it came
+   *  from once that choice's limit has reset, at its first idle moment,
+   *  through the handoff strategy. One try per recorded reset: a choice
+   *  still spent keeps it where it is, marked until its next reset, and the
+   *  conversation is not tried again before then. `shouldRearm` is the
+   *  armed wait's own call, which waits again for a reset the ledger moved
+   *  later. */
+  const returnWhenDue = async (agentPolicy: ConversationPolicy, entry: Running, shouldRearm: boolean): Promise<void> => {
+    const id = entry.sessionId
+    const run = conversationRunOf(id)
+    const from = run?.fallbackFrom
+    if (running.get(id) !== entry || run === undefined || from === undefined) return
+    if (now() < returnDueAt(from, ledgerOf(agentPolicy.accounts))) {
+      if (shouldRearm) armReturn(entry)
+      return
+    }
+    if (governing.has(id) || switching.has(id) || gateHeld.has(id) || !isSettledState(entry.state)) return
+    const found = requireConversation(id)
+    const homeProgram = agentPolicy.programOf(found.contextId, from.choice.program)
+    const tried = `${id}\u0000${warnedPrefixOf(from.choice)}${from.window}\u0000${from.resetsAt}`
+    if (homeProgram === undefined || returnsTried.has(tried)) return
+    returnsTried.add(tried)
+    const reason = resetReasonOf(homeProgram.label ?? homeProgram.id, from.window)
+    const hasStood = await handOffOnLimit(agentPolicy, entry, {
+      contextId: found.contextId,
+      run,
+      target: from.choice,
+      limit: { window: from.window, resetsAt: from.resetsAt, exhausted: false, detail: reason },
+      reason,
+      isReturning: true,
+    })
+    const landed = running.get(id)
+    const refusal = landed?.state.limit
+    if (!hasStood || landed === undefined || refusal?.exhausted !== true) return
+    await moveOnLimit(agentPolicy, landed, refusal, false, choiceOfRun(run))
+  }
+
+  /** The longest wait one timer holds; a later reset is waited for again. */
+  const LONGEST_WAIT_MS = 2_147_483_647
+
+  /** Waits, on the incarnation's own scope, for the reset of the choice a
+   *  fallback moved this conversation off, then lets it go back if idle;
+   *  a busy one goes back at the settle that ends its turn. */
+  const armReturn = (entry: Running): void => {
+    const from = conversationRunOf(entry.sessionId)?.fallbackFrom
+    if (from === undefined || policy === undefined || !entry.scope.accepting) return
+    const delay = Math.min(LONGEST_WAIT_MS, Math.max(0, returnDueAt(from, ledgerOf(policy.accounts)) - now()))
+    entry.scope.runFork(foreignCallback<void>((settle) => {
+      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, delay)
+      return () => { timers.clearTimeout(timer) }
+    }).pipe(Effect.andThen(Effect.sync(() => {
+      report(operations, () => returnWhenDue(policy, entry, true),
+        `[tend] the conversation "${entry.sessionId}" could not go back to the agent it came from:`)
+    }))))
   }
 
   const abort = async (id: string): Promise<void> => {

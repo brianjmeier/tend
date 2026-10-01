@@ -81,6 +81,12 @@ describe("compactOnTarget", () => {
     }
   })
 
+  test("going back to an agent whose limit has reset hands the conversation over and compacts it there, with no prompt to re-send", async () => {
+    const { calls, operations } = recorded()
+    expect(await compactOnTarget.handOff(inputOf(false, { isReturning: true }), operations)).toBe("moved")
+    expect(calls).toEqual([["handOverToTarget", HANDOFF_ACKNOWLEDGEMENT], ["compactTarget"]])
+  })
+
   test("is one frozen shared instance named by its id", () => {
     expect(compactOnTarget.id).toBe("compact-on-target")
     expect(Object.isFrozen(compactOnTarget)).toBe(true)

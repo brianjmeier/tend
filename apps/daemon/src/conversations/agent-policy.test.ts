@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { AgentChoice } from "../../../../packages/tend/src/index"
-import { NO_AGENT_OVERRIDE, exhaustedUntilOf, nextFallback, resolveAgentChoice, stationAgentsOf, type AgentLayers } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, exhaustedUntilOf, nextFallback, resolveAgentChoice, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -130,5 +130,20 @@ describe("exhaustedUntilOf", () => {
   test("a window that says no length holds for five hours", () => {
     expect(exhaustedUntilOf({ window: "primary" }, at)).toBe("2026-09-30T17:00:00.000Z")
     expect(exhaustedUntilOf({ window: "many_day" }, at)).toBe("2026-09-30T17:00:00.000Z")
+  })
+})
+
+describe("returnDueAt", () => {
+  const from = { choice: { program: "claude-code", account: "work" }, resetsAt: "2026-10-01T14:10:00.000Z" }
+  const at = Date.parse("2026-10-01T12:00:00.000Z")
+
+  test("a moved conversation may go back at its origin's recorded reset", () => {
+    expect(returnDueAt(from, { at, marks: [] })).toBe(Date.parse(from.resetsAt))
+    expect(returnDueAt(from, { at, marks: [{ program: "claude-code", until: "2026-10-09T00:00:00.000Z" }] })).toBe(Date.parse(from.resetsAt))
+  })
+
+  test("a later mark on the same program and account holds it back until that mark resets; one without a reset holds it for good", () => {
+    expect(returnDueAt(from, { at, marks: [{ program: "claude-code", account: "work", until: "2026-10-02T09:00:00.000Z" }] })).toBe(Date.parse("2026-10-02T09:00:00.000Z"))
+    expect(returnDueAt(from, { at, marks: [{ program: "claude-code", account: "work" }] })).toBe(Number.POSITIVE_INFINITY)
   })
 })

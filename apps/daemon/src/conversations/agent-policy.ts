@@ -42,7 +42,8 @@ export const NO_AGENT_OVERRIDE: AgentOverride = Object.freeze({})
 
 const accountOf = (choice: { readonly account?: string }): string => choice.account ?? OWN_ACCOUNT
 
-const isSameAccount = (left: ExhaustionMark, right: ExhaustionMark): boolean =>
+/** Whether two choices spend the same `(program, account)`. */
+export const isSameAccount = (left: ExhaustionMark, right: ExhaustionMark): boolean =>
   left.program === right.program && accountOf(left) === accountOf(right)
 
 const definedFieldsOf = (layer: AgentOverride): AgentOverride =>
@@ -132,6 +133,19 @@ export const nextFallback = (
   ledger: ExhaustionLedger,
 ): AgentChoice | undefined =>
   ladder.find((rung) => !isSameAccount(rung, current) && !isExhausted(rung, ledger))
+
+/** When a conversation a fallback moved may go back to the choice it came
+ *  from: that choice's recorded reset, or later while the ledger still marks
+ *  it spent — never, for a mark that names no reset. */
+export const returnDueAt = (
+  from: { readonly choice: AgentChoice; readonly resetsAt: string },
+  ledger: ExhaustionLedger,
+): number => {
+  const held = ledger.marks
+    .filter(mark => isSameAccount(mark, from.choice))
+    .map(mark => mark.until === undefined ? Number.POSITIVE_INFINITY : Date.parse(mark.until))
+  return Math.max(Date.parse(from.resetsAt), ...held)
+}
 
 /** How long a spent limit holds its `(program, account)` when the program
  *  names no reset and no window Tend can measure. */

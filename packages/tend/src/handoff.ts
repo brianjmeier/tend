@@ -33,6 +33,9 @@ export type HandoffInput = {
    *  limit that refused no turn. */
   readonly failedPrompt?: HandoffPrompt
   readonly limit: UsageLimit
+  /** True when the target is the choice a limit moved the conversation off
+   *  and `limit` is that choice's, now reset: Tend is moving it back. */
+  readonly isReturning?: boolean
 }
 
 /** What a strategy may do. Each prompt resolves with the reply's text once
@@ -77,14 +80,15 @@ export const isWorthCompacting = (contextPercent: number | undefined): boolean =
 const fillOf = (contextPercent: number | undefined): string =>
   contextPercent === undefined ? "an unknown share" : `${String(contextPercent)}%`
 
-/** Stays on a warning. On exhaustion: the carried conversation and a one-word
+/** Stays on a warning. On exhaustion, and on the way back to an agent whose
+ *  limit has reset: the carried conversation and a one-word
  *  acknowledgement on the target, a compaction there when the conversation
  *  is worth compacting, then the failed prompt again. A skipped compaction,
  *  and one the target refuses, is noted, never a reason to stop. */
 export const compactOnTarget: HandoffStrategy = Object.freeze({
   id: "compact-on-target",
   handOff: async (input: HandoffInput, operations: HandoffOperations): Promise<HandoffOutcome> => {
-    if (!input.source.isExhausted) return "stayed"
+    if (!input.source.isExhausted && input.isReturning !== true) return "stayed"
     await operations.handOverToTarget({ message: HANDOFF_ACKNOWLEDGEMENT })
     const percent = input.carried.contextPercent
     if (isWorthCompacting(percent)) {

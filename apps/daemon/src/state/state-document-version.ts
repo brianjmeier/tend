@@ -424,10 +424,11 @@ const sentWords = bumpOnly("conversations keep the person's sent words")
 
 /** The agent policy (docs/adr/2026-09-30-agent-policy.md). The document
  *  gains the daemon's `agents` record, a station's defaults gain an `agent`
- *  override, and a conversation's worn configuration gains its `account`. A
- *  document written before carries none of them, which is exactly no policy:
- *  the station's declared agent, its own account. The one thing rewritten is
- *  a station's default model, which becomes its agent override on the
+ *  override, a conversation's worn configuration gains its `account`, and a
+ *  conversation a fallback moved gains `fallbackFrom`. A document written
+ *  before carries none of them, which is exactly no policy: the station's
+ *  declared agent, its own account, no move. The one thing rewritten is a
+ *  station's default model, which becomes its agent override on the
  *  declared agent it was set against. */
 const agentPolicy: StateDocumentRung = {
   summary: "the agent policy, station agent overrides and worn accounts arrive",

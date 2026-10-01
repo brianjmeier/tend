@@ -479,3 +479,8 @@ export const limitReasonOf = (program: string, limit: UsageLimit): string => {
 /** The note when a spent limit has nowhere to go. */
 export const noFallbackNoteOf = (program: string, limit: UsageLimit): string =>
   `${limitReasonOf(program, limit)}; no fallback agent is left to switch to.`
+
+/** Why a conversation a limit moved goes back: "Claude Code's seven_day
+ *  limit has reset". */
+export const resetReasonOf = (program: string, window: string): string =>
+  `${program}'s ${window} limit has reset`

@@ -958,6 +958,30 @@ describe("the agent-policy rung", () => {
     expect(again.document.stations[0]!.sessions[0]!.run).toMatchObject({ configured: { account: "work" } })
   })
 
+  test("a conversation a fallback moved reopens knowing the choice it came from and when that limit resets", () => {
+    const fallbackFrom = { choice: { program: "claude-code", account: "work", effort: "medium" }, window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }
+    const moved = configuredSession("talk", {
+      run: {
+        kind: "conversation",
+        program: "codex",
+        stateDir: "/state/conversations/talk",
+        summary: { status: "idle", revision: 2, epoch: 2, pendingRequests: 0 },
+        fallbackFrom,
+      },
+    })
+    const again = restore(JSON.parse(encodeStateDocumentFile(documentOf([moved]), BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.document.contexts[0]!.sessions[0]!.run).toMatchObject({ fallbackFrom })
+    const bad = (value: unknown) => {
+      const raw = JSON.parse(encodeStateDocumentFile(documentOf([moved]), BUILD))
+      raw.contexts[0].sessions[0].run.fallbackFrom = value
+      return () => restore(raw)
+    }
+    expect(bad({ ...fallbackFrom, resetsAt: "soon" })).toThrow(/fallbackFrom\.resetsAt must be a time/)
+    expect(bad({ ...fallbackFrom, choice: { program: "" } })).toThrow(/fallbackFrom\.choice\.program/)
+    expect(bad({ ...fallbackFrom, reason: "x" })).toThrow(/"reason"/)
+  })
+
   test("a malformed policy is refused for what it is", () => {
     const bad = (agents: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents })
     expect(() => restore(bad({ default: { model: { provider: "a", modelId: "b" } } }))).toThrow(/agents\.default\.program must be a non-empty string/)

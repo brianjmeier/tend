@@ -7535,12 +7535,12 @@ describe("a usage limit", () => {
   /** A fake whose program reports `limit` on the turn the cue starts, its
    *  window `contextPercent` full; a spent limit refuses that turn unless
    *  `isTurnRefused` says otherwise. */
-  const limitedAgent = (id: string, limit: UsageLimit, isTurnRefused = limit.exhausted, contextPercent = 40): AgentProgram => {
+  const limitedAgent = (id: string, limit: UsageLimit, isTurnRefused = limit.exhausted, contextPercent = 40, cues: readonly string[] = [CUE]): AgentProgram => {
     const base = plainAgent(id)
     const decode: ChildTransport["decode"] = (frame, memo) => {
       const fold = base.transport.decode(frame, memo)
       const isCued = fold.events.some(event => event.kind === "item" && event.item.role === "user" &&
-        event.item.parts.some(part => part.kind === "text" && part.text.endsWith(CUE)))
+        event.item.parts.some(part => part.kind === "text" && cues.some(cue => part.text.endsWith(cue))))
       const fill: ConversationEvent = { kind: "chips", chips: [{ id: "context", label: "context", value: `${String(contextPercent)}%` }] }
       const heard: ConversationEvent = { kind: "limit", limit, ...(isTurnRefused ? { isTurnRefused } : {}) }
       return isCued ? { ...fold, events: [...fold.events, fill, heard] } : fold
@@ -7886,6 +7886,96 @@ describe("a usage limit", () => {
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     expect(runOf(writer, id).program).toBe("fake-a")
     await host.kill(id)
+  })
+
+  describe("once the limit resets", () => {
+    const HOUR = 60 * 60 * 1000
+    const RESET_AT = Date.parse(RESETS)
+
+    /** A conversation a spent limit moved from fake-a to fake-b, an hour
+     *  before fake-a's limit resets, on a clock the test turns by hand. */
+    const movedBeforeReset = async (source: AgentProgram = limitedAgent("fake-a", SPENT)) => {
+      const clock = manualTimers()
+      const time = { at: RESET_AT - HOUR }
+      const target = plainAgent("fake-b")
+      const { policy, marks } = policyOf([source, target])
+      const { host, writer } = await world({ policy, hostTimers: clock.timers, hostNow: () => time.at })
+      await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+      const { id } = await spawnSettled(host, writer, { displayName: "Back again", program: source }, "first attempt")
+      await host.prompt(id, { message: CUE })
+      await sessionLinesOf(writer, id, "fake-b", 5)
+      await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
+      await clock.whenPending(pending => pending.includes(HOUR))
+      /** Turns the clock past the reset and runs the wait armed for it. */
+      const passReset = () => {
+        time.at = RESET_AT + 1_000
+        clock.advance(HOUR)
+      }
+      return { host, writer, id, target, marks, passReset, clock }
+    }
+
+    const notesSaying = (host: ConversationHost, id: string, words: string) =>
+      notesOf(host.transcript(id)?.items).filter(note => note.includes(words))
+
+    test("a conversation a spent limit moved remembers where it came from, and goes back once that limit resets, through the handoff strategy, saying why", async () => {
+      const { host, writer, id, passReset } = await movedBeforeReset()
+      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      passReset()
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
+      const lines = await sessionLinesOf(writer, id, "fake-a", 2)
+      expect(lines[0]!.text.startsWith(HANDOFF_OPEN)).toBe(true)
+      expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      await until(() => notesSaying(host, id, "seven_day limit has reset; switched to fake-a.").length > 0 ? true : undefined, "the note saying why")
+      await settledAfterMove(host, writer, id, "home again")
+      await host.kill(id)
+    }, 20_000)
+
+    test("a conversation mid-turn when the limit resets goes back only once that turn settles", async () => {
+      const { host, writer, id, passReset } = await movedBeforeReset()
+      await host.prompt(id, { message: "sleep" })
+      await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn on fake-b")
+      passReset()
+      await host.abort(id)
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back after the turn")
+      const onB = readFileSync(fakeSessionFileOf(runOf(writer, id).retired!.at(-1)!), "utf8")
+      expect(onB).toContain("(stopped)")
+      await host.kill(id)
+    }, 20_000)
+
+    test("a conversation the person moved after a fallback stays where they put it", async () => {
+      const { host, writer, id, target, passReset } = await movedBeforeReset()
+      await host.relaunch(id, target, { account: "work" })
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      passReset()
+      await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the reset" }), "after the reset")
+      expect(runOf(writer, id).program).toBe("fake-b")
+      await host.kill(id)
+    }, 20_000)
+
+    test("an agent that is still spent when the conversation goes back keeps it on the fallback, and is not tried again until its next reset", async () => {
+      const source = limitedAgent("fake-a", SPENT, true, 40, [CUE, HANDOFF_ACKNOWLEDGEMENT])
+      const { host, writer, id, passReset } = await movedBeforeReset(source)
+      passReset()
+      await until(() => notesSaying(host, id, "seven_day limit has reset").length > 0 ? true : undefined, "the try")
+      await until(() => runOf(writer, id).program === "fake-b" && host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the conversation back on fake-b")
+      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      await settledAfterMove(host, writer, id, "still on b")
+      await settledAfterMove(host, writer, id, "and again")
+      expect(runOf(writer, id).program).toBe("fake-b")
+      expect(notesSaying(host, id, "seven_day limit has reset")).toHaveLength(1)
+      await host.kill(id)
+    }, 30_000)
+
+    test("a resting conversation a fallback moved still goes back after it is revived", async () => {
+      const { host, writer, id, target, passReset, clock } = await movedBeforeReset()
+      await host.rest(id)
+      await host.revive(id, { program: target })
+      await clock.whenPending(pending => pending.includes(HOUR))
+      passReset()
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back after the revive")
+      await host.kill(id)
+    }, 20_000)
   })
 
   test("a relaunch onto another account of the same program stands a fresh child and records the account; the same choice again is a no-op", async () => {

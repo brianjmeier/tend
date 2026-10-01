@@ -293,7 +293,9 @@ as the same key and is saved under the new one.
 The agent policy is the exception: which program, model, effort and account a
 conversation runs on is resolved where it spawns, so the Tend-wide default, the
 fallback ladder and each station's override live in that hosting daemon's
-state document (`docs/adr/2026-09-30-agent-policy.md`).
+state document (`docs/adr/2026-09-30-agent-policy.md`). A conversation the
+ladder moved keeps the choice it came from on its record and goes back at its
+first idle moment after that choice's limit resets; one the person moved stays.
 
 ### The wire
 

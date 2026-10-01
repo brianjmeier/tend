@@ -84,9 +84,33 @@ the state document, per hosting daemon.
    until the `resetsAt` the program named; a limit that names none holds for
    its window's length when the window's name measures one (Claude's
    `five_hour`, `seven_day`; Codex's `7_day` from `window_minutes`), else
-   five hours (`exhaustedUntilOf`). **No switch back mid-conversation**: a
-   conversation that moved stays moved; new spawns re-resolve, and an
-   exhausted key is skipped until it resets.
+   five hours (`exhaustedUntilOf`). New spawns re-resolve, and an exhausted
+   key is skipped until it resets.
+
+   **Switch back when the limit resets** (ruling D7, 2026-10-01; this
+   replaces "no switch back"). A move the ladder makes records on the
+   conversation where it came from — `ConversationRunRecord.fallbackFrom
+   { choice, window, resetsAt }`, written in the same commit as the move,
+   in rung 8 → 9, so it survives a daemon restart. A later fallback keeps
+   the first origin; a move onto the origin itself records the choice it
+   left instead. Once `resetsAt` has passed and the ledger no longer marks
+   that `(program, account)` spent (`returnDueAt`), the conversation goes
+   back at its first idle moment — never mid-turn — through the same path
+   a limit takes: `relaunch` with the reason "<program>'s <window> limit
+   has reset", which the switch note leads with, and the configured
+   handoff strategy, called with `isReturning: true` and the reset limit
+   (`compactOnTarget` hands over and compacts as on exhaustion; there is no
+   failed prompt). The wait is a timer on the incarnation's own scope
+   through `foreignCallback` over the host's injected `Timers`, armed
+   whenever an incarnation stands on a record that carries `fallbackFrom`
+   (spawn, revive, relaunch); a conversation busy when it fires goes back
+   at the settle that ends its turn. One try per recorded reset: an origin
+   still spent refuses the way back on its first turn, is marked again
+   until its next reset, and the conversation moves straight back to the
+   choice it left, keeping `fallbackFrom` for that next reset — it never
+   ping-pongs. Only Tend's own fallback writes `fallbackFrom`; a move the
+   person makes (`relaunch`, `switchProgram`) clears it, so a program the
+   person picked is never left on its own.
 
    **Relaunch.** The move itself is `relaunch(id, program, { targetModel,
    effort, account, reason })` — the program switch's own gate and path, so a
