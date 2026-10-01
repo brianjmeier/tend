@@ -27,7 +27,7 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { isManagedRepository } from "./lib/managed-repositories"
-import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, REBLOCK, RESOLVE_NAME, UNBLOCK, WITHDRAW_TICKET, type FiledAndSpeccing } from "./lib/published-items"
+import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, REBLOCK, RESOLVE_NAME, SPECS_FILE, UNBLOCK, WITHDRAW_TICKET, type FiledAndSpeccing } from "./lib/published-items"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
@@ -38,7 +38,7 @@ import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/w
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import type { Mode, Report, SwitchName } from "./memory"
 import type { BacklogDrawLike, FilterClause } from "./presentation"
-import { fileTicket, itemsOf, resolveName } from "./published"
+import { fileTicket, itemsOf, resolveName, specsOf } from "./published"
 import { reportInput, reportOf, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
 import type { Facets, Ticket, TicketSource } from "./sources/contract"
@@ -143,6 +143,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const members = () => facets?.members ?? []
   const listedTicketsOf = (standing: Store) => standing.listed().map((subject) => subject.ticket)
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
+  const specsFile = join(dirname(settings.statePath), SPECS_FILE)
   /** What Backlog holds as another station reads it, each ticket with the conversation standing on it as of this pass. */
   const itemsHeld = (standing: Store, ctx: StationProps) =>
     itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
@@ -150,6 +151,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const publish = async (standing: Store, ctx: StationProps) => {
     if (standing.read().refreshedAt === 0) return
     await publishItems(itemsFile, itemsHeld(standing, ctx))
+    await publishSpecs(specsFile, specsOf(standing.listed()))
   }
   /** The requests of `kind` waiting for Backlog on this pass, at most a tick's worth, less the ones the old queue's carry-over answered. */
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>

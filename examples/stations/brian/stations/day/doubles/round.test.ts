@@ -50,7 +50,7 @@ test("claim mail speaks of the session and its goal, never of a delegate or a wa
   for (const mail of [question!.mailBody, ticket!.mailBody]) expect(mail).not.toMatch(/Brian|delegat|mandate|minute|away/i)
 })
 
-test("doubleBrief returns the ticket and its spec state as Backlog publishes them, the Goal, and the standing decisions — the spec's text is a gap it names", () => {
+test("doubleBrief returns the ticket and its spec as Backlog publishes them, the Goal, and the standing decisions — a spec with no published text is a gap it names", () => {
   const items: Items = { ...NO_ITEMS, items: [{ kind: "ticket", id: "t-1", key: "ONE-1", title: "Wire the decoder", isDone: false, url: "https://tracker.test/ONE-1", repository: "tend", spec: "specced", specSessionId: "spec-1" }] }
   const state = {
     ...EMPTY_STATE,
@@ -60,6 +60,8 @@ test("doubleBrief returns the ticket and its spec state as Backlog publishes the
   }
   const brief = doubleBriefOf(state as never, feed, "worker-one", items)!
   expect(brief.ticket).toEqual({ kind: "ticket", key: "ONE-1", title: "Wire the decoder", url: "https://tracker.test/ONE-1", spec: { state: "specced", sessionId: "spec-1", text: null, gap: SPEC_TEXT_GAP } })
+  const specs = { specs: [{ id: "t-1", key: "ONE-1", text: "## Spec\nDecode every frame.", isClipped: false }] }
+  expect(doubleBriefOf(state as never, feed, "worker-one", items, specs)!.ticket?.spec).toEqual({ state: "specced", sessionId: "spec-1", text: "## Spec\nDecode every frame." })
   expect(brief.goal).toMatchObject({ line: "Decode every frame" })
   expect(brief.standingDecisions).toBe(DOUBLE_STANDING_DECISIONS)
   expect(DOUBLE_STANDING_DECISIONS.join("\n")).not.toMatch(/Brian/)

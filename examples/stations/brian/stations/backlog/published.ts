@@ -1,7 +1,7 @@
-// published.ts — what Backlog publishes for other stations to name things by, in lib/published-items' shape: every ticket its read holds and every project the source lists, each project with the listed tickets inside it, done or not, each in the repository Backlog's builders work in, each ticket with how far its spec stands, whether its spec conversation waits on Brian, and what blocks it; how Backlog answers a `resolve-name` request with its own source — words that name exactly one project or ticket, by name, id or title in any case, are that item; anything else is none — and how it files a `file-ticket` request's words as a ticket of its source. Every mapping from the source into that shape lives here. Imports memory, rules, lib/errors, lib/published-items, sources/contract.
+// published.ts — what Backlog publishes for other stations to name things by, in lib/published-items' shape: every ticket its read holds and every project the source lists, each project with the listed tickets inside it, done or not, each in the repository Backlog's builders work in, each ticket with how far its spec stands, whether its spec conversation waits on Brian, and what blocks it; beside them, the spec text of every specced ticket; how Backlog answers a `resolve-name` request with its own source — words that name exactly one project or ticket, by name, id or title in any case, are that item; anything else is none — and how it files a `file-ticket` request's words as a ticket of its source. Every mapping from the source into that shape lives here. Imports memory, rules, lib/errors, lib/published-items, sources/contract.
 
 import { quietly } from "./lib/errors"
-import type { Item, Items, ItemTicket, Readiness, Resolved, SpecState } from "./lib/published-items"
+import type { Item, Items, ItemTicket, Readiness, Resolved, Specs, SpecState } from "./lib/published-items"
 import type { Subject } from "./memory"
 import { isSpeccedFor, isSpeccing } from "./rules"
 import type { Draft, Facets, Ticket, TicketSource } from "./sources/contract"
@@ -59,6 +59,13 @@ export const itemsOf = (subjects: readonly Subject[], projects: readonly Project
   const tickets = listed.map((subject) => subject.ticket)
   return { source, publishedAt: at, items: [...projects.map(projectItem(tickets, repository)), ...listed.map(publishedTicket(repository, resting))] }
 }
+
+const hasSpecText = (subject: Subject): boolean => isSpeccedFor(subject) && subject.ticket.body.trim() !== ""
+
+/** The spec text another station reads on demand: a specced ticket's spec is its body. */
+export const specsOf = (subjects: readonly Subject[]): Specs => ({
+  specs: subjects.filter((subject) => isListed(subject.ticket) && hasSpecText(subject)).map(({ ticket }) => ({ id: ticket.id, key: ticket.id, text: ticket.body, isClipped: false })),
+})
 
 export type ResolveWorld = {
   listed: readonly Ticket[]

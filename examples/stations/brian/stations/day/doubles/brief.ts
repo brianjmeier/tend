@@ -2,6 +2,7 @@ import { titleOf } from "../block"
 import { goalOf } from "../goal"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
 import { NO_ITEMS, type Item, type Items } from "../lib/item-shapes"
+import { NO_SPECS, specTextOf, type Specs, type SpecText } from "../lib/spec-shapes"
 import type { State } from "../memory"
 
 type FoundWorker = { worker: DayWorkerLifecycleFact; root: DayWorkerLifecycleFact }
@@ -19,8 +20,9 @@ export const DOUBLE_STANDING_DECISIONS: readonly string[] = [
   "Write to the agent plainly, as a colleague on the same work: never say who is answering, and never pass on anyone's words.",
 ]
 
-/** Backlog publishes a ticket's spec state, its key and its link, never the spec's text (2026-10-01): the gap is said, not guessed around. */
-export const SPEC_TEXT_GAP = "Backlog publishes the spec's state, not its text. Read the spec where the ticket links, or ask the agent what it was given."
+/** Backlog publishes a specced ticket's spec text beside its items; where it published none, or clipped it, the gap is said, not guessed around. */
+export const SPEC_TEXT_GAP = "Backlog published no spec text for this ticket: it publishes a spec's text once the ticket is specced. Read the ticket where it links, or ask the agent what it was given."
+export const SPEC_CLIPPED_GAP = "Backlog clipped this spec's text. Read the rest where the ticket links."
 
 const workerIn = (workers: readonly DayWorkerLifecycleFact[], sessionId: string, root?: DayWorkerLifecycleFact): FoundWorker | null => {
   for (const worker of workers) {
@@ -32,17 +34,25 @@ const workerIn = (workers: readonly DayWorkerLifecycleFact[], sessionId: string,
   return null
 }
 
-type BriefTicket = { kind: Item["kind"]; key: string; title: string; url: string; spec: { state: string; sessionId?: string; text: null; gap: string } }
+type BriefSpec = { state: string; sessionId?: string; text: string | null; gap?: string }
+type BriefTicket = { kind: Item["kind"]; key: string; title: string; url: string; spec: BriefSpec }
 
-const ticketOf = (item: Item): BriefTicket => {
-  const state = item.kind === "ticket" ? item.spec ?? "unsaid" : "unsaid"
-  const sessionId = item.kind === "ticket" ? item.specSessionId : undefined
-  return { kind: item.kind, key: item.key, title: item.title, url: item.url, spec: { state, ...(sessionId === undefined ? {} : { sessionId }), text: null, gap: SPEC_TEXT_GAP } }
+const UNPUBLISHED_SPEC = { text: null, gap: SPEC_TEXT_GAP }
+
+const specTextFor = (published: SpecText | null) => {
+  if (published === null) return UNPUBLISHED_SPEC
+  return published.isClipped ? { text: published.text, gap: SPEC_CLIPPED_GAP } : { text: published.text }
 }
 
-/** A double reads current Day authority, including a child's root block: the ticket its block names as Backlog publishes it, the Goal, and the standing decisions.
+const ticketOf = (item: Item, specs: Specs): BriefTicket => {
+  const state = item.kind === "ticket" ? item.spec ?? "unsaid" : "unsaid"
+  const sessionId = item.kind === "ticket" ? item.specSessionId : undefined
+  return { kind: item.kind, key: item.key, title: item.title, url: item.url, spec: { state, ...(sessionId === undefined ? {} : { sessionId }), ...specTextFor(specTextOf(specs, item.id)) } }
+}
+
+/** A double reads current Day authority, including a child's root block: the ticket its block names and its spec text as Backlog publishes them, the Goal, and the standing decisions.
  * A Worker absent from the projection has no brief to guess from. */
-export const doubleBriefOf = (state: State, feed: DayWorkerFeed, workerId: string, items: Items = NO_ITEMS) => {
+export const doubleBriefOf = (state: State, feed: DayWorkerFeed, workerId: string, items: Items = NO_ITEMS, specs: Specs = NO_SPECS) => {
   if (feed.status !== "fresh") return null
   const found = workerIn(feed.workers, workerId)
   if (found === null) return null
@@ -56,7 +66,7 @@ export const doubleBriefOf = (state: State, feed: DayWorkerFeed, workerId: strin
     workerTitle: found.worker.title,
     sourceStatus: feed.status,
     block: block === undefined ? null : { id: block.id, title: titleOf(block.name) },
-    ticket: item === undefined ? null : ticketOf(item),
+    ticket: item === undefined ? null : ticketOf(item, specs),
     goal: goal === null ? null : { id: goal.id, line: goal.line, revision: goal.revision },
     standingDecisions: DOUBLE_STANDING_DECISIONS,
   }

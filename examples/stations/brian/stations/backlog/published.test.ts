@@ -10,7 +10,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { EMPTY_MEMORY, type Memory, type Subject } from "./memory"
-import { fileTicket, itemsOf, resolveName } from "./published"
+import { fileTicket, itemsOf, resolveName, specsOf } from "./published"
 import type { Ticket, TicketSource } from "./sources/contract"
 
 const ticket = (id: string, over: Partial<Ticket> = {}): Ticket => ({
@@ -75,6 +75,18 @@ describe("the items Backlog publishes", () => {
 
   test("a ticket the source no longer lists is not published", () => {
     expect(itemsOf([subject(ticket("THE-9", { isGone: true }))], [], "Linear · THE", AT, "monorepo").items).toEqual([])
+  })
+})
+
+describe("the spec text Backlog publishes", () => {
+  test("every listed specced ticket's body, by its id; a ticket not yet specced, gone from the source, or specced with no words publishes none", () => {
+    const specced = { handled: { spec: "abc" } }
+    expect(specsOf([
+      subject(ticket("THE-1", { body: "## Spec\nDecode every frame." }), specced),
+      subject(ticket("THE-2", { body: "Half a thought" })),
+      subject(ticket("THE-3", { body: "## Spec\nGone.", isGone: true }), specced),
+      subject(ticket("THE-4", { body: "  " }), specced),
+    ])).toEqual({ specs: [{ id: "THE-1", key: "THE-1", text: "## Spec\nDecode every frame.", isClipped: false }] })
   })
 })
 
