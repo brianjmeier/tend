@@ -725,7 +725,7 @@ test("Workers declares mail relations: a background Worker's mail to its supervi
     ],
     result: undefined,
   }))
-  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [] }
+  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null }
   const relations = f.station.mail!.relations
   expect(relations(reporter.id, boss.id, ctx)).toEqual([])
   await f.station.loop!.run({ ...f.tend, manage: () => Promise.resolve() } as unknown as Tend<WorkerRegion, WorkerCard>, ctx)
