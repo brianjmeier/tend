@@ -33,13 +33,13 @@ describe("the composer's keys", () => {
     expect(composerCommandOf(key("Escape"), { running: false, draft: "" })).toBeNull()
   })
 
-  test("↑ / ↓ walk the history only from the draft's first / last line", () => {
-    expect(composerCommandOf(key("ArrowUp"), { running: false, draft: "", onFirstLine: true })).toEqual({ kind: "history", delta: -1 })
-    expect(composerCommandOf(key("ArrowDown"), { running: true, draft: "", onLastLine: true })).toEqual({ kind: "history", delta: 1 })
-    expect(composerCommandOf(key("ArrowUp"), { running: false, draft: "a\nb", onFirstLine: false })).toBeNull()
-    expect(composerCommandOf(key("ArrowDown"), { running: false, draft: "a\nb", onLastLine: false })).toBeNull()
-    expect(composerCommandOf(key("ArrowUp", { shift: true }), { running: false, draft: "", onFirstLine: true })).toBeNull()
-    expect(composerCommandOf(key("ArrowUp", { meta: true }), { running: false, draft: "", onFirstLine: true })).toBeNull()
+  test("↑ / ↓ walk the history only from the draft's very start / end", () => {
+    expect(composerCommandOf(key("ArrowUp"), { running: false, draft: "", caretAtStart: true })).toEqual({ kind: "history", delta: -1 })
+    expect(composerCommandOf(key("ArrowDown"), { running: true, draft: "", caretAtEnd: true })).toEqual({ kind: "history", delta: 1 })
+    expect(composerCommandOf(key("ArrowUp"), { running: false, draft: "a\nb", caretAtStart: false })).toBeNull()
+    expect(composerCommandOf(key("ArrowDown"), { running: false, draft: "a\nb", caretAtEnd: false })).toBeNull()
+    expect(composerCommandOf(key("ArrowUp", { shift: true }), { running: false, draft: "", caretAtStart: true })).toBeNull()
+    expect(composerCommandOf(key("ArrowUp", { meta: true }), { running: false, draft: "", caretAtStart: true })).toBeNull()
   })
 
   test("a key mid-composition is never a verb", () => {

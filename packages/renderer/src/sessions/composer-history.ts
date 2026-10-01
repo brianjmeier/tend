@@ -6,8 +6,10 @@
  * makes it the draft. Pure.
  */
 
-/** Where ↑ / ↓ stand: the recalled entry, and the draft held below it. */
-export type HistoryBrowse = { readonly index: number; readonly held: string }
+/** Where ↑ / ↓ stand: the list as it was when the walk began — a send from
+ *  another device trims the live one under it — the recalled entry, and
+ *  the draft held below it. */
+export type HistoryBrowse = { readonly history: readonly string[]; readonly index: number; readonly held: string }
 
 export const historyStep = (
   history: readonly string[],
@@ -15,13 +17,13 @@ export const historyStep = (
   draft: string,
   delta: 1 | -1,
 ): { readonly draft: string; readonly browse: HistoryBrowse | null } | null => {
-  const current = browse !== null && history[browse.index] === draft ? browse : null
+  const current = browse !== null && browse.history[browse.index] === draft ? browse : null
   if (current === null) {
     const newest = history.length - 1
-    return delta === -1 && newest >= 0 ? { draft: history[newest]!, browse: { index: newest, held: draft } } : null
+    return delta === -1 && newest >= 0 ? { draft: history[newest]!, browse: { history, index: newest, held: draft } } : null
   }
   const index = current.index + delta
   if (index < 0) return null
-  if (index >= history.length) return { draft: current.held, browse: null }
-  return { draft: history[index]!, browse: { index, held: current.held } }
+  if (index >= current.history.length) return { draft: current.held, browse: null }
+  return { draft: current.history[index]!, browse: { ...current, index } }
 }

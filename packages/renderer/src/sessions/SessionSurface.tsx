@@ -378,6 +378,17 @@ function Connected({
   const { isDraggingFiles, dropHandlers } = useFileDrop(attachFiles)
   const { stash, setStash } = useStash(sessionId)
   const historyBrowse = useRef<HistoryBrowse | null>(null)
+  /* Where the caret lands after a recall: the start going back, the end
+     going forward, so the next press in the same direction walks again. */
+  const recalledCaret = useRef<"start" | "end" | null>(null)
+  useLayoutEffect(() => {
+    const field = textarea.current
+    const lands = recalledCaret.current
+    recalledCaret.current = null
+    if (field === null || lands === null) return
+    const at = lands === "start" ? 0 : field.value.length
+    field.setSelectionRange(at, at)
+  }, [draft])
   const [slashIndex, setSlashIndex] = useState(0)
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
   const [fork, setFork] = useState<{ readonly index: number } | null>(null)
@@ -866,8 +877,8 @@ function Connected({
       {
         running,
         draft,
-        onFirstLine: isCaretCollapsed && !draft.slice(0, field.selectionStart).includes("\n"),
-        onLastLine: isCaretCollapsed && !draft.slice(field.selectionEnd).includes("\n"),
+        caretAtStart: isCaretCollapsed && field.selectionStart === 0,
+        caretAtEnd: isCaretCollapsed && field.selectionEnd === draft.length,
       },
     )
     if (command?.kind === "history") {
@@ -875,6 +886,7 @@ function Connected({
       if (recalled === null) return
       event.preventDefault()
       historyBrowse.current = recalled.browse
+      recalledCaret.current = command.delta === -1 ? "start" : "end"
       setDraft(recalled.draft)
       return
     }

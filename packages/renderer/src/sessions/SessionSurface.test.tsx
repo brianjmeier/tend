@@ -568,16 +568,27 @@ describe("the composer", () => {
     await waitFor(() => expect(spoken.aborts).toBe(1))
   })
 
-  test("↑ / ↓ walk the sent words the daemon keeps, and past the newest the draft comes back", async () => {
+  test("↑ / ↓ walk the sent words the daemon keeps from the draft's very start / end, and past the newest the draft comes back", async () => {
     const { view } = mount({ status: "idle", items: [], sent: ["first", "second"] })
     await ready(view)
+    const caretAt = (at: "start" | "end") => {
+      const at_ = at === "start" ? 0 : field(view).value.length
+      field(view).setSelectionRange(at_, at_)
+    }
     fireEvent.input(field(view), { target: { value: "half typed" } })
+    caretAt("end")
+    fireEvent.keyDown(field(view), { key: "ArrowUp" })
+    expect(field(view).value).toBe("half typed")
+    caretAt("start")
     fireEvent.keyDown(field(view), { key: "ArrowUp" })
     await waitFor(() => expect(field(view).value).toBe("second"))
+    expect(field(view).selectionStart).toBe(0)
     fireEvent.keyDown(field(view), { key: "ArrowUp" })
     await waitFor(() => expect(field(view).value).toBe("first"))
+    caretAt("end")
     fireEvent.keyDown(field(view), { key: "ArrowDown" })
     await waitFor(() => expect(field(view).value).toBe("second"))
+    expect(field(view).selectionStart).toBe("second".length)
     fireEvent.keyDown(field(view), { key: "ArrowDown" })
     await waitFor(() => expect(field(view).value).toBe("half typed"))
   })

@@ -418,6 +418,10 @@ const stationRename: StateDocumentRung = {
   },
 }
 
+/** Conversations keep the person's sent words (`run.sent`) for the
+ *  composer's ↑ / ↓; an older document has none. */
+const sentWords = bumpOnly("conversations keep the person's sent words")
+
 /** The ladder, oldest first. A rung's place is the version it lifts, and the
  *  ladder's length is the version this build writes: adding a migration is
  *  appending its rung here. */
@@ -431,6 +435,7 @@ const LADDER: readonly StateDocumentRung[] = [
   capturedReadRoots,
   portableHandoffPrefix,
   stationRename,
+  sentWords,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

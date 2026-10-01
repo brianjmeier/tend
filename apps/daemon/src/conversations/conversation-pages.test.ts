@@ -118,6 +118,15 @@ describe("bounded conversation pages", () => {
     const page = pager.snapshot("s", source); expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(512 * 1024); expect(page.page.details?.some(d => d.field === "draft")).toBe(true)
     const older = pager.read("s", source, { read: "older", cursor: page.page.before! }); expect("page" in older && older.page.end === page.page.start).toBe(true)
   })
+  test("a full sent history pages out before the controls the composer needs to send", () => {
+    const pager = createConversationPager()
+    const sent = Array.from({ length: 4 }, (_, n) => `${n}${"x".repeat(16 * 1024 - 2)}`)
+    const ask = { requestId: "r", kind: "permission" as const, options: [{ value: "y", label: "Yes" }], detail: { body: "y".repeat(80 * 1024) } }
+    const page = pager.snapshot("s", { ...state(0), sent, pendingRequests: [ask] })
+    expect(page.page.details?.map(detail => detail.field)).toEqual(["sent"])
+    expect(page.sent).toEqual([])
+    expect(page.pendingRequests).toHaveLength(1)
+  })
   test("defers the complete widget control value and invalidates its detail after replacement", () => {
     const pager = createConversationPager({ incarnation: "widgets" })
     const source = { ...state(0), widgets: [{ key: "long", placement: "aboveEditor" as const, lines: ["😀".repeat(40000)] }] }

@@ -3,8 +3,8 @@
  * breaks the line · ⌘Enter queues a follow-up while a run is live · Tab
  * queues the draft only while a run is live (idle, Tab is ordinary focus
  * traversal — today's Tab-cycles-thinking is retired) · ⌥↑ / ⌥↓ cycle the
- * thinking level · ↑ / ↓ from the first / last line walk the sent
- * history · ⌘S stashes · Esc aborts the live run · / opens the
+ * thinking level · ↑ at the very start / ↓ at the very end walk the sent
+ * history (before that the caret moves natively, wrapped lines included) · ⌘S stashes · Esc aborts the live run · / opens the
  * command rows. What a key means when the slash rows, the fork picker or
  * a popover is open is that surface's own; this map is asked afterwards.
  */
@@ -34,9 +34,9 @@ export const composerCommandOf = (
   facts: {
     readonly running: boolean
     readonly draft: string
-    /** The caret is collapsed on the draft's first / last line. */
-    readonly onFirstLine?: boolean
-    readonly onLastLine?: boolean
+    /** The caret is collapsed at the draft's very start / end. */
+    readonly caretAtStart?: boolean
+    readonly caretAtEnd?: boolean
   },
 ): ComposerCommand | null => {
   if (event.composing === true) return null
@@ -48,8 +48,8 @@ export const composerCommandOf = (
     return null
   }
   if (!cmd && !event.shiftKey) {
-    if (event.key === "ArrowUp" && facts.onFirstLine === true) return { kind: "history", delta: -1 }
-    if (event.key === "ArrowDown" && facts.onLastLine === true) return { kind: "history", delta: 1 }
+    if (event.key === "ArrowUp" && facts.caretAtStart === true) return { kind: "history", delta: -1 }
+    if (event.key === "ArrowDown" && facts.caretAtEnd === true) return { kind: "history", delta: 1 }
   }
   if (event.key === "Escape") return facts.running ? { kind: "abort" } : null
   if (cmd && event.key.toLowerCase() === "s" && !event.shiftKey) return { kind: "stash" }

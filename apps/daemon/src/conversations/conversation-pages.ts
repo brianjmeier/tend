@@ -43,8 +43,11 @@ const CONTROL_BYTES = 128 * 1024
 // Conservative reservation for row objects, keys, hashes, weak-map facts and
 // replacement bookkeeping. Original items remain owned by the host.
 const ROW_OVERHEAD = 640
+/* Filled in order against the control budget: `sent` comes last, so a full
+   history is what pages out — never the asks, queue or program the
+   composer needs to send. */
 const CONTROL_FIELDS = [
-  "draft", "sent", "pendingRequests", "queue", "statusLine", "chips", "widgets", "program", "exit", "modes",
+  "draft", "pendingRequests", "queue", "statusLine", "chips", "widgets", "program", "exit", "modes", "sent",
 ] as const
 type ControlField = (typeof CONTROL_FIELDS)[number]
 
