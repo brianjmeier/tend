@@ -1090,12 +1090,12 @@ test("Settings › Credentials lists every host's declared credentials, on the p
 
 test("Settings › Agents renders the daemon's agent policy view, on the pane and a section deep on the phone", async () => {
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
+    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
     {
       agents: {
         policy: async () => ({
           hosts: [{ machine: "local", local: true, fallback: [], handoff: "compact-on-target", accounts: [], stations: [{
-            contextId: "workers", title: "Workers", declared: "pi", effective: { program: "pi" },
+            stationId: "workers", title: "Workers", declared: "pi", effective: { program: "pi" },
             programs: [{ id: "pi", label: "Pi", state: "installed", available: true, catalog: null }],
           }] }],
           unreachable: [],
@@ -1114,14 +1114,14 @@ test("Settings › Agents renders the daemon's agent policy view, on the pane an
     <SettingsPage
       client={client}
       settings={client.getState().settings}
-      contexts={[]}
+      boardStations={[]}
       stations={[]}
       pins={[]}
       reloading={new Set()}
       releasing={new Set()}
       onReload={() => {}}
       onRelease={() => {}}
-      onOpenContext={() => {}}
+      onOpenStation={() => {}}
       onRefreshStations={() => {}}
       {...(phone ? { phone: true } : {})}
     />

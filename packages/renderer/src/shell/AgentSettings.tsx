@@ -180,7 +180,7 @@ export function AgentSettings({
   phone,
   signInPollMs,
 }: {
-  readonly client: Pick<TendClientPort, "agents" | "configureContext">
+  readonly client: Pick<TendClientPort, "agents" | "configureStationDefaults">
   readonly phone?: boolean
   /** How often a device sign-in is asked whether it settled. */
   readonly signInPollMs?: number
@@ -216,8 +216,8 @@ export function AgentSettings({
   const configure = (change: AgentPolicyChange) =>
     write(() => client.agents.configure(change), "Tend could not change the agent policy.")
 
-  const override = (contextId: string, agent: AgentOverride | null) =>
-    write(() => client.configureContext(contextId, { agent }), "Tend could not change the station's agent.")
+  const override = (stationId: string, agent: AgentOverride | null) =>
+    write(() => client.configureStationDefaults(stationId, { agent }), "Tend could not change the station's agent.")
 
   const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
   const inset = phone ? "pl-4" : "pl-[22px]"
@@ -295,11 +295,11 @@ export function AgentSettings({
   }
 
   const stationRow = (host: AgentPolicyHost, station: AgentStationRow) => {
-    const key = `${host.machine}/${station.contextId}`
+    const key = `${host.machine}/${station.stationId}`
     const isEditing = editing === key
     const hasOverride = station.override !== undefined
     return (
-      <div key={station.contextId} className={inset} data-agent-station={station.contextId}>
+      <div key={station.stationId} className={inset} data-agent-station={station.stationId}>
         <div className={row}>
           <StateDot state={station.refusal === undefined ? "settled" : "broken"} size={6} />
           <span className="min-w-0 flex-1 truncate">{station.title}</span>
@@ -309,7 +309,7 @@ export function AgentSettings({
           {hasOverride ? <span className="font-mono text-fact text-accent">override</span> : null}
           <IconButton name="pencil" label={`Change ${station.title}'s agent`} size={13} box={24} tone="faint" active={isEditing} onClick={() => setEditing((held) => (held === key ? null : key))} />
           {hasOverride ? (
-            <IconButton name="x" label={`Clear ${station.title}'s override`} size={13} box={24} tone="faint" onClick={() => override(station.contextId, null)} />
+            <IconButton name="x" label={`Clear ${station.title}'s override`} size={13} box={24} tone="faint" onClick={() => override(station.stationId, null)} />
           ) : null}
         </div>
         {station.refusal === undefined ? null : <p className={cx(note, "text-red")}>{station.refusal}</p>}
@@ -321,7 +321,7 @@ export function AgentSettings({
               {...(station.effective === undefined ? {} : { inherited: station.effective.program })}
               programs={station.programs}
               accounts={host.accounts}
-              onChange={(next) => override(station.contextId, next)}
+              onChange={(next) => override(station.stationId, next)}
             />
           </div>
         ) : null}

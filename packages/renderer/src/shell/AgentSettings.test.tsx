@@ -12,7 +12,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentSignInStatus } from "../../../protocol/src/agents-wire"
-import type { TendAgentsPort, TendContextDefaultsChange } from "../../../protocol/src/client"
+import type { TendAgentsPort, TendStationDefaultsChange } from "../../../protocol/src/client"
 import { AgentSettings } from "./AgentSettings"
 
 afterEach(cleanup)
@@ -26,7 +26,7 @@ const HERE: AgentPolicyHost = {
   fallback: [{ program: "codex", effort: "high" }, { program: "claude-code", account: "work" }],
   handoff: "compact-on-target",
   stations: [{
-    contextId: "workers",
+    stationId: "workers",
     title: "Workers",
     declared: "pi",
     effective: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
@@ -36,7 +36,7 @@ const HERE: AgentPolicyHost = {
       { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"], catalog: { status: "unavailable", message: "Codex's catalog is unavailable; retry shortly.", models: { models: [] } } },
     ],
   }, {
-    contextId: "prs",
+    stationId: "prs",
     title: "PRs",
     declared: "codex",
     override: { program: "codex", effort: "low" },
@@ -96,10 +96,10 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
       return statuses.shift() ?? { state: "pending" }
     },
   }
-  const configureContext = async (contextId: string, change: TendContextDefaultsChange) => {
-    calls.push(["configureContext", contextId, change])
+  const configureStationDefaults = async (stationId: string, change: TendStationDefaultsChange) => {
+    calls.push(["configureStationDefaults", stationId, change])
   }
-  return { client: { agents, configureContext }, calls }
+  return { client: { agents, configureStationDefaults }, calls }
 }
 
 const configured = (calls: unknown[][]) => calls.filter(([verb]) => verb === "configure").map(([, change]) => change)
@@ -209,10 +209,10 @@ test("a station's override is picked in the same editor and written as the stati
   expect(within(editor).getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
   fireEvent.click(within(editor).getByRole("button", { name: "Provider: Claude Code" }))
   fireEvent.click(within(editor).getByRole("menuitemradio", { name: "Pi" }))
-  await waitFor(() => expect(calls.filter(([verb]) => verb === "configureContext")).toEqual([["configureContext", "workers", { agent: { program: "pi" } }]]))
+  await waitFor(() => expect(calls.filter(([verb]) => verb === "configureStationDefaults")).toEqual([["configureStationDefaults", "workers", { agent: { program: "pi" } }]]))
 
   fireEvent.click(view.getByRole("button", { name: "Clear PRs's override" }))
-  await waitFor(() => expect(calls.filter(([verb]) => verb === "configureContext").at(-1)).toEqual(["configureContext", "prs", { agent: null }]))
+  await waitFor(() => expect(calls.filter(([verb]) => verb === "configureStationDefaults").at(-1)).toEqual(["configureStationDefaults", "prs", { agent: null }]))
 })
 
 test("accounts stand per program with their state and exhaustion; one is added and one removed on its own machine", async () => {

@@ -4319,11 +4319,11 @@ describe("the user's procedures", () => {
     const { writer, host } = await openWorld()
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => (context.id === "planner" ? { ...context, agent: "claude-code" } : context)),
+      stations: document.stations.map((station) => (station.id === "planner" ? { ...station, agent: "claude-code" } : station)),
     }))
     const opus = { provider: "", modelId: "claude-opus-5-5" }
-    await host.userVerbs().configureContext("planner", { model: opus })
-    expect(writer.current().contexts.find((context) => context.id === "planner")?.defaults).toEqual({ agent: { program: "claude-code", model: opus } })
+    await host.userVerbs().configureStationDefaults("planner", { model: opus })
+    expect(writer.current().stations.find((station) => station.id === "planner")?.defaults).toEqual({ agent: { program: "claude-code", model: opus } })
     await runtime.dispose(); await writer.close()
   })
 

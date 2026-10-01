@@ -3,7 +3,7 @@
  * renders whole (`agents.policy`) and the one writer of the Tend-wide
  * policy (`agents.configure`). The policy lives in this daemon's document
  * (docs/adr/2026-09-30-agent-policy.md); a station's override is
- * `contexts.configure`'s, read here only to show what a spawn resolves to.
+ * `stations.configureDefaults`'s, read here only to show what a spawn resolves to.
  */
 
 import {
@@ -19,7 +19,7 @@ import type {
   AgentStationProgram,
   AgentStationRow,
 } from "../../../../packages/protocol/src/agents-wire"
-import type { AgentPolicyRecord, ContextRecord, StateDocument } from "../state/state-document"
+import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
 import { NO_AGENT_OVERRIDE, resolveStationChoice, type StationAgents } from "./agent-policy"
@@ -29,9 +29,9 @@ export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | 
 export type AgentStationsPort = {
   /** What a spawn on the station resolves against: its authored agent and
    *  what its machine offers. */
-  stationAgents(input: { contextId: string }): StationAgents
-  contextPrograms(input: { contextId: string }): Promise<ConversationProgramsAnswer>
-  models(input: { contextId: string; program: string }): Promise<ConversationAgentInfoAnswer>
+  stationAgents(input: { stationId: string }): StationAgents
+  stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
+  models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
 }
 
 export type AgentSettings = {
@@ -75,7 +75,7 @@ export const createAgentSettings = (options: {
   readonly accounts: AgentAccountsPort
 }): AgentSettings => {
   const programRowOf = async (
-    contextId: string,
+    stationId: string,
     program: ConversationProgramsAnswer["programs"][number],
   ): Promise<AgentStationProgram> => ({
     id: program.id,
@@ -85,7 +85,7 @@ export const createAgentSettings = (options: {
     available: program.available,
     ...(program.reason === undefined ? {} : { reason: program.reason }),
     ...(program.efforts === undefined ? {} : { efforts: program.efforts }),
-    catalog: await options.stations.models({ contextId, program: program.id }).catch(catalogUnavailable),
+    catalog: await options.stations.models({ stationId, program: program.id }).catch(catalogUnavailable),
   })
 
   const resolutionOf = (
@@ -102,25 +102,25 @@ export const createAgentSettings = (options: {
 
   /* A station that runs no agent — or is not running — offers no programs
      and has no row here. */
-  const stationRowsOf = async (document: StateDocument, context: ContextRecord): Promise<readonly AgentStationRow[]> => {
-    const station = options.stations.stationAgents({ contextId: context.id })
-    const offered = await options.stations.contextPrograms({ contextId: context.id }).catch(() => undefined)
+  const stationRowsOf = async (document: StateDocument, record: StationRecord): Promise<readonly AgentStationRow[]> => {
+    const station = options.stations.stationAgents({ stationId: record.id })
+    const offered = await options.stations.stationPrograms({ stationId: record.id }).catch(() => undefined)
     if (offered === undefined || station.declared === undefined) return NO_STATION
-    const override = context.defaults?.agent
+    const override = record.defaults?.agent
     return [{
-      contextId: context.id,
-      title: context.title,
+      stationId: record.id,
+      title: record.title,
       declared: station.declared,
       ...(override === undefined ? {} : { override }),
       ...resolutionOf(document, station),
-      programs: await Promise.all(offered.programs.map((program) => programRowOf(context.id, program))),
+      programs: await Promise.all(offered.programs.map((program) => programRowOf(record.id, program))),
     }]
   }
 
   const policy = async (): Promise<AgentPolicyHost> => {
     const document = options.writer.current()
     const record = document.agents ?? {}
-    const stations = await Promise.all(document.contexts.map((context) => stationRowsOf(document, context)))
+    const stations = await Promise.all(document.stations.map((station) => stationRowsOf(document, station)))
     return {
       machine: options.machine,
       local: true,

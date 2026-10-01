@@ -9,7 +9,7 @@ usage exhaustion, accounts, worker messaging).
 ## Context
 
 Which agent a conversation runs on was decided in three places: the station's
-authored `machine.agent`, a model-only `ContextDefaults.model` applied only
+authored `machine.agent`, a model-only `StationDefaults.model` applied only
 when the conversation ran the declared agent, and literals in station code
 (Brian's setup pinned `claudeCode({ model: "claude-opus-5-5", effort:
 "medium" })` in two files). Nothing noticed a usage limit, nothing could move a
@@ -17,10 +17,10 @@ conversation to another program or account when one bit, and an account was
 not a word Tend knew.
 
 `docs/architecture.md` says settings are the shell's truth, never the
-daemon's. That sentence is about appearance, the contexts directory and the
+daemon's. That sentence is about appearance, the stations directory and the
 heartbeat. Resolution happens on the daemon that spawns — dev-brian for
 Workers — which cannot read the Mac shell's `settings.json`. The policy
-therefore follows the `ContextDefaults` precedent instead: daemon-owned, in
+therefore follows the `StationDefaults` precedent instead: daemon-owned, in
 the state document, per hosting daemon.
 
 ## Decision
@@ -40,7 +40,7 @@ the state document, per hosting daemon.
    effort?, account? }`, `AgentOverride = Partial<AgentChoice>` and
    `UsageLimit { window, resetsAt?, utilization?, exhausted, detail }`. The
    state document holds `agents: AgentPolicyRecord { default?, fallback?,
-   handoff? }`, `ContextDefaults.agent: AgentOverride`, and
+   handoff? }`, `StationDefaults.agent: AgentOverride`, and
    `ConversationConfigured.account`, replayed at every revive (schema rung
    8 → 9). The station override stays in the document; the board snapshot's
    shape is unchanged. A program that takes the model or effort only on its
@@ -62,7 +62,7 @@ the state document, per hosting daemon.
    **`defaults.model` is retired as a stored value.** Rung 9 rewrites a
    station's stored default model into `defaults.agent { program: <declared>,
    model }`; the document stores only the override. The wire keeps
-   `ContextDefaults.model` as a projection — the override's model while the
+   `StationDefaults.model` as a projection — the override's model while the
    override stands on the declared agent — so the ★ reads what it drew. The ★
    writes into that override: setting it on the declared agent keeps the
    override's effort and account; an override on another program gives way

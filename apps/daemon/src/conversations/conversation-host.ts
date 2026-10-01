@@ -1144,7 +1144,7 @@ export type ConversationPolicy = {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string }): Promise<void>
     exhaustedAt(at?: Date): readonly { readonly program: string; readonly account: string; readonly until: string }[]
   }
-  programOf(contextId: string, programId: string): AgentProgram | undefined
+  programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
 }
 
@@ -4033,7 +4033,7 @@ export const createConversationHost = (options: {
   const warnedPrefixOf = (choice: AgentChoice): string => `${choice.program}\u0000${choice.account ?? ""}\u0000`
 
   const conversationRunOf = (id: string): ConversationRunRecord | undefined => {
-    const run = writer.current().contexts.flatMap(context => context.sessions).find(session => session.id === id)?.run
+    const run = writer.current().stations.flatMap(station => station.sessions).find(session => session.id === id)?.run
     return run?.kind === "conversation" ? run : undefined
   }
 
@@ -4077,7 +4077,7 @@ export const createConversationHost = (options: {
    *  strategy decides how the target starts. Answers whether the target
    *  stood. */
   const handOffOnLimit = async (agentPolicy: ConversationPolicy, entry: Running, move: {
-    readonly contextId: string
+    readonly stationId: string
     readonly run: ConversationRunRecord
     readonly target: AgentChoice
     readonly limit: UsageLimit
@@ -4097,8 +4097,8 @@ export const createConversationHost = (options: {
       : move.reason
     if (named === undefined) noteOn(id, movedBecause)
     const strategy = named ?? compactOnTarget
-    const targetProgram = agentPolicy.programOf(move.contextId, target.program)!
-    const sourceProgram = agentPolicy.programOf(move.contextId, run.program)
+    const targetProgram = agentPolicy.programOf(move.stationId, target.program)!
+    const sourceProgram = agentPolicy.programOf(move.stationId, run.program)
     const sourceDir = run.stateDir ?? stateDirOf(id)
     let hasStood = false
     const stand = async (): Promise<void> => {
@@ -4178,7 +4178,7 @@ export const createConversationHost = (options: {
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     }
     const ladder = [...(preferred === undefined ? [] : [preferred]), ...(writer.current().agents?.fallback ?? [])]
-    const offered = ladder.filter(rung => agentPolicy.programOf(found.contextId, rung.program) !== undefined)
+    const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
     if (target === undefined) {
       if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
@@ -4195,7 +4195,7 @@ export const createConversationHost = (options: {
       ? { choice: current, window: limit.window, resetsAt: exhaustedUntilOf(limit, now()) }
       : run.fallbackFrom
     const hasStood = await handOffOnLimit(agentPolicy, entry, {
-      contextId: found.contextId,
+      stationId: found.stationId,
       run,
       target,
       limit,
@@ -4228,13 +4228,13 @@ export const createConversationHost = (options: {
     }
     if (governing.has(id) || switching.has(id) || gateHeld.has(id) || !isSettledState(entry.state)) return
     const found = requireConversation(id)
-    const homeProgram = agentPolicy.programOf(found.contextId, from.choice.program)
+    const homeProgram = agentPolicy.programOf(found.stationId, from.choice.program)
     const tried = `${id}\u0000${warnedPrefixOf(from.choice)}${from.window}\u0000${from.resetsAt}`
     if (homeProgram === undefined || returnsTried.has(tried)) return
     returnsTried.add(tried)
     const reason = resetReasonOf(homeProgram.label ?? homeProgram.id, from.window)
     const hasStood = await handOffOnLimit(agentPolicy, entry, {
-      contextId: found.contextId,
+      stationId: found.stationId,
       run,
       target: from.choice,
       limit: { window: from.window, resetsAt: from.resetsAt, exhausted: false, detail: reason },

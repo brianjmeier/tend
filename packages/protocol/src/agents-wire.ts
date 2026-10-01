@@ -39,7 +39,7 @@ export type AgentStationProgram = {
 }
 
 export type AgentStationRow = {
-  readonly contextId: string
+  readonly stationId: string
   readonly title: string
   /** The station's authored `machine.agent`. */
   readonly declared: string
@@ -153,7 +153,7 @@ const programOf = (value: unknown): AgentStationProgram => {
 const stationOf = (value: unknown): AgentStationRow => {
   const station = expectRecord(value, "station")
   return {
-    contextId: expectNonEmptyString(station.contextId, "contextId"),
+    stationId: expectNonEmptyString(station.stationId, "stationId"),
     title: expectString(station.title, "title"),
     declared: expectNonEmptyString(station.declared, "declared"),
     ...optional(station, "override", decodeAgentOverride),

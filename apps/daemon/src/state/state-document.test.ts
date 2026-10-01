@@ -1083,17 +1083,17 @@ describe("decodeStateDocument", () => {
 
   test("the wire's default model is the station override's, on the declared agent alone", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
-    raw.contexts[0].agent = "pi"
+    raw.stations[0].agent = "pi"
     const wireOf = (agent: unknown) => {
-      raw.contexts[0].defaults = { agent }
-      return projectContext(decodeStateDocument(raw).contexts[0])
+      raw.stations[0].defaults = { agent }
+      return projectStation(decodeStateDocument(raw).stations[0])
     }
     const model = { provider: "litellm", modelId: "gpt-5.6" }
     expect(wireOf({ model }).defaults).toEqual({ model })
     expect(wireOf({ program: "pi", model, effort: "high" }).defaults).toEqual({ model })
     expect("defaults" in wireOf({ program: "codex", model })).toBe(false)
     expect("defaults" in wireOf({ program: "codex", effort: "high", account: "work" })).toBe(false)
-    raw.contexts[0].defaults.agent.wear = "x"
+    raw.stations[0].defaults.agent.wear = "x"
     expect(() => decodeStateDocument(raw)).toThrow(/"wear"/)
   })
 

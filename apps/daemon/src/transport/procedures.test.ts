@@ -560,11 +560,11 @@ describe("the mail procedures", () => {
 
   test("an agent steers another station's session through mail and still cannot prompt it", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
-    await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("prs")] }))
+    await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("prs")] }))
     sessions.registerAdapter("prs", quietTerminal)
     sessions.wireConversations({ canSteer: () => true } as never)
     const sender = await spawned(procedures, "Sender")
-    const recipient = ((await procedures["sessions.spawn"]!({ contextId: "prs", displayName: "PR lane", launch: { executable: "sh" } })) as { id: string }).id
+    const recipient = ((await procedures["sessions.spawn"]!({ stationId: "prs", displayName: "PR lane", launch: { executable: "sh" } })) as { id: string }).id
     await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient],
       operations: ["sessions.send"], epoch: "steer-one" })
 
@@ -1221,7 +1221,7 @@ describe("the hosting procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("stations.models reads a cache with zero sessions and walls a granted agent to its station", async () => {
+  test("stations.models reads a cache with zero sessions, and an agent reads its own station's without a grant and no other", async () => {
     const { writer, sessions, procedures } = await openWorld({}, true)
     let reads = 0
     const program = { id: "claude-code", label: "Claude", command: () => ({ executable: "claude", args: [] }),
@@ -1239,9 +1239,6 @@ describe("the hosting procedures", () => {
       token: "test-token", launch: { executable: "sh" }, card: { station: null, agent: null },
     }] })) }))
     const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", stationId: "workers", token: "test-token" } }
-    await expect(procedures["stations.models"]!(input, agent)).rejects.toThrow(/no current grant/)
-    await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-worker", for: "session", resources: ["@tool"],
-      operations: ["stations.models"], epoch: "models" })
     expect(await procedures["stations.models"]!(input, agent)).toMatchObject({ status: "ok" })
     await expect(procedures["stations.models"]!({ stationId: "other", program: "claude-code" }, agent)).rejects.toThrow(/own station/)
     expect(reads).toBe(2)
@@ -1684,7 +1681,7 @@ describe("Settings › Agents procedures", () => {
 
     await writer.write((document) => ({
       ...document,
-      contexts: document.contexts.map((context) => (context.id === "workers" ? { ...context, defaults: { agent: { program: "opencode" } } } : context)),
+      stations: document.stations.map((station) => (station.id === "workers" ? { ...station, defaults: { agent: { program: "opencode" } } } : station)),
     }))
     const [demanding] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ stations: unknown[] }> }).hosts
     expect(demanding!.stations[0]).toMatchObject({ refusal: 'The station "workers" does not offer the agent "opencode".' })

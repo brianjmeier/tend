@@ -920,22 +920,21 @@ describe("the agent-policy rung", () => {
     expect((restored.document.stations[0]!.sessions[0]!.run as { configured: object }).configured).not.toHaveProperty("account")
   })
 
-  test("a version-7 document climbs 7 → 8 → 9: its station's default model becomes the override, and nothing else moves", () => {
+  test("a version-7 document climbs every rung through the agent policy's: its station's default model becomes the override, and nothing else moves", () => {
     const legacy = documentOf([worn()])
-    legacy.contexts[0]!.agent = "claude-code"
-    legacy.contexts.push({ id: "shells", title: "Shells", updatedRevision: 1, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] })
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
-    raw.schemaVersion = 7
-    raw.contexts[0].defaults = { model: { provider: "anthropic", modelId: "claude-opus-5-5" } }
-    const restored = restore(raw)
-    expect(restored.migrations.map((step) => step.from)).toEqual([7, 8])
+    legacy.stations[0]!.agent = "claude-code"
+    legacy.stations.push({ id: "shells", title: "Shells", updatedRevision: 1, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] })
+    const current = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    current.stations[0].defaults = { model: { provider: "anthropic", modelId: "claude-opus-5-5" } }
+    const restored = restore({ ...preRename(current), schemaVersion: 7 })
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(7))
     expect(restored.schemaVersion).toBe(7)
     expect(restored.document).not.toHaveProperty("agents")
-    expect(restored.document.contexts[0]!.defaults).toEqual({
+    expect(restored.document.stations[0]!.defaults).toEqual({
       agent: { program: "claude-code", model: { provider: "anthropic", modelId: "claude-opus-5-5" } },
     })
-    expect(restored.document.contexts[1]).not.toHaveProperty("defaults")
-    expect(restored.document.contexts[0]!.sessions).toEqual(legacy.contexts[0]!.sessions)
+    expect(restored.document.stations[1]).not.toHaveProperty("defaults")
+    expect(restored.document.stations[0]!.sessions).toEqual(legacy.stations[0]!.sessions)
     const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
     expect(again.migrations).toEqual([])
     expect(again.document).toEqual(restored.document)
@@ -971,10 +970,10 @@ describe("the agent-policy rung", () => {
     })
     const again = restore(JSON.parse(encodeStateDocumentFile(documentOf([moved]), BUILD)))
     expect(again.migrations).toEqual([])
-    expect(again.document.contexts[0]!.sessions[0]!.run).toMatchObject({ fallbackFrom })
+    expect(again.document.stations[0]!.sessions[0]!.run).toMatchObject({ fallbackFrom })
     const bad = (value: unknown) => {
       const raw = JSON.parse(encodeStateDocumentFile(documentOf([moved]), BUILD))
-      raw.contexts[0].sessions[0].run.fallbackFrom = value
+      raw.stations[0].sessions[0].run.fallbackFrom = value
       return () => restore(raw)
     }
     expect(bad({ ...fallbackFrom, resetsAt: "soon" })).toThrow(/fallbackFrom\.resetsAt must be a time/)

@@ -19,7 +19,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       handoff: "compact-on-target",
       home: "/Users/brian",
       stations: [{
-        contextId: "workers",
+        stationId: "workers",
         title: "Workers",
         declared: "pi",
         override: { model: { provider: "litellm", modelId: "sol", key: "x" } },
@@ -39,7 +39,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       fallback: [{ program: "claude-code", account: "work" }],
       handoff: "compact-on-target",
       stations: [{
-        contextId: "workers",
+        stationId: "workers",
         title: "Workers",
         declared: "pi",
         override: { model: { provider: "litellm", modelId: "sol" } },
@@ -83,7 +83,7 @@ test("a station's program keeps the efforts it accepts, and a choice may name a 
     machine: "local", local: true, handoff: "compact-on-target", accounts: [],
     default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" } },
     fallback: [],
-    stations: [{ contextId: "workers", title: "Workers", declared: "codex", programs: [
+    stations: [{ stationId: "workers", title: "Workers", declared: "codex", programs: [
       { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["low", "high"], catalog: null },
     ] }],
   }

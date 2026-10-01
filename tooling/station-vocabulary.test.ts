@@ -37,7 +37,7 @@ const FILES: readonly (readonly [RegExp, string])[] = [
 
 /** Identifiers in another sense, or kept as aliases. */
 const IDENTIFIERS = new Set(`
-contextWindow contextPercent contextTokens context_management contextPercentOf modelContextWindow
+contextWindow contextPercent contextTokens context_management contextPercentOf contextFillOf modelContextWindow
 model_context_window contextCompaction contextUsage environment_context turn_context generate_context
 useContext createContext AnnotationContext ToolPresentationContext ClockContext StatusContext
 ContentContext TipDelayContext TimersContext RailContext DeskCueContext ChatLinkNoticeContext

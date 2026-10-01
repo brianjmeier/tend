@@ -13,7 +13,7 @@ import type { StateDocument } from "../state/state-document"
 export type AgentLayers = {
   /** The spawn's own words. */
   readonly explicit: AgentOverride
-  /** The station's override (`ContextDefaults.agent`). */
+  /** The station's override (`StationDefaults.agent`). */
   readonly station: AgentOverride
   /** The daemon's default (`AgentPolicyRecord.default`). */
   readonly global: AgentOverride
@@ -68,7 +68,7 @@ export const resolveAgentChoice = (layers: AgentLayers): AgentChoice => {
 
 /** The station a spawn or a start resolves against, as its host sees it. */
 export type StationAgents = {
-  readonly contextId: string
+  readonly stationId: string
   readonly declared: string | undefined
   readonly offered: readonly string[]
 }
@@ -87,11 +87,11 @@ export const offeredProgramsOf = <Program extends { readonly id: string }>(
  *  the action gate, the Settings row — so none can refuse what another
  *  allows. */
 export const stationAgentsOf = (
-  contextId: string,
+  stationId: string,
   declared: { readonly id: string } | undefined,
   catalog: readonly { readonly id: string }[],
 ): StationAgents => ({
-  contextId,
+  stationId,
   declared: declared?.id,
   offered: offeredProgramsOf(declared, catalog).map((program) => program.id),
 })
@@ -105,8 +105,8 @@ export const resolveStationChoice = (
   station: StationAgents,
   explicit: AgentOverride,
 ): AgentChoice | undefined => {
-  const context = document.contexts.find((candidate) => candidate.id === station.contextId)
-  const stationOverride = context?.defaults?.agent ?? NO_AGENT_OVERRIDE
+  const record = document.stations.find((candidate) => candidate.id === station.stationId)
+  const stationOverride = record?.defaults?.agent ?? NO_AGENT_OVERRIDE
   const preferred = document.agents?.default
   const global = preferred !== undefined && station.offered.includes(preferred.program) ? preferred : NO_AGENT_OVERRIDE
   const isProgramNamed = [explicit, stationOverride, global].some((layer) => layer.program !== undefined)
@@ -117,7 +117,7 @@ export const resolveStationChoice = (
     global,
     declared: station.declared ?? "",
     offered: station.offered,
-    stationTitle: context?.title ?? station.contextId,
+    stationTitle: record?.title ?? station.stationId,
   })
 }
 

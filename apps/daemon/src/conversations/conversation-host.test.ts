@@ -3440,7 +3440,7 @@ describe("configured agent launch storage", () => {
     const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     await expect(host.spawnInto("workers", { displayName: "Nowhere", program: fakeProgram, account: "work" })).rejects.toThrow(/keeps no agent accounts/)
     expect(launches).toEqual([])
-    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(writer.current().stations[0]?.sessions).toEqual([])
   })
 
   test("a legacy raw record keeps its recorded environment across a revive and never gains a newly derived secret", async () => {
@@ -7556,7 +7556,7 @@ describe("a usage limit", () => {
         exhaustedAt: () => marks,
         overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
       },
-      programOf: (_contextId, programId) => programs.find(program => program.id === programId),
+      programOf: (_stationId, programId) => programs.find(program => program.id === programId),
       strategies: () => strategies,
     }
     return { policy, marks }

@@ -61,9 +61,9 @@ describe("resolveAgentChoice", () => {
 
 describe("stationAgentsOf", () => {
   test("the station's declared agent is offered beside its machine's catalog, even where the catalog lacks it", () => {
-    expect(stationAgentsOf("dir:gone", { id: "repair" }, [{ id: "pi" }])).toEqual({ contextId: "dir:gone", declared: "repair", offered: ["pi", "repair"] })
-    expect(stationAgentsOf("workers", { id: "pi" }, [{ id: "pi" }, { id: "codex" }])).toEqual({ contextId: "workers", declared: "pi", offered: ["pi", "codex"] })
-    expect(stationAgentsOf("shells", undefined, [])).toEqual({ contextId: "shells", declared: undefined, offered: [] })
+    expect(stationAgentsOf("dir:gone", { id: "repair" }, [{ id: "pi" }])).toEqual({ stationId: "dir:gone", declared: "repair", offered: ["pi", "repair"] })
+    expect(stationAgentsOf("workers", { id: "pi" }, [{ id: "pi" }, { id: "codex" }])).toEqual({ stationId: "workers", declared: "pi", offered: ["pi", "codex"] })
+    expect(stationAgentsOf("shells", undefined, [])).toEqual({ stationId: "shells", declared: undefined, offered: [] })
   })
 })
 
