@@ -75,6 +75,7 @@ track feedback from using it in the work app.
 | --- | --- | --- |
 | [DAY-01 — Open the report Worker chat from Day](day-station/issues/01-open-report-worker-chat.md) | task | ready-for-agent |
 | [DAY-02 — Make Day's header actions one clear menu](day-station/issues/02-one-clear-day-actions-menu.md) | design | needs-triage |
+| [DAY-03 — Prepare backlog refinement: Backlog by project, specs one by one, Day acts on the meeting](day-station/issues/03-backlog-refinement-prep.md) | feature | ready-for-agent |
 
 ## Board
 
