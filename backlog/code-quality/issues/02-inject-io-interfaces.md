@@ -184,8 +184,10 @@ injected id source rather than the clock.
      per-file counts that may only fall.
 
 7. **Test time is relative to the injected clock.** The existing protocol
-   `testClock({ now })` (whose `now` option defaults to 0 today) becomes `testClock({ startsAt })`, with one default instant (one fixed, documented
-   epoch, so stamps are wall-clock-shaped and identical on every run) and an
+   `testClock({ now })` (whose `now` option defaults to 0 today) becomes
+   `testClock({ startsAt })` with `startsAt` REQUIRED: no default instant, so
+   every test names its own start (a suite that wants a shared one exports a
+   constant for it, and stamps stay identical on every run). It also gets an
    `at(offset)` helper that returns `startsAt + offset`, plus named duration
    constants (`SECOND`, `MINUTE`, `HOUR`, `DAY`, `WEEK`) exported beside it.
    A test reads `const start = clock.now()` and expresses every other instant
