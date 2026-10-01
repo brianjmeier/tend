@@ -1,11 +1,11 @@
 # DAY-04 — After any meeting, turn its Fireflies transcript into action points
 
 ID: DAY-04
-Status: later
+Status: ready-for-agent
 Type: feature
 Priority: alpha
 Created: 2026-10-01
-Blocked by: tend#449 (Day assistant and proposals); DAY-03 builds the first case (Sprint Grooming)
+Blocked by: DAY-05 (its own PR, stacked after DAY-05); DAY-03 (tend#454) builds the first case (Sprint Grooming)
 Spec: [Day station plan](../plan.md)
 
 ## Problem
@@ -42,3 +42,5 @@ on Day's calendar has the same need.
 
 2026-10-01 — Brian: good idea, but not now. Only Sprint Grooming (DAY-03) reads
 its transcript for now; generalise after that works.
+
+2026-10-01 — Brian: next PR after DAY-05. Reuse DAY-03's transcript reading for Sprint Grooming; the three open questions above are built with their leans unless answered: all meetings except a skip list in Day settings; others' action points as ticket comments when they map to a ticket (same as DAY-03), otherwise not shown; runs when the transcript lands.
