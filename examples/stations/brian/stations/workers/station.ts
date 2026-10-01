@@ -25,7 +25,7 @@ import { isManagedRepository, type ManagedRepository } from "./lib/managed-works
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { refuseUnread } from "./lib/request-pass";
-import { callerOf, originOf, type Caller } from "./lib/caller";
+import { agentSessionOf, callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
 import { createManagedCommandRunner } from "./lib/managed-command";
@@ -57,13 +57,17 @@ import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./recovery-actions";
 import { WORKERS_SETTINGS } from "./settings";
+import { createDatabases, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
+import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
+import { DATABASE_CONFIGURE, type LeaseMode } from "./lib/pantry-protocol";
+import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 
 export type { WorkerRegion } from "./controller";
 
-/** The request kinds Workers' protocols read: a delegation. */
-const WORKERS_READS = [DELEGATE] as const;
+/** The request kinds Workers' protocols read: a delegation, and Pantry's configure when its switch is on. */
+const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, DATABASE_CONFIGURE] : [DELEGATE]);
 /** What a stale call of the retired `message` action hears, for one alpha. */
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery } — it reaches any session on this daemon, and a report to your supervisor is any mail you send it.";
@@ -90,6 +94,8 @@ const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<W
 				},
 			}
 		: {};
+
+const modeOf = (mode: string | undefined): LeaseMode => (mode === "isolated" ? "isolated" : "shared");
 
 /** Whose session is handed over: an agent's own; for the user, the one named. */
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
@@ -177,21 +183,65 @@ export const createWorkersStation = (
 	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner });
 	/* The last monitor facts the loop drew: a cue redraws with them. */
 	let standingMonitors: MonitorFacts = {};
-	/* The monitor chip each session's card wears, so a card is redrawn
-	   only when it changed. */
+	/* The chips each session's card wears beyond its own, so a card is
+	   redrawn only when they changed. */
 	const wornChips = new Map<string, string>();
-	/** A Worker's card with its monitors as one chip (R1), redrawn on change only. */
-	const wearMonitors = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, monitors: MonitorFacts) => {
+	/** A Worker's card with its monitors as one chip (R1) and its wait for a database as another, redrawn on change only. */
+	const wearChips = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, monitors: MonitorFacts, waiting: ReadonlyMap<string, string>) => {
 		const onBoard = new Set(ctx.sessions.map((session) => session.id));
 		const isOnBoard = (worker: WorkerSummary): worker is WorkerSummary & { sessionId: string } => worker.sessionId !== null && onBoard.has(worker.sessionId);
-		const wearing = projection.workers.filter(isOnBoard).map((worker) => ({ worker, worn: monitorsChip(monitors[worker.sessionId] ?? [])?.text ?? "" }));
-		const hasChanged = ({ worker, worn }: (typeof wearing)[number]): boolean => (wornChips.get(worker.sessionId) ?? "") !== worn;
+		const chipsOf = (sessionId: string): string[] => [monitorsChip(monitors[sessionId] ?? [])?.text ?? "", waiting.get(sessionId) ?? ""].filter((chip) => chip !== "");
+		const wearing = projection.workers.filter(isOnBoard).map((worker) => ({ worker, worn: chipsOf(worker.sessionId) }));
+		const hasChanged = ({ worker, worn }: (typeof wearing)[number]): boolean => (wornChips.get(worker.sessionId) ?? "") !== worn.join("\n");
 		for (const { worker, worn } of wearing.filter(hasChanged)) {
-			wornChips.set(worker.sessionId, worn);
+			wornChips.set(worker.sessionId, worn.join("\n"));
 			const card = workerCard(worker);
-			await quietly(tend.sessions.draw(worker.sessionId, { ...card, chips: [...(card.chips ?? []), ...(worn === "" ? [] : [worn])] }));
+			await quietly(tend.sessions.draw(worker.sessionId, { ...card, chips: [...(card.chips ?? []), ...worn] }));
 		}
 	};
+
+	/* ————— databases from the Pantry station (backlog/pantry/design.md) ————— */
+	/* A PRs session stands in a checkout too (a reviewer's, a babysitter's): it is found on PRs' roster. */
+	const prsRoster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("prs")), catalog: profile.repositories.catalog });
+	const standingIn = async (): Promise<DatabaseHolder[]> => {
+		const holders: DatabaseHolder[] = [];
+		for (const [station, held] of [[id, roster], [prsId, prsRoster]] as const) {
+			for (const entry of await held.entries().catch((): RosterEntry[] => [])) {
+				const workspace = entry.workspace;
+				if (entry.archived !== true && entry.sessionId !== undefined && workspace !== undefined && "cwd" in workspace) {
+					holders.push({ sessionId: entry.sessionId, station, cwd: workspace.cwd, ...(workspace.mode === "isolated" ? { repository: workspace.repository } : {}) });
+				}
+			}
+		}
+		return holders;
+	};
+	const holderOf = async (sessionId: string): Promise<DatabaseHolder | null> => (await standingIn()).find((holder) => holder.sessionId === sessionId) ?? null;
+	const databases = createDatabases({
+		pantry: profile.state.stationId("pantry"),
+		workers: id,
+		holderOf,
+		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
+	});
+	/** The database verbs, registered only when the station's Pantry switch is on. Published like delegate, so PRs' reviewers lease through the same tool. */
+	const databaseActions = (): Record<string, ActionSection<WorkerRegion, WorkerCard>> =>
+		profile.providers.pantry
+			? {
+					database: {
+						description: "Get a local database for your checkout from the Pantry station and point your clone's .env at it; answers with the URLs. Call it before running the app, tests or migrations, and again after changing a migration. mode isolated for migrations, resets, truncation or bulk data. Never run supabase start/stop/status/db reset yourself. See the worker-databases skill.",
+						access: "all" as const,
+						input: databaseInput,
+						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode?: string }, ctx: ActionProps) =>
+							databases.ask(tend.requests, agentSessionOf(ctx.caller, "A database is asked for by the Worker that needs it."), modeOf(input.mode)),
+					},
+					releaseDatabase: {
+						description: "Give back every database you hold from the Pantry station (an isolated one is dropped).",
+						access: "all" as const,
+						input: {},
+						run: (tend: Tend<WorkerRegion, WorkerCard>, _input: unknown, ctx: ActionProps) =>
+							databases.release(tend.requests, agentSessionOf(ctx.caller, "A database is released by the Worker that holds it.")),
+					},
+				}
+			: {};
 
 	/* ————— pairing on Workers (docs/pairing-on-workers.md) ————— */
 
@@ -379,15 +429,20 @@ export const createWorkersStation = (
 				/* Workers launched for a workflow node that landed while no
 				   landing hook heard them — a reload in between — go in now. */
 				await quietly(workflows.settle(tend));
+				/* Pantry's asks back, the leases' renewal, and answers nobody waits for. */
+				if (profile.providers.pantry) {
+					await quietly(installSupabaseShim(shimDirectoryOf(process.env)));
+					await quietly(databases.tick(tend, ctx));
+				}
 				/* What no protocol here reads is refused, not left to hold Workers' room. */
-				await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, WORKERS_READS, "Workers"));
+				await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, workersReads(profile), "Workers"));
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */
 				await quietly(shelf.sweep());
 				/* The monitors' pass never fails the loop: an unreadable store
 				   reads as no monitors this tick. */
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
-				await wearMonitors(tend, ctx, projection, standingMonitors);
+				await wearChips(tend, ctx, projection, standingMonitors, profile.providers.pantry ? databases.chips(ctx.asked) : new Map());
 				return publish(tend, ctx, projection);
 			},
 		},
@@ -425,6 +480,8 @@ export const createWorkersStation = (
 				await quietly(workflows.removed(tend, event.session.id));
 				/* A handoff to PRs it had not yet taken is withdrawn, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
+				/* Its databases go back to Pantry; renewal is the backstop if this is missed. */
+				if (profile.providers.pantry) await quietly(databases.release(tend.requests, event.session.id));
 				return workerController.remove(tend, event, ctx);
 			},
 			restore: async (tend, session) => {
@@ -439,7 +496,10 @@ export const createWorkersStation = (
 				description:
 					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
 				input: doneInput,
-				run: (_tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)),
+				run: async (tend, input: InferActionInput<typeof doneInput>, ctx) => {
+					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(createManagedCommandRunner(tend), await holderOf(ctx.caller.sessionId));
+					return workerController.done(ctx, input, originOf(ctx.caller));
+				},
 			}),
 			message: {
 				description: MESSAGE_GONE,
@@ -616,6 +676,9 @@ export const createWorkersStation = (
 
 			/* ————— a port on the person's Mac: the ask is a mailbox line the Mac's tunnels station drains ————— */
 			...tunnelActions(profile),
+
+			/* ————— a database from the Pantry station ————— */
+			...databaseActions(),
 
 			/* ————— the station's own source, behind one press (worker-tend-changes) ————— */
 			stationSource: replacement.stationSource,

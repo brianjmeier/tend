@@ -9,14 +9,14 @@ const WORKERS_ACTIONS = [
 	"inspect", "logs", "wait", "cancel", "retry", "archive", "clearSettled", "ask",
 	"stationSource", "replaceStation", "landReplacement", "defineWorkflow", "enter",
 	"addMonitor", "listMonitors",
-	"setMonitor", "removeMonitor", "requestTunnel", "releaseTunnel",
+	"setMonitor", "removeMonitor", "requestTunnel", "releaseTunnel", "database", "releaseDatabase",
 	"folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder",
 	"removeFolder", "orderFolders", "sortFolder", "filesMoved", "filesReveal",
 	"boardPlace",
 ] as const;
 
 /** Only these Workers actions deliberately publish across station owners. */
-const PUBLISHED_WORKERS_ACTIONS = ["delegate", "ask", "requestTunnel", "releaseTunnel"] as const;
+const PUBLISHED_WORKERS_ACTIONS = ["delegate", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;
 
 export type WorkerActionStationIds = { day: string; backlog: string; prs: string; retrospective: string };
 

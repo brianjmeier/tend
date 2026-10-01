@@ -348,6 +348,14 @@ test("the person's providers are switches: the example settings carry the tunnel
   expect(Object.keys(off.machine.agent?.files ?? {})).not.toContain("worker-gcloud-auth.ts")
 })
 
+test("the Pantry switch carries the database verbs, published to every station's lanes like delegate; off, Workers has none", () => {
+  const on = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [], pantry: true })))
+  expect(on.actions?.database).toMatchObject({ access: "all" })
+  expect(on.actions?.releaseDatabase).toMatchObject({ access: "all" })
+  expect(Object.keys(on.machine.agent?.files ?? {})).toContain("worker-databases.md")
+  expect(createWorkersStation(work()).actions).not.toHaveProperty("database")
+})
+
 test("a fresh install's Workers draws: with the shipped settings (no login, no repository) its region omits both rather than carrying undefined, so the daemon paints it (LD-09)", async () => {
   process.env.XDG_STATE_HOME = temp("tend-state-")
   const fresh = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })))
