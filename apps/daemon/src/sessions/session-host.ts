@@ -284,7 +284,6 @@ export type UserSessionVerbs = {
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
-  rest(id: string): Promise<void>
   /** How this session's desk was left (DK-08). The daemon keeps the string
    *  beside the session and hands it back on the next snapshot; it never
    *  looks inside. `null` forgets. */
@@ -2822,14 +2821,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }, applyIdentity)
   }
 
-  /** A conversation's program stops; its session stays on the board,
-   *  resting, its record and words whole. */
-  const restSession = async (id: string, withinStationId?: string, lease?: MutationLease): Promise<void> => {
-    requireOwnedConversation(id, withinStationId, "a station rests only its own sessions")
-    lease?.assertLive()
-    await conversationsOr().rest(id)
-  }
-
   /** Lists a session spawned unlisted; a listed one is left alone. */
   const showSession = (id: string, withinStationId?: string, lease?: MutationLease) =>
     patchOwnedSession(id, withinStationId, lease, {
@@ -3169,7 +3160,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       rename: (id, identity) =>
         renameSession(id, identity, stationId, lease),
       show: (id) => showSession(id, stationId, lease),
-      rest: (id) => restSession(id, stationId, lease),
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
       prompt: (input) => conversationPrompt(input, stationId),
@@ -3193,7 +3183,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       deleteArchived: () => deleteArchivedSessions(),
       rename: (id, identity) => renameSession(id, identity),
       show: (id) => showSession(id),
-      rest: (id) => restSession(id),
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),
       prompt: (input) => conversationPrompt(input),

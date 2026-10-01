@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Press, StateDot, sessionKey, sessionOfKey, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
+import { Press, StateDot, sessionKey, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { PiConversationToolBody } from "./conversation-pi";
@@ -8,7 +8,7 @@ import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
-import { DraftChoices, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, restDraft, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
+import { DraftChoices, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { WorkerDone } from "./view-model-rows";
 
@@ -21,33 +21,11 @@ import type { WorkerDone } from "./view-model-rows";
  * agent's cue. A Worker without a workspace has no Files, and the desk says
  * so.
  */
-/** The Worker desks standing now, by staged session. */
-const deskCounts = new Map<string, number>();
-
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions } = props;
 	useAskSettlementDraw(draw, sessions);
 	const dispatchRef = useRef(props.dispatch);
 	dispatchRef.current = props.dispatch;
-	const sessionsRef = useRef(sessions);
-	sessionsRef.current = sessions;
-	/* Leaving a New worker draft unsent rests it: its program stops, its
-	   words wait for New worker to reopen it. A desk that stands again in the
-	   same commit — a relayout, a second pane — is not leaving. */
-	const staged = sessionOfKey(props.staged) ?? props.staged;
-	useEffect(() => {
-		deskCounts.set(staged, (deskCounts.get(staged) ?? 0) + 1);
-		return () => {
-			deskCounts.set(staged, (deskCounts.get(staged) ?? 1) - 1);
-			const session = sessionsRef.current.find((candidate) => candidate.id === staged);
-			const slot = session?.unlisted === true ? slotFromDisplayName(session.displayName) : undefined;
-			if (slot === undefined) return;
-			const dispatch = dispatchRef.current;
-			window.setTimeout(() => {
-				if ((deskCounts.get(staged) ?? 0) === 0) restDraft(dispatch, slot);
-			}, 0);
-		};
-	}, [staged]);
 	/* The shell lends a new dispatcher on each snapshot. Keep the component
 	   type standing so those updates cannot replace a focused conversation. */
 	const WorkerConversation = useMemo<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>(() => {

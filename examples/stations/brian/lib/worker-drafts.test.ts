@@ -18,7 +18,6 @@ const world = (seed: RosterEntry[]) => {
 		sessions: {
 			archive: async (id) => { calls.push(`archive ${id}`); },
 			delete: async (id) => { calls.push(`delete ${id}`); },
-			rest: async (id) => { calls.push(`rest ${id}`); },
 			revive: async (id) => { calls.push(`revive ${id}`); },
 			show: async (id) => { calls.push(`show ${id}`); },
 			rename: async (id, identity) => { calls.push(`rename ${id} ${identity.displayName} | ${identity.subtitle}`); },
@@ -49,15 +48,6 @@ test("the first word locks a draft: renamed from the words, shown before it stop
 		["b", true, "New worker"],
 	]);
 	expect(await w.drafts.lock(w.tend, "sess-z", "hello")).toBe(false);
-});
-
-test("a draft stepped away from rests — program down, session and words kept; one already resting is left be", async () => {
-	const w = world([draft("a", "sess-a"), draft("b", "sess-b")]);
-	const ctx = { sessions: [w.session("sess-a", "worker:a · New worker"), w.session("sess-b", "worker:b · New worker", { alive: false })] };
-	await w.drafts.rest(w.tend, ctx, "a");
-	await w.drafts.rest(w.tend, ctx, "b");
-	expect(w.calls).toEqual(["rest sess-a"]);
-	expect(w.entries()).toHaveLength(2);
 });
 
 test("New worker reopens the newest standing draft and stands its program again; a draft whose session left is passed over", async () => {

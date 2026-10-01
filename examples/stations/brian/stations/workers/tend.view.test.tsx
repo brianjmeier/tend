@@ -1708,17 +1708,12 @@ describe("a New worker draft on its desk", () => {
     expect(calls[1]).toEqual({ action: "discardDraft", input: { slot: "slot-a" } })
   })
 
-  test("leaving it unsent rests it; a desk that stands again at once keeps it running", async () => {
+  test("leaving it unsent asks nothing of it: the draft keeps running until it is sent or discarded", async () => {
     const calls: Array<{ action: string; input: object }> = []
     const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return {} }
-    const mount = () => <TendViewProvider runtime={runtime}><Desk {...deskProps(drafting.id, daemon())} sessions={[fix, drafting]} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>
-    const first = render(mount())
-    first.unmount()
-    const again = render(mount())
-    await new Promise((resolve) => setTimeout(resolve, 1_100))
+    render(<TendViewProvider runtime={runtime}><Desk {...deskProps(drafting.id, daemon())} sessions={[fix, drafting]} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>).unmount()
+    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(calls).toEqual([])
-    again.unmount()
-    await waitFor(() => expect(calls).toEqual([{ action: "restDraft", input: { slot: "slot-a" } }]), { timeout: 2_000 })
   })
 
   test("Discard draft lets it go and closes its desk", async () => {

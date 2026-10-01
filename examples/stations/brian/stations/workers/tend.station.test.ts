@@ -811,17 +811,16 @@ test("a Worker inspects itself to learn who it reports to; the person cannot ins
   await expect(f.invoke("inspect", { self: true })).rejects.toThrow("Only a Worker can inspect itself.")
 })
 
-test("a draft stepped away from rests, and New worker reopens it with its program standing again; prestart starts another", async () => {
+test("a draft stepped away from keeps running, New worker reopens it, and nothing rests it; prestart starts another", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()
   Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
   const { slot } = await f.invoke("prestart", { requestId: "draft-r", workspace: { mode: "conversation" } }) as { slot: string }
   await launched
   const lane = f.kit.conversations.at(-1)!
-  await f.invoke("restDraft", { slot })
-  expect(lane.alive).toBe(false)
+  expect(() => f.invoke("restDraft", { slot })).toThrow("No action restDraft")
+  expect(lane.alive).toBe(true)
   expect(await f.invoke("newWorker", { requestId: "draft-r2", workspace: { mode: "conversation" } })).toEqual({ slot, sessionId: lane.id })
-  await Promise.resolve()
   expect(lane.alive).toBe(true)
   const fresh = await f.invoke("prestart", { requestId: "draft-r3", workspace: { mode: "conversation" } }) as { slot: string }
   expect(fresh.slot).not.toBe(slot)

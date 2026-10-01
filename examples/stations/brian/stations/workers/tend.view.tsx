@@ -313,8 +313,8 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 			clearSelection();
 		}
 	};
-	/* New worker opens the draft's own desk: the one stepped away from, its
-	   program standing again, or a fresh one the moment its record stands. */
+	/* New worker opens the draft's own desk: the one stepped away from, or a
+	   fresh one the moment its record stands. */
 	const [awaited, setAwaited] = useState<{ readonly slot: string; readonly words?: string } | null>(null);
 	const openDesk = (sessionId: string, words: string | undefined) => {
 		if (words !== undefined && words !== "") void dispatch("holdDraftWords", { workerId: sessionId, words }).catch(() => {});

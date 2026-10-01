@@ -33,11 +33,6 @@ export const letDraftGo = (dispatch: RegionProps["dispatch"], slot: string): voi
 	void dispatch("discardDraft", { slot }).catch(() => {});
 };
 
-/** Rest a draft stepped away from: its program stops, its words wait. */
-export const restDraft = (dispatch: RegionProps["dispatch"], slot: string): void => {
-	void dispatch("restDraft", { slot }).catch(() => {});
-};
-
 /** The session a draft's slot stands for, once its record exists. */
 export const draftSessionOf = <Session extends Pick<TendBoardSession, "id" | "displayName">>(sessions: readonly Session[], slot: string | null): Session | undefined =>
 	slot === null ? undefined : sessions.find((session) => slotFromDisplayName(session.displayName) === slot);

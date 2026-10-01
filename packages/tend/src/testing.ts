@@ -104,8 +104,6 @@ export type ConversationTestKit = {
     rename(id: string, identity: SessionIdentity): Promise<void>
     /** Lists a lane spawned unlisted. */
     show(id: string): Promise<void>
-    /** Rests the lane: its program stops, the lane stays, revivable. */
-    rest(id: string): Promise<void>
     /** Replaces the lane's unsent composer words. */
     draft(input: { id: string; draft: string }): Promise<void>
     /** The daemon's mail: recorded on the lane, and a resting one is
@@ -291,11 +289,6 @@ export const conversationTestKit = (): ConversationTestKit => {
       },
       show: async (id) => {
         delete get(id).unlisted
-      },
-      rest: async (id) => {
-        const lane = get(id)
-        lane.alive = false
-        lane.glance.status = "exited"
       },
       draft: async ({ id, draft }) => {
         get(id).draft = draft

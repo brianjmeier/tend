@@ -110,7 +110,6 @@ export type SessionVerbs = {
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
-  rest(id: string): Promise<void>
   send(input: SessionSendInput): Promise<SessionSendAnswer | void>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(
@@ -178,7 +177,6 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   deleteArchived: () => notBuilt("deleteArchived"),
   rename: () => notBuilt("rename"),
   show: () => notBuilt("show"),
-  rest: () => notBuilt("rest"),
   send: () => notBuilt("send"),
   messages: () => notBuilt("messages"),
   await: () => notBuilt("await"),
@@ -473,10 +471,6 @@ export const makeTendHandle = (options: {
       show: async (id) => {
         assertLive()
         return sessionVerbs.show(id)
-      },
-      rest: async (id) => {
-        assertLive()
-        return sessionVerbs.rest(id)
       },
       send: async (input) => {
         assertLive()

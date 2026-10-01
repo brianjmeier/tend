@@ -2,8 +2,8 @@
  * New worker drafts: a Worker started the moment the person asks for one,
  * before a word is typed. Its session is spawned unlisted and interactive —
  * no brief, the program waiting — and its roster entry is `provisional`, off
- * the rows. A draft the person steps away from rests: its program stops, and
- * the session keeps its words for when New worker reopens it. The person's
+ * the rows. A draft the person steps away from keeps running, its words
+ * waiting for New worker to reopen it. The person's
  * first message locks it into an ordinary Worker; only discarding it, or
  * starting it over on another workspace, lets it go — session and clone,
  * archived, then deleted, through the one lifecycle path.
@@ -22,7 +22,6 @@ export interface DraftTend {
 	sessions: {
 		archive(id: string): Promise<void>;
 		delete(id: string): Promise<void>;
-		rest(id: string): Promise<void>;
 		revive(id: string): Promise<unknown>;
 		show(id: string): Promise<void>;
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
@@ -65,14 +64,6 @@ export const createWorkerDrafts = ({
 		if (entry === undefined) return undefined;
 		if (session !== undefined && !session.alive) void quietly(tend.sessions.revive(session.id));
 		return { slot: entry.slot, ...(session === undefined ? {} : { sessionId: session.id }) };
-	};
-
-	/** Stepped away from: the program stops, the session and its words stay. */
-	const rest = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
-		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
-		const session = entry === undefined ? undefined : sessionOf(ctx, entry);
-		if (entry === undefined || !isDraftEntry(entry) || session === undefined || !session.alive) return;
-		await tend.sessions.rest(session.id);
 	};
 
 	/** Session and clone go through the lifecycle hook; the entry leaves whole, so
@@ -124,7 +115,7 @@ export const createWorkerDrafts = ({
 		await tend.sessions.draft({ id: sessionId, draft: words });
 	};
 
-	return { discard, hold, lock, reap, reopen, rest };
+	return { discard, hold, lock, reap, reopen };
 };
 
 export type WorkerDrafts = ReturnType<typeof createWorkerDrafts>;
