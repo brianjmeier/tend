@@ -1985,6 +1985,33 @@ const backlogDraw: BacklogDrawLike = {
   },
   readAge: 12 * 60_000,
   restingUntil: null,
+  /* The refinement prep (DAY-03, `layout=b3refinement`): Sprint Grooming tomorrow, two projects Brian put in it, each with its agent; a question open, a split and a move waiting for Post. */
+  refinement: {
+    publishedAt: BACKLOG_READ_AT,
+    meeting: { title: "Sprint Grooming", start: FIXTURE_NOW + 26 * 3_600_000, end: FIXTURE_NOW + 27 * 3_600_000 },
+    presenter: { sessionId: "refinement-presenter", isAlive: true },
+    isFollowedUp: false,
+    projects: [
+      {
+        name: "Notifications", agent: { sessionId: "refinement-notifications", isAlive: true },
+        summary: { specced: 2, speccing: 1, none: 1, open: 1, proposed: 2, split: 1 },
+        tickets: [
+          { key: "THE-4335", title: "Deadline notifications: the scope", spec: "specced", blockedBy: [], questions: [], proposal: "" },
+          { key: "THE-4340", title: "Digest of what changed overnight", spec: "speccing", blockedBy: ["THE-4335"], questions: ["Daily or weekly by default?", "Does Alan's team read it too?"], proposal: "spec" },
+          { key: "THE-4341", title: "Mute a project's notifications", spec: "specced", blockedBy: [], questions: [], proposal: "split" },
+          { key: "THE-4344", title: "Notification settings page", spec: "none", blockedBy: [], questions: [], proposal: "" },
+        ],
+      },
+      {
+        name: "Relay", agent: { sessionId: "refinement-relay", isAlive: true },
+        summary: { specced: 0, speccing: 0, none: 2, open: 0, proposed: 1, split: 0 },
+        tickets: [
+          { key: "THE-4102", title: "A ticket nobody read", spec: "none", blockedBy: [], questions: [], proposal: "move" },
+          { key: "THE-4110", title: "Relay reconnect backoff", spec: "none", blockedBy: [], questions: [], proposal: "" },
+        ],
+      },
+    ],
+  },
 }
 const backlogStations: readonly TendBoardStation[] = [
   ...s2Stations,
