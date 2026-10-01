@@ -593,7 +593,7 @@ describe("board.patch", () => {
     }
     await writer.close()
     const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    const plan = reopened.current().contexts[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
+    const plan = reopened.current().stations[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
     expect(Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})).toEqual(
       closed.slice(2),
     )
@@ -608,7 +608,7 @@ describe("board.patch", () => {
   test("the board just closed is always kept, whatever its id, and closing one again makes it the newest", async () => {
     const { writer, boards } = await world()
     const closedIds = () => {
-      const plan = writer.current().contexts[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
+      const plan = writer.current().stations[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
       return Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})
     }
     const close = async (board: string, create = true) => {
@@ -636,9 +636,9 @@ describe("board.patch", () => {
     )
     await writer.write((document: StateDocument) => ({
       ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((candidate) =>
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((candidate) =>
           candidate.id === "sess-plan"
             ? session("sess-plan", {
                 kind: "conversation",
@@ -654,7 +654,7 @@ describe("board.patch", () => {
     await writer.close()
     const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const archiveOf = () => {
-      const plan = reopened.current().contexts[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
+      const plan = reopened.current().stations[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
       return Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})
     }
     expect(archiveOf()).toHaveLength(BOARDS_MAX_CLOSED_PER_SESSION + 3)
