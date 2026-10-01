@@ -130,13 +130,13 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   }
 }
 
-test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session; refresh is the one titled verb", async () => {
+test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session; every verb an agent can be granted wears a title (DAY-05 answer 5)", async () => {
   const f = await fixture()
   const actions = f.station.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
   expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(15).fill("user"))
   expect(Object.fromEntries(["read", "search", "comment", "create", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", split: "all", update: "all", report: "all", ask: "all" })
-  expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name]) => name)).toEqual(["refresh"])
+  expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
   expect(f.station.id).toBe("backlog")
   expect(f.station.machine.transport).toBe("ssh")
 })

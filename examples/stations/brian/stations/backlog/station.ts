@@ -49,6 +49,35 @@ import { followedUp, followUpBrief, followUpDue, isPresenter, isRefinementAgent,
 import { refinementRecord } from "./refinement-record"
 import { answerBlocking } from "./unblock"
 import { answerWithdraw } from "./withdraw"
+import { titled } from "./lib/action-titles"
+
+/** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
+const BACKLOG_TITLES: Readonly<Record<string, string>> = {
+  spec: "Spec a ticket",
+  start: "Start a builder on a ticket",
+  open: "Tell the builder to open its PR",
+  post: "Post what waits on a ticket",
+  newTicket: "New ticket…",
+  specWithMe: "Spec with me",
+  keep: "Spec stands",
+  discard: "Discard what waits on a ticket",
+  stop: "Stop the spec worker",
+  notNow: "Not now",
+  unmute: "Unmute a ticket",
+  setSwitch: "Set a lane switch",
+  filters: "Filter the tickets",
+  saveFilters: "Save the filters",
+  resetFilters: "Reset the filters",
+  update: "Update a ticket",
+  read: "Read a ticket",
+  search: "Search tickets",
+  comment: "Comment on a ticket",
+  create: "Create a ticket",
+  split: "Split a ticket",
+  report: "Report on a ticket",
+  ask: "Ask a question",
+  answer: "Answer an ask",
+}
 
 export type { Row } from "./view"
 export type BacklogDraw = BacklogDrawLike
@@ -456,7 +485,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       remove: (tend, event, ctx) => delegation.remove(tend as BacklogTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as BacklogTend, session),
     },
-    actions: {
+    actions: titled(BACKLOG_TITLES, {
       spec: {
         description: "Spec this ticket: a spec worker starts on the next tick, or the words reach the one already on it. A specced ticket is specced afresh.",
         input: wordsInput, access: "user", delegable: true,
@@ -628,6 +657,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
       ask: redrawn(askVerbs.ask),
       answer: redrawn(askVerbs.answer),
-    },
+    }),
   })
 }

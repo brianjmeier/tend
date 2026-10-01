@@ -70,6 +70,42 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
+import { titled } from "./lib/action-titles";
+
+/** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
+const WORKERS_TITLES: Readonly<Record<string, string>> = {
+	babysit: "Babysit a pull request",
+	groupWorkers: "Group the Workers page",
+	fileWorker: "File a Worker in a folder",
+	renameFolder: "Rename a folder",
+	removeFolder: "Remove a folder",
+	sortFolder: "Sort a folder",
+	models: "List the models",
+	clones: "Inspect managed clones",
+	stopTree: "Stop a Worker tree's work",
+	archive: "Archive a Worker",
+	cleanUp: "Clean up a done Worker",
+	deleteClone: "Delete an archived Worker's clone",
+	confirmTidy: "Do Day's tidy proposal",
+	dismissTidy: "Let Day's tidy proposal go",
+	cleanupClones: "Retry clone cleanup",
+	ask: "Ask a question",
+	answer: "Answer an ask",
+	readWorkerTranscript: "Read a Worker's conversation",
+	replyToWorker: "Reply to a Worker",
+	contextSource: "Copy a station's source",
+	replaceContext: "Stage a station change",
+	landReplacement: "Land a station change",
+	promote: "Promote a node to a station",
+	filesList: "List a Worker's files",
+	filesStatus: "Read a Worker's changes",
+	filesIndex: "Index a Worker's files",
+	filesGrep: "Search a Worker's files",
+	filesSymbols: "List a file's symbols",
+	filesRead: "Read a Worker's file",
+	filesSave: "Save a Worker's file",
+	filesComplete: "Complete a path in a Worker",
+};
 
 export type { WorkerRegion } from "./controller";
 
@@ -611,7 +647,7 @@ export const createWorkersStation = (
 				claudeCode.resume(session.id);
 			},
 		},
-		actions: {
+		actions: titled(WORKERS_TITLES, {
 			...boardActions,
 			claudeCode: claudeCode.action,
 			done: reconciling({
@@ -873,6 +909,6 @@ export const createWorkersStation = (
 
 			/* ————— pairing on Workers: the desk's six actions ————— */
 			...deskActions(pairing),
-		},
+		}),
 	});
 };

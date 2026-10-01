@@ -31,6 +31,29 @@ import { reportInput, reportOnto } from "./report";
 import { prItemsOf } from "./published";
 import { makeStore, type Store } from "./store";
 import type { PrsDraw } from "./view";
+import { titled } from "./lib/action-titles";
+
+/** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
+const PRS_TITLES: Readonly<Record<string, string>> = {
+	fix: "Fix a pull request",
+	review: "Review a pull request",
+	send: "Send words to the PR worker",
+	answer: "Answer the PR worker's question",
+	stop: "Stop the PR worker",
+	mute: "Mute a pull request",
+	unmute: "Unmute a pull request",
+	push: "Push a held fix",
+	post: "Post the drafted review",
+	"send-review": "Send the review to its worker",
+	discard: "Discard the review on the desk",
+	"set-draft": "Draft or ready a pull request",
+	"auto-merge": "Switch auto merge",
+	close: "Close a pull request",
+	"cancel-land": "Cancel a land",
+	"clear-land": "Clear an ended land",
+	fixing: "Set the Fixing switch",
+	reviewing: "Set the Reviewing switch",
+};
 
 export type { PrsDraw, Row } from "./view";
 
@@ -163,7 +186,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				claudeCode.resume(session.id);
 			},
 		},
-		actions: {
+		actions: titled(PRS_TITLES, {
 			claudeCode: claudeCode.action,
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
@@ -290,6 +313,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				},
 			},
 			...boardActions,
-		},
+		}),
 	});
 };

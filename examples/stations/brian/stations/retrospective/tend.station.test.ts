@@ -92,11 +92,11 @@ const fixture = async () => {
   return { station, kit, draws, mail, invoke, loop, worker, discussion, archive, state, make, tend, ctx, lastDraw: () => draws.at(-1)! }
 }
 
-test("Run, Discard and Discuss are a person's presses and report the worker's; Run is the one titled verb; the station stands on the profile's machine", async () => {
+test("Run, Discard and Discuss are a person's presses and report the worker's; each press wears its title; the station stands on the profile's machine", async () => {
   const f = await fixture()
   const actions = f.station.actions ?? {}
   expect(Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, action.access ?? "station"]))).toEqual({ run: "user", discard: "user", discuss: "user", report: "station" })
-  expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name, action]) => [name, action.title])).toEqual([["run", "Run retrospective"]])
+  expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name, action]) => [name, action.title])).toEqual([["run", "Run retrospective"], ["discard", "Discard a proposed edit"], ["discuss", "Discuss a finding"]])
   expect(f.station.id).toBe("retrospective")
   expect(f.station.machine.transport).toBe("ssh")
 })

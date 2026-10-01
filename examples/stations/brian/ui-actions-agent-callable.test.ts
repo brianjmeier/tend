@@ -97,6 +97,12 @@ for (const station of STATIONS) describe(station, () => {
 		expect(uncallable).toEqual([])
 	})
 
+	test("every agent-callable action wears a title the person reads in ⌘K and in the assistant's picker (DAY-05 answer 5)", async () => {
+		const actions = Object.entries((await configOf(station)).actions ?? {})
+		const untitled = actions.filter(([, action]) => isAgentCallable(action) && (action.title ?? "").trim() === "").map(([name]) => name)
+		expect(untitled).toEqual([])
+	})
+
 	test("no action is the person's alone unless its own code refuses agents by ruling", async () => {
 		const actions = Object.entries((await configOf(station)).actions ?? {})
 		const personOnly = actions.filter(([, action]) => action.access === "user" && action.delegable !== true).map(([name]) => name)

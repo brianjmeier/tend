@@ -9,6 +9,14 @@ import { createTunnelsController, DEFAULT_REMOTE_HOST, type TunnelsDraw } from "
 import { sshUserOf } from "./ssh-config";
 import { createManagedCommandRunner, type ManagedCommandRunner } from "./lib/managed-command";
 import { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN } from "./lib/tunnel-requests";
+import { titled } from "./lib/action-titles";
+
+/** Every agent-callable action's title (DAY-05 answer 5), applied by lib/action-titles. */
+const TUNNELS_TITLES: Readonly<Record<string, string>> = {
+	open: "Open a tunnel",
+	close: "Close a tunnel",
+	list: "List the tunnels",
+};
 
 /* The tunnel script only runs on this Mac: it holds the IAP ssh -L processes
  * whose local ends Brian opens in a browser. */
@@ -40,7 +48,7 @@ export default defineStation<TunnelsDraw>({
 	machine: local({ terminal: zellij() }),
 	/* Serve the devbox mailbox, then draw what `tunnel ls` reports. */
 	loop: { every: "60s", run: async (tend) => { await tend.draw(await controller.reconcile(createManagedCommandRunner(tend))); } },
-	actions: {
+	actions: titled(TUNNELS_TITLES, {
 		open: {
 			description: "Forward a devbox port to this Mac; answers with the http://localhost:<port> URL.",
 			input: portInput,
@@ -72,5 +80,5 @@ export default defineStation<TunnelsDraw>({
 			delegable: true,
 			run: (tend) => redrawn(tend, createManagedCommandRunner(tend)),
 		},
-	},
+	}),
 });
