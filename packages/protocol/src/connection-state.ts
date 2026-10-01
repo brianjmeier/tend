@@ -29,12 +29,14 @@ export type ConnectionFailureReason =
   | "skew"
   /** SSH could not refresh credentials without an interactive sign-in. */
   | "auth-required"
+  /** SSH's proxy (gcloud IAP) did not reach the server's banner within the connect budget. */
+  | "slow-proxy"
   /** This side failed before reaching the peer — an artifact, a plan, a validation. */
   | "local"
   /** The host answered but its Tend daemon did not come up. */
   | "daemon-not-running"
 export const CONNECTION_FAILURE_REASONS: readonly ConnectionFailureReason[] =
-  ["transport", "backpressure", "deadline", "refused", "skew", "auth-required", "local", "daemon-not-running"]
+  ["transport", "backpressure", "deadline", "refused", "skew", "auth-required", "slow-proxy", "local", "daemon-not-running"]
 
 export type ConnectionState =
   | { readonly kind: "connected" }
@@ -160,6 +162,7 @@ const reasonClause = (reason: ConnectionFailureReason): string => {
     case "refused": return "the daemon refused the connection"
     case "skew": return "the daemon is another Tend build"
     case "auth-required": return "SSH credentials need interactive reauthentication"
+    case "slow-proxy": return "the IAP proxy took too long to connect"
     case "local": return "this side failed before reaching it"
     case "daemon-not-running": return "no Tend daemon is running there"
   }

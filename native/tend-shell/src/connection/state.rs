@@ -18,6 +18,7 @@ pub enum FailureReason {
     Refused,
     Skew,
     AuthRequired,
+    SlowProxy,
     Local,
     DaemonNotRunning,
 }
@@ -31,6 +32,7 @@ impl FailureReason {
             FailureReason::Refused => "the daemon refused the connection",
             FailureReason::Skew => "the daemon is another Tend build",
             FailureReason::AuthRequired => "SSH credentials need interactive reauthentication",
+            FailureReason::SlowProxy => "the IAP proxy took too long to connect",
             FailureReason::Local => "this side failed before reaching it",
             FailureReason::DaemonNotRunning => "no Tend daemon is running there",
         }

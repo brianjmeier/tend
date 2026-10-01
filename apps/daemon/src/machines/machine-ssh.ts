@@ -71,14 +71,18 @@ export type SshProcessRunner = SshCommandRunner & {
 const SSH_MASTER_DIAGNOSTIC_LIMIT_BYTES = 16 * 1024
 const IAP_INTERACTIVE_REAUTHENTICATION = /^ERROR: \(gcloud\.compute\.start-iap-tunnel\) There was a problem refreshing your current auth tokens: Reauthentication failed\. cannot prompt during non-interactive execution\.$/m
 
-/** Recognize only the observed non-interactive gcloud IAP reauthentication
- *  failure. The raw diagnostic remains ephemeral and is never surfaced. */
+const PROXY_TIMED_OUT_BEFORE_BANNER = /^(?:Connection timed out during banner exchange|kex_exchange_identification: )/m
+
+/** Recognize only the observed failures: the non-interactive gcloud IAP
+ *  reauthentication, and a proxy that never reached the server's banner.
+ *  The raw diagnostic remains ephemeral and is never surfaced. */
 export const classifySshMasterFailure = (
   stderr: string,
-): ConnectionFailureReason | undefined =>
-  IAP_INTERACTIVE_REAUTHENTICATION.test(stderr)
-    ? "auth-required"
-    : undefined
+): ConnectionFailureReason | undefined => {
+  if (IAP_INTERACTIVE_REAUTHENTICATION.test(stderr)) return "auth-required"
+  if (PROXY_TIMED_OUT_BEFORE_BANNER.test(stderr)) return "slow-proxy"
+  return undefined
+}
 
 const readSshMasterFailure = async (
   stderr: ReadableStream<Uint8Array> | undefined,

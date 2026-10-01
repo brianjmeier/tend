@@ -156,8 +156,29 @@ test("the SSH master classifier names only the observed IAP interactive reauthen
   expect(classifySshMasterFailure("ERROR: (gcloud.compute.start-iap-tunnel) tunnel unavailable\nReauthentication failed.\ncannot prompt during non-interactive execution.")).toBeUndefined()
 })
 
-test("an SSH master IAP reauthentication refusal becomes a typed machine failure without retaining stderr", async () => {
+/* Captured from the 2026-10-01 outage and OpenSSH's own wording: the IAP
+   ProxyCommand outlasted ssh's ConnectTimeout before the server's banner. */
+const SLOW_PROXY_STDERR = [
+  "Connection timed out during banner exchange\r\nConnection to UNKNOWN port 65535 timed out\r\n",
+  "kex_exchange_identification: Connection closed by remote host\r\nConnection closed by UNKNOWN port 65535\r\n",
+  "kex_exchange_identification: read: Connection reset by peer\r\nConnection reset by UNKNOWN port 65535\r\n",
+]
+
+test("the SSH master classifier names a proxy that timed out before the banner as slow-proxy", () => {
+  for (const stderr of SLOW_PROXY_STDERR) expect(classifySshMasterFailure(stderr)).toBe("slow-proxy")
+  expect(classifySshMasterFailure("ssh: connect to host dev.internal port 22: Connection refused")).toBeUndefined()
+  expect(classifySshMasterFailure("Banner exchange went fine; kex_exchange_identification is a word in this sentence.")).toBeUndefined()
+})
+
+test("an IAP reauthentication refusal outranks the banner timeout it causes", () => {
   const signature = "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution."
+  expect(classifySshMasterFailure(`${signature}\n${SLOW_PROXY_STDERR[0]}`)).toBe("auth-required")
+})
+
+test.each([
+  ["an SSH master IAP reauthentication refusal", "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution.", "auth-required"],
+  ["an SSH master whose IAP proxy timed out before the banner", SLOW_PROXY_STDERR[0]!, "slow-proxy"],
+] as const)("%s becomes a typed machine failure without retaining stderr", async (_case, signature, reason) => {
   const stderr = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(signature))
@@ -183,9 +204,10 @@ test("an SSH master IAP reauthentication refusal becomes a typed machine failure
   ])
   await pool.stop()
   expect(failure).toBeInstanceOf(Error)
-  expect(failure).toMatchObject({ reason: "auth-required" })
+  expect(failure).toMatchObject({ reason })
   expect((failure as Error).message).not.toContain("gcloud")
   expect((failure as Error).message).not.toContain("Reauthentication")
+  expect((failure as Error).message).not.toContain("banner")
   expect(failure).not.toHaveProperty("cause")
 })
 
