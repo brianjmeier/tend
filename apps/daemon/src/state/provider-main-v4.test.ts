@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { encodeStateDocumentFile, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "./state-document-version"
+import { versionsFrom } from "../test-support/state-ladder"
 
 /* The fixture main wrote before the station rename; what it reads as now. */
 const stationSpelled = (value: unknown): ReturnType<typeof JSON.parse> =>
@@ -16,9 +17,8 @@ describe("the provider migration from a main schema-v4 file", () => {
       buildId: "0.0.1-alpha.46",
     })
 
-    expect(STATE_DOCUMENT_SCHEMA_VERSION).toBe(9)
     expect(restored.schemaVersion).toBe(4)
-    expect(restored.migrations.map((step) => step.from)).toEqual([4, 5, 6, 7, 8])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(4))
     expect(restored.document.requests).toEqual(stationSpelled(raw.requests))
     expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({
       kind: "conversation",
@@ -31,7 +31,7 @@ describe("the provider migration from a main schema-v4 file", () => {
       : undefined).not.toHaveProperty("options")
 
     const written = JSON.parse(encodeStateDocumentFile(restored.document, "0.0.1-alpha.46"))
-    expect(written.schemaVersion).toBe(9)
+    expect(written.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
     expect(written.requests).toEqual(stationSpelled(raw.requests))
     expect(restoreStateDocument(written, { now: Date.now(), buildId: "0.0.1-alpha.46" }).document)
       .toEqual(restored.document)

@@ -10,7 +10,7 @@
  * step from its version up to `STATE_DOCUMENT_SCHEMA_VERSION`, on the raw
  * parsed JSON, and only then meets the strict decoder for the current shape.
  * The decoder therefore never backfills — every "written before X existed"
- * rule is one rung, named by the version it lifts, and a document that
+ * rule is one rung, placed by the version it lifts, and a document that
  * skips a rung is refused for what it is. A file a newer build wrote —
  * a newer `schemaVersion`, or the same schema under a build that orders
  * after this one (CS-04's SemVer, prerelease-aware order, shared through
@@ -33,9 +33,6 @@ import {
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeStateDocument, type StateDocument } from "./state-document"
 import { renameKey } from "./pre-rename-spelling"
-
-/** The shape this build writes and reads without migration. */
-export const STATE_DOCUMENT_SCHEMA_VERSION = 9
 
 /** The envelope keys the file carries beside the document. */
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
@@ -65,15 +62,22 @@ export class StateDocumentNewerError extends Error {
 
 export type StateDocumentClock = { now: number }
 
-/** One rung: lifts a raw document from `from` to `from + 1`. Raw means the
- *  parsed JSON before any decoding — a step that meets a shape it does not
- *  recognize leaves it alone for the decoder to refuse. */
-export type StateDocumentMigration = {
-  readonly from: number
+/** One rung: lifts a raw document one version. Raw means the parsed JSON
+ *  before any decoding — a step that meets a shape it does not recognize
+ *  leaves it alone for the decoder to refuse. */
+export type StateDocumentRung = {
   /** What the rung does, for the log line. */
   readonly summary: string
   apply(raw: Record<string, unknown>, clock: StateDocumentClock): Record<string, unknown>
 }
+
+/** A rung at its place on the ladder: it lifts `from` to `from + 1`. */
+export type StateDocumentMigration = StateDocumentRung & { readonly from: number }
+
+/** A rung that rewrites nothing: an older document is already the new shape
+ *  with an optional key absent. The bump alone is what makes a build that
+ *  predates the key refuse a newer document by name, not as corruption. */
+const bumpOnly = (summary: string): StateDocumentRung => ({ summary, apply: (raw) => raw })
 
 const mapArray = (value: unknown, map: (entry: unknown) => unknown): unknown =>
   Array.isArray(value) ? value.map(map) : value
@@ -104,8 +108,7 @@ const WRITER_BUILD_KEY = "writerBuild"
  *  This rung also lifted a kept Inbox copy's attention (CFG-04); the 2 → 3
  *  rung now drops the whole Inbox record, so that lift has nothing left to
  *  feed and is gone. */
-const migrateV0ToV1: StateDocumentMigration = {
-  from: 0,
+const recencyAndEnvelope: StateDocumentRung = {
   summary: "context recency stamps, session clocks, writer build into the envelope",
   apply: (raw, clock) => {
     const stamp = new Date(clock.now).toISOString()
@@ -146,8 +149,7 @@ const migrateV0ToV1: StateDocumentMigration = {
  *  `failed` records of refused actions carry it; a rung that meets any
  *  other shape leaves it for the decoder. Kept as history: the 2 → 3 rung
  *  drops every such record with the feed that read them. */
-const migrateV1ToV2: StateDocumentMigration = {
-  from: 1,
+const failedLaunchHands: StateDocumentRung = {
   summary: "failed launches name their caller",
   apply: (raw) => {
     if (!isRecord(raw.invocations)) return raw
@@ -182,8 +184,7 @@ const isReplayableKey = (key: string): boolean => {
  *  under a minted key; a replayable answer keeps its outcome and message
  *  exactly, and everything else is left as it was. A shape the rung does not
  *  know is left for the decoder to refuse. */
-const migrateV2ToV3: StateDocumentMigration = {
-  from: 2,
+const inboxFeedRetired: StateDocumentRung = {
   summary: "the retired Inbox feed and its failed-launch records leave the document",
   apply: (raw) => {
     const { inbox: _inbox, ...rest } = raw
@@ -219,8 +220,7 @@ const migrateV2ToV3: StateDocumentMigration = {
  *  written before them has none standing, so the rung adds the empty list —
  *  the strict decoder requires the key and never backfills it. A file that
  *  somehow already carries the key is left for the decoder to judge. */
-const migrateV3ToV4: StateDocumentMigration = {
-  from: 3,
+const requestsArrive: StateDocumentRung = {
   summary: "requests arrive: none standing",
   apply: (raw) => (Object.hasOwn(raw, "requests") ? raw : { ...raw, requests: [] }),
 }
@@ -237,8 +237,7 @@ const migrateV3ToV4: StateDocumentMigration = {
  *  decoder to read, and every malformed shape — a mixed list, a non-list,
  *  a label past the glance's line, options on a kind that never carried
  *  them — is left for it to refuse. */
-const migrateV4ToV5: StateDocumentMigration = {
-  from: 4,
+const askLabelsDropped: StateDocumentRung = {
   summary: "legacy ask option labels dropped, the desk re-asks until replay",
   apply: (raw) => {
     const withoutLegacyOptions = (session: unknown): unknown => {
@@ -279,11 +278,7 @@ const migrateV4ToV5: StateDocumentMigration = {
  *  both shapes, and the bump is what tells a build that predates the
  *  configured shape to refuse a newer document by name rather than mistake
  *  it for corruption. */
-const migrateV5ToV6: StateDocumentMigration = {
-  from: 5,
-  summary: "conversation launches record only authored overrides",
-  apply: (raw) => raw,
-}
+const authoredLaunchOverrides = bumpOnly("conversation launches record only authored overrides")
 
 /** Version 6 → 7: a conversation records the read roots its program declared
  *  at its last trusted spawn or revive, bound to that incarnation's epoch
@@ -293,11 +288,7 @@ const migrateV5ToV6: StateDocumentMigration = {
  *  the optional key; the bump is what tells a build that predates the
  *  authority to refuse a newer document by name rather than mistake it for
  *  corruption. */
-const migrateV6ToV7: StateDocumentMigration = {
-  from: 6,
-  summary: "conversations record the read roots captured at spawn or revive",
-  apply: (raw) => raw,
-}
+const capturedReadRoots = bumpOnly("conversations record the read roots captured at spawn or revive")
 
 /** Version 7 → 8: a switched or forked conversation records the portable
  *  context a program handoff carried forward — the source program id, the
@@ -317,11 +308,7 @@ const migrateV6ToV7: StateDocumentMigration = {
  *  inline prefix is refused as the shape of no build. The branch's rungs were
  *  numbered 3 → 7 before SDK-08 took the 3 → 4 rung; they now follow it,
  *  4 → 8, so a document main wrote at 4 walks every one of them. */
-const migrateV7ToV8: StateDocumentMigration = {
-  from: 7,
-  summary: "switched conversations record their portable handoff prefix and retired directories",
-  apply: (raw) => raw,
-}
+const portableHandoffPrefix = bumpOnly("switched conversations record their portable handoff prefix and retired directories")
 
 /** A record's field mapped, and absent when the record has none — so a
  *  shape the rung does not know reaches the strict decoder as it was. */
@@ -403,8 +390,7 @@ const stationInvocationKey = (key: string): string => {
  *  stays exactly as it was. A document that already carries a station key
  *  beside its old one is left for the strict decoder to refuse, never
  *  resolved by a silent winner. */
-const migrateV8ToV9: StateDocumentMigration = {
-  from: 8,
+const stationRename: StateDocumentRung = {
   summary: "the station rename: every field naming the Tend unit takes the station spelling",
   apply: (raw) => {
     const stations = mapArray(raw.contexts, ifRecord((station) => ({
@@ -432,19 +418,27 @@ const migrateV8ToV9: StateDocumentMigration = {
   },
 }
 
-/** The ladder, one rung per version, in order; `STATE_DOCUMENT_SCHEMA_VERSION`
- *  is its length. */
-export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze([
-  migrateV0ToV1,
-  migrateV1ToV2,
-  migrateV2ToV3,
-  migrateV3ToV4,
-  migrateV4ToV5,
-  migrateV5ToV6,
-  migrateV6ToV7,
-  migrateV7ToV8,
-  migrateV8ToV9,
-])
+/** The ladder, oldest first. A rung's place is the version it lifts, and the
+ *  ladder's length is the version this build writes: adding a migration is
+ *  appending its rung here. */
+const LADDER: readonly StateDocumentRung[] = [
+  recencyAndEnvelope,
+  failedLaunchHands,
+  inboxFeedRetired,
+  requestsArrive,
+  askLabelsDropped,
+  authoredLaunchOverrides,
+  capturedReadRoots,
+  portableHandoffPrefix,
+  stationRename,
+]
+
+export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(
+  LADDER.map((rung, from) => Object.freeze({ ...rung, from })),
+)
+
+/** The shape this build writes and reads without migration. */
+export const STATE_DOCUMENT_SCHEMA_VERSION = STATE_DOCUMENT_MIGRATIONS.length
 
 export type RestoredStateDocument = {
   document: StateDocument
@@ -498,7 +492,7 @@ export const restoreStateDocument = (
       options.buildId,
     )
   }
-  const migrations = STATE_DOCUMENT_MIGRATIONS.filter((step) => step.from >= fileVersion)
+  const migrations = STATE_DOCUMENT_MIGRATIONS.slice(fileVersion)
   let lifted: Record<string, unknown> = document
   for (const step of migrations) {
     lifted = step.apply(lifted, options)
@@ -510,6 +504,17 @@ export const restoreStateDocument = (
     migrations,
   }
 }
+
+/** The boot log's line for a file the ladder lifted: where, from and to
+ *  which version, the build that wrote it, and every rung in order. */
+export const migrationNote = (
+  path: string,
+  restored: Pick<RestoredStateDocument, "schemaVersion" | "writtenBy" | "migrations">,
+): string =>
+  `Migrated the state document at ${path} from schema version ${restored.schemaVersion} ` +
+  `to ${restored.schemaVersion + restored.migrations.length}` +
+  (restored.writtenBy === undefined ? "" : ` (written by build ${restored.writtenBy})`) +
+  `: ${restored.migrations.map((step) => `${step.from} → ${step.from + 1}: ${step.summary}`).join("; ")}.`
 
 /** The file's text: the envelope first, then the document, pretty-printed
  *  with a trailing newline like every file the daemon writes. */

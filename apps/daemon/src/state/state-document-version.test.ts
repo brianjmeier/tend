@@ -13,11 +13,13 @@ import {
 } from "./state-document"
 import {
   encodeStateDocumentFile,
+  migrationNote,
   restoreStateDocument,
   STATE_DOCUMENT_MIGRATIONS,
   STATE_DOCUMENT_SCHEMA_VERSION,
   StateDocumentNewerError,
 } from "./state-document-version"
+import { versionsFrom } from "../test-support/state-ladder"
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 const BUILD = "0.0.1-alpha.16"
@@ -86,10 +88,18 @@ const stationSpelled = (document: unknown): Record<string, unknown> =>
 const unversioned = (document: StateDocument): Record<string, unknown> => preRename(document)
 
 describe("the ladder", () => {
-  test("has one rung per version, contiguous from zero, and ends at the version this build writes", () => {
-    expect(STATE_DOCUMENT_MIGRATIONS.map((step) => step.from)).toEqual(
-      Array.from({ length: STATE_DOCUMENT_SCHEMA_VERSION }, (_, index) => index),
+  test("the boot note names the file, both versions, the writing build and each rung it climbed", () => {
+    expect(migrationNote("/state/state.json", { schemaVersion: 0, writtenBy: "0.0.1-alpha.3", migrations: STATE_DOCUMENT_MIGRATIONS.slice(0, 2) })).toBe(
+      "Migrated the state document at /state/state.json from schema version 0 to 2 (written by build 0.0.1-alpha.3): " +
+        "0 → 1: context recency stamps, session clocks, writer build into the envelope; 1 → 2: failed launches name their caller.",
     )
+    expect(migrationNote("/state/state.json", { schemaVersion: 1, writtenBy: undefined, migrations: STATE_DOCUMENT_MIGRATIONS.slice(1, 2) })).toBe(
+      "Migrated the state document at /state/state.json from schema version 1 to 2: 1 → 2: failed launches name their caller.",
+    )
+  })
+
+  test("has one rung per version, contiguous from zero, and ends at the version this build writes", () => {
+    expect(STATE_DOCUMENT_MIGRATIONS.map((step) => step.from)).toEqual(versionsFrom(0))
     expect(STATE_DOCUMENT_MIGRATIONS.every((step) => step.summary.length > 0)).toBe(true)
   })
 
@@ -116,9 +126,7 @@ describe("version 0 → 1: the oldest supported document", () => {
     const restored = restore(unversioned(documentOf([])))
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBeUndefined()
-    expect(restored.migrations.map((step) => step.from)).toEqual(
-      Array.from({ length: STATE_DOCUMENT_SCHEMA_VERSION }, (_, index) => index),
-    )
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(0))
   })
 
   test("a record from before the clocks is stamped with its first sighting; a stamped one is left alone", () => {
@@ -205,7 +213,7 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
         ok: { outcome: "result", result: { sessionId: "s" } },
       }),
     )
-    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(1))
     expect(restored.document.invocations).toEqual({
       [stamped]: { outcome: "error", message: "no" },
       ok: { outcome: "result", result: { sessionId: "s" } },
@@ -235,7 +243,7 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
 
   test("the record and every context's rows are dropped; everything else restores exactly", () => {
     const restored = restore(withFeed())
-    expect(restored.migrations.map((step) => step.from)).toEqual([2, 3, 4, 5, 6, 7, 8])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(2))
     expect(restored.document).not.toHaveProperty("inbox")
     expect(restored.document.stations[0]).not.toHaveProperty("inboxItems")
     expect(restored.document).toEqual(documentOf([]))
@@ -301,9 +309,7 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
     expect((raw.contexts as Record<string, unknown>[]).some((context) => Object.hasOwn(context, "inboxItems"))).toBe(true)
     const restored = restore(raw)
     expect(restored.schemaVersion).toBe(0)
-    expect(restored.migrations.map((step) => step.from)).toEqual(
-      Array.from({ length: STATE_DOCUMENT_SCHEMA_VERSION }, (_, index) => index),
-    )
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(0))
     expect(restored.document).not.toHaveProperty("inbox")
     expect(restored.document.stations.map((context) => context.id)).toEqual((raw.contexts as Array<{ id: string }>).map((context) => context.id))
     for (const context of restored.document.stations) expect(context).not.toHaveProperty("inboxItems")
@@ -317,7 +323,7 @@ describe("version 3 → 4: requests arrive, none standing", () => {
     expect(raw).not.toHaveProperty("requests")
     const restored = restore(raw)
     expect(restored.schemaVersion).toBe(3)
-    expect(restored.migrations.map((step) => step.from)).toEqual([3, 4, 5, 6, 7, 8])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(3))
     expect(restored.document.requests).toEqual([])
     const { schemaVersion: _version, buildId: _build, ...document } = raw
     expect(restored.document).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
@@ -420,7 +426,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
       ...documentOf([live, terminal]),
       archived: [{ stationId: "workers", session: shelved }],
     }))
-    expect(restored.migrations.map((step) => step.from)).toEqual([4, 5, 6, 7, 8])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(4))
     expect(restored.schemaVersion).toBe(4)
     const askWithoutLabels = { requestId: "r1", kind: "select" as const, allowFreeform: true }
     expect(restored.document.stations[0]!.sessions[0]!.run).toEqual({
@@ -514,7 +520,7 @@ describe("version 5 → 6: conversations record only authored launch overrides",
 
   test("the rung rewrites nothing: a legacy record keeps its raw launch bytes and every other fact", () => {
     const restored = restore(atVersion5(documentOf([legacy])))
-    expect(restored.migrations.map((step) => step.from)).toEqual([5, 6, 7, 8])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(5))
     expect(restored.schemaVersion).toBe(5)
     const record = restored.document.stations[0]!.sessions[0]!
     /* The launch is the same object bytes: no `kind` was manufactured and no
@@ -566,7 +572,7 @@ describe("version 6 → 7: conversations record the read roots captured at spawn
       schemaVersion: 6,
     }
     const restored = restore(raw)
-    expect(restored.migrations.map((step) => step.from)).toEqual([6, 7, 8])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(6))
     expect(restored.schemaVersion).toBe(6)
     expect(restored.document.stations[0]!.sessions[0]!.run).not.toHaveProperty("transcriptAccess")
     expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
@@ -672,9 +678,7 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     const restored = restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.17" })
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBe("0.0.1-alpha.16")
-    expect(restored.migrations.map((step) => step.from)).toEqual(
-      Array.from({ length: STATE_DOCUMENT_SCHEMA_VERSION }, (_, index) => index),
-    )
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(0))
     expect(restored.document).not.toHaveProperty("writerBuild")
     expect(restored.document.revision).toBe(42)
     expect(restored.document.stations[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
@@ -850,7 +854,7 @@ describe("version 8 → 9: the station rename", () => {
 
   test("every field naming the Tend unit takes the station spelling; draws, results and inputs keep every byte", () => {
     const restored = restore(v8)
-    expect(restored.migrations.map((step) => step.from)).toEqual([8])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(8))
     const [station] = restored.document.stations
     expect(station!.draw).toEqual(opaque)
     expect(station!.conditions).toEqual([{ kind: "station-unavailable", detail: "the context directory is gone" }])

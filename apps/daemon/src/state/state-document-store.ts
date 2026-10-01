@@ -38,6 +38,7 @@ import { writeOwnerFile } from "./owner-file"
 import type { StateDocument } from "./state-document"
 import {
   encodeStateDocumentFile,
+  migrationNote,
   restoreStateDocument,
   StateDocumentNewerError,
   type RestoredStateDocument,
@@ -206,12 +207,7 @@ export const openStateDocumentFile = async (options: {
       continue
     }
     if (restored.migrations.length > 0) {
-      options.log.info(
-        `Migrated the state document at ${path} from schema version ${restored.schemaVersion} ` +
-          `to ${restored.schemaVersion + restored.migrations.length}` +
-          (restored.writtenBy === undefined ? "" : ` (written by build ${restored.writtenBy})`) +
-          `: ${restored.migrations.map((step) => `${step.from} → ${step.from + 1}: ${step.summary}`).join("; ")}.`,
-      )
+      options.log.info(migrationNote(path, restored))
     }
     if (generation > 0) {
       options.log.warn(

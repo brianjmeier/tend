@@ -124,11 +124,15 @@ adapter can vary; they are not themselves a measure of depth.
 - `apps/daemon/src/state/state-document-version.ts` — the file's version and
   the migration ladder (CS-05). The persisted file wears two envelope keys
   the in-memory document never carries: `schemaVersion`
-  (`STATE_DOCUMENT_SCHEMA_VERSION`, currently **4**) and `buildId`, the
+  (`STATE_DOCUMENT_SCHEMA_VERSION`, the ladder's length) and `buildId`, the
   `TEND_BUILD_ID` of the build that wrote it. `restoreStateDocument` reads a
   parsed file by walking `STATE_DOCUMENT_MIGRATIONS` — one rung per version,
   applied to the raw JSON from the file's version up to the current one —
-  and only then the strict decoder. Version 0 is the unversioned document
+  and only then the strict decoder. A rung's place on the ladder is the
+  version it lifts, so adding a migration is appending one rung (`bumpOnly`
+  when an older document already reads as the new shape) and testing what it
+  does; the version, the boot note and the climb tests follow from the
+  ladder. Version 0 is the unversioned document
   every earlier build wrote; its rung supplies the facts that used to be
   backfilled ad hoc: `updatedRevision` 0 for a station written before
   recency and first-sighting `createdAt`/`lastActiveAt` for a session

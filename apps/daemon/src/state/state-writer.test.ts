@@ -27,7 +27,9 @@ import {
 } from "./state-document-store"
 import {
   encodeStateDocumentFile,
+  migrationNote,
   restoreStateDocument,
+  STATE_DOCUMENT_MIGRATIONS,
   STATE_DOCUMENT_SCHEMA_VERSION,
 } from "./state-document-version"
 import { temporaryDirectories } from "../test-support/temporary-directories"
@@ -467,7 +469,7 @@ describe("migration at open", () => {
       expect(writer.current().revision).toBe(10)
       expect(log.lines).toEqual([{
         level: "info",
-        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION}: 0 → 1: context recency stamps, session clocks, writer build into the envelope; 1 → 2: failed launches name their caller; 2 → 3: the retired Inbox feed and its failed-launch records leave the document; 3 → 4: requests arrive: none standing; 4 → 5: legacy ask option labels dropped, the desk re-asks until replay; 5 → 6: conversation launches record only authored overrides; 6 → 7: conversations record the read roots captured at spawn or revive; 7 → 8: switched conversations record their portable handoff prefix and retired directories; 8 → 9: the station rename: every field naming the Tend unit takes the station spelling.`,
+        message: migrationNote(path, { schemaVersion: 0, writtenBy: undefined, migrations: STATE_DOCUMENT_MIGRATIONS }),
       }])
       const saved = JSON.parse(await readFile(path, "utf8"))
       expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.5", revision: 10 })
@@ -504,7 +506,7 @@ describe("a document the writerBuild build wrote (#101)", () => {
       expect(writer.current()).not.toHaveProperty("writerBuild")
       expect(log.lines).toEqual([{
         level: "info",
-        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION} (written by build 0.0.1-alpha.16): 0 → 1: context recency stamps, session clocks, writer build into the envelope; 1 → 2: failed launches name their caller; 2 → 3: the retired Inbox feed and its failed-launch records leave the document; 3 → 4: requests arrive: none standing; 4 → 5: legacy ask option labels dropped, the desk re-asks until replay; 5 → 6: conversation launches record only authored overrides; 6 → 7: conversations record the read roots captured at spawn or revive; 7 → 8: switched conversations record their portable handoff prefix and retired directories; 8 → 9: the station rename: every field naming the Tend unit takes the station spelling.`,
+        message: migrationNote(path, { schemaVersion: 0, writtenBy: "0.0.1-alpha.16", migrations: STATE_DOCUMENT_MIGRATIONS }),
       }])
       const saved = JSON.parse(await readFile(path, "utf8"))
       expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.17", revision: 43 })
