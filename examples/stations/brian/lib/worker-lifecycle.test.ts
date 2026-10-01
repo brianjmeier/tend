@@ -43,7 +43,9 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], re
 	const renamed: Array<{ id: string; subtitle?: string | null }> = [];
 	const order: string[] = [];
 	const workspaces = {
-		release: async (slot: string) => { order.push(`release ${slot}`); if (releaseRefuses) throw new Error("docker rm failed"); return []; },
+		stopServices: async (slot: string) => { order.push(`stop ${slot}`); if (releaseRefuses) throw new Error("docker rm failed"); return [`stack-${slot}`]; },
+		dropServiceData: async (projects: readonly string[]) => { order.push(`drop ${projects.join(" ")}`); },
+		prepare: async ({ slot }: { slot: string }) => ({ checkout: `/clones/${slot}/checkout` }),
 		remove: async (slot: string, options?: { discardLocalWork: true }) => {
 			order.push(`remove ${slot}`);
 			const discard = options?.discardLocalWork === true;
@@ -70,13 +72,26 @@ const here = (id: string, subtitle?: string) => ({ id, displayName: id, alive: f
 const dirtyFor = (slot: string) => new WorkspacePreservedError({ slot, checkout: `/clones/${slot}/checkout`, status: "preserved", reason: "The checkout contains changed or untracked files.", fragment: "changed or untracked files" });
 
 describe("what a Worker started in its clone", () => {
-	test("goes before the clone does, on archive and on delete", async () => {
-		const archived = await standing([entry("done", { sessionId: "sess-done" })]);
-		await archived.lifecycle.remove(archived.tend, { reason: "archive", session: here("sess-done") }, { sessions: [here("sess-done")] });
-		expect(archived.order).toEqual(["release done", "remove done"]);
-		const deleted = await standing([entry("old", { sessionId: "sess-old", archived: true })]);
-		await deleted.lifecycle.remove(deleted.tend, { reason: "delete", session: gone("sess-old") }, { sessions: [] });
-		expect(deleted.order).toEqual(["release old", "remove old"]);
+	test("stops before the clone is touched, and its data goes with a clone the archive removes", async () => {
+		const { lifecycle, order, roster, tend } = await standing([entry("done", { sessionId: "sess-done" })]);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-done") }, { sessions: [here("sess-done")] });
+		expect(order).toEqual(["stop done", "remove done", "drop stack-done"]);
+		expect((await roster.entries())[0]!.serviceData).toBeUndefined();
+	});
+
+	test("a clone the archive keeps keeps its data too, recorded on the record; restore clears the record and a delete drops what it recorded", async () => {
+		const kept = await standing([entry("kept", { sessionId: "sess-kept" })], [], (slot, discard) => (discard ? null : dirtyFor(slot)));
+		await kept.lifecycle.remove(kept.tend, { reason: "archive", session: here("sess-kept") }, { sessions: [here("sess-kept")] });
+		expect(kept.order).toEqual(["stop kept", "remove kept"]);
+		expect((await kept.roster.entries())[0]).toMatchObject({ archived: true, serviceData: ["stack-kept"] });
+
+		await kept.lifecycle.remove(kept.tend, { reason: "delete", session: gone("sess-kept") }, { sessions: [] });
+		expect(kept.order.slice(2)).toEqual(["stop kept", "drop stack-kept", "remove kept"]);
+		expect((await kept.roster.entries())[0]!.serviceData).toBeUndefined();
+
+		const restored = await standing([entry("back", { sessionId: "sess-old", archived: true, serviceData: ["stack-back"] })]);
+		await restored.lifecycle.restore(restored.tend, { id: "sess-old", displayName: "back" });
+		expect((await restored.roster.entries())[0]!.serviceData).toBeUndefined();
 	});
 
 	test("a teardown that fails refuses the archive, so the Worker stays and the archive can be retried; a delete still goes", async () => {

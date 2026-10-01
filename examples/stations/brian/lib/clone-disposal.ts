@@ -55,7 +55,7 @@ export const createCloneDisposal = <Handle>({
 	   row never has to look the sentence back up. */
 	const settle = async (slot: string, retained?: CloneRetention): Promise<CloneRetention | undefined> => {
 		await roster.patch(slot, (entry) => ({
-			...omit(entry, "cloneRetention"), archived: true,
+			...omit(entry, "cloneRetention", "serviceData"), archived: true,
 			...(retained === undefined ? {} : { cloneRetention: { at: now(), reason: retained.sentence, fragment: retained.fragment } }),
 		}));
 		await forgetIntent(slot);
@@ -81,29 +81,31 @@ export const createCloneDisposal = <Handle>({
 		}));
 	};
 
-	/**
-	 * The clone goes with the record, local work included: permanent
-	 * deletion of the archived record. A clone another session still works
-	 * in is that session's: the record settles and the clone stays, recorded
-	 * as held. Nothing here refuses: a removal that fails is recorded as
-	 * could-not-verify, and the record still goes.
-	 */
 	/* The record's own session is the one leaving; only the others count. */
 	const isHeldByOthers = async (sessions: readonly LifecycleSession[], entries: readonly RosterEntry[], entry: RosterEntry): Promise<boolean> =>
 		cloneInUseOf(entries, await heldCheckouts(), new Set(sessions.filter((session) => session.id !== entry.sessionId).map((session) => session.id)))(entry);
 
-	/** What the Worker started in its clone and left running goes before the
-	 *  clone does — unless another session still works in it. */
-	const releaseUnlessHeld = async (
+	/** What the Worker started in its clone and left running stops before the
+	 *  clone is touched — unless another session still works in it. Answers
+	 *  the projects whose volumes and network are now the clone's alone. */
+	const stopUnlessHeld = async (
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
 		entries: readonly RosterEntry[],
 		entry: RosterEntry,
-	): Promise<void> => {
-		if (entry.workspace?.mode !== "isolated" || (await isHeldByOthers(sessions, entries, entry))) return;
-		await isolatedWorkspaces(tend).release?.(entry.slot);
+	): Promise<string[]> => {
+		if (entry.workspace?.mode !== "isolated" || (await isHeldByOthers(sessions, entries, entry))) return [];
+		return (await isolatedWorkspaces(tend).stopServices?.(entry.slot)) ?? [];
 	};
 
+	/**
+	 * The clone goes with the record, local work included: permanent
+	 * deletion of the archived record, with the service data its archive
+	 * kept. A clone another session still works in is that session's: the
+	 * record settles and the clone stays, recorded as held. Nothing here
+	 * refuses: a removal that fails is recorded as could-not-verify, and the
+	 * record still goes.
+	 */
 	const discardOrKeep = async (
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
@@ -112,7 +114,9 @@ export const createCloneDisposal = <Handle>({
 	): Promise<CloneRetention | undefined> => {
 		if (entry.workspace?.mode !== "isolated") return settle(entry.slot);
 		if (await isHeldByOthers(sessions, entries, entry)) return settle(entry.slot, CLONE_RETENTION.heldElsewhere);
-		await isolatedWorkspaces(tend).release?.(entry.slot).catch(() => undefined);
+		const workspaces = isolatedWorkspaces(tend);
+		const stopped = (await workspaces.stopServices?.(entry.slot).catch(() => undefined)) ?? [];
+		await workspaces.dropServiceData?.([...new Set([...stopped, ...(entry.serviceData ?? [])])]).catch(() => undefined);
 		try {
 			await discard(tend, entry.slot);
 			return settle(entry.slot);
@@ -121,5 +125,5 @@ export const createCloneDisposal = <Handle>({
 		}
 	};
 
-	return { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, releaseUnlessHeld };
+	return { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, stopUnlessHeld };
 };

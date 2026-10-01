@@ -267,6 +267,7 @@ const NESTED_FIELDS = [
 	"result",
 	"recipe",
 	"cloneRetention",
+	"serviceData",
 	"done",
 ] as const;
 
@@ -297,6 +298,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "result", exactResult),
 		...optional(record, "outcome", exactOutcome),
 		...optional(record, "cloneRetention", exactCloneRetention),
+		...optional(record, "serviceData", (projects) => (Array.isArray(projects) ? projects.map(text) : shape())),
 		...optional(record, "done", exactDone),
 		...optional(record, "named", exactNamed),
 	};

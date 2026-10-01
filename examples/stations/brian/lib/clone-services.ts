@@ -40,32 +40,47 @@ const inspectAll = async (runner: ManagedCommandRunner): Promise<Inspected[]> =>
 	}
 };
 
-/** Takes down what runs in `directory`; answers the projects removed whole
- *  and the bare container ids removed alone. */
-export const releaseServicesIn = async (runner: ManagedCommandRunner, directory: string, home: string): Promise<string[]> => {
+const dockerOf = (runner: ManagedCommandRunner) => (...argv: string[]) =>
+	runChecked(runner, ["docker", ...argv], { source: "workers.clone-services" });
+
+/** Stops what runs in `directory`. `stopped` names the projects removed
+ *  whole and the container ids removed alone; `dataOf` the projects with
+ *  nothing labelled left standing, whose volumes and network are now this
+ *  clone's alone to drop. */
+export const stopServicesIn = async (
+	runner: ManagedCommandRunner,
+	directory: string,
+	home: string,
+): Promise<{ stopped: string[]; dataOf: string[] }> => {
 	const inspected = await inspectAll(runner);
-	const docker = (...argv: string[]) => runChecked(runner, ["docker", ...argv], { source: "workers.clone-services" });
+	const docker = dockerOf(runner);
 	const touches = (container: Inspected): boolean => binds(container).some((source) => isWithin(source, directory));
 	const reachesElsewhere = (container: Inspected): boolean =>
 		binds(container).some((source) => isWithin(source, home) && !isWithin(source, directory));
 	const touching = inspected.filter(touches);
-	const removed: string[] = [];
-	const removeProjectResources = async (project: string): Promise<void> => {
-		for (const kind of ["volume", "network"] as const) {
-			const labelled = new Set<string>();
-			for (const label of PROJECT_LABELS) for (const name of words(await docker(kind, "ls", "-q", "--filter", `label=${label}=${project}`))) labelled.add(name);
-			if (labelled.size > 0) await docker(kind, "rm", ...labelled);
-		}
-	};
+	const stopped: string[] = [];
+	const dataOf: string[] = [];
 	for (const project of [...new Set(touching.map(projectOf).filter((each): each is string => each !== undefined))]) {
 		const members = inspected.filter((container) => projectOf(container) === project);
 		const isOwned = !members.some(reachesElsewhere);
 		const going = isOwned ? members : members.filter(touches);
 		await docker("rm", "-f", ...going.map((container) => container.Id));
-		if (going.length === members.length) await removeProjectResources(project);
-		removed.push(...(isOwned ? [project] : going.map((container) => container.Id)));
+		if (going.length === members.length) dataOf.push(project);
+		stopped.push(...(isOwned ? [project] : going.map((container) => container.Id)));
 	}
 	const loose = touching.filter((container) => projectOf(container) === undefined).map((container) => container.Id);
 	if (loose.length > 0) await docker("rm", "-f", ...loose);
-	return [...removed, ...loose];
+	return { stopped: [...stopped, ...loose], dataOf };
+};
+
+/** Drops the volumes and network each named project left behind. */
+export const dropServiceData = async (runner: ManagedCommandRunner, projects: readonly string[]): Promise<void> => {
+	const docker = dockerOf(runner);
+	for (const project of projects) {
+		for (const kind of ["volume", "network"] as const) {
+			const labelled = new Set<string>();
+			for (const label of PROJECT_LABELS) for (const name of words(await docker(kind, "ls", "-q", "--filter", `label=${label}=${project}`))) labelled.add(name);
+			if (labelled.size > 0) await docker(kind, "rm", ...labelled);
+		}
+	}
 };

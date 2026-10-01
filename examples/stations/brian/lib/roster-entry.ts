@@ -115,6 +115,9 @@ export type RosterEntry = {
 	 *  archived record until the record is restored or deleted. The
 	 *  controller's sentence, and since R7 the fragment a row prints. */
 	cloneRetention?: { at: string; reason: string; fragment?: string };
+	/** The Docker projects whose containers the archive stopped and whose
+	 *  volumes and network it kept with the kept clone; a delete drops them. */
+	serviceData?: string[];
 	/** The Worker's own word that its work is finished — on GitHub as `pr`
 	 *  when there is one — and that what becomes of it is the person's call. */
 	done?: { at: string; summary: string; pr: number | null };

@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
-import { releaseServicesIn } from "./clone-services";
+import { dropServiceData, stopServicesIn } from "./clone-services";
 import { runChecked, type ManagedCommandOptions, type ManagedCommandRunner } from "./managed-command";
 import type { ManagedRepositories, ManagedRepository } from "./managed-repositories";
 import { ensurePrivateDirectory, stateRoot, UUID_SLOT, validNamespace, validSlot } from "./private-state";
@@ -65,9 +65,12 @@ export interface ManagedWorkspaces {
 	inspectCleanup?(slot: string): Promise<WorkspaceCleanupAssessment>;
 	/** Bytes the slot holds on disk, build output included. */
 	size?(slot: string): Promise<number>;
-	/** Take down the Docker projects that mount something inside the slot;
-	 *  answers what it removed (`lib/clone-services.ts`). */
-	release?(slot: string): Promise<string[]>;
+	/** Stop the Docker containers that mount something inside the slot;
+	 *  answers the projects whose volumes and network are left to this
+	 *  slot alone (`lib/clone-services.ts`). */
+	stopServices?(slot: string): Promise<string[]>;
+	/** Drop the volumes and network the named projects left behind. */
+	dropServiceData?(projects: readonly string[]): Promise<void>;
 	/**
 	 * The slots this managed root currently holds. It reads only the validated
 	 * private root — never an arbitrary path — so reclamation can prove a clone
@@ -228,17 +231,18 @@ export const createManagedWorkspaces = ({
 		return Number.parseInt(usage, 10) * 1024;
 	};
 
-	const release = async (slotInput: string): Promise<string[]> => {
+	const stopServices = async (slotInput: string): Promise<string[]> => {
 		if (!UUID_SLOT.test(slotInput)) return [];
 		const owned = await ownedRoot();
-		return releaseServicesIn(runner, inside(owned.path, join(owned.path, validSlot(slotInput))), homedir());
+		return (await stopServicesIn(runner, inside(owned.path, join(owned.path, validSlot(slotInput))), homedir())).dataOf;
 	};
 
 	return {
 		prepare,
 		inspectCleanup,
 		size,
-		release,
+		stopServices,
+		dropServiceData: (projects) => dropServiceData(runner, projects),
 		pruneSpares: async (keep) => {
 			await trimSpares(await ownedRoot(), keep);
 		},

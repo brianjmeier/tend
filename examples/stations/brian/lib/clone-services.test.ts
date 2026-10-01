@@ -12,7 +12,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "./managed-command";
-import { releaseServicesIn } from "./clone-services";
+import { dropServiceData, stopServicesIn } from "./clone-services";
+
+/** An archive whose clone goes: stop, then drop what is the clone's alone. */
+const releaseServicesIn = async (runner: ManagedCommandRunner, directory: string, home: string): Promise<string[]> => {
+	const { stopped, dataOf } = await stopServicesIn(runner, directory, home);
+	await dropServiceData(runner, dataOf);
+	return stopped;
+};
 
 const HOME = "/home/brian";
 const SLOT = `${HOME}/.local/state/tend/workers/workspaces/slot-a`;
@@ -72,9 +79,9 @@ describe("releasing what runs in a clone", () => {
 		expect(await releaseServicesIn(d.runner, SLOT, HOME)).toEqual(["the5432", "loose"]);
 		expect(d.removals()).toEqual([
 			"docker rm -f db studio vector",
+			"docker rm -f loose",
 			"docker volume rm supabase_db_the5432",
 			"docker network rm supabase_network_the5432",
-			"docker rm -f loose",
 		]);
 	});
 
@@ -113,6 +120,31 @@ describe("releasing what runs in a clone", () => {
 	test("a container that exits between the listing and the inspect does not refuse the archive", async () => {
 		const d = docker([{ id: "studio", binds: [`${SLOT}/checkout/supabase/snippets`], labels: supabase("the5432") }], resourcesOf("the5432"), 1);
 		expect(await releaseServicesIn(d.runner, SLOT, HOME)).toEqual(["the5432"]);
+	});
+
+	test("stopped for an archive whose clone is kept, a stack's containers go and its data stays, named so a later delete can drop it", async () => {
+		const d = docker(
+			[
+				{ id: "db", volumes: ["supabase_db_the5432"], labels: supabase("the5432") },
+				{ id: "studio", binds: [`${SLOT}/checkout/supabase/snippets`], labels: supabase("the5432") },
+			],
+			resourcesOf("the5432"),
+		);
+		expect(await stopServicesIn(d.runner, SLOT, HOME)).toEqual({ stopped: ["the5432"], dataOf: ["the5432"] });
+		expect(d.removals()).toEqual(["docker rm -f db studio"]);
+		await dropServiceData(d.runner, ["the5432"]);
+		expect(d.removals()).toEqual(["docker rm -f db studio", "docker volume rm supabase_db_the5432", "docker network rm supabase_network_the5432"]);
+	});
+
+	test("a stack still partly standing elsewhere names no data of its own", async () => {
+		const d = docker(
+			[
+				{ id: "studio", binds: [`${HOME}/dev/theo/supabase/snippets`], labels: supabase("theo") },
+				{ id: "functions", binds: [`${SLOT}/checkout/supabase/functions`], labels: supabase("theo") },
+			],
+			resourcesOf("theo"),
+		);
+		expect(await stopServicesIn(d.runner, SLOT, HOME)).toEqual({ stopped: ["functions"], dataOf: [] });
 	});
 
 	test("with no containers, or no docker at all, there is nothing to release", async () => {

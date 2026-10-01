@@ -100,7 +100,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 		return value;
 	};
-	const { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, releaseUnlessHeld } = createCloneDisposal<Handle>({
+	const { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, stopUnlessHeld } = createCloneDisposal<Handle>({
 		roster,
 		cleanup,
 		isolatedWorkspaces,
@@ -150,10 +150,16 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			await settle(entry.slot);
 			return;
 		}
-		await releaseUnlessHeld(tend, ctx.sessions, entries, entry);
+		const workspaces = isolatedWorkspaces(tend);
+		const serviceData = await stopUnlessHeld(tend, ctx.sessions, entries, entry);
 		const kept = await reclaimOrRetain(tend, entry.slot);
-		if (kept === undefined || !ctx.sessions.some((session) => session.id === event.session.id)) return;
-		const bytes = await isolatedWorkspaces(tend).size?.(entry.slot).catch(() => undefined);
+		if (kept === undefined) {
+			await workspaces.dropServiceData?.(serviceData);
+			return;
+		}
+		if (serviceData.length > 0) await roster.patch(entry.slot, (current) => ({ ...current, serviceData }));
+		if (!ctx.sessions.some((session) => session.id === event.session.id)) return;
+		const bytes = await workspaces.size?.(entry.slot).catch(() => undefined);
 		const subtitle = [CLONE_KEPT, ...(bytes === undefined ? [] : [diskSize(bytes)]), kept.fragment].join(" · ");
 		await tend.sessions.rename(event.session.id, { displayName: event.session.displayName, subtitle });
 	};
@@ -210,7 +216,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			}
 		}
 		await roster.patch(entry.slot, (candidate) => ({
-			...omit(candidate, "archived", "cloneRetention"),
+			...omit(candidate, "archived", "cloneRetention", "serviceData"),
 			sessionId: session.id,
 		}));
 		await forgetIntent(entry.slot);

@@ -115,8 +115,12 @@ is not an owner: Supabase's `project_id` and Compose's default name
 volumes and network, by the Compose or Supabase CLI label) only when none of
 its containers binds a path under the home directory outside this clone. A
 stack another clone or the person's own checkout started keeps running, and
-only the containers that reach into this clone go; the project's volumes and
-network go once nothing with its label is left (`lib/clone-services.ts`).
+only the containers that reach into this clone go (`lib/clone-services.ts`).
+The data goes with the clone: when an archive removes the clone, the
+project's volumes and network go too, once nothing with its label is left.
+When it keeps the clone, it keeps them as well, and the roster records the
+project names (`serviceData`). Restore finds the database where it was, and
+Delete drops what was recorded along with the clone.
 Docker runs outside the Worker's
 process group, so archiving never reached these; left running, they re-created
 their mount points as root once the clone was gone. A clone another session
