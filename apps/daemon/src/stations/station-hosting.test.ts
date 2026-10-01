@@ -6701,6 +6701,9 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(world.host.agentProgram("wf-taught")?.label).toBe("Taught")
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toEqual(world.host.agentPrograms("teacher").map(program => program.id))
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toContain("taught")
+    /* Its agent layers are its owner's too: the owner's override is the one a spawn in it wears. */
+    expect(world.host.resolvesAs("wf-taught")).toBe("teacher")
+    expect(world.host.resolvesAs("teacher")).toBe("teacher")
   })
 
   test("an owner activates a tree outside the root; it survives passes, serves its own agent, and exports nothing across stations", async () => {

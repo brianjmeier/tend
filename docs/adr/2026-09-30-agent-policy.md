@@ -78,6 +78,17 @@ the state document, per hosting daemon.
    not offer the default's program skips that layer and stands on its own
    (`resolveStationChoice`).
 
+   **An owned station resolves as its owner** (ruling D4, 2026-10-01). A
+   session-owned station — a workflow node a Worker hosts
+   (`2026-09-17-session-owned-contexts.md`) — runs its owner's machine and
+   programs (`runsOn`), so it has no agent layers of its own either: every
+   resolution for a session in it — spawn, the `stations.start` gate, the
+   Settings row — reads the station override of its owner
+   (`resolvesAs`), against the owner's declared agent and catalog. The
+   owner's override reaches the Workers in its nodes; an explicit pick in
+   the spawn still wins. The fallback ladder already asks the node's
+   catalog, which is the owner's.
+
 4. **Fallback.** The ladder is ordered `AgentChoice`s. Exhaustion is keyed by
    `(program, account)`: `nextFallback` answers the first rung on another key
    that is not exhausted at the ledger's instant. A spent limit marks its key

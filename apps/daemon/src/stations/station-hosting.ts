@@ -624,6 +624,9 @@ export type StationHost = {
   /** Every program a running station's machine offers — shipped, custom and
    *  explicit peers alike. An unavailable station offers none. */
   agentPrograms(stationId: string): readonly AgentProgram[]
+  /** The station whose agent layers a station's sessions resolve by: a
+   *  session-owned station's owner, else itself. */
+  resolvesAs(stationId: string): string
   /** Every handoff strategy a running station supplies (`handoffs`); a
    *  session-owned station supplies none. */
   handoffStrategies(): readonly HandoffStrategy[]
@@ -1133,6 +1136,11 @@ export const startStationHosting = (options: {
     return runsOn(stationId)?.programs ?? []
   }
 
+  /** The station whose agent layers a station's sessions resolve by: a
+   *  session-owned station's owner, else itself. */
+  const resolvesAs = (stationId: string): string =>
+    activationOf(stationId)?.ownerStationId ?? stationId
+
   const handoffStrategies = (): readonly HandoffStrategy[] =>
     [...directories.values()].flatMap((state) => {
       const activation = state.activation
@@ -1283,7 +1291,7 @@ export const startStationHosting = (options: {
        runs: a name the station does not offer refuses here, before the
        action prepares anything for a spawn it could never make. */
     if (start !== undefined) {
-      resolveStationChoice(writer.current(), stationAgentsOf(stationId, agentProgram(stationId), agentPrograms(stationId)), { program: start.program })
+      resolveStationChoice(writer.current(), stationAgentsOf(resolvesAs(stationId), agentProgram(stationId), agentPrograms(stationId)), { program: start.program })
     }
     const runAction = async (): Promise<unknown> => {
       const props = stationProps(activation.config)()
@@ -4159,6 +4167,7 @@ export const startStationHosting = (options: {
     },
     agentProgram,
     agentPrograms,
+    resolvesAs,
     handoffStrategies,
     sessionCapabilityGeneration,
     runSessionCapabilities,

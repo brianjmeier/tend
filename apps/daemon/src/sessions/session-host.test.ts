@@ -4286,6 +4286,45 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a session-owned station resolves as its owner: a spawn in a workflow node with no pick runs on the owner's station override, and an explicit pick still wins", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: Array<{ stationId: string; program: string; model?: unknown }> = []
+    const programOf = (id: string) => ({
+      id,
+      label: id,
+      command: () => ({ executable: id, args: [] as string[] }),
+      transport: piTransport(),
+    })
+    const pi = programOf("pi")
+    const claude = programOf("claude-code")
+    const codex = programOf("codex")
+    /* "planner" stands for a workflow node "workers" owns: it runs its owner's programs. */
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
+        agentProgram: () => pi,
+        agentPrograms: () => [pi, claude, codex],
+        resolvesAs: (stationId) => (stationId === "planner" ? "workers" : stationId),
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (stationId: string, input: { program: { id: string }; model?: unknown }) => {
+        spawns.push({ stationId, program: input.program.id, ...(input.model === undefined ? {} : { model: input.model }) })
+        return { id: `conv-${spawns.length}` }
+      },
+    } as never)
+    const opus = { provider: "anthropic", modelId: "claude-opus-5-5" }
+    const user = host.userVerbs()
+    await user.configureStationDefaults("workers", { agent: { program: "claude-code", model: opus } })
+    await user.spawnInto("planner", { displayName: "In the node", conversation: {} })
+    await user.spawnInto("planner", { displayName: "Picked", conversation: { program: "codex" } })
+    expect(spawns).toEqual([
+      { stationId: "planner", program: "claude-code", model: opus },
+      { stationId: "planner", program: "codex" },
+    ])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("the daemon's default is skipped on a station whose machine does not offer its program", async () => {
     const { writer, host } = await openWorld()
     const spawns: string[] = []

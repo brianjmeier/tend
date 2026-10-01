@@ -356,6 +356,10 @@ export type HostingPort = {
    *  explicit `agent` alike — for the conversation provider read. Live from
    *  the activation; an empty list when the station is not running. */
   agentPrograms(stationId: string): readonly AgentProgram[]
+  /** The station whose agent layers a station's sessions resolve by: a
+   *  session-owned station's owner, whose programs it runs; any other
+   *  station itself. Absent means itself. */
+  resolvesAs?(stationId: string): string
   /** Opaque activation identity. A model read refuses without this seam;
    * older test ports may omit it, never the production station host. */
   catalogGeneration?(stationId: string): object | undefined
@@ -1147,8 +1151,14 @@ export const createSessionHost = (options: {
   const offeredPrograms = (stationId: string): readonly AgentProgram[] =>
     offeredProgramsOf(hostingPort?.agentProgram(stationId), hostingPort?.agentPrograms?.(stationId) ?? [])
 
+  /** A session-owned station resolves as its owner: the owner's override
+   *  is the layer, as the owner's machine is the catalog. */
   const stationAgents = (input: { stationId: string }): StationAgents =>
-    stationAgentsOf(input.stationId, hostingPort?.agentProgram(input.stationId), hostingPort?.agentPrograms?.(input.stationId) ?? [])
+    stationAgentsOf(
+      hostingPort?.resolvesAs?.(input.stationId) ?? input.stationId,
+      hostingPort?.agentProgram(input.stationId),
+      hostingPort?.agentPrograms?.(input.stationId) ?? [],
+    )
 
   /** The one resolution a conversation that does not exist yet is judged
    *  by: the spawn's words over the station's layers. */
