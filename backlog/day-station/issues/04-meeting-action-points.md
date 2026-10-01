@@ -61,4 +61,10 @@ its transcript for now; generalise after that works.
    automatically for all <meeting>?" Brian chooses each time it's offered;
    a yes is a per-meeting setting in Day (automatic from then on, revocable),
    a no keeps suggesting.
-5. Sprint Grooming keeps its own DAY-03 flow.
+5. Sprint Grooming keeps its own DAY-03 flow, but the two share everything they
+   can: one transcript-reading piece (find the meeting's Fireflies transcript,
+   wait for it with a monitor, extract decisions and action points), one way to
+   turn action points into proposals (Later rows, Day blocks, Backlog tickets,
+   ticket comments, reassignments), and one recurring-meeting check. DAY-04
+   extracts these from DAY-03's code rather than writing a second copy;
+   grooming only adds its planning-specific steps on top.
