@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, readFile, readdir, rmdir, stat, symlink, unlink } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { writePrsFile } from "./io";
+import type { StationProps } from "tend";
+
+import { tendIoOf, writePrsFile, type PrsTend } from "./io";
+import type { Mailbox } from "./lib/lanes/mailbox";
+import type { WorkerDelegation } from "./lib/worker-delegation";
+import type { Report } from "./memory";
 
 test("a stack watch replaces a complete owner-only file and never follows an existing file symlink", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watch-"));
@@ -39,4 +44,14 @@ test("a refused replacement leaves the old entry and removes its private stage",
 		await rmdir(occupied);
 		await rmdir(dir);
 	}
+});
+
+test("a merged PR's worker is retired as any finished session is: archived, its conversation and clone kept there", async () => {
+	const asked: string[] = [];
+	const tend = { sessions: { archive: async (id: string) => { asked.push(`archive ${id}`); } } } as unknown as PrsTend;
+	const delegation = { cleanUp: async () => { asked.push("cleanUp"); } } as unknown as WorkerDelegation;
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, statePath: "/state/prs.json" };
+	const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }));
+	await io.workers.retire({ id: "sess-a", running: false, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
+	expect(asked).toEqual(["archive sess-a"]);
 });

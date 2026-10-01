@@ -191,6 +191,7 @@ export const selfReviewLane: Lane = {
   work: (pr, io) => startReviewer(inTend, pr, io, briefOf(inTend, pr, io.settings.me), fresh()),
 }
 
+// A conversation already in the archive stays there, where a finished session lives: only the memory lets it go.
 export const cleanupLane: Lane = {
   name: "cleanup",
   switch: null,

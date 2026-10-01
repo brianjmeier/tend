@@ -166,7 +166,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
-  - **cleanup**: merged with a session → retire it: the worker is cleaned up — archived, and its clone deleted, local work included; the work is on GitHub. The loop also sweeps every clone a retired worker of this station left behind, on each tick, so none waits for a person.
+  - **cleanup**: merged with a session → retire it: the worker is archived, its clone with it — the archive is where a finished session lives, and nothing ages it out. A conversation already in the archive stays there; the PR's memory lets it go.
 
   **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent
   about to review a PR leaves an issue comment carrying a marker; a claim
@@ -234,8 +234,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   first, since the daemon mails only a session on the board — a stall or Stop
   aborts the turn and keeps the conversation (one that stalls again after its
   lane gave up goes to the archive, so it cannot hold the PR busy), and only
-  the merge or close lets it go. A babysat draft whose Worker went to the
-  archive keeps it as its author: the self-review still runs at each head,
+  the merge or close lets it go, to the archive, where it stays. A babysat
+  draft whose Worker went to the archive keeps it as its author: the self-review still runs at each head,
   and its word restores that Worker. A conversation woken
   after resting past the prompt cache's life (`PROMPT_CACHE_LIFE_MS`, five
   minutes) is compacted first — nobody is at the keyboard to choose — when

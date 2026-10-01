@@ -314,9 +314,10 @@ export const tendOf = async (world: World) => {
         happened.push({ kind: "compacted", session: session.id })
       },
       retire: async (session) => {
-        if (!roster.has(session.id)) throw new Error("That session is not a Worker this context can clean up.")
+        if (!isOnBoard(session.id)) throw new Error(`The session "${session.id}" is not on the board.`)
         happened.push({ kind: "stopped", session: session.id })
         roster.delete(session.id)
+        shelved.add(session.id)
       },
     },
     reports: {
@@ -384,6 +385,7 @@ export const tendOf = async (world: World) => {
     daemonLoses: (session: string) => { lost.add(session) },
     /** The daemon moved this session to the archive after the roster was read. */
     daemonArchives: (session: string) => { shelved.add(session) },
+    isArchived: (session: string) => shelved.has(session),
     /** The daemon refuses the next restore from the archive: the owner's restore hook could not reprovision the clone. */
     daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },

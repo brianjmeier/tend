@@ -1606,6 +1606,7 @@ describe("after a merge", () => {
 		const tend = await standing({ prs: [mine(3129, { isMerged: true, remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
 		await tend.tick();
 		expect(stopped(tend)).toEqual(["sess-a"]);
+		expect(tend.isArchived("sess-a")).toBe(true);
 		expect((await tend.remembered(3129)).session).toBeNull();
 		expect(tend.seen()).toEqual([]);
 	});
@@ -1698,7 +1699,7 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		expect(spoken(tend).filter((event) => event.session === "sess-1" && event.words.includes("Fix PR #9"))).toEqual([]);
 	});
 
-	test("a merged PR lets its conversations go, one in the archive included: nothing is left remembered", async () => {
+	test("a merged PR lets its conversations go, one in the archive included: nothing is left remembered, and the archived one stays where a finished session lives", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075)] });
 		await tend.tick();
 		tend.worker("sess-1", "archived");
@@ -1708,5 +1709,8 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		await tend.tick();
 		await tend.tick();
 		expect((await tend.remembered(3075)).session).toBeNull();
+		expect(tend.seen()).toEqual([]);
+		expect(stopped(tend)).toEqual([]);
+		expect(tend.isArchived("sess-1")).toBe(true);
 	});
 });
