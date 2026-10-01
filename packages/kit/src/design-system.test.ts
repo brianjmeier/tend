@@ -14,6 +14,8 @@ import { join } from "node:path"
 
 import { rulesOf, selectorsOf, specificityOf } from "../../../apps/daemon/src/stations/css-specificity"
 import { AA_CONTRAST, contrastRatio as themeContrastRatio, DIAGRAM_TOKENS, diagramThemeOf, type DiagramTokens } from "./board-diagram-theme"
+import { BOARD_COLORS } from "../../boards/src/board-geometry"
+import { BOARD_PALETTE, BOARD_SELECTION } from "../../boards/src/board-palette"
 import { stylesheet } from "./stylesheet-reading"
 
 const root = new URL("./", import.meta.url).pathname
@@ -149,26 +151,68 @@ test("secondary text remains readable on every solid application surface in both
    graphic on the sheet's paper in both appearances (WCAG 1.4.11, 3:1), or a
    head drawn in it would vanish — and the paper the canvas fills a hollow
    head with is the surface the boxes stand on. */
+const boardBlockOf = (selector: string): string => {
+  const start = stylesheet.indexOf(`${selector} {`)
+  return stylesheet.slice(start, stylesheet.indexOf("\n}", start))
+}
+const BOARD_APPEARANCES = [["light", "@theme"], ["dark", ':root[data-appearance="dark"]']] as const
+const hexIn = (selector: string, name: string): string => {
+  const value = boardBlockOf(selector).match(new RegExp(`--color-${name}: (#[0-9a-f]{6});`))?.[1]
+  if (value === undefined) throw new Error(`Missing ${selector} ${name}`)
+  return value
+}
+
 test("every board colour reads on the board's paper in both appearances, and the paper is the surface", () => {
-  const blockOf = (selector: string): string => {
-    const start = stylesheet.indexOf(`${selector} {`)
-    return stylesheet.slice(start, stylesheet.indexOf("\n}", start))
-  }
-  const BOARD_COLOURS = ["ink", "accent", "green", "amber", "brick", "muted"] as const
-  for (const [appearance, selector] of [["light", "@theme"], ["dark", ':root[data-appearance="dark"]']] as const) {
-    const block = blockOf(selector)
-    const hex = (name: string): string => {
-      const value = block.match(new RegExp(`--color-${name}: (#[0-9a-f]{6});`))?.[1]
-      if (value === undefined) throw new Error(`Missing ${selector} ${name}`)
-      return value
-    }
-    const paper = hex("surface")
-    for (const colour of BOARD_COLOURS) {
-      expect(contrastRatio(hex(colour), paper), `${appearance}: ${colour} on the paper`).toBeGreaterThanOrEqual(3)
+  for (const [appearance, selector] of BOARD_APPEARANCES) {
+    const paper = hexIn(selector, "surface")
+    for (const colour of [...BOARD_COLORS, "selection"]) {
+      expect(contrastRatio(hexIn(selector, `board-${colour}`), paper), `${appearance}: ${colour} on the paper`).toBeGreaterThanOrEqual(3)
     }
   }
   /* The one paper token the board names is the surface. */
   expect(stylesheet).toContain("--color-board-paper: var(--color-surface);")
+})
+
+/* BD-40: a board colour carries a meaning, so no two may be mistaken for
+   each other, and the selection is told from every one of them. Distance is
+   CIE76 ΔE*ab in CIELAB (D65). */
+const labOf = (hex: string): readonly [number, number, number] => {
+  const [r, g, b] = [1, 3, 5].map((offset) => {
+    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116)
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047)
+  const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b)
+  const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+}
+const deltaE = (first: string, second: string): number => {
+  const [l1, a1, b1] = labOf(first)
+  const [l2, a2, b2] = labOf(second)
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2)
+}
+const BOARD_DISTANCE = 20
+
+test("every pair of board colours, and the selection against each, stays apart in both appearances", () => {
+  for (const [appearance, selector] of BOARD_APPEARANCES) {
+    const names = [...BOARD_COLORS, "selection"]
+    for (const [index, first] of names.entries()) {
+      for (const second of names.slice(index + 1)) {
+        const distance = deltaE(hexIn(selector, `board-${first}`), hexIn(selector, `board-${second}`))
+        expect(distance, `${appearance}: ${first} against ${second}`).toBeGreaterThanOrEqual(BOARD_DISTANCE)
+      }
+    }
+  }
+})
+
+test("the stylesheet's board colours are the board palette the agent's image draws", () => {
+  for (const [appearance, selector] of BOARD_APPEARANCES) {
+    for (const colour of BOARD_COLORS) {
+      expect(hexIn(selector, `board-${colour}`), `${appearance} ${colour}`).toBe(BOARD_PALETTE[appearance][colour])
+    }
+    expect(hexIn(selector, "board-selection"), `${appearance} selection`).toBe(BOARD_SELECTION[appearance])
+  }
 })
 
 /* BD-53: a Mermaid diagram wears the sheet's tokens. Ink must read on every

@@ -1,0 +1,55 @@
+{
+  "profile": "desk",
+  "ok": false,
+  "facts": {
+    "light 06-comparison-options": {
+      "box": "rgb(91, 99, 201)",
+      "halo": null,
+      "accent": "none",
+      "amber": "none",
+      "selection": "none"
+    },
+    "light 07-comparison-two-columns": {
+      "box": "rgb(91, 99, 201)",
+      "halo": null,
+      "accent": "none",
+      "amber": "none",
+      "selection": "none"
+    },
+    "dark 06-comparison-options": {
+      "box": "rgb(217, 180, 119)",
+      "halo": null,
+      "accent": "none",
+      "amber": "none",
+      "selection": "none"
+    },
+    "dark 07-comparison-two-columns": {
+      "box": "rgb(217, 180, 119)",
+      "halo": null,
+      "accent": "none",
+      "amber": "none",
+      "selection": "none"
+    }
+  },
+  "failures": [
+    "light 06-comparison-options: the selected accent box keeps its accent stroke",
+    "light 06-comparison-options: the halo wears the selection's colour",
+    "light: accent, amber and the selection differ",
+    "light 07-comparison-two-columns: the selected accent box keeps its accent stroke",
+    "light 07-comparison-two-columns: the halo wears the selection's colour",
+    "light: accent, amber and the selection differ",
+    "dark 06-comparison-options: the selected accent box keeps its accent stroke",
+    "dark 06-comparison-options: the halo wears the selection's colour",
+    "dark: accent, amber and the selection differ",
+    "dark 07-comparison-two-columns: the selected accent box keeps its accent stroke",
+    "dark 07-comparison-two-columns: the halo wears the selection's colour",
+    "dark: accent, amber and the selection differ"
+  ],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-06-comparison-options-light.png",
+    "desk--02-07-comparison-two-columns-light.png",
+    "desk--03-06-comparison-options-dark.png",
+    "desk--04-07-comparison-two-columns-dark.png"
+  ]
+}

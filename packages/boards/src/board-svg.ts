@@ -12,6 +12,7 @@
 import { boardArrowLabel } from "./board-layout"
 import { boardLineDrawing } from "./board-line-ends"
 import { mermaidLabel } from "./board-mermaid"
+import { BOARD_PALETTE, BOARD_SELECTION } from "./board-palette"
 import {
   BOARD_PATH_WIDTH_DEFAULT,
   isBoundedShape,
@@ -41,16 +42,9 @@ const TEXT_LINE = BOARD_TEXT_LINE_OF(TEXT_SIZE_PX.s)
 const TEXT_CHAR = BOARD_LABEL_CHAR_PX
 const FONT = "font-family=\"Helvetica, Arial, sans-serif\" font-size=\"12\""
 const FONT_FAMILY = "font-family=\"Helvetica, Arial, sans-serif\""
-/* The named colours, in ink for a reader that is a model, not an eye: the
-   light palette's hues so the drawing's groups still tell apart. */
-const COLOR_HEX: Record<BoardColor, string> = {
-  ink: "#000",
-  accent: "#2653c5",
-  green: "#386b34",
-  amber: "#75541e",
-  brick: "#a2543f",
-  muted: "#5d5955",
-}
+/* The named colours, in the board's light palette: the canvas's own
+   hues, so the image a model reads wears what the person sees. */
+const COLOR_HEX: Readonly<Record<BoardColor, string>> = BOARD_PALETTE.light
 const inkOf = (shape: BoardShape): string => COLOR_HEX[shape.color ?? "ink"]
 /** The sheet, and what a hollow head is filled with so the shaft does not
  *  show through it: the image's one paper. */
@@ -248,7 +242,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
   }
   const bodies: string[] = []
   const selected = new Set(board.selection ?? [])
-  const drawnInk = (shape: BoardShape): string => (selected.has(shape.id) ? "#3b82f6" : inkOf(shape))
+  const drawnInk = (shape: BoardShape): string => (selected.has(shape.id) ? BOARD_SELECTION.light : inkOf(shape))
   const stroke = (shape: BoardShape) =>
     `stroke="${drawnInk(shape)}" stroke-width="${
       shape.kind === "path" && shape.width !== undefined ? shape.width : BOARD_PATH_WIDTH_DEFAULT

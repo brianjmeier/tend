@@ -1591,7 +1591,7 @@ describe("the Board", () => {
     expect(it.patches[0]?.ops).toEqual([{ op: "set", id: "note", fields: { color: "green" } }])
     /* Painted at once, by name — the tokens resolve it per appearance. */
     expect(view.container.querySelector('[data-shape="note"]')?.getAttribute("data-color")).toBe("green")
-    expect(view.container.querySelector('[data-shape="note"] text')?.getAttribute("class")).toContain("fill-green")
+    expect(view.container.querySelector('[data-shape="note"] text')?.getAttribute("class")).toContain("fill-board-green")
     fireEvent.click(within(island).getByRole("button", { name: "Text size L" }))
     expect(it.patches[1]?.ops).toEqual([{ op: "set", id: "note", fields: { size: "l" } }])
     expect(view.container.querySelector('[data-shape="note"] text')?.getAttribute("style")).toContain("24px")
@@ -1648,7 +1648,7 @@ describe("the Board", () => {
       expect(shaft.getAttribute("stroke-dasharray")).toBe("7.5 5")
       expect(line.querySelector("[data-arrowhead]")?.getAttribute("stroke-dasharray")).toBeNull()
       /* The filled diamond wears the stroke's colour. */
-      expect(query(view, '[data-shape="fd"] [data-arrowhead]')?.getAttribute("class")).toBe("fill-brick")
+      expect(query(view, '[data-shape="fd"] [data-arrowhead]')?.getAttribute("class")).toBe("fill-board-brick")
       expect(query(view, '[data-shape="fd"] line')?.getAttribute("x2")).toBe("84")
       expect(query(view, '[data-shape="fd"] line')?.getAttribute("stroke-dasharray")).toBeNull()
     })
@@ -1806,7 +1806,7 @@ describe("the Board", () => {
     expect(it.patches).toEqual([])
   })
 
-  test("the agent's selection is its own: a dashed outline and its hand-voice signature, never the accent, and no handles", () => {
+  test("the agent's selection is its own: a dashed outline and its hand-voice signature, never the selection's colour, and no handles", () => {
     const it = world()
     const view = render(
       <BoardCanvas
@@ -1817,7 +1817,7 @@ describe("the Board", () => {
     )
     const intake = view.container.querySelector('[data-shape="intake"]')!
     expect(intake.getAttribute("data-selected")).toBe("agent")
-    expect(intake.getAttribute("class")).not.toContain("stroke-accent")
+    expect(intake.getAttribute("class")).toContain("stroke-board-ink")
     expect(intake.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBe("4 4")
     expect(intake.querySelector("[data-ring]")?.getAttribute("class")).toContain("stroke-amber")
     /* The signature is the program that runs the session (h4 'pi · <what>'),
@@ -1828,23 +1828,37 @@ describe("the Board", () => {
     expect(presence.querySelector("[title='pi']")).not.toBeNull()
     expect(presence.textContent).toBe("here")
     expect(view.container.querySelector("[data-handle]")).toBeNull()
-    /* The person's own selection keeps the accent and its handles. */
+    /* The person's own selection wears the selection's halo and its handles. */
     view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"], selectedBy: "user" } })} resolveSession={it.resolveSession} />)
-    expect(view.container.querySelector('[data-shape="intake"]')?.getAttribute("class")).toContain("stroke-accent")
+    expect(view.container.querySelector('[data-shape="intake"] [data-ring]')?.getAttribute("class")).toContain("stroke-board-selection")
     expect(view.container.querySelector("[data-presence]")).toBeNull()
     expect(view.container.querySelectorAll("[data-handle]:not([data-hit])")).toHaveLength(4)
   })
 
-  test("every selected kind wears the accent: boxes their stroke, the rest a ring; a multi-selection a dashed box with handles", () => {
+  test("every selected kind wears the selection's halo over its own colour; a multi-selection a dashed box with handles, all in the selection's colour", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake", "note", "free", "scribble"] } })} />)
-    expect(view.container.querySelector('[data-shape="intake"]')?.getAttribute("class")).toContain("stroke-accent")
+    expect(view.container.querySelector('[data-shape="intake"]')?.getAttribute("class")).toContain("stroke-board-ink")
     expect(view.container.querySelector('[data-shape="intake"] rect')?.getAttribute("class")).toContain("fill-surface")
-    for (const id of ["note", "free", "scribble"]) {
-      expect(view.container.querySelector(`[data-shape="${id}"] [data-ring]`)).not.toBeNull()
+    for (const id of ["intake", "note", "free", "scribble"]) {
+      expect(view.container.querySelector(`[data-shape="${id}"] [data-ring]`)?.getAttribute("class")).toContain("stroke-board-selection")
     }
-    expect(view.container.querySelector("[data-group-box]")).not.toBeNull()
-    expect(view.container.querySelectorAll("[data-handle]:not([data-hit])")).toHaveLength(4)
+    expect(view.container.querySelector("[data-group-box]")?.getAttribute("class")).toContain("stroke-board-selection")
+    const handles = [...view.container.querySelectorAll("[data-handle]:not([data-hit])")]
+    expect(handles).toHaveLength(4)
+    for (const handle of handles) expect(handle.getAttribute("class")).toContain("stroke-board-selection")
+  })
+
+  test("a selected accent box keeps its accent stroke and gains the selection's halo (BD-40)", () => {
+    const it = world()
+    const accented = { ...board, shapes: [{ id: "intake", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "intake", color: "accent" as const }, ...board.shapes.slice(1)], selection: ["intake"] }
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: accented })} />)
+    const intake = view.container.querySelector('[data-shape="intake"]')!
+    expect(intake.getAttribute("data-selected")).toBe("true")
+    expect(intake.getAttribute("class")).toContain("stroke-board-accent")
+    expect(intake.getAttribute("class")).not.toContain("stroke-board-selection")
+    expect(intake.querySelector("[data-ring]")?.getAttribute("class")).toContain("stroke-board-selection")
+    expect(intake.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBeNull()
   })
 
   test("the boards island carried to the window's edge shows the 'new window' zone and leaves for a window under the cursor", () => {
@@ -2819,7 +2833,7 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
       const [halo, ...more] = halos(svg)
       expect(more).toEqual([])
       expect(halo!.getAttribute("data-bind-target")).toBe("deliver")
-      expect(halo!.getAttribute("class")).toContain("stroke-accent")
+      expect(halo!.getAttribute("class")).toContain("stroke-board-selection")
       expect(halo!.getAttribute("class")).toContain("fill-none")
       expect(numberOf(halo!, "stroke-width") * scale).toBeCloseTo(2, 6)
       /* The stroke's inner edge stands 3 screen px outside the rim. */

@@ -55,12 +55,12 @@ export type SwatchName = "ink" | "accent" | "green" | "amber" | "red" | "faint"
 export const SWATCHES: readonly SwatchName[] = ["ink", "accent", "green", "amber", "red", "faint"]
 
 const SWATCH_BG: Readonly<Record<SwatchName, string>> = {
-  ink: "bg-ink",
-  accent: "bg-accent",
-  green: "bg-green",
-  amber: "bg-amber",
-  red: "bg-red",
-  faint: "bg-faint",
+  ink: "bg-board-ink",
+  accent: "bg-board-accent",
+  green: "bg-board-green",
+  amber: "bg-board-amber",
+  red: "bg-board-brick",
+  faint: "bg-board-muted",
 }
 
 export function IslandSwatch({

@@ -260,20 +260,20 @@ const LABEL_LINE_PX = LINE_OF(TEXT_SIZE_PX.s)
  *  tokens. The palette's current one is what the next shape takes. */
 export const BOARD_COLORS: readonly BoardColor[] = ["ink", "accent", "green", "amber", "brick", "muted"]
 const STROKE_OF: Record<BoardColor, string> = {
-  ink: "stroke-ink",
-  accent: "stroke-accent",
-  green: "stroke-green",
-  amber: "stroke-amber",
-  brick: "stroke-brick",
-  muted: "stroke-muted",
+  ink: "stroke-board-ink",
+  accent: "stroke-board-accent",
+  green: "stroke-board-green",
+  amber: "stroke-board-amber",
+  brick: "stroke-board-brick",
+  muted: "stroke-board-muted",
 }
 const FILL_OF: Record<BoardColor, string> = {
-  ink: "fill-ink",
-  accent: "fill-accent",
-  green: "fill-green",
-  amber: "fill-amber",
-  brick: "fill-brick",
-  muted: "fill-muted",
+  ink: "fill-board-ink",
+  accent: "fill-board-accent",
+  green: "fill-board-green",
+  amber: "fill-board-amber",
+  brick: "fill-board-brick",
+  muted: "fill-board-muted",
 }
 const colorOf = (shape: BoardShape): BoardColor => shape.color ?? "ink"
 
@@ -1117,13 +1117,13 @@ const FileCard = ({
   )
 }
 
-/** The outline a selected shape without an interior wears: its extent,
- *  4 screen px out, rounded — the accent ring; the agent's is dashed
- *  amber (h4 presence). */
+/** The halo a selected shape wears over its own colour: its extent,
+ *  4 screen px out, rounded, in the selection's colour; the agent's is
+ *  dashed amber (h4 presence). */
 const SelectionRing = ({ box, pad, presence }: { readonly box: Box; readonly pad: number; readonly presence: boolean }) => (
   <rect
     data-ring=""
-    className={presence ? "fill-none stroke-amber stroke-[1.5]" : "fill-none stroke-accent stroke-[1.5]"}
+    className={presence ? "fill-none stroke-amber stroke-[1.5]" : "fill-none stroke-board-selection stroke-[1.5]"}
     x={box.x - pad}
     y={box.y - pad}
     width={box.w + pad * 2}
@@ -1234,9 +1234,7 @@ const Shape = memo(({
   const { byId } = painted
   const onOpen = onOpenLinked === undefined ? undefined : (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => onOpenLinked(shape, linkOpeningOf(event))
   const color = colorOf(shape)
-  /* Drawn: 1.5px ink strokes; a selected box wears the accent at the same
-     weight (gen_board.py sel). */
-  const stroke = selected && !presence ? "stroke-accent" : STROKE_OF[color]
+  const stroke = STROKE_OF[color]
   const fill = FILL_OF[color]
   const common = {
     ...(preview ? { "data-preview": shape.kind } : { "data-shape": shape.id }),
@@ -1275,7 +1273,7 @@ const Shape = memo(({
               points={`${cx},${shape.y} ${shape.x + shape.w},${cy} ${cx},${shape.y + shape.h} ${shape.x},${cy}`}
             />
           )}
-          {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
+          {selected ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence={presence} /> : null}
           {glance === undefined ? (
             <Label x={cx} y={cy} lines={editing ? [] : label} fill={fill} />
           ) : (
@@ -1342,7 +1340,7 @@ const Shape = memo(({
               {...dash}
             />
           )}
-          <LineHeads id={shape.id} drawing={drawing} fill={selected && !presence ? "fill-accent" : fill} />
+          <LineHeads id={shape.id} drawing={drawing} fill={fill} />
           {!shape.text || label.leader === undefined ? null : <line x1={label.leader.from.x} y1={label.leader.from.y} x2={label.leader.to.x} y2={label.leader.to.y} className="stroke-muted stroke-[0.75]" strokeDasharray="2 3" />}
           <Label x={label.x} y={label.y} lines={!editing && shape.text ? label.lines : []} fill={fill} halo />
           {glance === undefined ? null : (
@@ -1372,9 +1370,9 @@ const Shape = memo(({
         {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
       </g>
     case "file":
-      /* A card wears the accent stroke when selected like a box does, and
-         the agent's dashed ring when the hand is its (h4 presence). It
-         opens what it names, the way a linked card opens its session. */
+      /* A card wears the selection's halo like a box does, dashed when the
+         hand is the agent's (h4 presence). It opens what it names, the way
+         a linked card opens its session. */
       return (
         <g
           {...common}
@@ -1384,12 +1382,12 @@ const Shape = memo(({
           )}
         >
           <FileCard shape={shape} fill={fill} reach={reach} />
-          {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
+          {selected ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence={presence} /> : null}
         </g>
       )
     case "mermaid":
-      /* A diagram wears its box's stroke like a box does — the accent when
-         selected, the agent's dashed ring when the hand is its — and draws
+      /* A diagram wears the selection's halo like a box does — dashed when
+         the hand is the agent's — and draws
          Mermaid's drawing inside from the canvas's cache (BD-53). Without a
          surface (a preview drawn with none) it is its box alone. */
       return (
@@ -1399,7 +1397,7 @@ const Shape = memo(({
           ) : (
             <MermaidFace shape={shape} surface={diagram} />
           )}
-          {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
+          {selected ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence={presence} /> : null}
           {glance === undefined ? null : (
             <GlanceMark
               shapeId={shape.id}
@@ -1578,7 +1576,7 @@ const BindTarget = ({ shape, extent, route, label, scale }: { readonly shape: Bo
   const out = (BIND_GAP_PX + BIND_HALO_PX / 2) / scale
   const common = {
     "data-bind-target": shape.id,
-    className: "pointer-events-none fill-none stroke-accent",
+    className: "pointer-events-none fill-none stroke-board-selection",
     strokeWidth: width,
   }
   if (shape.kind === "arrow" || shape.kind === "line" || shape.kind === "path") {
@@ -1594,7 +1592,7 @@ const BindTarget = ({ shape, extent, route, label, scale }: { readonly shape: Bo
             ))}
           </mask>
         </defs>
-        <g data-bind-target={shape.id} className="pointer-events-none fill-none stroke-accent">
+        <g data-bind-target={shape.id} className="pointer-events-none fill-none stroke-board-selection">
           <g mask={`url(#${maskId})`}>
             {halo.parts.map((points, index) => (
               <polyline key={index} points={points} strokeWidth={halo.ringWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -3638,7 +3636,7 @@ export function BoardCanvas({
               <line
                 key={guide.axis}
                 data-snap-guide={guide.axis}
-                className="pointer-events-none stroke-accent"
+                className="pointer-events-none stroke-board-selection"
                 strokeWidth={1 / camera.scale}
                 {...(guide.axis === "x"
                   ? { x1: guide.at, x2: guide.at, y1: guide.from, y2: guide.to }
@@ -3648,7 +3646,7 @@ export function BoardCanvas({
             {marquee === undefined ? null : (
               <rect
                 data-marquee=""
-                className="pointer-events-none fill-selection stroke-accent stroke-1"
+                className="pointer-events-none fill-board-selection/15 stroke-board-selection stroke-1"
                 strokeDasharray="4 3"
                 x={marquee.x}
                 y={marquee.y}
@@ -3659,7 +3657,7 @@ export function BoardCanvas({
             {groupBox === undefined || gesture.kind !== "idle" || agentSelection !== undefined ? null : (
               <rect
                 data-group-box=""
-                className="pointer-events-none fill-none stroke-accent stroke-1"
+                className="pointer-events-none fill-none stroke-board-selection stroke-1"
                 strokeDasharray="4 3"
                 x={groupBox.x}
                 y={groupBox.y}
@@ -3673,7 +3671,7 @@ export function BoardCanvas({
                   <rect
                     key={corner}
                     data-handle={corner}
-                    className={`fill-surface stroke-accent stroke-[1.5] ${cornerCursor(corner as Corner)}`}
+                    className={`fill-surface stroke-board-selection stroke-[1.5] ${cornerCursor(corner as Corner)}`}
                     x={point.x - handleSize}
                     y={point.y - handleSize}
                     width={handleSize * 2}
@@ -3689,7 +3687,7 @@ export function BoardCanvas({
                   <rect
                     key={index}
                     data-waypoint={index}
-                    className="cursor-move fill-surface stroke-accent stroke-[1.5]"
+                    className="cursor-move fill-surface stroke-board-selection stroke-[1.5]"
                     x={point.x - handleSize}
                     y={point.y - handleSize}
                     width={handleSize * 2}
@@ -3705,7 +3703,7 @@ export function BoardCanvas({
                   <circle
                     key={end}
                     data-endpoint={end}
-                    className="cursor-move fill-surface stroke-accent stroke-[1.5]"
+                    className="cursor-move fill-surface stroke-board-selection stroke-[1.5]"
                     cx={point.x}
                     cy={point.y}
                     r={handleSize}

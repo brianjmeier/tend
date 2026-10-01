@@ -1,0 +1,42 @@
+{
+  "profile": "desk",
+  "ok": true,
+  "facts": {
+    "light 06-comparison-options": {
+      "box": "rgb(91, 99, 201)",
+      "halo": "rgb(10, 135, 184)",
+      "accent": "rgb(91, 99, 201)",
+      "amber": "rgb(160, 107, 13)",
+      "selection": "rgb(10, 135, 184)"
+    },
+    "light 07-comparison-two-columns": {
+      "box": "rgb(91, 99, 201)",
+      "halo": "rgb(10, 135, 184)",
+      "accent": "rgb(91, 99, 201)",
+      "amber": "rgb(160, 107, 13)",
+      "selection": "rgb(10, 135, 184)"
+    },
+    "dark 06-comparison-options": {
+      "box": "rgb(163, 169, 242)",
+      "halo": "rgb(63, 196, 230)",
+      "accent": "rgb(163, 169, 242)",
+      "amber": "rgb(224, 187, 102)",
+      "selection": "rgb(63, 196, 230)"
+    },
+    "dark 07-comparison-two-columns": {
+      "box": "rgb(163, 169, 242)",
+      "halo": "rgb(63, 196, 230)",
+      "accent": "rgb(163, 169, 242)",
+      "amber": "rgb(224, 187, 102)",
+      "selection": "rgb(63, 196, 230)"
+    }
+  },
+  "failures": [],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-06-comparison-options-light.png",
+    "desk--02-07-comparison-two-columns-light.png",
+    "desk--03-06-comparison-options-dark.png",
+    "desk--04-07-comparison-two-columns-dark.png"
+  ]
+}

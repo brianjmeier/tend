@@ -32,11 +32,12 @@ handles) rather than by recolouring the stroke.
 
 ## Acceptance criteria
 
-- [ ] Every pair of board colours differs in hue by at least 30° (or ΔE ≥ 20) in both themes and meets
+- [x] Every pair of board colours differs in hue by at least 30° (or ΔE ≥ 20) in both themes and meets
   contrast on the sheet. Proof: `design-system.test.ts`.
-- [ ] A selected accent box keeps its accent stroke and gains the selection halo. Proof: `BoardCanvas.test.tsx`.
-- [ ] `docs/design-system.md` names the board tokens. Proof: the diff.
-- [ ] Visual proof: fixtures 06 and 07 on desk in light and dark.
+- [x] A selected accent box keeps its accent stroke and gains the selection halo. Proof: `BoardCanvas.test.tsx`.
+- [x] `docs/design-system.md` names the board tokens. Proof: the diff.
+- [x] Visual proof: fixtures 06 and 07 on desk in light and dark. Proof: `tooling/visual/board-scenarios/bd40-colours.ts`,
+  [before](../evidence/BD-40/before/) and [after](../evidence/BD-40/after/).
 
 ## Scope and non-goals
 
@@ -56,3 +57,5 @@ The implementer picks the dark hues within the test's bounds; tokens are one pla
 2026-09-23 — Filed from the 2026-09-23 board audit (see the spec's Evidence section).
 
 2026-09-23 — Revised after the spec review. Moved from P2 to P1 and ordered before BD-19, because the hover ring and the bind-target halo need its selection token.
+
+2026-10-01 — Built on `claude/bd40-distinct-board-colours`. The board has its own tokens (`--color-board-*` and `--color-board-selection`, the same values in `packages/boards/src/board-palette.ts`, which the agent's image draws in light); the app accent is untouched. Dark board accent moves to indigo #a3a9f2 and dark board muted to #909099; every pair, the selection included, is at least ΔE 20 (CIE76) apart in both appearances and 3:1 on the paper. A selected shape keeps its colour and gains the selection's halo; handles, marquee, group box, snap guides and the bind-target halo wear the selection's colour. The agent's dashed presence ring stays amber.

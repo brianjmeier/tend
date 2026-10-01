@@ -106,6 +106,16 @@
   --color-selected: rgb(26 26 28 / 6%);
   /* The sheet's brick — a board colour beside ink · accent · green · amber. */
   --color-brick: #a2543f;
+  /* The board's own colours (BD-40), apart from each other in both
+     appearances, and the selection's, which no board colour wears.
+     packages/boards/src/board-palette.ts holds the same values. */
+  --color-board-ink: #1a1a1c;
+  --color-board-accent: #5b63c9;
+  --color-board-green: #387f4b;
+  --color-board-amber: #a06b0d;
+  --color-board-brick: #a2543f;
+  --color-board-muted: #6a6a72;
+  --color-board-selection: #0a87b8;
   /* Derived roles: the text selection wash and the scrim under a menu
      sheet or a dialog. */
   --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
@@ -324,6 +334,13 @@
   --color-hover: rgb(255 255 255 / 7%);
   --color-selected: rgb(255 255 255 / 11%);
   --color-brick: #d99a7c;
+  --color-board-ink: #f2f2f4;
+  --color-board-accent: #a3a9f2;
+  --color-board-green: #7fca8f;
+  --color-board-amber: #e0bb66;
+  --color-board-brick: #d99a7c;
+  --color-board-muted: #909099;
+  --color-board-selection: #3fc4e6;
   --color-scrim: rgb(0 0 0 / 42%);
   --shadow-card: none;
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 11%);
