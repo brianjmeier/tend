@@ -1,21 +1,9 @@
-import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
-import { rm as removeTemporaryDirectory } from "node:fs/promises"
-
-const createdTemporaryDirectories: string[] = []
-const mkdtemp = async (prefix: string): Promise<string> => {
-  const directory = await createTemporaryDirectory(prefix)
-  createdTemporaryDirectories.push(directory)
-  return directory
-}
-
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
-import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
@@ -26,6 +14,7 @@ import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
 import type { StationRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
+import { temporaryDirectories } from "../test-support/temporary-directories"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import {
   TEND_TOOL_DEFINITIONS,
@@ -53,8 +42,10 @@ const quietTerminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 
+const directories = temporaryDirectories()
+
 const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> = {}, grants = false) => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-procedures-"))
+  const directory = await directories.create("tend-procedures-")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
@@ -1520,8 +1511,4 @@ describe("connections.rearm", () => {
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })
-})
-
-removeTemporaryDirectoriesAfterAll(async () => {
-  await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })
