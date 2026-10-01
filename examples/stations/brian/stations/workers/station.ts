@@ -29,7 +29,7 @@ import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-req
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { answerTidy, isConfirmed, TIDY, type ConfirmedKind, type Tidy, type TidyProposal, type TidyResult } from "./lib/tidy-requests";
 import { messageOf } from "./lib/errors";
-import { agentSessionOf, callerOf, originOf, type Caller } from "./lib/caller";
+import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
 import { createManagedCommandRunner } from "./lib/managed-command";
@@ -433,9 +433,9 @@ export const createWorkersStation = (
 	   archive is direct — the same one path, this station's hook and all. */
 	const archiveWorker = async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => {
 		const named = await workerNamed(input);
-		if (named === null) return workerController.archive(tend, ctx, input, originOf(ctx.caller));
+		if (named === null) return workerController.archive(tend, ctx, input, originOf(handOf(ctx.caller, ctx.sessions)));
 		for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, sessionId);
-		return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(ctx.caller));
+		return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(handOf(ctx.caller, ctx.sessions)));
 	};
 	/* Tend's Delete, reachable as an action: a Worker's record goes, live
 	   or archived, and the removal hook takes its clone with it, local work
@@ -637,10 +637,11 @@ export const createWorkersStation = (
 			},
 			babysit: {
 				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
+				delegable: true,
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
 					if (login === undefined) throw new Error(LOGIN_NOT_CONFIGURED);
-					const babysitter = babysitterOf(callerOf(ctx.caller), input.sessionId);
+					const babysitter = babysitterOf(handOf(ctx.caller, ctx.sessions), input.sessionId);
 					/* The handoff is a request to PRs, durable before the action answers. */
 					const accepted = await babysitting.request(tend, ctx, input.pr, babysitter);
 					/* The session wears the PR it opened from here on (the ruling:
@@ -699,6 +700,7 @@ export const createWorkersStation = (
 				description:
 					"Archive a Worker that has reported and returned, preserving its record and mail. Its Tend-managed clone is removed unless it holds work nothing else does (edits, unpushed commits, stashes, ignored files that are not build output); then the clone stays with the archived record until it is restored or deleted. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board.",
 				input: archiveInput,
+				delegable: true,
 				run: archiveWorker,
 			}),
 			delete: reconciling({

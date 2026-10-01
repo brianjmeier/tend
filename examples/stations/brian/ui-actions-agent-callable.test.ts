@@ -3,9 +3,14 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import type { ActionSection, StationConfig } from "tend"
 
+import { createDayContext } from "./contexts/day/context"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./contexts/day/example-settings"
+import { createWorkflowProfile } from "./contexts/day/lib/workflow-profile"
+import { daySettingsOf } from "./contexts/day/settings"
+
 /* Brian, 2026-10-01: everything a station's UI can do, an agent can do — once
-   the person grants it. Day joins this table once its own actions are exposed. */
-const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells"] as const
+   the person grants it. */
+const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "day"] as const
 
 type Station = (typeof STATIONS)[number]
 type Reasons = Readonly<Record<string, string>>
@@ -21,37 +26,22 @@ const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	retrospective: {},
 	tunnels: {},
 	shells: {},
+	day: {},
 }
 
 /** A UI action whose own code refuses every agent, by ruling. */
 const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	backlog: {},
-	prs: { push: "only the person's Push releases a fix held for their eyes (ADR fix approval)" },
+	prs: {},
 	workers: {},
 	retrospective: {},
 	tunnels: {},
 	shells: {},
-}
-
-/** Station-local UI actions the station's own Workers hold through session
- *  grants: `user` + `delegable` would take them from those Workers, and `all`
- *  meets station code that refuses a foreign agent. Open for Brian's ruling. */
-const AWAITING_RULING: Readonly<Record<Station, Reasons>> = {
-	backlog: {},
-	prs: {},
-	workers: {
-		archive: "a Worker archives its own children; archive is destructive, so never all",
-		fileWorker: "a Worker files itself and its delegates; folder-access refuses a foreign agent",
-		newFolder: "anyone here makes a folder; a foreign agent is refused nothing but cannot reach it",
-		renameFolder: "the folders are the person's; folder-access refuses any agent but a steward",
-		removeFolder: "the folders are the person's; removal is a deletion, so never all",
-		sortFolder: "the folders are the person's; folder-access refuses any agent but a steward",
-		groupWorkers: "the folders are the person's; folder-access refuses any agent but a steward",
-		babysit: "moves the calling Worker's session into PRs",
+	day: {
+		beginCalendarAuthorization: "a calendar connection is the person's own Google sign-in",
+		completeCalendarAuthorization: "a calendar connection is the person's own Google sign-in",
+		allowAssistant: "it decides what an agent holds: grant authority is never delegated (grants ADR, one action seam ADR)",
 	},
-	retrospective: {},
-	tunnels: {},
-	shells: {},
 }
 
 const tsx = new Bun.Transpiler({ loader: "tsx" })
@@ -81,8 +71,12 @@ const viewSources = (station: Station): string[] => {
 const isSpelled = (source: string, name: string): boolean =>
 	[`"${name}"`, `'${name}'`, `\`${name}\``].some((quoted) => source.includes(quoted))
 
+/** Day's shipped entry reads its settings file; the gate builds it as its own tests do. */
+const dayConfig = (): StationConfig =>
+	createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid" }, {}), { assistant: true }) as unknown as StationConfig
+
 const configOf = async (station: Station): Promise<StationConfig> =>
-	(await import(`./stations/${station}/tend.station.ts`)).default as StationConfig
+	station === "day" ? dayConfig() : (await import(`./stations/${station}/tend.station.ts`)).default as StationConfig
 
 /** The actions the person reaches: titled ones (⌘K, the +) and every one the view spells. */
 const uiActionsOf = async (station: Station): Promise<string[]> => {
@@ -99,8 +93,7 @@ const isAgentCallable = (action: ActionSection<unknown, unknown>): boolean =>
 for (const station of STATIONS) describe(station, () => {
 	test("every action its UI dispatches is agent-callable by a grant", async () => {
 		const actions = (await configOf(station)).actions ?? {}
-		const held = { ...PERSON_ONLY[station], ...AWAITING_RULING[station] }
-		const uncallable = (await uiActionsOf(station)).filter((name) => !isAgentCallable(actions[name]!) && held[name] === undefined)
+		const uncallable = (await uiActionsOf(station)).filter((name) => !isAgentCallable(actions[name]!) && PERSON_ONLY[station][name] === undefined)
 		expect(uncallable).toEqual([])
 	})
 
@@ -113,7 +106,7 @@ for (const station of STATIONS) describe(station, () => {
 	test("every exemption names an action the UI dispatches that is still not agent-callable", async () => {
 		const actions = (await configOf(station)).actions ?? {}
 		const ui = await uiActionsOf(station)
-		const exempt = [...Object.keys(PERSON_ONLY[station]), ...Object.keys(AWAITING_RULING[station])]
+		const exempt = Object.keys(PERSON_ONLY[station])
 		expect(exempt.filter((name) => !ui.includes(name) || isAgentCallable(actions[name]!))).toEqual([])
 		const sources = viewSources(station).map((file) => readFileSync(file, "utf8"))
 		const unspelled = Object.keys(NOT_A_DISPATCH[station]).filter((name) => actions[name] === undefined || sources.every((source) => !isSpelled(source, name)))

@@ -134,7 +134,7 @@ export function CloseConfirm({ row, controls, onDone }: { readonly row: Row; rea
 			danger
 			onCancel={onDone}
 			onConfirm={() => {
-				controls.run(verbKey(verb, row.number), verb.action, verb.input);
+				controls.run(verbKey(verb, row.number), verb.action, { ...verb.input, confirmed: true });
 				onDone();
 			}}
 		>

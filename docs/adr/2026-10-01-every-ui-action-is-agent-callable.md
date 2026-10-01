@@ -107,7 +107,7 @@ Resource `@action` means operation-only.
 | cancel-land / clear-land | Withdraw a land / clear an ended one | user → user + delegable | @action | — |
 | fixing / reviewing | Lane autonomy switches | user → user + delegable | @action | — |
 | refresh | Read GitHub again | user → user + delegable | @action | — |
-| **push** | Release a fix held for the person's eyes | **user (unchanged)**: its code refuses every agent, by the ADR-fix approval ruling | — | — |
+| push | Release a fix held for the person's eyes | user → user + delegable (expose-pass answer 2, DAY-05): held by nobody until a station grants it; a granted agent is the person's hand, PRs' own workers still refused | @action | — |
 | report, babysit, claudeCode, board* | Agent-side verbs, not dispatched by the page | unchanged | — | — |
 
 ### Workers
@@ -118,7 +118,7 @@ Resource `@action` means operation-only.
 | folders | Read the folders and who is filed where (⌘K "Folders") | context → all (a read) | @action | — |
 | clones | Inspect managed clones | user → user + delegable | @action | — |
 | stopTree | Stop one Worker tree's background work | user → user + delegable | @action | — |
-| cleanUp | Archive a done Worker and delete its clone | user → user + delegable | @action | — (the page presses it without a dialog) |
+| cleanUp | Archive a done Worker and delete its clone | user → user + delegable | @action | `confirmed` (expose-pass answer 3, DAY-05: the page asks first) |
 | deleteClone | Permanently delete an archived Worker's clone | user → user + delegable | @action | `confirmDelete` (already required for everyone) |
 | confirmTidy | Do one of Day's tidy proposals (fresh session, archive, delete clone) | user → user + delegable | @action | — |
 | dismissTidy | Let one of Day's tidy proposals go | user → user + delegable | @action | — |
@@ -126,7 +126,8 @@ Resource `@action` means operation-only.
 | filesList, filesStatus, filesIndex, filesGrep, filesSymbols, filesRead, filesSave, filesComplete | The pairing desk over a Worker's workspace | user → user + delegable | @action | — |
 | answer | Answer an ask or dialog | user + delegable (unchanged) | sessionId | — |
 | readWorkerTranscript, replyToWorker | A double's reach | user + delegable (unchanged) | workerId | — |
-| **archive, fileWorker, newFolder, renameFolder, removeFolder, sortFolder, groupWorkers, promote, models, babysit** | Context-local actions the page dispatches and the station's own Workers hold through session grants | **context (unchanged; awaiting ruling, see below)** | — | — |
+| archive, fileWorker, newFolder, renameFolder, removeFolder, sortFolder, groupWorkers, promote, models, babysit | Context-local actions the page dispatches and the station's own Workers hold through session grants | context → context + delegable (expose-pass answer 1, DAY-05): own Workers keep their route; another station's agent needs a user grant and is the person's hand | @action | — |
+| contextSource, replaceContext, landReplacement | A station's source replaced in place, behind the person's press | context → context + delegable (DAY-05: the Day assistant's replacement tool) | @action | — |
 | orderFolders, done, message, inspect, logs, cancel, wait, retry, clearSettled, monitors, workflow and replacement verbs, filesMoved, filesReveal, board* | Agent-side verbs, not dispatched by the page | unchanged | — | — |
 
 ### Retrospective, Tunnels, Shells
@@ -140,9 +141,16 @@ Resource `@action` means operation-only.
 | shells · open-shell | Open a login shell (the +) | context → user + delegable (Shells has no agents of its own) | @action | — |
 | retrospective · report | The retrospective worker's report | unchanged | — | — |
 
-Day is not in this table. Its own actions are exposed in a separate pass.
+Day's own actions are exposed in DAY-05: every `access: "user"` press is
+`delegable`, except Connect / Finish Google Calendar (the person's own
+sign-in) and What the assistant may do (`allowAssistant`: it decides what an
+agent holds, and grant authority is never delegated).
 
 ## Open questions for Brian
+
+Answered on 2026-10-01 (the expose-pass answers) and built in DAY-05, see
+[one action seam](2026-10-01-one-action-seam.md): 1 by the core change, 2 by
+exposing Push, 4 by asking on the page and requiring `confirm`.
 
 1. **Context-local presses held by the station's own Workers.** These are
    Workers' archive, folder verbs, promote, models and babysit. Making one

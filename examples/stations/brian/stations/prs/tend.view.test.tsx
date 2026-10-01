@@ -295,7 +295,7 @@ describe("the Pull requests page", () => {
 		openMenu(within(green).getByRole("button", { name: "More on #3080" }));
 		fireEvent.click(view.getByRole("menuitem", { name: "Close pull request" }));
 		fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Close pull request" }));
-		await waitFor(() => expect(calls).toEqual([{ action: "close", input: { pr: 3080 } }]));
+		await waitFor(() => expect(calls).toEqual([{ action: "close", input: { pr: 3080, confirmed: true } }]));
 		expect(view.queryByRole("alertdialog")).toBeNull();
 	});
 

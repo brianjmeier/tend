@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { delegatedBy, mayFile, mayShape, refuse, type FilingWorker } from "./folder-access";
+import { handOf } from "../lib/caller";
 
 /* A head with a child and a grandchild, and one Worker of nobody's. */
 const WORKERS: readonly FilingWorker[] = [
@@ -77,3 +78,12 @@ describe("who may change the shelf", () => {
 		expect(mayShape({ caller: agent("s-rank"), workers: WORKERS, steward: (worker) => worker.slot === "rank" }).ok).toBe(true);
 	});
 });
+
+const ownSessions = [{ id: "own-worker" }]
+const shelfWorkers = [{ slot: "w-1", sessionId: "own-worker", supervisor: null }, { slot: "w-2", sessionId: "other", supervisor: null }]
+
+test("Workers' folders: a granted agent files and shapes as the person would; the station's own Worker keeps its own rule", () => {
+  expect(mayShape({ caller: handOf({ kind: "agent", sessionId: "day-assistant" }, ownSessions), workers: shelfWorkers })).toEqual({ ok: true })
+  expect(mayFile({ caller: handOf({ kind: "agent", sessionId: "day-assistant" }, ownSessions), slot: "w-2", workers: shelfWorkers })).toEqual({ ok: true })
+  expect(mayFile({ caller: handOf({ kind: "agent", sessionId: "own-worker" }, ownSessions), slot: "w-2", workers: shelfWorkers }).ok).toBe(false)
+})

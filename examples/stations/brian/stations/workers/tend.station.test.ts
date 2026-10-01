@@ -868,9 +868,10 @@ test("the shelf's verbs keep the access they had before Day, with no granted twi
   const { station } = await fixture()
   const actions = station.actions ?? {}
   for (const name of ["grantedFolders", "grantedFileWorker", "grantedNewFolder"]) expect(actions[name]).toBeUndefined()
-  for (const name of ["groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "orderFolders", "sortFolder"]) {
-    expect([name, actions[name]?.access, actions[name]?.delegable]).toEqual([name, "station", undefined])
+  for (const name of ["groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "sortFolder"]) {
+    expect([name, actions[name]?.access, actions[name]?.delegable]).toEqual([name, "station", true])
   }
+  expect([actions.orderFolders?.access, actions.orderFolders?.delegable]).toEqual(["context", undefined])
   expect(actions.confirmTidy).toMatchObject({ access: "user", delegable: true })
   expect(actions.dismissTidy).toMatchObject({ access: "user", delegable: true })
 })

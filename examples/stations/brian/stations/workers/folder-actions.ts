@@ -11,6 +11,7 @@ import {
 } from "./action-inputs";
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./folders/folder-access";
+import { handOf } from "./lib/caller";
 import { createFolderId, type FolderStore } from "./folders/worker-folders-store";
 import {
 	addFolder,
@@ -97,7 +98,7 @@ export const folderActions = ({
 		ctx: ActionProps,
 		change: (record: FolderRecord) => FolderRecord,
 	): Promise<FolderRecord> => {
-		refuse(mayShape({ caller: ctx.caller, workers: await filingWorkers(), steward }));
+		refuse(mayShape({ caller: handOf(ctx.caller, ctx.sessions), workers: await filingWorkers(), steward }));
 		const record = await folders.update(change);
 		await redrawn(tend, ctx);
 		return record;
@@ -158,6 +159,7 @@ export const folderActions = ({
 				"Choose how the Workers page groups its rows. The sidebar files its rows the same way, so this is one choice for both.",
 			input: groupWorkersInput,
 			access: "station",
+			delegable: true,
 			run: (tend, input: InferActionInput<typeof groupWorkersInput>, ctx) =>
 				reshelve(tend, ctx, (held) => groupWorkersBy(held, input.by)).then(() => ({ by: input.by })),
 		},
@@ -166,10 +168,11 @@ export const folderActions = ({
 				"File a Worker in a folder — the page's grouping, and the sidebar's. Keep house: put each Worker you delegate in the folder for the work it belongs to, and put yourself where you belong. You may file yourself and any Worker you delegated; the folders themselves are the person's. Naming `before` places it above that Worker and puts the folder on Manual order.",
 			input: fileWorkerInput,
 			access: "station",
+			delegable: true,
 			run: async (_tend, input: InferActionInput<typeof fileWorkerInput>, ctx) => {
 				const workers = await filingWorkers();
 				const slot = slotOf(workers, input.workerId);
-				refuse(mayFile({ caller: ctx.caller, slot, workers, steward }));
+				refuse(mayFile({ caller: handOf(ctx.caller, ctx.sessions), slot, workers, steward }));
 				const record = await folders.update((held) =>
 					fileWorker(held, slot, input.folder ?? null, ...(input.before === undefined ? [] : [slotOf(workers, input.before)])),
 				);
@@ -182,6 +185,7 @@ export const folderActions = ({
 			input: newFolderInput,
 			title: "New folder…",
 			access: "station",
+			delegable: true,
 			run: async (_tend, input: InferActionInput<typeof newFolderInput>) => {
 				let made: { id: string; label: string } | undefined;
 				await folders.update((held) => {
@@ -196,6 +200,7 @@ export const folderActions = ({
 			description: "Rename a folder.",
 			input: renameFolderInput,
 			access: "station",
+			delegable: true,
 			run: (tend, input: InferActionInput<typeof renameFolderInput>, ctx) =>
 				reshelve(tend, ctx, (held) => renameFolder(held, input.folder, input.label)).then(() => ({ folder: input.folder })),
 		},
@@ -204,6 +209,7 @@ export const folderActions = ({
 				"Remove a folder. The Workers in it come back to Unfiled — removing a folder never archives, kills or touches a Worker.",
 			input: folderInput,
 			access: "station",
+			delegable: true,
 			run: (tend, input: InferActionInput<typeof folderInput>, ctx) =>
 				reshelve(tend, ctx, (held) => removeFolder(held, input.folder)).then(() => ({ removed: input.folder })),
 		},
@@ -220,6 +226,7 @@ export const folderActions = ({
 			description: "Choose the order a folder keeps: manual, name, newest, active or state.",
 			input: sortFolderInput,
 			access: "station",
+			delegable: true,
 			run: (tend, input: InferActionInput<typeof sortFolderInput>, ctx) =>
 				reshelve(tend, ctx, (held) =>
 					(input.folder === undefined ? held.folders.map((folder) => folder.id) : [input.folder]).reduce(

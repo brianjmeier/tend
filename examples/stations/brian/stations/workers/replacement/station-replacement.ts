@@ -155,6 +155,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 		description:
 			"Copy a running station's source into a draft of your own (a fresh copy — call it once, before editing) and learn the digest a replacement must name. Answers the draft's absolute path, the file count, the digest and, when the daemon has a record of one, latestChange — the last change it knows landed on it (its subject, body, author and files; absent without a record, and on a hosting machine it can lag until the next sync). Edit the draft with your ordinary tools, then replaceStation. See the worker-tend-changes skill.",
 		access: "station",
+		delegable: true,
 		input: stationSourceInput,
 		run: async (tend: Tend<Region, Card>, input: StationSourceInput, ctx: ActionProps) => {
 			const { sessionId } = agentOf(ctx);
@@ -171,6 +172,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 		description:
 			"Stage your draft as a replacement of the running station and ask the person for the one press that lands it. Reads the draft as the daemon will (no symlinks, no dot-names), refuses an unchanged draft, then opens a confirm ask on your row with your commit message: the subject is what they press on, the body is one click away. End your turn; their answer reaches you as mail — then call landReplacement with the askId. Nothing changes until they allow it; when it lands, the daemon records the message beside the change in the station's history.",
 		access: "station",
+		delegable: true,
 		input: replaceStationInput,
 		run: async (tend: Tend<Region, Card>, input: ReplaceStationInput, ctx: ActionProps) => {
 			const { sessionId } = agentOf(ctx);
@@ -194,6 +196,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 		description:
 			"Land a staged replacement the person allowed: checks their answer on the record, that the draft is still the bytes they saw, then publishes it in place of the running station and returns the receipt. A refused ask, an open ask or a changed draft is refused with the reason. A pending answer means call again with the same askId.",
 		access: "station",
+		delegable: true,
 		input: landReplacementInput,
 		run: async (tend: Tend<Region, Card>, input: LandReplacementInput, ctx: ActionProps) => {
 			const { sessionId } = agentOf(ctx);
