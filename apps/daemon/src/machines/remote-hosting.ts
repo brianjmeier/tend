@@ -55,6 +55,7 @@ type HostSyncIdentity = {
 export type HostSyncInput = HostSyncIdentity &
   (
     | {
+        /** Absent asks whether the host holds this generation; not read-only, since a held active generation is settled as its upload would be (staged copy discarded, `source` written onto its manifest, history adopted). */
         readonly files?: readonly {
           readonly path: string
           readonly contents: string
