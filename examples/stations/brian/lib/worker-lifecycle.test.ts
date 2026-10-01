@@ -135,7 +135,7 @@ describe("archiving a Worker", () => {
 		expect(renamed).toEqual([{ id: "sess-odd", subtitle: "Clone kept · 1.4 GB · could not verify" }]);
 	});
 
-	test("a Worker that moved to another context keeps its clone the same way, but only its owner may rename it", async () => {
+	test("a Worker that moved to another station keeps its clone the same way, but only its owner may rename it", async () => {
 		const { lifecycle, renamed, roster, tend } = await standing([entry("handed", { sessionId: "sess-handed", departed: true })], [], (slot) => dirtyFor(slot));
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-handed") }, { sessions: [] });
 		expect(renamed).toEqual([]);

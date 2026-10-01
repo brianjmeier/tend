@@ -509,7 +509,7 @@ export const createWorkersStation = (
 					   refuses archive on a session another station holds, and
 					   only move has the owner door. It is not among this tick's
 					   sessions yet, so its archive is direct — the same one
-					   path, this context's lifecycle hook and all. The
+					   path, this station's lifecycle hook and all. The
 					   sub-workers standing in its nodes come home too, so the
 					   hook's cascade finds every one of them here. */
 					const named = await workerNamed(input);
