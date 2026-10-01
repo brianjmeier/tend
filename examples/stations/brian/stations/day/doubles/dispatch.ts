@@ -17,7 +17,7 @@ type DoublePorts = {
   mint(input: { sessionId: string; workerId: string; epoch: string; operations: string[] }): Promise<{ id: string } | null>
   /** Serialize the final rail check and mail commit with Back. A false result
    * means Back won that order and no message was committed. */
-  sendWhileOpen(epoch: string, input: { id: string; body: string; requestId: string }): Promise<boolean>
+  sendWhileOpen(epoch: string, input: { id: string; body: string; requestId: string; tags: string[] }): Promise<boolean>
   /** Avoid spawning or minting after an already completed Back. */
   isOpen(epoch: string): Promise<boolean>
 }
@@ -70,7 +70,7 @@ export const dispatchDoubleClaims = async (
     const grant = await ports.mint({ sessionId: double.id, workerId: claim.sessionId, epoch, operations: operationsFor(ports) })
     if (grant === null) return
     const mandate = mandateFor(ports, claim.sessionId)
-    if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: mandate, requestId: requestIdOf("mandate", [claim.sessionId, mandate]) }))) return
-    if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: claim.mailBody, requestId: claim.id }))) return
+    if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: mandate, requestId: requestIdOf("mandate", [claim.sessionId, mandate]), tags: [] }))) return
+    if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: claim.mailBody, requestId: claim.id, tags: ["double-claim"] }))) return
   }
 }

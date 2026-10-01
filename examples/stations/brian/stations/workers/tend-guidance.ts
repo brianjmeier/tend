@@ -51,8 +51,8 @@ it.
     click away; both are recorded beside the change in the station's history
     once it lands, so write them for the engineer reading \`git log\` next
     month. It refuses an unchanged draft and an empty or multi-line subject.
-    End your turn: their answer reaches you as mail, \`The person answered your ask
-    ask:… — Answer: …\`.
+    End your turn: their answer reaches you as mail tagged \`ask-answer\`,
+    \`Your ask ask:… — "…"\` then \`Answer: …\`.
 4. **\`landReplacement { askId }\`** — once the mail says he confirmed, land
    it. The daemon builds the tree and activates it; a tree that does not
    compile is refused and the running station stays. The receipt names the

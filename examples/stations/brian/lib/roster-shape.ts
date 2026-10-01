@@ -253,18 +253,20 @@ const TEXT_FIELDS = [
 	"requestId",
 	"cancelRequestedAt",
 	"restNotifiedAt",
-	"reportedToSupervisorAt",
 	"completionMailedAt",
 ] as const;
 /* Wake stamps from the builds where the delegating lane woke its own
-   supervisor. The daemon delivers mail now, so nothing writes these — but a
-   roster written before that still carries them, and a decoder that refuses
-   unknown keys would refuse the whole file. Accepted here and dropped. */
+   supervisor, and the report stamp from the builds where a Worker's mail was
+   signed by the station. The daemon delivers mail and signs it with its
+   sender now, so nothing writes these — but a roster written before that
+   still carries them, and a decoder that refuses unknown keys would refuse
+   the whole file. Accepted here and dropped. */
 const RETIRED_FIELDS = [
 	"launchFailureWakeFailedAt",
 	"launchFailureWakeCompletedAt",
 	"wakeFailedAt",
 	"discardClone",
+	"reportedToSupervisorAt",
 ] as const;
 const COUNT_FIELDS = ["restNotifiedRevision"] as const;
 const FLAG_FIELDS = ["completionReported", "departed", "archived", "provisional"] as const;

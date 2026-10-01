@@ -20,12 +20,13 @@ import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit, type RequestTestKit } from "tend/testing"
 
 import { nodeStationId, workflowRecords } from "./workflows/workflow-record"
-import { createWorkersStation, FOREIGN_WORKSPACE, type WorkerRegion } from "./station"
+import { createWorkersStation, FOREIGN_WORKSPACE, MESSAGE_GONE, type WorkerRegion } from "./station"
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
 import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
+import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
@@ -428,7 +429,7 @@ test("the person and a granted double can each reply to one Worker through their
   const claimId = `double-claim-${"a".repeat(64)}`
   const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
   await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  expect(f.mail.at(-1)).toEqual({ id: f.isolated.id, body: "The person answered: Keep the existing name.", delivery: "queue", requestId: `reply-${claimId}` })
+  expect(f.mail.at(-1)).toEqual({ id: f.isolated.id, body: "Keep the existing name.", delivery: "queue", requestId: `reply-${claimId}` })
   await expect(f.invoke("replyToWorker", { ...input, workerId: f.unrostered.id }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("not on Workers' board")
   await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Another option" }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("needs one claim")
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
@@ -462,7 +463,7 @@ test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answe
   expect(drawn.asks).toMatchObject([{ id: asked.id, from: { kind: "session", id: f.isolated.id }, to: { kind: "you" }, kind: "confirm", answer: null }])
   /* The row's Yes press is the answer; the Worker hears it as mail; the record settles; the row clears on the draw. */
   await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "Yes" } })
-  expect(f.mail).toMatchObject([{ id: f.isolated.id, body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
+  expect(f.mail).toMatchObject([{ id: f.isolated.id, body: `Your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
   expect(f.draws.at(-1)!.asks).toEqual([])
   /* A second answer to the same ask is refused with the accepted one. */
@@ -545,6 +546,20 @@ nativeTest("a Worker says it is done: only its own session may say so, the roste
   await f.invoke("done", { summary: "Nothing to push after all." }, { kind: "agent", sessionId: f.isolated.id })
   expect((await roster.entries()).find((candidate) => candidate.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
   expect(f.draws.at(-1)!.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
+})
+
+test("a background Worker is refused done: its word goes to its supervisor as mail", async () => {
+  const f = await fixture()
+  const lane = await f.kit.sessions.spawn({ displayName: "worker:lane · Fix it", conversation: {} })
+  await f.roster.mutate((entries) => ({
+    entries: [
+      ...entries,
+      { slot: "lane", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "Fix it.", sessionId: lane.id, workspace: { mode: "isolated", cwd: "/nowhere/lane", repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" },
+    ],
+    result: undefined,
+  }))
+  await expect(f.invoke("done", { summary: "Fixed.", pr: 7 }, { kind: "agent", sessionId: lane.id })).rejects.toThrow(BACKGROUND_DONE_REFUSAL)
+  expect((await f.roster.entries()).find((entry) => entry.slot === "lane")!.done).toBeUndefined()
 })
 
 test("a builder the Backlog asked for through Workers' requests is launched by the loop as this station's own — a frontline Worker of the Backlog's, wearing the ticket ref — and the request is answered with its slot", async () => {
@@ -681,61 +696,23 @@ test("archiving a sub-Worker that stands in a workflow node brings it home and a
   expect((await workflowRecords().read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "came home to be archived" })
 })
 
-/* ————— message: one verb to another session, the delivery the sender's every time ————— */
+/* ————— message: retired; words between sessions are sessions.send ————— */
 
-const DELIVERY_REFUSAL = 'Choose the delivery: "queue" (mail, read at the recipient\'s next turn boundary or on waking — reports, answers, findings) or "steer" (interrupts the running turn after its current tool call — only to stop or redirect work in flight). There is no default.'
-
-test("message: a Worker reaches its sub-Workers and its supervisor, by session id or roster slot, and names the delivery every time — queue is mail (a resting recipient revived first), steer the daemon's interrupting prompt, mode steer and never followUp (a resting recipient revived first); no delivery, an unknown one, a stranger, itself and an empty body are refused by reason; the user reaches any session on the board", async () => {
+test("message: the retired action refuses for one alpha, saying what replaced it, and sends nothing", async () => {
   const f = await fixture()
   expect(f.station.actions?.message?.access).toBe("station")
-  expect((f.station.actions!.message!.input as Record<string, { enum?: string[]; description: string }>).delivery).toMatchObject({ enum: ["queue", "steer"] })
-  expect((f.station.actions!.message!.input as Record<string, { description: string }>).delivery!.description).toContain("no default")
+  expect(f.station.actions?.message?.description).toBe(MESSAGE_GONE)
   const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
-  await f.roster.mutate((entries) => ({
-    entries: [
-      ...entries,
-      { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: "/nowhere/sub", repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" },
-    ],
-    result: undefined,
-  }))
-  const asIso = { kind: "agent", sessionId: f.isolated.id } as const
-  /* The choice is mandatory: nothing goes without it, and the refusal repeats both. */
-  for (const delivery of [undefined, "mail", "prompt", "followUp"]) {
-    await expect(f.invoke("message", { to: sub.id, body: "Stop.", delivery }, asIso)).rejects.toThrow(DELIVERY_REFUSAL)
+  for (const input of [{ to: sub.id, body: "Findings.", delivery: "queue" }, { to: sub.id, body: "Stop.", delivery: "steer" }, {}]) {
+    await expect(f.invoke("message", input, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow(MESSAGE_GONE)
   }
-  await expect(f.invoke("message", { to: sub.id, body: "  ", delivery: "queue" }, asIso)).rejects.toThrow("message must be between 1 and 8000")
+  await expect(f.invoke("message", { to: sub.id, body: "From Brian.", delivery: "queue" })).rejects.toThrow(MESSAGE_GONE)
+  expect(MESSAGE_GONE).toContain("sessions.send { id, body, delivery }")
   expect(f.mail).toEqual([])
   expect(f.kit.get(sub.id).prompts).toEqual([])
-  /* Queue to a sub-Worker, by slot: mail, no revive of a live lane. */
-  expect(await f.invoke("message", { to: "sub", body: "Findings: two seams.", delivery: "queue" }, asIso)).toEqual({ to: sub.id, delivery: "queue" })
-  expect(f.mail).toEqual([{ id: sub.id, body: "Findings: two seams.", delivery: "queue" }])
-  expect(f.kit.get(sub.id).revives).toBe(0)
-  expect(f.kit.get(sub.id).prompts).toEqual([])
-  /* Steer from the sub-Worker to its supervisor: the daemon's steer into the running turn — never mail, never a follow-up. */
-  expect(await f.invoke("message", { to: f.isolated.id, body: "Stop: the parser moved under you.", delivery: "steer" }, { kind: "agent", sessionId: sub.id })).toEqual({ to: f.isolated.id, delivery: "steer" })
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Stop: the parser moved under you.", mode: "steer" }])
-  expect(f.kit.get(f.isolated.id).revives).toBe(0)
-  expect(f.mail).toHaveLength(1)
-  /* A resting recipient is revived before its mail, and before a steer — which is then its next turn. */
-  f.kit.rest(sub.id)
-  await f.invoke("message", { to: sub.id, body: "One more thing.", delivery: "queue" }, asIso)
-  expect(f.kit.get(sub.id).revives).toBe(1)
-  expect(f.mail.at(-1)).toEqual({ id: sub.id, body: "One more thing.", delivery: "queue" })
-  f.kit.rest(sub.id)
-  await f.invoke("message", { to: sub.id, body: "Stop.", delivery: "steer" }, asIso)
-  expect(f.kit.get(sub.id).revives).toBe(2)
-  expect(f.kit.get(sub.id).prompts).toEqual([{ message: "Stop.", mode: "steer" }])
-  /* A peer is a stranger; the refusal names who may be addressed and why. Itself is nobody's recipient. */
-  await expect(f.invoke("message", { to: f.shared.id, body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow(`"${f.shared.id}" is not one of the sessions you may address — your sub-Workers and your supervisor: ${sub.id} (your sub-Worker).`)
-  await expect(f.invoke("message", { to: "iso", body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow("you are its sender")
-  await expect(f.invoke("message", { to: sub.id, body: "Hi.", delivery: "queue" }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("none stand right now")
-  /* The user reaches any session on the board, and nobody off it. */
-  await f.invoke("message", { to: f.foreign.id, body: "From Brian.", delivery: "steer" })
-  expect(f.kit.get(f.foreign.id).prompts).toEqual([{ message: "From Brian.", mode: "steer" }])
-  await expect(f.invoke("message", { to: "sess-nowhere", body: "Hi.", delivery: "queue" })).rejects.toThrow('No session "sess-nowhere" is on this board.')
 })
 
-test("message: a background Worker's queue mail to its own supervisor stamps the rest cycle's report; a steer stamps nothing", async () => {
+test("Workers declares mail relations: a background Worker's mail to its supervisor is a report, the supervisor's to it a delegation", async () => {
   const f = await fixture()
   const boss = await f.kit.sessions.spawn({ displayName: "worker:boss · Build it", conversation: {} })
   const reporter = await f.kit.sessions.spawn({ displayName: "worker:sub · Fix it", conversation: {} })
@@ -748,16 +725,13 @@ test("message: a background Worker's queue mail to its own supervisor stamps the
     ],
     result: undefined,
   }))
-  const asReporter = { kind: "agent", sessionId: reporter.id } as const
-  const reporterEntry = async () => (await f.roster.entries()).find((entry) => entry.slot === "rep")!
-  /* A steer reaches the supervisor but is no report: nothing is stamped. */
-  await f.invoke("message", { to: boss.id, body: "Stop: the plan moved.", delivery: "steer" }, asReporter)
-  expect(f.kit.get(boss.id).prompts).toEqual([{ message: "Stop: the plan moved.", mode: "steer" }])
-  expect((await reporterEntry()).reportedToSupervisorAt).toBeUndefined()
-  /* The queue mail to its own supervisor is the report the rest scan counts. */
-  await f.invoke("message", { to: boss.id, body: "Findings: two seams.", delivery: "queue" }, asReporter)
-  expect(f.mail.at(-1)).toEqual({ id: boss.id, body: "Findings: two seams.", delivery: "queue" })
-  expect((await reporterEntry()).reportedToSupervisorAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [] }
+  const relations = f.station.mail!.relations
+  expect(relations(reporter.id, boss.id, ctx)).toEqual([])
+  await f.station.loop!.run({ ...f.tend, manage: () => Promise.resolve() } as unknown as Tend<WorkerRegion, WorkerCard>, ctx)
+  expect(relations(reporter.id, boss.id, ctx)).toEqual(["report"])
+  expect(relations(boss.id, reporter.id, ctx)).toEqual(["delegation"])
+  expect(relations(reporter.id, f.shared.id, ctx)).toEqual([])
 })
 
 test("the source verbs are served to this station's agents", async () => {

@@ -60,7 +60,8 @@ workflow: do it yourself.
 - A \`next\` keeps the Worker's program — a conversation never changes
   program. To hand a stage to a different program, \`delegate\` into that node
   with the artefact the arrow carries, then \`leave\`.
-- A node's brief and every handoff arrive as mail through sessions.send.
+- A node's brief and every handoff arrive as mail through sessions.send,
+  tagged \`brief\` or \`handoff\` by Workers.
   Moving between stages is \`next\`, \`enter\`, \`delegate\` and \`leave\` —
   never a message.
 - Hand over what the arrow declares, every time, and nothing it does not.

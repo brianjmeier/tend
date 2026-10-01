@@ -17,7 +17,7 @@ export type AskAdapter = { deliver: (ask: Ask, words: { asker: string }) => Prom
 export type AskAdapters = Partial<Record<"ticket", AskAdapter>>;
 
 /** The mail seam the answer rides: a running agent hears it at the end of its turn, a resting one is revived to. */
-export type Mail = { send: (input: { id: string; body: string; delivery: "queue"; requestId?: string; advanceInputRevision?: true }) => Promise<unknown> };
+export type Mail = { send: (input: { id: string; body: string; delivery: "queue"; tags: string[]; requestId?: string; advanceInputRevision?: true }) => Promise<unknown> };
 
 export const askInput = {
 	to: {
@@ -127,17 +127,22 @@ export const responseIn = (input: Pick<AnswerInput, "answer" | "confirmed">): Re
 	throw new Error("This station's own ask takes one of its options or a reply.");
 };
 
-/** Who answered, as the asker's mail names them. */
-const WHO = ofParty<string>({
-	you: () => "The person",
-	session: (party) => `Session ${party.id}`,
-	ticket: (party) => `A comment on ${party.id}`,
-	slack: (party) => `#${channelOf(party)}`,
+/** Where an answer came from when the mail's signer is not who gave it:
+ *  a ticket comment or a Slack thread the station relays. The person and a
+ *  session sign their own answers. */
+const RELAYED = ofParty<string | null>({
+	you: () => null,
+	session: () => null,
+	ticket: (party) => `Answered in a comment on ${party.id}.`,
+	slack: (party) => `Answered in #${channelOf(party)}.`,
 });
 
-/** What the asker reads in its mail: who answered, which question, and the answer. */
-export const answerMail = (ask: Ask, answer: Pick<AskAnswer, "by" | "value" | "confirmed">): string =>
-	[`${ask.to.kind === "you" && answer.by.kind === "session" ? "The person" : WHO(answer.by)} answered your ask ${ask.id} — "${ask.question}"`, `Answer: ${answerText(answer)}`].join("\n");
+/** What the asker reads in its mail, tagged an ask answer: which question,
+ *  and the answer. */
+export const answerMail = (ask: Ask, answer: Pick<AskAnswer, "by" | "value" | "confirmed">): string => {
+	const relayed = RELAYED(answer.by);
+	return [`Your ask ${ask.id} — "${ask.question}"`, `Answer: ${answerText(answer)}`, ...(relayed === null ? [] : [relayed])].join("\n");
+};
 
 const answerDeliveryId = (askId: string): string =>
 	`ask-answer-${createHash("sha256").update(askId).digest("hex")}`;
@@ -157,6 +162,7 @@ export const settleAndDeliver = async (
 			id: settled.from.id,
 			body: answerMail(settled, settled.answer),
 			delivery: "queue",
+			tags: ["ask-answer"],
 			requestId: answerDeliveryId(settled.id),
 			...(settled.answer.by.kind === "you" ? { advanceInputRevision: true as const } : {}),
 		});

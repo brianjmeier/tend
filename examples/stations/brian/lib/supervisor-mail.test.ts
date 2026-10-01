@@ -1,8 +1,7 @@
 /**
- * What the rest scan counts as a report (WC-12). A background lane's queue
- * mail to its own supervisor is authored as the station station, so the
- * supervisor's mailbox never shows the lane's own author; the roster stamp
- * stands in for it. The mailbox rule the daemon-direct path relies on stays.
+ * What the rest scan counts as a report (WC-12, WC-19): any mail the lane's
+ * own session sent its supervisor this cycle. The daemon signs mail with its
+ * sender, so the mailbox alone answers; no stamp stands in for it.
  */
 
 import { expect, test } from "bun:test"
@@ -49,15 +48,15 @@ const running = (id: string): WorkerSession => ({ id, displayName: id, alive: tr
 const sessionsOf = (...sessions: WorkerSession[]): Map<string, WorkerSession> =>
   new Map(sessions.map((session) => [session.id, session]))
 
-type Mail = { id: string; revision: number; from: { kind: string; sessionId?: string }; body: string; createdAt: string }
+type Mail = { id: string; revision: number; from: { kind: string; sessionId?: string; stationId?: string }; body: string; createdAt: string }
 
 const tendOver = (mailbox: Mail[] = []) => {
-  const sent: { id: string; body: string }[] = []
+  const sent: { id: string; body: string; delivery: string; tags?: string[] }[] = []
   const tend = {
     sessions: {
       messages: async () => ({ messages: mailbox, nextRevision: mailbox.length }),
       transcript: async () => ({ items: [], status: "exited" }),
-      send: async (input: { id: string; body: string }) => {
+      send: async (input: { id: string; body: string; delivery: string; tags?: string[] }) => {
         sent.push(input)
       },
     },
@@ -65,9 +64,11 @@ const tendOver = (mailbox: Mail[] = []) => {
   return { tend, sent }
 }
 
-test("a background lane that queue-mailed its own supervisor rests as reported — the success envelope, never the without-reporting alarm", async () => {
-  const { roster, read } = rosterHolding([background({ reportedToSupervisorAt: "2026-09-21T15:27:52.000Z" })])
-  const { tend, sent } = tendOver()
+test("a background lane that mailed its own supervisor rests as reported — the success envelope, never the without-reporting alarm", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver([
+    { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done; PR #12.", createdAt: "2026-09-21T15:27:52.000Z" },
+  ])
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
@@ -85,7 +86,7 @@ test("a background lane that queue-mailed its own supervisor rests as reported �
   expect(read()[0]).toMatchObject({ completionReported: true, completionMailedAt: CLOCK })
 })
 
-test("the same lane with no stamp and no agent mail keeps the alarm", async () => {
+test("the same lane with no mail of its own keeps the alarm, tagged a rest notice and with no result attached", async () => {
   const { roster, read } = rosterHolding([background()])
   const { tend, sent } = tendOver()
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
@@ -99,18 +100,47 @@ test("the same lane with no stamp and no agent mail keeps the alarm", async () =
   const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
   await mail.mailCompletions(tend, sessions, claimed)
   expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "queue", tags: ["rest-notice"] })
   expect(sent[0]!.body).toContain("came to rest without reporting")
   expect(sent[0]!.body).not.toContain("reported and returned")
+  expect(sent[0]!.body).not.toContain("{")
 })
 
-test("the stamp goes with the rest cycle once the lane works again", async () => {
+test("mail from anyone but the lane's own session is no report", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend } = tendOver([
+    { id: "m1", revision: 1, from: { kind: "station", stationId: "workers" }, body: "Done.", createdAt: "2026-09-21T15:27:52.000Z" },
+    { id: "m2", revision: 2, from: { kind: "agent", sessionId: "sess-other" }, body: "Done.", createdAt: "2026-09-21T15:27:53.000Z" },
+  ])
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
+  const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
+
+  const scans = await mail.scanRests(tend, sessions, read())
+  expect(scans[0]).toMatchObject({ reported: false })
+})
+
+test("a launch that failed tells the supervisor once, tagged a launch failure", async () => {
+  const { roster, read } = rosterHolding([background({ sessionId: undefined, launchFailure: { at: "2026-09-21T15:10:00.000Z", message: "no such repository" } })])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
+
+  expect(await mail.mailLaunchFailures(tend, sessionsOf(running("sess-boss")), read())).toEqual([])
+  expect(sent).toEqual([{
+    id: "sess-boss",
+    body: 'Worker delegation "Fix the thing." (sub) failed before it started: no such repository. Failure claim 2026-09-21T15:10:00.000Z.',
+    delivery: "queue",
+    tags: ["launch-failure"],
+  }])
+  expect(read()[0]!.launchFailureMailedAt).toBe(CLOCK)
+})
+
+test("the rest cycle's facts go once the lane works again", async () => {
   const { roster, read } = rosterHolding([
     background({
       restNotifiedAt: "2026-09-21T15:20:00.000Z",
       restNotifiedRevision: 3,
       completionReported: true,
       completionMailedAt: "2026-09-21T15:21:00.000Z",
-      reportedToSupervisorAt: "2026-09-21T15:19:00.000Z",
       result: { status: "succeeded", at: "2026-09-21T15:19:00.000Z", summary: "Worker reported and returned." },
     }),
   ])
@@ -123,12 +153,11 @@ test("the stamp goes with the rest cycle once the lane works again", async () =>
   await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
 
   const entry = read()[0]!
-  expect(entry.reportedToSupervisorAt).toBeUndefined()
   expect(entry.restNotifiedAt).toBeUndefined()
   expect(entry.result).toBeUndefined()
 })
 
-test("a report the lane's own session mailed the supervisor directly still counts with no stamp", async () => {
+test("a report sent through one of Workers' actions is signed by the lane too, and counts", async () => {
   const { roster, read } = rosterHolding([background()])
   const { tend } = tendOver([
     { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done.", createdAt: "2026-09-21T15:27:52.000Z" },

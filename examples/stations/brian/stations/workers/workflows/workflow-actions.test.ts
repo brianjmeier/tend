@@ -24,7 +24,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 	const hosted: { directory: string; owner: { session: string; stationId: string }; expectedStationId: string }[] = [];
 	const released: string[] = [];
 	const moves: { id: string; to: string }[] = [];
-	const mail: { id: string; body: string; delivery: "queue" | "steer" }[] = [];
+	const mail: { id: string; body: string; delivery: "queue" | "steer"; tags?: string[] }[] = [];
 	const replaced = (id: string, change: (shape: BoardShape) => BoardShape) => shapes.splice(0, shapes.length, ...shapes.map((shape) => (shape.id === id ? change(shape) : shape)));
 	const apply = (op: BoardOp) => {
 		if (op.op === "add") shapes.splice(op.at ?? shapes.length, 0, op.shape);
@@ -40,7 +40,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 		},
 		sessions: {
 			move: async (id: string, to: string) => { moves.push({ id, to }); },
-			send: async (input: { id: string; body: string; delivery: "queue" | "steer" }) => { mail.push(input); },
+			send: async (input: { id: string; body: string; delivery: "queue" | "steer"; tags?: string[] }) => { mail.push(input); },
 		},
 		stations: {
 			host: async (input: (typeof hosted)[number]) => { hosted.push(input); return { stationId: input.expectedStationId, fingerprint: "fp", revision: hosted.length }; },
@@ -129,7 +129,7 @@ test("delegate { node } starts on the node's program, model and effort unless na
 	const { delegation } = await land(f, "slot-r", "sess-r", "research");
 	expect(delegation).toMatchObject({ program: "claude-code", model: "opus", thinkingLevel: "high" });
 	expect(f.moves).toEqual([{ id: "sess-r", to: nodeStationId(OWNER, "research") }]);
-	expect(f.mail.at(-1)).toMatchObject({ id: "sess-r" });
+	expect(f.mail.at(-1)).toMatchObject({ id: "sess-r", tags: ["brief"] });
 	expect(f.mail.at(-1)!.body).toContain("Name the files the change touches.");
 	expect((await f.record()).nodes[0]!.stays).toEqual([{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z" }]);
 	expect(f.shape("b1")).toMatchObject({ color: "accent", link: { session: "sess-r" } });
@@ -156,7 +156,7 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 	expect(record.nodes[1]!.stays.map((stay) => stay.session)).toEqual(["sess-r"]);
 	const handoffs = handoffStore(f.records.handoffs(OWNER));
 	expect(readdirSync(f.records.handoffs(OWNER)).map((id) => handoffs.read(id)).map((each) => [each?.name, each?.body, each?.producedBy, each?.deliveredTo?.session])).toEqual([["findings", "focus.ts\nwheel.ts", "sess-r", "sess-r"]]);
-	expect(f.mail.some((each) => each.id === "sess-r" && each.body.includes("focus.ts\nwheel.ts"))).toBe(true);
+	expect(f.mail.some((each) => each.id === "sess-r" && each.body.includes("focus.ts\nwheel.ts") && each.tags?.[0] === "handoff")).toBe(true);
 	expect(f.shape("a1")?.color).toBe("green");
 	expect(f.shape("b1")).toMatchObject({ color: "green", link: { session: "sess-r" } });
 	expect(f.shape("b2")).toMatchObject({ color: "accent", link: { session: "sess-r" } });
@@ -167,7 +167,7 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 
 	await f.actions.leave.run(f.tend, { outcome: "failed: the wheel still stutters" } as never, props("sess-r"));
 	expect(f.moves.at(-1)).toEqual({ id: "sess-r", to: "workers" });
-	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Research": failed: the wheel still stutters', delivery: "queue" });
+	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Research": failed: the wheel still stutters', delivery: "queue", tags: ["left"] });
 	expect(f.shape("b1")?.color).toBe("brick");
 });
 

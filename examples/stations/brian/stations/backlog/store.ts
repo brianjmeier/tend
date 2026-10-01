@@ -82,7 +82,7 @@ export const makeStore = (outer: Io) => {
   }
   const tellProposer = async (id: string, draft: Proposal, words: string) => {
     const session = proposerOf(id, draft)
-    if (session !== undefined) await io.workers.send(session, words)
+    if (session !== undefined) await io.workers.send(session, words, ["brief"])
   }
 
   /** What Start would still refuse once the press has moved the ticket into Now — a wait is not a refusal, the press stands behind it: asked before anything is written to the source. */

@@ -130,7 +130,7 @@ export const backlogIo = (world: IoWorld): Io => {
         const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate)
         return sessionOfProvided(provided, remembered, now())
       },
-      send: (session, body) => continueSession(current().tend.sessions, session, body),
+      send: (session, body, tags) => continueSession(current().tend.sessions, session, body, tags),
       stop: (session) => current().tend.sessions.archive(session.id),
       retire: async (session) => {
         const { tend, ctx } = current()

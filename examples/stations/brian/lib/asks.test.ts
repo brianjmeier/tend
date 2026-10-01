@@ -184,7 +184,7 @@ describe("the verbs", () => {
 		expect(standing).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }, to: { kind: "you" }, kind: "confirm", answer: null });
 		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asks you", ask: { requestId: asked.id, kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] } });
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Yes" } });
-		expect(w.mail.sent).toMatchObject([{ id: "sess-builder", body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }]);
+		expect(w.mail.sent).toMatchObject([{ id: "sess-builder", body: `Your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes`, delivery: "queue", tags: ["ask-answer"] }]);
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "you" }, confirmed: true, deliveredAt: expect.any(String), deliveryError: null });
 		expect(w.record.openAsks()).toEqual([]);
 		/* Nothing went to pi's dialog. */
@@ -197,7 +197,7 @@ describe("the verbs", () => {
 		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Which small change next?" });
 		await w.answerAs({ kind: "agent", sessionId: "sess-spec" }, { sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "Take the narrow fix." } });
 		expect(w.record.find(asked.id)?.answer?.by).toEqual({ kind: "session", id: "sess-spec" });
-		expect(w.mail.sent[0]?.body).toContain("The person answered your ask");
+		expect(w.mail.sent[0]?.body).toContain(`Your ask ${asked.id}`);
 		expect(w.mail.sent[0]?.body).not.toContain("sess-spec");
 		const confirm = await w.askAs(builder, { to: { kind: "you" }, question: "Merge this?", kind: "confirm" });
 		await expect(w.answerAs({ kind: "agent", sessionId: "sess-spec" }, { sessionId: "sess-builder", requestId: confirm.id, answer: { kind: "choice", value: "Yes" } })).rejects.toThrow("person must answer a confirmation");

@@ -72,7 +72,7 @@ test("a spec session asks the ticket: the question goes onto the ticket as a com
   /* The reporter replies while the daemon slept: the next read settles the ask and mails the session. */
   const reply: TicketComment = { id: "c2", body: "CSV — the finance team imports it.", at: clock() }
   await w.read([ticket("THE-1", [{ id: "c1", body: w.comments[0]!.body, at: standing.askedAt }, reply])])
-  expect(w.mail).toMatchObject([{ id: "sess-spec", body: `A comment on THE-1 answered your ask ${asked.id} — "Is the export CSV or JSON?"\nAnswer: CSV — the finance team imports it.` }])
+  expect(w.mail).toMatchObject([{ id: "sess-spec", body: `Your ask ${asked.id} — "Is the export CSV or JSON?"\nAnswer: CSV — the finance team imports it.\nAnswered in a comment on THE-1.`, tags: ["ask-answer"] }])
   expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "ticket", id: "THE-1" }, value: "CSV — the finance team imports it.", deliveredAt: expect.any(String) })
   /* A later comment answers nothing more: the ask is settled once. */
   await w.read([ticket("THE-1", [reply, { id: "c3", body: "Also, JSON later.", at: clock() }])])

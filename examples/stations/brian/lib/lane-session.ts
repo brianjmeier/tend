@@ -25,7 +25,9 @@ export const sessionOfProvided = (provided: ProvidedSession, remembered: Session
 
 type ContinuationSessions = Parameters<typeof sendSessionContinuation>[0] & Parameters<typeof promptSessionContinuation>[0];
 
-export const continueSession = (sessions: ContinuationSessions, session: Pick<Session, "id" | "running">, body: string): Promise<void> =>
+/** A running session hears the words as a follow-up prompt; a resting one as
+ *  mail carrying `tags`. */
+export const continueSession = (sessions: ContinuationSessions, session: Pick<Session, "id" | "running">, body: string, tags: string[]): Promise<void> =>
 	session.running
 		? promptSessionContinuation(sessions, { id: session.id, message: body, revive: false, mode: "followUp" })
-		: sendSessionContinuation(sessions, { id: session.id, body });
+		: sendSessionContinuation(sessions, { id: session.id, body, tags });

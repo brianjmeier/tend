@@ -100,11 +100,6 @@ export type RosterEntry = {
 	/** Highest supervisor-mailbox revision durably claimed for a rest
 	 *  notification. Kept across revives so an old report cannot cross cycles. */
 	restNotifiedRevision?: number;
-	/** The stamp of the last queue message this background lane sent its own
-	 *  supervisor in the current rest cycle; cleared with the cycle. The
-	 *  station authors a handle's send as the station, so this stamp — not the
-	 *  mailbox — is what tells the rest scan its report went out. */
-	reportedToSupervisorAt?: string;
 	/** Whether the claimed mailbox slice contained a report from this Worker.
 	 *  Kept with the claim so a crash recovery sends the identical body. */
 	completionReported?: boolean;

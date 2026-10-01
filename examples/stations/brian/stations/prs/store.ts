@@ -313,7 +313,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const review = reviewOnDeskOf(memory)
     if (pr === undefined || review === null) throw new Error(`#${n} has no review to send`)
     const author = memory.sessions.fix
-    if (author !== undefined) return io.workers.send(author, reviewForAuthor(pr, review))
+    if (author !== undefined) return io.workers.send(author, reviewForAuthor(pr, review), ["review"])
     if (!startsFixer) return
     await core.write(n, remember(memory, await startWorker(pr, "fix", io, fixBrief(pr, io.settings.me, review)), "fix"))
     core.quicken()

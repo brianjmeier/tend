@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { sessionOfProvided } from "./lane-session"
+import { continueSession, sessionOfProvided } from "./lane-session"
 import type { Session } from "./lanes/memory"
 
 const archived: Session = { id: "sess-a", running: false, checkout: "/clones/a", startedAt: 1, lastActiveAt: 2, offBoard: true }
@@ -13,4 +13,34 @@ describe("sessionOfProvided", () => {
 	test("one the daemon found on the board is on it, whatever the memory said", () => {
 		expect(sessionOfProvided({ id: "sess-a", how: "found" }, archived, 9).session.offBoard).toBeUndefined()
 	})
+})
+
+describe("continueSession", () => {
+  const recording = () => {
+    const calls: unknown[] = []
+    return {
+      calls,
+      sessions: {
+        send: async (input: unknown) => { calls.push(["send", input]) },
+        prompt: async (input: unknown) => { calls.push(["prompt", input]) },
+        revive: async (id: string) => { calls.push(["revive", id]) },
+      },
+    }
+  }
+
+  test("a resting session hears the words as queued mail carrying the lane's tags; a running one as a follow-up prompt", async () => {
+    const resting = recording()
+    await continueSession(resting.sessions, { id: "s-1", running: false }, "Pick it up.", ["brief"])
+    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Pick it up.", delivery: "queue", tags: ["brief"] }]])
+
+    const running = recording()
+    await continueSession(running.sessions, { id: "s-1", running: true }, "Pick it up.", ["brief"])
+    expect(running.calls).toEqual([["prompt", { id: "s-1", message: "Pick it up.", mode: "followUp" }]])
+  })
+
+  test("words with no tags go untagged", async () => {
+    const resting = recording()
+    await continueSession(resting.sessions, { id: "s-1", running: false }, "Still there?", [])
+    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Still there?", delivery: "queue" }]])
+  })
 })

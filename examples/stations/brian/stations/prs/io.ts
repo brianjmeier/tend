@@ -129,10 +129,10 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				return sessionOfProvided(provided, remembered, Date.now());
 			},
 			/* The daemon delivers mail only to a session on the board: an archived conversation comes back first. */
-			send: async (session, body) => {
+			send: async (session, body, tags) => {
 				const { sessions } = current().tend;
 				if (session.offBoard === true) await sessions.restore(session.id);
-				await continueSession(sessions, session, body);
+				await continueSession(sessions, session, body, tags);
 			},
 			stop: (session) => current().tend.sessions.archive(session.id),
 			abort: (session) => current().tend.sessions.abort(session.id),

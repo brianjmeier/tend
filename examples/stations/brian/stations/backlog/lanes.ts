@@ -104,7 +104,7 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
     case "spec": {
       const standing = subject.memory.draft
       if (standing !== null) {
-        await io.workers.send(session, proposalWaitsText(subject.ticket.id, standing))
+        await io.workers.send(session, proposalWaitsText(subject.ticket.id, standing), ["brief"])
         return { kind: "acted" }
       }
       if (!report.land) return { kind: "drafted", session, stamp, draft: { ...report, by: filed.lane }, landing: { land: false, why: report.why } }

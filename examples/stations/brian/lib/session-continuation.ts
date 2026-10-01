@@ -15,10 +15,10 @@ type Continuation = { id: string };
 /** Mail commits before wake so the resumed agent can read its instructions.
  * A working recipient only needs delivery. */
 export const sendSessionContinuation = async (
-	sessions: { send(input: { id: string; body: string; delivery: "queue" }): Promise<unknown> },
-	input: Continuation & { body: string },
+	sessions: { send(input: { id: string; body: string; delivery: "queue"; tags?: string[] }): Promise<unknown> },
+	input: Continuation & { body: string; tags: string[] },
 ): Promise<void> => {
-	await sessions.send({ id: input.id, body: input.body, delivery: "queue" });
+	await sessions.send({ id: input.id, body: input.body, delivery: "queue", ...(input.tags.length === 0 ? {} : { tags: input.tags }) });
 };
 
 /** How the prompt lands on a turn in flight (tend's ConversationPromptInput):

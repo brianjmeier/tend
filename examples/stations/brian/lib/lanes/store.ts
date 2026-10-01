@@ -363,7 +363,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const toWake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff).session
     if (words !== null && toWake !== null) {
       await write(key, { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null })
-      return io.workers.send(toWake, words)
+      return io.workers.send(toWake, words, ["brief"])
     }
     if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return
     const next = presses.press(memory, laneName, words, undoes)
@@ -380,7 +380,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const tell = async (key: K, laneName: L, words: string) => {
     const session = memoryOf(key).sessions[laneName]
     if (session === undefined) throw new Error(`${source.label(key)} has no ${laneName} worker to tell. Refresh and try again.`)
-    await io.workers.send(session, words)
+    await io.workers.send(session, words, ["brief"])
   }
 
   const actions = {

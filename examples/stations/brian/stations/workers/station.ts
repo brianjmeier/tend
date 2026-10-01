@@ -27,12 +27,10 @@ import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-req
 import { refuseUnread } from "./lib/request-pass";
 import { callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
-import { boundedProse } from "./lib/durable-file";
 import { quietly } from "./lib/errors";
 import { createManagedCommandRunner } from "./lib/managed-command";
 import { recoverGitHubRequests } from "./lib/github-requests";
 import { createClaudeCodeAction } from "./lib/claude-code-action";
-import { deliverMessage, deliveryOf } from "./messaging/message-delivery";
 import { createMonitorActions } from "./monitors/monitor-actions";
 import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
 import { createMonitorRunner } from "./monitors/monitor-runner";
@@ -47,7 +45,7 @@ import { asksRecord } from "./lib/asks-record";
 import { replacementActions } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import { workflowRecords } from "./workflows/workflow-record";
-import { messageInput, recipientOf, reportingEntryOf, type MessageInput } from "./messaging/worker-messaging";
+import { relationTagsOf } from "./mail-relations";
 import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
@@ -66,10 +64,9 @@ export type { WorkerRegion } from "./controller";
 
 /** The request kinds Workers' protocols read: a delegation. */
 const WORKERS_READS = [DELEGATE] as const;
-/** The longest message one Worker sends another. */
-const MESSAGE_CHARS = 8000;
-
-const now = () => new Date().toISOString();
+/** What a stale call of the retired `message` action hears, for one alpha. */
+export const MESSAGE_GONE =
+	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery } — it reaches any session on this daemon, and a report to your supervisor is any mail you send it.";
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
 export const FOREIGN_WORKSPACE =
@@ -346,6 +343,7 @@ export const createWorkersStation = (
 		icon: "users",
 		settings: WORKERS_SETTINGS,
 		machine,
+		mail: { relations: (sender, recipient) => relationTagsOf(standing?.workers ?? [], sender, recipient) },
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
@@ -444,22 +442,15 @@ export const createWorkersStation = (
 				run: (_tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)),
 			}),
 			message: {
-				description:
-					"Send words to another session — one of your sub-Workers or your supervisor; the user may address any session here. Name the delivery every time, there is no default: queue lands as mail the recipient reads at its next turn boundary (a resting one is woken) — reports, answers, findings, anything that can wait for a natural pause; steer interrupts its running turn after the current tool call and redirects it now (a resting one is revived and takes it as its next turn) — only to stop or redirect work in flight. Queue goes out through sessions.send, as every message between sessions does; a report to your supervisor counts only when it is sent here.",
+				description: MESSAGE_GONE,
 				access: "station",
-				input: messageInput,
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: MessageInput, ctx: ActionProps) => {
-					const delivery = deliveryOf(input.delivery);
-					const body = boundedProse(input.body, "message", MESSAGE_CHARS);
-					const caller = callerOf(ctx.caller);
-					const entries = await roster.entries();
-					const recipient = recipientOf({ to: input.to, caller, entries, sessions: ctx.sessions });
-					await deliverMessage(tend.sessions, { to: recipient.sessionId, body, delivery, isAlive: recipient.isAlive });
-					const reporting = reportingEntryOf({ entries, caller, recipientSessionId: recipient.sessionId, delivery });
-					if (reporting !== undefined) {
-						await roster.patch(reporting.slot, (held) => ({ ...held, reportedToSupervisorAt: now() }));
-					}
-					return { to: recipient.sessionId, delivery };
+				input: {
+					to: { type: "string", optional: true },
+					body: { type: "string", optional: true },
+					delivery: { type: "string", optional: true },
+				},
+				run: () => {
+					throw new Error(MESSAGE_GONE);
 				},
 			},
 			babysit: {
@@ -557,8 +548,9 @@ export const createWorkersStation = (
 					interactionFor(ctx).read(tend, input),
 			},
 			replyToWorker: {
-				description: "Reply to a Worker. The person's reply is an ordinary chat prompt; a granted double's claim is a retry-safe message in the person's voice, with the double recorded as caller.",
+				description: "Reply to a Worker. The person's reply is an ordinary chat prompt; a granted double's claim is a retry-safe message, signed by the double and tagged an answer.",
 				input: replyToWorkerInput,
+				mail: { tags: ["answer"] },
 				access: "user",
 				delegable: true,
 				grantResource: "workerId",

@@ -240,7 +240,7 @@ test("AFK claims a resting Worker once, and Back waits for its handover before c
       send: async (input: { body: string; requestId?: string; delivery: "queue" }) => {
         if (input.requestId !== undefined && sent.has(input.requestId)) return
         if (input.requestId !== undefined) sent.add(input.requestId)
-        mail.push({ id: `mail-${mail.length + 1}`, revision: mail.length + 1, body: input.body, createdAt: new Date(now).toISOString(), from: { kind: "station", stationId: "day" }, meta: { delivery: input.delivery } })
+        mail.push({ id: `mail-${mail.length + 1}`, revision: mail.length + 1, body: input.body, createdAt: new Date(now).toISOString(), from: { kind: "station", stationId: "day" }, ...(input.requestId === undefined ? {} : { requestId: input.requestId }), meta: { delivery: input.delivery } })
       },
       messages: async ({ afterRevision = 0 }: { afterRevision?: number }) => {
         const page = mail.filter((entry) => entry.revision > afterRevision).slice(0, 32)

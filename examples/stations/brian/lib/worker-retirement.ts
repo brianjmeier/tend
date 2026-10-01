@@ -10,6 +10,10 @@ import type { WorkerRecovery } from "./worker-recovery";
 import type { WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
 import type { WorkerStation, WorkerTend } from "./worker-tend";
 
+/** A background Worker's word goes to its supervisor, as mail. */
+export const BACKGROUND_DONE_REFUSAL =
+	'A background Worker reports to its supervisor with sessions.send { delivery: "queue" }, not done; done is the frontline Worker\'s word to the person.';
+
 export type WorkerLifecycle = ReturnType<typeof createWorkerLifecycle<WorkerTend>>;
 
 export const createWorkerRetirement = ({
@@ -115,6 +119,7 @@ export const createWorkerRetirement = ({
 		const entries = await roster.entries();
 		const entry = entries.find((candidate) => candidate.sessionId === requestedBy.sessionId && candidate.archived !== true);
 		if (entry === undefined) throw new Error("The calling session is not a Worker of this station.");
+		if (entry.role === "background") throw new Error(BACKGROUND_DONE_REFUSAL);
 		await roster.patch(entry.slot, (current) => ({ ...current, done: { at: now(), summary, pr } }));
 		return {
 			recorded: true,

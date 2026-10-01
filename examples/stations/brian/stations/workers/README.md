@@ -32,8 +32,8 @@ public `sessions.messages`, because a station's session props carry no mail.
 
 Every delegated Worker starts with its goal and, when supervised, the
 supervisor's session id—the one fact it cannot discover for itself. Before it
-rests, it sends that supervisor exactly one terminal report — through
-`message` with `delivery: "queue"` — a result on
+rests, it sends that supervisor exactly one terminal report — mail,
+`sessions.send { id, body, delivery: "queue" }` — a result on
 success, or a reason on failure. The report itself is the completion signal;
 the controller does not add redundant success mail. A startup failure, crash,
 or rest without a report is recorded durably and the controller sends the
@@ -212,7 +212,7 @@ subscription route.
 ## Files
 
 The station (`tend.station.ts` → `station.ts`) is the loop, the arrival,
-the lifecycle hook and the delegation verbs (`delegate`, `done`, `message`,
+the lifecycle hook and the delegation verbs (`delegate`, `done`,
 `babysit`, `archive`, the asks,
 the tunnels, the replacement verbs, the monitors), over these
 siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
@@ -220,6 +220,8 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 `worker-mailbox.ts`, `supervisor-mail.ts`, `lane-naming.ts`, `model-catalog.ts`,
 `worker-launch.ts`, `worker-recovery.ts` and `worker-retirement.ts`):
 
+- `mail-relations.ts` — which mail is a report and which a delegation,
+  read off the roster the station last published.
 - `action-inputs.ts` — what each verb takes: every input schema, and
   `workspaceChoice`.
 - `folder-actions.ts` — the folders (the page's fifth grouping): the filing
@@ -243,8 +245,8 @@ boxes on its board, each a station it owns that its sub-Workers work in, on
 any program; the `worker-workflows` skill teaches it), `replacement/` (a
 Worker changing the station that runs it), `desk/` (the
 pairing desk and its standing), `monitors/` (a Worker's monitors), `folders/`
-(the folders and who may file), `messaging/` (a Worker's words to another
-session).
+(the folders and who may file). `mail-relations.ts` is the station's
+`mail.relations`: the tags it declares on mail between its sessions.
 
 The view (`tend.view.tsx`) is the page — plates, rows, the selection, the
 folders' carry — beside `intake.tsx` (New worker and the starting row) and
@@ -253,33 +255,34 @@ tool body, re-exported from `tend.view.tsx`). `view-model.ts` decides the
 forest, `view-model-rows.ts` the rows and plates, `profile-visibility.ts`
 the sidebar and ⌘K rows, `presentation.ts` the shell's related sessions.
 
-## Messages between sessions: one verb, the delivery chosen every time
+## Messages between sessions: sessions.send, the delivery chosen every time
 
-A Worker speaks to another session through `message { to, body, delivery }`
-(`messaging/worker-messaging.ts`, `messaging/message-delivery.ts`). Its `queue`
-is the daemon's `sessions.send`, the way every message between sessions and
-stations travels — workflow briefs, handoffs and `leave` included (Brian,
-2026-10-01); the action adds the addressing rule, the report stamp and `steer`.
-A Worker holds no `sessions.send` grant of its own. `to` is a session id
-or a roster slot. `delivery` is required and has no default (Brian, 2026-09-18:
-the sender must choose, and the tool explains the difference):
+Every message between sessions is the daemon's `sessions.send { id, body,
+delivery }` (ADR `docs/adr/2026-10-01-mail-metadata.md`): a Worker reaches any
+session on its daemon without a grant, and there is no Workers verb to
+remember. `delivery` is required and has no default:
 
-- `"queue"` — delivered as mail; the recipient reads it at its next turn
-  boundary, and a resting one is woken by the daemon's `sessions.send`. For
-  anything that can wait for a natural pause: reports, answers, findings.
-- `"steer"` — interrupts the recipient's running turn after its current tool
-  call and redirects it now: the daemon's `sessions.prompt` with `mode:
-  "steer"` (`promptSessionContinuation`), never `followUp`, which the SDK
-  defines as queued for when the run is done — that would be `queue` minus the
-  mail's durable commit. A resting recipient is revived first and takes it as
-  its next turn. Only to stop or redirect work in flight.
+- `"queue"` — committed as mail; the recipient reads it at its next turn
+  boundary, and a resting one is woken. For anything that can wait for a
+  natural pause: reports, answers, findings.
+- `"steer"` — committed as mail and spoken into the recipient's running turn
+  through its program's steering mode. A program that cannot be steered
+  hears it queued, and the answer says so. Only to stop or redirect work in
+  flight.
 
-A missing or unknown delivery is refused with a reason that repeats both
-choices. A Worker may address only its own direct background sub-Workers
-(roster: `role: background`, `supervisor` = the caller) and its supervisor;
-anyone else — a frontline peer it
-delegated, a stranger, itself — is refused with the addressable sessions named.
-The user may address any session on the board.
+The daemon signs mail with its sender — the Worker, even through one of
+Workers' actions — so a background Worker's report is any mail its own
+session sent its supervisor this rest cycle; `scanRests` reads the mailbox
+alone. Workers declares `mail.relations` (`mail-relations.ts`): mail from a
+background Worker to its supervisor is tagged `report`, from a supervisor to
+its sub-Worker `delegation`. Its own mail is tagged too — `rest-notice` and
+`launch-failure` from the loop, `answer` from `replyToWorker`, `ask-answer`
+from the asks, `brief`, `handoff` and `left` from the workflows — and the
+recipient reads the tags on the header Tend writes, never in the body.
+
+`message` is retired: for one alpha it refuses, saying to use
+`sessions.send`, and a background Worker's `done` refuses, saying to report
+by mail; done is the frontline Worker's word to the person.
 
 ## Done: the Worker's word, the person's call
 
@@ -457,8 +460,8 @@ shared by every station (`$XDG_STATE_HOME/tend/asks.json`); its row wears the
 amber dot and `Asks you`, the question is line two, and the answer is taken
 there in the ask's shape — a confirm as Yes · No — through this station's
 `answer`. That `answer` is one verb over a two-row table: a request the record
-knows is answered on the record and mailed to the Worker (`sessions.send`, so
-a resting Worker is revived to hear it); any other request is pi's dialog
+knows is answered on the record and mailed to the Worker (`sessions.send`,
+tagged `ask-answer`, so a resting Worker is revived to hear it); any other request is pi's dialog
 over `sessions.respond`, as before. The open asks ride the draw as `asks`,
 each one on the asking session's row with the row's Reply.
 An ask on a ticket is the backlog station's (`actions.backlog.ask`): Workers

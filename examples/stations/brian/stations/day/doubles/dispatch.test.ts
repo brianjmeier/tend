@@ -12,7 +12,7 @@ const book = (claims: DoubleSignal[]): DoubleClaimBook => ({ claims, retiredSlot
 
 test("a committed double is adopted after restart and each claim mail keeps identical retry bytes", async () => {
   const sessions: SessionSummary[] = []
-  const sent: { id: string; body: string; requestId: string }[] = []
+  const sent: { id: string; body: string; requestId: string; tags: string[] }[] = []
   const grants: { sessionId: string; workerId: string; epoch: string; operations: string[] }[] = []
   let authorized = false
   let remembered = false
@@ -34,6 +34,8 @@ test("a committed double is adopted after restart and each claim mail keeps iden
   expect(grants[0]).toMatchObject({ sessionId: "double-worker-one", workerId: "worker-one", epoch: "afk-one" })
   expect(grants[0]!.operations).toContain("actions.workers.answer")
   expect(sent).toHaveLength(2)
+  expect(sent.map((input) => input.tags)).toEqual([[], ["double-claim"]])
+  expect(sent[1]).toMatchObject({ body: claim.mailBody, requestId: claim.id })
 
   sessions.push({ id: "double-worker-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "worker-one" }] })
   await dispatchDoubleClaims(ports, book([claim]), claim.epoch)
