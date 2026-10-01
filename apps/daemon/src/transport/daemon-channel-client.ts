@@ -848,7 +848,7 @@ export const createDaemonChannelClient = (options: {
           signal,
           transportGeneration,
           () => responseText(response, signal),
-          `/v1/views/${contextId}/${fingerprint}`, callOptions?.signal,
+          `/v1/views/${stationId}/${fingerprint}`, callOptions?.signal,
         )
         if (source.length === 0 || source.length > 16 * 1024 * 1024) {
           throw unavailable()

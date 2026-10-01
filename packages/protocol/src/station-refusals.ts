@@ -17,7 +17,7 @@ const hostNamedIn = (message: string): string => {
 export class TransferNotHeld extends Error {
   readonly code = "transfer-not-held" as const
   constructor() {
-    super("The hosted context transfer is not held.")
+    super("The hosted station transfer is not held.")
     this.name = "TransferNotHeld"
   }
 }

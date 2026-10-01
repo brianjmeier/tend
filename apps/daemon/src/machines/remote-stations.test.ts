@@ -29,10 +29,10 @@ import {
   type DaemonChannelClient,
 } from "../transport/daemon-channel-client"
 import {
-  ContextSourceFailure,
+  StationSourceFailure,
   type StationTransferFile,
-} from "../contexts/context-discovery"
-import { digestEncodedStationTransferFiles } from "../contexts/context-transfer"
+} from "../stations/station-discovery"
+import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
 import type { RemoteMachineHandle, RemoteMachineGateway } from "./remote-stations"
@@ -896,7 +896,7 @@ const fakeWorld = (
         ...(callOptions?.lane === undefined ? {} : { lane: callOptions.lane }),
       })
       if (name === "host.sync") {
-        const generation = `${input.contextId}\0${input.fingerprint}\0${input.transferDigest}`
+        const generation = `${input.stationId}\0${input.fingerprint}\0${input.transferDigest}`
         const isAskingHeld = input.removed !== true && input.files === undefined
         if (isAskingHeld && !held.has(generation)) throw (options?.askRefusal ?? (() => new TransferNotHeld()))()
         held.add(generation)
@@ -976,15 +976,15 @@ test("a pending generation the host already holds is asked about, never uploaded
   const world = fakeWorld(["fp-0", "fp-0"])
   const input = {
     directoryName: "workers-home",
-    directory: "/contexts/workers-home",
-    contextId: "workers",
+    directory: "/stations/workers-home",
+    stationId: "workers",
     title: "Workers",
     host: "dev-brian",
     terminalId: "fake",
     fingerprint: "fp-1",
   }
-  await world.coordinator.syncContext(input)
-  await world.coordinator.syncContext(input)
+  await world.coordinator.syncStation(input)
+  await world.coordinator.syncStation(input)
 
   const syncs = world.calls
     .map((call, index) => ({ ...call, lane: world.deadlines[index]?.lane }))
@@ -995,14 +995,14 @@ test("a pending generation the host already holds is asked about, never uploaded
     { carriesFiles: true, lane: "bulk" },
     { carriesFiles: false, lane: undefined },
   ])
-  expect(world.merger.machineForContext("workers")).toBe("brian@dev.internal")
+  expect(world.merger.machineForStation("workers")).toBe("brian@dev.internal")
   await world.coordinator.stop()
 })
 
 const workersInput = {
   directoryName: "workers-home",
-  directory: "/contexts/workers-home",
-  contextId: "workers",
+  directory: "/stations/workers-home",
+  stationId: "workers",
   title: "Workers",
   host: "dev-brian",
   terminalId: "fake",
@@ -1012,22 +1012,22 @@ const uploads = (world: ReturnType<typeof fakeWorld>) =>
   world.deadlines.filter((call) => call.name === "host.sync" && call.lane === "bulk")
 
 test("a host refusing the held question for any reason but not-held is final for that pass, never an upload", async () => {
-  const world = fakeWorld([null], { askRefusal: () => new Error("The hosted context transfer was refused.") })
-  await expect(world.coordinator.syncContext(workersInput)).rejects.toThrow("The hosted context transfer was refused.")
+  const world = fakeWorld([null], { askRefusal: () => new Error("The hosted station transfer was refused.") })
+  await expect(world.coordinator.syncStation(workersInput)).rejects.toThrow("The hosted station transfer was refused.")
   expect(uploads(world)).toEqual([])
   await world.coordinator.stop()
 })
 
 test("a host that does not know the held question (an older host) gets the upload", async () => {
   const world = fakeWorld([null], { askRefusal: () => new Error("host.sync files must be an array.") })
-  await world.coordinator.syncContext(workersInput)
+  await world.coordinator.syncStation(workersInput)
   expect(uploads(world)).toHaveLength(1)
   await world.coordinator.stop()
 })
 
 test("only the coded not-held refusal earns the upload, not its sentence alone", async () => {
-  const world = fakeWorld([null], { askRefusal: () => new Error("The hosted context transfer is not held.") })
-  await expect(world.coordinator.syncContext(workersInput)).rejects.toThrow("not held")
+  const world = fakeWorld([null], { askRefusal: () => new Error("The hosted station transfer is not held.") })
+  await expect(world.coordinator.syncStation(workersInput)).rejects.toThrow("not held")
   expect(uploads(world)).toEqual([])
   await world.coordinator.stop()
 })

@@ -3265,7 +3265,7 @@ test("a hosted transfer the host does not hold answers with its code", async () 
   const { socketPath } = await startTestDaemon({ "test.sync": async () => { throw new TransferNotHeld() } })
   const response = await rpc(socketPath, "test.sync")
   expect(response.status).toBe(400)
-  expect(await response.json()).toEqual({ error: { code: "transfer-not-held", message: "The hosted context transfer is not held." } })
+  expect(await response.json()).toEqual({ error: { code: "transfer-not-held", message: "The hosted station transfer is not held." } })
 })
 
 const sealRequest = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26) }

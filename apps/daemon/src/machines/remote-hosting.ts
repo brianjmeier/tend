@@ -7,7 +7,7 @@
  * smaller than the filesystem work hidden here.
  */
 
-import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/context-view-surface"
+import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/station-view-surface"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import {
   lstat,

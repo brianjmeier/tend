@@ -1095,7 +1095,7 @@ export const createRemoteStationCoordinator = (options: {
       }
       const transfer = {
         machineId: machine.id,
-        contextId: input.contextId,
+        stationId: input.stationId,
         fingerprint: input.fingerprint,
         transferDigest,
         ...(input.source === undefined ? {} : { source: input.source }),

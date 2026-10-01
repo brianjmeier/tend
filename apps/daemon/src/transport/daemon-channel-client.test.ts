@@ -1621,8 +1621,8 @@ test("remote transcript preserves recognized cursor failures but refuses unknown
 
 test("a host's not-held refusal arrives as the coded TransferNotHeld", async () => {
   const { TransferNotHeld } = await import("../../../../packages/protocol/src/station-refusals")
-  const client = createDaemonChannelClient({ socketPath: "/tmp/sync.sock", machineId: "remote", fetch: async () => Response.json({ error: { code: "transfer-not-held", message: "The hosted context transfer is not held." } }, { status: 400 }) })
-  expect(await client.rpc("host.sync", { contextId: "workers" }).catch(e => e)).toBeInstanceOf(TransferNotHeld)
+  const client = createDaemonChannelClient({ socketPath: "/tmp/sync.sock", machineId: "remote", fetch: async () => Response.json({ error: { code: "transfer-not-held", message: "The hosted station transfer is not held." } }, { status: 400 }) })
+  expect(await client.rpc("host.sync", { stationId: "workers" }).catch(e => e)).toBeInstanceOf(TransferNotHeld)
 })
 
 test("remote transcript refuses oversized encoded bodies and cancels the source", async () => {
@@ -2010,7 +2010,7 @@ test("a rejected forward probe preserves every original RPC deadline", async () 
   expect(world.clock.pending()).toEqual([])
 })
 
-test("a hosted activation has time to build its context and view beyond a control deadline", async () => {
+test("a hosted activation has time to build its station and view beyond a control deadline", async () => {
   const clock = testClock()
   const reply = Promise.withResolvers<Response>()
   let signal: AbortSignal | undefined

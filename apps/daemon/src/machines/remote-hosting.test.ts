@@ -830,7 +830,7 @@ describe("remote host.sync + host.activate", () => {
     const second = syncInput(machineId, "fp-2", "Version two")
     const heldQuestion = ({ files: _files, ...identity }: ReturnType<typeof syncInput>) => identity
 
-    await expect(controller.sync(heldQuestion(first))).rejects.toThrow("The hosted context transfer is not held.")
+    await expect(controller.sync(heldQuestion(first))).rejects.toThrow("The hosted station transfer is not held.")
     expect(await readdir(join(stateDirectory, "hosted-staging"))).toEqual([])
 
     await controller.sync(first)
@@ -841,7 +841,7 @@ describe("remote host.sync + host.activate", () => {
       activeFingerprint: "fp-1",
     })
 
-    await expect(controller.sync(heldQuestion(second))).rejects.toThrow("The hosted context transfer is not held.")
+    await expect(controller.sync(heldQuestion(second))).rejects.toThrow("The hosted station transfer is not held.")
     await controller.sync(second)
     expect(await controller.sync(heldQuestion(second))).toEqual({
       fingerprint: "fp-2",
@@ -850,7 +850,7 @@ describe("remote host.sync + host.activate", () => {
     })
     await expect(
       controller.sync({ ...heldQuestion(second), transferDigest: first.transferDigest }),
-    ).rejects.toThrow("The hosted context transfer is not held.")
+    ).rejects.toThrow("The hosted station transfer is not held.")
   })
 
   test("a changed transfer digest cannot masquerade as the active source fingerprint", async () => {
