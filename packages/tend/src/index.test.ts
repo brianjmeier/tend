@@ -664,9 +664,13 @@ describe("defineStation", () => {
           },
         },
       }),
-    ).toThrow('The action "review" may set delegable: true only with access: "user".')
+    ).toThrow('The action "review" may not set delegable: true with access: "all" — it already reaches every station\'s agents by their own grants.')
     expect(() => defineStation({ ...minimalConfig(), actions: {
       review: { description: "Review a PR.", input: { url: "string" }, access: "user", delegable: true, run: async () => ({}) },
+    } })).not.toThrow()
+    expect(() => defineStation({ ...minimalConfig(), actions: {
+      archive: { description: "Archive a worker.", input: {}, access: "context", delegable: true, run: async () => ({}) },
+      file: { description: "File a worker.", input: {}, delegable: true, run: async () => ({}) },
     } })).not.toThrow()
     expect(() => defineStation({ ...minimalConfig(), actions: {
       review: { description: "Review a PR.", input: { url: "string" }, access: "all", grantResource: "missing", run: async () => ({}) },
@@ -1003,7 +1007,7 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     ])
   })
 
-  test("an action may name the boolean input an agent's call must confirm with", () => {
+  test("an action may name the boolean input every call must confirm with", () => {
     const close = { description: "Close a PR.", input: { pr: "number", confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed", run: () => undefined } as const
     expect(defineStation({ ...minimalConfig(), actions: { close } }).actions?.close?.confirm).toBe("confirmed")
     expect(() => defineStation({ ...minimalConfig(), actions: { close: { ...close, confirm: "pr" } } })).toThrow('The action "close" confirm must name a boolean input field.')
@@ -1019,6 +1023,8 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
         fix: { description: "f", input: {}, title: "Fix", access: "all", run: () => undefined },
         push: { description: "p", input: {}, access: "user", run: () => undefined },
         report: { description: "r", input: {}, access: "station", run: () => undefined },
+        archive: { description: "ar", input: {}, access: "station", delegable: true, run: () => undefined },
+        file: { description: "fi", input: {}, delegable: true, run: () => undefined },
         inspect: { description: "i", input: {}, run: () => undefined },
       },
     })
@@ -1027,6 +1033,8 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
       { station: id, stationTitle: config.title, action: "close", operation: `actions.${id}.close`, description: "c", access: "user", delegable: true, confirm: "confirmed" },
       { station: id, stationTitle: config.title, action: "answer", operation: `actions.${id}.answer`, description: "a", access: "user", delegable: true, grantResource: "sessionId" },
       { station: id, stationTitle: config.title, action: "fix", operation: `actions.${id}.fix`, title: "Fix", description: "f", access: "all", delegable: false },
+      { station: id, stationTitle: config.title, action: "archive", operation: `actions.${id}.archive`, description: "ar", access: "context", delegable: true },
+      { station: id, stationTitle: config.title, action: "file", operation: `actions.${id}.file`, description: "fi", access: "context", delegable: true },
     ])
   })
 })

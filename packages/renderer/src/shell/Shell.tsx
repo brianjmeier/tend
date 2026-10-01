@@ -1157,6 +1157,7 @@ export function Shell({
         }
         openTab(pageTab(stationId), how)
       },
+      dispatchStation: (stationId, action, input) => client.dispatchAction(stationId, action, input),
       ...(settings === undefined ? {} : { settings }),
       menuFor: rowMenu?.row.sessionId ?? null,
       focusRow: (sessionId) => {

@@ -772,7 +772,8 @@ describe("a station's desk", () => {
     `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#9") }, "Open #9"),`,
     `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openDesk({ station: "reviews", desk: "#7" }, "beside") }, "Open the review beside"),`,
     `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openStation("reviews", "beside") }, "Open Reviews beside"),`,
-    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openStation("nowhere") }, "Open nowhere"))`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openStation("nowhere") }, "Open nowhere"),`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.dispatchStation("reviews", "close", { pr: 7, confirmed: true }) }, "Close #7 in Reviews"))`,
   ].join("\n")
   const conversation: TendBoardSession = {
     ...aSession("sess-c1", "Fixing #7"),
@@ -991,6 +992,14 @@ describe("a station's desk", () => {
     await waitFor(() => expect(view.container.querySelector("[data-reviews-view]")).not.toBeNull())
     expect(view.container.querySelectorAll("[data-pane-path]").length).toBe(2)
     expect(view.container.querySelector("[data-planner-view]")).not.toBeNull()
+  })
+
+  test("a view presses another station's action as the person through the stage's dispatchStation", async () => {
+    const pressed: unknown[] = []
+    const view = renderBoard({ ...deskClient(), dispatchAction: async (stationId, action, input) => { pressed.push({ stationId, action, input }); return {} } })
+    await waitFor(() => expect(view.container.querySelector("[data-planner-view]")).not.toBeNull())
+    fireEvent.click(view.getByRole("button", { name: "Close #7 in Reviews" }))
+    await waitFor(() => expect(pressed).toEqual([{ stationId: "reviews", action: "close", input: { pr: 7, confirmed: true } }]))
   })
 
   test("a desk conversation streams an ordinary session owned by another station", async () => {

@@ -548,7 +548,7 @@ export type StationHistoryInput = { stationId: string; /** At most this many ent
 
 export type StationHistoryReceipt = { stationId: string; changes: readonly StationChange[] }
 /** One action an agent of another station can be granted — `access: "all"`,
- *  or `access: "user"` with `delegable` — as its station declares it. */
+ *  or `delegable` beside `"user"` or `"context"` — as its station declares it. */
 export type StationActionListing = {
   station: string
   stationTitle: string
@@ -557,11 +557,11 @@ export type StationActionListing = {
   operation: string
   title?: string
   description: string
-  access: "all" | "user"
+  access: "all" | "user" | "context"
   delegable: boolean
   /** The input field matched against grant resources; absent = `@action`. */
   grantResource?: string
-  /** The boolean input field an agent's call must set to `true`; absent = none. */
+  /** The boolean input field every call — the person's included — must set to `true`; absent = none. */
   confirm?: string
 }
 

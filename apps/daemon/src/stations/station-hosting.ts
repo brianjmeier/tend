@@ -509,6 +509,8 @@ export type SessionWiring = {
     sessionId: string; issuer: string; for: "user" | "session";
     operation: string; resource: string; input: unknown
   }, run: () => Promise<T>): Promise<T>
+  /** The person's own action call, recorded in the daemon journal around its run. */
+  recordPersonCall?<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
 }
 
 /** One station the board lists. */
@@ -1302,16 +1304,19 @@ export const startStationHosting = (options: {
       )
     }
     const decoded = validateActionInput(action.input, input ?? {})
-    const reachesOtherStations =
-      action.access === "all" && activation.ownerSessionId === undefined
-    if (
-      caller.kind === "agent" &&
-      agentStationId !== stationId &&
-      !reachesOtherStations && !(action.access === "user" && action.delegable === true && activation.ownerSessionId === undefined)
-    ) {
+    /* The one seam (ADR 2026-10-01, one action seam): access, confirmation,
+       review and record are decided here for every caller alike — the
+       person's dispatch, the station's own agents and another station's. */
+    const isPublished = activation.ownerSessionId === undefined
+    const isForeignAgent = caller.kind === "agent" && agentStationId !== stationId
+    const isDelegated = action.delegable === true && isPublished
+    if (isForeignAgent && !(action.access === "all" && isPublished) && !isDelegated) {
       throw new Error(
         "The Tend session credential cannot reach that procedure.",
       )
+    }
+    if (action.confirm !== undefined && decoded[action.confirm] !== true) {
+      throw new Error(`The action "${actionName}" asks for confirmation: a call sets ${action.confirm}: true.`)
     }
     /* A start's program is the explicit layer of the one resolution
        (AG-03, docs/adr/2026-09-30-agent-policy.md), judged before the action
@@ -1337,9 +1342,10 @@ export const startStationHosting = (options: {
       const carried = result === undefined ? {} : toJsonPaint(result, "the action result")
       return carried
     }
-    if (caller.kind !== "agent") return runAction()
-    if (action.confirm !== undefined && decoded[action.confirm] !== true) {
-      throw new Error(`The action "${actionName}" asks for the person's confirmation: an agent's call sets ${action.confirm}: true.`)
+    const operation = `actions.${contextId}.${actionName}`
+    if (caller.kind !== "agent") {
+      const record = options.sessions?.recordPersonCall
+      return record === undefined ? runAction() : record({ operation, input: decoded }, runAction)
     }
     if (action.access === "user" && action.delegable !== true) {
       throw new Error(`The action "${actionName}" is the user's; the Tend session credential cannot reach it.`)
@@ -1350,9 +1356,12 @@ export const startStationHosting = (options: {
     }
     const admit = options.sessions?.admitGrantedCall
     if (admit === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
+    /* Another station's agent reaches a station-local delegable action only in
+       the person's place; the station's own agents keep their session route. */
+    const isInPersonsPlace = action.access === "user" || (isForeignAgent && action.access !== "all")
     return admit({ sessionId: caller.sessionId, issuer: agentStationId,
-      for: action.access === "user" ? "user" : "session",
-      operation: `actions.${stationId}.${actionName}`, resource, input: decoded }, runAction)
+      for: isInPersonsPlace ? "user" : "session",
+      operation, resource, input: decoded }, runAction)
   }
 
   const listStationActions = () =>

@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
+import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
 import type { GrantCallReview } from "../../../../packages/tend/src/handle"
 
 export type { GrantCallReview }
@@ -30,6 +31,17 @@ export type GrantCall = {
   outcome: GrantCallOutcome
   review?: GrantCallReview
 }
+/** The person's own action call (ADR 2026-10-01, one action seam): no grant
+ *  admitted it, and its raw input stays out of the record — only its digest. */
+export type PersonCall = {
+  id: string
+  by: "person"
+  operation: string
+  inputHash: string
+  at: string
+  outcome: GrantCallOutcome
+}
+export type JournalEntry = GrantCall | PersonCall
 type Document = { version: 1; calls: GrantCall[] }
 type JournalOptions = {
   path: string
@@ -67,6 +79,19 @@ const decodeCall = (entry: unknown): GrantCall => {
   return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome,
     ...(call.review === undefined ? {} : { review: { ...call.review as GrantCallReview } }) }
 }
+const isHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/u.test(value)
+const isOutcome = (value: unknown): value is GrantCallOutcome =>
+  value === "admitted" || value === "succeeded" || value === "refused" || value === "unknown"
+const isPersonEntry = (entry: unknown): boolean =>
+  !!entry && typeof entry === "object" && !Array.isArray(entry) && (entry as Record<string, unknown>).by === "person"
+const decodePersonCall = (entry: Record<string, unknown>): PersonCall => {
+  if (!exactKeys(entry, ["id", "by", "operation", "inputHash", "at", "outcome"]) || !validLabel(entry.id) || !validLabel(entry.operation) ||
+    !isHash(entry.inputHash) || !validLabel(entry.at) || !isOutcome(entry.outcome)) throw invalid()
+  return { id: entry.id, by: "person", operation: entry.operation, inputHash: entry.inputHash, at: entry.at, outcome: entry.outcome }
+}
+const decodeEntry = (entry: unknown): JournalEntry =>
+  isPersonEntry(entry) ? decodePersonCall(entry as Record<string, unknown>) : decodeCall(entry)
+export const isPersonCall = (entry: JournalEntry): entry is PersonCall => "by" in entry
 const privateFile = async (path: string, maximumSize: number): Promise<string> => {
   const bytes = await readStableRegularFile({ path, maximumSize,
     accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused: invalid })
@@ -97,17 +122,17 @@ const privateDirectory = async (path: string): Promise<boolean> => {
     (typeof process.getuid === "function" && stat.uid !== process.getuid())) throw invalid()
   return true
 }
-const loadCalls = async (directory: string): Promise<{ calls: GrantCall[]; paths: string[] }> => {
+const loadCalls = async (directory: string): Promise<{ calls: JournalEntry[]; paths: string[] }> => {
   if (!await privateDirectory(directory)) return { calls: [], paths: [] }
   // An interrupted atomic replacement can leave its uncommitted temp behind.
   const names = (await readdir(directory)).filter((name) => !TEMP_FILE.test(name)).sort()
-  const calls: GrantCall[] = []
+  const calls: JournalEntry[] = []
   const paths: string[] = []
   for (const [index, name] of names.entries()) {
     const match = CALL_FILE.exec(name)
     if (!match || Number(match[1]) !== index) throw invalid()
     const path = join(directory, name)
-    const call = decodeCall(parse(await privateFile(path, MAX_CALL_BYTES)))
+    const call = decodeEntry(parse(await privateFile(path, MAX_CALL_BYTES)))
     if (callName(index, call.id) !== name) throw invalid()
     calls.push(call)
     paths.push(path)
@@ -138,7 +163,8 @@ export const openGrantJournal = async (options: JournalOptions) => {
   let issuerOfGrant: ((grantId: string) => { issuer: string; epoch: string } | undefined) | undefined
   let positionsByIssuer: Map<string, number[]> | undefined
   let cursorById: Map<string, { issuer: string; position: number }> | undefined
-  const indexCall = (call: GrantCall, index: number, knownIdentity?: { issuer: string; epoch: string }): void => {
+  const indexCall = (call: JournalEntry, index: number, knownIdentity?: { issuer: string; epoch: string }): void => {
+    if (isPersonCall(call)) return
     const identity = knownIdentity ?? issuerOfGrant?.(call.grantId)
     if (identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${call.grantId}.`)
     const positions = positionsByIssuer!.get(identity.issuer) ?? []
@@ -156,6 +182,30 @@ export const openGrantJournal = async (options: JournalOptions) => {
   const save = async (path: string, text: string): Promise<void> => {
     try { await write(path, text, 0o600) }
     catch (error) { fenced = true; throw error }
+  }
+  /** Each new entry is its own file, committed before it is answered. */
+  const commit = async (entry: JournalEntry, identity?: { issuer: string; epoch: string }): Promise<void> => {
+    const text = JSON.stringify(entry)
+    if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
+    try {
+      if (!await privateDirectory(directory)) {
+        await mkdir(directory, { mode: 0o700 })
+        await syncOwnerDirectory(dirname(directory))
+      }
+    } catch (error) { fenced = true; throw error }
+    const path = join(directory, callName(stored.paths.length, entry.id))
+    await save(path, text)
+    stored.paths.push(path)
+    paths.push(path)
+    ids.add(entry.id)
+    history.push(entry)
+    positionById.set(entry.id, history.length - 1)
+    if (positionsByIssuer !== undefined) indexCall(entry, history.length - 1, identity)
+  }
+  const freshId = (): string => {
+    const id = options.id?.() ?? randomUUID()
+    if (!validLabel(id) || ids.has(id)) throw new Error("Invocation id must be fresh.")
+    return id
   }
   return {
     /** Build the private issuer index once, after both durable stores open.
@@ -178,28 +228,21 @@ export const openGrantJournal = async (options: JournalOptions) => {
       if (fenced) throw invalid()
       if (!validLabel(input.grantId) || !validLabel(input.sessionId) || !validLabel(input.operation) || !validLabel(input.resource) || !validLabel(input.at) || !validInput(input.input) ||
         (input.review !== undefined && !validReview(input.review))) throw new Error("Invalid grant invocation.")
-      const id = options.id?.() ?? randomUUID()
-      if (!validLabel(id) || ids.has(id)) throw new Error("Invocation id must be fresh.")
+      const id = freshId()
       const identity = issuerOfGrant?.(input.grantId)
       if (issuerOfGrant !== undefined && identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${input.grantId}.`)
       const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome,
         ...(input.review === undefined ? {} : { review: { ...input.review } }) }
-      const text = JSON.stringify(call)
-      if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
-      try {
-        if (!await privateDirectory(directory)) {
-          await mkdir(directory, { mode: 0o700 })
-          await syncOwnerDirectory(dirname(directory))
-        }
-      } catch (error) { fenced = true; throw error }
-      const path = join(directory, callName(stored.paths.length, id))
-      await save(path, text)
-      stored.paths.push(path)
-      paths.push(path)
-      ids.add(id)
-      history.push(call)
-      positionById.set(id, history.length - 1)
-      if (positionsByIssuer !== undefined) indexCall(call, history.length - 1, identity)
+      await commit(call, identity)
+      return call
+    }),
+    /** The person's own call: its operation and the digest of its input, never the input. */
+    admitPerson: (input: { operation: string; input: unknown; at: string }): Promise<PersonCall> => serialize(async () => {
+      if (fenced) throw invalid()
+      if (!validLabel(input.operation) || !validLabel(input.at)) throw new Error("Invalid person invocation.")
+      const call: PersonCall = { id: freshId(), by: "person", operation: input.operation,
+        inputHash: createHash("sha256").update(canonicalJson(input.input)).digest("hex"), at: input.at, outcome: "admitted" }
+      await commit(call)
       return call
     }),
     finish: (id: string, outcome: Exclude<GrantCallOutcome, "admitted">): Promise<void> => serialize(async () => {
@@ -231,9 +274,9 @@ export const openGrantJournal = async (options: JournalOptions) => {
       })
       return { calls, next: start + calls.length < positions.length ? calls.at(-1)!.id : null }
     }),
-    list: (): Promise<GrantCall[]> => serialize(async () => {
+    list: (): Promise<JournalEntry[]> => serialize(async () => {
       if (fenced) throw invalid()
-      return JSON.parse(JSON.stringify(history)) as GrantCall[]
+      return JSON.parse(JSON.stringify(history)) as JournalEntry[]
     }),
   }
 }

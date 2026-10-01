@@ -137,8 +137,8 @@ const expectActionSection = (name: string, action: unknown): void => {
   if (action.delegable !== undefined && typeof action.delegable !== "boolean") {
     speakably(`${where} delegable must be a boolean.`)
   }
-  if (action.delegable === true && action.access !== "user") {
-    speakably(`${where} may set delegable: true only with access: "user".`)
+  if (action.delegable === true && action.access === "all") {
+    speakably(`${where} may not set delegable: true with access: "all" — it already reaches every station's agents by their own grants.`)
   }
   if (
     typeof action.description !== "string" ||
@@ -331,6 +331,10 @@ export const stationActionFacts = (
 const isCallableAcrossStations = (action: ActionSection<unknown, unknown>): boolean =>
   action.access === "all" || action.delegable === true
 
+/** `"station"` and absent are `"context"` by another name. */
+const listedAccessOf = (access: ActionAccess | undefined): StationActionListing["access"] =>
+  access === "all" || access === "user" ? access : "context"
+
 /** The actions an agent of another station can be granted, as declared. */
 export const stationAgentCallableActions = (
   config: Pick<StationConfig, "id" | "title" | "actions">,
@@ -345,7 +349,7 @@ export const stationAgentCallableActions = (
             operation: `actions.${config.id}.${name}`,
             ...(action.title === undefined ? {} : { title: action.title }),
             description: action.description,
-            access: action.access as "all" | "user",
+            access: listedAccessOf(action.access),
             delegable: action.delegable === true,
             ...(action.grantResource === undefined ? {} : { grantResource: action.grantResource }),
             ...(action.confirm === undefined ? {} : { confirm: action.confirm }),

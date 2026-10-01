@@ -579,6 +579,8 @@ export type SessionHost = {
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<void>
   /** One exact admission and journal lifecycle for SDK calls and actions. */
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session" }, run: () => Promise<T>): Promise<T>
+  /** The person's own action call in the same journal lifecycle; without a journal it just runs. */
+  recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
   /** Resolve only a process-start credential that has not finished durable
    *  publication. This internal seam grants discovery, never mutation. */
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
@@ -986,15 +988,25 @@ export const createSessionHost = (options: {
       return { call: await journalOr().admit(admission(grant)) }
     })
     const call = resolved.reviewed === undefined ? resolved.call : await admitReviewed(resolved.reviewed)
-    const journal = journalOr()
+    return finishing(journalOr(), call.id, run)
+  }
+
+  const finishing = async <T>(journal: GrantJournal, id: string, run: () => Promise<T>): Promise<T> => {
     try {
       const result = await run()
-      await journal.finish(call.id, "succeeded")
+      await journal.finish(id, "succeeded")
       return result
     } catch (error) {
-      await journal.finish(call.id, "unknown")
+      await journal.finish(id, "unknown")
       throw error
     }
+  }
+
+  const recordPersonCall = async <T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T> => {
+    const journal = options.grantJournal
+    if (journal === undefined) return run()
+    const call = await journal.admitPerson({ operation: use.operation, input: use.input, at: new Date().toISOString() })
+    return finishing(journal, call.id, run)
   }
 
   const mintGrant = async (stationId: string, input: GrantMintInput, lease?: MutationLease) => {
@@ -3400,6 +3412,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     resolveGrant: resolveCurrentGrant,
     ensureAgentCapabilities,
     admitGrantedCall,
+    recordPersonCall,
     agentGrants: async (sessionId, issuer) => {
       const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))
       if (owner?.id !== issuer) return []

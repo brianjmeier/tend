@@ -90,17 +90,19 @@ export type ActionSection<Region, Card> = {
    *  `"all"` may cross stations, and `"user"` needs explicit delegation.
    *  Every agent invocation also needs its own exact grant. */
   access?: ActionAccess
-  /** Explicitly allows authenticated agents holding a matching daemon grant
-   *  to invoke this otherwise user-only action. This flag grants no authority
-   *  by itself; daemon policy checks the caller's grant on every invocation. */
+  /** Explicitly allows authenticated agents holding a matching `for: "user"`
+   *  daemon grant to invoke this action in the person's place: a user-only
+   *  action, or a context-local one whose own agents keep their session
+   *  route. This flag grants no authority by itself; daemon policy checks the
+   *  caller's grant on every invocation. */
   delegable?: boolean
   /** A required string input field matched exactly against grant resources.
    *  Without this field, the exact resource is `@action` for every invocation. */
   grantResource?: string
-  /** A boolean input field an agent's call must set to `true`: the same
-   *  confirmation the station's page asks of the person before it
-   *  dispatches. Tend refuses an agent's call without it before the action
-   *  runs; the person's own call is the station's to confirm. */
+  /** A boolean input field every call must set to `true`: the confirmation
+   *  the station's page asks of the person before it dispatches, asked of an
+   *  agent's call the same way. Tend refuses a call without it — the
+   *  person's included — before the action is admitted or recorded. */
   confirm?: string
   /** The verb people see in ⌘K and on the page ('New worker…'): one line,
    *  at most 60 characters. Untitled = an agent's alone, never listed. */

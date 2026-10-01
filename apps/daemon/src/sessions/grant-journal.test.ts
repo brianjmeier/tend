@@ -33,6 +33,20 @@ test("admits durably before returning and finishes calls in serialized order", a
   expect(await (await openGrantJournal({ path })).list()).toMatchObject([{ outcome: "succeeded" }])
 })
 
+test("records the person's own call by its input's digest, beside the grant calls, outside every issuer's page", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}` })
+  journal.indexIssuers(() => ({ issuer: "day", epoch: "one" }))
+  const person = await journal.admitPerson({ operation: "actions.prs.close", input: { pr: 12, confirmed: true }, at: "2026-10-01T09:00:00.000Z" })
+  await journal.admit(admission({ pr: 12, confirmed: true }))
+  await journal.finish(person.id, "succeeded")
+  const listed = await (await openGrantJournal({ path })).list()
+  expect(listed[0]).toEqual({ id: "call-1", by: "person", operation: "actions.prs.close", inputHash: expect.stringMatching(/^[0-9a-f]{64}$/), at: "2026-10-01T09:00:00.000Z", outcome: "succeeded" })
+  expect(listed[1]).toMatchObject({ id: "call-2", grantId: "g", outcome: "unknown" })
+  expect((await journal.issuerPage("day", undefined, 10)).calls.map((call) => call.id)).toEqual(["call-2"])
+})
+
 test("restart durably turns unfinished admissions into unknown", async () => {
   const path = await setup()
   const journal = await openGrantJournal({ path, id: () => "call-1" })

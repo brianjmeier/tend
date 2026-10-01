@@ -202,6 +202,11 @@ export type RegionStage = {
    *  place unless told otherwise; a station not on the board is refused in
    *  words and nothing opens. Absent in a harness. */
   readonly openStation?: (stationId: string, how?: SessionOpening) => void
+  /** Press another station's action as the person: the same route the
+   *  station's own page dispatches through, its confirmation included — a
+   *  `confirm` field the action declares must be set by the caller, after
+   *  asking. Absent in a harness. */
+  readonly dispatchStation?: (stationId: string, action: string, input: object) => Promise<object>
   /** This station's own settings, as the daemon lists them, with the two
    *  hands a page may lend the person: save the file, or hand the refusal
    *  to an agent. Absent when the station declares nothing to configure. */

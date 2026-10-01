@@ -338,11 +338,17 @@ answer against daemon-owned declaration grants after an activation change,
 and revokes the previous owner's grants on a move. This declaration belongs
 to the station, never a loop-side provisioning step. An action may opt into
 delegated invocation with
-`delegable: true` beside `access: "user"`; this does not make either grant
-verb delegable. An action may declare `grantResource`, naming a required string
+`delegable: true` beside `access: "user"` or a context-local access, whose own
+agents keep their session route while another station's agent needs a
+`for: "user"` grant; this does not make either grant verb delegable. An action may declare `grantResource`, naming a required string
 input field; without it the exact resource is `@action`. An action may declare
-`confirm`, naming a boolean input field: Tend refuses an agent's call that does
-not set it `true`, the confirmation the station's page asks of the person. Core
+`confirm`, naming a boolean input field: Tend refuses every call that does not
+set it `true` — the person's included — the confirmation the station's page asks
+of the person before it sets the field. Every call to an action, the person's
+included, is one daemon journal entry; the person's records the operation and
+an input digest, never the input. A view may press another station's action as
+the person through `stage.dispatchStation` (amendment, 2026-10-01; ADR
+`2026-10-01-one-action-seam.md`, proposed). Core
 matches that resource and the exact action path
 against a current grant issued by the agent session's current owner.
 Everything a station's UI can do, an agent can do once a grant reaches it:
@@ -970,7 +976,9 @@ Hosting behavior — Tend's, never authored:
   agents. `"all"` makes it eligible for agents in other stations on the
   same daemon. Either agent still needs a matching session grant from its
   current owner. A user-only action is eligible for an agent only when it
-  declares `delegable: true` and that agent holds a matching user grant.
+  declares `delegable: true` and that agent holds a matching user grant; a
+  context-local `delegable` action is eligible for another context's agent
+  the same way, in the person's place.
   `ActionCaller` deliberately holds only the
   principals that authenticate an action route — user and agent
   session. Station loops and closures never call action routes; they
