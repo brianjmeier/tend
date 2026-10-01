@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, RegionActions, type RegionProps, Segmented, Suggestion, useStationView, useControls } from "tend/kit";
+import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, RegionActions, type RegionProps, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
 
 import { countOf, flatten, laterCountsOf, pageOf, PLATES, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
@@ -7,7 +7,7 @@ import { PrFilters } from "./PrFilters";
 import { MODES, PLATE_LABEL, prSearchRecords, readAgeWord, SWITCH_LABEL } from "./presentation";
 import { PrDesk } from "./desk";
 import { COLUMNS, Line } from "./line";
-import { usePendingWork } from "./pending-work";
+import { asDrawn, projectionOf, rowKey } from "./intents";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { LaterGroup, Plate as PlateId, PrsDraw, Row } from "./view";
 
@@ -123,22 +123,24 @@ const readWord = (ms: number | null): string => (ms === null ? "not read yet" : 
 export default function PrsView({ draw, dispatch, stage, filters: initialFilters = NO_PR_FILTERS }: RegionProps<PrsDraw, WorkerCard> & { readonly filters?: FilterValue }) {
 	const [filters, setFilters] = useState(initialFilters);
 	const station = useStationView();
-	const pending = usePendingWork(`${station.id}:${draw?.repository}`, draw?.rows ?? [], dispatch);
-	const controls = useControls(pending.dispatch);
+	const drawn = draw?.rows ?? [];
+	const intents = useIntents({ identity: `${station.id}:${draw?.repository}`, rows: drawn, keyOf: rowKey, dispatch, projectionOf: projectionOf(drawn) });
+	const shown = asDrawn(intents.rows);
+	const controls = intents.controls;
 	const [query, setQuery] = useState("");
 	const [folded, setFolded] = useState<ReadonlySet<PlateId>>(() => readFolds(station.id));
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<number>>(new Set());
-	const drawnRows = useRef(pending.rows);
+	const drawnRows = useRef(shown);
 	const [suggestion, setSuggestion] = useState<StackSuggestion | null>(null);
 	useEffect(() => {
-		const found = draftedStackOf(drawnRows.current, pending.rows);
-		drawnRows.current = pending.rows;
-		setSuggestion((held) => found ?? stillDrafted(held, pending.rows));
-	}, [pending.rows]);
+		const found = draftedStackOf(drawnRows.current, shown);
+		drawnRows.current = shown;
+		setSuggestion((held) => found ?? stillDrafted(held, shown));
+	}, [shown]);
 	const draftStack = (stack: StackSuggestion) => {
 		stack.stacked.forEach((number) => controls.run(controlKey("set-draft", String(number)), "set-draft", { pr: number, draft: true }));
 	};
-	const screen = useMemo(() => (draw === null ? null : screenOf({ ...draw, rows: pending.rows }, query, filters)), [draw, query, filters, pending.rows]);
+	const screen = useMemo(() => (draw === null ? null : screenOf({ ...draw, rows: shown }, query, filters)), [draw, query, filters, shown]);
 	const refresh = controls.state("refresh");
 	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0;
 	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows)), [draw]);
@@ -160,7 +162,6 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 						name="refresh"
 						label="Refresh"
 						size={14}
-						disabled={refresh.busy === true}
 						title={draw.restingUntil === null ? readWord(draw.readAge) : `${readWord(draw.readAge)} — GitHub asked us to rest until ${new Date(draw.restingUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
 						{...(draw.restingUntil === null ? {} : { className: "text-amber" })}
 						onClick={() => controls.run("refresh", "refresh", {})}
@@ -191,7 +192,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 					{PLATES.map((id) => {
 						const nodes = screen[id];
 						if (nodes.length === 0) return null;
-						const open = filtering || !folded.has(id) || (id === "working" && pending.rows.some((row) => row.pending));
+						const open = filtering || !folded.has(id) || (id === "working" && shown.some((row) => row.pending));
 						return (
 							<div key={id} data-plate={id}>
 								<div className="sticky top-0 z-[1] flex bg-surface">

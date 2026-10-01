@@ -343,6 +343,11 @@ export const STATION_VIEW_MODULES: Readonly<
     "titleOf",
     "useContextView",
     "useControls",
+    /* Optimistic by default: a press shows the asked-for row at once and
+       the snapshot settles it (backlog/optimistic-ui/audit.md). */
+    "createIntents",
+    "untilAnswered",
+    "useIntents",
     "useDispatch",
     "useNow",
     "useRuntime",

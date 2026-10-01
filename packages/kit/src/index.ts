@@ -167,6 +167,16 @@ export {
   type SwatchName,
 } from "./board"
 export {
+  createIntents,
+  untilAnswered,
+  useIntents,
+  type IntentLedger,
+  type IntentOutcome,
+  type Intents,
+  type IntentState,
+  type Projection,
+} from "./intents"
+export {
   controlKey,
   EMPTY_SELECTION,
   Link,

@@ -46,6 +46,7 @@ import {
 import type { CarriedCard } from "./board-card"
 import { Icon, type IconName, type ProgramIdentity } from "./icons"
 import { Intake } from "./intake"
+import { refusalOf } from "./intents"
 import { Loader } from "./loader"
 import { cx } from "./cx"
 import { FOCUS_RING, Press } from "./primitives"
@@ -489,40 +490,11 @@ export const useDispatch = (): ((action: string, input: object) => Promise<objec
 
 export const titleOf = (session: TendBoardSession) => (session.displayName.length > 0 ? session.displayName : session.id)
 
-export const REFUSED_SILENTLY = "Tend refused, and did not say why."
+/* ————— controls: a view's verbs, keyed (intents.ts) ————— */
 
-export const refusalOf = (failure: unknown, fallback: string = REFUSED_SILENTLY): string =>
-  failure instanceof Error && failure.message.length > 0 ? failure.message : fallback
-
-/* ————— controls: a view's verbs, keyed ————— */
-
-export type ControlState = {
-  readonly busy?: boolean
-  readonly failure?: string
-  readonly note?: string
-}
-
-export type Controls = {
-  readonly state: (key: string) => ControlState
-  readonly run: (key: string, action: string, input: object, answered?: (answer: object) => string) => void
-}
+export { REFUSED_SILENTLY, refusalOf, useControls, type ControlState, type Controls } from "./intents"
 
 export const controlKey = (kind: string, id: string | number): string => `${kind}:${id}`
-
-export const useControls = (dispatch: (action: string, input: object) => Promise<object>): Controls => {
-  const [states, setStates] = useState<Record<string, ControlState>>({})
-  const patch = (key: string, state: ControlState) => setStates((current) => ({ ...current, [key]: state }))
-  return {
-    state: (key) => states[key] ?? {},
-    run: (key, action, input, answered) => {
-      patch(key, { busy: true })
-      void dispatch(action, input).then(
-        (answer) => patch(key, answered === undefined ? {} : { note: answered(answer) }),
-        (failure: unknown) => patch(key, { failure: refusalOf(failure) }),
-      )
-    },
-  }
-}
 
 export function Refusal({ text }: { readonly text?: string | undefined }) {
   return text === undefined || text.trim() === "" ? null : (

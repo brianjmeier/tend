@@ -1,12 +1,12 @@
-// desk.tsx — a PR's desk: crumb · the row's state word · GitHub ↗ · ⋯; title · author · the worker's held or landed word on his own PR · the Next card (or a market PR's lead card) · the gates CI / Review / Rebase / Merge · the worker's question or drafted review · the worker's conversation or the composer whose press is the verb. The view decides; this file is kit pieces over it. Imports presentation, view, verbs, line, pending-work, PrFilters.
+// desk.tsx — a PR's desk: crumb · the row's state word · GitHub ↗ · ⋯; title · author · the worker's held or landed word on his own PR · the Next card (or a market PR's lead card) · the gates CI / Review / Rebase / Merge · the worker's question or drafted review · the worker's conversation or the composer whose press is the verb. The view decides; this file is kit pieces over it. Imports presentation, view, verbs, line, intents, PrFilters.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, useStationView, useControls } from "tend/kit";
+import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, useIntents, useStationView } from "tend/kit";
 
 import type { WorkerCard as WorkerCardOf } from "./lib/worker-delegation";
 import { ageOf, dotClassOf, headlineFactsOf } from "./line";
 import type { LaneName } from "./memory";
-import { usePendingWork } from "./pending-work";
+import { asDrawn, projectionOf, rowKey } from "./intents";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { PLATE_LABEL, prAge, prStateWord, stateOf } from "./presentation";
@@ -177,12 +177,11 @@ function QuestionCard({ row, controls }: { readonly row: Row; readonly controls:
 				placeholder="Write your answer…"
 				className="min-h-[90px] rounded-card border border-line-strong bg-card px-[10px] py-2 font-sans text-prose text-ink"
 				value={answer}
-				disabled={state.busy === true}
 				onInput={(event) => setAnswer((event.target as HTMLTextAreaElement).value)}
 			/>
 			{state.failure === undefined ? null : <div role="alert" className="text-note text-red">{state.failure}</div>}
 			<div>
-				<Press kind="primary" size="comfortable" icon="chevron_d" disabled={answer.trim() === "" || state.busy === true} onClick={() => runWithWords(controls, key, "answer", { pr: row.number, text: answer.trim() }, () => setAnswer(""))}>
+				<Press kind="primary" size="comfortable" icon="chevron_d" busy={state.busy === true} disabled={answer.trim() === ""} onClick={() => runWithWords(controls, key, "answer", { pr: row.number, text: answer.trim() }, () => setAnswer(""))}>
 					{state.busy === true ? "Sending…" : "Answer and resume"}
 				</Press>
 			</div>
@@ -211,8 +210,10 @@ function StackLinks({ rows, selected, stage }: { rows: readonly Row[]; selected:
 
 export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDraw, WorkerCardOf>) {
 	const station = useStationView();
-	const pending = usePendingWork(`${station.id}:${draw?.repository}`, draw?.rows ?? [], dispatch);
-	const controls = useControls(async (action, input) => { const result = await pending.dispatch(action, input); if (action === "mute") stage.close(); return result; });
+	const drawn = draw?.rows ?? [];
+	const closingOnMute = async (action: string, input: object) => { const result = await dispatch(action, input); if (action === "mute") stage.close(); return result; };
+	const intents = useIntents({ identity: `${station.id}:${draw?.repository}`, rows: drawn, keyOf: rowKey, dispatch: closingOnMute, projectionOf: projectionOf(drawn) });
+	const controls = intents.controls;
 	const onBoard = station.sessions;
 	const pr = Number(staged);
 	const dispatchRef = useRef(dispatch);
@@ -222,7 +223,7 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProp
 		if (Number.isFinite(pr)) void dispatchRef.current("refresh", {}).catch(() => {});
 		setWords("");
 	}, [pr]);
-	const row = pending.rows.find((candidate) => candidate.number === pr);
+	const row = asDrawn(intents.rows).find((candidate) => candidate.number === pr);
 	if (draw === null) return null;
 	if (row === undefined) return <EmptyState icon="git">PR #{staged} is not on the board</EmptyState>;
 	const state = stateOf(row);
@@ -309,7 +310,7 @@ function FirstMessage({ row, controls, words, onWords }: { readonly row: Row; re
 	const busy = state.busy === true;
 	const send = () => {
 		const message = words.trim();
-		if (message === "" || busy) return;
+		if (message === "") return;
 		runWithWords(controls, key, verb.action, { pr: row.number, instruction: message }, () => onWords(""));
 	};
 	return (
@@ -319,7 +320,6 @@ function FirstMessage({ row, controls, words, onWords }: { readonly row: Row; re
 					className="block w-full resize-none border-0 bg-transparent px-[14px] pb-1 pt-3 font-sans text-pane-title font-normal text-ink outline-none placeholder:text-faint"
 					rows={Math.min(6, Math.max(1, words.split("\n").length))}
 					value={words}
-					disabled={busy}
 					placeholder={`Say what you want done on #${row.number}`}
 					onInput={(event) => onWords((event.target as HTMLTextAreaElement).value)}
 					onKeyDown={(event) => {
@@ -332,7 +332,7 @@ function FirstMessage({ row, controls, words, onWords }: { readonly row: Row; re
 				<div className="flex items-center gap-1 px-2 pb-2 pt-1">
 					<IconButton name="paperclip" label="Attach" size={15} disabled reason="Attachments come with the conversation" />
 					<span className="flex-1" />
-					<Press kind="primary" size="comfortable" icon={verb.icon} busy={busy} disabled={busy || words.trim() === ""} onClick={send}>
+					<Press kind="primary" size="comfortable" icon={verb.icon} busy={busy} disabled={words.trim() === ""} onClick={send}>
 						{verb.label}
 					</Press>
 				</div>

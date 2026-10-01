@@ -20,6 +20,8 @@ export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   isMine: boolean; isDraft: boolean; isMuted: boolean
+  /** A turn told to end — Stop, or a report's last words — has not ended yet. */
+  isStopping: boolean
   /** The worker's last word on landing its work — landed or held, by which lane at which head, and why — as the headline says it; null before any. */
   landing: Landed<LaneName> | null
   pending: LaneName | null
@@ -294,7 +296,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const [nearest, ...later] = nextsOf(pr, me)
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
-    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), landing: memory.landing,
+    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), landing: memory.landing,
     pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
