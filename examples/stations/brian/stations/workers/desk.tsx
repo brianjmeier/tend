@@ -194,7 +194,7 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 			<p className="m-0 text-meta text-ink">{done.summary}</p>
 			{done.pr === null ? null : (
 				<div className="flex flex-wrap items-center gap-2">
-					<Press kind="primary" size="comfortable" icon="eye" busy={busy === "babysit"} disabled={busy !== null} onClick={() => void press("babysit", "babysit", { pr: done.pr, sessionId })}>Babysit #{done.pr} here</Press>
+					<Press kind="primary" size="comfortable" icon="eye" busy={busy === "babysit"} onClick={() => void press("babysit", "babysit", { pr: done.pr, sessionId })}>Babysit #{done.pr} here</Press>
 					<span className="text-note text-muted">Babysit keeps this session on #{done.pr}, compacted and moved into Pull Requests.</span>
 				</div>
 			)}

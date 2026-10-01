@@ -120,6 +120,9 @@ const hasLogin = (values: Readonly<Record<string, unknown>>): boolean =>
 const ROW_THAT_LEFT: Pick<WorkerRow, "life" | "name"> = { life: "working", name: "" };
 
 
+const withoutSlots = (rows: readonly WorkerRow[], leaving: ReadonlySet<string>): WorkerRow[] =>
+	rows.filter((row) => !leaving.has(row.slot)).map((row) => ({ ...row, children: withoutSlots(row.children, leaving) }));
+
 export default function WorkersView({ draw, sessions, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
 	useAskSettlementDraw(draw, sessions);
 	const { intakeRequest, consumeIntake } = useRuntime();
@@ -130,15 +133,22 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const needsSetup = settings !== undefined && repositoriesOf(settings.values).length > 0 && !hasLogin(settings.values);
 	const [configuring, setConfiguring] = useState(false);
 	const [clearError, setClearError] = useState<string | null>(null);
-	const [clearing, setClearing] = useState(false);
+	/* Optimistic by default: an archived slot leaves the page at the press
+	   and comes back with the refusal if the station says no. */
+	const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
 	const clearSlots = async (slots: readonly string[]) => {
-		setClearing(true);
+		setLeaving((held) => new Set([...held, ...slots]));
 		setClearError(null);
 		const refused = await refusalsOf(slots, (slot) => dispatch("archive", { slot }));
+		const back = new Set(refused.map((refusal) => refusal.item));
+		setLeaving((held) => new Set([...held].filter((slot) => !back.has(slot))));
 		setClearError(bannerOf(refused.map((refusal) => refusal.reason)));
-		setClearing(false);
 	};
-	const failedSlots = (draw?.workers ?? []).filter(worker => worker.state === "failed" && worker.sessionId === null).map(worker => worker.slot);
+	useEffect(() => {
+		const drawn = new Set((draw?.workers ?? []).map((worker) => worker.slot));
+		setLeaving((held) => ([...held].every((slot) => drawn.has(slot)) ? held : new Set([...held].filter((slot) => drawn.has(slot)))));
+	}, [draw?.workers]);
+	const failedSlots = (draw?.workers ?? []).filter(worker => worker.state === "failed" && worker.sessionId === null && !leaving.has(worker.slot)).map(worker => worker.slot);
 	/* How the page is grouped is the station's answer, not the view's: the
 	   sidebar files its rows the same way (folders, decided), and it can only
 	   do that from what the station publishes. The choice stands here until
@@ -158,7 +168,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	   rows and plates it had (the memos below key on it). */
 	const now = Math.floor(Date.now() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
-	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? []), [screen, draw, sessions, now, login]);
+	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? []), leaving), [screen, draw, sessions, now, login, leaving]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);
 	/* ————— folders (the page's fifth grouping) ————— */
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
@@ -390,7 +400,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	};
 	/* Keep the next task action visible; Archive and Rename remain in More. */
 	const pressesOf = (row: WorkerRow, id: string | null, openDesk: ((how: SessionOpening) => void) | undefined): Partial<RowProps> => {
-		if (id === null) return { lead: <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> };
+		if (id === null) return { lead: <Press kind="ghost" size="comfortable" icon="x" onClick={() => void clearSlots([row.slot])}>Clear</Press> };
 		/* A record ask (lib/asks) answers on its line whatever the process
 		   says — a wait on a ticket or a thread takes Brian's paste too. */
 		if ((row.life === "needs" || row.ask !== null) && openDesk !== undefined) return needsProps(row, id, openDesk);
@@ -518,7 +528,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		<>
 			<RegionActions>
 				<Press kind="primary" size="comfortable" icon="plus" onClick={() => void newWorker()}>New worker</Press>
-				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
+				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
 					<>
 						<Press kind="ghost" size="comfortable" icon="plus" onClick={() => void newFolder()}>
@@ -645,7 +655,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					{selectedRows.length > 0 ? (
 						<div role="toolbar" aria-label="Selection" className="sticky top-0 z-[2] flex min-h-11 flex-wrap items-center gap-2 bg-surface px-[10px] py-[6px] text-meta text-muted">
 							<span className="min-w-0 flex-1 truncate">{selectedRows.length} selected</span>
-							<Press kind="ghost" size="comfortable" icon="archive" disabled={clearing} onClick={() => { const rows = selectedRows; clearSelection(); void archiveRows(rows); }}>Archive</Press>
+							<Press kind="ghost" size="comfortable" icon="archive" onClick={() => { const rows = selectedRows; clearSelection(); void archiveRows(rows); }}>Archive</Press>
 							<IconButton name="x" label="Clear selection" size={13} box={24} onClick={clearSelection} />
 						</div>
 					) : null}
@@ -698,7 +708,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 										/>
 										{plate.work === "idle" ? <span className="shrink-0 text-meta text-faint">nothing said for {IDLE_DAYS}d</span> : null}
 										{plate.work === "done" || plate.work === "idle" ? (
-											<IconButton name="archive" label={`Archive all ${plate.rows.length}`} size={13} box={24} disabled={clearing} onClick={() => void archiveRows(plate.rows)} />
+											<IconButton name="archive" label={`Archive all ${plate.rows.length}`} size={13} box={24} onClick={() => void archiveRows(plate.rows)} />
 										) : null}
 									</div>
 								)}

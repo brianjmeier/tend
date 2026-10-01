@@ -505,11 +505,33 @@ describe("the Workers page", () => {
     expect(clearFailed.querySelector("svg")).not.toBeNull()
     const clear = view.getByRole("button", { name: "Clear" })
     expect(clear.querySelector("svg")).not.toBeNull()
-    fireEvent.click(clear)
-    await waitFor(() => expect(d.of("archive").map((call) => call.input.slot)).toEqual(["s-lost"]))
     fireEvent.click(clearFailed)
-    await waitFor(() => expect(d.of("archive").map((call) => call.input.slot)).toEqual(["s-lost", "s-lost"]))
+    await waitFor(() => expect(d.of("archive").map((call) => call.input.slot)).toEqual(["s-lost"]))
+    expect(view.queryByRole("button", { name: "Clear" })).toBeNull()
     titleActions.remove()
+  })
+
+  /* Optimistic by default: the row leaves at the press, before the station
+     answers, and comes back beside the refusal when it says no. */
+  test("Clear takes the row off the page at once and puts it back with the refusal", async () => {
+    const lost: WorkerSummary = { ...worker("s-lost", "w-lost", "Port the guards", undefined), sessionId: null, state: "failed", failure: { at: fix.createdAt!, message: "spawn refused" } }
+    const region = draw({
+      groups: [{ head: { kind: "frontline", sessionId: null, slot: "s-lost", goal: "Port the guards" }, members: [{ slot: "s-lost", sessionId: null, role: "frontline", depth: 0, status: "failed", goal: "Port the guards" }] }],
+      workers: [lost],
+      files: {},
+      reveal: {},
+    })
+    const answer = Promise.withResolvers<object>()
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={[]} frame={null} dispatch={(action, input) => (action === "archive" ? answer.promise : daemon().dispatch(action, input))} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Clear" }))
+    expect(view.queryByText("Port the guards")).toBeNull()
+    await act(async () => answer.reject(new Error("The clone is still in use.")))
+    expect(view.getByText("Port the guards")).toBeDefined()
+    expect(view.getByText("The clone is still in use.")).toBeDefined()
   })
 
   /* WK-03: a set of rows, built from the focused row by shift-click or
