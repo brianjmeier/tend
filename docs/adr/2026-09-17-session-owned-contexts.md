@@ -109,10 +109,10 @@ Brian's rebuild of Workers' workflows
 changes 4 and 5.
 
 - **An owned station runs its owner's machine and programs.** The hosting
-  station's id, already in `owned-contexts-v1.json`, is kept beside the owner
+  station's id, already in `owned-stations-v1.json`, is kept beside the owner
   session. The declared facts, the agent program, the program catalogue and
   its read scope answer from that station (`runsOn` in
-  `context-hosting.ts`). An owned activation prepares no model catalog and
+  `station-hosting.ts`). An owned activation prepares no model catalog and
   runs no program check of its own, and its station record publishes its
   owner's agent. A node tree still writes its machine explicitly, as every
   station does, and hosting refuses one that differs from its owner's

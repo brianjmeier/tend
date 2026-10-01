@@ -11,7 +11,7 @@ instead of reinventing them.
 | Term | What it is |
 | --- | --- |
 | **Station** (was *context*) | A unit of user configuration: machine, program catalogue, actions, optional loop and view. **Holds sessions.** |
-| **Owned station** | A station hosted by a session, not discovered from the contexts root (`tend.contexts.host`, ADR 2026-09-17). Retired when its owner session leaves. No loop, no view build; it may not host further stations. |
+| **Owned station** | A station hosted by a session, not discovered from the stations root (`tend.stations.host`, ADR 2026-09-17). Retired when its owner session leaves. No loop, no view build; it may not host further stations. |
 | **Session** | One running program (Pi, Claude Code, Codex, OpenCode) owned by exactly one station. Its program is a fact for life. |
 | **Program** | What runs inside a session, chosen from the station's catalogue (`agentProgramsFor`). |
 | **Action** | A named closure a station serves as a tool to the sessions it holds (or to the person). |
@@ -19,10 +19,10 @@ instead of reinventing them.
 | **Move / Arrival** | A session changes station and keeps its conversation; the destination's `arrival` runs. |
 | **Spawn** | A station creates a new session. |
 | **Mail / Request** | Mail goes to a session; a request goes to a station and is answered once. |
-| **Lifecycle owner** | The station whose hooks archive, kill and restore a session. It stays with the session through moves. |
+| **Lifecycle owner** | The station whose hooks archive, delete and restore a session. It stays with the session through moves. |
 | **Board / shape link** | A drawing surface; a shape can link one session, and pressing it opens that session. |
 
-### Brian's Workers station (userland, `examples/contexts/brian`)
+### Brian's Workers station (userland, `examples/stations/brian`)
 
 | Term | What it is |
 | --- | --- |
@@ -54,13 +54,13 @@ orchestrator's session, and its view and loop belong to its owner.
 
 ### Three neutral core changes (each needs your approval as an SDK change)
 
-1. **Owned stations inherit their owner's machine and programs.** `contexts.host`
+1. **Owned stations inherit their owner's machine and programs.** `stations.host`
    takes no machine. The owned station runs on its owner station's machine,
    with the same program catalogue. Nothing here is workflow-specific: it is
    what "owned" should mean. Removes `nodeMachineSource` and fixes mixed
    providers for every program.
 2. **An action can be served to sessions in the stations you own.** A new
-   access level beside `user`, `context` and `all`, something like
+   access level beside `user`, `station` and `all`, something like
    `access: "owned"`: Workers declares `next`, `leave`, `report` and
    `delegate` once, and a Worker standing in a node gets them. Removes the
    copied kit, the node inbox, and the "tree written before SDK-08 runs the
@@ -100,7 +100,7 @@ the node rows in the Workers list, and `promote`/`landPromotion` (Brian's
 - **Box is not a separate concept.** It is the node's shape. Keeping "box" as
   a word only for the drawing avoids a third concept.
 - **Promote comes back cheaply here.** An owned station that proves useful is
-  already a station. Promoting it is releasing ownership into the contexts
+  already a station. Promoting it is releasing ownership into the stations
   root. You said drop it; say if you want it back.
 - **Nesting.** An owned station may not host further stations today (ADR §3).
   Nested workflows would mean a Worker inside a node owning its own nodes.
@@ -114,13 +114,13 @@ the node rows in the Workers list, and `promote`/`landPromotion` (Brian's
 
 ## 5. Brian's answers, 2026-09-30
 
-- **Start fresh.** The node-context workflows in `workers/workflows/` are
+- **Start fresh.** The node-station workflows in `workers/workflows/` are
   deleted: the module, the `worker-workflows` skill, the desk's Plan region,
   the workflow and node rows, the delegate `node` and `handoff` inputs, and
   the visual fixtures. The core session-owned station primitive
-  (`tend.contexts.host`) stays; the rebuild uses it.
+  (`tend.stations.host`) stays; the rebuild uses it.
 - **Box defaults and typed handoffs stay** in the rebuild.
-- **Promote comes back**, as releasing an owned station into the contexts root.
+- **Promote comes back**, as releasing an owned station into the stations root.
 - **No nesting** in the first cut.
 - **The Claude-native branch is shelved.**
 - **Mixed providers on a `move`:** start without it. Later a station can carry
@@ -134,8 +134,8 @@ Two of the three proposed core changes turned out unnecessary. The one core
 change is the first.
 
 1. **Owned stations run their owner's machine and programs**
-   (`apps/daemon/src/contexts/context-hosting.ts`, `runsOn`). The owner's
-   station id was already persisted in `owned-contexts-v1.json`; it is now
+   (`apps/daemon/src/stations/station-hosting.ts`, `runsOn`). The owner's
+   station id was already persisted in `owned-stations-v1.json`; it is now
    kept in memory, and the declared facts, agent program, catalogue and read
    scope answer from that station.
 2. **No new action access level.** A node's `tend.station.ts` grants its
@@ -151,7 +151,7 @@ The renderer change: a linked board card prints the program face (mark,
 model, effort) at its state row's end, cut to the room the word leaves,
 dropping the effort before cutting the model.
 
-The Workers module (`examples/contexts/brian/contexts/workers/workflows/`):
+The Workers module (`examples/stations/brian/stations/workers/workflows/`):
 the record, the handoff store (salvaged), the node tree, the board rules
 (salvaged and extended with chips), and the verbs `defineWorkflow`,
 `enter`, `next`, `leave` and `delegate { node, handoff? }`. The orchestrator
