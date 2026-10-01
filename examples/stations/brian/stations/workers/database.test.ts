@@ -10,14 +10,14 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { requestTestKit, type RequestTestKit } from "tend/testing";
 
 import { createDatabases, refuseDatabaseDrift, type DatabaseHolder } from "./database";
-import { createDatabaseWrites } from "./lib/database-writes";
+import { createDatabaseWrites, type DatabaseWritesStore } from "./lib/database-writes";
 import { createManagedWorkspaces } from "./lib/managed-workspaces";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { leaseRequestId } from "./lib/pantry-protocol";
@@ -30,20 +30,23 @@ afterEach(async () => {
 	directories = [];
 });
 
+const isGone = async (path: string): Promise<boolean> => stat(path).then(() => false, () => true);
+
 const scratch = async (): Promise<string> => {
 	const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-database-")));
 	directories.push(directory);
 	return directory;
 };
 
-const setup = async (holders: DatabaseHolder[] = [], cwd?: string) => {
+const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store: DatabaseWritesStore) => DatabaseWritesStore = (store) => store) => {
 	let at = 0;
 	const kit = requestTestKit({ stations: ["workers", "pantry", "backlog"], now: () => new Date(at).toISOString() });
 	const clone = cwd ?? await scratch();
 	const state = join(await scratch(), "state");
 	await mkdir(state, { mode: 0o700 });
-	const standing: DatabaseHolder[] = [{ sessionId: "worker-a", station: "workers", cwd: clone, repository: "monorepo" }, ...holders];
+	let standing: DatabaseHolder[] = [{ sessionId: "worker-a", station: "workers", cwd: clone, repository: "monorepo" }, ...holders];
 	const reported: string[] = [];
+	const store = createDatabaseWrites({ root: state });
 	/** What Pantry does while the Worker waits: one step per poll. */
 	let pantryStep: (kit: RequestTestKit) => Promise<void> = async () => {};
 	const databases = createDatabases({
@@ -54,7 +57,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string) => {
 		sleep: async (ms) => { at += ms; await pantryStep(kit); },
 		now: () => at,
 		waitMs: 60_000,
-		writes: createDatabaseWrites({ root: state }),
+		writes: wrap(store),
 		report: (line) => { reported.push(line); },
 	});
 	const mail: { id: string; body: string }[] = [];
@@ -65,7 +68,14 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string) => {
 		await databases.ask(tend.requests, "worker-a", "shared");
 	};
 	const env = () => readFile(join(clone, ".env"), "utf8");
-	return { kit, clone, databases, tend, tick, mail, reported, leased, env, later: (ms: number) => { at += ms; }, playPantry: (step: typeof pantryStep) => { pantryStep = step; } };
+	/** Pantry's configure for `lease`, answered on the next tick. */
+	const configured = async (lease: string) => {
+		await kit.handle("pantry").open({ id: `configure-${lease}`, to: "workers", kind: "configure", input: { lease, holder: { station: "workers", sessionId: "worker-a" }, connect: CONNECT } });
+		await tick();
+		return kit.standing.find((request) => request.id === `configure-${lease}`)!.outcome;
+	};
+	const leave = (sessionId: string) => { standing = standing.filter((holder) => holder.sessionId !== sessionId); };
+	return { kit, clone, databases, tend, tick, mail, reported, leased, env, store, configured, leave, later: (ms: number) => { at += ms; }, playPantry: (step: typeof pantryStep) => { pantryStep = step; } };
 };
 
 /** Pantry's two moves: ask Workers to configure, then answer the lease with what Workers wrote. */
@@ -185,8 +195,7 @@ describe("putting the clone back", () => {
 		if (exitCode !== 0) throw new Error(`${argv.join(" ")} failed: ${stderr}`);
 	};
 	const authored = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
-	const isGone = async (path: string): Promise<boolean> => stat(path).then(() => false, () => true);
-
+	
 	test("an archived Worker that leased a database has its clean clone reclaimed", async () => {
 		const directory = await scratch();
 		const seed = join(directory, "seed");
@@ -277,6 +286,59 @@ describe("putting the clone back", () => {
 		await s.kit.handle("pantry").settle({ id: renew().id, result: { renewed: [] } });
 		await s.tick();
 		expect(await isGone(join(s.clone, ".env"))).toBe(true);
+	});
+});
+
+describe("recording the undo ahead of the write", () => {
+	test("a configure that stopped after recording its undo but before touching .env leaves a pending record a release treats as nothing", async () => {
+		const s = await setup([], undefined, (store) => ({ ...store, put: async (writes) => {
+			await store.put(writes);
+			if (writes.isPending) throw new Error("The daemon stopped.");
+		} }));
+		await writeFile(join(s.clone, ".env"), "OTHER=1\n\n");
+		expect(await s.configured("l-1")).toMatchObject({ state: "refused", refusal: "The daemon stopped." });
+		expect(await s.store.of("worker-a")).toMatchObject({ lease: "l-1", isPending: true });
+		await s.databases.release(s.tend.requests, "worker-a");
+		expect(await s.env()).toBe("OTHER=1\n\n");
+		expect(await s.store.of("worker-a")).toBeUndefined();
+	});
+
+	test("a configure that stopped after writing .env but before confirming is still undone on release", async () => {
+		const hasLanded = async (clone: string) => (await readFile(join(clone, ".env"), "utf8").catch(() => "")).includes("# tend pantry lease");
+		const s = await setup([], undefined, (store) => ({ ...store, put: async (writes) => {
+			if (await hasLanded(writes.cwd)) throw new Error("The daemon stopped.");
+			await store.put(writes);
+		} }));
+		expect(await s.configured("l-1")).toMatchObject({ state: "refused", refusal: "The daemon stopped." });
+		expect(await s.env()).toContain("# tend pantry lease l-1");
+		await s.databases.release(s.tend.requests, "worker-a");
+		expect(await isGone(join(s.clone, ".env"))).toBe(true);
+	});
+
+	test("a configure whose write fails puts the earlier lease's record back, so a release still undoes it", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://127.0.0.1:54321\n");
+		await s.leased();
+		await chmod(join(s.clone, ".env"), 0o400);
+		expect(await s.configured("l-2")).toMatchObject({ state: "refused" });
+		await chmod(join(s.clone, ".env"), 0o600);
+		await s.databases.release(s.tend.requests, "worker-a");
+		expect(await s.env()).toBe("SUPABASE_URL=http://127.0.0.1:54321\n");
+	});
+});
+
+describe("a holder that no longer stands", () => {
+	test("Workers gives its leases back and forgets its record once it has left", async () => {
+		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: await scratch(), repository: "monorepo" }]);
+		await s.kit.handle("pantry").open({ id: "configure-l-9", to: "workers", kind: "configure", input: { lease: "l-9", holder: { station: "prs", sessionId: "reviewer" }, connect: CONNECT } });
+		await s.tick();
+		expect(await s.store.of("reviewer")).toMatchObject({ lease: "l-9", isPending: false });
+		await s.tick();
+		expect(s.kit.props("pantry").requests.filter((request) => request.kind === "release")).toEqual([]);
+		s.leave("reviewer");
+		await s.tick();
+		expect(s.kit.props("pantry").requests.filter((request) => request.kind === "release").map((request) => request.input)).toEqual([{ holder: "reviewer" }]);
+		expect(await s.store.of("reviewer")).toBeUndefined();
 	});
 });
 

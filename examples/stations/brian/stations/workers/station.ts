@@ -61,7 +61,7 @@ import { createDatabases, databaseInput, refuseDatabaseDrift, type DatabaseHolde
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
 import { DATABASE_CONFIGURE, type LeaseMode } from "./lib/pantry-protocol";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
-import { createDatabaseWrites } from "./lib/database-writes";
+import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 
@@ -222,7 +222,7 @@ export const createWorkersStation = (
 		workers: id,
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
-		writes: createDatabaseWrites({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) }),
+		writes: databaseWritesOf(profile),
 	});
 	/** The database verbs, registered only when the station's Pantry switch is on. Published like delegate, so PRs' reviewers lease through the same tool. */
 	const databaseActions = (): Record<string, ActionSection<WorkerRegion, WorkerCard>> =>

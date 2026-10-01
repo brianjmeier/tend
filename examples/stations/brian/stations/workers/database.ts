@@ -15,8 +15,8 @@ import { join } from "node:path";
 import type { StationRequest, Tend } from "tend";
 
 import { adapterFor, DATABASE_ADAPTERS, type DatabaseAdapter } from "./lib/database-adapters";
-import { applyDatabaseConfig, databaseConfigDrift, restoreDatabaseConfig } from "./lib/database-config";
-import type { DatabaseWritesStore } from "./lib/database-writes";
+import { databaseConfigDrift } from "./lib/database-config";
+import { configureClone, restoreClone, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import {
@@ -118,10 +118,7 @@ export const createDatabases = (deps: {
 			const ask = configureAskOf(request.input);
 			const holder = await deps.holderOf(ask.holder.sessionId);
 			if (holder === null) throw new Error(`Session ${ask.holder.sessionId} is not a Worker standing in a checkout here.`);
-			const earlier = await deps.writes.of(holder.sessionId);
-			const applied = await applyDatabaseConfig(holder.cwd, adapterOf(holder), ask.lease, ask.connect, earlier?.cwd === holder.cwd ? earlier : undefined);
-			await deps.writes.put({ ...applied.writes, holder: holder.sessionId, configuredAt: now() });
-			answer = { result: applied.configured };
+			answer = { result: await configureClone(deps.writes, holder.sessionId, holder.cwd, adapterOf(holder), ask.lease, ask.connect, now()) };
 		} catch (error) {
 			answer = { refusal: messageOf(error) };
 		}
@@ -170,13 +167,7 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	/** The holder's clone put back the way Pantry's configure found it. */
-	const restore = async (sessionId: string): Promise<void> => {
-		const writes = await deps.writes.of(sessionId);
-		if (writes === undefined) return;
-		await restoreDatabaseConfig(writes);
-		await deps.writes.drop(sessionId);
-	};
+	const restore = (sessionId: string): Promise<void> => restoreClone(deps.writes, sessionId);
 
 	/** Every lease this holder has, and every ask it still waits on, let go, and its clone put back. */
 	const release = async (requests: Requests, sessionId: string): Promise<{ requested: true }> => {
@@ -197,9 +188,18 @@ export const createDatabases = (deps: {
 		for (const writes of (await deps.writes.list()).filter(isLapsed)) await restore(writes.holder);
 	};
 
-	/** The loop's part: configure what waits, renew who stands, sweep answers nobody waits for. */
+	/** Holders with a record that no longer stand — a PRs lane archived, a hook missed — give their leases back. */
+	const releaseGone = async (requests: Requests): Promise<void> => {
+		const recorded = await deps.writes.list();
+		if (recorded.length === 0) return;
+		const standing = new Set(await deps.liveHolders());
+		for (const writes of recorded.filter((candidate) => !standing.has(candidate.holder))) await release(requests, writes.holder);
+	};
+
+	/** The loop's part: configure what waits, give back who left, renew who stands, sweep answers nobody waits for. */
 	const tick = async (tend: { requests: Requests; sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[] }): Promise<void> => {
 		await configure(tend.requests, ctx.requests);
+		await releaseGone(tend.requests).catch((error) => report(`could not give back the databases of holders that left: ${messageOf(error)}`));
 		if (now() - renewedAt >= RENEW_MS) {
 			await tend.requests.open({ id: `renew-${randomUUID()}`, to: deps.pantry, kind: PANTRY_RENEW, input: { holders: await deps.liveHolders() } });
 			renewedAt = now();

@@ -27,28 +27,36 @@ const readOrMissing = async (path: string): Promise<string | undefined> => {
 };
 
 /** What Pantry changed in one clone's env file, so a release undoes exactly that:
- *  each key's lines before Pantry wrote it (none when absent) and the line it wrote. */
+ *  each key's lines before Pantry wrote it (none when absent) and the line it wrote.
+ *  A pending record is written before the file; the file may never have changed. */
 export type DatabaseWrites = {
 	cwd: string;
 	file: string;
 	lease: string;
 	didCreateFile: boolean;
+	isPending: boolean;
 	keys: Record<string, { prior: string[]; written: string }>;
 };
 
+/** The env file one configure would write, and the record that undoes it, still pending. */
+export type DatabaseConfigPlan = { path: string; text: string; configured: Configured; writes: DatabaseWrites };
+
+const markerOf = (lease: string): string => `${MARKER} ${lease}`;
 const linesOf = (lines: readonly string[], key: string): string[] => lines.filter((line) => keyOf(line) === key);
 const isStillWritten = (lines: readonly string[], key: string, written: string): boolean => {
 	const held = linesOf(lines, key);
 	return held.length === 1 && held[0] === written;
 };
+const hasLanded = (lines: readonly string[], writes: DatabaseWrites): boolean => !writes.isPending || lines.includes(markerOf(writes.lease));
 
-/** Write the adapter's keys for `lease` into the clone at `root`: earlier
- *  values of those keys and earlier marker lines go, everything else stays.
- *  `earlier` is what an earlier lease wrote here, so its priors carry over. */
-export const applyDatabaseConfig = async (root: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, earlier?: DatabaseWrites): Promise<{ configured: Configured; writes: DatabaseWrites }> => {
+/** The adapter's keys for `lease` in the clone at `root`: earlier values of
+ *  those keys and earlier marker lines go, everything else stays. `earlier`
+ *  is what an earlier lease wrote here, so its priors carry over. */
+export const planDatabaseConfig = async (root: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, earlier?: DatabaseWrites): Promise<DatabaseConfigPlan> => {
 	const path = join(root, adapter.file);
 	const before = await readOrMissing(path);
 	const lines = (before ?? "").split("\n");
+	const carried = earlier !== undefined && hasLanded(lines, earlier) ? earlier : undefined;
 	const owned = new Set<string>(adapter.keys);
 	const isKept = (line: string): boolean => !line.startsWith(MARKER) && !owned.has(keyOf(line) ?? "");
 	const kept = lines.filter(isKept);
@@ -56,26 +64,31 @@ export const applyDatabaseConfig = async (root: string, adapter: DatabaseAdapter
 	const values = adapter.values(connect);
 	const writtenOf = (key: string): string => `${key}=${values[key as keyof typeof values]}`;
 	const priorOf = (key: string): string[] => {
-		const carried = earlier?.keys[key];
-		return carried !== undefined && isStillWritten(lines, key, carried.written) ? carried.prior : linesOf(lines, key);
+		const previous = carried?.keys[key];
+		return previous !== undefined && isStillWritten(lines, key, previous.written) ? previous.prior : linesOf(lines, key);
 	};
-	const written = [`${MARKER} ${lease}`, ...adapter.keys.map(writtenOf)];
-	await writeFile(path, `${[...kept, ...(kept.length === 0 ? [] : [""]), ...written].join("\n")}\n`, { mode: 0o600 });
+	const written = [markerOf(lease), ...adapter.keys.map(writtenOf)];
 	const keys = Object.fromEntries(adapter.keys.map((key) => [key, { prior: priorOf(key), written: writtenOf(key) }]));
 	return {
+		path,
+		text: `${[...kept, ...(kept.length === 0 ? [] : [""]), ...written].join("\n")}\n`,
 		configured: { file: adapter.file, keys: [...adapter.keys] },
-		writes: { cwd: root, file: adapter.file, lease, didCreateFile: earlier?.didCreateFile ?? before === undefined, keys },
+		writes: { cwd: root, file: adapter.file, lease, didCreateFile: carried?.didCreateFile ?? before === undefined, isPending: true, keys },
 	};
 };
 
+export const writeDatabaseConfig = (plan: DatabaseConfigPlan): Promise<void> => writeFile(plan.path, plan.text, { mode: 0o600 });
+
 /** Undo what `writes` records: each key Pantry wrote and nobody changed since
  *  goes back to its prior lines, Pantry's marker goes, and a file Pantry
- *  created is deleted when nothing else is left in it. */
+ *  created is deleted when nothing else is left in it. A pending record whose
+ *  write never landed changes nothing. */
 export const restoreDatabaseConfig = async (writes: DatabaseWrites): Promise<void> => {
 	const path = join(writes.cwd, writes.file);
 	const text = await readOrMissing(path);
 	if (text === undefined) return;
 	const lines = text.split("\n");
+	if (!hasLanded(lines, writes)) return;
 	const isRestored = (key: string): boolean => isStillWritten(lines, key, writes.keys[key]!.written);
 	const restored = new Set(Object.keys(writes.keys).filter(isRestored));
 	const back = lines.filter((line) => !line.startsWith(MARKER)).flatMap((line) => {

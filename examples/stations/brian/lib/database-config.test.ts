@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { monorepo } from "./database-adapters/monorepo";
-import { applyDatabaseConfig, databaseConfigDrift } from "./database-config";
+import { databaseConfigDrift, planDatabaseConfig, writeDatabaseConfig } from "./database-config";
 import type { ManagedCommandRunner } from "./managed-command";
 
 const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon-1", serviceRoleKey: "service-1" };
@@ -41,6 +41,12 @@ afterEach(async () => {
 	await Promise.all(directories.map((directory) => rm(directory, { recursive: true, force: true })));
 	directories = [];
 });
+
+const applyDatabaseConfig = async (...args: Parameters<typeof planDatabaseConfig>) => {
+	const plan = await planDatabaseConfig(...args);
+	await writeDatabaseConfig(plan);
+	return plan;
+};
 
 const CONFIG = `project_id = "monorepo"\n\n[api]\nenabled = true\nport = 54321\n\n[db]\nport = 54322\n\n[auth]\nsite_url = "http://127.0.0.1:3000"\n`;
 
