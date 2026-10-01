@@ -25,7 +25,7 @@ Trusted station code cannot call another station's action (the catalogue has no 
 
 | Step | Who | Primitive |
 | --- | --- | --- |
-| Worker asks | Worker agent | `actions.workers.database { mode?: "shared"\|"isolated", why? }` — Workers action, `access: "station"`; add to `WORKERS_ACTIONS` in `lib/worker-capabilities.ts` (plus `releaseDatabase`). No new grant: the Worker already reaches Workers' own actions. |
+| Worker asks | Worker agent | `actions.workers.database { mode?: "shared"\|"isolated" }` — Workers action, `access: "all"` (decision 8); in `WORKERS_ACTIONS` and `PUBLISHED_WORKERS_ACTIONS` in `lib/worker-capabilities.ts` (plus `releaseDatabase`), so PRs lanes hold it like `delegate`. |
 | Workers asks Pantry | Workers trusted code | digest the clone's `supabase/` (runner on dev-brian), `tend.requests.open({ to: pantry, kind: "lease", input: { kind: "supabase", digest, source: <clone supabase path>, mode, holder } })`; poll `requests.list({id})` as `github-requests.ts` does. |
 | Pantry serves | Pantry loop (`ctx.requests`) | reuse or `supabase start`; `requests.settle({ result: { lease, connect: { dbUrl, apiUrl, anonKey, serviceRoleKey, studioUrl? } } })` or a refusal. |
 | Workers configures the clone | Workers trusted code | writes the five keys into `<checkout>/.env` (merge, keep other keys) with a `# tend pantry lease <id>` line; returns the URLs to the Worker. This is Brian's "tool on the Worker that changes only the DB config" — held by the clone's owner, not by the Worker's model. |

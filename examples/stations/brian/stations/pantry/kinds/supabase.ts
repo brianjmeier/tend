@@ -52,11 +52,9 @@ const filesUnder = async (root: string, directory: string): Promise<string[]> =>
 		if (isMissing(error)) return [];
 		throw error;
 	}
-	const nested = await Promise.all(entries.map((entry) => {
-		const path = join(directory, entry.name);
-		return entry.isDirectory() ? filesUnder(root, path) : Promise.resolve(entry.isFile() ? [path] : []);
-	}));
-	return nested.flat();
+	const files = entries.filter((entry) => entry.isFile()).map((entry) => join(directory, entry.name));
+	const nested = await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => filesUnder(root, join(directory, entry.name))));
+	return [...files, ...nested.flat()];
 };
 
 const seedFiles = async (root: string, patterns: readonly string[]): Promise<string[]> => {
