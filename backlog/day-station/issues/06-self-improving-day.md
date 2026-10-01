@@ -50,7 +50,12 @@ ledgers and proposes edits to the landing criteria, by hand.
    improvements to the station's code (not only to the landing criteria); each
    is discussable in a session of its own and lands the same way, behind
    Brian's press.
-4. **Visible.** Proposed improvements appear in Needs you under the owning
+4. **Not only Day.** Day sees across stations (Workers, PRs, Backlog, the
+   doubles' work, grooming), so it may notice friction in any station's flow
+   and propose a retrospective on that station too; the Retrospective runs on
+   that station's records (the `station` field of the request), and fixes to
+   that station's code land the same way, behind Brian's press.
+5. **Visible.** Proposed improvements appear in Needs you under the owning
    station's group; Log keeps what changed and why.
 
 House rules: collaboration (stations publish their friction; Retrospective
@@ -71,3 +76,4 @@ reviewed by Brian); core learns nothing about friction; tests first.
 2026-10-01 — Brian: noticing friction is model judgment, not hardcoded rules (point 1 rewritten).
 2026-10-01 — Brian: Day triggers a retrospective on itself; it doesn't wait for one to run (point 3 rewritten).
 2026-10-01 — Brian: leans accepted (any agent may propose a fix); running the retrospective is itself a proposal he takes, never automatic.
+2026-10-01 — Brian: Day may notice friction on other stations too and propose retrospectives on them; welcome.
