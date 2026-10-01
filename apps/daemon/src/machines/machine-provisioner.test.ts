@@ -46,6 +46,7 @@ import {
 
 
 import { MachineUnavailable, RemoteDaemonNotReady } from "./machine-failures"
+import { RemoteUserServicePrerequisiteFailure } from "./remote-user-service"
 const result = (
   exitCode: number,
   stdout = "",
@@ -1340,9 +1341,12 @@ test("restart-backoff recovery stays inert when the persistent unit bytes change
   fixture.replaceUnit()
   const secondCallAt = fixture.fake.calls.length
 
-  await expect(fixture.createProvisioner().deploy()).rejects.toEqual(
-    new MachineUnavailable({ machineId: "brian@dev.internal" }),
-  )
+  const refusal = await fixture.createProvisioner().deploy().then(() => undefined, (error: unknown) => error)
+
+  expect(refusal).toBeInstanceOf(MachineUnavailable)
+  expect((refusal as MachineUnavailable).machineId).toBe("brian@dev.internal")
+  expect((refusal as MachineUnavailable).cause).toBeInstanceOf(RemoteUserServicePrerequisiteFailure)
+  expect(((refusal as MachineUnavailable).cause as RemoteUserServicePrerequisiteFailure).check).toBe("unit")
 
   const secondCalls = fixture.fake.calls.slice(secondCallAt)
   expect(

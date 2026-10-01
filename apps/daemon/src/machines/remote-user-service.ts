@@ -430,11 +430,17 @@ export const remoteUserServiceInstallCommand = (
   ]
 }
 
+const PREREQUISITE_REFUSALS = {
+  linger: "systemd lingering is not enabled for the remote user.",
+  manager: "the systemd user manager did not answer.",
+  unit: "the installed user unit is not the one this build renders.",
+} as const
+
 export class RemoteUserServicePrerequisiteFailure extends Error {
   readonly name = "RemoteUserServicePrerequisiteFailure"
 
-  constructor() {
-    super("The remote user service prerequisites were refused.")
+  constructor(readonly check: "linger" | "manager" | "unit") {
+    super(`The remote user service prerequisites were refused: ${PREREQUISITE_REFUSALS[check]}`)
   }
 }
 
@@ -444,15 +450,15 @@ export const proveRemoteUserServicePrerequisites = async (
 ): Promise<void> => {
   const linger = await runRemote(plan.preflight.linger)
   if (linger.exitCode !== 0 || linger.stdout !== "yes\n") {
-    throw new RemoteUserServicePrerequisiteFailure()
+    throw new RemoteUserServicePrerequisiteFailure("linger")
   }
   const manager = await runRemote(plan.preflight.manager)
   if (manager.exitCode !== 0) {
-    throw new RemoteUserServicePrerequisiteFailure()
+    throw new RemoteUserServicePrerequisiteFailure("manager")
   }
   const unit = await runRemote(plan.preflight.unit)
   if (unit.exitCode !== 0) {
-    throw new RemoteUserServicePrerequisiteFailure()
+    throw new RemoteUserServicePrerequisiteFailure("unit")
   }
 }
 

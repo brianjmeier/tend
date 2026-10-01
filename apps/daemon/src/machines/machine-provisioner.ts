@@ -2000,7 +2000,7 @@ export const createRemoteDaemonProvisioner = (options: {
         })
       } catch (error) {
         if (isStoppedCancellation(error)) throw error
-        throw unavailable(options.connection.id)
+        throw unavailable(options.connection.id, undefined, error)
       }
       if (fence.authority === "persistent") {
         const desired = await readDesiredArtifact()
@@ -2060,7 +2060,7 @@ export const createRemoteDaemonProvisioner = (options: {
               if (isStoppedCancellation(prerequisiteError)) {
                 throw prerequisiteError
               }
-              throw unavailable(options.connection.id)
+              throw unavailable(options.connection.id, undefined, prerequisiteError)
             }
             try {
               await proveRemoteUserServiceQuiescent(

@@ -303,9 +303,11 @@ export const createSshMachineGateway = (options: {
           const lines: string[] = []
           const describe = (value: unknown, depth: number): void => {
             if (depth > 4 || value === undefined || value === null) return
+            const reason =
+              value instanceof MachineUnavailable && value.reason !== undefined ? ` (${value.reason})` : ""
             const text =
               value instanceof Error
-                ? `${value.name}: ${value.message}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
+                ? `${value.name}: ${value.message}${reason}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
                 : String(value)
             lines.push(`${"  ".repeat(depth)}${text}`)
             if (value instanceof AggregateError) {
