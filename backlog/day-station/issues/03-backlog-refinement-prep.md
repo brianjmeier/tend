@@ -77,8 +77,8 @@ block in light and dark.
    Ahead of the meeting it reminds Brian several times, spaced by how heavy the
    speccing looks (the number of tickets and projects not yet specced), and he
    decides when to start.
-5. **Recognising the meeting:** a title pattern setting, default
-   `/refinement|grooming/i` (unanswered; default stands).
+5. **Recognising the meeting:** a Day setting; the meeting is currently titled
+   "Sprint Grooming", so the default matches that title (`/sprint grooming/i`).
 
 ## Comments
 
