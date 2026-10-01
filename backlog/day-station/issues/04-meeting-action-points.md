@@ -1,7 +1,7 @@
 # DAY-04 — After any meeting, turn its Fireflies transcript into action points
 
 ID: DAY-04
-Status: needs-triage
+Status: later
 Type: feature
 Priority: alpha
 Created: 2026-10-01
@@ -39,3 +39,6 @@ on Day's calendar has the same need.
 ## Comments
 
 2026-10-01 — Filed from Brian's note while specifying DAY-03.
+
+2026-10-01 — Brian: good idea, but not now. Only Sprint Grooming (DAY-03) reads
+its transcript for now; generalise after that works.
