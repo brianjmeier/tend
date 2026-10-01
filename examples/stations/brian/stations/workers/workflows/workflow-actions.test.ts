@@ -51,7 +51,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 };
 
 const props = (sessionId: string | null): ActionProps => ({
-	machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [],
+	machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null,
 	caller: sessionId === null ? { kind: "user" } : { kind: "agent", sessionId },
 });
 

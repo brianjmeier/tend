@@ -16,7 +16,7 @@ const fixture = () => {
   const draws: FilesDraw[] = []
   const tend = { draw: async (draw: FilesDraw) => { draws.push(draw) } } as Tend<FilesDraw, FilesCard>
   const backend = createFilesBackend(tend, { roots:[{name:'project',label:'Project',absolutePath:root}] })
-  const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [],caller:{kind:'user'} }
+  const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'} }
   const input = {sessionId:'s',machine:'local',root:'project',path:'a.ts'}
   writeFileSync(join(root, 'a.ts'), '\uFEFFhello😀\r\n')
   return {root,backend,ctx,input,draws}
@@ -55,7 +55,7 @@ nativeTest('the files backend authorizes files against the hosting machine it is
   // id; its sessions stand there and their files are its. The wire's machine
   // must say so honestly: the local literal is a mismatch, not a default.
   const peer = 'brian@dev.internal'
-  const hosted: ActionProps = { machine: peer, id:'files', title:'Files', sessions:[{id:'s',machine:peer,displayName:'S',alive:true}], requests: [], asked: [], caller:{kind:'user'} }
+  const hosted: ActionProps = { machine: peer, id:'files', title:'Files', sessions:[{id:'s',machine:peer,displayName:'S',alive:true}], requests: [], asked: [], fallback: null, caller:{kind:'user'} }
   const remoteFile = {...input, machine: peer}
   expect(backend.read(remoteFile, hosted).text).toBe('\uFEFFhello😀\r\n')
   expect(backend.list({sessionId:'s',root:'project',path:''}, hosted).entries).toContainEqual({name:'a.ts',kind:'file'})
@@ -95,7 +95,7 @@ nativeTest('a TypeScript configuration is refused where process-group retirement
     // The narrower capability is refused on its own; reading files still is not.
     writeFileSync(join(root, 'a.ts'), 'hello')
     const backend = createFilesBackend(tend, { roots })
-    const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [],caller:{kind:'user'} }
+    const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'} }
     expect(backend.read({sessionId:'s',machine:'local',root:'project',path:'a.ts'}, ctx).text).toBe('hello')
   } finally { for (const [key, value] of described) Object.defineProperty(process, key, value) }
 })

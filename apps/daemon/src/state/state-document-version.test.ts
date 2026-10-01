@@ -945,7 +945,10 @@ describe("the agent-policy rung", () => {
     document.stations[0]!.defaults = { agent: { program: "codex", effort: "high" } }
     document.agents = {
       default: { program: "claude-code", model: { provider: "anthropic", modelId: "claude-opus-5-5" }, effort: "medium" },
-      fallback: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }],
+      fallback: {
+        rungs: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }],
+        rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false },
+      },
       handoff: "compact-on-target",
     }
     const file = JSON.parse(encodeStateDocumentFile(document, BUILD))
@@ -984,14 +987,16 @@ describe("the agent-policy rung", () => {
   test("a malformed policy is refused for what it is", () => {
     const bad = (agents: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents })
     expect(() => restore(bad({ default: { model: { provider: "a", modelId: "b" } } }))).toThrow(/agents\.default\.program must be a non-empty string/)
-    expect(() => restore(bad({ fallback: { program: "codex" } }))).toThrow(/agents\.fallback must be an array/)
-    expect(() => restore(bad({ fallback: [{ program: "codex", wear: "x" }] }))).toThrow(/"wear"/)
+    const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }
+    expect(() => restore(bad({ fallback: [{ program: "codex" }] }))).toThrow(/agents\.fallback must be an object/)
+    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex" }] } }))).toThrow(/agents\.fallback/)
+    expect(() => restore(bad({ fallback: { rungs: [], rules } }))).toThrow(/agents\.fallback\.rungs must be a non-empty array/)
+    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex", wear: "x" }], rules } }))).toThrow(/"wear"/)
     expect(() => restore(bad({ default: { program: "" } }))).toThrow(/agents\.default\.program must be a non-empty string/)
     expect(() => restore(bad({ ladder: [] }))).toThrow(/"ladder"/)
-    expect(() => restore(bad({ rules: { onWarning: "stay", compactFromPercent: 20 } }))).toThrow(/agents\.rules/)
-    expect(() => restore(bad({ rules: { onWarning: "later", compactFromPercent: 20, returnOnReset: true } }))).toThrow(/agents\.rules\.onWarning/)
-    const written = { onWarning: "write-handoff-and-move", compactFromPercent: 35, returnOnReset: false } as const
-    expect(restore(bad({ rules: written })).document.agents).toEqual({ rules: written })
+    expect(() => restore(bad({ rules }))).toThrow(/"rules"/)
+    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20 } } }))).toThrow(/agents\.fallback\.rules/)
+    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex" }], rules: { ...rules, onWarning: "later" } } }))).toThrow(/agents\.fallback\.rules\.onWarning/)
   })
 })
 
@@ -1061,16 +1066,26 @@ describe("the bare-model rung", () => {
       fallbackFrom: { choice: bareOpus },
     })
     expect(restored.document.archived[0]!.session.run).toMatchObject({ configured: { model: { provider: "litellm", modelId: "sol" } } })
-    expect(restored.document.agents).toEqual({ default: bareOpus, fallback: [bareOpus, kimi] })
+    expect(restored.document.agents).toEqual({
+      default: bareOpus,
+      fallback: { rungs: [bareOpus, kimi], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } },
+    })
     expect(restored.document.composer).toEqual({ recents: [{ modelId: "opus" }, { provider: "litellm", modelId: "sol" }] })
     const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
     expect(again.migrations).toEqual([])
     expect(again.document).toEqual(restored.document)
   })
 
+  test("an empty ladder written before was no fallback, and leaves none", () => {
+    const raw = legacyRaw()
+    raw.agents = { fallback: [], handoff: "compact-on-target" }
+    expect(restore(raw).document.agents).toEqual({ handoff: "compact-on-target" })
+  })
+
   test("a current document that still carries an empty provider is refused for it", () => {
     const raw = legacyRaw()
     raw.schemaVersion = STATE_DOCUMENT_SCHEMA_VERSION
+    raw.agents = { default: opus }
     expect(() => restore(raw)).toThrow(/provider must be a non-empty string/)
   })
 })

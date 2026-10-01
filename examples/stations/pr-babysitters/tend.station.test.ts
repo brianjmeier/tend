@@ -57,7 +57,7 @@ describe("the PR Babysitters station", () => {
 
     await observePullRequests(
       recording.tend,
-      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
+      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [], fallback: null },
       async () => [pullRequest],
     )
 
@@ -81,7 +81,7 @@ describe("the PR Babysitters station", () => {
           { machine: "local", id: "babysitter-dead", displayName: "#42 · Ship canvas", alive: false },
         ],
         requests: [],
-        asked: [],
+        asked: [], fallback: null,
       },
       async () => [pullRequest],
     )
@@ -103,7 +103,7 @@ describe("the PR Babysitters station", () => {
           { machine: "local", id: "babysitter-live", displayName: "#42 · Ship canvas", alive: true },
         ],
         requests: [],
-        asked: [],
+        asked: [], fallback: null,
       },
       async () => [pullRequest],
     )
@@ -128,7 +128,7 @@ describe("the PR Babysitters station", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [], fallback: null },
         42,
         async (number) => {
           read.push(number)
@@ -168,7 +168,7 @@ describe("the PR Babysitters station", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [], fallback: null },
         42,
         async () => ({ ...pullRequest, state: "MERGED" }),
       ),
@@ -182,7 +182,7 @@ describe("the PR Babysitters station", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [], fallback: null },
         0,
         async () => pullRequest,
       ),
@@ -204,7 +204,7 @@ describe("the PR Babysitters station", () => {
             { machine: "local", id: "babysitter-live", displayName: "#42 · Short", alive: false },
           ],
           requests: [],
-          asked: [],
+          asked: [], fallback: null,
         },
         42,
         async () => ({ ...pullRequest, title: "x".repeat(100) }),
@@ -221,7 +221,7 @@ describe("the PR Babysitters station", () => {
     const recording = recordingTend()
     await babysitPullRequest(
       recording.tend,
-      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [] },
+      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [], requests: [], asked: [], fallback: null },
       42,
       async () => ({ ...pullRequest, title: "🧵".repeat(60) }),
     )
@@ -244,7 +244,7 @@ describe("the PR Babysitters station", () => {
           { machine: "local", id: "manual", displayName: "scratch", alive: true },
         ],
         requests: [],
-        asked: [],
+        asked: [], fallback: null,
       },
       async () => [],
       async (number) => ({ ...pullRequest, number, state: "CLOSED" }),
@@ -266,7 +266,7 @@ describe("the PR Babysitters station", () => {
           { machine: "local", id: "existing", displayName: "#42 · Ship canvas", alive: true },
         ],
         requests: [],
-        asked: [],
+        asked: [], fallback: null,
       },
       async () => [],
       async () => pullRequest,

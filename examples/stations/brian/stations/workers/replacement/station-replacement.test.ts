@@ -63,7 +63,7 @@ test("stationSource copies the owner's source into a draft; replaceStation refus
 	} as unknown as Tend<unknown, unknown>;
 	let askNumber = 0;
 	const actions = replacementActions<unknown, unknown>({ record, asks, askIdFor: () => `ask:${++askNumber}`, environment });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], caller: { kind: "agent", sessionId: "sess-1" } };
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" } };
 	const other: ActionProps = { ...worker, caller: { kind: "agent", sessionId: "sess-2" } };
 	const you: ActionProps = { ...worker, caller: { kind: "user" } };
 
@@ -136,7 +136,7 @@ test("stationSource answers what last changed the station beside the digest, so 
 		},
 	}) as unknown as Tend<unknown, unknown>;
 	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json") }), asks: asksRecord({ path: join(state, "asks.json") }), environment });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], caller: { kind: "agent", sessionId: "sess-1" } };
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" } };
 
 	expect(await actions.stationSource.run(tendWith(latestChange), { stationId: "workers" } as never, worker)).toMatchObject({ sourceDigest: DAEMON_DIGEST_OF_OWNER, latestChange });
 	expect(await actions.stationSource.run(tendWith(undefined), { stationId: "workers" } as never, worker)).not.toHaveProperty("latestChange");

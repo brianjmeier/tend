@@ -42,7 +42,7 @@ describe("the Planner station", () => {
 
     await refreshPlanner(
       recording.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [], fallback: null },
       async () => [ticket],
     )
 
@@ -86,7 +86,7 @@ describe("the Planner station", () => {
           { machine: "local", id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
         ],
         requests: [],
-        asked: [],
+        asked: [], fallback: null,
       },
       async () => [ticket],
     )
@@ -101,7 +101,7 @@ describe("the Planner station", () => {
 
     await refreshPlanner(
       recording.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [], fallback: null },
       async () => [],
     )
 
@@ -115,7 +115,7 @@ describe("the Planner station", () => {
 
     const result = await planTicket(
       recording.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [], fallback: null },
       "TEN-16",
       async () => [ticket],
     )
@@ -142,7 +142,7 @@ describe("the Planner station", () => {
         { machine: "local", id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
       ],
       requests: [],
-      asked: [],
+      asked: [], fallback: null,
     }
 
     await expect(
@@ -159,7 +159,7 @@ describe("the Planner station", () => {
     const current = { ...ticket, title: "Current planning scope" }
     await planTicket(
       recording.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [], fallback: null },
       ticket.identifier,
       async () => [current],
       (found) => ({ executable: "/runtime/bun", args: ["/owned/plan.ts", found.identifier, found.title],
@@ -185,7 +185,7 @@ describe("the Planner station", () => {
             { machine: "local", id: "plan-dead", displayName: "TEN-16 · Ship planner", alive: false },
           ],
           requests: [],
-          asked: [],
+          asked: [], fallback: null,
         },
         "TEN-16",
         async () => [ticket],
@@ -197,7 +197,7 @@ describe("the Planner station", () => {
 
   test("concurrent Plan calls share one ticket session", async () => {
     const recording = recordingTend()
-    const props = { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] }
+    const props = { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [], fallback: null }
 
     const [first, second] = await Promise.all([
       planTicket(recording.tend, props, "TEN-16", async () => [ticket]),
@@ -212,7 +212,7 @@ describe("the Planner station", () => {
     const spawned = recordingTend()
     await planTicket(
       spawned.tend,
-      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [], requests: [], asked: [], fallback: null },
       "TEN-16",
       async () => [{ ...ticket, title: "🧵".repeat(60) }],
     )
@@ -231,7 +231,7 @@ describe("the Planner station", () => {
           { machine: "local", id: "plan-live", displayName: "TEN-16 · Short", alive: true },
         ],
         requests: [],
-        asked: [],
+        asked: [], fallback: null,
       },
       "TEN-16",
       async () => [{ ...ticket, title: "x".repeat(100) }],

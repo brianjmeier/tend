@@ -98,22 +98,17 @@ export const HANDOFF_REQUEST =
 /** How the next agent is told where it starts. */
 export const HANDOFF_FROM_SOURCE = "You are continuing a conversation another agent started. Its handoff:"
 
-/** Under this share of its window a conversation is not worth compacting:
- *  above pi's floor (about 20k tokens) for any window of 100k or more, and
- *  Claude Code's two message groups are long behind it. A station that
- *  compacts on its own reads it; the fallback reads its rules' own. */
-export const COMPACTION_FLOOR_PERCENT = 20
-
-/** The rules a daemon whose policy has none written follows: stay on a
- *  warning, compact from the floor, go back at reset. */
-export const UNWRITTEN_FALLBACK_RULES: FallbackRules = Object.freeze({
-  onWarning: "stay",
-  compactFromPercent: COMPACTION_FLOOR_PERCENT,
-  returnOnReset: true,
-})
+/** The fallback as the agent policy writes it: the ladder's rungs, in order,
+ *  and the rules they are walked by. A policy without one has no fallback,
+ *  and nothing in it applies. */
+export type AgentFallback = {
+  readonly rungs: readonly AgentChoice[]
+  readonly rules: FallbackRules
+}
 
 /** Whether a conversation is worth compacting, by the glance's
- *  `contextPercent` against a floor: an unknown fill is not. */
+ *  `contextPercent` against the fallback's `compactFromPercent` — the one
+ *  floor every compaction reads: an unknown fill is not. */
 export const isWorthCompacting = (contextPercent: number | undefined, floorPercent: number): boolean =>
   contextPercent !== undefined && contextPercent >= floorPercent
 

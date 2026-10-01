@@ -30,7 +30,7 @@ import {
   type WireSessionRef,
 } from "./wire-vocabulary"
 import type { AgentModel } from "../../tend/src/agent-model"
-import { WARNING_MOVES, type FallbackRules } from "../../tend/src/handoff"
+import { WARNING_MOVES, type AgentFallback, type FallbackRules } from "../../tend/src/handoff"
 
 export type Refuse = (detail: string) => never
 
@@ -168,6 +168,16 @@ export const decodeFallbackRules = (value: unknown, where: string, refuse: Refus
     onWarning: expectOneOf(rules.onWarning, WARNING_MOVES, `${where}.onWarning`, refuse),
     compactFromPercent,
     returnOnReset: expectBoolean(rules.returnOnReset, `${where}.returnOnReset`, refuse),
+  }
+}
+
+/** A fallback, exactly: at least one rung, and its rules beside them. */
+export const decodeAgentFallback = (value: unknown, where: string, refuse: Refuse): AgentFallback => {
+  const fallback = expectExactRecord(value, ["rungs", "rules"], where, refuse)
+  if (!Array.isArray(fallback.rungs) || fallback.rungs.length === 0) refuse(`${where}.rungs must be a non-empty array of agent choices`)
+  return {
+    rungs: (fallback.rungs as unknown[]).map((rung, index) => decodeAgentChoice(rung, `${where}.rungs[${index}]`, refuse)),
+    rules: decodeFallbackRules(fallback.rules, `${where}.rules`, refuse),
   }
 }
 

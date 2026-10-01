@@ -8,7 +8,6 @@
 
 import {
   compactOnTarget,
-  UNWRITTEN_FALLBACK_RULES,
   type AgentChoice,
   type ConversationAgentInfoAnswer,
   type ConversationProgramsAnswer,
@@ -57,12 +56,10 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyChange): A
   const next: AgentPolicyRecord = { ...current }
   if (change.default === null) delete next.default
   if (change.default !== undefined && change.default !== null) next.default = change.default
-  if (change.fallback !== undefined) next.fallback = [...change.fallback]
-  if (next.fallback?.length === 0) delete next.fallback
+  if (change.fallback === null) delete next.fallback
+  if (change.fallback !== undefined && change.fallback !== null) next.fallback = change.fallback
   if (change.handoff === null) delete next.handoff
   if (change.handoff !== undefined && change.handoff !== null) next.handoff = change.handoff
-  if (change.rules === null) delete next.rules
-  if (change.rules !== undefined && change.rules !== null) next.rules = change.rules
   return next
 }
 
@@ -128,9 +125,8 @@ export const createAgentSettings = (options: {
       machine: options.machine,
       local: true,
       ...(record.default === undefined ? {} : { default: record.default }),
-      fallback: record.fallback ?? [],
+      fallback: record.fallback ?? null,
       handoff: record.handoff ?? compactOnTarget.id,
-      rules: record.rules ?? UNWRITTEN_FALLBACK_RULES,
       stations: stations.flat(),
       accounts: await options.accounts.list(),
     }

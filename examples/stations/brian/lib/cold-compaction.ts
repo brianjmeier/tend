@@ -8,12 +8,14 @@
  * compact (session too small)", thrown); Claude Code refuses fewer than two
  * turns, silently; Codex and OpenCode have none and spend a model call on
  * any size. So Tend checks the conversation's own reading first, with the
- * one predicate every handoff uses (`isWorthCompacting` from tend): an
- * unknown size is left alone, and so is anything under
- * COMPACTION_FLOOR_PERCENT of its window.
+ * one predicate every handoff uses (`isWorthCompacting` from tend) against
+ * the one floor, the agent policy's `fallback.rules.compactFromPercent`
+ * (`ctx.fallback`): an unknown size is left alone, and so is anything under
+ * that floor. With no fallback written there is no floor, and cold
+ * compaction is off.
  */
 
-import { COMPACTION_FLOOR_PERCENT, isWorthCompacting } from "tend";
+import { isWorthCompacting, type AgentFallback } from "tend";
 
 /** A session as the station's props show it: whether its process is up, and the context-window share its program last reported. */
 export type CompactionTarget = { alive: boolean; conversation?: { contextPercent?: number } }
@@ -24,8 +26,8 @@ export type CompactingSessions = {
 };
 
 /** A resting conversation has no process to compact in, so it is revived first. */
-export const compactIfWorthIt = async (sessions: CompactingSessions, id: string, target: CompactionTarget | undefined): Promise<void> => {
-	if (target === undefined || !isWorthCompacting(target.conversation?.contextPercent, COMPACTION_FLOOR_PERCENT)) return;
+export const compactIfWorthIt = async (sessions: CompactingSessions, id: string, target: CompactionTarget | undefined, fallback: AgentFallback | null): Promise<void> => {
+	if (target === undefined || fallback === null || !isWorthCompacting(target.conversation?.contextPercent, fallback.rules.compactFromPercent)) return;
 	if (!target.alive) await sessions.revive(id);
 	await sessions.configure({ id, setting: "compact", value: null });
 };

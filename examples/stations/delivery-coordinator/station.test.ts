@@ -21,7 +21,7 @@ const fixture=async(files:DeliveryFiles=deliveryFiles)=>{
   const station=coordinatorStation({id:"coordinator",stateDirectory:root,units,machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
   const tend={sessions:{...kit.sessions,transcript:async({id}:{id:string})=>kit.get(id).glance}} as unknown as Tend
   const invoke=async(name:string,input:unknown={},sessionId?:string)=>{
-    const ctx:ActionProps={ machine: "local",id:"coordinator",title:"Coordinator",sessions:kit.props(), requests: [], asked: [],caller:sessionId?{kind:"agent",sessionId}:{kind:"user"}}
+    const ctx:ActionProps={ machine: "local",id:"coordinator",title:"Coordinator",sessions:kit.props(), requests: [], asked: [], fallback: null,caller:sessionId?{kind:"agent",sessionId}:{kind:"user"}}
     return station.actions![name]!.run(tend,input as never,ctx)
   }
   const worker=()=>kit.sessions.spawn({displayName:"Existing worker",conversation:{}})

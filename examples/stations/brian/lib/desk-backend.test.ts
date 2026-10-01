@@ -54,7 +54,7 @@ const fixture = () => {
     },
   })
   const sessions: ActionProps["sessions"] = ["one", "two", "foreign", "pending"].map((id) => ({ id, machine: "local", displayName: id, alive: true }))
-  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, requests: [], asked: [], caller: { kind: "user" } }
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, requests: [], asked: [], fallback: null, caller: { kind: "user" } }
   const agent = (sessionId: string): ActionProps => ({ ...ctx, caller: { kind: "agent", sessionId } })
   const file = (sessionId: string, root = `worker:${sessionId}`) => ({ sessionId, machine: "local", root, path: "a.ts" })
   return { roots, backend, ctx, agent, file, cued }
@@ -165,7 +165,7 @@ nativeTest("a reveal resolves its default root once and reports the admitted can
     id: "workers",
     title: "Workers",
     machine: "brian@dev.internal",
-    sessions: [{ id: "one", machine: "brian@dev.internal", displayName: "one", alive: true }], requests: [], asked: [],
+    sessions: [{ id: "one", machine: "brian@dev.internal", displayName: "one", alive: true }], requests: [], asked: [], fallback: null,
     caller: { kind: "agent", sessionId: "one" },
   }
   const claimed = "a".repeat(64)
@@ -250,7 +250,7 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
   const root: DeskRoot = { name: "worker:one", label: "monorepo · main", absolutePath: one }
   const configuration = { roots: { "worker:one": one }, root: "worker:one", executable: process.execPath, args: [], tsserverPath: join(one, "tsserver.js") }
   const sessions: StationProps["sessions"] = [{ id: "one", machine: "local", displayName: "one", alive: true }]
-  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, requests: [], asked: [], caller: { kind: "user" } }
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, requests: [], asked: [], fallback: null, caller: { kind: "user" } }
   const input = { sessionId: "one", machine: "local", root: "worker:one", path: "a.ts", editorId: "e", version: 1, text: "const a = 1\n", line: 1, column: 0 }
 
   const reasoned = createDeskBackend(tend, { rootFor: () => root, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
@@ -275,7 +275,7 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
 test("all file actions refuse a historical foreign session before resolving its root", async () => {
   let rootCalls = 0
   const backend = createDeskBackend(tend, { rootFor: () => { rootCalls++; return null } })
-  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [{ id: "old", machine: "brian@dev.internal", displayName: "Old", alive: false }], requests: [], asked: [], caller: { kind: "agent", sessionId: "old" } }
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [{ id: "old", machine: "brian@dev.internal", displayName: "Old", alive: false }], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "old" } }
   const file = { sessionId: "old", machine: "brian@dev.internal", root: "worker:old", path: "a.ts" }
   for (const call of [
     () => backend.list(file, ctx),

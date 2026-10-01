@@ -498,15 +498,31 @@ const sessionWithBareModels = ifRecord((session) => ({
   }))),
 }))
 
+/** The rules a ladder written before rules existed was walked by: a warning
+ *  left the conversation where it was, the target compacted from 20% of its
+ *  window, and a moved conversation went back at reset. The rung writes them
+ *  into the document beside that ladder; nothing reads them from here. */
+const RULES_BEFORE_RULES = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }
+
+/** A stored ladder becomes a fallback carrying its rules; an empty one was
+ *  no fallback, and is dropped. Any other shape is left for the decoder. */
+const fallbackWithRules = ifRecord((agents) => {
+  if (!Array.isArray(agents.fallback)) return agents
+  const { fallback, ...rest } = agents
+  return fallback.length === 0
+    ? rest
+    : { ...rest, fallback: { rungs: mapArray(fallback, choiceWithBareModel), rules: { ...RULES_BEFORE_RULES } } }
+})
+
 /** A model a program names by its bare id (Claude Code, Codex) is
  *  `{ modelId }`, no longer `{ provider: "", modelId }`: in a conversation's
  *  worn configuration and the choice a fallback moved it off, a station's
  *  agent override, the agent policy's default and ladder, and the composer's
  *  recents. A model with a provider, and every other byte, stays as it was.
- *  The agent policy also gains the fallback's `rules`; an older document has
- *  none written. */
+ *  The policy's ladder becomes a fallback carrying the rules it was walked
+ *  by, written into the document. */
 const bareModels: StateDocumentRung = {
-  summary: "a model named by its bare id carries no empty provider; the agent policy may hold the fallback's rules",
+  summary: "a model named by its bare id carries no empty provider; a ladder carries its rules",
   apply: (raw) => ({
     ...raw,
     ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
@@ -518,11 +534,10 @@ const bareModels: StateDocumentRung = {
       ...entry,
       ...mapped(entry, "session", sessionWithBareModels),
     })))),
-    ...mapped(raw, "agents", ifRecord((agents) => ({
-      ...agents,
-      ...mapped(agents, "default", choiceWithBareModel),
-      ...mapped(agents, "fallback", (ladder) => mapArray(ladder, choiceWithBareModel)),
-    }))),
+    ...mapped(raw, "agents", (agents) => fallbackWithRules(ifRecord((policy) => ({
+      ...policy,
+      ...mapped(policy, "default", choiceWithBareModel),
+    }))(agents))),
     ...mapped(raw, "composer", ifRecord((composer) => ({
       ...composer,
       ...mapped(composer, "recents", (recents) => mapArray(recents, bareModel)),

@@ -15,8 +15,8 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       machine: "brian@dev-brian",
       local: false,
       default: { program: "codex", effort: "high", token: "leak" },
-      fallback: [{ program: "claude-code", account: "work" }],
-      handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
+      fallback: { rungs: [{ program: "claude-code", account: "work", token: "leak" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, extra: 1 }, note: "x" },
+      handoff: "compact-on-target",
       home: "/Users/brian",
       stations: [{
         stationId: "workers",
@@ -36,8 +36,8 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       machine: "brian@dev-brian",
       local: false,
       default: { program: "codex", effort: "high" },
-      fallback: [{ program: "claude-code", account: "work" }],
-      handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
+      fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } },
+      handoff: "compact-on-target",
       stations: [{
         stationId: "workers",
         title: "Workers",
@@ -53,9 +53,11 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
 })
 
 test("a policy listing that is not the shape is refused", () => {
-  const host = { machine: "local", local: true, fallback: [], handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }, stations: [], accounts: [] }
+  const host = { machine: "local", local: true, fallback: null, handoff: "compact-on-target", stations: [], accounts: [] }
   expect(() => decodeAgentPolicyListing({ hosts: [host] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, default: { effort: "high" } }], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, fallback: { rungs: [{ program: "pi" }] } }], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, fallback: [] }], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, accounts: [{ program: "codex", name: "own", state: "asleep" }] }], unreachable: [] }))
     .toThrow("The agents answer was refused.")
 })
@@ -80,9 +82,9 @@ test("a sign-in start carries its key and address; its status is one of three", 
 
 test("a station's program keeps the efforts it accepts, and a choice may name a model by its bare id", () => {
   const host = {
-    machine: "local", local: true, handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }, accounts: [],
+    machine: "local", local: true, handoff: "compact-on-target", accounts: [],
     default: { program: "claude-code", model: { modelId: "claude-opus-5-5" } },
-    fallback: [],
+    fallback: null,
     stations: [{ stationId: "workers", title: "Workers", declared: "codex", programs: [
       { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["low", "high"], catalog: null },
     ] }],

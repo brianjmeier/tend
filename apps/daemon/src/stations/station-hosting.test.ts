@@ -2473,6 +2473,26 @@ describe("the walking skeleton", () => {
     }
   })
 
+  test("a station reads the agent policy's fallback as a prop — the one compaction floor — and null when none is written", async () => {
+    const { stationsRoot, host, writer } = await openWorld()
+    await writeStationDirectory(stationsRoot, "reader", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "reader", title: "Reader", machine: local({ terminal }),
+        actions: { floor: { description: "The policy's fallback", input: {}, async run(_tend, _input, ctx) { return { fallback: ctx.fallback } } } },
+      })
+    `)
+    await host.tick()
+    expect(await host.invokeAction("reader", "floor", {})).toEqual({ fallback: null })
+    const fallback = { rungs: [{ program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 35, returnOnReset: true } } as const
+    await writer.write((document) => ({ ...document, agents: { fallback } }))
+    expect(await host.invokeAction("reader", "floor", {})).toEqual({ fallback })
+  })
+
   test("old actions keep dispatching until reload, then the new action answers", async () => {
     const { stationsRoot, host } = await openWorld()
     const source = (answer: string) => `

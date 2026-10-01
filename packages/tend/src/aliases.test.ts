@@ -50,6 +50,7 @@ describe("the alpha aliases", () => {
       sessions: [],
       requests: [],
       asked: [],
+      fallback: null,
     }
     const stationConfig: StationConfig = config
     expect(stationConfig.id).toBe("alias-pin")

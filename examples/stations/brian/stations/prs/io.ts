@@ -138,7 +138,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			abort: (session) => current().tend.sessions.abort(session.id),
 			compact: (session) => {
 				const { tend, ctx } = current();
-				return compactIfWorthIt(tend.sessions, session.id, ctx.sessions.find((entry) => entry.id === session.id));
+				return compactIfWorthIt(tend.sessions, session.id, ctx.sessions.find((entry) => entry.id === session.id), ctx.fallback);
 			},
 			/* A merged PR's worker is archived; its clone goes with the archive unless it holds work nothing else does. */
 			retire: (session) => current().tend.sessions.archive(session.id),

@@ -49,7 +49,7 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
   const props = (alive: boolean): StationProps => ({ machine: "local", id: "workers", title: "Workers", sessions: [
     { machine: "local", id: "supervisor", displayName: "Supervisor", alive: true },
     { machine: "local", id: "lane", displayName: "Lane", alive },
-  ], requests: [], asked: [] })
+  ], requests: [], asked: [], fallback: null })
   return { owner: () => lifecycleStation(ports), tend, props, store, messages,
     close: () => rm(root, { recursive: true, force: true }) }
 }

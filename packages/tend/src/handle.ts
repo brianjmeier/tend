@@ -4,6 +4,7 @@
  */
 
 import type { AgentModel } from "./agent-model"
+import type { AgentFallback } from "./handoff"
 import type { BoardShape, BoardSelector } from "../../boards/src/board-geometry"
 import type {
   BoardComment,
@@ -1067,6 +1068,10 @@ export type StationProps = {
   /** Requests this station opened, in any state, oldest first, until it
    *  forgets them. */
   asked: StationRequest[]
+  /** The fallback the agent policy on this station's daemon holds — the
+   *  one Settings › Agents edits — or null when none is written. Its rules'
+   *  `compactFromPercent` is the one compaction floor. */
+  fallback: AgentFallback | null
 }
 
 /** @deprecated alias, dies in the alpha after this one ships */

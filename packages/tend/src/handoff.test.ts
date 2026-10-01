@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
 import {
-  COMPACTION_FLOOR_PERCENT,
   compactOnTarget,
   HANDOFF_ACKNOWLEDGEMENT,
   HANDOFF_FROM_SOURCE,
   HANDOFF_REQUEST,
   isWorthCompacting,
-  UNWRITTEN_FALLBACK_RULES,
   type HandoffInput,
   type HandoffOperations,
   type HandoffStrategy,
@@ -103,7 +101,7 @@ describe("compactOnTarget", () => {
 
   test("a conversation under the compaction floor, or of unknown fill, hands over and re-sends without compacting, and the lane says why", async () => {
     const failedPrompt = { message: "Fix the flaky test" }
-    for (const contextPercent of [COMPACTION_FLOOR_PERCENT - 1, undefined]) {
+    for (const contextPercent of [19, undefined]) {
       const { calls, operations } = recorded()
       const carried = { rows: 3, historyFile: "/state/tend-history.md", ...(contextPercent === undefined ? {} : { contextPercent }) }
       expect(await compactOnTarget.handOff(inputOf(true, { failedPrompt, carried }), operations)).toBe("moved")
@@ -126,8 +124,6 @@ describe("compactOnTarget", () => {
 
 describe("isWorthCompacting", () => {
   test("a conversation is worth compacting from the floor up; under it, or of unknown fill, it is not", () => {
-    expect(COMPACTION_FLOOR_PERCENT).toBe(20)
-    expect(UNWRITTEN_FALLBACK_RULES).toEqual({ onWarning: "stay", compactFromPercent: COMPACTION_FLOOR_PERCENT, returnOnReset: true })
     expect(isWorthCompacting(undefined, 20)).toBe(false)
     expect(isWorthCompacting(0, 20)).toBe(false)
     expect(isWorthCompacting(19, 20)).toBe(false)

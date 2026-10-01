@@ -1094,7 +1094,7 @@ test("Settings › Agents renders the daemon's agent policy view, on the pane an
     {
       agents: {
         policy: async () => ({
-          hosts: [{ machine: "local", local: true, fallback: [], handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }, accounts: [], stations: [{
+          hosts: [{ machine: "local", local: true, fallback: null, handoff: "compact-on-target", accounts: [], stations: [{
             stationId: "workers", title: "Workers", declared: "pi", effective: { program: "pi" },
             programs: [{ id: "pi", label: "Pi", state: "installed", available: true, catalog: null }],
           }] }],

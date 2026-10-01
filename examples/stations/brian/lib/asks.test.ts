@@ -166,7 +166,7 @@ describe("the verbs", () => {
 			otherwise: async (handle, input) => { await handle.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) }); return {}; },
 			now: clock,
 		});
-		const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine: "local", id: "workers", title: "Workers", sessions: board, requests: [], asked: [], caller });
+		const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine: "local", id: "workers", title: "Workers", sessions: board, requests: [], asked: [], fallback: null, caller });
 		const askAs = (caller: ActionProps["caller"], input: AskInput) => Promise.resolve(actions.ask.run(tend, input as never, ctx(caller))) as Promise<{ id: string; words: string }>;
 		const answerAs = (caller: ActionProps["caller"], input: AnswerInput) => Promise.resolve(actions.answer.run(tend, input as never, ctx(caller)));
 		const answer = (input: AnswerInput) => answerAs({ kind: "user" }, input);
@@ -282,7 +282,7 @@ describe("the verbs", () => {
 		expect(asked.words).toContain("Posted on THE-1");
 		expect(w.record.find(asked.id)).toMatchObject({ to: { kind: "ticket", id: "THE-1" }, about: { kind: "ticket", id: "THE-1" }, kind: "text" });
 		const bare = askActions<unknown, unknown>({ record: record(), now: clock });
-		const ctx: ActionProps = { machine: "local", id: "workers", title: "Workers", sessions: board, requests: [], asked: [], caller: builder };
+		const ctx: ActionProps = { machine: "local", id: "workers", title: "Workers", sessions: board, requests: [], asked: [], fallback: null, caller: builder };
 		await expect(Promise.resolve(bare.ask.run({} as Tend<unknown, unknown>, { to: { kind: "ticket", id: "THE-1" }, question: "?" } as never, ctx))).rejects.toThrow("Workers delivers no ask to a ticket");
 		await expect(Promise.resolve(bare.ask.run({} as Tend<unknown, unknown>, { to: { kind: "ticket" }, question: "?" } as never, ctx))).rejects.toThrow("Name the ticket");
 	});

@@ -120,7 +120,7 @@ describe("the fallback ladder", () => {
   const ladder = [claudeRung, piRung]
 
   test("the ladder is the one written in Settings; none written is no fallback", () => {
-    expect(fallbackLadderOf({ fallback: ladder })).toEqual(ladder)
+    expect(fallbackLadderOf({ fallback: { rungs: ladder, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } })).toEqual(ladder)
     expect(fallbackLadderOf(undefined)).toEqual([])
     expect(fallbackLadderOf({ handoff: "compact-on-target" })).toEqual([])
   })

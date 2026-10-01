@@ -61,8 +61,8 @@ const localPolicyHost = {
   machine: "local",
   local: true,
   default: { program: "claude-code", effort: "high" },
-  fallback: [{ program: "codex" }],
-  handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
+  fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } },
+  handoff: "compact-on-target",
   stations: [],
   accounts: [{ program: "claude-code", name: "own", state: "own" }],
 }
@@ -2476,8 +2476,8 @@ test("agents.policy gathers every host's policy and names the machine it cannot 
         hosts: [{
           machine: "brian@dev.internal",
           local: true,
-          fallback: [],
-          handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
+          fallback: null,
+          handoff: "compact-on-target",
           stations: [{ stationId: "workers", title: "Workers", declared: "pi", programs: [], smuggled: "x" }],
           accounts: [{ program: "codex", name: "work", state: "signed-in", exhausted: { window: "seven_day", until: "2026-10-01T00:00:00.000Z" } }],
         }],
@@ -2494,8 +2494,8 @@ test("agents.policy gathers every host's policy and names the machine it cannot 
       {
         machine: "brian@dev.internal",
         local: false,
-        fallback: [],
-        handoff: "compact-on-target", rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
+        fallback: null,
+        handoff: "compact-on-target",
         stations: [{ stationId: "workers", title: "Workers", declared: "pi", programs: [] }],
         accounts: [{ program: "codex", name: "work", state: "signed-in", exhausted: { window: "seven_day", until: "2026-10-01T00:00:00.000Z" } }],
       },

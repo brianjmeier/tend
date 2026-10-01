@@ -21,7 +21,7 @@ import guidance from "./guidance"
 import { declaredIdOf, declaredTitleOf, descriptionOf, listTemplates } from "./templates"
 import type { BuilderDraw, DraftRow, TemplateRow } from "./types"
 
-const props: ActionProps = { machine: "local", id: "station-builder", title: "Station builder", sessions: [], requests: [], asked: [], caller: { kind: "user" } }
+const props: ActionProps = { machine: "local", id: "station-builder", title: "Station builder", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" } }
 
 const STARTER_ENTRY = `import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"

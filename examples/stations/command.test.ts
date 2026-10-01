@@ -48,7 +48,7 @@ const loopWorld = async () => {
     writer,
     managedWork,
     handle: makeTendHandle({ stationId: "bounded", writer, managedWork }),
-    stationProps: () => ({ machine: "local", id: "bounded", title: "Bounded", sessions: [], requests: [], asked: [] }),
+    stationProps: () => ({ machine: "local", id: "bounded", title: "Bounded", sessions: [], requests: [], asked: [], fallback: null }),
   }
 }
 

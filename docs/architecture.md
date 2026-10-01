@@ -297,7 +297,9 @@ state document (`docs/adr/2026-09-30-agent-policy.md`). The ladder and the
 fallback's rules are the person's configuration, edited in Settings › Agents
 and written to every reachable machine by `agents.configure`; a setup seeds
 them through that same procedure (`tend call agents.configure --input …`),
-never as a second copy. No ladder written is no fallback. A conversation the
+never as a second copy. A ladder always carries its rules; no ladder written
+is no fallback, and no rule applies. Stations read the same fallback as
+`ctx.fallback` (its `compactFromPercent` is the one compaction floor). A conversation the
 ladder moved keeps the choice it came from on its record and, when the rules
 say so, goes back at its first idle moment after that choice's limit resets,
 whoever moved it since.

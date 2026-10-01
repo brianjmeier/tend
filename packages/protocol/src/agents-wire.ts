@@ -10,9 +10,9 @@
  */
 
 import { decodeEfforts } from "./conversation-wire"
-import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeFallbackRules as decodeFallbackRulesOf, decoderWith } from "./decode"
+import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeAgentFallback as decodeAgentFallbackOf, decoderWith } from "./decode"
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
-import type { AgentChoice, AgentOverride, FallbackRules } from "../../tend/src/index"
+import type { AgentChoice, AgentFallback, AgentOverride } from "../../tend/src/index"
 
 export type AgentAccountState = "own" | "signed-in" | "signed-out" | "unknown"
 
@@ -54,11 +54,10 @@ type AgentHost = { readonly machine: string; readonly local: boolean }
 
 export type AgentPolicyHost = AgentHost & {
   readonly default?: AgentChoice
-  readonly fallback: readonly AgentChoice[]
+  /** The ladder a spent agent walks and its rules; null is no fallback. */
+  readonly fallback: AgentFallback | null
   /** The handoff strategy's id; the shipped `compact-on-target` when unset. */
   readonly handoff: string
-  /** The rules the fallback follows on this host. */
-  readonly rules: FallbackRules
   readonly stations: readonly AgentStationRow[]
   readonly accounts: readonly AgentAccountRow[]
 }
@@ -80,9 +79,8 @@ export type AgentAccountListing = FannedIn<AgentAccountHost>
 /** `agents.configure`: each key present replaces its field; `null` clears. */
 export type AgentPolicyChange = {
   readonly default?: AgentChoice | null
-  readonly fallback?: readonly AgentChoice[]
+  readonly fallback?: AgentFallback | null
   readonly handoff?: string | null
-  readonly rules?: FallbackRules | null
 }
 
 /** The hosts that took an `agents.configure`, and those it could not reach. */
@@ -123,6 +121,13 @@ const agentWordsOf = (value: unknown): Record<string, unknown> => {
 const decodeAgentOverride = (value: unknown): AgentOverride => decodeAgentOverrideOf(agentWordsOf(value), "agent", refuse)
 
 const decodeAgentChoice = (value: unknown): AgentChoice => decodeAgentChoiceOf(agentWordsOf(value), "agent", refuse)
+
+const fallbackOf = (value: unknown): AgentFallback => {
+  const fallback = knownOf(expectRecord(value, "fallback"), ["rungs", "rules"])
+  const rungs = Array.isArray(fallback.rungs) ? fallback.rungs.map(agentWordsOf) : fallback.rungs
+  const rules = knownOf(expectRecord(fallback.rules, "rules"), ["onWarning", "compactFromPercent", "returnOnReset"])
+  return decodeAgentFallbackOf({ rungs, rules }, "fallback", refuse)
+}
 
 const exhaustionOf = (value: unknown): AgentExhaustion => {
   const exhaustion = expectRecord(value, "exhausted")
@@ -181,9 +186,8 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
   return {
     ...hostOf(host),
     ...optional(host, "default", decodeAgentChoice),
-    fallback: listOf(host.fallback, decodeAgentChoice),
+    fallback: host.fallback === null ? null : fallbackOf(host.fallback),
     handoff: expectNonEmptyString(host.handoff, "handoff"),
-    rules: decodeFallbackRulesOf(knownOf(expectRecord(host.rules, "rules"), ["onWarning", "compactFromPercent", "returnOnReset"]), "rules", refuse),
     stations: listOf(host.stations, stationOf),
     accounts: listOf(host.accounts, accountOf),
   }

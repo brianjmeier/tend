@@ -833,6 +833,7 @@ export const startStationHosting = (options: {
          asked, read from the same committed document as its sessions. */
       requests: pendingRequestsFor(document, config.id),
       asked: requestsAskedBy(document, config.id),
+      fallback: document.agents?.fallback ?? null,
     }
   }
 

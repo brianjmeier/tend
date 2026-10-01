@@ -121,9 +121,10 @@ export const resolveStationChoice = (
   })
 }
 
-/** The ladder written in Settings › Agents; none written is no fallback. */
+/** The rungs of the fallback written in Settings › Agents; none written is
+ *  no fallback. */
 export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined): readonly AgentChoice[] =>
-  policy?.fallback ?? []
+  policy?.fallback?.rungs ?? []
 
 const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>

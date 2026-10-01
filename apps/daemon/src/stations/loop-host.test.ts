@@ -60,7 +60,7 @@ const openLoopWorld = async () => {
     stations: [bareStation("c")],
   }))
   const handle = makeTendHandle({ stationId: "c", writer })
-  const props = (): StationProps => ({ machine: "local", id: "c", title: "c", sessions: [], requests: [], asked: [] })
+  const props = (): StationProps => ({ machine: "local", id: "c", title: "c", sessions: [], requests: [], asked: [], fallback: null })
   return { writer, handle, props }
 }
 
@@ -453,6 +453,7 @@ describe("startLoopHost", () => {
         sessions: [{ machine: "local", id: "s", displayName: "S", alive: true }],
         requests: [],
         asked: [],
+        fallback: null,
       }),
       timers,
     })
@@ -464,6 +465,7 @@ describe("startLoopHost", () => {
       sessions: [{ machine: "local", id: "s", displayName: "S", alive: true }],
       requests: [],
       asked: [],
+      fallback: null,
     })
     await host.stop()
     await writer.close()

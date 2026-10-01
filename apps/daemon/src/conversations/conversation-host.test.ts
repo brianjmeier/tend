@@ -14,7 +14,7 @@ import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { CONVERSATION_RETIRED_MAX, isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
-import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, type AgentChoice, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
+import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, type AgentChoice, type FallbackRules, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
 import { claudeCode, claudeProjectSlug, claudeSessionFileOf, codex, opencode, pi, piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgent, fakeAgentTransport, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
 import type { Report } from "../runtime/report"
@@ -7588,8 +7588,10 @@ describe("a usage limit", () => {
   const turnedBy = (clock: ManualTimers, startsAt: number) =>
     ({ hostTimers: clock.timers, hostClock: { now: () => startsAt + clock.now() } })
 
+  const STAYING: FallbackRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }
+
   const governedBy = async (writer: StateWriter, fallback: AgentChoice[], handoff?: string): Promise<void> => {
-    await writer.write(document => ({ ...document, agents: { fallback, ...(handoff === undefined ? {} : { handoff }) } }))
+    await writer.write(document => ({ ...document, agents: { fallback: { rungs: fallback, rules: STAYING }, ...(handoff === undefined ? {} : { handoff }) } }))
   }
 
   /** A watched turn once the move a limit started has finished: the
@@ -7929,7 +7931,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", WARNED)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
-    await writer.write(document => ({ ...document, agents: { fallback: [{ program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } } }))
+    await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } } } }))
     const { id } = await spawnSettled(host, writer, { displayName: "Handed", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
     const [handed] = await sessionLinesOf(writer, id, "fake-b", 1)
@@ -7987,7 +7989,7 @@ describe("a usage limit", () => {
 
     test("rules that do not go back keep a moved conversation on the fallback after the reset", async () => {
       const { host, writer, id, passReset } = await movedBeforeReset()
-      await writer.write(document => ({ ...document, agents: { ...document.agents, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: false } } }))
+      await writer.write(document => ({ ...document, agents: { ...document.agents, fallback: { ...document.agents!.fallback!, rules: { ...STAYING, returnOnReset: false } } } }))
       passReset()
       await settledAfterMove(host, writer, id, "still here")
       expect(runOf(writer, id).program).toBe("fake-b")

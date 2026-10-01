@@ -239,9 +239,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   self-review still runs at each head, and its word restores that Worker. A
   conversation woken after resting past the prompt cache's life
   (`PROMPT_CACHE_LIFE_MS`, five minutes) is compacted first — nobody is at
-  the keyboard to choose — when its own context reading is at least
-  `COMPACTION_FLOOR_PERCENT` (20%) of its window — tend's `isWorthCompacting`,
-  the one check every handoff makes (`lib/cold-compaction.ts`):
+  the keyboard to choose — when its own context reading is at least the
+  agent policy's compaction floor (`ctx.fallback.rules.compactFromPercent`,
+  the one floor Settings › Agents edits) — tend's `isWorthCompacting`, the
+  one check every handoff makes (`lib/cold-compaction.ts`). With no fallback
+  written there is no floor and cold compaction is off:
   pi refuses anything smaller, Claude Code skips it silently, and Codex and
   OpenCode would spend a model call on it. The reading comes from the pass's
   snapshot of the station's sessions, which a conversation restored from the

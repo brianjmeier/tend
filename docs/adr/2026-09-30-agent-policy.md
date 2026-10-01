@@ -122,9 +122,16 @@ the state document, per hosting daemon.
    keyed by `(program, account)`, so the ladder walks from one subscription
    to the next like from one program to another.
 
-   **The fallback's rules are settings too** (`AgentPolicyRecord.rules`,
-   `FallbackRules` in `packages/tend/src/handoff.ts`), shown in Settings ›
-   Agents as rows and as the sentences of what happens:
+   **A ladder carries its rules** (rulings of 2026-10-01: no default
+   values). The policy's fallback is `AgentFallback { rungs, rules }`
+   (`packages/tend/src/handoff.ts`): at least one rung, and `FallbackRules`
+   beside them, every field required. A ladder without rules is refused on
+   the wire and in the state document; no fallback written is no fallback,
+   and nothing in the rules applies — not the warning move, not the
+   compaction floor, not the way back. Settings › Agents shows the rules as
+   rows and as the sentences of what happens, only beside a ladder; with
+   none, the person chooses all three rules before the first rung can be
+   added. The rules:
    - `onWarning`: `stay`, or `write-handoff-and-move` — a limit is acted on
      only once the turn it arrived in has ended; on a warning the same
      agent, which still has usage, is asked for a handoff
@@ -134,16 +141,16 @@ the state document, per hosting daemon.
      transcript). A source that writes nothing hands the whole conversation
      over instead. A limit spent before the warned turn ends takes the
      exhausted path.
-   - `compactFromPercent`: the floor `compactOnTarget` compacts the target
-     from, on exhaustion and on the way back (`isWorthCompacting(percent,
-     floor)`). A station that compacts on its own keeps
-     `COMPACTION_FLOOR_PERCENT`.
+   - `compactFromPercent`: the one compaction floor (D6, below):
+     `compactOnTarget` compacts the target from it on exhaustion and on the
+     way back, and a station that compacts on its own reads the same value.
    - `returnOnReset`: whether a conversation a limit moved — on a warning or
      on exhaustion — goes back once that limit resets.
 
-   A policy with no rules written follows `UNWRITTEN_FALLBACK_RULES` (stay
-   on a warning, compact from 20%, go back at reset): the behaviour before
-   rules existed. The rules ride rung 13 → 14 with the bare-model rewrite.
+   Rung 13 → 14 turns a ladder stored before rules existed into a fallback
+   and writes into the document the rules it was walked by — stay on a
+   warning, compact from 20%, go back at reset — so no code supplies them;
+   an empty stored ladder was no fallback and is dropped.
 
    **Switch back when the limit resets** (ruling D7, 2026-10-01; this
    replaces "no switch back"; `rules.returnOnReset` turns it off). A move the ladder makes records on the
@@ -219,7 +226,7 @@ the state document, per hosting daemon.
    conversation's state directory, and note a line on the lane. The daemon calls it on a usage **warning**
    as well as on exhaustion, so a strategy can still use a source that has
    capacity (for example, ask it to write what matters to a file and hand the
-   target that file). The strategy also receives the policy's `rules`.
+   target that file). The strategy also receives the fallback's `rules`.
    `AgentPolicyRecord.handoff` names the strategy by id.
    The default, exported as `compactOnTarget`, follows the rules on a
    warning (above); on exhaustion it hands the conversation to the target with "Acknowledge with
@@ -228,14 +235,16 @@ the state document, per hosting daemon.
    the failed prompt. Two large calls, then small turns.
 
    **One place decides whether a conversation is worth compacting** (ruling
-   D6, 2026-10-01): `isWorthCompacting(contextPercent, floorPercent)` in
-   `packages/tend/src/handoff.ts`, exported from `tend` beside
-   `COMPACTION_FLOOR_PERCENT` (20). A conversation whose fill is unknown or
-   under the floor is not; `compactOnTarget` then skips the compaction and
-   says so on the lane. The fallback's floor is its rules'
-   `compactFromPercent` (amended 2026-10-01, so the floor is a setting); a
-   station that compacts on its own — the prs station's cold compaction —
-   asks the same predicate with `COMPACTION_FLOOR_PERCENT`. A target that refuses to compact — pi throws "Nothing to
+   D6, 2026-10-01; amended the same day so the floor is a setting):
+   `isWorthCompacting(contextPercent, floorPercent)` in
+   `packages/tend/src/handoff.ts`, against one floor — the agent policy's
+   `fallback.rules.compactFromPercent`. A conversation whose fill is unknown
+   or under it is not; `compactOnTarget` then skips the compaction and says
+   so on the lane. A station that compacts on its own — the prs station's
+   cold compaction — reads the same floor from its props: `StationProps
+   .fallback` is the policy's fallback on the station's daemon (a read is a
+   prop, §5), null when none is written, and then cold compaction is off.
+   There is no other floor and no constant for one. A target that refuses to compact — pi throws "Nothing to
    compact" or "Already compacted" under its floor — is noted on the lane
    (`operations.note`) and skipped; the failed prompt is still re-sent.
    `compactTarget` resolves only once the target has settled after the

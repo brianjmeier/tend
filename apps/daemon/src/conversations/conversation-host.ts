@@ -43,7 +43,6 @@
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import {
   compactOnTarget,
-  UNWRITTEN_FALLBACK_RULES,
   modelOfValue,
   modelValueOf,
   expectConversationTransport,
@@ -51,6 +50,7 @@ import {
   type AgentModel,
   type AgentProgram,
   type AgentWear,
+  type AgentFallback,
   type FallbackRules,
   type ConversationAnswer,
   type ConversationAskRequest,
@@ -4044,8 +4044,8 @@ export const createConversationHost = (options: {
     return contextPercent === undefined ? {} : { contextPercent }
   }
 
-  /** The fallback's rules as Settings › Agents wrote them. */
-  const rulesOf = (): FallbackRules => writer.current().agents?.rules ?? UNWRITTEN_FALLBACK_RULES
+  /** The fallback Settings › Agents wrote; none is no fallback. */
+  const fallbackOf = (): AgentFallback | undefined => writer.current().agents?.fallback
 
   const warnedPrefixOf = (choice: AgentChoice): string => `${choice.program}\u0000${choice.account ?? ""}\u0000`
 
@@ -4102,6 +4102,7 @@ export const createConversationHost = (options: {
     readonly failedPrompt?: HandoffPrompt
     readonly fallbackFrom?: ConversationFallbackFrom
     readonly isReturning: boolean
+    readonly rules: FallbackRules
   }): Promise<boolean> => {
     const id = entry.sessionId
     const { run, target, limit } = move
@@ -4168,7 +4169,7 @@ export const createConversationHost = (options: {
         ...(move.failedPrompt === undefined ? {} : { failedPrompt: move.failedPrompt }),
         limit,
         ...(move.isReturning ? { isReturning: true } : {}),
-        rules: rulesOf(),
+        rules: move.rules,
       }, handoffOperations)
       if (outcome === "moved") await stand()
     } catch (error) {
@@ -4206,10 +4207,11 @@ export const createConversationHost = (options: {
       await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     }
+    const fallback = fallbackOf()
     const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents)]
     const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
-    if (target === undefined) {
+    if (target === undefined || fallback === undefined) {
       if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
       return
     }
@@ -4232,6 +4234,7 @@ export const createConversationHost = (options: {
       ...(failedPrompt === undefined ? {} : { failedPrompt }),
       fallbackFrom,
       isReturning: false,
+      rules: fallback.rules,
     })
     if (hasStood && !limit.exhausted) movedOnWarning.add(id)
   }
@@ -4250,7 +4253,8 @@ export const createConversationHost = (options: {
     const id = entry.sessionId
     const run = conversationRunOf(id)
     const from = run?.fallbackFrom
-    if (running.get(id) !== entry || run === undefined || from === undefined || !rulesOf().returnOnReset) return
+    const fallback = fallbackOf()
+    if (running.get(id) !== entry || run === undefined || from === undefined || fallback === undefined || !fallback.rules.returnOnReset) return
     if (now() < returnDueAt(from, ledgerOf(agentPolicy.accounts))) {
       if (shouldRearm) armReturn(entry)
       return
@@ -4269,6 +4273,7 @@ export const createConversationHost = (options: {
       limit: { window: from.window, resetsAt: from.resetsAt, exhausted: false, detail: reason },
       reason,
       isReturning: true,
+      rules: fallback.rules,
     })
     const landed = running.get(id)
     const refusal = landed?.state.limit
