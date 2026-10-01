@@ -191,7 +191,7 @@ test("history completion waits for coalesced model publication and stop releases
 test("paged outgoing confirmation keeps its row and content target when the durable cursor arrives", async () => {
   const w = harness(async () => ({}))
   w.emit(snapshot(0, 0, 1))
-  await w.controller.prompt("row-0")
+  await w.controller.prompt("row-0", null)
   const key = w.controller.getModel().entries[0]!.key
   const first = snapshot(0, 1, 2)
   w.emit({ ...first, items: [{ item: first.items[0]!.item }], page: { ...first.page, entries: [{ ...first.page.entries[0]!, entryId: null }] } })
@@ -205,7 +205,7 @@ test("paged outgoing confirmation keeps its row and content target when the dura
 test("same-epoch history rewrite preserves in-flight delivery custody", async () => {
   const w = harness(async () => ({}))
   w.emit(snapshot(0, 2, 1))
-  await w.controller.prompt("pending words")
+  await w.controller.prompt("pending words", null)
   const outgoing = w.controller.getModel().entries.at(-1)!
   w.emit(snapshot(0, 1, 2, "recent", 2))
   expect(w.controller.getModel().entries.at(-1)).toEqual(outgoing)

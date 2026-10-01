@@ -219,7 +219,7 @@ test("the first words on a finding brief one frontline session — named `Discus
   expect(await f.invoke("discuss", { finding: first, message: "And who owns it?" })).toEqual({ session: session.id, how: "found" })
   expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(1)
   expect(f.kit.get(session.id).prompts).toHaveLength(2)
-  expect(f.kit.get(session.id).prompts[1]).toEqual({ mode: "followUp", message: "And who owns it?" })
+  expect(f.kit.get(session.id).prompts[1]).toEqual({ mode: "followUp", message: "And who owns it?", recall: null })
   expect(f.mail).toEqual([])
   const second = await f.invoke("discuss", { finding: `${run!.id}:f1`, message: "Was the ticket wrong?" })
   expect(second).toMatchObject({ how: "created" })

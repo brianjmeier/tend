@@ -18,7 +18,7 @@ describe("the conversation test kit", () => {
 
     const lane = kit.get(id)
     expect(lane.details.cwd).toBe("/tmp/checkout")
-    expect(lane.prompts).toEqual([{ message: "the brief" }])
+    expect(lane.prompts).toEqual([{ message: "the brief", recall: null }])
     expect(kit.props()).toEqual([
       {
         machine: "local",
@@ -101,7 +101,7 @@ describe("the conversation test kit", () => {
     })
     /* A resting lane refuses a prompt the way the daemon does. */
     await expect(
-      kit.sessions.prompt({ id, message: "anyone home?" }),
+      kit.sessions.prompt({ id, message: "anyone home?", recall: null }),
     ).rejects.toThrow(/resting/)
 
     await kit.sessions.revive(id)
@@ -124,10 +124,10 @@ describe("the conversation test kit", () => {
       sizeBytes: 42,
     }
 
-    await kit.sessions.prompt({ id, message: "", attachments: [attachment] })
+    await kit.sessions.prompt({ id, message: "", attachments: [attachment], recall: null })
 
     expect(kit.get(id).prompts).toEqual([
-      { message: "", attachments: [attachment] },
+      { message: "", attachments: [attachment], recall: null },
     ])
   })
 

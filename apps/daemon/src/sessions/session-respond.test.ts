@@ -84,7 +84,7 @@ test("a prompt advances input revision before crossing the program boundary", as
       observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
     },
   } as unknown as ConversationCustody)
-  await host.userVerbs().prompt({ id: "sess-conversation", message: "Human input" })
+  await host.userVerbs().prompt({ id: "sess-conversation", message: "Human input", recall: "Human input" })
   expect(observed).toBe(1)
 })
 

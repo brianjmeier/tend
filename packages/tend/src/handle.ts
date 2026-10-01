@@ -346,11 +346,10 @@ export type ConversationPromptInput = {
    *  with the program's own words. pi declares `steer` (interrupt after the
    *  current tool call) and `followUp` (queue for when the run is done). */
   mode?: string
-  /** The words as the person typed them, before anything Tend attached,
-   *  for the composer's sent history (↑ / ↓). The person's own prompts
-   *  are kept whether or not it is given — `message` stands in; a station
-   *  prompt is kept only when it gives one. */
-  recall?: string
+  /** What this prompt leaves in the person's sent history (↑ / ↓): their
+   *  words as they typed them, before anything Tend attached — or null,
+   *  for a prompt nobody typed. */
+  recall: string | null
   /** The same id with the same prompt again is a no-op, so an uncertain
    *  prompt can be retried without saying it twice; the same id with a
    *  different prompt is refused. A prompt the program refused frees its id. */

@@ -1205,8 +1205,8 @@ export type ConversationHost = {
       attachments?: UploadedFile[]
       /** One of the program's declared modes; absent = a plain prompt. */
       mode?: string
-      /** Words to keep in the sent history once the prompt is taken. */
-      recall?: string
+      /** The words this prompt keeps in the sent history; null keeps none. */
+      recall: string | null
     },
   ): Promise<void>
   /** Speak committed mail into a standing lane: a turn of its own when the
@@ -3146,7 +3146,7 @@ export const createConversationHost = (options: {
       message: string
       attachments?: UploadedFile[]
       mode?: string
-      recall?: string
+      recall: string | null
     },
   ): Promise<void> => {
     /* A conversation with no program standing yet while its gate is held —
@@ -3196,7 +3196,7 @@ export const createConversationHost = (options: {
    *  carries it. */
   const promptLive = async (
     live: Running,
-    input: { readonly message: string; readonly attachments?: readonly UploadedFile[]; readonly mode?: string; readonly recall?: string },
+    input: { readonly message: string; readonly attachments?: readonly UploadedFile[]; readonly mode?: string; readonly recall: string | null },
     doesCarry: boolean,
   ): Promise<void> => {
     const id = live.sessionId
@@ -3204,7 +3204,7 @@ export const createConversationHost = (options: {
     const attachments = input.attachments === undefined || input.attachments.length === 0
       ? undefined
       : await prepareAttachments(id, input.attachments)
-    if (input.recall !== undefined) await keepSent(live, input.recall)
+    if (input.recall !== null) await keepSent(live, input.recall)
     const handoff = live.handoff
     const envelope = envelopeOf(live)
     if (doesCarry && handoff?.lifecycle === "pending" && envelope !== undefined) {
@@ -4072,7 +4072,7 @@ export const createConversationHost = (options: {
   /** One prompt as a handoff speaks it, answered with the agent's reply once
    *  the turn settles. */
   const replyTo = async (id: string, prompt: HandoffPrompt, doesCarry: boolean): Promise<string> => {
-    await untilSettled(id, () => withGate(id, () => promptLive(requireRunning(id), prompt, doesCarry)))
+    await untilSettled(id, () => withGate(id, () => promptLive(requireRunning(id), { ...prompt, recall: null }, doesCarry)))
     return lastReplyOf(requireRunning(id).state.items)
   }
 

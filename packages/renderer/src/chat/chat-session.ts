@@ -491,8 +491,8 @@ export type ChatController = {
     attachments?: readonly TendUploadedFile[]
     /** One of the program's declared modes. */
     mode?: string
-    /** The words as typed, when `message` carries more than them. */
-    recall?: string
+    /** The words as typed, apart from what Tend attached; null keeps none. */
+    recall: string | null
   }) => Promise<void> | null
   /** The person's Retry on a failed send: the same words under the same
    *  invocation id walk the ladder again. Resolves on acceptance; rejects
@@ -500,15 +500,17 @@ export type ChatController = {
   retryDelivery: (key: string) => Promise<void>
   prompt: (
     message: string,
+    /** The words as typed, for the sent history; null keeps none. */
+    recall: string | null,
     attachments?: TendUploadedFile[],
     /** steer: hold the words for the agent's next step even while it
      *  waits on a dialog (the status reads idle then). */
-    options?: { readonly steer?: boolean; readonly recall?: string },
+    options?: { readonly steer?: boolean },
   ) => Promise<void>
   reload: () => Promise<void>
   fork: (entryId: string) => Promise<{ cancelled: boolean; text: string; id?: string }>
   /** Queue the words for after the running turn, in the program's queued mode. */
-  followUp: (message: string) => Promise<void>
+  followUp: (message: string, recall: string | null) => Promise<void>
   abort: () => Promise<void>
   respond: (requestId: string, answer: ConversationAnswer) => Promise<void>
   configure: (change: TendChatConfigure) => Promise<boolean>
@@ -1129,7 +1131,7 @@ export const createChatController = (
       invocationId: message.invocationId,
       ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
       ...(message.mode === undefined ? {} : { mode: message.mode }),
-      ...(message.recall === undefined ? {} : { recall: message.recall }),
+      recall: message.recall,
     })
     outgoing.accept(message, epoch)
   }
@@ -1166,10 +1168,10 @@ export const createChatController = (
 
   const sendPrompt = (
     message: string,
+    recall: string | null,
     attachments: readonly TendUploadedFile[] = [],
     mode?: string,
     consumeDraft?: number,
-    recall?: string,
   ): Promise<void> | null => {
     if (consumeDraft !== undefined && consumeDraft !== draft.version) return null
     const refuse = (reason: string): never => {
@@ -1184,7 +1186,7 @@ export const createChatController = (
        or as a plain prompt when it declares none. Words typed before the
        conversation syncs, or while a change is in flight, wait as sent. */
     const isHeld = busy || configuring > 0 || (consumeDraft !== undefined && !model.synced)
-    const receipt = outgoing.add(nextKey("u"), message, attachments, busy ? queuedModeOf(model.modes) : mode, busy, recall)
+    const receipt = outgoing.add(nextKey("u"), message, recall, attachments, busy ? queuedModeOf(model.modes) : mode, busy)
     if (isHeld) whileBusy.push(receipt)
     if (consumeDraft !== undefined) draft.edit("")
     publishNow()
@@ -1605,15 +1607,15 @@ export const createChatController = (
     },
     draft: holdDraft,
     submit: ({ draftVersion, message, attachments, mode, recall }) =>
-      sendPrompt(message, attachments, mode ?? (model.status === "running" ? steerModeOf(model.modes) : undefined), draftVersion, recall),
+      sendPrompt(message, recall, attachments, mode ?? (model.status === "running" ? steerModeOf(model.modes) : undefined), draftVersion),
     retryDelivery: async (key) => {
       const message = stopped ? undefined : outgoing.retry(key)
       if (message === undefined) return
       publishNow()
       await deliver(message)
     },
-    prompt: async (message, attachments, options) => {
-      await sendPrompt(message, attachments, model.status === "running" || options?.steer === true ? steerModeOf(model.modes) : undefined, undefined, options?.recall)
+    prompt: async (message, recall, attachments, options) => {
+      await sendPrompt(message, recall, attachments, model.status === "running" || options?.steer === true ? steerModeOf(model.modes) : undefined)
     },
     reload: async () => {
       /* A program's commands are its own slash words, sent as a prompt of
@@ -1638,7 +1640,7 @@ export const createChatController = (
         throw error
       }
       try {
-        await port.prompt(sessionId, { message: `/${declared.id}` })
+        await port.prompt(sessionId, { message: `/${declared.id}`, recall: null })
         notice("info", "The program was asked to reload its extensions and resources.")
       } catch (error) {
         notice(
@@ -1659,8 +1661,8 @@ export const createChatController = (
         throw error
       }
     },
-    followUp: async (message) => {
-      await sendPrompt(message, [], queuedModeOf(model.modes))
+    followUp: async (message, recall) => {
+      await sendPrompt(message, recall, [], queuedModeOf(model.modes))
     },
     abort: async () => {
       try {

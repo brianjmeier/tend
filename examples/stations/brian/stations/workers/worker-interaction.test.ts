@@ -17,7 +17,7 @@ describe("Workers reply interaction", () => {
 		const tend = { sessions: { prompt: async (input: unknown) => { sent.push(input) } } } as unknown as Tend<WorkerRegion, WorkerCard>
 		const interaction = workerInteractionFor(station({ kind: "user" }), ports)
 		await interaction.reply(tend, { workerId: "worker-one", text: "", attachments: [file], mode: "followUp" } as never)
-		expect(sent).toEqual([{ id: "worker-one", message: "", attachments: [file], mode: "followUp" }])
+		expect(sent).toEqual([{ id: "worker-one", message: "", attachments: [file], mode: "followUp", recall: "" }])
 	})
 
 	test("the person's reply does not impose a shorter limit than the conversation prompt", async () => {
@@ -26,7 +26,7 @@ describe("Workers reply interaction", () => {
 		const interaction = workerInteractionFor(station({ kind: "user" }), ports)
 		const words = "A".repeat(4_001)
 		await interaction.reply(tend, { workerId: "worker-one", text: words } as never)
-		expect(sent).toEqual([{ id: "worker-one", message: words }])
+		expect(sent).toEqual([{ id: "worker-one", message: words, recall: words }])
 		await expect(interaction.reply(tend, { workerId: "worker-one", text: " " } as never)).rejects.toThrow("A reply needs words or an attachment.")
 	})
 

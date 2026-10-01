@@ -32,10 +32,10 @@ export type PromptMode = "steer" | "followUp";
  * first. */
 export const promptSessionContinuation = async (
 	sessions: SessionReviver & {
-		prompt(input: { id: string; message: string; mode: PromptMode }): Promise<unknown>;
+		prompt(input: { id: string; message: string; mode: PromptMode; recall: null }): Promise<unknown>;
 	},
 	input: Continuation & { revive: boolean; message: string; mode: PromptMode },
 ): Promise<void> => {
 	if (input.revive) await sessions.revive(input.id);
-	await sessions.prompt({ id: input.id, message: input.message, mode: input.mode });
+	await sessions.prompt({ id: input.id, message: input.message, mode: input.mode, recall: null });
 };

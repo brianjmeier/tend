@@ -56,7 +56,7 @@ export interface WorkerTend extends ManagedCommandHost {
 		revive(id: string): Promise<unknown>;
 		/** Words into a standing conversation. Delegation does not use it —
 		 *  mail reaches its recipient on its own — but other stations do. */
-		prompt(input: { id: string; message: string; mode?: "steer" | "followUp" }): Promise<unknown>;
+		prompt(input: { id: string; message: string; mode?: "steer" | "followUp"; recall: string | null }): Promise<unknown>;
 		/** The one archive path: it runs core's verb and this station's
 		 *  `sessionLifecycle.remove` hook, never a private cleanup route. */
 		archive(id: string): Promise<void>;

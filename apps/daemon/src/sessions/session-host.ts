@@ -480,6 +480,8 @@ export type ConversationCustody = {
       attachments?: UploadedFile[]
       /** One of the program's declared modes. */
       mode?: string
+      /** The words this prompt keeps in the sent history; null keeps none. */
+      recall: string | null
     },
   ): Promise<void>
   /** Speak committed mail into a standing conversation: its own turn when
@@ -606,12 +608,6 @@ export type SessionHost = {
   startPolling(): void
   stop(): Promise<void>
 }
-
-/** The words a prompt leaves in the person's sent history: their own
- *  prompts always, as typed when the renderer says so; a station's only
- *  when it names the words — its automation never lands in their ↑. */
-export const recallOf = (input: ConversationPromptInput, withinStationId?: string): string | undefined =>
-  withinStationId === undefined ? input.recall ?? input.message : input.recall
 
 export const createSessionHost = (options: {
   scope: DaemonScope
@@ -1377,7 +1373,6 @@ export const createSessionHost = (options: {
     const admission = promptAdmissionOf(input, withinStationId)
     const admitted = await advanceInputRevision(input.id, withinStationId, clause, admission)
     if (!admitted) return
-    const recall = recallOf(input, withinStationId)
     try {
       await conversationsOr().prompt(input.id, {
         message: input.message,
@@ -1385,7 +1380,7 @@ export const createSessionHost = (options: {
           ? {}
           : { attachments: input.attachments }),
         ...(input.mode === undefined ? {} : { mode: input.mode }),
-        ...(recall === undefined ? {} : { recall }),
+        recall: input.recall,
       })
     } catch (error) {
       if (admission.request !== undefined) await forgetPromptRequest(input.id, admission.request.key)

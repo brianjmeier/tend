@@ -670,8 +670,8 @@ function Connected({
         setDraft("")
         setAttachments([])
         void (onPrompt === undefined
-          ? client.sessions.revive(sessionId).then(() => controller.prompt(spoken, files.length > 0 ? [...files] : undefined, { recall: words }))
-          : controller.prompt(spoken, files.length > 0 ? [...files] : undefined, { recall: words }))
+          ? client.sessions.revive(sessionId).then(() => controller.prompt(spoken, words, files.length > 0 ? [...files] : undefined))
+          : controller.prompt(spoken, words, files.length > 0 ? [...files] : undefined))
           .then(prepared.remember)
           .catch((error: unknown) => {
             setWaking(false)

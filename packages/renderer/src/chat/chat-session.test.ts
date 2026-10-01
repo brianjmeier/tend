@@ -190,7 +190,7 @@ test.each([
   // A surrounding turn starting must not hide the busy indicator.
   w.progress(3, { kind: "status", status: "running", busy: "compacting" })
   expect(w.controller.getModel().busy).toBe("compacting")
-  await w.controller.prompt("after the summary")
+  await w.controller.prompt("after the summary", null)
   expect(w.prompts).toHaveLength(0)
   /* A manual compaction leaves the program idle; an automatic one stays
      inside the turn until it settles. The program says which. */
@@ -263,7 +263,7 @@ describe("the chat controller", () => {
     const w = world()
     w.emit(snapshotAt(1, []))
     w.flush()
-    await w.controller.prompt("stable row")
+    await w.controller.prompt("stable row", null)
     const key = userRows(w)[0]!.key
     w.emit(snapshotAt(2, [user("stable row")]))
     w.flush()
@@ -278,7 +278,7 @@ describe("the chat controller", () => {
     const w = world({ prompt: () => delivery.promise })
     w.emit(snapshotOf(1, [], 1, { status: "running" }))
     w.flush()
-    const sending = w.controller.prompt("next tool please")
+    const sending = w.controller.prompt("next tool please", null)
     w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ mode: "steer", message: "next tool please" }] }))
     delivery.reject(new Error("response lost"))
     await expect(sending).resolves.toBeUndefined()
@@ -294,7 +294,7 @@ describe("the chat controller", () => {
     const w = world({ prompt: () => delivery.promise })
     w.emit(snapshotAt(1, [user("again")]))
     w.flush()
-    const sending = w.controller.prompt("again")
+    const sending = w.controller.prompt("again", null)
     const pendingKey = userRows(w)[1]!.key
     w.emit({ kind: "hello", epoch: 2 })
     w.emit(snapshotAt(1, [user("again")], 2))
@@ -313,11 +313,11 @@ describe("the chat controller", () => {
     const w = world()
     w.emit(snapshotAt(1, [user("again")]))
     w.flush()
-    await w.controller.prompt("again")
+    await w.controller.prompt("again", null)
     const firstKey = userRows(w)[1]!.key
     w.emit(snapshotOf(2, [user("again"), user("again")], 1, { status: "running" }))
     w.flush()
-    await w.controller.prompt("again")
+    await w.controller.prompt("again", null)
     const secondKey = w.controller.getModel().queued[0]!.key
     w.progress(3, { kind: "item", item: user("again") })
     w.flush()
@@ -333,12 +333,12 @@ describe("the chat controller", () => {
     const w = world()
     w.emit(snapshotAt(1, []))
     w.flush()
-    await w.controller.prompt("again")
+    await w.controller.prompt("again", null)
     // The first item was lost; the daemon catches us up with a snapshot.
     if (recovery === "reconnect") w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotOf(4, [user("again")], 1, { status: recovery === "idle" ? "idle" : "running" }))
     w.flush()
-    await w.controller.prompt("again")
+    await w.controller.prompt("again", null)
     w.progress(5, { kind: "item", item: user("again") })
     w.flush()
     expect(w.controller.getModel().queued).toEqual([])
@@ -358,7 +358,7 @@ describe("the chat controller", () => {
     })
     w.emit(snapshotAt(1, []))
     w.flush()
-    const sending = w.controller.prompt("keep my words")
+    const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: 'The machine "dev-brian" is unreachable.' })
     await sending
@@ -378,7 +378,7 @@ describe("the chat controller", () => {
     })
     w.emit(snapshotAt(1, []))
     w.flush()
-    const sending = w.controller.prompt("keep my words")
+    const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: "lost response" })
     w.emit({ kind: "progress", revision: 2, event: { kind: "item", item: user("keep my words") } })
@@ -396,7 +396,7 @@ describe("the chat controller", () => {
     })
     w.emit(snapshotAt(1, []))
     w.flush()
-    const sending = w.controller.prompt("keep my words")
+    const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
     w.controller.stop()
     await sending
@@ -410,7 +410,7 @@ describe("the chat controller", () => {
     })
     w.emit(snapshotAt(1, []))
     w.flush()
-    await expect(w.controller.prompt("keep my words")).rejects.toThrow("unreachable")
+    await expect(w.controller.prompt("keep my words", null)).rejects.toThrow("unreachable")
     expect(w.prompts).toHaveLength(6)
     const row = userRows(w)[0]!
     expect(row).toMatchObject({ delivery: "failed", deliveryError: 'The machine "dev-brian" is unreachable.' })
@@ -438,7 +438,7 @@ describe("the chat controller", () => {
     })
     w.emit(snapshotAt(1, [user("keep my words")]))
     w.flush()
-    const sending = w.controller.prompt("keep my words")
+    const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
     w.emit({ kind: "hello", epoch: 2 })
     /* The old history says the same words; it cannot confirm this send. */
@@ -458,7 +458,7 @@ describe("the chat controller", () => {
     const w = world()
     w.emit(snapshotAt(1, []))
     w.flush()
-    await w.controller.prompt("keep my words")
+    await w.controller.prompt("keep my words", null)
     const row = userRows(w)[0]!
     expect(row.delivery).toBe("accepted")
     w.emit({ kind: "hello", epoch: 2 })
@@ -476,7 +476,7 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, []))
     w.flush()
     w.controller.draft("yes")
-    const input = { draftVersion: w.controller.getModel().draftVersion, message: "yes" }
+    const input = { draftVersion: w.controller.getModel().draftVersion, message: "yes", recall: "yes" }
     const first = w.controller.submit(input)
     expect(w.controller.getModel().draft).toBe("")
     expect(w.controller.submit(input)).toBeNull()
@@ -495,7 +495,7 @@ describe("the chat controller", () => {
     const w = world()
     w.emit(snapshotAt(1, []))
     w.flush()
-    await w.controller.prompt("read this", [{ type: "file", id: "f1", machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 10 }])
+    await w.controller.prompt("read this", null, [{ type: "file", id: "f1", machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 10 }])
     const key = userRows(w)[0]!.key
     w.emit(snapshotAt(2, [user("read this\n\n[tend attachments]\n[Attached file notes.txt]")]))
     w.flush()
@@ -509,7 +509,7 @@ describe("the chat controller", () => {
     const w = world({ prompt: () => delivery.promise })
     w.emit(snapshotAt(1, []))
     w.flush()
-    const sending = w.controller.prompt("keep this visible")
+    const sending = w.controller.prompt("keep this visible", null)
     expect(userRows(w).map(row => row.text)).toEqual(["keep this visible"])
     w.emit(snapshotAt(2, []))
     w.flush()
@@ -533,7 +533,7 @@ describe("the chat controller", () => {
     const w = world({ prompt: () => delivery.promise })
     w.emit(snapshotAt(1, []))
     w.flush()
-    const sending = w.controller.prompt("already received")
+    const sending = w.controller.prompt("already received", null)
     w.emit(snapshotAt(2, [user("already received")]))
     w.flush()
     delivery.reject(new Error("response timed out"))
@@ -1224,7 +1224,7 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, [user("do it")]))
     w.flush()
 
-    await w.controller.prompt("do it")
+    await w.controller.prompt("do it", null)
     w.flush()
     expect(
       w.controller.getModel().entries.filter((entry) => entry.kind === "user")
@@ -1254,7 +1254,7 @@ describe("the chat controller", () => {
     const w = world({ prompt: () => new Promise<void>(resolve => { release = resolve }) })
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotAt(1, []))
-    const sent = w.controller.prompt("read today's meeting")
+    const sent = w.controller.prompt("read today's meeting", null)
     for (const [index, facts] of [{ status: "idle" }, { status: "running", busy: "compacting" }, { status: "idle" }, { status: "running" }].entries()) {
       w.emit(snapshotOf(index + 2, [], 1, facts))
       if (facts.busy !== undefined) { release(); await sent }
@@ -1274,7 +1274,7 @@ describe("the chat controller", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotAt(1, []))
-    await w.controller.prompt("keep my request")
+    await w.controller.prompt("keep my request", null)
     w.progress(2, { kind: "status", status: "running", busy: "compacting" })
     w.progress(3, { kind: "status", status: "idle" })
     w.progress(4, { kind: "draft", text: "keep my request" })
@@ -1293,8 +1293,8 @@ describe("the chat controller", () => {
 
     expect(w.controller.getModel().busy).toBe("compacting")
     const picture = { type: "file" as const, machine: "local", id: "held.png", name: "held.png", mimeType: "image/png", sizeBytes: 2 }
-    const first = w.controller.prompt("first after compaction")
-    const second = w.controller.prompt("second after compaction", [picture])
+    const first = w.controller.prompt("first after compaction", null)
+    const second = w.controller.prompt("second after compaction", null, [picture])
     w.flush()
 
     expect(w.calls.some((call) => call.startsWith("prompt:"))).toBe(false)
@@ -1474,7 +1474,7 @@ describe("the chat controller", () => {
     w.emit(snapshotOf(1, [], 1, { status: "running" }))
     w.flush()
 
-    await w.controller.prompt("also check the tests")
+    await w.controller.prompt("also check the tests", null)
     w.flush()
     const userRows = () =>
       w.controller.getModel().entries.filter((entry) => entry.kind === "user")
@@ -1512,7 +1512,7 @@ describe("the chat controller", () => {
     w.emit(snapshotOf(1, [], 1, { status: "running", queue: [{ mode: "steer", message: "first, the lint" }] }))
     w.flush()
 
-    await w.controller.followUp("then bump the version")
+    await w.controller.followUp("then bump the version", null)
     w.flush()
     expect(w.calls).toContain("prompt:followUp")
     expect(w.controller.getModel().queued.map((q) => [q.mode, q.text])).toEqual([
@@ -1530,7 +1530,7 @@ describe("the chat controller", () => {
     /* A plain error cannot prove non-delivery: the row stays, its ladder
        spent, with its Retry. */
     refuseNext = true
-    await expect(refusing.controller.followUp("never lands")).rejects.toThrow()
+    await expect(refusing.controller.followUp("never lands", null)).rejects.toThrow()
     refuseNext = false
     refusing.flush()
     expect(refusing.controller.getModel().queued).toMatchObject([{ text: "never lands", delivery: "failed" }])
@@ -1542,7 +1542,7 @@ describe("the chat controller", () => {
     w.emit(snapshotOf(1, [], 1, { status: "running" }))
     w.flush()
 
-    await w.controller.prompt("steer this")
+    await w.controller.prompt("steer this", null)
     expect(w.calls).toContain("prompt:steer")
 
     /* pi queues images with a steer or follow-up; nothing here refuses them. */
@@ -1554,7 +1554,7 @@ describe("the chat controller", () => {
       mimeType: "image/png",
       sizeBytes: 2,
     }
-    await w.controller.prompt("with a picture", [picture])
+    await w.controller.prompt("with a picture", null, [picture])
     expect(w.promptInputs).toMatchObject([
       { message: "steer this", mode: "steer" },
       { message: "with a picture", mode: "steer", attachments: [picture] },
@@ -1568,7 +1568,7 @@ describe("the chat controller", () => {
     w.emit({ kind: "hello", epoch: 1 })
     w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", items: [], modes: [] } })
     w.flush()
-    await w.controller.prompt("no modes here")
+    await w.controller.prompt("no modes here", null)
     expect(w.prompts).toEqual([{ message: "no modes here" }])
   })
 
@@ -1586,10 +1586,10 @@ describe("the chat controller", () => {
       sizeBytes: 5,
     }
 
-    await w.controller.prompt("read this", [attachment])
+    await w.controller.prompt("read this", null, [attachment])
 
     expect(w.promptInputs).toEqual([
-      { message: "read this", attachments: [attachment], invocationId: expect.any(String) },
+      { message: "read this", attachments: [attachment], invocationId: expect.any(String), recall: null },
     ])
   })
 })
@@ -1602,8 +1602,8 @@ describe("queued rows (Brian's ruling)", () => {
     const w = world()
     w.emit(running([], []))
     w.flush()
-    await w.controller.followUp("later, also tidy the tests")
-    await w.controller.prompt("wait — use the other branch")
+    await w.controller.followUp("later, also tidy the tests", null)
+    await w.controller.prompt("wait — use the other branch", null)
     w.flush()
     expect(w.prompts).toEqual([
       { message: "later, also tidy the tests", mode: "followUp" },
@@ -1623,7 +1623,7 @@ describe("queued rows (Brian's ruling)", () => {
     const w = world()
     w.emit(running([], []))
     w.flush()
-    await w.controller.prompt("use that same motivation")
+    await w.controller.prompt("use that same motivation", null)
     w.flush()
     expect(w.controller.getModel().queued).toHaveLength(1)
     /* The daemon's coarse snapshot lands first: the steer is a message now. */
@@ -1687,8 +1687,8 @@ test("messages held while the program is busy survive a run starting before its 
   w.emit({ kind: "hello", epoch: 1 })
   w.emit(snapshotOf(1, [], 1, { status: "running", busy: "compacting" }))
   w.flush()
-  await w.controller.prompt("additional one")
-  await w.controller.followUp("additional two")
+  await w.controller.prompt("additional one", null)
+  await w.controller.followUp("additional two", null)
   w.flush()
   expect(accepted).toEqual([])
   expect(w.controller.getModel().queued.map(item => item.text)).toEqual(["additional one", "additional two"])

@@ -83,6 +83,7 @@ export type TestConversation = {
     message: string
     attachments?: UploadedFile[]
     mode?: string
+    recall: string | null
   }[]
   sends: { body: string; to?: "user"; delivery: MessageDelivery; tags?: MessageTag[] }[]
   configures: TestConversationConfigure[]
@@ -129,6 +130,7 @@ export type ConversationTestKit = {
       message: string
       attachments?: UploadedFile[]
       mode?: string
+      recall: string | null
       requestId?: string
       expectedInputRevision?: number
     }): Promise<void>
@@ -237,7 +239,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           prompts:
             input.conversation.prompt === undefined
               ? []
-              : [{ message: input.conversation.prompt }],
+              : [{ message: input.conversation.prompt, recall: null }],
           sends: [],
           configures: [],
           responses: [],

@@ -93,7 +93,7 @@ const promptSettled = async (host: ConversationHost, id: string, words: string):
   }
   const unsubscribe = host.subscribe(id, check)
   try {
-    await host.prompt(id, { message: words })
+    await host.prompt(id, { recall: null, message: words })
     check()
     await done.promise
   } finally {

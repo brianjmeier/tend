@@ -306,7 +306,7 @@ test("setup retains accepted model history when its final receipt write fails", 
     expect(await fixture.run("setup",tend,{id:worker.id,requestId:"accepted"})).toMatchObject({status:"configured",policy:reviewPolicy})
     expect(kit.conversations).toHaveLength(1)
     expect(kit.conversations[0]!.aborts).toBe(0)
-    expect(kit.conversations[0]!.prompts).toEqual([{message:"History"}])
+    expect(kit.conversations[0]!.prompts).toEqual([{message:"History",recall:null}])
   } finally {await rm(fixture.root,{recursive:true,force:true})}
 })
 
@@ -351,7 +351,7 @@ for (const failure of ["Configuration receipt reconciliation failed", "Configura
     expect(kit.get(worker.id).configures).toEqual([{setting:"model",value:`${reviewPolicy.model.provider}/${reviewPolicy.model.modelId}`},{setting:"model",value:`${reviewPolicy.model.provider}/${reviewPolicy.model.modelId}`}])
     expect(kit.conversations).toHaveLength(1)
     expect(kit.get(worker.id).aborts).toBe(0)
-    expect(kit.get(worker.id).prompts).toEqual([{message:"Preserve this history"}])
+    expect(kit.get(worker.id).prompts).toEqual([{message:"Preserve this history",recall:null}])
   } finally {await rm(fixture.root,{recursive:true,force:true})}
 })
 

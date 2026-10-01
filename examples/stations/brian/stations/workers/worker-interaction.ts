@@ -69,6 +69,7 @@ const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
 		await tend.sessions.prompt({
 			id: input.workerId,
 			message: personReplyText(input.text, attachments.length > 0),
+			recall: input.text,
 			...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
 			...(input.mode === undefined ? {} : { mode: input.mode }),
 		})

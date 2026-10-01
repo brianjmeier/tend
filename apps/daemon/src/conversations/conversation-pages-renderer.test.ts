@@ -103,7 +103,7 @@ const live = () => {
 test("a board-attached prompt lands once, in its own words, without stopping the live paint", async () => {
   const w = live()
   try {
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
     expect(w.sent).toHaveLength(1)
     const turn = user(spoken)
     const answer = agent({ kind: "text", text: "Pulling your tickets." })
@@ -149,8 +149,8 @@ const borderline = "x".repeat(8120)
 test("a turn carried whole by a snapshot and shaped in its event is one occurrence, event first", async () => {
   const w = live()
   try {
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
     const turn = user(borderline)
     w.progress(2, turn)
     w.publish([turn], 3, "running")
@@ -164,8 +164,8 @@ test("a turn carried whole by a snapshot and shaped in its event is one occurren
 test("a turn carried whole by a snapshot and shaped in its event is one occurrence, snapshot first", async () => {
   const w = live()
   try {
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
     const turn = user(borderline)
     w.publish([turn], 2, "running")
     w.progress(3, turn)
@@ -179,8 +179,9 @@ test("an enriched prompt claims the send that carried the file, not the plain on
   const w = live()
   try {
     const words = "inspect the screenshot"
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: words, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: words, attachments: [] })
     await w.controller.submit({
+      recall: null,
       draftVersion: w.controller.getModel().draftVersion,
       message: words,
       attachments: [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }],
@@ -205,8 +206,9 @@ test("a long plain prompt is not released by a file send that carried the same w
   const w = live()
   try {
     const words = "x".repeat(9000)
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: words, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: words, attachments: [] })
     await w.controller.submit({
+      recall: null,
       draftVersion: w.controller.getModel().draftVersion,
       message: words,
       attachments: [{ type: "file", machine: "local", id: "f1", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
@@ -228,6 +230,7 @@ test("a long prompt that carried a file is released by the hand that sent it", a
   try {
     const words = "Have a look at this and tell me what you see. ".repeat(200)
     await w.controller.submit({
+      recall: null,
       draftVersion: w.controller.getModel().draftVersion,
       message: words,
       attachments: [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }],
@@ -250,8 +253,8 @@ test("two long prompts that open alike are two messages, and each releases only 
     const shared = "I think we should list the tickets that I have in progress. ".repeat(40)
     const first = `${shared}FIRST`
     const second = `${shared}SECOND`
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: first, attachments: [] })
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: second, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: first, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: second, attachments: [] })
     /* The page carries only the head both share; the witness beside it is
        what tells them apart. */
     w.publish([user(second)], 2, "running")
@@ -269,8 +272,8 @@ test("two long prompts that open alike are two messages, and each releases only 
 test("two identical oversized sends stay two rows, and each releases its own custody", async () => {
   const w = live()
   try {
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
-    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
+    await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
     expect(w.sent).toHaveLength(2)
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
     /* The page carries only the head the two copies share; the fingerprint
