@@ -52,7 +52,7 @@ const HERE: AgentPolicyHost = {
 }
 
 const TENDS_LADDER = [
-  { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "low" },
+  { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
   { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
 ]
 
@@ -210,7 +210,7 @@ test("Tend's own ladder says so, and a ladder of one's own goes back to Tend's i
   await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: null }))
   expect(await view.findByText("Tend's ladder")).toBeDefined()
   expect(view.queryByRole("button", { name: "Use Tend's ladder" })).toBeNull()
-  expect(within(view.getByRole("group", { name: "Fallback 1 effort" })).getByText("low")).toBeDefined()
+  expect(within(view.getByRole("group", { name: "Fallback 1 effort" })).getByText("medium")).toBeDefined()
   expect(within(view.getByRole("group", { name: "Fallback 2 effort" })).getByText("xhigh")).toBeDefined()
 
   fireEvent.click(view.getByRole("button", { name: "Remove fallback 2" }))

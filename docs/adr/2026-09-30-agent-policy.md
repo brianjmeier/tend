@@ -101,10 +101,8 @@ the state document, per hosting daemon.
    **Tend's ladder** (ruling of 2026-10-01). A policy that names no ladder
    walks `TENDS_FALLBACK_LADDER` (`agent-policy.ts`, read only through
    `fallbackLadderOf`): the person's own Claude subscription on
-   `claude-opus-5-5` at Claude Code's lowest effort, then Pi on
-   `litellm` / `modal/us/kimi-k3` at `xhigh`. Brian asked for Opus at
-   "min"; Claude Code's efforts are `low`, `medium`, `high`, `xhigh`, `max`,
-   so the rung wears `low`, its lowest. Settings › Agents edits the ladder
+   `claude-opus-5-5` at `medium` effort, then Pi on
+   `litellm` / `modal/us/kimi-k3` at `xhigh`. Settings › Agents edits the ladder
    rung by rung; a written ladder replaces Tend's whole, an empty one is no
    fallback, and `agents.configure { fallback: null }` ("Use Tend's
    ladder") puts Tend's back. A second Claude subscription is one more rung

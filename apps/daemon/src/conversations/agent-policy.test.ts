@@ -118,12 +118,12 @@ describe("the fallback ladder", () => {
   const AT = Date.parse("2026-10-01T12:00:00Z")
   const [claudeRung, piRung] = TENDS_FALLBACK_LADDER
 
-  test("Tend's ladder is the person's own Claude subscription on Opus 5.5 at Claude Code's lowest effort, then Pi on Kimi K3 at xhigh", () => {
+  test("Tend's ladder is the person's own Claude subscription on Opus 5.5 at medium effort, then Pi on Kimi K3 at xhigh", () => {
     expect(TENDS_FALLBACK_LADDER).toEqual([
-      { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "low" },
+      { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
       { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
     ])
-    expect(claudeRung!.effort).toBe(claudeCode().efforts![0]!)
+    expect(claudeCode().efforts).toContain(claudeRung!.effort!)
   })
 
   test("a policy that names no ladder walks Tend's; a ladder written, even an empty one, is the one walked", () => {

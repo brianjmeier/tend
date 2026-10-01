@@ -122,10 +122,10 @@ export const resolveStationChoice = (
 }
 
 /** The ladder a policy that names none walks: the person's own Claude
- *  subscription on Opus 5.5 at Claude Code's lowest effort, then Pi on Kimi
+ *  subscription on Opus 5.5 at medium effort, then Pi on Kimi
  *  K3 at xhigh. A conversation goes back up once the rung it left resets. */
 export const TENDS_FALLBACK_LADDER: readonly AgentChoice[] = Object.freeze([
-  { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "low" },
+  { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
   { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
 ])
 
