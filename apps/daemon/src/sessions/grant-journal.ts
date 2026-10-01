@@ -92,6 +92,9 @@ const decodePersonCall = (entry: Record<string, unknown>): PersonCall => {
 const decodeEntry = (entry: unknown): JournalEntry =>
   isPersonEntry(entry) ? decodePersonCall(entry as Record<string, unknown>) : decodeCall(entry)
 export const isPersonCall = (entry: JournalEntry): entry is PersonCall => "by" in entry
+const ACTION_OPERATION = /^actions\.([^.]+)\.[^.]+$/u
+/** The station whose own action an operation names, or null for an SDK verb. */
+export const stationOfOperation = (operation: string): string | null => ACTION_OPERATION.exec(operation)?.[1] ?? null
 const privateFile = async (path: string, maximumSize: number): Promise<string> => {
   const bytes = await readStableRegularFile({ path, maximumSize,
     accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused: invalid })
@@ -172,6 +175,18 @@ export const openGrantJournal = async (options: JournalOptions) => {
     positions.push(index)
     positionsByIssuer!.set(identity.issuer, positions)
   }
+  /* The calls made to each station's own actions (`actions.<station>.<action>`), the person's and agents' alike, for that station's own read. */
+  const positionsByStation = new Map<string, number[]>()
+  const stationCursorById = new Map<string, { station: string; position: number }>()
+  const indexStation = (call: JournalEntry, index: number): void => {
+    const station = stationOfOperation(call.operation)
+    if (station === null) return
+    const positions = positionsByStation.get(station) ?? []
+    stationCursorById.set(call.id, { station, position: positions.length })
+    positions.push(index)
+    positionsByStation.set(station, positions)
+  }
+  history.forEach((call, index) => indexStation(call, index))
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
   const serialize = <T>(work: () => Promise<T>): Promise<T> => {
@@ -200,6 +215,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
     ids.add(entry.id)
     history.push(entry)
     positionById.set(entry.id, history.length - 1)
+    indexStation(entry, history.length - 1)
     if (positionsByIssuer !== undefined) indexCall(entry, history.length - 1, identity)
   }
   const freshId = (): string => {
@@ -272,6 +288,16 @@ export const openGrantJournal = async (options: JournalOptions) => {
         options.observeRead?.("cloned")
         return clone
       })
+      return { calls, next: start + calls.length < positions.length ? calls.at(-1)!.id : null }
+    }),
+    /** One page of the calls made to `station`'s own actions, in admission order. */
+    stationPage: (station: string, after: string | undefined, limit: number): Promise<{ calls: JournalEntry[]; next: string | null }> => serialize(async () => {
+      if (fenced) throw invalid()
+      const cursor = after === undefined ? undefined : stationCursorById.get(after)
+      if (after !== undefined && cursor?.station !== station) throw new Error("The station has an unknown station-call cursor.")
+      const positions = positionsByStation.get(station) ?? []
+      const start = cursor === undefined ? 0 : cursor.position + 1
+      const calls = positions.slice(start, start + limit).map((index) => JSON.parse(JSON.stringify(history[index])) as JournalEntry)
       return { calls, next: start + calls.length < positions.length ? calls.at(-1)!.id : null }
     }),
     list: (): Promise<JournalEntry[]> => serialize(async () => {

@@ -509,6 +509,8 @@ export type SessionWiring = {
     sessionId: string; issuer: string; for: "user" | "session";
     operation: string; resource: string; input: unknown
   }, run: () => Promise<T>): Promise<T>
+  /** The journal of calls made to one station's own actions. */
+  readStationCalls?(contextId: string, input: import("../../../../packages/tend/src/handle").GrantCallsInput): Promise<{ calls: import("../../../../packages/tend/src/handle").StationCallSummary[]; next: string | null }>
   /** The person's own action call, recorded in the daemon journal around its run. */
   recordPersonCall?<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
 }
@@ -943,6 +945,7 @@ export const startStationHosting = (options: {
       hostStation: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseStation: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
       listStationActions: isOwned ? undefined : () => listStationActions(),
+      readStationCalls: isOwned || options.sessions?.readStationCalls === undefined ? undefined : (input) => options.sessions!.readStationCalls!(config.id, input),
       owned: isOwned,
       sessionVerbs: options.sessions === undefined ? undefined : sessionVerbsFor,
       settings: ready.settings,

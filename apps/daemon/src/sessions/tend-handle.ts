@@ -40,6 +40,7 @@ import type {
   GrantMintAnswer,
   GrantRevokeInput,
   GrantCallsInput,
+  StationCallSummary,
   GrantCallsAnswer,
   RequestForgetInput,
   RequestListAnswer,
@@ -259,6 +260,9 @@ export const makeTendHandle = (options: {
   /** `tend.stations.actions`: every running station's agent-callable
    *  declarations; absent on an owned handle. */
   listStationActions?: () => StationActionListing[]
+  /** `tend.stations.calls`: the journal of calls made to this station's own
+   *  actions; absent on an owned handle. */
+  readStationCalls?: (input: GrantCallsInput) => Promise<{ calls: StationCallSummary[]; next: string | null }>
   /** A session-owned station's handle: its reach is a Worker's, so every
    *  `stations.*` verb refuses with that reason rather than as a daemon gap. */
   owned?: boolean
@@ -365,6 +369,12 @@ export const makeTendHandle = (options: {
       assertReach()
       if (!options.listStationActions) throw new Error("Station action listing is unavailable on this daemon.")
       return options.listStationActions()
+    },
+    calls: async (input = {}) => {
+      assertLive()
+      assertReach()
+      if (!options.readStationCalls) throw new Error("The station-call journal is unavailable on this daemon.")
+      return options.readStationCalls(input)
     },
   }
 

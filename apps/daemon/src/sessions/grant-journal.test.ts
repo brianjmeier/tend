@@ -47,6 +47,23 @@ test("records the person's own call by its input's digest, beside the grant call
   expect((await journal.issuerPage("day", undefined, 10)).calls.map((call) => call.id)).toEqual(["call-2"])
 })
 
+test("pages the calls made to one station's own actions — the person's and agents' — in admission order, and only those", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}` })
+  await journal.admitPerson({ operation: "actions.prs.close", input: { pr: 1 }, at: "a" })
+  await journal.admit({ ...admission({ pr: 2 }), operation: "actions.prs.close" })
+  await journal.admit({ ...admission(), operation: "actions.workers.answer" })
+  await journal.admit({ ...admission(), operation: "sessions.send" })
+  await journal.admitPerson({ operation: "actions.prs.mute", input: { pr: 3 }, at: "b" })
+  const first = await journal.stationPage("prs", undefined, 2)
+  expect(first.calls.map((call) => call.id)).toEqual(["call-1", "call-2"])
+  const rest = await journal.stationPage("prs", first.next!, 2)
+  expect(rest).toMatchObject({ calls: [{ id: "call-5", operation: "actions.prs.mute" }], next: null })
+  expect((await (await openGrantJournal({ path })).stationPage("workers", undefined, 10)).calls.map((call) => call.id)).toEqual(["call-3"])
+  await expect(journal.stationPage("workers", "call-1", 10)).rejects.toThrow("unknown station-call cursor")
+})
+
 test("restart durably turns unfinished admissions into unknown", async () => {
   const path = await setup()
   const journal = await openGrantJournal({ path, id: () => "call-1" })

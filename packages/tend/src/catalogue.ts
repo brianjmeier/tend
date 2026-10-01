@@ -37,6 +37,7 @@ type TendHandleOnlyPath =
   | "stations.host"
   | "stations.release"
   | "stations.actions"
+  | "stations.calls"
   | "credentials.read"
   | "credentials.write"
 

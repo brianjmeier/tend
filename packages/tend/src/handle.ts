@@ -210,6 +210,19 @@ export type GrantRevokeInput =
   | { id: string; sessionId?: never; epoch?: never }
   | { id?: never; sessionId: string; epoch: string }
 export type GrantCallsInput = { after?: string; limit?: number }
+/** One call made to the reading station's own actions, by the person or an
+ *  agent (ADR 2026-10-01, one action seam): who called, which action, when,
+ *  how it ended, and a digest of its input — never the input. */
+export type StationCallSummary = {
+  id: string
+  action: string
+  caller: { kind: "user" } | { kind: "agent"; sessionId: string }
+  at: string
+  outcome: "admitted" | "succeeded" | "refused" | "unknown"
+  inputHash: string
+  /** Present only for an agent's call under a reviewed grant. */
+  review?: GrantCallReview
+}
 /** A safe issuer-only projection. Raw action inputs stay in the daemon's
  * private journal; the hash lets authored code compare JSON content. */
 export type GrantCallSummary = {
@@ -677,6 +690,11 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  reach. It grants nothing; each call is still admitted against a
      *  current grant. A session-owned station is not listed. */
     actions(): Promise<StationActionListing[]>
+    /** Trusted station code only — no wire verb, no agent tool. The daemon
+     *  journal of calls made to this station's own actions — the person's
+     *  and every agent's — in admission order, a bounded page at a time. It
+     *  reads no other station's calls and never returns raw inputs. */
+    calls(input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
     /** Trusted station code only — no wire verb, no agent tool. Host an
      * ordinary station tree from a directory outside the stations root,
      * owned by a session; it lives until released or its owner leaves the

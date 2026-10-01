@@ -5056,6 +5056,41 @@ describe("the walking skeleton", () => {
     expect(recordOf(assistant.id, 13)).not.toHaveProperty("review")
   })
 
+  test("a station reads the journal of calls made to its own actions — the person's and agents' — and nothing of another station's", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld({ grants: true })
+    const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`
+    await writeContextDirectory(contextsRoot, "day", `
+      import { defineContext, local, type Terminal } from "tend"
+      ${terminal}
+      export default defineContext({ id: "day", title: "Day", machine: local({ terminal }), actions: { calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls() } } })
+    `)
+    await writeContextDirectory(contextsRoot, "prs", `
+      import { defineContext, local, type Terminal } from "tend"
+      ${terminal}
+      export default defineContext({ id: "prs", title: "PRs", machine: local({ terminal }), actions: {
+        mute: { description: "Mute.", input: { pr: "number" }, access: "user", delegable: true, run(_tend, input) { return { muted: input.pr } } },
+        calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls({ limit: 10 }) },
+      } })
+    `)
+    await host.tick()
+    const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
+    const token = writer.current().contexts.find((context) => context.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
+    await sessions.verbsFor("day").mintGrant!({ sessionId: assistant.id, for: "user", resources: ["@action"], operations: ["actions.prs.mute"], epoch: "picked" })
+    await host.invokeAction("prs", "mute", { pr: 1 })
+    await host.invokeAction("prs", "mute", { pr: 2 }, token)
+    const read = await host.invokeAction("prs", "calls", {}) as { calls: Array<Record<string, unknown>>; next: string | null }
+    expect(read.calls.map((call) => [call.action, call.caller, call.outcome])).toEqual([
+      ["mute", { kind: "user" }, "succeeded"],
+      ["mute", { kind: "agent", sessionId: assistant.id }, "succeeded"],
+      ["calls", { kind: "user" }, "admitted"],
+    ])
+    expect(read.calls[0]).toHaveProperty("inputHash")
+    expect(read.calls[0]).not.toHaveProperty("input")
+    expect(read.next).toBeNull()
+    expect(((await host.invokeAction("day", "calls", {})) as { calls: Array<{ action: string }> }).calls.map((call) => call.action)).toEqual(["calls"])
+  })
+
   test("a context-local action may be delegable: the station's own agents keep their session route, another station's agent needs a user grant", async () => {
     const { contextsRoot, writer, host, sessions } = await openWorld({ grants: true })
     const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),

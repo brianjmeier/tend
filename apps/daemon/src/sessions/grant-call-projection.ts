@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto"
 
 import { canonicalJson, type GrantCallSummary } from "../../../../packages/tend/src/index"
-import type { GrantCall } from "./grant-journal"
+import type { StationCallSummary } from "../../../../packages/tend/src/handle"
+import { isPersonCall, stationOfOperation, type GrantCall, type JournalEntry } from "./grant-journal"
 
 export const grantCallPageSize = (asked: number | undefined): number => {
   if (asked === undefined) return 32
@@ -15,6 +16,14 @@ const summaryOf = (call: GrantCall, epoch: string): GrantCallSummary => ({
   inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"),
   ...(call.review === undefined ? {} : { review: { ...call.review } }),
 })
+
+const actionOf = (operation: string): string => operation.slice(`actions.${stationOfOperation(operation)}.`.length)
+
+/** A call made to a station's own action, as that station reads it: who, which action, how it ended, the input's digest. */
+export const stationCallSummaryOf = (call: JournalEntry): StationCallSummary => isPersonCall(call)
+  ? { id: call.id, action: actionOf(call.operation), caller: { kind: "user" }, at: call.at, outcome: call.outcome, inputHash: call.inputHash }
+  : { id: call.id, action: actionOf(call.operation), caller: { kind: "agent", sessionId: call.sessionId }, at: call.at, outcome: call.outcome,
+    inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"), ...(call.review === undefined ? {} : { review: { ...call.review } }) }
 
 /** Project only the already isolated page. Grant identity is immutable after
  * revoke or move; raw inputs never leave this daemon-side function. */

@@ -59,7 +59,7 @@ import type {
 import type { StateWriter } from "../state/state-writer"
 import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
 import { MAX_REVIEW_REASON_LENGTH, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
-import { grantCallPageSize, projectGrantCallPage } from "./grant-call-projection"
+import { grantCallPageSize, projectGrantCallPage, stationCallSummaryOf } from "./grant-call-projection"
 import { clampDetail } from "../stations/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../stations/program-preflight"
 import { realTimers, type Timers } from "../runtime/timers"
@@ -95,6 +95,7 @@ import type {
   GrantMintInput,
   GrantReviewRequest,
   GrantCallsInput,
+  StationCallSummary,
   Launch,
   UploadedFile,
   SessionIdentity,
@@ -579,6 +580,8 @@ export type SessionHost = {
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<void>
   /** One exact admission and journal lifecycle for SDK calls and actions. */
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session" }, run: () => Promise<T>): Promise<T>
+  /** One page of the calls made to a station's own actions, the person's and agents'. */
+  readStationCalls(contextId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
   /** The person's own action call in the same journal lifecycle; without a journal it just runs. */
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
   /** Resolve only a process-start credential that has not finished durable
@@ -1045,6 +1048,13 @@ export const createSessionHost = (options: {
     const page = await journal.issuerPage(stationId, decoded.after as string | undefined, limit)
     lease?.assertLive()
     return { calls: projectGrantCallPage(page.calls, stationId, grantsOr().identity), next: page.next }
+  }
+
+  const readStationCalls = async (stationId: string, input: GrantCallsInput = {}) => {
+    const decoded = decodeTendToolInput("grants.calls", input)
+    const journal = options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
+    const page = await journal.stationPage(stationId, decoded.after as string | undefined, grantCallPageSize(decoded.limit as number | undefined))
+    return { calls: page.calls.map(stationCallSummaryOf), next: page.next }
   }
 
   /** Move's one wider door: a station also moves the sessions of a station
@@ -3413,6 +3423,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     ensureAgentCapabilities,
     admitGrantedCall,
     recordPersonCall,
+    readStationCalls,
     agentGrants: async (sessionId, issuer) => {
       const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))
       if (owner?.id !== issuer) return []
