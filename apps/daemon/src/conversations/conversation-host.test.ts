@@ -7541,7 +7541,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
 })
 
 describe("a usage limit", () => {
-  const RESETS = "2026-10-01T14:10:00.000Z"
+  const RESETS = new Date(Math.ceil(Date.now() / 1000) * 1000 + 7 * 24 * 60 * 60 * 1000).toISOString()
   const SPENT: UsageLimit = { window: "seven_day", resetsAt: RESETS, exhausted: true, detail: "rejected" }
   const WARNED: UsageLimit = { window: "seven_day", resetsAt: RESETS, utilization: 0.92, exhausted: false, detail: "allowed_warning" }
   const CUE = "spend it all"
@@ -7959,13 +7959,22 @@ describe("a usage limit", () => {
       await host.rest(id)
     }, 20_000)
 
-    test("a conversation the person moved after a fallback stays where they put it", async () => {
+    test("a conversation the person moved after a fallback still goes back once the limit resets: the ladder governs, not the touch", async () => {
       const { host, writer, id, target, passReset } = await movedBeforeReset()
       await host.relaunch(id, target, { account: "work" })
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
       passReset()
-      await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the reset" }), "after the reset")
-      expect(runOf(writer, id).program).toBe("fake-b")
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
+      expect(runOf(writer, id).configured?.account).toBeUndefined()
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      await host.rest(id)
+    }, 20_000)
+
+    test("a conversation the person moves back onto the agent it came from is home: nothing is left to return to", async () => {
+      const { host, writer, id } = await movedBeforeReset()
+      await host.relaunch(id, limitedAgent("fake-a", SPENT))
+      expect(runOf(writer, id).program).toBe("fake-a")
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
       await host.rest(id)
     }, 20_000)
 

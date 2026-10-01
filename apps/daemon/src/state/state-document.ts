@@ -291,8 +291,8 @@ export type ConversationRunRecord = {
   sent?: readonly string[]
   configured?: ConversationConfigured
   /** The choice a usage-limit fallback moved this conversation off, kept
-   *  across later fallbacks until it goes back. Absent = it runs where it
-   *  was put. */
+   *  across later moves — the ladder's or the person's — until it runs on
+   *  that choice's program and account again. Absent = no move to undo. */
   fallbackFrom?: ConversationFallbackFrom
   /** The Tend-owned places earlier programs of this conversation kept
    *  their state, retired by a program switch: each a directory (or an

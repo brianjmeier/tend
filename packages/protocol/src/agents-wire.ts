@@ -54,7 +54,10 @@ type AgentHost = { readonly machine: string; readonly local: boolean }
 
 export type AgentPolicyHost = AgentHost & {
   readonly default?: AgentChoice
+  /** The ladder a spent agent walks, in order. */
   readonly fallback: readonly AgentChoice[]
+  /** Whether the ladder is Tend's own, the policy naming none. */
+  readonly isTendsLadder: boolean
   /** The handoff strategy's id; the shipped `compact-on-target` when unset. */
   readonly handoff: string
   readonly stations: readonly AgentStationRow[]
@@ -75,10 +78,11 @@ export type AgentAccountHost = AgentHost & { readonly accounts: readonly AgentAc
 
 export type AgentAccountListing = FannedIn<AgentAccountHost>
 
-/** `agents.configure`: each key present replaces its field; `null` clears. */
+/** `agents.configure`: each key present replaces its field; `null` clears —
+ *  a cleared ladder is Tend's own, an empty one is no fallback. */
 export type AgentPolicyChange = {
   readonly default?: AgentChoice | null
-  readonly fallback?: readonly AgentChoice[]
+  readonly fallback?: readonly AgentChoice[] | null
   readonly handoff?: string | null
 }
 
@@ -179,6 +183,7 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
     ...hostOf(host),
     ...optional(host, "default", decodeAgentChoice),
     fallback: listOf(host.fallback, decodeAgentChoice),
+    isTendsLadder: expectBoolean(host.isTendsLadder, "isTendsLadder"),
     handoff: expectNonEmptyString(host.handoff, "handoff"),
     stations: listOf(host.stations, stationOf),
     accounts: listOf(host.accounts, accountOf),

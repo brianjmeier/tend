@@ -8,6 +8,7 @@ import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
+import { TENDS_FALLBACK_LADDER } from "../conversations/agent-policy"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost } from "../sessions/session-host"
@@ -1648,6 +1649,7 @@ describe("Settings › Agents procedures", () => {
         local: true,
         default: { program: "codex", effort: "high" },
         fallback: [{ program: "pi" }, { program: "codex", account: "work" }],
+        isTendsLadder: false,
         handoff: "compact-on-target",
         stations: [{
           stationId: "workers",
@@ -1688,7 +1690,12 @@ describe("Settings › Agents procedures", () => {
     expect(demanding!.stations[0]).not.toHaveProperty("effective")
 
     await procedures["agents.configure"]!({ default: null, fallback: [], handoff: null })
+    expect(writer.current().agents).toEqual({ fallback: [] })
+    expect((await procedures["agents.policy"]!({}) as { hosts: Array<{ fallback: unknown; isTendsLadder: boolean }> }).hosts[0]).toMatchObject({ fallback: [], isTendsLadder: false })
+
+    await procedures["agents.configure"]!({ fallback: null })
     expect("agents" in writer.current()).toBe(false)
+    expect((await procedures["agents.policy"]!({}) as { hosts: Array<{ fallback: unknown; isTendsLadder: boolean }> }).hosts[0]).toMatchObject({ fallback: TENDS_FALLBACK_LADDER, isTendsLadder: true })
     await runtime.dispose(); await writer.close()
   })
 

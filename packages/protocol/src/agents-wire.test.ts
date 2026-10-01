@@ -16,6 +16,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       local: false,
       default: { program: "codex", effort: "high", token: "leak" },
       fallback: [{ program: "claude-code", account: "work" }],
+      isTendsLadder: false,
       handoff: "compact-on-target",
       home: "/Users/brian",
       stations: [{
@@ -37,6 +38,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       local: false,
       default: { program: "codex", effort: "high" },
       fallback: [{ program: "claude-code", account: "work" }],
+      isTendsLadder: false,
       handoff: "compact-on-target",
       stations: [{
         stationId: "workers",
@@ -53,9 +55,10 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
 })
 
 test("a policy listing that is not the shape is refused", () => {
-  const host = { machine: "local", local: true, fallback: [], handoff: "compact-on-target", stations: [], accounts: [] }
+  const host = { machine: "local", local: true, fallback: [], isTendsLadder: false, handoff: "compact-on-target", stations: [], accounts: [] }
   expect(() => decodeAgentPolicyListing({ hosts: [host] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, default: { effort: "high" } }], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, isTendsLadder: "yes" }], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, accounts: [{ program: "codex", name: "own", state: "asleep" }] }], unreachable: [] }))
     .toThrow("The agents answer was refused.")
 })
@@ -83,6 +86,7 @@ test("a station's program keeps the efforts it accepts, and a choice may name a 
     machine: "local", local: true, handoff: "compact-on-target", accounts: [],
     default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" } },
     fallback: [],
+    isTendsLadder: false,
     stations: [{ stationId: "workers", title: "Workers", declared: "codex", programs: [
       { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["low", "high"], catalog: null },
     ] }],

@@ -858,13 +858,13 @@ export const buildProcedures = (options: {
       if (Object.keys(body).length === 0) {
         speakably("agents.configure takes a default, a fallback or a handoff.")
       }
-      if (body.fallback !== undefined && !Array.isArray(body.fallback)) {
-        speakably("agents.configure fallback must be an array of agent choices.")
+      if (body.fallback !== undefined && body.fallback !== null && !Array.isArray(body.fallback)) {
+        speakably("agents.configure fallback must be an array of agent choices, or null for Tend's ladder.")
       }
       const agents = requireAgents()
       await agents.configure({
         ...(body.default === undefined ? {} : { default: nullOr(body.default, (choice) => decodeAgentChoice(choice, "default", refuseProcedure)) }),
-        ...(body.fallback === undefined ? {} : { fallback: body.fallback.map((rung, index) => decodeAgentChoice(rung, `fallback[${index}]`, refuseProcedure)) }),
+        ...(body.fallback === undefined ? {} : { fallback: nullOr(body.fallback, (ladder) => (ladder as unknown[]).map((rung, index) => decodeAgentChoice(rung, `fallback[${index}]`, refuseProcedure))) }),
         ...(body.handoff === undefined ? {} : { handoff: nullOr(body.handoff, (handoff) => expectString(handoff, "handoff")) }),
       })
       return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }

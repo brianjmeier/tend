@@ -98,6 +98,20 @@ the state document, per hosting daemon.
    five hours (`exhaustedUntilOf`). New spawns re-resolve, and an exhausted
    key is skipped until it resets.
 
+   **Tend's ladder** (ruling of 2026-10-01). A policy that names no ladder
+   walks `TENDS_FALLBACK_LADDER` (`agent-policy.ts`, read only through
+   `fallbackLadderOf`): the person's own Claude subscription on
+   `claude-opus-5-5` at Claude Code's lowest effort, then Pi on
+   `litellm` / `modal/us/kimi-k3` at `xhigh`. Brian asked for Opus at
+   "min"; Claude Code's efforts are `low`, `medium`, `high`, `xhigh`, `max`,
+   so the rung wears `low`, its lowest. Settings › Agents edits the ladder
+   rung by rung; a written ladder replaces Tend's whole, an empty one is no
+   fallback, and `agents.configure { fallback: null }` ("Use Tend's
+   ladder") puts Tend's back. A second Claude subscription is one more rung
+   naming its account — exhaustion is keyed by `(program, account)`, so the
+   ladder walks from one subscription to the next like from one program to
+   another.
+
    **Switch back when the limit resets** (ruling D7, 2026-10-01; this
    replaces "no switch back"). A move the ladder makes records on the
    conversation where it came from — `ConversationRunRecord.fallbackFrom
@@ -119,9 +133,28 @@ the state document, per hosting daemon.
    still spent refuses the way back on its first turn, is marked again
    until its next reset, and the conversation moves straight back to the
    choice it left, keeping `fallbackFrom` for that next reset — it never
-   ping-pongs. Only Tend's own fallback writes `fallbackFrom`; a move the
-   person makes (`relaunch`, `switchProgram`) clears it, so a program the
-   person picked is never left on its own.
+   ping-pongs.
+
+   **The ladder governs, not the touch** (ruling of 2026-10-01; this
+   replaces "a move the person makes clears it"). The fallback and the way
+   back are a deterministic rule, so the work keeps moving: a move the
+   person makes after a fallback — another program, account, model or
+   effort, through `relaunch` or `switchProgram` — keeps `fallbackFrom`,
+   and the conversation still goes back once the origin's limit resets.
+   `fallbackFrom` clears only when the conversation runs on the origin's
+   `(program, account)` again, whoever put it there.
+
+   **How Tend knows the time left.** Claude Code's `/usage` cannot be read
+   by the daemon: it is an interactive command, not one print mode serves,
+   no `claude` subcommand or flag prints it, and the statusline's
+   `rate_limits` (`five_hour` / `seven_day`, `used_percentage`,
+   `resets_at`) reach only a statusline command of an interactive session.
+   Reading the OAuth usage endpoint behind `/usage` would mean the daemon
+   reading the person's Claude credentials, which it never does. The
+   monitor therefore waits on the reset the program itself names in the
+   stream — `rate_limit_event.rate_limit_info.resetsAt` (with
+   `rateLimitType` and `utilization`) on the turn the limit arrives in —
+   recorded on the ledger and in `fallbackFrom.resetsAt`.
 
    **Relaunch.** The move itself is `relaunch(id, program, { targetModel,
    effort, account, reason })` — the program switch's own gate and path, so a

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
+import { claudeCode } from "../../../../packages/tend/src/agents"
 import type { AgentChoice } from "../../../../packages/tend/src/index"
-import { NO_AGENT_OVERRIDE, exhaustedUntilOf, nextFallback, resolveAgentChoice, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
+import { TENDS_FALLBACK_LADDER, NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, nextFallback, resolveAgentChoice, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -110,6 +111,40 @@ describe("nextFallback", () => {
     const marks = [{ program: "claude-code", account: "work" }, { program: "codex" }]
     expect(nextFallback(ladder, claude, { at: AT, marks })).toBeUndefined()
     expect(nextFallback([], claude, { at: AT, marks: [] })).toBeUndefined()
+  })
+})
+
+describe("the fallback ladder", () => {
+  const AT = Date.parse("2026-10-01T12:00:00Z")
+  const [claudeRung, piRung] = TENDS_FALLBACK_LADDER
+
+  test("Tend's ladder is the person's own Claude subscription on Opus 5.5 at Claude Code's lowest effort, then Pi on Kimi K3 at xhigh", () => {
+    expect(TENDS_FALLBACK_LADDER).toEqual([
+      { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "low" },
+      { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
+    ])
+    expect(claudeRung!.effort).toBe(claudeCode().efforts![0]!)
+  })
+
+  test("a policy that names no ladder walks Tend's; a ladder written, even an empty one, is the one walked", () => {
+    expect(fallbackLadderOf(undefined)).toEqual(TENDS_FALLBACK_LADDER)
+    expect(fallbackLadderOf({ handoff: "compact-on-target" })).toEqual(TENDS_FALLBACK_LADDER)
+    expect(fallbackLadderOf({ fallback: [] })).toEqual([])
+    expect(fallbackLadderOf({ fallback: [{ program: "codex" }] })).toEqual([{ program: "codex" }])
+  })
+
+  test("a spent Claude subscription moves to Pi, and Pi spent moves back to Claude once its reset has come", () => {
+    const marks = [{ program: "claude-code", until: "2026-10-01T14:00:00Z" }]
+    expect(nextFallback(TENDS_FALLBACK_LADDER, claudeRung!, { at: AT, marks })).toEqual(piRung)
+    expect(nextFallback(TENDS_FALLBACK_LADDER, piRung!, { at: AT, marks: [...marks, { program: "pi" }] })).toBeUndefined()
+    expect(nextFallback(TENDS_FALLBACK_LADDER, piRung!, { at: Date.parse("2026-10-01T14:00:00Z"), marks })).toEqual(claudeRung)
+  })
+
+  test("another Claude subscription is just another rung, tried before Pi", () => {
+    const second: AgentChoice = { ...claudeRung!, account: "second" }
+    const marks = [{ program: "claude-code", until: "2026-10-01T14:00:00Z" }]
+    expect(nextFallback([claudeRung!, second, piRung!], claudeRung!, { at: AT, marks })).toEqual(second)
+    expect(nextFallback([claudeRung!, second, piRung!], second, { at: AT, marks: [...marks, { program: "claude-code", account: "second" }] })).toEqual(piRung)
   })
 })
 

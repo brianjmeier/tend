@@ -22,7 +22,7 @@ import type {
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
-import { NO_AGENT_OVERRIDE, resolveStationChoice, type StationAgents } from "./agent-policy"
+import { fallbackLadderOf, NO_AGENT_OVERRIDE, resolveStationChoice, type StationAgents } from "./agent-policy"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
@@ -56,8 +56,8 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyChange): A
   const next: AgentPolicyRecord = { ...current }
   if (change.default === null) delete next.default
   if (change.default !== undefined && change.default !== null) next.default = change.default
-  if (change.fallback !== undefined) next.fallback = [...change.fallback]
-  if (next.fallback?.length === 0) delete next.fallback
+  if (change.fallback === null) delete next.fallback
+  if (change.fallback !== undefined && change.fallback !== null) next.fallback = [...change.fallback]
   if (change.handoff === null) delete next.handoff
   if (change.handoff !== undefined && change.handoff !== null) next.handoff = change.handoff
   return next
@@ -125,7 +125,8 @@ export const createAgentSettings = (options: {
       machine: options.machine,
       local: true,
       ...(record.default === undefined ? {} : { default: record.default }),
-      fallback: record.fallback ?? [],
+      fallback: fallbackLadderOf(record),
+      isTendsLadder: record.fallback === undefined,
       handoff: record.handoff ?? compactOnTarget.id,
       stations: stations.flat(),
       accounts: await options.accounts.list(),

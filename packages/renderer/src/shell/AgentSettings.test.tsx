@@ -24,6 +24,7 @@ const HERE: AgentPolicyHost = {
   local: true,
   default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
   fallback: [{ program: "codex", effort: "high" }, { program: "claude-code", account: "work" }],
+  isTendsLadder: false,
   handoff: "compact-on-target",
   stations: [{
     stationId: "workers",
@@ -50,6 +51,11 @@ const HERE: AgentPolicyHost = {
   ],
 }
 
+const TENDS_LADDER = [
+  { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "low" },
+  { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
+]
+
 const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: AgentSignInStatus[]; readonly refusal?: string } = {}) => {
   let listing = initial
   const calls: unknown[][] = []
@@ -65,7 +71,8 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
       hostsWith(({ default: _default, ...host }) => ({
         ...host,
         ...(change.default === null ? {} : { default: change.default ?? _default! }),
-        fallback: change.fallback === undefined ? host.fallback : [...change.fallback],
+        fallback: change.fallback === undefined ? host.fallback : [...(change.fallback ?? TENDS_LADDER)],
+        isTendsLadder: change.fallback === undefined ? host.isTendsLadder : change.fallback === null,
       }))
       return { hosts: listing.hosts.map(({ machine, local }) => ({ machine, local })), unreachable: [] }
     },
@@ -191,6 +198,24 @@ test("the fallback ladder is added to, reordered and cut, each time written whol
 
   fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
   await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [{ program: "pi" }] }))
+})
+
+test("Tend's own ladder says so, and a ladder of one's own goes back to Tend's in one press", async () => {
+  const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  expect(await view.findByText(/goes back to the agent it left once that limit resets/)).toBeDefined()
+  expect(view.queryByText("Tend's ladder")).toBeNull()
+
+  fireEvent.click(view.getByRole("button", { name: "Use Tend's ladder" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: null }))
+  expect(await view.findByText("Tend's ladder")).toBeDefined()
+  expect(view.queryByRole("button", { name: "Use Tend's ladder" })).toBeNull()
+  expect(within(view.getByRole("group", { name: "Fallback 1 effort" })).getByText("low")).toBeDefined()
+  expect(within(view.getByRole("group", { name: "Fallback 2 effort" })).getByText("xhigh")).toBeDefined()
+
+  fireEvent.click(view.getByRole("button", { name: "Remove fallback 2" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [TENDS_LADDER[0]] }))
+  expect(await view.findByRole("button", { name: "Use Tend's ladder" })).toBeDefined()
 })
 
 test("a refused write says the daemon's reason and changes nothing drawn", async () => {

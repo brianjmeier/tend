@@ -8,7 +8,7 @@
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { AgentChoice, AgentOverride } from "../../../../packages/tend/src/index"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
-import type { StateDocument } from "../state/state-document"
+import type { AgentPolicyRecord, StateDocument } from "../state/state-document"
 
 export type AgentLayers = {
   /** The spawn's own words. */
@@ -120,6 +120,18 @@ export const resolveStationChoice = (
     stationTitle: record?.title ?? station.stationId,
   })
 }
+
+/** The ladder a policy that names none walks: the person's own Claude
+ *  subscription on Opus 5.5 at Claude Code's lowest effort, then Pi on Kimi
+ *  K3 at xhigh. A conversation goes back up once the rung it left resets. */
+export const TENDS_FALLBACK_LADDER: readonly AgentChoice[] = Object.freeze([
+  { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "low" },
+  { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
+])
+
+/** The ladder the policy names — an empty one is no fallback — else Tend's. */
+export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined): readonly AgentChoice[] =>
+  policy?.fallback ?? TENDS_FALLBACK_LADDER
 
 const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>

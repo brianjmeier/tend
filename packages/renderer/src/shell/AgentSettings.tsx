@@ -1,7 +1,8 @@
 /**
  * Settings › Agents: the daemon's one view model (`agents.policy`) drawn
  * whole. The Tend-wide policy — the default (program → model → effort →
- * account), the fallback ladder, the handoff strategy — is written to every
+ * account), the fallback ladder (Tend's own until one is written), the
+ * handoff strategy — is written to every
  * reachable machine at once, so it stands once; then each host's stations
  * (what a spawn naming nothing starts on, and the station's own override)
  * and its accounts; then the machines out of reach. Every choice is made in
@@ -70,7 +71,7 @@ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgr
 /** Whether every host holds the same Tend-wide policy — an unreachable one
  *  at the last write may not. */
 const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
-  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff])
+  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.isTendsLadder, host.handoff])
   return hosts.every((host) => policyOf(host) === policyOf(hosts[0]!))
 }
 
@@ -105,7 +106,8 @@ function AgentChoiceEditor({
   const age = catalogAgeFromInfo(program?.catalog)
   const isCatalogOld = age !== null && !age.selectable
   const unavailable = (program?.catalog as { readonly message?: unknown } | undefined)?.message
-  const efforts = program?.efforts ?? []
+  const listed = program?.efforts ?? []
+  const efforts = value.effort === undefined || listed.includes(value.effort) ? listed : [...listed, value.effort]
   const programAccounts = accounts.filter((account) => account.program === programId)
   const model = value.model
   const modelWord = model === undefined ? "default model" : shortModel(model.modelId)
@@ -284,8 +286,14 @@ export function AgentSettings({
         <div className={cx(row, inset)}>
           <span className="w-[72px] flex-none text-muted">{fallback.length === 0 ? "Fallback" : ""}</span>
           <span className="min-w-0 flex-1 truncate text-muted">{fallback.length === 0 ? "None: an exhausted conversation waits for its limit to reset" : ""}</span>
+          {held.isTendsLadder ? <span className="font-mono text-fact text-muted">Tend's ladder</span> : (
+            <Press kind="quiet" size={pressSize} icon="refresh" onClick={() => configure({ fallback: null })}>Use Tend's ladder</Press>
+          )}
           {offer("Add fallback", (program) => ({ fallback: [...fallback, { program }] }))}
         </div>
+        <p className={note}>
+          A conversation whose agent's limit is spent moves to the next rung that is not; it goes back to the agent it left once that limit resets, at its first idle moment, whoever moved it since.
+        </p>
         <div className={cx(row, inset)} data-agent-handoff={held.handoff}>
           <span className="w-[72px] flex-none text-muted">Handoff</span>
           <span className="min-w-0 flex-1 truncate font-mono">{held.handoff}</span>

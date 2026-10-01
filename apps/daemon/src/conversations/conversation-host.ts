@@ -151,7 +151,7 @@ import {
 } from "./conversation-handoff"
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
-import { exhaustedUntilOf, isSameAccount, nextFallback, returnDueAt, type ExhaustionLedger } from "./agent-policy"
+import { exhaustedUntilOf, fallbackLadderOf, isSameAccount, nextFallback, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 import { DEFAULT_REQUEST_TIMEOUT_MS, ProgramRefusal, spawnTransport, type CommandOutcome, type DecodedFrame, type TransportClient, type TransportClientOptions } from "./transport-client"
@@ -1167,8 +1167,9 @@ export type RelaunchOptions = {
    *  it. Absent for a move the person made. */
   reason?: string
   /** The choice a usage-limit fallback moves the conversation off, kept on
-   *  the record so it can go back once that limit resets. Absent clears
-   *  it: a move the person makes, or the way back, is where it stays. */
+   *  the record so it can go back once that limit resets. Absent keeps the
+   *  standing one, whoever moves the conversation, until it lands back on
+   *  that choice's program and account. */
   fallbackFrom?: ConversationFallbackFrom
 }
 
@@ -3618,9 +3619,9 @@ export const createConversationHost = (options: {
         ...(account === undefined ? {} : { account }),
       }
       const wear = wearOf(launchConfigured)
-      const isSameAccount = account === standingAccount
+      const isStandingAccount = account === standingAccount
       const isWearing = Object.keys(wear).length > 0
-      if (isSameProgram && isSameAccount && !isWearing) return false
+      if (isSameProgram && isStandingAccount && !isWearing) return false
       const base = accountBaseOf(inherited, program.id, launchConfigured)
       const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
       remember(program)
@@ -3876,6 +3877,8 @@ export const createConversationHost = (options: {
           ...restRun
         } = run
         const handoff: ConversationHandoffRecord = { lifecycle: "pending", from: run.program, nonce: handoffNonce(), prefix: prefixFile }
+        const isHome = run.fallbackFrom !== undefined && isSameAccount(run.fallbackFrom.choice, { program: program.id, ...(account === undefined ? {} : { account }) })
+        const fallbackFrom = options?.fallbackFrom ?? (isHome ? undefined : run.fallbackFrom)
         /* The source's own place in Tend's store is retired with it: kept
            while the conversation stands, removed with it (A16). */
         const source = run.stateDir ?? run.sessionFile
@@ -3892,7 +3895,7 @@ export const createConversationHost = (options: {
           ...(access === undefined ? {} : { transcriptAccess: access }),
           ...(live.resume === undefined ? {} : { resume: live.resume }),
           handoff,
-          ...(options?.fallbackFrom === undefined ? {} : { fallbackFrom: options.fallbackFrom }),
+          ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
           summary: summarizeConversation(live.state),
         }
         planned = { handoff, nextRun, overflow: allRetired.slice(0, allRetired.length - retired.length) }
@@ -4189,7 +4192,7 @@ export const createConversationHost = (options: {
       await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     }
-    const ladder = [...(preferred === undefined ? [] : [preferred]), ...(writer.current().agents?.fallback ?? [])]
+    const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents)]
     const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
     if (target === undefined) {
