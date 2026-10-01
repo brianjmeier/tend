@@ -1004,6 +1004,9 @@ function Worker({ worker, controls, more, openWorker, owner = "", selected = "",
 	);
 }
 
+/* The kit Row's hand line speaks only muted or ink; a warned headline is recoloured from its wrapper, under the shell's width variants (0,3,0). */
+const HAND_TONE: Readonly<Record<Tone, string>> = { bad: "[&_[data-hand]]:text-red", warn: "[&_[data-hand]]:text-amber", ok: "[&_[data-hand]]:text-green", none: "" };
+
 /** Tonight's list (slice 8): a plate like Later's, a row per thing Brian agreed for the night, its state word leading the line — Waiting, Running, Held, Done, Not started — and Remove from Tonight in its ⋯. */
 function TonightPlate({ rows, controls, more }: { readonly rows: readonly DrawnTonight[]; readonly controls: Controls; readonly more: More }) {
 	const [isOpen, setIsOpen] = useState(true);
@@ -1012,7 +1015,7 @@ function TonightPlate({ rows, controls, more }: { readonly rows: readonly DrawnT
 		<div data-tonight="" className="mb-2 ml-[60px] phone:ml-0">
 			<Plate label="Tonight" count={rows.length} open={isOpen} onToggle={() => setIsOpen(!isOpen)} />
 			{isOpen ? rows.map((row) => (
-				<div key={row.id} data-tonight-row={row.id}>
+				<div key={row.id} data-tonight-row={row.id} className={HAND_TONE[row.headlineTone]}>
 					<Row name={row.title} state={row.state} word="" age="" hand={row.headline} atRest="more" onMore={more(row.id, row.menu)} />
 				</div>
 			)) : null}

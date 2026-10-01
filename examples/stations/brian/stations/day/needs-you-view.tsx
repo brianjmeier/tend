@@ -116,7 +116,7 @@ function NeedGroup({ group, hands, see }: { readonly group: DrawnNeedGroup; read
 				<span data-count="" className="font-mono text-fact text-muted">{group.rows.length}</span>
 				{group.newCount === 0 ? null : <span data-facts="" className="font-mono text-fact text-faint">{`${group.newCount} new`}</span>}
 				<span className="ml-auto flex items-center">
-					<IconButton name="dots" label={`More on ${group.station.title}`} size={13} box={24} tone="faint" busy={taking} active={moreAt !== null} onClick={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
+					<IconButton name="dots" label={`More on the ${group.station.title} group`} size={13} box={24} tone="faint" busy={taking} active={moreAt !== null} onClick={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
 				</span>
 			</div>
 			{shown.map((row) => <NeedRow key={row.id} row={row} hands={hands} see={see} />)}
@@ -126,7 +126,7 @@ function NeedGroup({ group, hands, see }: { readonly group: DrawnNeedGroup; read
 				</div>
 			) : null}
 			<div className="pl-3 empty:hidden">{refusals.map((text) => <Refusal key={text} text={text} />)}</div>
-			<ContextMenu items={menu} at={moreAt} label={`More on ${group.station.title}`} onClose={() => setMoreAt(null)} />
+			<ContextMenu items={menu} at={moreAt} label={`More on the ${group.station.title} group`} onClose={() => setMoreAt(null)} />
 		</div>
 	);
 }

@@ -1,5 +1,6 @@
 // needs-you.ts — Needs you (the needs-you rulings and designs v2/v3, 2026-09-30): Day's one list of what needs Brian's attention or action, read from what Day already holds and what the stations it reads publish — Workers' feed, PRs' pull requests and lands, Backlog's items — never a second store. Each row is grouped under the station it comes from, by that station's name and icon; new rows lead a group, newest first, then rows where someone is blocked, then the rest oldest first; the group with the newest unseen row leads, else the one with the oldest blocked row. A row's id is stable across ticks, so seen, dismissed and snoozed stick (need-memory.ts). Nothing leaves because it was read: a row leaves by its own verb, by Dismiss where nobody is blocked, by Clear, or by Stands and Change in Catch up. Every row carries one hop (`DrawnHop`) to the agent whose words are on it — else the thing itself — and to every other agent involved, gone ones disabled with the reason, Talk to Day last with the row quoted; a hop pre-fills a composer and never sends, and what a worker is handed never mentions AFK or doubles. What he should only know — a spec conversation opened, a pull request merged, a spec written — is a `DrawnKnow`: a notice that fades and a Log line, never a row. What holds a thing on tonight's list back is a row too (the refusal audit, needs-you-tonight.ts), never a flat refusal. Imports block, land, log, need-hops, need-memory, needs-you-tonight, night, spec, stable-id, lib/text; types from the rest. No Tend import; nothing here reaches node.
 
+import type { ConfirmedKind } from "./lib/tidy-requests"
 import { titleOf, type Block } from "./block"
 import { everyWorkerOf, type DayWorkerFeed, type DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import type { PrFeed, PrSession } from "./lib/pr-items"
@@ -216,13 +217,15 @@ const goalProposalRowOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycl
 }
 
 /** Workers keeps the tidy rows Day proposed for Brian to confirm on its page; Day points at them once. */
+const TIDY_WORD: Readonly<Record<ConfirmedKind, string>> = { fresh: "Fresh session", archive: "Archive", deleteClone: "Delete clone" }
+
 const tidyRowsOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[]): Raw[] => {
   const pending = facts.flatMap((fact) => (fact.tidy ?? []).filter((tidy) => tidy.state === "pending"))
   if (pending.length === 0) return []
   const station = inputs.stations.workers
   const rows = countWord(pending.length, "tidy row")
   const title = `Workers holds ${rows}`
-  const word = [...new Set(pending.map((tidy) => tidy.kind))].join(" · ")
+  const word = [...new Set(pending.map((tidy) => TIDY_WORD[tidy.kind]))].join(" · ")
   return [{
     id: `tidy:${stableIdOf(pending.map((tidy) => tidy.id).sort().join(" "))}`, station, title, word, headline: "Confirm or dismiss each on Workers' page", at: inputs.now,
     isBlocked: false, target: "", lead: null, menu: [],

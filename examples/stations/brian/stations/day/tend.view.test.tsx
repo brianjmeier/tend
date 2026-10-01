@@ -953,7 +953,8 @@ describe("one planned Day surface", () => {
   test("Take all stands in a group's ⋯ only, and presses every row's own lead in turn", async () => {
     const { view, dispatched } = mount(withNeeds)
     expect(within(q(view, "[data-needs-you]")).queryByRole("button", { name: /Take all/ })).toBeNull()
-    fireEvent.click(within(q(view, '[data-need-group="day"]')).getByRole("button", { name: "More on Day" }))
+    expect(within(q(view, '[data-need-group="day"]')).queryByRole("button", { name: "More on Day" })).toBeNull()
+    fireEvent.click(within(q(view, '[data-need-group="day"]')).getByRole("button", { name: "More on the Day group" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Take all · 2" }))
     await waitFor(() => expect(dispatched.filter((each) => each.action !== "seeNeeds")).toEqual([
       { action: "takeDayProposal", input: { id: "dp-1" } },
@@ -1989,6 +1990,12 @@ describe("Night (slice 8)", () => {
     fireEvent.click(q(view, '[data-tonight-row="block:b-wire"]').querySelector('button[aria-label="More"]') as HTMLElement)
     fireEvent.click(view.getByRole("menuitem", { name: "Remove from Tonight" }))
     await waitFor(() => expect(dispatched).toEqual([{ action: "untonight", input: { id: "block:b-wire" } }]))
+  })
+
+  test("a Tonight row's headline speaks in its tone: a warned row reads amber, a plain one stays muted", () => {
+    const { view } = mount({ ...draw, night: tonight })
+    expect(q(view, '[data-tonight-row="later:l-idea"]').className).toContain("text-amber")
+    expect(q(view, '[data-tonight-row="block:b-wire"]').className).not.toContain("text-amber")
   })
 
   test("an empty list draws no plate, and the shell wears the moon and Night's subtitle only while it is on", () => {

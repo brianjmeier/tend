@@ -2389,16 +2389,6 @@ const withLogLines = (log: DayLog, lines: readonly DayLogLine[]): DayLog => {
 const NAMES_NOTHING = { ...OPEN_REFERS, reason: "This line names nothing to open." }
 const dayAfk: DayDrawLike = { ...dayNoon, afk: "on", doubled: DAY_DOUBLED, log: withLogLines(DAY_LOG, [dayLogLine("7", "12:00", "AFK on", NAMES_NOTHING)]) }
 const dayAfkBack: DayDrawLike = { ...dayBack, log: withLogLines(DAY_LOG, [dayLogLine("7", "12:00", "AFK on", NAMES_NOTHING), dayLogLine("8", "13:34", "back", NAMES_NOTHING)]) }
-const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
-  waiting: [
-    { id: "claim-api", workerId: "worker-api", workerTitle: "Untangle the intake flow", timeLabel: "12:55", ageLabel: "39m", question: "Rename the public field on the decoder?", answer: "", reason: "Declined · two public readings remain; the Worker is waiting.", undo: "", reading: "Recent transcript page: the Worker proposed both public names. Neither is decided by the current Goal.", reach: "product", state: "declined" },
-    { id: "claim-review", workerId: "worker-review", workerTitle: "Review #3301", timeLabel: "13:12", ageLabel: "22m", question: "Land the review with this behavior change?", answer: "", reason: "Held · product behavior needs Brian.", undo: "", reach: "product", state: "held" },
-  ],
-  answered: [
-    { id: "claim-local", workerId: "worker-local", workerTitle: "Close the read path", timeLabel: "12:36", ageLabel: "58m", question: "Keep the current decoder name?", answer: "Keep it.", reason: "The Goal preserves the public shape.", undo: "Revert the reply in the Worker.", reach: "local", state: "answered" },
-    { id: "claim-shared", workerId: "worker-shared", workerTitle: "Backlog intake", timeLabel: "13:04", ageLabel: "30m", question: "Use the existing retry wording?", answer: "Use it.", reason: "The shared rule already decides this.", undo: "Send a correction in the Worker.", reach: "shared", state: "answered" },
-  ], nothingNeeded: 14,
-} }
 const dayAfkPlanned: DayDrawLike = {
   ...dayScene("14:35", [dayBlock("b-coffee", "Coffee break", "14:00", "14:20", {
     purpose: "afk", state: "working", word: "AFK", chips: ["AFK"], headline: "AFK on from 14:00 · planned end passed", headlineTone: "warn",
@@ -2430,7 +2420,7 @@ const DAY_NEED_GROUPS: readonly DayNeedGroup[] = [
     dayNeed(NEED_STATIONS.workers, "worker:intake", "Untangle the intake flow", "Needs you", "Held: Rename the public field on the decoder?", "39m", {
       isBlocked: true, hop: { lead: talkTo("Talk to the worker", "day-THE-4398"), others: [talkTo("Talk to the double", "double-4398"), talkToDay("About \"Untangle the intake flow\" on Workers: ")] },
     }),
-    dayNeed(NEED_STATIONS.workers, "tidy:3", "Workers holds 3 tidy rows", "Stop · archive", "Confirm or dismiss each on Workers' page", "12m"),
+    dayNeed(NEED_STATIONS.workers, "tidy:3", "Workers holds 3 tidy rows", "Fresh session · Archive", "Confirm or dismiss each on Workers' page", "12m"),
   ]),
   needGroup([
     dayNeed(NEED_STATIONS.prs, "land:b-5172", "#5172 · fix(gc): portfolio matter import tolerates empty counsel rows", "Held", "#5172 CI · failing", "8m", {
@@ -2455,6 +2445,21 @@ const DAY_NEEDS: NonNullable<DayDrawLike["needsYou"]> = {
   groups: DAY_NEED_GROUPS,
 }
 const dayNeeds: DayDrawLike = { ...dayMorning, needsYou: DAY_NEEDS, assistant: { isWired: true, proposals: [] } }
+/* Back at 13:34: the doubles' answers wait in Catch up; the two questions nothing answered stand on their workers' own rows in Needs you, blocked, the held answer after the worker's line (v2 #27). */
+const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
+  waiting: [],
+  answered: [
+    { id: "claim-local", workerId: "worker-local", workerTitle: "Close the read path", timeLabel: "12:36", ageLabel: "58m", question: "Keep the current decoder name?", answer: "Keep it.", reason: "The Goal preserves the public shape.", undo: "Revert the reply in the Worker.", reach: "local", state: "answered" },
+    { id: "claim-shared", workerId: "worker-shared", workerTitle: "Backlog intake", timeLabel: "13:04", ageLabel: "30m", question: "Use the existing retry wording?", answer: "Use it.", reason: "The shared rule already decides this.", undo: "Send a correction in the Worker.", reach: "shared", state: "answered" },
+  ], nothingNeeded: 14,
+}, needsYou: { total: 2, newCount: 0, groups: [needGroup([
+    dayNeed(NEED_STATIONS.workers, "worker:api", "Untangle the intake flow", "Needs you", "Asks which public name the decoder keeps · Declined: Rename the public field on the decoder?", "39m", {
+      isBlocked: true, hop: { lead: talkTo("Talk to the worker", "worker-api"), others: [talkTo("Talk to the double", "double-api"), talkToDay("About \"Untangle the intake flow\" on Workers: ")] },
+    }),
+    dayNeed(NEED_STATIONS.workers, "worker:review", "Review #3301", "Needs you", "Waits to land the review · Held: Land the review with this behavior change?", "22m", {
+      isBlocked: true, hop: { lead: talkTo("Talk to the worker", "worker-review"), others: [talkTo("Talk to the double", "double-review"), talkToDay("About \"Review #3301\" on Workers: ")] },
+    }),
+  ])] } }
 /* Night (slice 8): 21:40, the rail on Night until 07:00 — the moon on the station — Tonight listing what Brian pressed for the night, each by its state word; Good night waits while Night is on; what holds a Tonight item back is a quiet Needs you row. */
 const REMOVE_FROM_TONIGHT = { label: "Remove from Tonight", action: "untonight" }
 const STARTED_TONIGHT = { ...REMOVE_FROM_TONIGHT, reason: "It started tonight; its worker keeps running." }
