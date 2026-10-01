@@ -21,7 +21,7 @@
  * a field wipes that field renderer-side.
  */
 
-import { CONVERSATION_DRAFT_MAX_BYTES, CONVERSATION_SENT_MAX, CONVERSATION_SENT_MAX_BYTES, GLANCE_LINE_MAX, type ConversationAsk, type ConversationQuestion, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONVERSATION_SENT_MAX, GLANCE_LINE_MAX, type ConversationAsk, type ConversationQuestion, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   CONVERSATION_WIDGET_KEY_MAX_BYTES,
   CONVERSATION_WIDGET_LINE_MAX_BYTES,
@@ -154,17 +154,12 @@ export const withConversationDraft = (
     ? state
     : { ...state, revision: state.revision + 1, draft }
 
-/** The sent list after one more send: blank words, words longer than a
- *  draft may be, and a repeat of the newest are not new entries, and the
- *  oldest fall off past the count or the byte bound. */
+/** The sent list after one more send: blank words and a repeat of the
+ *  newest are not new entries, and the oldest fall off past the count. */
 export const sentAfter = (sent: readonly string[], words: string): readonly string[] => {
   const kept = words.trim()
-  const encoder = new TextEncoder()
-  if (kept === "" || sent[sent.length - 1] === kept || encoder.encode(kept).byteLength > CONVERSATION_DRAFT_MAX_BYTES) return sent
-  const next = [...sent, kept].slice(-CONVERSATION_SENT_MAX)
-  let bytes = next.reduce((sum, entry) => sum + encoder.encode(entry).byteLength, 0)
-  while (bytes > CONVERSATION_SENT_MAX_BYTES && next.length > 1) bytes -= encoder.encode(next.shift()!).byteLength
-  return next
+  if (kept === "" || sent[sent.length - 1] === kept) return sent
+  return [...sent, kept].slice(-CONVERSATION_SENT_MAX)
 }
 
 /**

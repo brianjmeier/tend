@@ -26,7 +26,6 @@ import {
   STATION_AGENT_FACE_KEYS,
   CONVERSATION_DRAFT_MAX_BYTES,
   CONVERSATION_SENT_MAX,
-  CONVERSATION_SENT_MAX_BYTES,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
   FRAME_KINDS,
@@ -1501,9 +1500,6 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         refuse(`${where}.sent must be a list of at most ${CONVERSATION_SENT_MAX} entries`)
       }
       sent = (record.sent as unknown[]).map((entry, at) => expectString(entry, `${where}.sent[${at}]`))
-      if (sent.reduce((sum, entry) => sum + new TextEncoder().encode(entry).byteLength, 0) > CONVERSATION_SENT_MAX_BYTES) {
-        refuse(`${where}.sent must be at most ${CONVERSATION_SENT_MAX_BYTES} UTF-8 bytes`)
-      }
     }
     return {
       kind: "conversation",

@@ -951,6 +951,29 @@ export const createChatController = (
     if (model.interrupted || status !== "running") { liveParts = null; liveBytes = 0; liveTools.clear() }
     publish()
     if (busy === null) drainWhileBusy()
+    const sentDetail = state.page?.details?.find(detail => detail.field === "sent")
+    if (sentDetail !== undefined) void readSentWhole(sentDetail.content)
+  }
+
+  /** A history past the snapshot's control budget arrives as a reference:
+   *  read it whole, so ↑ / ↓ never walk a stale list. */
+  const readSentWhole = async (reference: ConversationContentRef): Promise<void> => {
+    try {
+      const segments: string[] = []
+      let offset: number | null = 0
+      while (offset !== null) {
+        const page = await readContent(reference, offset)
+        segments.push(page.text)
+        offset = page.nextOffset
+      }
+      const parsed = JSON.parse(segments.join("")) as unknown
+      if (!Array.isArray(parsed) || !parsed.every((entry): entry is string => typeof entry === "string")) throw new Error("it is not a list of messages")
+      if (model.details?.some(detail => detail.field === "sent" && detail.content.id === reference.id) !== true) return
+      model = { ...model, sent: parsed }
+      publish()
+    } catch (error) {
+      notice("error", `Your sent messages could not be loaded for ↑ / ↓: ${error instanceof Error ? error.message : "the read failed"}.`)
+    }
   }
 
   const resetForEpoch = (epoch: number): void => {
