@@ -70,15 +70,17 @@ const fixture = async () => {
   const onBoard = () => kit.props().filter((session) => !archived.has(session.id))
   const requests = requestTestKit({ contexts: ["day", "prs", "retrospective"] })
   const minted: { sessionId: string; for: string; resources: string[]; operations: string[]; epoch: string }[] = []
+  const revoked: { sessionId: string; epoch: string }[] = []
   const tend = {
     requests: requests.handle("retrospective"),
-    grants: { mint: async (input: (typeof minted)[number]) => { minted.push(input); return { id: `grant-${minted.length}` } } },
+    grants: { mint: async (input: (typeof minted)[number]) => { minted.push(input); return { id: `grant-${minted.length}` } }, revoke: async (input: (typeof revoked)[number]) => { revoked.push(input) } },
     draw: async (draw: RetrospectiveDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
     sessions: {
       ...kit.sessions,
       send: async (input: { id: string; body: string; delivery: "queue" }) => { mail.push(input); await kit.sessions.send(input) },
       restore: async (id: string) => { kit.get(id); archived.delete(id) },
+      archive: async (id: string) => { kit.rest(id); archived.add(id) },
       await: async ({ session }: { session: { id: string } }) => (onBoard().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<RetrospectiveDraw, WorkerCard>
@@ -93,7 +95,7 @@ const fixture = async () => {
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const worker = () => kit.props().find((session) => session.displayName.includes("Retrospective"))!
   const discussion = (subject: string) => kit.props().find((session) => session.displayName.startsWith("Discuss ·") && session.displayName.endsWith(subject))!
-  return { station, kit, draws, mail, invoke, loop, worker, discussion, archive, state, make, tend, ctx, requests, minted, lastDraw: () => draws.at(-1)! }
+  return { station, kit, draws, mail, invoke, loop, worker, discussion, archive, state, make, tend, ctx, requests, minted, revoked, archived, lastDraw: () => draws.at(-1)! }
 }
 
 test("Run, Discard and Discuss are a person's presses and report the worker's; each press wears its title; the station stands on the profile's machine", async () => {
@@ -287,8 +289,8 @@ test("a run written before discussions and subjects were kept reads back with ne
 /* ——— DAY-06: a station's friction, asked by Day on Brian's Take ——— */
 
 const FRICTION = { id: "fr-1", station: "day", flow: "Night", step: "start", what: "Two starts were refused for a missing repository", why: "I had to propose a repository by hand each time", evidence: [{ ref: "log:1", at: 1, headline: "Workers refused · no repository" }], by: "s-assistant", at: now - 3_600_000 }
-const RETROSPECT_INPUT = { station: "day", records: [FRICTION], why: "Night refused two starts this week" }
-const frictionWorker = (f: Awaited<ReturnType<typeof fixture>>) => f.kit.props().find((session) => session.displayName === "Retrospective · day friction")!
+const RETROSPECT_INPUT = { station: "day", title: "Day", records: [FRICTION], why: "Night refused two starts this week" }
+const frictionWorker = (f: Awaited<ReturnType<typeof fixture>>) => f.kit.props().find((session) => session.displayName === "Retrospective · Day friction")!
 
 test("Day's retrospect request starts one worker on those records — briefed to read the station's code through a draft and stage changes behind the person's Allow, granted Workers' replacement verbs — and is answered with the run; asked again it is the same run; Run on the ledgers never speaks to it", async () => {
   const f = await fixture()
@@ -296,18 +298,38 @@ test("Day's retrospect request starts one worker on those records — briefed to
   await f.loop()
   const worker = frictionWorker(f)
   const goal = f.kit.get(worker.id).prompts[0]!.message
-  expect(goal.startsWith("Retrospective on day's friction\n\nThe station: day. Why the retrospective was asked: Night refused two starts this week")).toBe(true)
+  expect(goal.startsWith("Retrospective on Day's friction\n\nThe station: Day (day). Why the retrospective was asked: Night refused two starts this week")).toBe(true)
   expect(goal).toContain("- fr-1 · 2026-09-15 · Night · start · Two starts were refused for a missing repository · why: I had to propose a repository by hand each time · evidence: Workers refused · no repository")
   expect(goal).toContain('actions.workers.contextSource {"contextId": "day"}')
   expect(goal).toContain("Nothing lands until the person allows it.")
   expect(goal).toContain("file `actions.retrospective.reportFriction` once")
   expect(f.minted).toEqual([{ sessionId: worker.id, for: "user", resources: ["@action"], operations: ["actions.workers.contextSource", "actions.workers.replaceContext", "actions.workers.landReplacement"], epoch: "retrospect-rq-1" }])
   expect(f.requests.props("day").asked[0]!.outcome).toMatchObject({ state: "settled", result: { accepted: true, run: "friction-rq-1" } })
-  expect(f.lastDraw().runs[0]).toMatchObject({ id: "friction-rq-1", state: "working", friction: { station: "day", why: "Night refused two starts this week", records: 1, improvements: [] } })
+  expect(f.lastDraw().runs[0]).toMatchObject({ id: "friction-rq-1", state: "working", friction: { station: "day", title: "Day", why: "Night refused two starts this week", records: 1, improvements: [] } })
   await f.loop()
   expect(f.kit.props()).toHaveLength(1)
   expect(await f.invoke("run", {})).toMatchObject({ words: "Retrospective started over 4 records." })
   expect(f.kit.props()).toHaveLength(2)
+})
+
+test("Day's undo of its Take stops the run: the worker archived, its grant revoked, the run off the page and out of what is published; answered with the run; a stranger's stop, or one naming no run, is refused", async () => {
+  const f = await fixture()
+  await f.requests.handle("day").open({ to: "retrospective", id: "rq-1", kind: "retrospect", input: RETROSPECT_INPUT })
+  await f.loop()
+  const worker = frictionWorker(f)
+  await f.requests.handle("prs").open({ to: "retrospective", id: "stop-prs", kind: "stop-retrospect", input: { request: "rq-1" } })
+  await f.requests.handle("day").open({ to: "retrospective", id: "stop-rq-x", kind: "stop-retrospect", input: { request: "rq-x" } })
+  await f.loop()
+  expect(f.requests.props("prs").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Only day stops a retrospective on friction, on Brian's undo there." })
+  expect(f.requests.props("day").asked.find((each) => each.id === "stop-rq-x")!.outcome).toMatchObject({ state: "refused", refusal: "No retrospective was started for rq-x." })
+  expect(f.archived.has(worker.id)).toBe(false)
+  await f.requests.handle("day").open({ to: "retrospective", id: "stop-rq-1", kind: "stop-retrospect", input: { request: "rq-1" } })
+  await f.loop()
+  expect(f.requests.props("day").asked.find((each) => each.id === "stop-rq-1")!.outcome).toMatchObject({ state: "settled", result: { stopped: true, run: "friction-rq-1" } })
+  expect(f.archived.has(worker.id)).toBe(true)
+  expect(f.revoked).toEqual([{ sessionId: worker.id, epoch: "retrospect-rq-1" }])
+  expect(f.lastDraw().runs).toEqual([])
+  expect(JSON.parse(readFileSync(join(f.state, "tend", "retrospective", "retrospects.json"), "utf8")).runs).toEqual([])
 })
 
 test("only Day asks: another station's request, a request of another kind and a shape that is not one are refused saying why, and start nothing", async () => {

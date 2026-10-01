@@ -1,4 +1,4 @@
-// station.ts — the only file that knows Tend. Declares the station: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, Discuss on a finding (one frontline session per finding, started by the first words from its desk and told every later one until it draws), and `report`, the worker's last word. DAY-06: Day's `retrospect` request — asked only on Brian's Take — starts one worker on a station's friction records, granted Workers' station-replacement verbs so the improvements it proposes to that station's code are staged behind Brian's Allow; `reportFriction` is its last word, and what each such run found is published for Day to place under the station's group in Needs you. The runs are kept in one durable file.
+// station.ts — the only file that knows Tend. Declares the station: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, Discuss on a finding (one frontline session per finding, started by the first words from its desk and told every later one until it draws), and `report`, the worker's last word. DAY-06: Day's `retrospect` request — asked only on Brian's Take — starts one worker on a station's friction records, granted Workers' station-replacement verbs so the improvements it proposes to that station's code are staged behind Brian's Allow; `reportFriction` is its last word, and what each such run found is published for Day to place under the station's group in Needs you. Day's `stop-retrospect` — Brian's confirmed undo of that Take — stops the run's worker, revokes its grant and archives the run. The runs are kept in one durable file.
 //
 //   memory ← report · brief · view ← station
 //   settings · presentation beside
@@ -12,7 +12,7 @@ import { callerOf } from "./lib/caller"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { quietly } from "./lib/errors"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
-import { answerRetrospect, RETROSPECT, RETROSPECTS_FILE, type Retrospect } from "./lib/friction"
+import { answerRetrospect, answerStopRetrospect, RETROSPECT, RETROSPECTS_FILE, STOP_RETROSPECT, type Retrospect } from "./lib/friction"
 import { publishRetrospects } from "./lib/retrospects-file"
 import { isStillPending, refuseUnread, requestsOf, settleOnce, type RequestPass } from "./lib/request-pass"
 import { NO_URL } from "./lib/lanes/memory"
@@ -53,6 +53,7 @@ export type RetrospectiveSeams = {
 
 const LEDGERS = ["prs", "backlog"] as const
 const runIdOf = (at: number): string => `run-${new Date(at).toISOString()}`
+const grantEpochOf = (requestId: string): string => `retrospect-${requestId}`
 
 /** The url the ledger gave each subject in the window — a subject the source gave none is left out, never made up. */
 const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> => Object.fromEntries(records.filter((record) => record.subject.url !== NO_URL).map((record) => [record.subject.id, record.subject.url]))
@@ -146,7 +147,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
       return { run: pending.id, spawned: [], records: records.length, words: "The retrospective already on the run was told to run again." }
     }
     const at = now()
-    const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [], discussions: {}, subjects: subjectsOf(records), scope: null, improvements: [] }
+    const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [], discussions: {}, subjects: subjectsOf(records), scope: null, improvements: [], isArchived: false }
     await save({ runs: [started, ...standing.runs] })
     return { run: started.id, spawned: [provided.id], records: records.length, words: `Retrospective started over ${countWord(records.length, "record")}.` }
   }
@@ -160,16 +161,28 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     const standing = await load()
     const started = runOfRequest(standing, requestId)
     if (started !== null) return started.id
-    const scope = { requestId, station: asked.station, why: asked.why, records: asked.records }
-    const worker = await delegateBriefed(tend, ctx, "background", frictionBrief(scope, workersId), `Retrospective · ${asked.station} friction`)
+    const scope = { requestId, station: asked.station, title: asked.title, why: asked.why, records: asked.records }
+    const worker = await delegateBriefed(tend, ctx, "background", frictionBrief(scope, workersId), `Retrospective · ${asked.title} friction`)
     const id = `friction-${requestId}`
-    await tend.grants.mint({ sessionId: worker.id, for: "user", resources: ["@action"], operations: replacementOperations, epoch: `retrospect-${requestId}` })
+    await tend.grants.mint({ sessionId: worker.id, for: "user", resources: ["@action"], operations: replacementOperations, epoch: grantEpochOf(requestId) })
     const at = now()
-    await save({ runs: [{ id, at, session: worker.id, report: null, discarded: [], discussions: {}, subjects: {}, scope, improvements: [] }, ...(await load()).runs] })
+    await save({ runs: [{ id, at, session: worker.id, report: null, discarded: [], discussions: {}, subjects: {}, scope, improvements: [], isArchived: false }, ...(await load()).runs] })
     return id
   }
 
-  /** Each retrospect request waiting here is run and answered with its run, or refused saying why — only Day asks, on Brian's Take; any other kind is refused. Answers the sessions it spawned, which this pass's props cannot know yet. */
+  /** Brian's undo of the Take that asked a run (2026-10-01): its worker stopped and its grant revoked, the run archived — the same answer again for a run already archived. */
+  const stop = async (tend: RetrospectiveTend, requestId: string): Promise<string> => {
+    const standing = await load()
+    const target = runOfRequest(standing, requestId)
+    if (target === null) throw new Error(`No retrospective was started for ${requestId}.`)
+    if (target.isArchived) return target.id
+    await quietly(tend.sessions.archive(target.session))
+    await quietly(tend.grants.revoke({ sessionId: target.session, epoch: grantEpochOf(requestId) }))
+    await save(withRun(standing, target, { isArchived: true }))
+    return target.id
+  }
+
+  /** Each retrospect request waiting here is run and answered with its run, each stop-retrospect stops one, or either is refused saying why — only Day asks, on Brian's Take and his undo of it; any other kind is refused. Answers the sessions it spawned, which this pass's props cannot know yet. */
   const hearRequests = async (tend: RetrospectiveTend, ctx: StationProps): Promise<string[]> => {
     const pass: RequestPass = { tend, ctx }
     const dayId = profile.state.contextId("day")
@@ -178,7 +191,10 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     for (const request of waiting) {
       if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerRetrospect(request, { asker: dayId }, (id, asked) => retrospect(tend, ctx, id, asked)))
     }
-    await quietly(refuseUnread(pass, [RETROSPECT], "Retrospective"))
+    for (const request of requestsOf(pass, contextId, STOP_RETROSPECT).filter((each) => each.outcome.state === "pending")) {
+      if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerStopRetrospect(request, { asker: dayId }, (requestId) => stop(tend, requestId)))
+    }
+    await quietly(refuseUnread(pass, [RETROSPECT, STOP_RETROSPECT], "Retrospective"))
     return (await load()).runs.map((each) => each.session).filter((session) => !before.has(session))
   }
 

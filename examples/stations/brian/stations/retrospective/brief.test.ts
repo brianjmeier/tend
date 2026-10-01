@@ -94,6 +94,7 @@ const run: Run = {
   subjects: { "#5190": "https://github.com/acme/repo/pull/5190" },
   scope: null,
   improvements: [],
+  isArchived: false,
 }
 
 describe("the discussion's brief", () => {

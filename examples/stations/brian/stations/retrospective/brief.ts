@@ -105,7 +105,7 @@ const evidenceOf = (record: FrictionRecord): string => (record.evidence.length =
 export const frictionLine = (record: FrictionRecord): string => `- ${record.id} · ${dayWordOf(record.at)} · ${record.flow}${stepOf(record)} · ${record.what} · why: ${record.why}${evidenceOf(record)}`
 
 const scopeLines = (scope: Scope): string[] => [
-  `The station: ${scope.station}. Why the retrospective was asked: ${scope.why}`,
+  `The station: ${scope.title} (${scope.station}). Why the retrospective was asked: ${scope.why}`,
   `Its friction records — what the agents in its flows noticed was awkward or went wrong, by their own judgment, with the facts the station held as evidence:`,
   ...scope.records.map(frictionLine),
 ]
@@ -115,7 +115,7 @@ const FRICTION_CONTRACT = "When you are done, file `actions.retrospective.report
 /** The friction run's goal: the station's records, read as evidence, grouped into findings; its own code read through a draft, and the changes that would remove the friction staged behind the person's Allow. */
 export const frictionBrief = (scope: Scope, workersId: string): string =>
   [
-    `Retrospective on ${scope.station}'s friction`,
+    `Retrospective on ${scope.title}'s friction`,
     "",
     ...scopeLines(scope),
     "",

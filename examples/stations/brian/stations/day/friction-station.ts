@@ -1,8 +1,8 @@
-// friction-station.ts — DAY-06 as Day's station runs it: the rows drawn each draw, an agent's noted friction, the assistant's proposed retrospective, Brian's Take and Drop, the Retrospective's answers heard and forgotten, an ask the daemon lost opened again, and the sessions of the friction runs whose staged changes wait on Brian's Allow. context.ts wires these in; the decisions are friction.ts's. Imports friction, friction-store, lib/*.
+// friction-station.ts — DAY-06 as Day's station runs it: the rows drawn each draw, an agent's noted friction, the assistant's proposed retrospective, Brian's Take and Drop, his undo of a Take asking the Retrospective to stop the run, the Retrospective's answers heard and forgotten, an ask the daemon lost opened again, and the sessions of the friction runs whose staged changes wait on Brian's Allow. context.ts wires these in; the decisions are friction.ts's. Imports friction, friction-store, lib/*.
 
-import { RETROSPECT, type FrictionEvidence, type FrictionRecord, type Retrospects } from "./lib/friction"
+import { RETROSPECT, STOP_RETROSPECT, type FrictionEvidence, type FrictionRecord, type Retrospects } from "./lib/friction"
 import type { RequestPass } from "./lib/request-pass"
-import { dropRetrospective, frictionProseOf, frictionRowsOf, heardRetrospects, noteFriction, proposeRetrospective, reopeningsOf, takeRetrospective, type FrictionBook, type NoteInput } from "./friction"
+import { dropRetrospective, frictionProseOf, frictionRowsOf, heardRetrospects, heardStops, noteFriction, proposeRetrospective, reopeningsOf, stopOpeningsOf, stopRetrospective, takeRetrospective, type FrictionBook, type NoteInput } from "./friction"
 import { frictionStore } from "./friction-store"
 import type { Raw } from "./needs-you"
 import type { DrawnNeedStation, Hop } from "./presentation"
@@ -64,15 +64,26 @@ export const dayFriction = (world: FrictionWorld) => {
     return id
   }
 
-  /** Brian's Take: saved as asked first, so a request that fails to open is opened again on the next tick. */
-  const take = async (requests: Opener, id: string): Promise<{ asked: string }> => {
+  /** Brian's Take: saved as asked first, so a request that fails to open is opened again on the next tick. Answers the station's title, for the act his undo walks back. */
+  const take = async (requests: Opener, id: string): Promise<{ asked: string; title: string }> => {
     const opening = await changing((book) => {
-      const taken = takeRetrospective(book, id, world.now())
+      const taken = takeRetrospective(book, id, world.now(), titleOf)
       return { book: taken.book, result: taken.opening }
     })
     await requests.open({ to: world.ids.retrospective, ...opening })
-    await world.log(`Asked the Retrospective about ${titleOf(opening.input.station)}'s friction`)
-    return { asked: opening.id }
+    await world.log(`Asked the Retrospective about ${opening.input.title}'s friction`)
+    return { asked: opening.id, title: opening.input.title }
+  }
+
+  /** Brian's confirmed undo of a Take (2026-10-01): saved as stopping first; the run asked to stop once it is known — now, or on the tick that hears it. */
+  const stop = async (requests: Opener, id: string): Promise<void> => {
+    const stopping = await changing((book) => {
+      const stopped = stopRetrospective(book, id)
+      const isStopping = stopped.book !== book
+      return { book: stopped.book, result: { opening: stopped.opening, isStopping, station: book.proposals.find((proposal) => proposal.id === id)?.station ?? "" } }
+    })
+    if (stopping.opening !== null) await requests.open({ to: world.ids.retrospective, ...stopping.opening })
+    if (stopping.isStopping) await world.log(`Asked the Retrospective to stop its run on ${titleOf(stopping.station)}`)
   }
 
   const drop = async (id: string): Promise<{ dropped: string }> => {
@@ -81,17 +92,21 @@ export const dayFriction = (world: FrictionWorld) => {
     return { dropped: id }
   }
 
-  /** One tick: the Retrospective's answers read in, logged and forgotten; an ask the daemon no longer holds opened again. */
+  /** One tick: the Retrospective's answers to the Takes and their stops read in, logged and forgotten; an ask the daemon no longer holds, or a stop due, opened. */
   const tick = async (pass: RequestPass): Promise<void> => {
-    const asked = pass.ctx.asked.filter((request) => request.to === world.ids.retrospective && request.kind === RETROSPECT)
+    const toRetrospective = pass.ctx.asked.filter((request) => request.to === world.ids.retrospective)
+    const asked = toRetrospective.filter((request) => request.kind === RETROSPECT)
+    const stops = toRetrospective.filter((request) => request.kind === STOP_RETROSPECT)
     const heard = await changing((book) => {
       const read = heardRetrospects(book, new Map(asked.map((request) => [request.id, request.outcome])), titleOf)
-      return { book: read.book, result: read }
+      const stopped = heardStops(read.book, new Map(stops.map((request) => [request.id, request.outcome])), titleOf)
+      return { book: stopped.book, result: { book: stopped.book, heard: [...read.heard, ...stopped.heard], lines: [...read.lines, ...stopped.lines] } }
     })
     for (const words of heard.lines) await world.log(words)
     for (const id of heard.heard) await pass.tend.requests.forget({ id })
-    const held = new Set(asked.map((request) => request.id))
-    for (const opening of reopeningsOf(heard.book, held)) await pass.tend.requests.open({ to: world.ids.retrospective, ...opening })
+    const held = new Set(toRetrospective.map((request) => request.id))
+    for (const opening of reopeningsOf(heard.book, held, titleOf)) await pass.tend.requests.open({ to: world.ids.retrospective, ...opening })
+    for (const opening of stopOpeningsOf(heard.book, held)) await pass.tend.requests.open({ to: world.ids.retrospective, ...opening })
   }
 
   const prose = async (): Promise<string[]> => frictionProseOf(await store.read())
@@ -99,5 +114,5 @@ export const dayFriction = (world: FrictionWorld) => {
   /** The worker sessions of the friction runs the Retrospective holds: a change one of them stages waits on Brian's Allow under the station it changes. */
   const runSessions = async (): Promise<ReadonlySet<string>> => new Set((await world.retrospects()).runs.map((run) => run.session))
 
-  return { rows, note, propose, take, drop, tick, prose, runSessions }
+  return { rows, note, propose, take, stop, drop, tick, prose, runSessions }
 }

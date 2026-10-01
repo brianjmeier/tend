@@ -1636,6 +1636,18 @@ describe("⌘Z and ⌘⇧Z", () => {
     expect(dispatched).toEqual([{ action: "undo", input: {} }, { action: "redo", input: {} }, { action: "redo", input: {} }])
   })
 
+  test("an undo that asks first — a retrospective's Take — undoes only once Brian confirms, saying so to the daemon; Cancel asks nothing", async () => {
+    const { view, dispatched } = mount({ ...draw, corner: { ...moved, words: "Take · retrospective on Workers" }, undoAsks: "Undo the retrospective on Workers? The Retrospective stops its worker and archives the run." })
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true })
+    fireEvent.click(within(await view.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull())
+    expect(dispatched).toEqual([])
+    fireEvent.click(view.getByRole("button", { name: "Undo" }))
+    expect(within(await view.findByRole("alertdialog")).getByText("Undo the retrospective on Workers? The Retrospective stops its worker and archives the run.")).toBeTruthy()
+    fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(dispatched).toEqual([{ action: "undo", input: { confirmed: true } }]))
+  })
+
   test("in a field, ⌘Z is the field's own: the name being typed, a north being written", () => {
     const { view, dispatched } = mount(draw)
     fireEvent.click(q(view, '[data-lane-head="planned"] button[aria-label="Cut a block"]'))

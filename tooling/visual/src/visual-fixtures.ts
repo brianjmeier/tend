@@ -2037,7 +2037,7 @@ const retrospectiveDraw: RetrospectiveDraw = {
         { id: "friction-rp-tidy:f1", question: 8, subject: "Tidy · rename", what: "A rename is refused when the folder's name differs only in case", since: "fr-7: refused once", severity: "low", discussion: null },
       ],
       edits: [], facts: [{ tags: ["tend", "workers", "tidy"], sentence: "Workers applies a tidy's folder steps in the order given, so a new folder must come before the files filed into it." }],
-      friction: { station: "workers", why: "Filing into a new folder took two tidies twice this week", records: 3,
+      friction: { station: "workers", title: "Workers", why: "Filing into a new folder took two tidies twice this week", records: 3,
         improvements: [{ askId: "ask:fold", contextId: "workers", subject: "File into a folder made in the same tidy", why: "Answers finding 1: tidy-requests applies newFolder steps before file steps. Workers' tidy tests pass, one added." }] },
     },
     { id: "run-2026-09-15T10:00:00.000Z", at: "2026-09-15T10:00:00.000Z", session: "retro-landing", state: "reported", findings: [], edits: [], facts: [] },

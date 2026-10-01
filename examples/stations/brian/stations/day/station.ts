@@ -1,11 +1,11 @@
-// station.ts — Day's Tend boundary. DAY-05 (ADR 2026-10-01, one action seam): every press of Day's page is an agent-callable action, What the assistant may do picks which other stations' actions the assistant holds under one reviewed reach grant — an unticked one is its proposal, which Brian's Take presses as his own on the page — and the assistant works in the main checkout and stages station changes behind his Allow. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s. DAY-06: the agents in Day's flows note friction by their own judgment, Day's facts attached as evidence; the assistant may propose a retrospective on one station's friction, which Brian takes into a `retrospect` request to the Retrospective; any of them may stage a fix behind Brian's Allow, and what the Retrospective found stands under the station it is about.
+// station.ts — Day's Tend boundary. DAY-05 (ADR 2026-10-01, one action seam): every press of Day's page is an agent-callable action, What the assistant may do picks which other stations' actions the assistant holds under one reviewed reach grant — an unticked one is its proposal, which Brian's Take presses as his own on the page — and the assistant works in the main checkout and stages station changes behind his Allow. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s. DAY-06: the agents in Day's flows note friction by their own judgment, Day's facts attached as evidence; the assistant may propose a retrospective on one station's friction, which Brian takes into a `retrospect` request to the Retrospective — his undo of that Take, confirmed first, asks it to stop the run and archive it; any of them may stage a fix behind Brian's Allow, and what the Retrospective found stands under the station it is about.
 
 import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type StationActionListing, type Tend } from "tend"
 
-import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, noteFrictionInput, proposeRetrospectiveInput, retrospectiveInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
+import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, noteFrictionInput, proposeRetrospectiveInput, retrospectiveInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput, undoStepInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
 import { asksRecord } from "./lib/asks-record"
@@ -82,7 +82,7 @@ import { DAY_CORE_SETTINGS, type DaySettings } from "./settings"
 import { askStart, delegationOf, heardStarts, refusedAgain, type StartAsk } from "./start"
 import { createDayStore } from "./store"
 import { isPlanningDay, planningClockOf, type Instant, type PlanningDay } from "./time"
-import { outboundOf, refusedStep, stepOf, steppedState, NO_STEP, type Direction, type Outbound, type Step } from "./undo"
+import { acted, isRetrospectRedone, outboundOf, refusedStep, retrospectsUndoneBy, stepOf, steppedState, NO_STEP, type Direction, type Outbound, type RetrospectTake, type Step } from "./undo"
 import { isWrapUpDue, skipTonight, wrapUp } from "./wrap-up"
 import { readRefinement, refinementPath, type Refinement } from "./lib/refinement-items"
 import { PREPARE_PRESS, prepareRefinementInput } from "./refinement"
@@ -687,7 +687,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const hearStarts = (pass: RequestPass) => inTurn(async () => {
     const state = await store.load()
     const items = await names.read()
-    const heard = heardStarts(state, delegated.standing(pass, []), (block, start) => againDelegationOf(state.night, start.requestId, delegationOf(block, items, state.norths, repositories, state.goals)), now())
+    const heard = heardStarts(state, delegated.standing(pass, []), (block, start) => againDelegationOf(state.night, start.requestId, delegationOf(block, items, state.norths, repositories, state.goals, dayId)), now())
     if (heard.state !== state) await store.save(heard.state)
     for (const id of heard.answered) await delegated.forget(pass, id)
     for (const request of heard.again) {
@@ -747,7 +747,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await drawn(tend)
     return {}
   }
-  const startWorker = (tend: Tend<DayDraw>, ctx: ActionProps, id: string): Promise<Record<string, never>> => inTurn(async () => askWorkers(tend, ctx, askStart(await store.load(), id, await names.read(), repositories, now())))
+  const startWorker = (tend: Tend<DayDraw>, ctx: ActionProps, id: string): Promise<Record<string, never>> => inTurn(async () => askWorkers(tend, ctx, askStart(await store.load(), id, await names.read(), repositories, now(), dayId)))
   const endingNight = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], by: NightEnd): Promise<Record<string, never>> =>
     inTurn(async () => store.save(endNight(await store.load(), now(), by))).then(async () => {
       await doubles.handOver(tend, sessions)
@@ -769,7 +769,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const state = await store.load()
     if (!isNightOn(state.night)) return
     const ports = await eligibility()
-    const started = nightStartsOf(state, { ...ports, delegation: (block) => delegationOf(block, ports.items, state.norths, repositories, state.goals), newId }, now())
+    const started = nightStartsOf(state, { ...ports, delegation: (block) => delegationOf(block, ports.items, state.norths, repositories, state.goals, dayId), newId }, now())
     if (started.state === state) return
     await saveWithCalendar(pass.tend, started.state, started.cut.map((block) => ({ kind: "blockCut", block })), now())
     for (const request of started.requests) await quietly(delegated.open(pass, request.id, request.delegation))
@@ -831,6 +831,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const { specs, tonight } = walked.entry
     if (walked.direction === "redo" && specs !== undefined && specs.after.length > 0) return "A spec is not filed again by redo: take it again from Needs you."
     if (walked.direction === "redo" && (walked.entry.unblocks?.after.length ?? 0) > 0) return "A blocker is not removed again by redo: ask again from its row."
+    if (isRetrospectRedone(walked)) return "A retrospective is not asked again by redo: the assistant may propose it again."
     if (walked.direction === "undo" && tonight !== undefined && tonight.after.some((item) => isStartedTonight(state.night, keyOf(item.ref)))) return STARTED_TONIGHT
     return ""
   }
@@ -844,11 +845,19 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const openings = unblockOpeningsOf(await store.load()).filter((opening) => !asked.some((request) => request.id === opening.id))
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }
-  const step = (tend: Tend<DayDraw>, direction: Direction): Promise<Record<string, never>> => inTurn(async () => {
+  /** A step walked, and — Brian, 2026-10-01 — each retrospective whose Take it took back asked to stop once the step landed, outside the store's turn since that ask logs. */
+  const step = async (tend: Tend<DayDraw>, direction: Direction, isConfirmed = false): Promise<Record<string, never>> => {
+    const undone = await walkStep(tend, direction, isConfirmed)
+    for (const take of undone) await friction.stop(tend.requests, take.id)
+    if (undone.length > 0) await drawn(tend)
+    return {}
+  }
+  const walkStep = (tend: Tend<DayDraw>, direction: Direction, isConfirmed: boolean): Promise<RetrospectTake[]> => inTurn(async () => {
     await drainCalendar(tend)
     const state = await store.load()
     const walked = stepOf(state.undo, direction)
-    if (walked === NO_STEP) return {}
+    if (walked === NO_STEP) return []
+    if (retrospectsUndoneBy(walked).length > 0 && !isConfirmed) throw new Error("Undoing this Take stops the Retrospective's run: confirm it.")
     const at = now()
     const outside = outsideRefusalOf(state, walked)
     if (outside !== "") {
@@ -866,7 +875,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (walked.entry.specs !== undefined) await openWithdraws(tend, [])
     if (walked.entry.unblocks !== undefined) await openUnblocks(tend, [])
     await drawn(tend)
-    return {}
+    return (await store.load()).undo.position === walked.position ? retrospectsUndoneBy(walked) : []
   })
   let openingReport = true
   const scheduledReports = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
@@ -1536,7 +1545,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof rowInput>, ctx) => inTurn(async () => {
           const at = now()
           const planned = planRow(await store.load(), input.id, railOf(clock, clock.dayOf(at), settings.hours), clock, at)
-          return askWorkers(tend, ctx, askStart(planned.state, input.id, await names.read(), repositories, at), planned.cut)
+          return askWorkers(tend, ctx, askStart(planned.state, input.id, await names.read(), repositories, at, dayId), planned.cut)
         }),
       },
       backBurner: {
@@ -1662,9 +1671,9 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof removeBlockerInput>) => taking(tend, (state, at) => unblockTaken(state, { key: input.id, blockedBy: input.blockedBy }, at)),
       },
       undo: {
-        description: calendarWritable ? "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it." : "Walk the local Day edit history back one act; calendars are read-only.",
-        input: {}, title: "Undo", access: "user", delegable: true,
-        run: (tend) => step(tend, "undo"),
+        description: `${calendarWritable ? "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it." : "Walk the local Day edit history back one act; calendars are read-only."} Taking back a retrospective's Take stops the Retrospective's run, so it needs confirmed: true, once Brian said yes.`,
+        input: undoStepInput, title: "Undo", access: "user", delegable: true,
+        run: (tend, input: InferActionInput<typeof undoStepInput>) => step(tend, "undo", input.confirmed === true),
       },
       showLogDay: {
         description: "Return one planning day of the log to this viewer without moving another viewer's page or changing the shared Day draw.",
@@ -1939,12 +1948,13 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       takeRetrospective: {
-        description: "Take a proposed retrospective: Day asks the Retrospective to run on that station's friction records; its findings and the improvements it stages come back under the station's group in Needs you, each improvement landing only on your Allow.",
+        description: "Take a proposed retrospective: Day asks the Retrospective to run on that station's friction records; its findings and the improvements it stages come back under the station's group in Needs you, each improvement landing only on your Allow. An act: Undo, confirmed first, asks the Retrospective to stop the run and archive it.",
         input: retrospectiveInput, title: "Take a retrospective", access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof retrospectiveInput>) => {
-          const asked = await friction.take(tend.requests, input.id)
+          const { asked, title } = await friction.take(tend.requests, input.id)
+          await changing((state) => acted(state, state, { what: `Take · retrospective on ${title}`, before: [], after: [], retrospects: { before: [], after: [{ id: asked, title }] } }, now()))
           await drawn(tend)
-          return asked
+          return { asked }
         },
       },
       dropRetrospective: {

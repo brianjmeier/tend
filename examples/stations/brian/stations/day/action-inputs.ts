@@ -342,3 +342,8 @@ export const allowAssistantInput = {
   operation: { type: "string", description: "The action, by its operation: actions.<station>.<action>." },
   isAllowed: { type: "boolean", description: "True lets the assistant call it directly; false leaves it a proposal." },
 } as const
+
+/** Brian, 2026-10-01: an undo that takes back a retrospective's Take is confirmed first. */
+export const undoStepInput = {
+  confirmed: { type: "boolean", optional: true, description: "True once Brian confirmed an undo that asks first: one that takes back a retrospective's Take, stopping the Retrospective's run and archiving it." },
+} as const

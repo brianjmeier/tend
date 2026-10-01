@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, Icon, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime, useScreen } from "tend/kit";
+import { Confirm, ContextMenu, controlKey, type Controls, cx, HourRail, Icon, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime, useScreen } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
 import { countWord } from "./lib/text";
@@ -114,6 +114,9 @@ function Matches({ matches, selected, onSelect }: { readonly matches: readonly D
 const IN_A_FIELD = "input, textarea, [contenteditable='true'], [contenteditable='']";
 
 const isInAField = (event: KeyboardEvent): boolean => event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
+
+/** What the page asks before the next undo (Brian, 2026-10-01: taking back a retrospective's Take); empty when it asks nothing. */
+const undoAsksOf = (draw: DayDrawLike | null): string => (draw === null || draw.undoAsks === undefined ? "" : draw.undoAsks);
 
 /** The step a key asks for: ⌘Z undo, ⌘⇧Z redo (ctrl off a Mac); none for any other key, or in a field. */
 const historyStepOf = (event: KeyboardEvent): string => {
@@ -1315,6 +1318,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const arranging = controls.state("arrange");
 	const undoing = controls.state("undo");
 	const redoing = controls.state("redo");
+	const [undoAsking, setUndoAsking] = useState("");
 	const walk = (action: string) => {
 		if (action === "calendars") return openCalendars();
 		if (action === "showHandovers") {
@@ -1325,7 +1329,13 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			setLogOpenRequest((count) => count + 1);
 			return requestAnimationFrame(() => page.current?.querySelector("[data-log]")?.scrollIntoView({ block: "nearest" }));
 		}
+		const asks = action === "undo" ? undoAsksOf(draw) : "";
+		if (asks !== "") return setUndoAsking(asks);
 		return controls.run(action, action, {});
+	};
+	const confirmUndo = () => {
+		setUndoAsking("");
+		void controls.run("undo", "undo", { confirmed: true });
 	};
 	usePageKeys(page, historyStepOf, walk);
 	usePageKeys(page, wrapUpKeyOf, (action) => {
@@ -1573,6 +1583,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				<p data-legend="" className="mt-3 px-3 font-mono text-fact text-faint phone:hidden">{LEGEND}</p>
 			</div>
 			<Corner corner={draw.corner} walk={walk} />
+			{undoAsking === "" ? null : <Confirm title={undoAsking} verb="Undo" onConfirm={confirmUndo} onCancel={() => setUndoAsking("")} />}
 			{pressed === null ? null : <ContextMenu items={menuOf(pressed)} at={pressed.at} label={`More on ${pressed.id}`} onClose={() => setPressed(null)} />}
 			{choosing === null ? null : <ContextMenu items={optionsOf(choosing)} at={choosing.at} label={choosing.label} onClose={() => setChoosing(null)} />}
 			<ContextMenu items={stationMenuOf(draw.wrapUp.menu, settings !== undefined, () => setIsConfiguring(true), walk)} at={bandAt} label="More on Wrap up" onClose={() => setBandAt(null)} />

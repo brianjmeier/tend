@@ -817,8 +817,20 @@ picks per agent. Built on the [one action seam](2026-10-01-one-action-seam.md).
    proposes one (`proposeRetrospective {station, records, why}`), on one
    station's records — Day's own or another station's it watched. It waits
    in that station's group; Brian's `takeRetrospective` opens a
-   `retrospect {station, records, why}` request to the Retrospective, which
+   `retrospect {station, title, records, why}` request to the Retrospective, which
    accepts it from Day only, runs a worker on those records and that
    station's code, and stages its improvements through the same replacement
    route. Its findings come back under the station's group through the
    Retrospective's published `retrospects.json`.
+4. **Brian's answers on #457 (2026-10-01).** A Take is an act on Day's undo
+   stack: its undo asks Brian to confirm (the undo action's `confirmed`, the
+   page's question from the draw's `undoAsks`), then opens a
+   `stop-retrospect {request}` request — once the run is known — and the
+   Retrospective, accepting it from Day only, archives the run's worker,
+   revokes its grant and archives the run (off its page, out of
+   `retrospects.json`). Redo never asks again. A double's staged fix does not
+   pass its checker: Brian's Allow is the review. A finding with no proposed
+   fix stays a Needs you row; the Log is for what he may look for, not what
+   he needs to know. A friction run is labelled with the station's title,
+   carried in the request. Every Worker Day starts — a block's, a night's —
+   is briefed to note friction through Day's verbs.

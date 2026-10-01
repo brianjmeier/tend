@@ -5,7 +5,7 @@ import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { decodeFrictionRecord, type FrictionRecord } from "./lib/friction"
 import { NO_FRICTION, type FrictionBook, type RetroProposal } from "./friction"
 
-const STATES: readonly RetroProposal["state"][] = ["proposed", "asked", "accepted", "refused"]
+const STATES: readonly RetroProposal["state"][] = ["proposed", "asked", "accepted", "refused", "stopping"]
 const LINE_AT_MOST = 1000
 
 const isInstant = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0

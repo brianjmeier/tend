@@ -1,4 +1,4 @@
-// undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block, every row of Later and every back-burner stamp the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. A Take outside the blocks undoes too: a Goal put back as it stood, a thing taken off tonight's list, a spec Backlog is asked to withdraw — which no redo files again —, a blocker Backlog is asked to put back. Types from block, focus, goal, later, memory, night, time and unblock. Imports log, spec. No Tend import; nothing here reaches node.
+// undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block, every row of Later and every back-burner stamp the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. A Take outside the blocks undoes too: a Goal put back as it stood, a thing taken off tonight's list, a spec Backlog is asked to withdraw — which no redo files again —, a blocker Backlog is asked to put back, a retrospective the Retrospective is asked to stop and archive — asked first, and never asked again by redo (Brian, 2026-10-01). Types from block, focus, goal, later, memory, night, time and unblock. Imports log, spec. No Tend import; nothing here reaches node.
 
 import type { Block, BlockName } from "./block"
 import type { AfkWindow } from "./afk"
@@ -15,11 +15,13 @@ import type { Instant, PlanningDay } from "./time"
 
 /** What an act did to one collection: each thing it touched as it stood before and as it stood after — absent from one side, it was added or taken away. */
 export type Sides<T> = { before: T[]; after: T[] }
+/** A retrospective's Take, by the proposal it took (friction.ts), and the title of the station it is on. */
+export type RetrospectTake = { id: string; title: string }
 /** One act: the words the corner names it by, every block it touched before and after, every row of Later, every back-burner stamp, and — for a Take — the assistant's proposal it took (ruling 13), and what a Take outside the day's blocks touched (needs-you rulings: every Take undoes): a Goal as it stood, a thing on tonight's list, a spec asked of Backlog. */
 export type RuleStamp = { rule: string; day: PlanningDay }
-export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow>; proposals?: Sides<DayProposal>; goals?: Sides<Goal>; tonight?: Sides<TonightItem>; specs?: Sides<SpecAsk>; unblocks?: Sides<UnblockAsk> }
+export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow>; proposals?: Sides<DayProposal>; goals?: Sides<Goal>; tonight?: Sides<TonightItem>; specs?: Sides<SpecAsk>; unblocks?: Sides<UnblockAsk>; retrospects?: Sides<RetrospectTake> }
 /** An act as its author hands it over: the collections it left alone may go unsaid. */
-export type Act = { what: string; before: Block[]; after: Block[]; later?: Sides<LaterRow>; focus?: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow>; goals?: Sides<Goal>; tonight?: Sides<TonightItem>; specs?: Sides<SpecAsk>; unblocks?: Sides<UnblockAsk> }
+export type Act = { what: string; before: Block[]; after: Block[]; later?: Sides<LaterRow>; focus?: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow>; goals?: Sides<Goal>; tonight?: Sides<TonightItem>; specs?: Sides<SpecAsk>; unblocks?: Sides<UnblockAsk>; retrospects?: Sides<RetrospectTake> }
 
 export const LATER_UNTOUCHED: Sides<LaterRow> = { before: [], after: [] }
 export const FOCUS_UNTOUCHED: Sides<FocusStamp> = { before: [], after: [] }
@@ -50,7 +52,7 @@ const entryOf = (act: Act): Entry => ({
   what: act.what, before: act.before, after: act.after, later: act.later ?? LATER_UNTOUCHED, focus: act.focus ?? FOCUS_UNTOUCHED,
   ...(act.rules === undefined ? {} : { rules: act.rules }), ...(act.afk === undefined ? {} : { afk: act.afk }),
   ...(act.goals === undefined ? {} : { goals: act.goals }), ...(act.tonight === undefined ? {} : { tonight: act.tonight }), ...(act.specs === undefined ? {} : { specs: act.specs }),
-  ...(act.unblocks === undefined ? {} : { unblocks: act.unblocks }),
+  ...(act.unblocks === undefined ? {} : { unblocks: act.unblocks }), ...(act.retrospects === undefined ? {} : { retrospects: act.retrospects }),
 })
 
 /** The day after an act, its entry pushed at the position: everything ahead of the position dropped, the oldest entry past the height fallen off. */
@@ -237,6 +239,7 @@ export const squashedLast = (state: State, count: number, what: string): State =
     ...(taken.some((each) => each.tonight !== undefined) ? { tonight: mergedSides(taken.map((each) => each.tonight ?? { before: [], after: [] }), tonightKeyOf) } : {}),
     ...(taken.some((each) => each.specs !== undefined) ? { specs: mergedSides(taken.map((each) => each.specs ?? { before: [], after: [] }), byId) } : {}),
     ...(taken.some((each) => each.unblocks !== undefined) ? { unblocks: mergedSides(taken.map((each) => each.unblocks ?? { before: [], after: [] }), byId) } : {}),
+    ...(taken.some((each) => each.retrospects !== undefined) ? { retrospects: mergedSides(taken.map((each) => each.retrospects ?? { before: [], after: [] }), byId) } : {}),
   }
   const entries = [...state.undo.entries.slice(0, end - taken.length), entry]
   return { ...state, undo: { entries, position: entries.length, last: { ...state.undo.last, what, ids: idsOf(entry) } } }
@@ -250,3 +253,17 @@ export const withTakenProposal = (state: State, proposal: DayProposal): State =>
   const taken: Entry = { ...entry, proposals: { before: [proposal], after: [] } }
   return { ...state, undo: { ...state.undo, entries: state.undo.entries.map((each, index) => (index === last ? taken : each)) } }
 }
+
+const NO_TAKES: Sides<RetrospectTake> = { before: [], after: [] }
+const takesOf = (entry: Entry): Sides<RetrospectTake> => entry.retrospects ?? NO_TAKES
+
+/** The retrospectives a step takes back: undoing a Take asks the Retrospective to stop the run and archive it (Brian, 2026-10-01). */
+export const retrospectsUndoneBy = (step: Step): RetrospectTake[] => (step.direction === "undo" ? takesOf(step.entry).after : [])
+
+/** Whether a step would ask a retrospective again: no redo does (Brian, 2026-10-01). */
+export const isRetrospectRedone = (step: Step): boolean => step.direction === "redo" && takesOf(step.entry).after.length > 0
+
+const questionOf = (take: RetrospectTake): string => `Undo the retrospective on ${take.title}? The Retrospective stops its worker and archives the run.`
+
+/** What the page asks before the next undo, when it would stop a retrospective's run; empty when undo asks nothing. */
+export const undoQuestionOf = (stack: UndoStack): string => retrospectsUndoneBy(stepOf(stack, "undo")).map(questionOf).join(" ")

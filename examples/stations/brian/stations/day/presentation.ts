@@ -300,6 +300,8 @@ export type DayDrawLike = {
   readonly workers: readonly DrawnWorker[]
   readonly wrapUp: DrawnWrapUp
   readonly corner: DrawnCorner
+  /** What the page asks before the next undo — one that stops a retrospective's run (Brian, 2026-10-01) —; empty, or absent on a draw from before, when undo asks nothing. */
+  readonly undoAsks?: string
   readonly log: DrawnLog
   /** Absent on a draw from before the assistant (Q1). */
   readonly assistant?: DrawnAssistant

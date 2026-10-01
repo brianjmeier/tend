@@ -42,7 +42,7 @@ const day: State = { ...EMPTY_STATE, blocks: [WIRE], later: [IDEA, FOLD] }
 const running: WorkerStart = { state: "started", requestId: "start-b-wire-1", slot: "slot-1", sessionId: "w-1", via: "delegate", block: "b-wire", at: at("14:00") }
 
 let ids = 0
-const briefing = (state: State): Briefing => ({ ...PORTS, delegation: (each) => delegationOf(each, ITEMS, state.norths, PORTS.repositories, state.goals), newId: () => `b-night-${(ids += 1)}` })
+const briefing = (state: State): Briefing => ({ ...PORTS, delegation: (each) => delegationOf(each, ITEMS, state.norths, PORTS.repositories, state.goals, "day"), newId: () => `b-night-${(ids += 1)}` })
 
 const REF = (kind: TonightRef["kind"], id: string): TonightRef => ({ kind, id })
 
@@ -151,7 +151,7 @@ describe("tonight's list", () => {
 describe("the refusal audit: what holds a thing back tonight is Brian's to decide, not a refusal", () => {
   const BLOCKED: Items = { ...ITEMS, items: [...ITEMS.items, { kind: "ticket", id: "t-13", key: "ONE-13", title: "Split the log", isDone: false, url: "", repository: "tend", spec: "specced", blockedBy: ["ONE-11"] }] }
   const ports: Eligibility = { ...PORTS, items: BLOCKED }
-  const blockedBriefing = (): Briefing => ({ ...ports, delegation: (each) => delegationOf(each, BLOCKED, [], ports.repositories, []), newId: () => "b-night-blocked" })
+  const blockedBriefing = (): Briefing => ({ ...ports, delegation: (each) => delegationOf(each, BLOCKED, [], ports.repositories, [], "day"), newId: () => "b-night-blocked" })
   const BARE = row({ id: "l-bare" })
   const SPLIT = REF("ticket", "t-13")
 
@@ -312,7 +312,7 @@ describe("Q7: Day starts every item at once, once per night", () => {
     const on = nightOn(listedAll())
     const started = nightStartsOf(on, briefing(on), at("21:00"))
     const request = started.requests[3]!
-    const plain = delegationOf(started.state.blocks.find((each) => each.id === "l-idea")!, ITEMS, [], PORTS.repositories, [])
+    const plain = delegationOf(started.state.blocks.find((each) => each.id === "l-idea")!, ITEMS, [], PORTS.repositories, [], "day")
     expect(againDelegationOf(started.state.night, request.id, plain)).toEqual(request.delegation)
     expect(againDelegationOf(started.state.night, "start-b-other-1", plain)).toBe(plain)
   })
@@ -450,7 +450,7 @@ describe("ruling 15 (2026-10-01): a new blocker after Run tonight anyway stops t
   test("its worker already running, the new blocker goes to the worker's double to judge; Day stops nothing itself", () => {
     const anyway = runTonightAnyway(addTonight(day, SPLIT, "", portsOf(["ONE-11"]), at("18:40")), "ticket:t-13", portsOf(["ONE-11"]), at("18:45"))
     const on = nightOn(anyway)
-    const started = nightStartsOf(on, { ...portsOf(["ONE-11"]), delegation: (each) => delegationOf(each, blockedBy(["ONE-11"]), [], PORTS.repositories, []), newId: () => "b-night-split" }, at("21:00")).state
+    const started = nightStartsOf(on, { ...portsOf(["ONE-11"]), delegation: (each) => delegationOf(each, blockedBy(["ONE-11"]), [], PORTS.repositories, [], "day"), newId: () => "b-night-split" }, at("21:00")).state
     const stamped: State = { ...started, starts: [...started.starts, { state: "started", requestId: started.night.started[0]!.requestId, slot: "slot-13", sessionId: "w-13", via: "delegate", block: started.night.started[0]!.block, at: at("21:02") }] }
     expect(runningNewBlockersOf(stamped, portsOf(["ONE-11"]))).toEqual([])
     expect(runningNewBlockersOf(stamped, portsOf(["ONE-11", "ONE-14"]))).toEqual([{ workerId: "w-13", slot: "slot-13", title: "Split the log", at: started.night.started[0]!.at, reason: "Newly blocked by ONE-14." }])

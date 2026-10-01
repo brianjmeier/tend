@@ -9,10 +9,10 @@ starts on its own until the prompt has been iterated on.
 
 DAY-06: it also runs on a station's **friction**. Day asks — only on
 Brian's Take of a retrospective its assistant proposed — through a
-`retrospect {station, records, why}` request (`lib/friction.ts`); only Day
+`retrospect {station, title, records, why}` request (`lib/friction.ts`); only Day
 may ask, any other asker or kind is refused saying why. Each request starts
-one background worker (`friction-<request id>`, `Retrospective · <station>
-friction`) briefed by `frictionBrief`: the records, read as evidence; the
+one background worker (`friction-<request id>`, `Retrospective · <title>
+friction`, the station's title as Day sent it) briefed by `frictionBrief`: the records, read as evidence; the
 station's own code read through a draft (`actions.workers.contextSource`);
 changes that would remove the friction staged with
 `actions.workers.replaceContext`, landing only on Brian's Allow. The worker
@@ -25,9 +25,12 @@ in an older one: a landing run, none); Run never speaks to a friction run.
 Every draw publishes the friction runs to `retrospects.json` beside the
 state (`lib/retrospects-file.ts`); Day places each finding, and each staged
 change, under the group of the station it is about in Needs you. On the
-page a friction run's line wears `Friction · <station>`, its detail shows
+page a friction run's line wears `Friction · <title>`, its detail shows
 why it was asked, its findings and one card per proposed improvement — no
-criteria edit.
+criteria edit. Brian's confirmed undo of the Take reaches here as
+`stop-retrospect {request}` — from Day only, like the ask —: the run's
+worker is archived, its grant revoked, and the run archived (`isArchived`),
+neither drawn nor published again.
 
 ```
 memory ← report · brief · view ← station

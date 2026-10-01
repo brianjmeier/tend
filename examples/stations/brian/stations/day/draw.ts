@@ -25,7 +25,7 @@ import { isStarting, startOf, type WorkerStart } from "./start"
 import { BACK_PRESS, EMPTY_CATCH_UP, LOG_FILTERS, NO_CORNER, NOT_DOUBLED, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCatchUp, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnGoalTarget, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTicket, NO_DRAWN_TICKET, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
-import { PAST, type Direction, type Last } from "./undo"
+import { PAST, undoQuestionOf, type Direction, type Last } from "./undo"
 import { isSkippedOn, isWrappedUpOn, SKIPPED_REASON, WRAPPED_UP, wrappedUpReasonOf, wrapUpLineOf } from "./wrap-up"
 
 const MINUTE = 60 * 1000
@@ -745,6 +745,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     }))],
     wrapUp: wrapUpDrawn(state, clock, now, { start, end }, evening),
     corner: escalationCorner(catchUp, landCornerOf(state, cornerOf(state.undo.last, now))),
+    undoAsks: undoQuestionOf(state.undo),
     log: logDrawn(state, clock, now, logDay, page, doubleLog, doubleDays),
   }
 }

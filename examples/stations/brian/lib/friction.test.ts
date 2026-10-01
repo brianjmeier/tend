@@ -9,7 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { answerRetrospect, decodeFrictionRecord, decodeRetrospect, decodeRetrospectAccepted, NO_RETROSPECTS, RETROSPECT_RECORDS_AT_MOST, type FrictionRecord } from "./friction";
+import { answerRetrospect, answerStopRetrospect, decodeFrictionRecord, decodeRetrospect, decodeRetrospectAccepted, decodeRetrospectStopped, NO_RETROSPECTS, RETROSPECT_RECORDS_AT_MOST, type FrictionRecord } from "./friction";
 import { publishRetrospects, readRetrospects } from "./retrospects-file";
 
 const RECORD: FrictionRecord = {
@@ -29,11 +29,12 @@ describe("a friction record", () => {
 });
 
 describe("the retrospect request", () => {
-	const asked = { station: "day", records: [RECORD], why: "Night refused two starts this week" };
+	const asked = { station: "day", title: "Day", records: [RECORD], why: "Night refused two starts this week" };
 	const fromDay = { id: "rq-1", from: { kind: "context", contextId: "day" }, input: asked } as const;
 
-	test("names one station, the records and why; a shape that is not one is none", () => {
+	test("names one station by its id and its title, the records and why; a shape that is not one is none", () => {
 		expect(decodeRetrospect(asked)).toEqual(asked);
+		expect(decodeRetrospect({ ...asked, title: "" })).toBeNull();
 		expect(decodeRetrospect({ ...asked, records: [] })).toBeNull();
 		expect(decodeRetrospect({ ...asked, records: Array.from({ length: RETROSPECT_RECORDS_AT_MOST + 1 }, () => RECORD) })).toBeNull();
 		expect(decodeRetrospect({ ...asked, why: "" })).toBeNull();
@@ -52,6 +53,26 @@ describe("the retrospect request", () => {
 	test("the answer reads back as one; anything else is none", () => {
 		expect(decodeRetrospectAccepted({ accepted: true, run: "run-1" })).toEqual({ accepted: true, run: "run-1" });
 		expect(decodeRetrospectAccepted({ accepted: true })).toBeNull();
+	});
+});
+
+describe("stopping a retrospective — Brian's undo of its Take", () => {
+	const fromDay = { id: "stop-rq-1", from: { kind: "context", contextId: "day" }, input: { request: "rq-1" } } as const;
+
+	test("the asker's stop names the retrospect request; the run stopped is the answer; a stranger's, a bad shape and the stopper's own refusal are refused saying why", async () => {
+		const stopped: string[] = [];
+		const stopper = async (request: string) => { stopped.push(request); return "friction-rq-1"; };
+		expect(await answerStopRetrospect(fromDay, { asker: "day" }, stopper)).toEqual({ result: { stopped: true, run: "friction-rq-1" } });
+		expect(stopped).toEqual(["rq-1"]);
+		expect(await answerStopRetrospect({ ...fromDay, from: { kind: "context", contextId: "prs" } }, { asker: "day" }, stopper)).toEqual({ refusal: "Only day stops a retrospective on friction, on Brian's undo there." });
+		expect(await answerStopRetrospect({ ...fromDay, input: {} }, { asker: "day" }, stopper)).toMatchObject({ refusal: expect.stringContaining("names the retrospect request") });
+		expect(await answerStopRetrospect(fromDay, { asker: "day" }, async () => { throw new Error("No run for rq-1."); })).toEqual({ refusal: "No run for rq-1." });
+		expect(stopped).toEqual(["rq-1"]);
+	});
+
+	test("the answer reads back as one; anything else is none", () => {
+		expect(decodeRetrospectStopped({ stopped: true, run: "friction-rq-1" })).toEqual({ stopped: true, run: "friction-rq-1" });
+		expect(decodeRetrospectStopped({ stopped: true })).toBeNull();
 	});
 });
 

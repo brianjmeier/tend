@@ -1,4 +1,4 @@
-// friction.ts — DAY-06 (Brian, 2026-10-01: Day and its flows improve themselves, with the Retrospective). A friction record is what an agent in a station's flow noticed was awkward or went wrong — its own judgment, never a rule: the station and flow, the step, what felt wrong and why, the facts the station already had that bear on it, and who noticed. A station asks the Retrospective to look at some of its records through a `retrospect` request (tend.requests) — `{station, records, why}` — only on Brian's Take; the Retrospective answers with the run it started, and publishes what each such run found and the improvements it proposed (staged behind Brian's Allow through the context-replacement route) for the asker to place in Needs you (the file is retrospects-file.ts). Also the words every agent in a flow is told of friction and of fixing it in the moment. Imports decode, errors, request-pass (types); nothing here reaches node.
+// friction.ts — DAY-06 (Brian, 2026-10-01: Day and its flows improve themselves, with the Retrospective). A friction record is what an agent in a station's flow noticed was awkward or went wrong — its own judgment, never a rule: the station and flow, the step, what felt wrong and why, the facts the station already had that bear on it, and who noticed. A station asks the Retrospective to look at some of its records through a `retrospect` request (tend.requests) — `{station, title, records, why}`, the station by its id and by the title runs are labelled with (Brian, 2026-10-01) — only on Brian's Take, and to stop the run it started through a `stop-retrospect` request on Brian's undo of that Take (Brian, 2026-10-01: the worker stopped, the run archived); the Retrospective answers with the run it started, and publishes what each such run found and the improvements it proposed (staged behind Brian's Allow through the context-replacement route) for the asker to place in Needs you (the file is retrospects-file.ts). Also the words every agent in a flow is told of friction and of fixing it in the moment. Imports decode, errors, request-pass (types); nothing here reaches node.
 
 import type { ContextRequest } from "tend";
 
@@ -49,14 +49,14 @@ export const fixBriefLineOf = (workersId: string): string =>
 
 export const RETROSPECT = "retrospect";
 
-export type Retrospect = { station: string; records: FrictionRecord[]; why: string };
+export type Retrospect = { station: string; title: string; records: FrictionRecord[]; why: string };
 export type RetrospectAccepted = { accepted: true; run: string };
 
 export const decodeRetrospect = (value: unknown): Retrospect | null => {
-	if (!isRecord(value) || !isLine(value.station) || !isProse(value.why) || !Array.isArray(value.records)) return null;
+	if (!isRecord(value) || !isLine(value.station) || !isLine(value.title) || !isProse(value.why) || !Array.isArray(value.records)) return null;
 	if (value.records.length === 0 || value.records.length > RETROSPECT_RECORDS_AT_MOST) return null;
 	const records = value.records.map(decodeFrictionRecord);
-	return records.every((record) => record !== null) ? { station: value.station, records: records as FrictionRecord[], why: value.why } : null;
+	return records.every((record) => record !== null) ? { station: value.station, title: value.title, records: records as FrictionRecord[], why: value.why } : null;
 };
 
 export const decodeRetrospectAccepted = (value: unknown): RetrospectAccepted | null =>
@@ -67,7 +67,7 @@ export type RetrospectPolicy = { asker: string };
 /** Starts the run asked under a request id — the same run again for the same id — and answers its id; it throws the words of a refusal. */
 export type RetrospectRunner = (id: string, asked: Retrospect) => Promise<string>;
 
-const SHAPE = `A retrospect request names one station, { station }, its friction records, { records } — 1 to ${RETROSPECT_RECORDS_AT_MOST}, each with its flow, step, what, why, evidence, by and at —, and { why } the retrospective is asked.`;
+const SHAPE = `A retrospect request names one station by its id, { station }, and by its title, { title }, its friction records, { records } — 1 to ${RETROSPECT_RECORDS_AT_MOST}, each with its flow, step, what, why, evidence, by and at —, and { why } the retrospective is asked.`;
 
 export const answerRetrospect = async (request: Pick<ContextRequest, "id" | "from" | "input">, policy: RetrospectPolicy, runner: RetrospectRunner): Promise<Answer<RetrospectAccepted>> => {
 	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: `Only ${policy.asker} asks for a retrospective on friction, on Brian's Take there.` };
@@ -75,6 +75,37 @@ export const answerRetrospect = async (request: Pick<ContextRequest, "id" | "fro
 	if (asked === null) return { refusal: SHAPE };
 	try {
 		return { result: { accepted: true, run: await runner(request.id, asked) } };
+	} catch (error) {
+		return { refusal: messageOf(error) };
+	}
+};
+
+/* ——— stopping a run: Brian's undo of the Take that asked it ——— */
+
+export const STOP_RETROSPECT = "stop-retrospect";
+
+export type StopRetrospect = { request: string };
+export type RetrospectStopped = { stopped: true; run: string };
+
+/** The stop's own request id, kept by the retrospect request it stops. */
+export const stopRequestOf = (request: string): string => `stop-${request}`;
+
+export const decodeStopRetrospect = (value: unknown): StopRetrospect | null => (isRecord(value) && isLine(value.request) ? { request: value.request } : null);
+
+export const decodeRetrospectStopped = (value: unknown): RetrospectStopped | null =>
+	isRecord(value) && value.stopped === true && isLine(value.run) ? { stopped: true, run: value.run } : null;
+
+/** Stops the run a retrospect request started — its worker stopped, the run archived — and answers its id; it throws the words of a refusal. */
+export type RetrospectStopper = (request: string) => Promise<string>;
+
+const STOP_SHAPE = "A stop-retrospect request names the retrospect request whose run it stops, { request }.";
+
+export const answerStopRetrospect = async (request: Pick<ContextRequest, "id" | "from" | "input">, policy: RetrospectPolicy, stopper: RetrospectStopper): Promise<Answer<RetrospectStopped>> => {
+	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: `Only ${policy.asker} stops a retrospective on friction, on Brian's undo there.` };
+	const asked = decodeStopRetrospect(request.input);
+	if (asked === null) return { refusal: STOP_SHAPE };
+	try {
+		return { result: { stopped: true, run: await stopper(asked.request) } };
 	} catch (error) {
 		return { refusal: messageOf(error) };
 	}

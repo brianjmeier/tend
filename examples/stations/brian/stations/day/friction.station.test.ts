@@ -21,7 +21,7 @@ import { requestTestKit } from "tend/testing"
 import { ASSISTANT_REF_KIND } from "./assistant"
 import { createDayContext, type DayDraw, type DaySeams } from "./context"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
-import { NO_RETROSPECTS, RETROSPECT, type Retrospects } from "./lib/friction"
+import { NO_RETROSPECTS, RETROSPECT, STOP_RETROSPECT, type Retrospects } from "./lib/friction"
 import { NO_ITEMS } from "./lib/published-items"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { lineOf } from "./log"
@@ -127,12 +127,37 @@ test("only the assistant proposes a retrospective; it waits under the station's 
   expect(row).toMatchObject({ group: "Workers", title: "Run a retrospective on Workers?", word: "Friction", headline: "1 record · Tidy refused a folder twice this week", lead: { action: "takeRetrospective", label: "Take" } })
   await day.actions![row.lead!.action]!.run(tend, { id: row.target } as never, as({ kind: "user" }))
   const [asked] = requests.props("retrospective").requests
-  expect(asked).toMatchObject({ id: row.target, kind: RETROSPECT, input: { station: "workers", why: "Tidy refused a folder twice this week", records: [{ id: noted, station: "workers", flow: "Tidy", by: "s-assistant" }] } })
+  expect(asked).toMatchObject({ id: row.target, kind: RETROSPECT, input: { station: "workers", title: "Workers", why: "Tidy refused a folder twice this week", records: [{ id: noted, station: "workers", flow: "Tidy", by: "s-assistant" }] } })
   expect(rowsOf(draws.at(-1)!).find((each) => each.id.startsWith("retro-proposal:"))).toBeUndefined()
   await requests.handle("retrospective").settle({ id: asked!.id, result: { accepted: true, run: "friction-1" } })
   await day.loop!.run(tend, tick(requests))
   expect(logOf(draws.at(-1)!)).toEqual(expect.arrayContaining(["Day proposed a retrospective on Workers", "Asked the Retrospective about Workers's friction", "Retrospective started on Workers's friction · friction-1"]))
   expect(requests.props("day").asked).toEqual([])
+})
+
+test("a Take undoes, asking first: undo asks the Retrospective to stop the run's worker and archive the run, logged; redo asks nothing again", async () => {
+  const { tend, draws, requests } = harness()
+  const day = dayWith()
+  const { noted } = await day.actions!.noteFriction!.run(tend, { station: "workers", flow: "Tidy", what: "Filing took two tidies", why: "A folder was refused" } as never, as({ kind: "agent", sessionId: "s-assistant" })) as { noted: string }
+  const { proposed } = await day.actions!.proposeRetrospective!.run(tend, { station: "workers", records: [noted], why: "Tidy refused a folder twice" } as never, as({ kind: "agent", sessionId: "s-assistant" })) as { proposed: string }
+  await day.actions!.takeRetrospective!.run(tend, { id: proposed } as never, as({ kind: "user" }))
+  expect(draws.at(-1)!.corner).toMatchObject({ words: "Take · retrospective on Workers", press: { action: "undo" } })
+  expect(draws.at(-1)!.undoAsks).toBe("Undo the retrospective on Workers? The Retrospective stops its worker and archives the run.")
+  await expect(day.actions!.undo!.run(tend, {} as never, as({ kind: "user" }))).rejects.toThrow("Undoing this Take stops the Retrospective's run: confirm it.")
+  await requests.handle("retrospective").settle({ id: proposed, result: { accepted: true, run: "friction-1" } })
+  await day.loop!.run(tend, tick(requests))
+  await day.actions!.undo!.run(tend, { confirmed: true } as never, as({ kind: "user" }))
+  expect(requests.props("retrospective").requests).toEqual([expect.objectContaining({ id: `stop-${proposed}`, kind: STOP_RETROSPECT, input: { request: proposed } })])
+  expect(logOf(draws.at(-1)!)).toEqual(expect.arrayContaining(["undone · Take · retrospective on Workers", "Asked the Retrospective to stop its run on Workers"]))
+  expect(draws.at(-1)!.undoAsks).toBe("")
+  await day.actions!.redo!.run(tend, {} as never, as({ kind: "user" }))
+  expect(draws.at(-1)!.corner.reason).toBe("A retrospective is not asked again by redo: the assistant may propose it again.")
+  expect(requests.props("retrospective").requests).toHaveLength(1)
+  await requests.handle("retrospective").settle({ id: `stop-${proposed}`, result: { stopped: true, run: "friction-1" } })
+  await day.loop!.run(tend, tick(requests))
+  expect(logOf(draws.at(-1)!)).toContain("Retrospective on Workers's friction stopped · its run friction-1 archived")
+  expect(requests.props("day").asked).toEqual([])
+  expect(rowsOf(draws.at(-1)!).filter((each) => each.id.startsWith("retro-"))).toEqual([])
 })
 
 test("a refusal comes back as a row Brian takes again; Drop takes a proposal away", async () => {
