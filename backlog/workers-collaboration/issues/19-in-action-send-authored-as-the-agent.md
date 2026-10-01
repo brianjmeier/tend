@@ -1,7 +1,7 @@
 # WC-19 — The daemon authors a send made inside an agent-called action as that agent
 
 ID: WC-19
-Status: needs-triage
+Status: done
 Type: feature
 Priority: unprioritized
 Created: 2026-09-23
@@ -37,14 +37,24 @@ so Brian decides first, and the plan is amended if he accepts.
 
 ## Acceptance criteria
 
-- [ ] Brian decides whether the change is wanted, and whether the context is still named (e.g.
+- [x] Brian decides whether the change is wanted, and whether the context is still named (e.g.
   `via: contextId`). If it is wanted, `docs/rebuild-plan.md` §5 is amended.
-- [ ] A daemon test: an agent calls an action that sends with `sessions.send` to another session, and
+- [x] A daemon test: an agent calls an action that sends with `sessions.send` to another session, and
   the recipient's `messages` shows `from: { kind: "agent", sessionId: <caller> }`. The same send from
   the context's loop shows `{ kind: "context", contextId }`.
-- [ ] The agent's direct reach is not widened: the action's send is still checked against the
+- [x] The agent's direct reach is not widened: the action's send is still checked against the
   context's reach, not the agent's.
-- [ ] `lib/supervisor-mail.ts` `scanRests` counts the report from the mailbox alone. The
+- [x] `lib/supervisor-mail.ts` `scanRests` counts the report from the mailbox alone. The
   `reportedToSupervisorAt` stamp is kept or removed, and the choice is recorded.
 
 ## Comments
+
+2026-10-01 — done. Brian ruled (answers to the [messaging design](../messaging-design.md) §7): a
+send inside an action an agent invoked is signed `{ kind: "agent", sessionId }`; one the person
+pressed is signed `{ kind: "user" }`; a station loop, arrival or lifecycle send stays the station's.
+`meta.via` names the station and action either way. `rebuild-plan.md` §5 is amended and ADR
+`docs/adr/2026-10-01-mail-metadata.md` records it. Tests: `session-mail.test.ts` ("an action an
+agent invoked signs its mail as that agent…", "an action the person pressed signs…", "a station
+closure's mail is the station's…") and `stations/station-mail.test.ts`. Reach is unchanged by the
+signature: since the same build every agent already reaches every session on its daemon. The
+`reportedToSupervisorAt` stamp is removed; `scanRests` reads the mailbox alone.

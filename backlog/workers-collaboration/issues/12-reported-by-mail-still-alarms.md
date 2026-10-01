@@ -1,7 +1,7 @@
 # WC-12 — A background Worker that reported by queue mail still triggers "came to rest without reporting"
 
 ID: WC-12
-Status: in-progress
+Status: done
 Type: bug
 Priority: unprioritized
 Created: 2026-09-21
@@ -88,3 +88,11 @@ Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
   rebuild-plan §5, so Brian decides.
 - **Closable now.** The only open item was a note with no other home. **Needs Brian:** only WC-19's (filed then as WC-14)
   decision.
+
+2026-10-01 — closed by the one-send-path build ([design](../messaging-design.md),
+ADR `docs/adr/2026-10-01-mail-metadata.md`). The daemon signs a send made inside
+an agent-invoked action as that agent (WC-19), so `scanRests` counts a report from
+the supervisor's mailbox alone; the `reportedToSupervisorAt` stamp and Workers'
+`message` action are gone (the roster decoder accepts and drops an old stamp, and
+`message` refuses for one alpha). A report is any mail a background Worker sends
+its supervisor with `sessions.send`.

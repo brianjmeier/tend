@@ -62,6 +62,6 @@ These tickets are also indexed in [the canonical backlog](../README.md).
 | [WC-15 — The Workers gcloud sign-in and CFG-05 credentials: move it, or say why not](issues/15-gcloud-sign-in-and-credentials.md) | needs-triage |
 | [WC-16 — A remote replacement's own history entry reaches its devbox only on the next sync](issues/16-remote-history-entry-lags-a-sync.md) | needs-triage |
 | [WC-17 — `register-owner` calls from the source publication relay fail in bursts](issues/17-register-owner-bursts.md) | needs-triage |
-| [WC-19 — The daemon authors a send made inside an agent-called action as that agent](issues/19-in-action-send-authored-as-the-agent.md) | needs-triage |
+| [WC-19 — The daemon authors a send made inside an agent-called action as that agent](issues/19-in-action-send-authored-as-the-agent.md) | done |
 | [WC-20 — `tend-replacement-review` commits with the change entry's subject, body and digests](issues/20-review-commits-from-the-change-entry.md) | needs-triage |
 | [WC-21 — Babysitting starts without a raw request popup](issues/21-babysit-starts-without-manual-request.md) | needs-triage |

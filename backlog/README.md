@@ -511,14 +511,14 @@ artboard.
 | [WC-09 — A Worker standing in a workflow node is away, not departed: sub-workers keep their supervisor and their node](workers-collaboration/issues/09-workflows-on-sub-workers.md) | bug | ready-for-agent |
 | [WC-10 — A Worker gone between the glance and the read is a departure, not a naming failure on Workers' frame](workers-collaboration/issues/10-departed-worker-naming-frame.md) | bug | ready-for-agent |
 | [WC-11 — A Worker's tool call in flight across a daemon restart wedges the session](workers-collaboration/issues/11-tool-call-lost-across-restart.md) | bug | ready-for-agent |
-| [WC-12 — A background Worker that reported by queue mail still triggers "came to rest without reporting"](workers-collaboration/issues/12-reported-by-mail-still-alarms.md) | bug | in-progress |
+| [WC-12 — A background Worker that reported by queue mail still triggers "came to rest without reporting"](workers-collaboration/issues/12-reported-by-mail-still-alarms.md) | bug | done |
 | [WC-13 — A delegate request replayed after a restart starts a second Worker](workers-collaboration/issues/13-delegate-request-replay-starts-a-second-worker.md) | bug | done |
 | [WC-14 — PRs reads nothing from its process environment: `PRS_*` onto the station's declarations](workers-collaboration/issues/14-prs-variables-off-the-environment.md) | task | needs-triage |
 | [WC-15 — The Workers gcloud sign-in and CFG-05 credentials: move it, or say why not](workers-collaboration/issues/15-gcloud-sign-in-and-credentials.md) | task | needs-triage |
 | [WC-16 — A remote replacement's own history entry reaches its devbox only on the next sync](workers-collaboration/issues/16-remote-history-entry-lags-a-sync.md) | bug | needs-triage |
 | [WC-17 — `register-owner` calls from the source publication relay fail in bursts](workers-collaboration/issues/17-register-owner-bursts.md) | bug | needs-triage |
 | [WC-18 — Captured source resolves a code module beside settings.json](workers-collaboration/issues/18-captured-source-settings-ambiguous.md) | bug | ready-for-human |
-| [WC-19 — The daemon authors a send made inside an agent-called action as that agent](workers-collaboration/issues/19-in-action-send-authored-as-the-agent.md) | feature | needs-triage |
+| [WC-19 — The daemon authors a send made inside an agent-called action as that agent](workers-collaboration/issues/19-in-action-send-authored-as-the-agent.md) | feature | done |
 | [WC-20 — `tend-replacement-review` commits with the change entry's subject, body and digests](workers-collaboration/issues/20-review-commits-from-the-change-entry.md) | feature | needs-triage |
 | [WC-21 — Babysitting starts without a raw request popup](workers-collaboration/issues/21-babysit-starts-without-manual-request.md) | bug | needs-triage |
 
