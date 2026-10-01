@@ -1828,7 +1828,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       automateMeeting: {
         description: "Read every occurrence of this recurring meeting's transcript by itself, from now on, instead of suggesting it — a per-meeting Day setting that Ask first takes back.",
-        input: meetingInput, title: "Always", access: "user", delegable: true,
+        input: meetingInput, title: "Always check this meeting's transcript", access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof meetingInput>) => {
           const automated = await meetings.always(input.id)
           await drawn(tend)
@@ -1837,7 +1837,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       askFirstMeeting: {
         description: "Stop reading a recurring meeting's transcript by itself: Day suggests it again when it ends.",
-        input: askFirstMeetingInput, title: "Ask first", access: "user", delegable: true,
+        input: askFirstMeetingInput, title: "Ask before checking this meeting's transcript", access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof askFirstMeetingInput>) => {
           const asked = await meetings.ask(input.id)
           await drawn(tend)
