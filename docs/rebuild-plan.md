@@ -87,7 +87,10 @@ exactly.
   it as its next turn, and a resting one is revived through the ordinary
   revive path to hear it. Delivery is the daemon's, never the sender's, and
   the transcript presents it under **Messages** with its author rather than
-  as ordinary human chat. It grants no other capability.
+  as ordinary human chat. It grants no other capability. Beside its body a
+  message carries **metadata** the daemon stamps and nobody types — the
+  delivery named, the station it went through, that station's declared tags
+  (amendment, 2026-10-01; ADR `2026-10-01-mail-metadata.md`).
 - **Request** — a durable ask from one sender to one station on the same
   daemon, answered once (§5). `tend.requests.open` commits it to the state
   document with its sender stamped from the credential; the receiver finds it
@@ -613,6 +616,20 @@ export type ManagedWork<T> = {
   parks without polling or holding the writer, wakes on mail, lifecycle
   change, timeout (default 10 minutes, at most 2 hours per call —
   re-awaiting is ordinary), cancellation, or shutdown drain.
+- **Mail metadata** (amendment, 2026-10-01; ADR `2026-10-01-mail-metadata.md`).
+  Every send names `delivery` — `"queue"` or `"steer"` — with no default, and
+  is answered with the delivery the recipient's program offers. Each message
+  carries `meta: { delivery, via?, tags? }`, stamped in one place from the path
+  the send came by: `via` is the station whose action or closure carried it;
+  tags come only from configuration — an action's `mail.tags`, the station's
+  `mail.relations(sender, recipient, ctx)`, or a station closure's inline
+  `tags` — at most eight, `^[a-z][a-z0-9-]{0,31}$`, opaque to core, printed
+  prefixed by `via.stationId`. The wire refuses tags from the person and an
+  agent. A station closure's mail is the station's; a send made inside an
+  action the person pressed is authored `{ kind: "user" }`, and one an agent
+  invoked `{ kind: "agent" }`, with `meta.via` naming the station either way.
+  The recipient reads one header line Tend writes from the author and meta,
+  then the body verbatim; no station writes headers into a body.
 - **Input admission revision** (amendment, 2026-09-27). Each session keeps a
   durable `inputRevision`, zero for an older record. Every conversation
   prompt or dialog response, session-directed mail from any author, and
@@ -727,9 +744,11 @@ export type ManagedWork<T> = {
 - Errors are plain thrown `Error`s with speakable messages.
 
 **The agent's direct reach.** An agent may draw its own card slot, archive
-itself, read its own inbox, await its own mail or lifecycle, and read its own
+itself, read its own inbox, await its own mail or lifecycle, read its own
 station's model catalogue (amendment, 2026-09-30; ADR
-`2026-09-30-agent-policy.md`). Other
+`2026-09-30-agent-policy.md`), and send mail to any session on its daemon
+(amendment, 2026-10-01; ADR `2026-10-01-mail-metadata.md`) — reading stays
+its own inbox. Other
 catalogued tools and actions require exact `for: "session"` grants from its
 current owner. `access: "all"` publishes an action across stations but grants
 no authority by itself. A user-only action requires its own explicit
@@ -747,7 +766,10 @@ archive, restore, rename, card-draw the station slot, move away to
 another station. Mail widens like the agent's: a station closure may
 send to any session on its hosting daemon (author stamped
 `{ kind: "station" }`) and, holding the user's trust (§11), read or
-await any session's mailbox there. `move`
+await any session's mailbox there. A send made inside an action is
+authored by the action's caller — `{ kind: "agent" }` for an agent,
+`{ kind: "user" }` for the person — with `meta.via` naming the station
+(amendment, 2026-10-01). `move`
 belongs to the session's current owner — and to the user.
 
 **How agents hold it.** At spawn, Tend injects a credential into the

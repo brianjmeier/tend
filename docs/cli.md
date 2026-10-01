@@ -19,7 +19,7 @@ bin/tend reply <board> <comment> <body…> [--session <id>] [--station <id>]
 bin/tend resolve <board> <comment> [--session <id>] [--station <id>]
 bin/tend sessions [--station <id>]           every session, flat
 bin/tend spawn <station> <name> [--prompt …] [--cwd …] [--model provider/id] [--thinking …]
-bin/tend send <session> <body…>              mail
+bin/tend send <session> --delivery queue|steer <body…>   mail
 bin/tend prompt <session> <message…> [--mode steer|followUp]
 bin/tend action <station> <name> [--input <json>] [k=v…]
 bin/tend draw <station> --input <json>

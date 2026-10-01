@@ -341,7 +341,8 @@ session credential reads only that session's own inbox, and naming another
 is refused. That is not secrecy against the user, who holds the socket; it
 is the guarantee that an agent never reads as someone else. Authorship on
 `sessions.send` is stamped from the same verified credential and never from
-the body. `ProcedureExecutionContext` is what carries that: the resolved
+the body, and so is its metadata: the wire refuses `tags`, and `delivery` is
+required. `ProcedureExecutionContext` is what carries that: the resolved
 `caller` (user or agent, with its session and station) and the caller's
 `AbortSignal`, so a bounded `sessions.await` ends when its request does
 rather than outliving it.
@@ -903,10 +904,18 @@ existing scopes. The optional `to: user` addressee remains durable metadata.
 **Messages in the transcript.** A delivered coordination message rides the
 program's transcript as words, because words are the only thing an agent hears;
 it must not therefore read as ordinary human chat. The daemon preserves Tend's
-sentinel line (`[tend mail]`, `conversation-pages.ts`) and prints each
-wire-stamped author and message revision. The transcript shows the delivered
-body separately under the accent **Messages** label, never in the user's
-right-aligned turn and with no fork pencil. Ordinary human chat uses the
+sentinel line (`[tend mail]`, `conversation-pages.ts`) and opens each message
+with one header line built from its stamped author and metadata —
+`from session s · via workers/reply · tags workers/answer · message 7`
+(`mailHeaderLine`; tags print prefixed by the station that declared them) —
+never from the body. The transcript reads the same line back
+(`deliveredMessages`) and shows each body separately under the accent
+**Messages** label with one muted `from · via · tag` line beneath it, never in
+the user's right-aligned turn and with no fork pencil. Metadata is stamped in
+one place, `session-mail.ts`, from the path a send came by (wire, station
+closure, or action and its caller) and the station's declared `mail` tags and
+relations (ADR `2026-10-01-mail-metadata.md`); every send names its
+`delivery`, and every agent reaches every session on its daemon. Ordinary human chat uses the
 conversation composer and `sessions.prompt`. One delivery carries every
 message committed since the last: six reports are six messages and one
 reading.
