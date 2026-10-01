@@ -168,7 +168,7 @@ import {
 } from "./transcript-access"
 import { report as defaultReport, type Report } from "../runtime/report"
 import { foreignCallback } from "../runtime/foreign-work"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Clock, Timers } from "../runtime/timers"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationAgentInfoAnswer, MessageDelivery } from "../../../../packages/tend/src/index"
 
@@ -1144,7 +1144,7 @@ export type ConversationPolicy = {
   /** The registry's half the host reads (`agent-accounts.ts`). */
   readonly accounts: AccountHomes & {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string }): Promise<void>
-    exhaustedAt(at?: Date): readonly { readonly program: string; readonly account: string; readonly until: string }[]
+    exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly until: string }[]
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
@@ -1328,7 +1328,7 @@ export const reportConversationDiagnostic = (
   entry: { diagnosticReportedAt?: number },
   diagnostic: string | undefined,
   report: Report,
-  now = Date.now(),
+  now: number,
 ): void => {
   if (diagnostic === undefined) return
   if (entry.diagnosticReportedAt !== undefined && now - entry.diagnosticReportedAt < CONVERSATION_DIAGNOSTIC_INTERVAL_MS) return
@@ -1386,8 +1386,8 @@ export const createConversationHost = (options: {
   replayBudget?: TransportClientOptions["replayBudget"]
   /** The clock every wait and every reading here runs on; a test drives
    *  it by hand. */
-  timers?: Timers
-  now?: () => number
+  timers: Timers
+  clock: Clock
   /** Runs a candidate program's status command (C8); production runs it
    *  through the bounded probe runner (2 s, 64 KiB, stop ladder). */
   statusRun?: ProgramStatusRun
@@ -1407,10 +1407,10 @@ export const createConversationHost = (options: {
   const { writer, socketPath, conversationsDirectory } = options
   const machineFiles = options.files
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   const diagnose: Report = options.report ?? defaultReport
   const daemonCwd = options.cwd ?? (() => process.cwd())
-  const now = options.now ?? Date.now
+  const now = (): number => options.clock.now()
   const programStatus = createProgramStatusReader({ run: options.statusRun ?? boundedStatusRun, now })
   const policy = options.policy
   const pathPolicy =
@@ -1455,12 +1455,12 @@ export const createConversationHost = (options: {
     if (signal.aborted) speakably("The update request ended before conversations settled.")
     const lease = crypto.randomUUID()
     updateLease = { id: lease, mode: "idle", committed: false }
-    const deadline = Date.now() + waitMs
+    const deadline = now() + waitMs
     try {
       while (activeForUpdate()) {
         if (signal.aborted) speakably("The update request ended before conversations settled.")
-        if (Date.now() >= deadline) speakably("An active conversation has not settled; the update was postponed.")
-        await new Promise<void>(resolve => setTimeout(resolve, Math.min(100, deadline - Date.now())))
+        if (now() >= deadline) speakably("An active conversation has not settled; the update was postponed.")
+        await new Promise<void>(resolve => { timers.setTimeout(resolve, Math.min(100, deadline - now())) })
         assertOpen()
       }
       if (signal.aborted) speakably("The update request ended before conversations settled.")

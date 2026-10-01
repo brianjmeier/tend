@@ -11,6 +11,7 @@ import {
   type AgentAccounts,
 } from "./agent-accounts"
 import { driven, manualTimers, type ManualTimers } from "./test-support/manual-timers"
+import { realTimers, type Clock } from "../runtime/timers"
 
 const CLAUDE_URL = "https://claude.ai/oauth/authorize?code=true&state=abc"
 const CODEX_URL = "https://auth.openai.com/codex/device"
@@ -70,7 +71,9 @@ const installFake = async (name: string, source: string): Promise<void> => {
   await chmod(path, 0o755)
 }
 
-const open = (options: { timers?: ManualTimers; path?: string; now?: () => Date } = {}): Promise<AgentAccounts> =>
+const OPENED: Clock = { now: () => Date.parse("2026-09-30T12:00:00Z") }
+
+const open = (options: { timers?: ManualTimers; path?: string; clock?: Clock } = {}): Promise<AgentAccounts> =>
   openAgentAccounts({
     stateDirectory,
     scope: runtime.scope("services"),
@@ -79,8 +82,8 @@ const open = (options: { timers?: ManualTimers; path?: string; now?: () => Date 
       HOME: join(root, "home"),
       TRIGGER: trigger,
     },
-    ...(options.timers === undefined ? {} : { timers: options.timers.timers }),
-    ...(options.now === undefined ? {} : { now: options.now }),
+    timers: options.timers?.timers ?? realTimers,
+    clock: options.clock ?? OPENED,
   })
 
 describe("the account registry", () => {
@@ -187,22 +190,23 @@ describe("the Codex shadow home", () => {
 
 describe("the exhaustion ledger", () => {
   test("holds an account exhausted until its reset, across a restart, and shows it on the row", async () => {
-    let clock = new Date("2026-09-30T12:00:00Z")
-    const accounts = await open({ now: () => clock })
+    let at = Date.parse("2026-09-30T12:00:00Z")
+    const clock: Clock = { now: () => at }
+    const accounts = await open({ clock })
     await accounts.add("claude-code", "work")
     await accounts.markExhausted("claude-code", "work", { window: "five_hour", until: "2026-09-30T14:10:00Z" })
     await accounts.markExhausted("codex", undefined, { window: "seven_day", until: "2026-10-03T00:00:00Z" })
 
-    const reopened = await open({ now: () => clock })
+    const reopened = await open({ clock })
 
     expect(reopened.isExhausted("claude-code", "work")).toBe(true)
     expect(reopened.isExhausted("codex", "own")).toBe(true)
     expect(reopened.isExhausted("claude-code", undefined)).toBe(false)
     expect((await reopened.list()).find((row) => row.name === "work")?.exhausted)
       .toEqual({ window: "five_hour", until: "2026-09-30T14:10:00Z" })
-    clock = new Date("2026-09-30T14:10:00Z")
+    at = Date.parse("2026-09-30T14:10:00Z")
     expect(reopened.isExhausted("claude-code", "work")).toBe(false)
-    expect(reopened.exhaustedAt().map((entry) => `${entry.program}/${entry.account}`)).toEqual(["codex/own"])
+    expect(reopened.exhaustedAt(new Date(at)).map((entry) => `${entry.program}/${entry.account}`)).toEqual(["codex/own"])
   })
 
   test("refuses an exhaustion without a readable reset time", async () => {

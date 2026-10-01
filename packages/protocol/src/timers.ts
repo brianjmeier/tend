@@ -16,3 +16,13 @@ export const realTimers: Timers = {
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
   clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
 }
+
+/** The reading beside the waits: what an owner calls "now", in epoch
+ *  milliseconds. A test hands it the clock it turns by hand. */
+export type Clock = {
+  now(): number
+}
+
+export const realClock: Clock = {
+  now: () => Date.now(),
+}

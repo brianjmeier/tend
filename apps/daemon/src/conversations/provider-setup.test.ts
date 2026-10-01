@@ -24,6 +24,7 @@ import { claudeCode, codex, opencode, pi } from "../../../../packages/tend/src/a
 import type { AgentProgram } from "../../../../packages/tend/src/index"
 import { createMachineFileStore } from "../machines/machine-files"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { realClock, realTimers } from "../runtime/timers"
 import type { StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { createConversationHost, type ConversationHost } from "./conversation-host"
@@ -51,6 +52,8 @@ const world = async (): Promise<{ host: ConversationHost; directory: string }> =
   const host = createConversationHost({
     scope: runtime.scope("services"),
     writer,
+    timers: realTimers,
+    clock: realClock,
     socketPath: join(directory, "state", "daemon.sock"),
     conversationsDirectory: join(directory, "state", "conversations"),
     files,

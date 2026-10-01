@@ -5,4 +5,4 @@
  * is a copy, not a seam.
  */
 
-export { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
+export { realClock, realTimers, type Clock, type Timers } from "../../../../packages/protocol/src/timers"

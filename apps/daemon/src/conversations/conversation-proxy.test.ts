@@ -20,6 +20,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { realClock, realTimers } from "../runtime/timers"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { startDaemonServer, type DaemonServer } from "../transport/daemon-server"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
@@ -78,6 +79,8 @@ const hostingWorld = async (): Promise<{
   const host = createConversationHost({
     scope: runtime.scope("services"),
     writer,
+    timers: realTimers,
+    clock: realClock,
     socketPath,
     conversationsDirectory: join(directory, "conversations"),
     files: createMachineFileStore({

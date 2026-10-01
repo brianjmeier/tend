@@ -27,7 +27,7 @@ import { withDeadline } from "../runtime/deadline"
 import { stopByLadder } from "../runtime/disposable-subprocess"
 import { admitOperation } from "../runtime/owned-operation"
 import { reportFailure, reporterOf, type Report } from "../runtime/report"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Clock, Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
 
 export { OWN_ACCOUNT }
@@ -62,14 +62,14 @@ export type SignInStatus =
   | { readonly state: "failed"; readonly detail: string }
 
 export type AgentAccounts = {
-  list(at?: Date): Promise<readonly AccountRow[]>
+  list(): Promise<readonly AccountRow[]>
   add(program: string, name: string): Promise<AccountRow>
   remove(program: string, name: string): Promise<void>
   overlayOf(program: string, account?: string): AccountOverlay
   sharesThreads(program: string): boolean
   markExhausted(program: string, account: string | undefined, exhaustion: Exhaustion): Promise<void>
-  isExhausted(program: string, account: string | undefined, at?: Date): boolean
-  exhaustedAt(at?: Date): readonly ExhaustionEntry[]
+  isExhausted(program: string, account: string | undefined): boolean
+  exhaustedAt(at: Date): readonly ExhaustionEntry[]
   beginSignIn(program: string, name: string): Promise<SignInStarted>
   completeSignIn(key: string, code: string): Promise<SignInStatus>
   signInStatus(key: string): SignInStatus
@@ -206,15 +206,15 @@ export const openAgentAccounts = async (options: {
   readonly stateDirectory: string
   readonly scope: DaemonScope
   readonly environment?: Readonly<Record<string, string | undefined>>
-  readonly timers?: Timers
-  readonly now?: () => Date
+  readonly timers: Timers
+  readonly clock: Clock
   readonly report?: Report
 }): Promise<AgentAccounts> => {
   const registryPath = join(options.stateDirectory, "accounts-v1.json")
   const accountsDirectory = join(options.stateDirectory, "accounts")
   const environment = options.environment ?? process.env
-  const timers = options.timers ?? realTimers
-  const now = options.now ?? (() => new Date())
+  const timers = options.timers
+  const now = (): Date => new Date(options.clock.now())
   const report = reporterOf(options.report)
   const loaded = await readRegistry(registryPath)
   let accounts: readonly AccountRecord[] = loaded.accounts
@@ -273,7 +273,8 @@ export const openAgentAccounts = async (options: {
     for (const entry of kind.sharedWithPrimary) await symlink(join(primary, entry), join(home, entry))
   }
 
-  const list = async (at: Date = now()): Promise<readonly AccountRow[]> => {
+  const list = async (): Promise<readonly AccountRow[]> => {
+    const at = now()
     const rows: AccountRow[] = []
     for (const kind of PROGRAM_ACCOUNTS) {
       rows.push(await rowOf(kind, OWN_ACCOUNT, at))
@@ -330,10 +331,10 @@ export const openAgentAccounts = async (options: {
       await commit()
     })
 
-  const isExhausted = (program: string, account: string | undefined, at: Date = now()): boolean =>
-    exhaustedEntry(program, account, at) !== undefined
+  const isExhausted = (program: string, account: string | undefined): boolean =>
+    exhaustedEntry(program, account, now()) !== undefined
 
-  const exhaustedAt = (at: Date = now()): readonly ExhaustionEntry[] =>
+  const exhaustedAt = (at: Date): readonly ExhaustionEntry[] =>
     exhaustion.filter((entry) => isActive(entry, at))
 
   const stopPending = async (kind: ProgramAccounts, name: string, detail: string): Promise<void> => {

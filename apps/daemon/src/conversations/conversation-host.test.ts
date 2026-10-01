@@ -44,7 +44,8 @@ import { prepareLaunchFiles } from "./launch-files"
 import { reviveRestedByDaemon } from "../bootstrap/boot-revive"
 import type { ChildSpawn } from "./child"
 import { alive, spawnDetachedGroup } from "./test-support/detached-group"
-import { manualTimers } from "./test-support/manual-timers"
+import { manualTimers, type ManualTimers } from "./test-support/manual-timers"
+import { realClock, realTimers, type Clock, type Timers } from "../runtime/timers"
 import { until } from "./test-support/waits"
 
 import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
@@ -324,8 +325,8 @@ const faultable = (writer: StateWriter, faults: WriterFaults): StateWriter => ({
 
 const world = async (fileOptions: {
   now?: () => number
-  hostNow?: () => number
-  hostTimers?: Parameters<typeof createConversationHost>[0]["timers"]
+  hostClock?: Clock
+  hostTimers?: Timers
   temporaryLeaseMs?: number
   spawnProcess?: Parameters<typeof createConversationHost>[0]["spawnProcess"]
   replayBudget?: Parameters<typeof createConversationHost>[0]["replayBudget"]
@@ -385,8 +386,8 @@ const world = async (fileOptions: {
     ...(fileOptions.report === undefined ? {} : { report: fileOptions.report }),
     ...(fileOptions.cwd === undefined ? {} : { cwd: fileOptions.cwd }),
     ...(fileOptions.policy === undefined ? {} : { policy: fileOptions.policy }),
-    ...(fileOptions.hostTimers === undefined ? {} : { timers: fileOptions.hostTimers }),
-    ...(fileOptions.hostNow === undefined ? {} : { now: fileOptions.hostNow }),
+    timers: fileOptions.hostTimers ?? realTimers,
+    clock: fileOptions.hostClock ?? realClock,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
     ...(fileOptions.adapterBin === true ? { programAdapterBinDirectory: join(directory, "adapter-bin") } : {}),
@@ -414,6 +415,8 @@ const rebootedWorld = async (
   const host = createConversationHost({
     scope: runtime.scope("services"),
     writer,
+    timers: realTimers,
+    clock: realClock,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
     files,
@@ -691,7 +694,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ scope: runtime.scope("services"), writer: uncertainWriter, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ scope: runtime.scope("services"), writer: uncertainWriter, timers: realTimers, clock: realClock, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",
@@ -2900,7 +2903,7 @@ describe("a live history read under one overall deadline", () => {
   /** A spawned lane whose seed has already landed; the live read begins on
    *  the first prompt's settle. */
   const lane = async (child: ReturnType<typeof historyChild>, clock: HostClock, report?: Report) => {
-    const { host, runtime, owner, writer } = await world({ spawnProcess: () => child.process, hostTimers: clock.timers, hostNow: clock.now, ...(report === undefined ? {} : { report }) })
+    const { host, runtime, owner, writer } = await world({ spawnProcess: () => child.process, hostTimers: clock.timers, hostClock: clock, ...(report === undefined ? {} : { report }) })
     const { id } = await host.spawnInto("workers", { displayName: "History", program: historyProgram() })
     return { host, runtime, owner, writer, id }
   }
@@ -3085,7 +3088,7 @@ describe("a live history read under one overall deadline", () => {
     let launched = 0
     const { host, runtime, owner, writer } = await world({
       hostTimers: clock.timers,
-      hostNow: clock.now,
+      hostClock: clock,
       spawnProcess: input => {
         launched += 1
         if (launched === 1) return child.process
@@ -3238,7 +3241,7 @@ describe("a live history read under one overall deadline", () => {
   test("a seed whose history never arrives rolls the spawn back instead of standing an empty lane", async () => {
     const clock = manualTimers()
     const child = historyChild({ items: [] }, false)
-    const { host, writer } = await world({ spawnProcess: () => child.process, hostTimers: clock.timers, hostNow: clock.now })
+    const { host, writer } = await world({ spawnProcess: () => child.process, hostTimers: clock.timers, hostClock: clock })
     const attempt = host.spawnInto("workers", { displayName: "History", program: historyProgram() })
     void attempt.catch(() => {})
     await until(() => child.history.length >= 1 ? true : undefined, "the seed history request")
@@ -5314,7 +5317,7 @@ describe("Claude live transcript custody", () => {
     const { host, owner } = await world({
       transcriptFileOps: gate.ops,
       hostTimers: clock.timers,
-      hostNow: clock.now,
+      hostClock: clock,
       spawnProcess: input => {
         const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
         spawned.push(child)
@@ -5442,7 +5445,7 @@ describe("Claude live transcript custody", () => {
     const gate = gatedTranscript([SEED])
     const reports: [string, unknown][] = []
     const report: Report = (message: string, detail?: unknown) => { reports.push([message, detail]) }
-    const { host, writer, runtime } = await world({ report, transcriptFileOps: gate.ops, hostTimers: clock.timers, hostNow: clock.now })
+    const { host, writer, runtime } = await world({ report, transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
     const destroyFailure = new Error("DESTROY_SENTINEL")
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
@@ -5510,7 +5513,7 @@ describe("Claude live transcript custody", () => {
   test("a withheld deadline refuses the read without publishing a later page, keeping the last complete history", async () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
-    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostNow: clock.now })
+    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
     const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
     await until(() => {
       const summary = runOf(writer, id).summary
@@ -5532,7 +5535,7 @@ describe("Claude live transcript custody", () => {
   test("a withheld deadline past a page boundary accepts neither the next page nor a late complete", async () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
-    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostNow: clock.now })
+    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
     const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
     await until(() => {
       const summary = runOf(writer, id).summary
@@ -5667,7 +5670,7 @@ describe("live transcript custody", () => {
     const { host, owner } = await world({
       transcriptFileOps: gate.ops,
       hostTimers: clock.timers,
-      hostNow: clock.now,
+      hostClock: clock,
       spawnProcess: input => {
         const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
         spawned.push(child)
@@ -5771,7 +5774,7 @@ describe("live transcript custody", () => {
     const gate = gatedTranscript([SEED])
     const reports: [string, unknown][] = []
     const report: Report = (message: string, detail?: unknown) => { reports.push([message, detail]) }
-    const { host, writer, runtime } = await world({ report, transcriptFileOps: gate.ops, hostTimers: clock.timers, hostNow: clock.now })
+    const { host, writer, runtime } = await world({ report, transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
     const destroyFailure = new Error("DESTROY_SENTINEL")
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
@@ -5839,7 +5842,7 @@ describe("live transcript custody", () => {
   test("a withheld deadline refuses the read without publishing a later page, keeping the last complete history", async () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
-    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostNow: clock.now })
+    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
     const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
     await until(() => {
       const summary = runOf(writer, id).summary
@@ -5861,7 +5864,7 @@ describe("live transcript custody", () => {
   test("a withheld deadline past a page boundary accepts neither the next page nor a late complete", async () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
-    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostNow: clock.now })
+    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
     const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
     await until(() => {
       const summary = runOf(writer, id).summary
@@ -7541,7 +7544,9 @@ describe("the fourth program through the same host: OpenCode, read from its even
 })
 
 describe("a usage limit", () => {
-  const RESETS = new Date(Math.ceil(Date.now() / 1000) * 1000 + 7 * 24 * 60 * 60 * 1000).toISOString()
+  const WEEK = 7 * 24 * 60 * 60 * 1000
+  const STARTED = Date.parse("2026-10-01T13:10:00.000Z")
+  const RESETS = new Date(STARTED + WEEK).toISOString()
   const SPENT: UsageLimit = { window: "seven_day", resetsAt: RESETS, exhausted: true, detail: "rejected" }
   const WARNED: UsageLimit = { window: "seven_day", resetsAt: RESETS, utilization: 0.92, exhausted: false, detail: "allowed_warning" }
   const CUE = "spend it all"
@@ -7578,6 +7583,11 @@ describe("a usage limit", () => {
     return { policy, marks }
   }
 
+  /** The host's clock and waits, both turned by hand: it reads `startsAt`
+   *  until the test advances `clock`. */
+  const turnedBy = (clock: ManualTimers, startsAt: number) =>
+    ({ hostTimers: clock.timers, hostClock: { now: () => startsAt + clock.now() } })
+
   const governedBy = async (writer: StateWriter, fallback: AgentChoice[], handoff?: string): Promise<void> => {
     await writer.write(document => ({ ...document, agents: { fallback, ...(handoff === undefined ? {} : { handoff }) } }))
   }
@@ -7611,7 +7621,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", SPENT)
     const target = plainAgent("fake-b")
     const { policy, marks } = policyOf([source, target])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Limited", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7633,7 +7643,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", SPENT)
     const target = plainAgent("fake-b", ["--refuse-compact"])
     const { policy } = policyOf([source, target])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Small", program: source }, "first attempt")
     const noted = new Set<string>()
@@ -7650,7 +7660,7 @@ describe("a usage limit", () => {
   test("a conversation under the compaction floor hands over and takes the failed prompt again without compacting, and the lane says why", async () => {
     const source = limitedAgent("fake-a", SPENT, true, 5)
     const { policy } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Barely started", program: source }, "first attempt")
     const noted = new Set<string>()
@@ -7667,7 +7677,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", SPENT)
     const target = plainAgent("fake-b", ["--compact-later"])
     const { policy } = policyOf([source, target])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Slow compaction", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7681,7 +7691,7 @@ describe("a usage limit", () => {
   test("a snapshot that crosses the limit after a turn completed moves the conversation without running that turn again", async () => {
     const source = limitedAgent("fake-a", SPENT, false)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Crossed", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7700,7 +7710,7 @@ describe("a usage limit", () => {
     const limited = limitedAgent("fake-a", SPENT)
     const source: AgentProgram = Object.freeze({ ...limited, transport: { ...limited.transport, modes: [] } })
     const { policy } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Mail", program: source }, "first attempt")
     const refused = `sleep, ${CUE}`
@@ -7717,7 +7727,7 @@ describe("a usage limit", () => {
   test("a spent named account falls back to the same program's own account by relaunching onto it", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy, marks } = policyOf([source])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-a", account: "work" }, { program: "fake-a" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Own account", program: source }, "first attempt")
     await host.relaunch(id, source, { account: "work" })
@@ -7734,25 +7744,19 @@ describe("a usage limit", () => {
   test("a spent limit that names no reset holds its program and account for the window's length", async () => {
     const source = limitedAgent("fake-a", { window: "seven_day", exhausted: true, detail: "rejected" })
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "No reset", program: source }, "first attempt")
-    const before = Date.now()
     await host.prompt(id, { message: CUE })
     await sessionLinesOf(writer, id, "fake-b", 5)
-    const after = Date.now()
-    const week = 7 * 24 * 60 * 60 * 1000
-    expect(marks).toHaveLength(1)
-    const until = Date.parse(marks[0]!.until)
-    expect(until).toBeGreaterThanOrEqual(before + week)
-    expect(until).toBeLessThanOrEqual(after + week)
+    expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     await host.rest(id)
   }, 20_000)
 
   test("a handoff strategy no running station supplies falls back to compactOnTarget and names the missing id on the lane", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "gone-strategy")
     const { id } = await spawnSettled(host, writer, { displayName: "Missing strategy", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7770,7 +7774,7 @@ describe("a usage limit", () => {
     }
     const source = limitedAgent("fake-a", WARNED)
     const { policy } = policyOf([source, plainAgent("fake-b")], [counted])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "counted")
     const { id } = await spawnSettled(host, writer, { displayName: "Warned twice", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7795,7 +7799,7 @@ describe("a usage limit", () => {
       },
     }
     const { policy } = policyOf([limitedAgent("fake-a", WARNED), limitedAgent("fake-b", WARNED)], [movesOnWarning])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }], "moves-on-warning")
     const { id } = await spawnSettled(host, writer, { displayName: "Ping-pong", program: limitedAgent("fake-a", WARNED) }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7820,7 +7824,7 @@ describe("a usage limit", () => {
     }
     const source = limitedAgent("fake-a", WARNED)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")], [observed])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "observed")
     const { id } = await spawnSettled(host, writer, { displayName: "Warned", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7847,7 +7851,7 @@ describe("a usage limit", () => {
     }
     const source = limitedAgent("fake-a", WARNED)
     const { policy } = policyOf([source, plainAgent("fake-b")], [writeAFile])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b", effort: "high" }], "write-a-file")
     const { id } = await spawnSettled(host, writer, { displayName: "Summarised", program: source }, "first attempt")
     const sourceDir = runOf(writer, id).stateDir!
@@ -7878,7 +7882,7 @@ describe("a usage limit", () => {
     }
     const source = limitedAgent("fake-a", SPENT)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")], [probe])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "probe-source")
     const { id } = await spawnSettled(host, writer, { displayName: "Spent", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7893,7 +7897,7 @@ describe("a usage limit", () => {
   test("a spent limit with nothing left on the ladder says so on the lane and switches nothing", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy, marks } = policyOf([source])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-gone" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Stranded", program: source }, "first attempt")
     await host.prompt(id, { message: CUE })
@@ -7912,21 +7916,17 @@ describe("a usage limit", () => {
      *  before fake-a's limit resets, on a clock the test turns by hand. */
     const movedBeforeReset = async (source: AgentProgram = limitedAgent("fake-a", SPENT)) => {
       const clock = manualTimers()
-      const time = { at: RESET_AT - HOUR }
       const target = plainAgent("fake-b")
       const { policy, marks } = policyOf([source, target])
-      const { host, writer } = await world({ policy, hostTimers: clock.timers, hostNow: () => time.at })
+      const { host, writer } = await world({ policy, ...turnedBy(clock, RESET_AT - HOUR) })
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
       const { id } = await spawnSettled(host, writer, { displayName: "Back again", program: source }, "first attempt")
       await host.prompt(id, { message: CUE })
       await sessionLinesOf(writer, id, "fake-b", 5)
       await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
       await clock.whenPending(pending => pending.includes(HOUR))
-      /** Turns the clock past the reset and runs the wait armed for it. */
-      const passReset = () => {
-        time.at = RESET_AT + 1_000
-        clock.advance(HOUR)
-      }
+      /** Turns the clock past the reset, running the wait armed for it. */
+      const passReset = () => { clock.advance(HOUR + 1_000) }
       return { host, writer, id, target, marks, passReset, clock }
     }
 
@@ -8006,7 +8006,7 @@ describe("a usage limit", () => {
   test("a relaunch onto another account of the same program stands a fresh child and records the account; the same choice again is a no-op", async () => {
     const program = plainAgent("fake-a")
     const { policy } = policyOf([program])
-    const { host, writer } = await world({ policy })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     const { id } = await spawnSettled(host, writer, { displayName: "Accounts", program }, "first attempt")
     const before = runOf(writer, id).stateDir
     await host.relaunch(id, program, { account: "work" })

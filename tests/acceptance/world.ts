@@ -1,5 +1,6 @@
 /** Real daemon acceptance world with explicit programs, state and service adapters. */
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
+import { realClock, realTimers } from "../../apps/daemon/src/runtime/timers"
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -102,7 +103,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       machineId: "local",
       directory: join(world.stateDirectory, "files"),
     })
-    const conversations = createConversationHost({ scope: runtime.scope("services"),
+    const conversations = createConversationHost({ timers: realTimers, clock: realClock, scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),

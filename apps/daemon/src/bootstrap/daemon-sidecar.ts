@@ -14,6 +14,7 @@ import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
+import { realClock, realTimers } from "../runtime/timers"
 import { noteRecentModel } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
@@ -342,7 +343,7 @@ const boot = bootDaemonWithRollback({
     runtime.own(() => conversationPager.close(), "services")
     const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
-    const agentAccounts = await openAgentAccounts({ stateDirectory, scope: runtime.scope("services") })
+    const agentAccounts = await openAgentAccounts({ stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     const sessions = createSessionHost({
       conversationPager,
       grantStore,
@@ -376,6 +377,8 @@ const boot = bootDaemonWithRollback({
     runtime.checkpoint()
     const conversations = createConversationHost({ scope: runtime.scope("services"),
       writer,
+      timers: realTimers,
+      clock: realClock,
       socketPath,
       machineId,
       conversationsDirectory: join(stateDirectory, "conversations"),
