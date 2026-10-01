@@ -90,11 +90,11 @@ describe("proposing a retrospective — never automatic", () => {
     const taken = takeRetrospective(proposed.book, "rp-1", NOW + 2, titleOf)
     expect(reopeningsOf(taken.book, new Set(), titleOf)).toEqual([taken.opening])
     expect(reopeningsOf(taken.book, new Set(["rp-1"]), titleOf)).toEqual([])
-    const accepted = heardRetrospects(taken.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf)
+    const accepted = heardRetrospects(taken.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf, () => "rp-2")
     expect(accepted.heard).toEqual(["rp-1"])
     expect(accepted.lines).toEqual(["Retrospective started on Day's friction · friction-rp-1"])
     expect(accepted.book.proposals[0]).toMatchObject({ state: "accepted", run: "friction-rp-1" })
-    const refused = heardRetrospects(taken.book, new Map([["rp-1", { state: "refused", refusal: "No program.", at: "x" }]]), titleOf)
+    const refused = heardRetrospects(taken.book, new Map([["rp-1", { state: "refused", refusal: "No program.", at: "x" }]]), titleOf, () => "rp-2")
     const [row] = frictionRowsOf(inputs({ book: refused.book }))
     expect(row).toMatchObject({ title: "Run a retrospective on Day?", word: "Refused", headline: "No program.", lead: { action: "takeRetrospective", label: "Take" } })
     expect(takeRetrospective(refused.book, "rp-1", NOW + 4, titleOf).opening.id).toBe("rp-1")
@@ -105,7 +105,7 @@ describe("undoing a Take — Brian's ruling 2026-10-01: the Retrospective is ask
   const { book, record } = noted()
   const proposed = proposeRetrospective(book, { station: "day", records: [record.id], why: "Night refused two starts" }, { now: NOW + 1, by: "s-assistant", newId: () => "rp-1" })
   const taken = takeRetrospective(proposed.book, "rp-1", NOW + 2, titleOf)
-  const accepted = heardRetrospects(taken.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf).book
+  const accepted = heardRetrospects(taken.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf, () => "rp-2").book
   const STOP = { id: "stop-rp-1", kind: STOP_RETROSPECT, input: { request: "rp-1" } } as const
 
   test("a run the Retrospective started is asked to stop at once; a Take not answered yet waits for its run, then is asked; no row stands meanwhile", () => {
@@ -119,24 +119,27 @@ describe("undoing a Take — Brian's ruling 2026-10-01: the Retrospective is ask
     expect(early.opening).toBeNull()
     expect(stopOpeningsOf(early.book, new Set())).toEqual([])
     expect(reopeningsOf(early.book, new Set(), titleOf)).toEqual([taken.opening])
-    const ran = heardRetrospects(early.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf)
+    const ran = heardRetrospects(early.book, new Map([["rp-1", { state: "settled", result: { accepted: true, run: "friction-rp-1" }, at: "x" }]]), titleOf, () => "rp-2")
     expect(ran.book.proposals[0]).toMatchObject({ state: "stopping", run: "friction-rp-1" })
     expect(stopOpeningsOf(ran.book, new Set())).toEqual([STOP])
-    const neverRan = heardRetrospects(early.book, new Map([["rp-1", { state: "refused", refusal: "No program.", at: "x" }]]), titleOf)
-    expect(neverRan.book.proposals).toEqual([])
-    expect(neverRan.lines).toEqual(["Retrospective on Day's friction refused · No program."])
+    const neverRan = heardRetrospects(early.book, new Map([["rp-1", { state: "refused", refusal: "No program.", at: "x" }]]), titleOf, () => "rp-2")
+    expect(neverRan.book.proposals).toEqual([{ ...proposed.book.proposals[0], id: "rp-2", state: "proposed", at: NOW + 2 }])
+    expect(neverRan.lines).toEqual(["Retrospective on Day's friction refused · No program. · its friction is back in Needs you"])
   })
 
-  test("the Retrospective's answer is heard: stopped, the Take is gone and logged; refused, it stands as accepted again, the refusal logged", () => {
+  test("the Retrospective's answer is heard: stopped, the run is gone but never the issues — its friction is back in Needs you as a proposal of its own, the changes withdrawn and kept logged; refused, it stands as accepted again, the refusal logged", () => {
     const stopping = stopRetrospective(accepted, "rp-1").book
-    const stopped = heardStops(stopping, new Map([["stop-rp-1", { state: "settled", result: { stopped: true, run: "friction-rp-1" }, at: "x" }]]), titleOf)
+    const stopped = heardStops(stopping, new Map([["stop-rp-1", { state: "settled", result: { stopped: true, run: "friction-rp-1", withdrawn: ["ask:a", "ask:b"], allowed: ["ask:c"] }, at: "x" }]]), titleOf, () => "rp-2")
     expect(stopped.heard).toEqual(["stop-rp-1"])
-    expect(stopped.book.proposals).toEqual([])
-    expect(stopped.lines).toEqual(["Retrospective on Day's friction stopped · its run friction-rp-1 archived"])
-    const refused = heardStops(stopping, new Map([["stop-rp-1", { state: "refused", refusal: "No run for rp-1.", at: "x" }]]), titleOf)
+    expect(stopped.book.proposals).toEqual([{ ...proposed.book.proposals[0], id: "rp-2", state: "proposed", at: NOW + 2 }])
+    expect(stopped.book.records).toEqual(stopping.records)
+    expect(frictionRowsOf(inputs({ book: stopped.book }))).toEqual([expect.objectContaining({ id: "retro-proposal:rp-2", title: "Run a retrospective on Day?", word: "Friction", target: "rp-2" })])
+    expect(stopped.lines).toEqual(["Retrospective on Day's friction stopped · its run friction-rp-1 archived · 2 staged changes withdrawn · 1 allowed change kept · its friction is back in Needs you"])
+    expect(takeRetrospective(stopped.book, "rp-2", NOW + 5, titleOf).opening).toMatchObject({ id: "rp-2", input: { station: "day", records: [{ id: record.id }] } })
+    const refused = heardStops(stopping, new Map([["stop-rp-1", { state: "refused", refusal: "No run for rp-1.", at: "x" }]]), titleOf, () => "rp-2")
     expect(refused.book.proposals[0]).toMatchObject({ state: "accepted", run: "friction-rp-1" })
     expect(refused.lines).toEqual(["The Retrospective did not stop its run on Day's friction · No run for rp-1."])
-    expect(heardStops(stopping, new Map(), titleOf)).toEqual({ book: stopping, heard: [], lines: [] })
+    expect(heardStops(stopping, new Map(), titleOf, () => "rp-2")).toEqual({ book: stopping, heard: [], lines: [] })
   })
 
   test("only a Take asked or answered stops: one proposed, refused or already stopping changes nothing", () => {

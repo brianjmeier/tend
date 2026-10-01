@@ -22,6 +22,7 @@ import { ASSISTANT_REF_KIND } from "./assistant"
 import { createDayContext, type DayDraw, type DaySeams } from "./context"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { NO_RETROSPECTS, RETROSPECT, STOP_RETROSPECT, type Retrospects } from "./lib/friction"
+import { asksRecord } from "./lib/asks-record"
 import { NO_ITEMS } from "./lib/published-items"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { lineOf } from "./log"
@@ -153,11 +154,42 @@ test("a Take undoes, asking first: undo asks the Retrospective to stop the run's
   await day.actions!.redo!.run(tend, {} as never, as({ kind: "user" }))
   expect(draws.at(-1)!.corner.reason).toBe("A retrospective is not asked again by redo: the assistant may propose it again.")
   expect(requests.props("retrospective").requests).toHaveLength(1)
-  await requests.handle("retrospective").settle({ id: `stop-${proposed}`, result: { stopped: true, run: "friction-1" } })
+  await requests.handle("retrospective").settle({ id: `stop-${proposed}`, result: { stopped: true, run: "friction-1", withdrawn: ["ask:a"], allowed: ["ask:b"] } })
   await day.loop!.run(tend, tick(requests))
-  expect(logOf(draws.at(-1)!)).toContain("Retrospective on Workers's friction stopped · its run friction-1 archived")
+  expect(logOf(draws.at(-1)!)).toContain("Retrospective on Workers's friction stopped · its run friction-1 archived · 1 staged change withdrawn · 1 allowed change kept · its friction is back in Needs you")
   expect(requests.props("day").asked).toEqual([])
-  expect(rowsOf(draws.at(-1)!).filter((each) => each.id.startsWith("retro-"))).toEqual([])
+  const back = rowsOf(draws.at(-1)!).filter((each) => each.id.startsWith("retro-"))
+  expect(back).toEqual([expect.objectContaining({ group: "Workers", title: "Run a retrospective on Workers?", word: "Friction", headline: "1 record · Tidy refused a folder twice", lead: expect.objectContaining({ action: "takeRetrospective" }) })])
+  expect(back[0]!.target).not.toBe(proposed)
+  await day.actions!.takeRetrospective!.run(tend, { id: back[0]!.target } as never, as({ kind: "user" }))
+  expect(requests.props("retrospective").requests.at(-1)).toMatchObject({ id: back[0]!.target, kind: RETROSPECT, input: { station: "workers", records: [{ id: noted }] } })
+})
+
+test("Brian's ruling 2026-10-01: undoing a run never discards the issues — the friction comes back to Needs you; the run's staged changes leave it, a change he allowed stays, another run's waits on", async () => {
+  const { tend, draws, requests } = harness()
+  let published: Retrospects = NO_RETROSPECTS
+  const day = dayWith({ retrospects: async () => published })
+  const { noted } = await day.actions!.noteFriction!.run(tend, { station: "workers", flow: "Tidy", what: "Filing took two tidies", why: "A folder was refused" } as never, as({ kind: "agent", sessionId: "s-assistant" })) as { noted: string }
+  const { proposed } = await day.actions!.proposeRetrospective!.run(tend, { station: "workers", records: [noted], why: "Tidy refused a folder twice" } as never, as({ kind: "agent", sessionId: "s-assistant" })) as { proposed: string }
+  await day.actions!.takeRetrospective!.run(tend, { id: proposed } as never, as({ kind: "user" }))
+  await requests.handle("retrospective").settle({ id: proposed, result: { accepted: true, run: "friction-1" } })
+  const run = (requestId: string, runId: string, session: string) => ({ requestId, run: runId, station: "workers", session, state: "working" as const, findings: [], improvements: [] })
+  published = { publishedAt: NOW, runs: [run(proposed, "friction-1", "s-run-1"), run("rp-other", "friction-2", "s-run-2")] }
+  const asks = asksRecord()
+  const stage = (id: string, from: string) => asks.open({ id, from: { kind: "session", id: from }, about: { kind: "context", id: "workers" }, to: { kind: "you" }, question: `Replace context workers: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+  stage("ask:waiting", "s-run-1")
+  stage("ask:other-run", "s-run-2")
+  await day.loop!.run(tend, tick(requests))
+  expect(rowsOf(draws.at(-1)!).filter((each) => each.id.startsWith("replacement:")).map((each) => each.id).sort()).toEqual(["replacement:ask:other-run", "replacement:ask:waiting"])
+  await day.actions!.undo!.run(tend, { confirmed: true } as never, as({ kind: "user" }))
+  asks.settle("ask:waiting", { by: { kind: "you" }, value: null, confirmed: false })
+  published = { publishedAt: NOW, runs: [run("rp-other", "friction-2", "s-run-2")] }
+  await requests.handle("retrospective").settle({ id: `stop-${proposed}`, result: { stopped: true, run: "friction-1", withdrawn: ["ask:waiting"], allowed: [] } })
+  await day.loop!.run(tend, tick(requests))
+  const rows = rowsOf(draws.at(-1)!)
+  expect(rows.filter((each) => each.id.startsWith("replacement:")).map((each) => each.id)).toEqual(["replacement:ask:other-run"])
+  expect(rows.filter((each) => each.id.startsWith("retro-proposal:"))).toEqual([expect.objectContaining({ group: "Workers", headline: "1 record · Tidy refused a folder twice" })])
+  expect(logOf(draws.at(-1)!)).toContain("Retrospective on Workers's friction stopped · its run friction-1 archived · 1 staged change withdrawn · 0 allowed changes kept · its friction is back in Needs you")
 })
 
 test("a refusal comes back as a row Brian takes again; Drop takes a proposal away", async () => {

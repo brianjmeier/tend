@@ -2,7 +2,7 @@
 
 import type { ContextRequest } from "tend";
 
-import { boundedLine, isInstant, isRecord, isString } from "./decode";
+import { boundedLine, isInstant, isRecord, isString, isStringArray } from "./decode";
 import { messageOf } from "./errors";
 import type { Answer } from "./request-pass";
 
@@ -95,7 +95,8 @@ export const answerRetrospect = (request: AskedRequest, policy: RetrospectPolicy
 export const STOP_RETROSPECT = "stop-retrospect";
 
 export type StopRetrospect = { request: string };
-export type RetrospectStopped = { stopped: true; run: string };
+export type StoppedRun = { run: string; withdrawn: string[]; allowed: string[] };
+export type RetrospectStopped = { stopped: true } & StoppedRun;
 
 /** The stop's own request id, kept by the retrospect request it stops. */
 export const stopRequestOf = (request: string): string => `stop-${request}`;
@@ -103,10 +104,10 @@ export const stopRequestOf = (request: string): string => `stop-${request}`;
 export const decodeStopRetrospect = (value: unknown): StopRetrospect | null => (isRecord(value) && isLine(value.request) ? { request: value.request } : null);
 
 export const decodeRetrospectStopped = (value: unknown): RetrospectStopped | null =>
-	isRecord(value) && value.stopped === true && isLine(value.run) ? { stopped: true, run: value.run } : null;
+	isRecord(value) && value.stopped === true && isLine(value.run) && isStringArray(value.withdrawn) && isStringArray(value.allowed) ? { stopped: true, run: value.run, withdrawn: value.withdrawn, allowed: value.allowed } : null;
 
-/** Stops the run a retrospect request started — its worker stopped, the run archived — and answers its id; it throws the words of a refusal. */
-export type RetrospectStopper = (request: string) => Promise<string>;
+/** Stops the run a retrospect request started — the changes its worker staged and still waiting withdrawn, its worker stopped, the run archived — and answers its id, the asks withdrawn and those already allowed; it throws the words of a refusal. */
+export type RetrospectStopper = (request: string) => Promise<StoppedRun>;
 
 const STOP_SHAPE = "A stop-retrospect request names the retrospect request whose run it stops, { request }.";
 
@@ -115,7 +116,7 @@ export const answerStopRetrospect = (request: AskedRequest, policy: RetrospectPo
 		notTheAsker: `Only ${policy.asker} stops a retrospective on friction, on Brian's undo there.`,
 		decode: decodeStopRetrospect,
 		shape: STOP_SHAPE,
-		result: async (asked) => ({ stopped: true, run: await stopper(asked.request) }),
+		result: async (asked) => ({ stopped: true, ...(await stopper(asked.request)) }),
 	});
 
 /* ——— what the Retrospective publishes of those runs ——— */

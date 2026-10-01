@@ -28,9 +28,14 @@ change, under the group of the station it is about in Needs you. On the
 page a friction run's line wears `Friction · <title>`, its detail shows
 why it was asked, its findings and one card per proposed improvement — no
 criteria edit. Brian's confirmed undo of the Take reaches here as
-`stop-retrospect {request}` — from Day only, like the ask —: the run's
-worker is archived, its grant revoked, and the run archived (`isArchived`),
-neither drawn nor published again.
+`stop-retrospect {request}` — from Day only, like the ask —: every change
+the run's worker staged that still waits on Brian's Allow is withdrawn as
+his own refusal (Workers' asks record, the path Refuse takes), one he
+already allowed stays; the run's worker is archived, its grant revoked, and
+the run archived (`isArchived`), neither drawn nor published again. The
+answer names the run, the asks withdrawn and those already allowed; Day
+puts the run's friction back in Needs you as a proposal of its own, so
+the issues are never discarded.
 
 ```
 memory ← report · brief · view ← station

@@ -828,7 +828,11 @@ picks per agent. Built on the [one action seam](2026-10-01-one-action-seam.md).
    `stop-retrospect {request}` request — once the run is known — and the
    Retrospective, accepting it from Day only, archives the run's worker,
    revokes its grant and archives the run (off its page, out of
-   `retrospects.json`). Redo never asks again. A double's staged fix does not
+   `retrospects.json`). Redo never asks again. Undoing a run never
+   discards the issues (Brian, 2026-10-01): the changes it staged that still
+   wait on his Allow are withdrawn as his own refusal, one he allowed stays,
+   and the run's friction records come back to Needs you as a fresh
+   proposal under the station, ready to take again. A double's staged fix does not
    pass its checker: Brian's Allow is the review. A finding with no proposed
    fix stays a Needs you row; the Log is for what he may look for, not what
    he needs to know. A friction run is labelled with the station's title,

@@ -61,8 +61,8 @@ describe("stopping a retrospective — Brian's undo of its Take", () => {
 
 	test("the asker's stop names the retrospect request; the run stopped is the answer; a stranger's, a bad shape and the stopper's own refusal are refused saying why", async () => {
 		const stopped: string[] = [];
-		const stopper = async (request: string) => { stopped.push(request); return "friction-rq-1"; };
-		expect(await answerStopRetrospect(fromDay, { asker: "day" }, stopper)).toEqual({ result: { stopped: true, run: "friction-rq-1" } });
+		const stopper = async (request: string) => { stopped.push(request); return { run: "friction-rq-1", withdrawn: ["ask:a"], allowed: [] }; };
+		expect(await answerStopRetrospect(fromDay, { asker: "day" }, stopper)).toEqual({ result: { stopped: true, run: "friction-rq-1", withdrawn: ["ask:a"], allowed: [] } });
 		expect(stopped).toEqual(["rq-1"]);
 		expect(await answerStopRetrospect({ ...fromDay, from: { kind: "context", contextId: "prs" } }, { asker: "day" }, stopper)).toEqual({ refusal: "Only day stops a retrospective on friction, on Brian's undo there." });
 		expect(await answerStopRetrospect({ ...fromDay, input: {} }, { asker: "day" }, stopper)).toMatchObject({ refusal: expect.stringContaining("names the retrospect request") });
@@ -71,7 +71,8 @@ describe("stopping a retrospective — Brian's undo of its Take", () => {
 	});
 
 	test("the answer reads back as one; anything else is none", () => {
-		expect(decodeRetrospectStopped({ stopped: true, run: "friction-rq-1" })).toEqual({ stopped: true, run: "friction-rq-1" });
+		expect(decodeRetrospectStopped({ stopped: true, run: "friction-rq-1", withdrawn: ["ask:a"], allowed: ["ask:b"] })).toEqual({ stopped: true, run: "friction-rq-1", withdrawn: ["ask:a"], allowed: ["ask:b"] });
+		expect(decodeRetrospectStopped({ stopped: true, run: "friction-rq-1" })).toBeNull();
 		expect(decodeRetrospectStopped({ stopped: true })).toBeNull();
 	});
 });

@@ -9,11 +9,14 @@ import { type ActionProps, type ContextRequest, type StationProps, type InferAct
 
 import { dayWordOf, discussionBrief, frictionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
-import { replacementOperationsOf } from "./lib/context-replacement"
+import { settleAndDeliver } from "./lib/asks-actions"
+import { asksRecord } from "./lib/asks-record"
+import { isOpen, responseOf, type Ask } from "./lib/asks"
+import { isReplacementAsk, replacementOperationsOf } from "./lib/context-replacement"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { quietly } from "./lib/errors"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
-import { answerRetrospect, answerStopRetrospect, RETROSPECT, RETROSPECTS_FILE, STOP_RETROSPECT, type Retrospect } from "./lib/friction"
+import { answerRetrospect, answerStopRetrospect, RETROSPECT, RETROSPECTS_FILE, STOP_RETROSPECT, type Retrospect, type StoppedRun } from "./lib/friction"
 import { publishRetrospects } from "./lib/retrospects-file"
 import { isStillPending, refuseUnread, requestsOf, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { NO_URL } from "./lib/lanes/memory"
@@ -55,6 +58,7 @@ export type RetrospectiveSeams = {
 const LEDGERS = ["prs", "backlog"] as const
 const runIdOf = (at: number): string => `run-${new Date(at).toISOString()}`
 const grantEpochOf = (requestId: string): string => `retrospect-${requestId}`
+const isAllowed = (ask: Ask): boolean => ask.answer !== null && ask.answer.confirmed === true
 
 /** The url the ledger gave each subject in the window — a subject the source gave none is left out, never made up. */
 const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> => Object.fromEntries(records.filter((record) => record.subject.url !== NO_URL).map((record) => [record.subject.id, record.subject.url]))
@@ -171,16 +175,26 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     return id
   }
 
-  /** Brian's undo of the Take that asked a run (2026-10-01): its worker stopped and its grant revoked, the run archived — the same answer again for a run already archived. */
-  const stop = async (tend: RetrospectiveTend, requestId: string): Promise<string> => {
+  /** Brian's ruling 2026-10-01: the changes a stopped run's worker staged and that still wait on his Allow are withdrawn as his own refusal, through the asks record Workers' answer settles; one he already allowed stays. */
+  const withdrawStaged = async (tend: RetrospectiveTend, session: string): Promise<{ withdrawn: string[]; allowed: string[] }> => {
+    const asks = asksRecord()
+    const staged = asks.asksOn(session).filter(isReplacementAsk)
+    const waiting = staged.filter(isOpen)
+    for (const ask of waiting) await quietly(settleAndDeliver(asks, tend.sessions, ask.id, { by: { kind: "you" }, ...responseOf(ask, { confirmed: false }) }))
+    return { withdrawn: waiting.map((ask) => ask.id), allowed: staged.filter(isAllowed).map((ask) => ask.id) }
+  }
+
+  /** Brian's undo of the Take that asked a run (2026-10-01): its staged changes withdrawn, its worker stopped and its grant revoked, the run archived — the same run again for a run already archived. */
+  const stop = async (tend: RetrospectiveTend, requestId: string): Promise<StoppedRun> => {
     const standing = await load()
     const target = runOfRequest(standing, requestId)
     if (target === null) throw new Error(`No retrospective was started for ${requestId}.`)
-    if (target.isArchived) return target.id
+    const staged = await withdrawStaged(tend, target.session)
+    if (target.isArchived) return { run: target.id, ...staged }
     await quietly(tend.sessions.archive(target.session))
     await quietly(tend.grants.revoke({ sessionId: target.session, epoch: grantEpochOf(requestId) }))
     await save(withRun(standing, target, { isArchived: true }))
-    return target.id
+    return { run: target.id, ...staged }
   }
 
   /** Each retrospect request waiting here is run and answered with its run, each stop-retrospect stops one, or either is refused saying why — only Day asks, on Brian's Take and his undo of it; any other kind is refused. Answers the sessions it spawned, which this pass's props cannot know yet. */

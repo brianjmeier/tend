@@ -21,6 +21,7 @@ import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit } from "tend/testing"
 
 import { createRetrospectiveStation, type RetrospectiveDraw } from "./station"
+import { asksRecord } from "./lib/asks-record"
 import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -330,6 +331,28 @@ test("Day's undo of its Take stops the run: the worker archived, its grant revok
   expect(f.revoked).toEqual([{ sessionId: worker.id, epoch: "retrospect-rq-1" }])
   expect(f.lastDraw().runs).toEqual([])
   expect(JSON.parse(readFileSync(join(f.state, "tend", "retrospective", "retrospects.json"), "utf8")).runs).toEqual([])
+})
+
+test("Brian's ruling 2026-10-01: stopping a run withdraws the changes its worker staged and still wait on his Allow, as his own refusal; a change he already allowed stays; another run's change is untouched; the answer names both", async () => {
+  const f = await fixture()
+  await f.requests.handle("day").open({ to: "retrospective", id: "rq-1", kind: "retrospect", input: RETROSPECT_INPUT })
+  await f.requests.handle("day").open({ to: "retrospective", id: "rq-2", kind: "retrospect", input: { ...RETROSPECT_INPUT, station: "workers", title: "Workers", records: [{ ...FRICTION, id: "fr-2", station: "workers" }] } })
+  await f.loop()
+  const first = frictionWorker(f)
+  const second = f.kit.props().find((session) => session.displayName === "Retrospective · Workers friction")!
+  const asks = asksRecord()
+  const stage = (id: string, from: string, context: string) => asks.open({ id, from: { kind: "session", id: from }, about: { kind: "context", id: context }, to: { kind: "you" }, question: `Replace context ${context}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+  stage("ask:waiting", first.id, "day")
+  stage("ask:allowed", first.id, "day")
+  asks.settle("ask:allowed", { by: { kind: "you" }, value: null, confirmed: true })
+  stage("ask:other-run", second.id, "workers")
+  await f.requests.handle("day").open({ to: "retrospective", id: "stop-rq-1", kind: "stop-retrospect", input: { request: "rq-1" } })
+  await f.loop()
+  expect(f.requests.props("day").asked.find((each) => each.id === "stop-rq-1")!.outcome).toMatchObject({ state: "settled", result: { stopped: true, run: "friction-rq-1", withdrawn: ["ask:waiting"], allowed: ["ask:allowed"] } })
+  expect(asks.find("ask:waiting")!.answer).toMatchObject({ by: { kind: "you" }, confirmed: false })
+  expect(asks.find("ask:allowed")!.answer).toMatchObject({ confirmed: true })
+  expect(asks.find("ask:other-run")!.answer).toBeNull()
+  expect(f.mail.some((each) => each.id === first.id)).toBe(true)
 })
 
 test("only Day asks: another station's request, a request of another kind and a shape that is not one are refused saying why, and start nothing", async () => {

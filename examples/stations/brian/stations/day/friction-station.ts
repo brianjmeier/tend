@@ -90,8 +90,8 @@ export const dayFriction = (world: FrictionWorld) => {
     const asked = toRetrospective.filter((request) => request.kind === RETROSPECT)
     const stops = toRetrospective.filter((request) => request.kind === STOP_RETROSPECT)
     const heard = await changing((book) => {
-      const read = heardRetrospects(book, new Map(asked.map((request) => [request.id, request.outcome])), titleOf)
-      const stopped = heardStops(read.book, new Map(stops.map((request) => [request.id, request.outcome])), titleOf)
+      const read = heardRetrospects(book, new Map(asked.map((request) => [request.id, request.outcome])), titleOf, world.newId)
+      const stopped = heardStops(read.book, new Map(stops.map((request) => [request.id, request.outcome])), titleOf, world.newId)
       return { book: stopped.book, result: { book: stopped.book, heard: [...read.heard, ...stopped.heard], lines: [...read.lines, ...stopped.lines] } }
     })
     for (const words of heard.lines) await world.log(words)

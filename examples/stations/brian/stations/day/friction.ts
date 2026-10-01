@@ -1,6 +1,6 @@
 // friction.ts — DAY-06 on Day's side (Brian, 2026-10-01: Day and its flows improve themselves, with the Retrospective). An agent in one of Day's flows — the assistant, a double, a meeting's reader, a checker through its reviewer — records friction it noticed: the flow, the step, what felt wrong and why, by its own judgment. The facts Day already holds — its Log of the last day: refusals, undone Takes and Changes, dropped proposals, failed starts, held Night items, nudges, errors — are offered by a ref, and the agent attaches the ones it judges relevant; they never decide on their own what counts as friction. Day's assistant may propose a retrospective on one station's friction (Day's or another station's it watched); the proposal waits in Needs you under that station's group and is never automatic: Brian's Take asks the Retrospective (`retrospect`, lib/friction, the station carried by its title too), Drop takes it away, a refusal comes back as a row he takes again; his confirmed undo of the Take asks the Retrospective to stop the run and archive it (`stop-retrospect`), once the run is known. What the Retrospective found stands under the group of the station it is about, its hop the finding's desk; the changes it staged wait on Brian's Allow like any other replacement. Every check is an `if`; the words are the agents'. Imports lib/friction, lib/text, need-hops, stable-id; types from lib/request-pass, needs-you and presentation. No Tend value; nothing here reaches node.
 
-import { RETROSPECT, RETROSPECT_RECORDS_AT_MOST, STOP_RETROSPECT, decodeRetrospectAccepted, stopRequestOf, type FrictionEvidence, type FrictionRecord, type PublishedFinding, type Retrospect, type Retrospects, type StopRetrospect } from "./lib/friction"
+import { RETROSPECT, RETROSPECT_RECORDS_AT_MOST, STOP_RETROSPECT, decodeRetrospectAccepted, decodeRetrospectStopped, stopRequestOf, type StoppedRun, type FrictionEvidence, type FrictionRecord, type PublishedFinding, type Retrospect, type Retrospects, type StopRetrospect } from "./lib/friction"
 import type { Outcome } from "./lib/request-pass"
 import { clip, countWord, oneLine } from "./lib/text"
 import { hopOf, sessionHop } from "./need-hops"
@@ -145,60 +145,68 @@ export const stopRetrospective = (book: FrictionBook, id: string): { book: Frict
 export const stopOpeningsOf = (book: FrictionBook, held: ReadonlySet<string>): StopOpening[] =>
   book.proposals.filter((proposal) => proposal.state === "stopping" && proposal.run !== "" && !held.has(stopRequestOf(proposal.id))).map(stopOpeningOf)
 
-type Answered = { proposal: RetroProposal | null; line: string }
-type Answering = (proposal: RetroProposal, outcome: Outcome<unknown>, title: string) => Answered
-type AnswersByOutcome = { readonly [O in Exclude<Outcome<unknown>["state"], "pending">]: (proposal: RetroProposal, outcome: Extract<Outcome<unknown>, { state: O }>, title: string) => Answered }
+type Answered = { proposal: RetroProposal; line: string }
+/** What hearing an answer knows beyond the proposal: the station's title for the Log, and a fresh id for friction that comes back. */
+type Hearing = { title: string; newId: () => string }
+type Answering = (proposal: RetroProposal, outcome: Outcome<unknown>, hearing: Hearing) => Answered
+type AnswersByOutcome = { readonly [O in Exclude<Outcome<unknown>["state"], "pending">]: (proposal: RetroProposal, outcome: Extract<Outcome<unknown>, { state: O }>, hearing: Hearing) => Answered }
+
+const BACK = "its friction is back in Needs you"
+
+/** Brian's ruling 2026-10-01: undoing a run never discards the issues — its records come back as a proposal of their own, waiting on him again. */
+const backOf = (proposal: RetroProposal, hearing: Hearing): RetroProposal => ({ ...proposal, id: hearing.newId(), state: "proposed", reason: "", run: "" })
+
+const NOTHING_STOPPED: StoppedRun = { run: "", withdrawn: [], allowed: [] }
+const stoppedOf = (outcome: Extract<Outcome<unknown>, { state: "settled" }>): StoppedRun => decodeRetrospectStopped(outcome.result) ?? NOTHING_STOPPED
 
 const STOP_ANSWERS: AnswersByOutcome = {
-  settled: (proposal, _outcome, title) => ({ proposal: null, line: `Retrospective on ${title}'s friction stopped · its run ${proposal.run} archived` }),
-  refused: (proposal, outcome, title) => ({ proposal: { ...proposal, state: "accepted" }, line: `The Retrospective did not stop its run on ${title}'s friction · ${outcome.refusal}` }),
+  settled: (proposal, outcome, hearing) => {
+    const stopped = stoppedOf(outcome)
+    return { proposal: backOf(proposal, hearing), line: `Retrospective on ${hearing.title}'s friction stopped · its run ${proposal.run} archived · ${countWord(stopped.withdrawn.length, "staged change")} withdrawn · ${countWord(stopped.allowed.length, "allowed change")} kept · ${BACK}` }
+  },
+  refused: (proposal, outcome, hearing) => ({ proposal: { ...proposal, state: "accepted" }, line: `The Retrospective did not stop its run on ${hearing.title}'s friction · ${outcome.refusal}` }),
 }
 
-/** The Retrospective's answers to the stops: stopped, the Take is gone; refused, it stands as accepted again. A Log line each; the ids answered, to forget. */
-export const heardStops = (book: FrictionBook, outcomes: ReadonlyMap<string, Outcome<unknown>>, titleOf: TitleOf): { book: FrictionBook; heard: string[]; lines: string[] } => {
+/** The Retrospective's answers to the stops: stopped, the run is gone and its friction back as a proposal; refused, it stands as accepted again. A Log line each; the ids answered, to forget. */
+export const heardStops = (book: FrictionBook, outcomes: ReadonlyMap<string, Outcome<unknown>>, titleOf: TitleOf, newId: () => string): { book: FrictionBook; heard: string[]; lines: string[] } => {
   const answered = book.proposals.flatMap((proposal) => {
     const outcome = outcomes.get(stopRequestOf(proposal.id))
     if (proposal.state !== "stopping" || outcome === undefined || outcome.state === "pending") return []
-    const answer = (STOP_ANSWERS[outcome.state] as Answering)(proposal, outcome, titleOf(proposal.station))
+    const answer = (STOP_ANSWERS[outcome.state] as Answering)(proposal, outcome, { title: titleOf(proposal.station), newId })
     return [{ id: proposal.id, ...answer }]
   })
   return { book: afterAnswers(book, answered), heard: answered.map((each) => stopRequestOf(each.id)), lines: answered.map((each) => each.line) }
 }
 
-/** The book with each answered proposal as its answer left it: changed, or gone. */
-const afterAnswers = (book: FrictionBook, answered: readonly { id: string; proposal: RetroProposal | null }[]): FrictionBook => {
+/** The book with each answered proposal as its answer left it. */
+const afterAnswers = (book: FrictionBook, answered: readonly { id: string; proposal: RetroProposal }[]): FrictionBook => {
   const byId = new Map(answered.map((each) => [each.id, each.proposal]))
-  const proposals = book.proposals.flatMap((proposal) => {
-    if (!byId.has(proposal.id)) return [proposal]
-    const after = byId.get(proposal.id)!
-    return after === null ? [] : [after]
-  })
-  return { ...book, proposals }
+  return { ...book, proposals: book.proposals.map((proposal) => byId.get(proposal.id) ?? proposal) }
 }
 
 const runOf = (outcome: Extract<Outcome<unknown>, { state: "settled" }>): string => decodeRetrospectAccepted(outcome.result)?.run ?? ""
 
-/** A Take answered: started, it is accepted with its run — or, undone meanwhile, kept stopping with the run to stop; refused, it is a row again — or, undone meanwhile, there is nothing to stop. */
+/** A Take answered: started, it is accepted with its run — or, undone meanwhile, kept stopping with the run to stop; refused, it is a row again — or, undone meanwhile, its friction comes back. */
 const ANSWERS: Readonly<Record<AwaitingRun["state"], AnswersByOutcome>> = {
   asked: {
-    settled: (proposal, outcome, title) => ({ proposal: { ...proposal, state: "accepted", run: runOf(outcome) }, line: `Retrospective started on ${title}'s friction · ${runOf(outcome)}` }),
-    refused: (proposal, outcome, title) => ({ proposal: { ...proposal, state: "refused", reason: outcome.refusal }, line: `Retrospective on ${title}'s friction refused · ${outcome.refusal}` }),
+    settled: (proposal, outcome, hearing) => ({ proposal: { ...proposal, state: "accepted", run: runOf(outcome) }, line: `Retrospective started on ${hearing.title}'s friction · ${runOf(outcome)}` }),
+    refused: (proposal, outcome, hearing) => ({ proposal: { ...proposal, state: "refused", reason: outcome.refusal }, line: `Retrospective on ${hearing.title}'s friction refused · ${outcome.refusal}` }),
   },
   stopping: {
-    settled: (proposal, outcome, title) => ({ proposal: { ...proposal, run: runOf(outcome) }, line: `Retrospective started on ${title}'s friction · ${runOf(outcome)}` }),
-    refused: (_proposal, outcome, title) => ({ proposal: null, line: `Retrospective on ${title}'s friction refused · ${outcome.refusal}` }),
+    settled: (proposal, outcome, hearing) => ({ proposal: { ...proposal, run: runOf(outcome) }, line: `Retrospective started on ${hearing.title}'s friction · ${runOf(outcome)}` }),
+    refused: (proposal, outcome, hearing) => ({ proposal: backOf(proposal, hearing), line: `Retrospective on ${hearing.title}'s friction refused · ${outcome.refusal} · ${BACK}` }),
   },
 }
 
-const answeredOf = (proposal: AwaitingRun, outcome: Exclude<Outcome<unknown>, { state: "pending" }>, title: string): Answered =>
-  (ANSWERS[proposal.state][outcome.state] as Answering)(proposal, outcome, title)
+const answeredOf = (proposal: AwaitingRun, outcome: Exclude<Outcome<unknown>, { state: "pending" }>, hearing: Hearing): Answered =>
+  (ANSWERS[proposal.state][outcome.state] as Answering)(proposal, outcome, hearing)
 
 /** The Retrospective's answers read in: the proposals they made, the ids answered — to forget — and a Log line each. */
-export const heardRetrospects = (book: FrictionBook, outcomes: ReadonlyMap<string, Outcome<unknown>>, titleOf: TitleOf): { book: FrictionBook; heard: string[]; lines: string[] } => {
+export const heardRetrospects = (book: FrictionBook, outcomes: ReadonlyMap<string, Outcome<unknown>>, titleOf: TitleOf, newId: () => string): { book: FrictionBook; heard: string[]; lines: string[] } => {
   const answered = book.proposals.flatMap((proposal) => {
     const outcome = outcomes.get(proposal.id)
     if (!isAwaitingRun(proposal) || outcome === undefined || outcome.state === "pending") return []
-    return [{ id: proposal.id, ...answeredOf(proposal, outcome, titleOf(proposal.station)) }]
+    return [{ id: proposal.id, ...answeredOf(proposal, outcome, { title: titleOf(proposal.station), newId }) }]
   })
   return { book: afterAnswers(book, answered), heard: answered.map((each) => each.id), lines: answered.map((each) => each.line) }
 }
