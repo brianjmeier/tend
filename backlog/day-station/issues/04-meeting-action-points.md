@@ -44,3 +44,21 @@ on Day's calendar has the same need.
 its transcript for now; generalise after that works.
 
 2026-10-01 — Brian: next PR after DAY-05. Reuse DAY-03's transcript reading for Sprint Grooming; the three open questions above are built with their leans unless answered: all meetings except a skip list in Day settings; others' action points as ticket comments when they map to a ticket (same as DAY-03), otherwise not shown; runs when the transcript lands.
+
+2026-10-01 — Brian's flow (replaces the defaults above):
+1. **Suggest first, never automatic by default.** When Brian is back from a
+   meeting (the meeting ended / AFK Back after a meeting), Day raises a
+   suggestion: "Check the transcript of <meeting>?" (a Needs you row + card).
+2. **On yes,** the assistant runs the flow through a **sub-worker** of its own:
+   it reads the meeting's Fireflies transcript and proposes what to do with each
+   action point (Later row, Day block, ticket through Backlog, message to a
+   worker) — proposals Brian takes, as in DAY-03.
+3. **Fireflies is slow to save a transcript:** the sub-worker sets a **monitor**
+   (the existing monitor mechanism) that waits for the transcript to appear,
+   instead of failing or polling in its turn.
+4. **Recurring meetings:** the sub-worker checks whether the meeting recurs
+   (calendar recurrence). If it does, it asks: "Do you want me to do this
+   automatically for all <meeting>?" Brian chooses each time it's offered;
+   a yes is a per-meeting setting in Day (automatic from then on, revocable),
+   a no keeps suggesting.
+5. Sprint Grooming keeps its own DAY-03 flow.
