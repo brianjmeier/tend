@@ -1,4 +1,5 @@
 import { expectKeys, type Refuse } from "../../protocol/src/decode"
+import { isIsoStamp } from "../../protocol/src/wire-vocabulary"
 import { cloneBoardComment, decodeBoardComments, type BoardComment } from "./board-comments"
 
 /**
@@ -537,6 +538,12 @@ export type BoardSelector = "user" | { session: string } | { station: string }
 
 export type BoardsRecord = Record<string, BoardRecord>
 
+/** A board the person closed, and when. A conversation keeps the newest
+ *  BOARDS_MAX_CLOSED_PER_SESSION by `closedAt`, never by id. */
+export type ClosedBoardRecord = { board: BoardRecord; closedAt: string }
+
+export type ClosedBoardsRecord = Record<string, ClosedBoardRecord>
+
 /* The bounds. A board is a drawing someone reads, not a log: over any of
    these the patch refuses speakably rather than dropping a stroke. */
 export const BOARDS_MAX_PER_SESSION = 8
@@ -1002,6 +1009,26 @@ export const decodeBoards = (
     boards[id] = decodeBoard(value[id], `${where}.${id}`, refuse)
   }
   return boards
+}
+
+export const decodeClosedBoards = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): ClosedBoardsRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const ids = Object.keys(value)
+  if (ids.length === 0) refuse(`${where} must hold at least one board`)
+  const closed: ClosedBoardsRecord = {}
+  for (const id of ids) {
+    expectId(id, `${where} board id`, refuse)
+    const entry = value[id]
+    if (!isRecord(entry)) refuse(`${where}.${id} must be an object`)
+    expectKeys(entry, ["board", "closedAt"], [], `${where}.${id}`, refuse)
+    if (!isIsoStamp(entry.closedAt)) refuse(`${where}.${id}.closedAt must be a date`)
+    closed[id] = { board: decodeBoard(entry.board, `${where}.${id}.board`, refuse), closedAt: entry.closedAt }
+  }
+  return closed
 }
 
 const clonePoint = (point: BoardPoint): BoardPoint => ({ x: point.x, y: point.y })

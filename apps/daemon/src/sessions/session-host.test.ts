@@ -2085,9 +2085,8 @@ describe("archive, restore, rename — amendment 01", () => {
                   },
                   archivedBoards: {
                     history: {
-                      name: "History",
-                      revision: 1,
-                      shapes: [],
+                      board: { name: "History", revision: 1, shapes: [] },
+                      closedAt: "2026-09-03T10:00:00Z",
                     },
                   },
                 },

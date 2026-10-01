@@ -655,7 +655,7 @@ export const createSessionHost = (options: {
   })
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
-  const boards = createSessionBoards({ writer })
+  const boards = createSessionBoards({ writer, now: () => new Date() })
   const boardComments = createBoardComments({ writer })
   const presence = createBoardPresence({ scope, writer, timers })
   let byStation = new Map<string, Terminal>()

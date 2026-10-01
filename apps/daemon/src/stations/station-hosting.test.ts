@@ -5404,7 +5404,7 @@ describe("the walking skeleton", () => {
     const { stationsRoot, writer, host } = await openWorld()
     await writeStationDirectory(stationsRoot, "workers", staticStationSource("workers", "Workers"))
     await host.tick()
-    await createSessionBoards({ writer }).patch(
+    await createSessionBoards({ writer, now: () => new Date() }).patch(
       { station: "workers", board: "plan", create: true, ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )
@@ -5423,7 +5423,7 @@ describe("the walking skeleton", () => {
     const world = await openWorld()
     await writeStationDirectory(world.stationsRoot, "workers", staticStationSource("workers", "Workers"))
     await world.host.tick()
-    await createSessionBoards({ writer: world.writer }).patch(
+    await createSessionBoards({ writer: world.writer, now: () => new Date() }).patch(
       { station: "workers", board: "plan", create: true, ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )

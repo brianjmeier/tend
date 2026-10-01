@@ -990,3 +990,41 @@ describe("the agent-policy rung", () => {
     expect(() => restore(bad({ ladder: [] }))).toThrow(/"ladder"/)
   })
 })
+
+describe("the closed-board recency rung", () => {
+  const recencyRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("closed boards record when"))
+  const board = (name: string) => ({ name, revision: 1, shapes: [] })
+
+  test("a document written before it stamps its closed boards in the order it held them, the newest at the migration's instant", () => {
+    const legacy = { ...documentOf([configuredSession("talk")]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const history = { "plan-a": board("a"), "7": board("seven"), "plan-b": board("b") }
+    raw.stations[0].sessions[0].run.archivedBoards = history
+    raw.archived[0].session.run.archivedBoards = { only: board("only") }
+    raw.schemaVersion = recencyRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(recencyRung))
+    const held = Object.keys(history)
+    const run = restored.document.stations[0]!.sessions[0]!.run
+    if (run?.kind !== "conversation") throw new Error("unreachable")
+    expect(run.archivedBoards).toEqual(Object.fromEntries(held.map((id, at) => [
+      id,
+      { board: history[id as keyof typeof history], closedAt: new Date(NOW - (held.length - 1 - at)).toISOString() },
+    ])))
+    expect(restored.document.archived[0]!.session.run).toMatchObject({
+      archivedBoards: { only: { board: board("only"), closedAt: new Date(NOW).toISOString() } },
+    })
+    const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.document).toEqual(restored.document)
+  })
+
+  test("a conversation that closed no board climbs unchanged", () => {
+    const legacy = documentOf([configuredSession("talk")])
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.schemaVersion = recencyRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(recencyRung))
+    expect(restored.document).toEqual(legacy)
+  })
+})

@@ -56,7 +56,9 @@ import {
   BOARDS_MAX_PER_STATION,
   BOARDS_MAX_PER_SESSION,
   decodeBoards,
+  decodeClosedBoards,
   type BoardsRecord,
+  type ClosedBoardsRecord,
 } from "../../../../packages/boards/src/board-geometry"
 import {
   cloneBoardViewers,
@@ -313,11 +315,11 @@ export type ConversationRunRecord = {
    *  is unrepresentable, not policed. Absent = none, and every document
    *  written before boards existed restores unchanged. */
   boards?: BoardsRecord
-  /** Boards closed by the user: off the live canvas but retained whole
-   *  for the Archive drawer to restore. Kept out of snapshots because
-   *  the drawing can be large; `boards.archived` reads only its summary.
-   *  Absent = none, so documents written before board history restore. */
-  archivedBoards?: BoardsRecord
+  /** Boards closed by the user, each with when it closed: off the live
+   *  canvas but retained whole for the Archive drawer to restore. Kept out
+   *  of snapshots because the drawing can be large; `boards.archived`
+   *  reads only its summary. Absent = none. */
+  archivedBoards?: ClosedBoardsRecord
   /** Who is looking at which board right now — presence beside the
    *  drawing, kept by the daemon's heartbeat host (board-presence.ts)
    *  and written only when a hand joins or leaves. Absent = nobody. */
@@ -1496,11 +1498,10 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         : {}),
       ...(Object.hasOwn(record, "archivedBoards")
         ? {
-            archivedBoards: decodeBoards(
+            archivedBoards: decodeClosedBoards(
               record.archivedBoards,
               `${where}.archivedBoards`,
               refuse,
-              Number.POSITIVE_INFINITY,
             ),
           }
         : {}),

@@ -446,6 +446,39 @@ const agentPolicy: StateDocumentRung = {
  *  older document has none. */
 const unlistedSessions = bumpOnly("sessions spawned unlisted stay off every list until shown")
 
+/** A closed board records when it closed (`{ board, closedAt }`), and a
+ *  conversation keeps the newest by that instant, never by id. A document
+ *  written before has no instants: its closed boards are stamped in the
+ *  order it holds them, a millisecond apart and the last at the migration's
+ *  instant, so the order they had is the order they keep. */
+const closedBoardRecency: StateDocumentRung = {
+  summary: "closed boards record when they closed",
+  apply: (raw, clock) => {
+    const stamped = ifRecord((history) => {
+      const ids = Object.keys(history)
+      return Object.fromEntries(ids.map((id, at) => [
+        id,
+        { board: history[id], closedAt: new Date(clock.now - (ids.length - 1 - at)).toISOString() },
+      ]))
+    })
+    const stampSession = ifRecord((session) => ({
+      ...session,
+      ...mapped(session, "run", ifRecord((run) => ({ ...run, ...mapped(run, "archivedBoards", stamped) }))),
+    }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, stampSession)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", stampSession),
+      })))),
+    }
+  },
+}
+
 /** The ladder, oldest first. A rung's place is the version it lifts, and the
  *  ladder's length is the version this build writes: adding a migration is
  *  appending its rung here. */
@@ -462,6 +495,7 @@ const LADDER: readonly StateDocumentRung[] = [
   sentWords,
   agentPolicy,
   unlistedSessions,
+  closedBoardRecency,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

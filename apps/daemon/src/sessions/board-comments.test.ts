@@ -92,7 +92,7 @@ const openWorld = async (directory?: string): Promise<World> => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: home })
   let minute = 0
   let minted = 0
-  const boards = createSessionBoards({ writer })
+  const boards = createSessionBoards({ writer, now: () => new Date() })
   const comments = createBoardComments({
     writer,
     now: () => at(minute),
