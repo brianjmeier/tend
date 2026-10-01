@@ -506,10 +506,10 @@ export type SessionHost = {
 }
 
 /** The words a prompt leaves in the person's sent history: their own
- *  prompts always, as typed when the renderer says so; a context's only
+ *  prompts always, as typed when the renderer says so; a station's only
  *  when it names the words — its automation never lands in their ↑. */
-export const recallOf = (input: ConversationPromptInput, withinContextId?: string): string | undefined =>
-  withinContextId === undefined ? input.recall ?? input.message : input.recall
+export const recallOf = (input: ConversationPromptInput, withinStationId?: string): string | undefined =>
+  withinStationId === undefined ? input.recall ?? input.message : input.recall
 
 export const createSessionHost = (options: {
   scope: DaemonScope

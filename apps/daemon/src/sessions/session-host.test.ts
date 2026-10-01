@@ -5256,7 +5256,7 @@ removeTemporaryDirectoriesAfterAll(async () => {
 })
 
 describe("the words a prompt leaves in the sent history", () => {
-  test("the person's are kept as typed, or as sent; a context's only when it names them", () => {
+  test("the person's are kept as typed, or as sent; a station's only when it names them", () => {
     expect(recallOf({ id: "s", message: "typed\n\n[tend selection]", recall: "typed" })).toBe("typed")
     expect(recallOf({ id: "s", message: "from the palette" })).toBe("from the palette")
     expect(recallOf({ id: "s", message: "automation" }, "workers")).toBeUndefined()

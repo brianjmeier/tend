@@ -248,7 +248,7 @@ export type ConversationPromptInput = {
   mode?: string
   /** The words as the person typed them, before anything Tend attached,
    *  for the composer's sent history (↑ / ↓). The person's own prompts
-   *  are kept whether or not it is given — `message` stands in; a context
+   *  are kept whether or not it is given — `message` stands in; a station
    *  prompt is kept only when it gives one. */
   recall?: string
 }
