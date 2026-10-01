@@ -1545,10 +1545,13 @@ describe("Settings › Agents procedures", () => {
   const agentCaller = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
 
   const workerStations: AgentStationsPort = {
+    stationAgents: ({ stationId }) => stationId === "workers"
+      ? { stationId, declared: "pi", offered: ["pi", "codex"] }
+      : { stationId, declared: undefined, offered: [] },
     stationPrograms: async ({ stationId }) => {
       if (stationId !== "workers") throw new Error(`The station "${stationId}" runs no agent.`)
       return {
-        currentProgram: "pi",
+        currentProgram: "codex",
         programs: [
           { id: "pi", label: "pi", state: "installed", available: true },
           { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"] },

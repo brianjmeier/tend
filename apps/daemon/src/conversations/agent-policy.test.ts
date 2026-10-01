@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { AgentChoice } from "../../../../packages/tend/src/index"
-import { NO_AGENT_OVERRIDE, exhaustedUntilOf, nextFallback, resolveAgentChoice, type AgentLayers } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, exhaustedUntilOf, nextFallback, resolveAgentChoice, stationAgentsOf, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -56,6 +56,14 @@ describe("resolveAgentChoice", () => {
     expect(() => resolveAgentChoice(layers({ global: { program: "opencode" } }))).toThrow(
       'The station "Workers" does not offer the agent "opencode".',
     )
+  })
+})
+
+describe("stationAgentsOf", () => {
+  test("the station's declared agent is offered beside its machine's catalog, even where the catalog lacks it", () => {
+    expect(stationAgentsOf("dir:gone", { id: "repair" }, [{ id: "pi" }])).toEqual({ contextId: "dir:gone", declared: "repair", offered: ["pi", "repair"] })
+    expect(stationAgentsOf("workers", { id: "pi" }, [{ id: "pi" }, { id: "codex" }])).toEqual({ contextId: "workers", declared: "pi", offered: ["pi", "codex"] })
+    expect(stationAgentsOf("shells", undefined, [])).toEqual({ contextId: "shells", declared: undefined, offered: [] })
   })
 })
 

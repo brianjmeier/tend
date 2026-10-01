@@ -35,7 +35,7 @@ import { narrateCondition } from "../stations/condition-narration"
 import { SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
 import type { StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
-import { NO_AGENT_OVERRIDE, resolveStationChoice } from "../conversations/agent-policy"
+import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, type SessionMail } from "./session-mail"
@@ -310,6 +310,9 @@ export type UserSessionVerbs = {
    *  declared agent as `currentProgram` — what a spawn that names no
    *  program starts on. */
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
+  /** What a spawn on a station resolves against: its authored agent and
+   *  what its machine offers. */
+  stationAgents(input: { stationId: string }): StationAgents
 }
 
 export type AgentIdentity = {
@@ -1138,25 +1141,16 @@ export const createSessionHost = (options: {
 
   /** The machine's catalog, and the declared agent even where the catalog
    *  lacks it — a gravestone's repair program. */
-  const offeredPrograms = (stationId: string): readonly AgentProgram[] => {
-    const declared = hostingPort?.agentProgram(stationId)
-    const catalog = hostingPort?.agentPrograms?.(stationId) ?? []
-    const isDeclaredListed = declared === undefined || catalog.some((program) => program.id === declared.id)
-    return isDeclaredListed ? catalog : [...catalog, declared]
-  }
+  const offeredPrograms = (stationId: string): readonly AgentProgram[] =>
+    offeredProgramsOf(hostingPort?.agentProgram(stationId), hostingPort?.agentPrograms?.(stationId) ?? [])
+
+  const stationAgents = (input: { stationId: string }): StationAgents =>
+    stationAgentsOf(input.stationId, hostingPort?.agentProgram(input.stationId), hostingPort?.agentPrograms?.(input.stationId) ?? [])
 
   /** The one resolution a conversation that does not exist yet is judged
    *  by: the spawn's words over the station's layers. */
-  const stationChoiceOf = (
-    stationId: string,
-    offered: readonly AgentProgram[],
-    explicit: AgentOverride,
-  ): AgentChoice =>
-    resolveStationChoice(writer.current(), {
-      stationId,
-      declared: hostingPort?.agentProgram(stationId)?.id,
-      offered: offered.map((program) => program.id),
-    }, explicit) ?? speakably(noAgentProgram(stationId))
+  const stationChoiceOf = (stationId: string, explicit: AgentOverride): AgentChoice =>
+    resolveStationChoice(writer.current(), stationAgents({ stationId }), explicit) ?? speakably(noAgentProgram(stationId))
 
   const programNamed = (stationId: string, programId: string): AgentProgram | undefined => {
     const catalog = hostingPort?.agentPrograms?.(stationId)
@@ -1658,7 +1652,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (programs === undefined) {
       speakably("The daemon hosting this station does not offer its machine's agent programs.")
     }
-    return conversationsOr().stationPrograms(programs, stationChoiceOf(stationId, offeredPrograms(stationId), NO_AGENT_OVERRIDE).program)
+    return conversationsOr().stationPrograms(programs, stationChoiceOf(stationId, NO_AGENT_OVERRIDE).program)
   }
 
   /** The credential, laid over the recorded launch: minted at spawn,
@@ -1966,7 +1960,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
          default and the declared agent — a program the station does not
          offer refuses before anything launches. */
       const offered = offeredPrograms(stationId)
-      const choice = stationChoiceOf(stationId, offered, {
+      const choice = stationChoiceOf(stationId, {
         program: input.conversation.program,
         model: input.conversation.model,
         effort: input.conversation.thinkingLevel,
@@ -3212,6 +3206,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       programs: (input) => conversationPrograms(input),
       models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),
       stationPrograms: (input) => stationPrograms(input),
+      stationAgents,
       archived: () =>
         writer.current().archived.map((entry) => ({
           stationId: entry.stationId,

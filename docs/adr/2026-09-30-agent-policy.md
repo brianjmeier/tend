@@ -29,7 +29,11 @@ the state document, per hosting daemon.
    code that decides what a conversation runs on: `resolveAgentChoice` and
    `nextFallback`, pure, tested without I/O. Its callers are conversation
    spawn, the start picker's binding, and the fallback in the conversation
-   host. Nothing in the renderer or in station code resolves anything; the UI
+   host. Every caller judges a station by the same inputs,
+   `stationAgentsOf`: its authored agent, and its machine's catalog with
+   that agent added where the catalog lacks it (a gravestone's repair
+   program) — so a start the action gate refuses is one spawn would refuse,
+   and the Settings row shows the authored agent, never the resolved one. Nothing in the renderer or in station code resolves anything; the UI
    renders one daemon-provided view model.
 
 2. **The words.** `packages/tend` exports `AgentChoice { program, model?,

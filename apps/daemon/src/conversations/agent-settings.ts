@@ -22,11 +22,14 @@ import type {
 import type { AgentPolicyRecord, ContextRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
-import { NO_AGENT_OVERRIDE, resolveStationChoice } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, resolveStationChoice, type StationAgents } from "./agent-policy"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
 export type AgentStationsPort = {
+  /** What a spawn on the station resolves against: its authored agent and
+   *  what its machine offers. */
+  stationAgents(input: { contextId: string }): StationAgents
   contextPrograms(input: { contextId: string }): Promise<ConversationProgramsAnswer>
   models(input: { contextId: string; program: string }): Promise<ConversationAgentInfoAnswer>
 }
@@ -87,15 +90,10 @@ export const createAgentSettings = (options: {
 
   const resolutionOf = (
     document: StateDocument,
-    context: ContextRecord,
-    offered: ConversationProgramsAnswer,
+    station: StationAgents,
   ): { effective?: AgentChoice } | { refusal: string } => {
     try {
-      const effective = resolveStationChoice(
-        document,
-        { contextId: context.id, declared: offered.currentProgram, offered: offered.programs.map((program) => program.id) },
-        NO_AGENT_OVERRIDE,
-      )
+      const effective = resolveStationChoice(document, station, NO_AGENT_OVERRIDE)
       return effective === undefined ? {} : { effective }
     } catch (error) {
       return { refusal: messageOf(error) }
@@ -105,15 +103,16 @@ export const createAgentSettings = (options: {
   /* A station that runs no agent — or is not running — offers no programs
      and has no row here. */
   const stationRowsOf = async (document: StateDocument, context: ContextRecord): Promise<readonly AgentStationRow[]> => {
+    const station = options.stations.stationAgents({ contextId: context.id })
     const offered = await options.stations.contextPrograms({ contextId: context.id }).catch(() => undefined)
-    if (offered === undefined) return NO_STATION
+    if (offered === undefined || station.declared === undefined) return NO_STATION
     const override = context.defaults?.agent
     return [{
       contextId: context.id,
       title: context.title,
-      declared: offered.currentProgram,
+      declared: station.declared,
       ...(override === undefined ? {} : { override }),
-      ...resolutionOf(document, context, offered),
+      ...resolutionOf(document, station),
       programs: await Promise.all(offered.programs.map((program) => programRowOf(context.id, program))),
     }]
   }

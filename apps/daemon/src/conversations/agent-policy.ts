@@ -72,6 +72,29 @@ export type StationAgents = {
   readonly offered: readonly string[]
 }
 
+/** The machine's catalog, and the declared agent even where the catalog
+ *  lacks it — a gravestone's repair program. */
+export const offeredProgramsOf = <Program extends { readonly id: string }>(
+  declared: Program | undefined,
+  catalog: readonly Program[],
+): readonly Program[] => {
+  const isDeclaredListed = declared === undefined || catalog.some((program) => program.id === declared.id)
+  return isDeclaredListed ? catalog : [...catalog, declared]
+}
+
+/** What every resolution of a station is judged by — spawn, a start at
+ *  the action gate, the Settings row — so none can refuse what another
+ *  allows. */
+export const stationAgentsOf = (
+  contextId: string,
+  declared: { readonly id: string } | undefined,
+  catalog: readonly { readonly id: string }[],
+): StationAgents => ({
+  contextId,
+  declared: declared?.id,
+  offered: offeredProgramsOf(declared, catalog).map((program) => program.id),
+})
+
 /** The document's layers for one station under the spawn's own words;
  *  undefined when no layer names a program and the station declares none.
  *  The daemon's default is a preference, not a demand: a station whose

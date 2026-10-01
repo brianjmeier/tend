@@ -123,7 +123,7 @@ import {
   unpinnedActivationMessage,
 } from "../runtime/product-copy"
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
-import { resolveStationChoice } from "../conversations/agent-policy"
+import { resolveStationChoice, stationAgentsOf } from "../conversations/agent-policy"
 import {
   cloneRefs,
   declaredAgentFieldsOf,
@@ -1250,11 +1250,7 @@ export const startStationHosting = (options: {
        runs: a name the station does not offer refuses here, before the
        action prepares anything for a spawn it could never make. */
     if (start !== undefined) {
-      resolveStationChoice(writer.current(), {
-        stationId,
-        declared: agentProgram(stationId)?.id,
-        offered: agentPrograms(stationId).map((program) => program.id),
-      }, { program: start.program })
+      resolveStationChoice(writer.current(), stationAgentsOf(stationId, agentProgram(stationId), agentPrograms(stationId)), { program: start.program })
     }
     const runAction = async (): Promise<unknown> => {
       const props = stationProps(activation.config)()
