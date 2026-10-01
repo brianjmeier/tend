@@ -101,11 +101,14 @@ exactly.
   `input` and `result` are opaque JSON: Tend carries them and never reads
   them. A station addresses only stations on its own daemon
   (`docs/adr/2026-09-23-station-request-routing.md`).
-- **Lifecycle owner** — the station recorded on a session at spawn when
-  its spawning station declares a `sessionLifecycle` section (§6). The
-  one archive/delete/restore implementation dispatches that station's
-  hooks before committing; the fact is immutable and rides the live and
-  archived record through moves.
+- **Lifecycle owner** — the station whose `sessionLifecycle` hooks (§6)
+  release and return a session. Spawn records the spawning station when it
+  declares the section; a move to a station that declares it hands the
+  session over, and that station becomes the owner; a move to one that
+  does not keeps the owner. The one archive/delete/restore implementation
+  dispatches the owner's hooks before committing: the station the session
+  stands in when it declares the section, else the recorded owner
+  (`docs/adr/2026-10-01-one-owner-per-clone.md`).
 - **Loop** — the closure Tend schedules on its `every`: looks at the
   world, restates the station's UI with verbs.
 - **Managed work** — asynchronous userland work registered synchronously

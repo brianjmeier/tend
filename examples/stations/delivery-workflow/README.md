@@ -26,8 +26,9 @@ The two compositions are deliberately separate:
 
 1. A worker finishing a PR task calls its station's `create({requestId})`, waits
    for the actual `stations.load` receipt, then calls `move()`. Tend moves that
-   same authenticated session. Its conversation file, program and original
-   cleanup owner stay attached to it. The destination decides its next tools.
+   same authenticated session. Its conversation file and program stay attached
+   to it; the destination becomes its cleanup owner, and the source hands the
+   session's resources over to it. The destination decides its next tools.
 2. That worker calls the destination's `spawn({key, brief})`. This creates a
    distinct child using the destination's machine/program/model. The accepted
    child alone can call `report({key, result})`; the recorded result is a claim
@@ -66,8 +67,13 @@ saying it creates no destination. A named destination is not recorded in
 and refuses an absent, not-yet-activated or incompatible destination before
 changing location or custody, so a refused move is simply retried once the
 destination has been activated. Either way the same authenticated session moves
-with its conversation file, program and original cleanup owner. A worker that has
-moved no longer holds this station's tools; its next tools are the destination's.
+with its conversation file and program, and the destination becomes its cleanup
+owner (`docs/adr/2026-10-01-one-owner-per-clone.md`). After the move, `move`
+opens a `delivery-resources` request to the destination carrying the session's
+resource files. The destination writes them into its own resources and settles
+the request, and the source then removes its copy, so exactly one station holds
+them. A worker that has moved no longer holds this station's tools; its next
+tools are the destination's.
 
 Porting this into an existing copy touches `station.ts` only: declare `move`
 among the ordinary actions rather than inside the `creation` spread, give its
@@ -98,10 +104,10 @@ refuses later edits/replacements or symlinks before removing that directory.
 Coordinate source editing and removal under this one authored owner; this helper
 does not provide a filesystem transaction against an external racing editor.
 
-Removal leaves existing sessions visible under the unavailable station. Killing
-a moved original worker still reaches its original owner's cleanup hook. Killing
-a child whose cleanup owner was removed refuses until that source is restored;
-the resource remains available. Restoring the ordinary source restores cleanup.
+Removal leaves existing sessions visible under the unavailable station. Archiving
+a session whose cleanup owner was removed (a child, or a worker that moved there)
+refuses until that source is restored; the resource remains available. Restoring
+the ordinary source restores cleanup.
 No automatic garbage collection or retention policy exists in Tend.
 
 ## Human Pause and admission

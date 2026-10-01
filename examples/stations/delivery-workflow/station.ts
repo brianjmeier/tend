@@ -1,5 +1,5 @@
-import { cp, mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
+import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import { basename, dirname, join } from "node:path"
 import { defineStation, modelValueOf, type AgentModel, type MachineDeclaration, type Tend, type ActionProps, type StationProps } from "tend"
 import { deliveryControl, deliveryFiles, deliveryState, type DeliveryFiles } from "./state"
 import { sourceFingerprint } from "./source"
@@ -27,6 +27,17 @@ const exists = async (path: string) => {
 }
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
 
+/** The request a station opens to the one a session moved to: the session's resources, handed over with it, since the destination is now its lifecycle owner (ADR 2026-10-01, one owner per clone). */
+export const HANDED_RESOURCES = "delivery-resources"
+type HandedResources = { sessionId: string; files: Record<string, string> }
+const isHandedResources = (value: unknown): value is HandedResources => {
+  if (typeof value !== "object" || value === null) return false
+  const record = value as Record<string, unknown>
+  if (typeof record.sessionId !== "string" || record.sessionId === "" || basename(record.sessionId) !== record.sessionId) return false
+  if (typeof record.files !== "object" || record.files === null) return false
+  return Object.entries(record.files).every(([name, text]) => name !== "" && basename(name) === name && typeof text === "string")
+}
+
 /** Copy and own this source. Tend knows nothing about its delivery policy. */
 export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles = deliveryFiles) => {
   const store = deliveryState(join(options.stateDirectory, "delivery.json"), files)
@@ -47,6 +58,36 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles =
     catch (error) { failures.push(error); abort = "Abort refused" }
     throw new AggregateError(failures, `${abort} for accepted session ${id}: ${failures.map(messageOf).join("; ")}`)
   }
+  /** After a move, the session's resources go to the station it now stands in; this copy keeps none of them once the destination has them. */
+  const handOver = async (tend: Tend, sessionId: string, to: string): Promise<void> => {
+    const directory = join(resources, sessionId)
+    if (!await exists(directory)) return
+    const names = await readdir(directory)
+    const files = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await readFile(join(directory, name), "utf8")] as const)))
+    await tend.requests.open({ to, kind: HANDED_RESOURCES, input: { sessionId, files } })
+  }
+  /** One pass: resources handed to this station are written into its own, and the handovers this station asked are spent — its copy removed once the destination took them. */
+  const settleHandovers = async (tend: Tend, ctx: StationProps): Promise<void> => {
+    for (const request of ctx.requests.filter((candidate) => candidate.kind === HANDED_RESOURCES && candidate.outcome.state === "pending")) {
+      if (!isHandedResources(request.input)) {
+        await tend.requests.settle({ id: request.id, refusal: "A resource handover names one session and its files by name." })
+      } else {
+        const handed = request.input
+        await store.exclusive(async () => {
+          await mkdir(join(resources, handed.sessionId), { recursive: true })
+          for (const [name, text] of Object.entries(handed.files)) await writeFile(join(resources, handed.sessionId, name), text)
+        })
+        await tend.requests.settle({ id: request.id, result: { sessionId: handed.sessionId } })
+      }
+    }
+    for (const asked of ctx.asked.filter((candidate) => candidate.kind === HANDED_RESOURCES && candidate.outcome.state !== "pending")) {
+      if (asked.outcome.state === "settled" && isHandedResources(asked.input)) {
+        const handed = asked.input
+        await store.exclusive(async () => { await rm(join(resources, handed.sessionId), { recursive: true, force: true }) })
+      }
+      await tend.requests.forget({ id: asked.id })
+    }
+  }
   const inspect = async (ctx: StationProps): Promise<DeliveryDraw> => {
     const state = await store.observe()
     const admission = await control.read()
@@ -55,7 +96,7 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles =
   }
   return defineStation<DeliveryDraw>({
     id: options.id, title: options.id, machine: options.machine,
-    loop: { every: "2s", run: async (tend, ctx) => { await tend.draw(await inspect(ctx)) } },
+    loop: { every: "2s", run: async (tend, ctx) => { await settleHandovers(tend, ctx); await tend.draw(await inspect(ctx)) } },
     ...(options.setup ? { arrival: {
       async run(_tend: Tend, session: {id:string}) {
         await store.exclusive(async (state, save) => {
@@ -226,6 +267,7 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles =
             : "This station creates no destination; name an active destination station id.")
           const id = ctx.caller.sessionId
           await control.dispatch(permit, () => tend.sessions.move(id, stationId))
+          await handOver(tend, id, stationId)
           return { id, stationId }
         },
       },

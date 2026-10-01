@@ -53,6 +53,15 @@ const publicReload = async (world: World, stationId: string) => {
   const fingerprint = world.writer.current().stations.find(station => station.id === stationId)!.pendingVersion!.fingerprint
   await expectOk(world, "host.reload", { stationId, expectedFingerprint: fingerprint })
 }
+/** A moved session's resources follow it (ADR 2026-10-01, one owner per clone): the source hands them over on move, the destination takes them in, and the source keeps none. */
+const handedOver=async(world:World,sessionId:string,from:string,to:string)=>{
+  const at=(station:string)=>join(world.root,"authored",station,"resources",sessionId)
+  await until(`${sessionId}'s resources handed from ${from} to ${to}`,async()=>{
+    await world.host.tick()
+    return exists(at(to))&&!exists(at(from))?true:undefined
+  })
+}
+
 test("a real scoped worker creates, moves with its history and spawns a distinct briefed child",async()=>{
   const world=await openWorld()
   await install(world,join(world.root,"template"),"review")
@@ -82,7 +91,7 @@ test("a real scoped worker creates, moves with its history and spawns a distinct
   expect(moved.stationId).toBe("review")
   expect(moved.token).toBe(before.token)
   expect(moved.run).toMatchObject({kind:"conversation", program:"delivery-peer",stateDir:(before.run as any).stateDir})
-  expect(moved.lifecycleOwner).toEqual({stationId:"delivery"})
+  expect(moved.lifecycleOwner).toEqual({stationId:"review"})
   const child=sessionById(world,answers[3].body.id)
   expect(child.id).not.toBe(worker.id)
   expect(child.stationId).toBe("review")
@@ -103,23 +112,24 @@ test("a real scoped worker creates, moves with its history and spawns a distinct
   expect(retried.map(answer=>answer.body.id)).toEqual([child.id,child.id])
   expect(liveSessions(world)).toHaveLength(3)
   await expectOk(world,"actions.delivery.retain")
-  await world.host.tick()
+  await handedOver(world,worker.id,"delivery","review")
   expect(await stat(join(world.stationsRoot,"review"))).toBeDefined()
-  expect(await stat(join(world.root,"authored","delivery","resources",worker.id))).toBeDefined()
   expect(await stat(join(world.root,"authored","review","resources",child.id))).toBeDefined()
   await expectOk(world,"actions.delivery.remove",{invocationId:"remove-created"})
   await world.host.tick()
   expect(sessionById(world,worker.id).stationId).toBe("review")
   expect(sessionById(world,child.id).stationId).toBe("review")
   expect(JSON.stringify(world.writer.current().stations.find(station=>station.id==="review")?.conditions)).toContain("station-unavailable")
-  await expectOk(world,"sessions.archive",{id:worker.id})
-  await expect(stat(join(world.root,"authored","delivery","resources",worker.id))).rejects.toMatchObject({code:"ENOENT"})
-  // A removed cleanup owner cannot truthfully claim it cleaned its resource.
+  // The moved worker's owner is the station it stands in: while that station is gone, nothing can truthfully release what it holds.
+  expect((await rpc(world,"sessions.archive",{id:worker.id})).status).not.toBe(200)
   expect((await rpc(world,"sessions.archive",{id:child.id})).status).not.toBe(200)
+  expect(await stat(join(world.root,"authored","review","resources",worker.id))).toBeDefined()
   expect(await stat(join(world.root,"authored","review","resources",child.id))).toBeDefined()
   await cp(join(world.root,"template"),join(world.stationsRoot,"review"),{recursive:true})
   await world.host.tick()
+  await expectOk(world,"sessions.archive",{id:worker.id})
   await expectOk(world,"sessions.archive",{id:child.id})
+  await expect(stat(join(world.root,"authored","review","resources",worker.id))).rejects.toMatchObject({code:"ENOENT"})
   await expect(stat(join(world.root,"authored","review","resources",child.id))).rejects.toMatchObject({code:"ENOENT"})
 },45_000)
 
@@ -183,15 +193,15 @@ test("a worker moves into an already-active destination installed from source, w
   expect(JSON.stringify(tools.body)).toContain("actions.review.spawn")
   expect(JSON.stringify(tools.body)).toContain("actions.review.move")
   const after=sessionById(world,worker.id)
-  expect(after).toMatchObject({stationId:"review",token:before.token,lifecycleOwner:{stationId:"delivery"}})
+  expect(after).toMatchObject({stationId:"review",token:before.token,lifecycleOwner:{stationId:"review"}})
   expect(after.run).toMatchObject({kind:"conversation",program:"delivery-peer",stateDir:(before.run as any).stateDir})
   expect(JSON.stringify(await expectOk(world,"sessions.transcript",{id:worker.id}))).toContain("refusals")
   expect((await expectOk(world,"actions.delivery.inspect")).activationReceipt).toBeNull()
   expect(exists(join(world.root,"written"))).toBe(false)
   expect(liveSessions(world)).toHaveLength(1)
-  expect(await stat(join(world.root,"authored","delivery","resources",worker.id))).toBeDefined()
+  await handedOver(world,worker.id,"delivery","review")
   await expectOk(world,"sessions.archive",{id:worker.id})
-  await expect(stat(join(world.root,"authored","delivery","resources",worker.id))).rejects.toMatchObject({code:"ENOENT"})
+  await expect(stat(join(world.root,"authored","review","resources",worker.id))).rejects.toMatchObject({code:"ENOENT"})
 },30_000)
 
 for (const failure of ["partial source", "activation throws"]) test(`a worker cannot route after ${failure}`,async()=>{
@@ -407,7 +417,7 @@ test("destination setup is explicit after committed move and captures one policy
   expect(pending.body.setups).toEqual([])
   expect(configured.body).toMatchObject({sessionId:worker.id,requestId:"setup-one",status:"configured",policy})
   expect(replayed.body).toEqual(configured.body)
-  expect(sessionById(world,worker.id)).toMatchObject({stationId:"review",token:before.token,lifecycleOwner:before.lifecycleOwner})
+  expect(sessionById(world,worker.id)).toMatchObject({stationId:"review",token:before.token,lifecycleOwner:{stationId:"review"}})
   expect((sessionById(world,worker.id).run as any).stateDir).toBe((before.run as any).stateDir)
   expect((await observations(world)).filter(row=>row.id===worker.id&&row.value.configure?.modelId === "destination")).toHaveLength(1)
   expect(JSON.stringify(await expectOk(world,"sessions.transcript",{id:worker.id}))).toContain("Carry this history")
@@ -449,7 +459,7 @@ test("arrival failure preserves committed custody and explicit setup recovers a 
   const [moved]=await drive(world,worker.id,"move-refusal",[{name:"actions.delivery.move"}])
   expect(moved.status).toBe(200)
   await until("arrival failure on destination frame",()=>world.writer.current().stations.find(station=>station.id==="review")?.conditions.some(condition=>condition.kind==="arrival-failing")?true:undefined)
-  expect(sessionById(world,worker.id)).toMatchObject({stationId:"review",token:before.token,lifecycleOwner:before.lifecycleOwner})
+  expect(sessionById(world,worker.id)).toMatchObject({stationId:"review",token:before.token,lifecycleOwner:{stationId:"review"}})
   await rm(statePath,{recursive:true})
   await writeFile(join(world.home,"refuse-model"),"refuse")
   const [refused]=await drive(world,worker.id,"setup-refused",[{name:"actions.review.setup",input:{id:worker.id,requestId:"recover"}}])

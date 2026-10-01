@@ -2234,6 +2234,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
+  /** The station whose hooks release and return a session: the station it
+   *  stands in when that station declares the section — a move hands the
+   *  session over (ADR 2026-10-01, one owner per clone) — else the owner
+   *  recorded when it was spawned or last handed over. */
+  const lifecycleOwnerOf = (stationId: string, session: SessionRecord): string | undefined =>
+    hostingPort?.declaresSessionLifecycle(stationId) === true ? stationId : session.lifecycleOwner?.stationId
+
   /** The record without its tether (a move breaks it). */
   const withoutParent = (session: SessionRecord): SessionRecord => {
     const { parentId: _parentId, ...rest } = session
@@ -2298,6 +2305,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         speakably(`The station "${targetStationId}" is not running.`)
       }
       requireLikeHomes(id, moving, targetStationId, currentDestination)
+      const arriving = hostingPort?.declaresSessionLifecycle(targetStationId) === true
+        ? { ...withoutParent(moving), lifecycleOwner: { stationId: targetStationId } }
+        : withoutParent(moving)
       return {
         ...document,
         stations: document.stations.map((station) =>
@@ -2310,7 +2320,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                      station slot clears; the agent's slot rides along. The
                      tether is a fact of ONE station (193): a moved session
                      is nobody's child there. */
-                  { ...withoutParent(moving), card: { ...moving.card, station: null } },
+                  { ...arriving, card: { ...moving.card, station: null } },
                 ],
               }
             : {
@@ -2445,7 +2455,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       speakably("The Tend session credential is invalid.")
     }
     requireOwnership(id, found.stationId, withinStationId, words.clause)
-    const lifecycleOwner = found.session.lifecycleOwner?.stationId
+    const lifecycleOwner = lifecycleOwnerOf(found.stationId, found.session)
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     refuseHeldForRemoval(id, words.can)
     const releaseHold =
@@ -2592,7 +2602,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     )
     /* §6: the owner reprovisions what a later revive will need, before the
        record returns. A refusal leaves it archived, and retry is safe. */
-    const lifecycleOwner = entry.session.lifecycleOwner?.stationId
+    const lifecycleOwner = lifecycleOwnerOf(entry.stationId, entry.session)
     /* The nested refusal comes before the hold, as an owned removal's does:
        a second restore that took the hold only to refuse would release it on
        the way out, and the first restore would be left unheld mid-hook. */
@@ -2752,13 +2762,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       for (const entry of candidates) {
         const sessionId = entry.session.id
         refuseHeldForRemoval(sessionId, "it can be deleted")
-        const owner = entry.session.lifecycleOwner?.stationId
+        const owner = lifecycleOwnerOf(entry.stationId, entry.session)
         if (owner !== undefined) refuseNestedDispatch(sessionId, owner)
         releases.push(holdForRemoval(sessionId, "delete"))
       }
       const approved = new Map<string, string>()
       for (const entry of candidates) {
-        const owner = entry.session.lifecycleOwner?.stationId
+        const owner = lifecycleOwnerOf(entry.stationId, entry.session)
         if (owner !== undefined) {
           lease?.assertLive()
           await dispatchRemoval(entry.session.id, owner, "delete", entry.session)
@@ -2776,7 +2786,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           }
           // Clear-all includes late unowned archives; late owned archives need
           // their own successful resource-release hook before they may go.
-          return sameRecord || entry.session.lifecycleOwner === undefined
+          return sameRecord || lifecycleOwnerOf(entry.stationId, entry.session) === undefined
         })
         const removed = new Set(deleted)
         skipped = id === undefined ? document.archived.length - deleted.length : 0

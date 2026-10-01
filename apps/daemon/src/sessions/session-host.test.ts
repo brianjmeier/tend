@@ -5027,7 +5027,7 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
-  test("a move keeps the owner, so the original station still cleans up", async () => {
+  test("a move to a station that declares no lifecycle keeps the owner, so the original station still cleans up", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Traveller")
 
@@ -5047,6 +5047,41 @@ describe("session lifecycle hooks (§6)", () => {
     expect(
       world.writer.current().archived[0]?.session.lifecycleOwner,
     ).toEqual({ stationId: "workers" })
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a move to a station that declares the lifecycle hands it the session: it becomes the owner, and its hooks archive, restore and delete", async () => {
+    const world = await lifecycleWorld()
+    world.hooks.declaring.add("planner")
+    const id = await spawnOwned(world, "Handed over")
+
+    await world.host.userVerbs().move(id, "planner")
+
+    expect(sessionsOf(world.writer, "planner")[0]?.lifecycleOwner).toEqual({ stationId: "planner" })
+    await world.host.userVerbs().archive(id)
+    await world.host.userVerbs().restore(id)
+    await world.host.userVerbs().archive(id)
+    await world.host.userVerbs().delete(id)
+    expect(world.hooks.removals.map((call) => `${call.stationId}:${call.reason}`)).toEqual(["planner:archive", "planner:archive", "planner:delete"])
+    expect(world.hooks.restores.map((call) => call.stationId)).toEqual(["planner"])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a session that moved while its owner stayed behind is the declaring station's it stands in: that station's hooks release it, archived or live", async () => {
+    const world = await lifecycleWorld()
+    const live = await spawnOwned(world, "Moved early")
+    const archived = await spawnOwned(world, "Archived early")
+    await world.host.userVerbs().move(live, "planner")
+    await world.host.userVerbs().move(archived, "planner")
+    expect(sessionsOf(world.writer, "planner").map((session) => session.lifecycleOwner)).toEqual([{ stationId: "workers" }, { stationId: "workers" }])
+    world.hooks.declaring.add("planner")
+
+    await world.host.userVerbs().archive(live)
+    await world.host.userVerbs().deleteArchived()
+    expect(world.hooks.removals.map((call) => `${call.stationId}:${call.reason}:${call.session.id === live ? "live" : "other"}`)).toEqual(["planner:archive:live", "planner:delete:live"])
+    await world.host.userVerbs().archive(archived)
+    await world.host.userVerbs().restore(archived)
+    expect(world.hooks.restores.map((call) => call.stationId)).toEqual(["planner"])
     await runtime.dispose(); await world.writer.close()
   })
 
