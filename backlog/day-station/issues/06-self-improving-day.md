@@ -39,11 +39,16 @@ ledgers and proposes edits to the landing criteria, by hand.
    the context-replacement tool (DAY-05) — a proposal Brian reviews, landing
    only behind his press (Allow replace). It says what went wrong, the change,
    and how it was tested.
-3. **Over time, with the Retrospective.** Retrospective reads the friction
-   records as a third ledger beside the landing ledgers, groups repeated
-   friction into findings, and proposes improvements to the station code (not
-   only to the landing criteria). Each improvement is discussable in a session
-   of its own and lands the same way, behind Brian's press.
+3. **Day triggers a retrospective on itself.** Day doesn't wait for a
+   Retrospective run: when its friction warrants it (the assistant's judgment —
+   e.g. a notable failure, or a day with friction at Wrap up), Day asks the
+   Retrospective station to run on Day's friction records through a request
+   (collaboration: Retrospective accepts a `retrospect {station, records, why}`
+   request and runs its worker on that scope, beside its own landing-ledger
+   runs). Retrospective groups the friction into findings and proposes
+   improvements to the station's code (not only to the landing criteria); each
+   is discussable in a session of its own and lands the same way, behind
+   Brian's press.
 4. **Visible.** Proposed improvements appear in Needs you under the owning
    station's group; Log keeps what changed and why.
 
@@ -53,14 +58,14 @@ reviewed by Brian); core learns nothing about friction; tests first.
 
 ## Open questions for Brian
 
-1. Should the Retrospective run on its own (e.g. at Wrap up weekly) once it
-   reads friction, or stay "run by hand" as today?
-2. In-the-moment improvements: only the assistant proposes them, or any agent
+1. In-the-moment improvements: only the assistant proposes them, or any agent
    in a flow (a double, a grooming agent) may?
-3. Which friction signals matter most to start with?
+2. Which friction signals matter most to start with? (Largely settled: the
+   agents' judgment is the signal; facts are evidence.)
 
 ## Comments
 
 2026-10-01 — Filed from Brian's note while specifying DAY-04.
 
 2026-10-01 — Brian: noticing friction is model judgment, not hardcoded rules (point 1 rewritten).
+2026-10-01 — Brian: Day triggers a retrospective on itself; it doesn't wait for one to run (point 3 rewritten).
