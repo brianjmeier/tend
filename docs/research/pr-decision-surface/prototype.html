@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Held PR Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Geist:wght@400;500;600&display=swap">
+<style>
+/* Layout: Tend desk — nav · board (dotted sheet holding one authored HTML shape + hand notes) · decision rail. Tokens are Tend's S2 roles. */
+:root {
+  --paper: #f7f7f5;
+  --paper-deep: #f0f0ee;
+  --surface: #ffffff;
+  --ink: #1a1a1c;
+  --muted: #6a6a72;
+  --line: rgb(26 26 28 / 8%);
+  --line-strong: rgb(26 26 28 / 14%);
+  --accent: #5b63c9;
+  --accent-fg: #ffffff;
+  --accent-wash: rgb(91 99 201 / 9%);
+  --accent-text: #4a52b8;
+  --green: #387f4b;
+  --green-wash: rgb(56 127 75 / 10%);
+  --amber: #a06b0d;
+  --amber-wash: rgb(160 107 13 / 11%);
+  --red: #b94237;
+  --red-wash: rgb(185 66 55 / 8%);
+  --brick: #a2543f;
+  --hover: rgb(26 26 28 / 4%);
+  --selected: rgb(26 26 28 / 6%);
+  --dot: rgb(26 26 28 / 12%);
+  --shadow-card: 0 1px 2px rgb(26 26 28 / 5%);
+  --shadow-pop: 0 12px 32px rgb(26 26 28 / 14%), 0 0 0 1px rgb(26 26 28 / 6%);
+  --sans: "Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #202022; --paper-deep: #1a1a1d; --surface: #29292d; --ink: #f2f2f4; --muted: #c0c0c7;
+    --line: rgb(255 255 255 / 14%); --line-strong: rgb(255 255 255 / 24%);
+    --accent: #d9b477; --accent-fg: #151517; --accent-wash: rgb(217 180 119 / 14%); --accent-text: #e3c58a;
+    --green: #7fca8f; --green-wash: rgb(127 202 143 / 13%); --amber: #e0bb66; --amber-wash: rgb(224 187 102 / 14%);
+    --red: #f08a7e; --red-wash: rgb(240 138 126 / 12%); --brick: #d99a7c;
+    --hover: rgb(255 255 255 / 7%); --selected: rgb(255 255 255 / 11%); --dot: rgb(255 255 255 / 10%);
+    --shadow-card: none; --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 11%);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #202022; --paper-deep: #1a1a1d; --surface: #29292d; --ink: #f2f2f4; --muted: #c0c0c7;
+  --line: rgb(255 255 255 / 14%); --line-strong: rgb(255 255 255 / 24%);
+  --accent: #d9b477; --accent-fg: #151517; --accent-wash: rgb(217 180 119 / 14%); --accent-text: #e3c58a;
+  --green: #7fca8f; --green-wash: rgb(127 202 143 / 13%); --amber: #e0bb66; --amber-wash: rgb(224 187 102 / 14%);
+  --red: #f08a7e; --red-wash: rgb(240 138 126 / 12%); --brick: #d99a7c;
+  --hover: rgb(255 255 255 / 7%); --selected: rgb(255 255 255 / 11%); --dot: rgb(255 255 255 / 10%);
+  --shadow-card: none; --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 11%);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 13.5px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 11px; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.app { display: grid; grid-template-columns: 196px minmax(0, 1fr); height: 100%; }
+.nav { background: var(--paper-deep); border-right: 1px solid var(--line); padding: 18px 10px; display: flex; flex-direction: column; gap: 2px; }
+.wordmark { font: 600 26px/1 var(--hand); padding: 0 10px 18px; }
+.nav .eyebrow { padding: 10px 10px 6px; }
+.nav-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 5px; color: var(--ink); text-decoration: none; min-width: 0; }
+.nav-row span.l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-row.on { background: var(--selected); font-weight: 500; }
+.nav-row.sub { padding-left: 22px; font-size: 13px; }
+.nav-row .dot { color: var(--amber); }
+.nav-row.sub.fix .dot { color: var(--accent); }
+
+.main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; padding: 14px 20px 12px; border-bottom: 1px solid var(--line); background: var(--paper); }
+.head-id { display: grid; gap: 3px; min-width: 0; flex: 1 1 360px; }
+.state { display: flex; align-items: center; gap: 6px; }
+.state.waiting { color: var(--amber); }
+.state.ask { color: var(--accent-text); }
+.state.landed { color: var(--green); }
+.state.failed { color: var(--red); }
+.state .eyebrow { color: inherit; }
+.head h1 { margin: 0; font-size: 14.5px; font-weight: 600; text-wrap: balance; }
+.head .facts { color: var(--muted); }
+.head-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ci-live { display: grid; gap: 4px; font-size: 12px; }
+.ci-live .top { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.ci-live .now { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; }
+.ci-live .now .dot { color: var(--amber); }
+.ci-live.green .now .dot { color: var(--green); }
+.ci-live.red .now .dot { color: var(--red); }
+.ci-live.running .now .dot { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.ci-live .bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line); }
+.ci-live .bar span { transition: flex-grow .4s; }
+.ci-live .b-pass { background: var(--green); }
+.ci-live .b-run { background: var(--amber); opacity: .55; }
+.ci-live .b-fail { background: var(--red); }
+.ci-live .b-skip { background: var(--line-strong); }
+.ci-live .counts { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .ci-live.running .now .dot { animation: none; } .ci-live .bar span { transition: none; } }
+.seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--paper-deep); border: 1px solid var(--line); }
+.seg button { border: 0; background: transparent; padding: 5px 10px; border-radius: 6px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
+.tool { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.tool[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.tool kbd { font: 600 10.5px var(--mono); min-width: 18px; padding: 1px 5px; margin-left: 2px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; background: var(--paper-deep); color: var(--muted); text-align: center; }
+.tool[aria-pressed="true"] kbd { background: transparent; color: inherit; border-color: currentColor; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 372px; min-height: 0; }
+.board { overflow: auto; min-width: 0; background-color: var(--paper); background-image: radial-gradient(var(--dot) 1px, transparent 1.3px); background-size: 20px 20px; position: relative; }
+.sheet { padding: 28px 28px 80px; }
+.board { container-type: inline-size; }
+.shape { position: relative; }
+.shape-label { display: flex; gap: 8px; align-items: center; color: var(--muted); padding: 0 2px 6px; }
+.shape-label b { font-weight: 500; color: var(--ink); }
+.frame { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow-card); }
+.board.commenting .frame { cursor: crosshair; }
+.board.commenting .pick-hover { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+.flash { animation: flash 1.6s ease-out; border-radius: 6px; }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 6px var(--accent-wash), 0 0 0 7px var(--accent); } 100% { box-shadow: 0 0 0 6px transparent, 0 0 0 7px transparent; } }
+
+.note { position: absolute; left: calc(100% - 150px); width: 196px; transform: rotate(-1.5deg); font: 500 19px/1.12 var(--hand); color: var(--brick); transition: top .2s; }
+.note svg { position: absolute; left: -30px; top: 14px; width: 40px; height: 36px; fill: none; stroke: var(--brick); stroke-width: 1.6; stroke-linecap: round; }
+.note-box { position: absolute; z-index: 5; width: 280px; margin: 14px 0 0 -14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-pop); padding: 10px; display: grid; gap: 8px; }
+.note-box .about { justify-self: start; }
+.note-box textarea { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; font: 13px/1.45 var(--sans); color: var(--ink); background: var(--paper); resize: none; min-height: 60px; outline: none; }
+.note-box textarea:focus { border-color: var(--accent); }
+.note-box .row { justify-content: flex-end; }
+.pin.draft { background: var(--surface); color: var(--accent-text); border: 1.5px solid var(--accent); cursor: pointer; }
+.drafts-bar { position: sticky; bottom: 16px; margin: 0 auto; width: max-content; max-width: calc(100% - 32px); display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-pop); font-size: 13px; z-index: 6; }
+.pin { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50% 50% 50% 0; background: var(--accent); color: var(--accent-fg); font: 600 11px/22px var(--sans); text-align: center; box-shadow: var(--shadow-pop); pointer-events: none; }
+
+/* ——— the authored document: scriptless, reads only the tokens it is handed ——— */
+.frame.doc { background: none; border: 0; box-shadow: none; }
+.doc { padding: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 40px 48px; align-items: start; }
+.doc > section { min-width: 0; }
+.doc > section { position: relative; padding: 16px 18px 18px; border: 1px dashed transparent; border-radius: 10px; }
+.doc > section:first-child { grid-column: 1 / -1; max-width: 900px; }
+.doc > section:hover { border-color: var(--line-strong); }
+.doc > section::before { content: "group · " attr(data-shapes) " shapes"; position: absolute; top: -9px; left: 12px; padding: 0 6px; background: var(--paper); font: 10.5px var(--mono); color: var(--muted); opacity: 0; transition: opacity .15s; }
+.doc > section:hover::before { opacity: 1; }
+.doc figure svg, .doc .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.doc .widget { display: grid; gap: 10px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-card); padding: 12px; }
+.doc .widget figure svg { border: 0; padding: 0; }
+.widget .ci-live .bar { display: none; }
+.widget-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; font: 10.5px var(--mono); color: var(--muted); }
+.doc section { display: grid; gap: 12px; }
+.doc h2 { margin: 0; font-size: 16px; font-weight: 600; text-wrap: balance; }
+.doc p { margin: 0; font-size: 14.5px; line-height: 1.6; max-width: 56ch; }
+.doc p.quiet { color: var(--muted); font-size: 13px; }
+.doc code { font: 12.5px var(--mono); background: var(--paper-deep); padding: 1px 4px; border-radius: 4px; }
+.doc figure { margin: 4px 0 0; }
+.doc figure svg { display: block; width: 100%; height: auto; box-sizing: border-box; }
+.doc figcaption { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.doc hr { border: 0; border-top: 1px solid var(--line); margin: 0; }
+.verdict { display: grid; gap: 14px; }
+.verdict .lede { font-size: 17px; line-height: 1.45; font-weight: 500; max-width: 60ch; text-wrap: pretty; }
+.tally { display: flex; flex-wrap: wrap; gap: 8px; }
+.tally span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 4px; background: var(--paper-deep); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tally .ok { color: var(--green); }
+.tally .wait { color: var(--amber); background: var(--amber-wash); }
+.tally .ask { color: var(--accent-text); background: var(--accent-wash); }
+
+svg .n { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
+svg .n.touched { fill: var(--accent-wash); stroke: var(--accent); }
+svg .n.outside { fill: none; stroke: var(--muted); stroke-dasharray: 4 3; }
+svg .n.ok { fill: var(--green-wash); stroke: var(--green); }
+svg .n.hold { fill: var(--amber-wash); stroke: var(--amber); stroke-width: 2; }
+svg .n.bad { fill: var(--red-wash); stroke: var(--red); }
+svg .n.faded { opacity: .45; }
+svg text { font-family: var(--sans); fill: var(--ink); font-size: 12.5px; }
+svg .t { font-weight: 500; }
+svg .s { fill: var(--muted); font-size: 11px; }
+svg .m { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+svg .e { font-size: 10px; font-weight: 600; letter-spacing: .06em; fill: var(--muted); }
+svg .acc { fill: var(--accent-text); }
+svg .grn { fill: var(--green); }
+svg .amb { fill: var(--amber); }
+svg .rd { fill: var(--red); }
+svg .ln { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+svg .ln.acc { stroke: var(--accent); }
+svg .ln.grn { stroke: var(--green); }
+svg .ln.amb { stroke: var(--amber); stroke-width: 2; stroke-dasharray: 5 4; }
+svg .ln.dash { stroke-dasharray: 4 3; }
+svg .fill-grn { fill: var(--green); }
+svg .fill-amb { fill: var(--amber); }
+svg .fill-mut { fill: var(--line-strong); }
+svg .wash-grn { fill: var(--green-wash); }
+svg .wash-amb { fill: var(--amber-wash); }
+svg .wash-acc { fill: var(--accent-wash); }
+svg .arrowhead { fill: var(--muted); }
+svg .gate-ci .when-pass, svg .gate-ci .when-fail { display: none; }
+.doc .when-pass, .doc .when-fail { display: none; }
+.ci-pass .doc .when-pending, .ci-fail .doc .when-pending { display: none; }
+.ci-pass .doc .when-pass, .ci-fail .doc .when-fail { display: inline; }
+.tally .ok.when-pass, .tally .bad.when-fail { display: none; }
+.ci-pass .tally .ok.when-pass, .ci-fail .tally .bad.when-fail { display: inline-flex; }
+.tally .bad { color: var(--red); background: var(--red-wash); }
+.ci-pass svg .gate-ci .when-pending, .ci-fail svg .gate-ci .when-pending { display: none; }
+.ci-pass svg .gate-ci .when-pass { display: inline; }
+.ci-fail svg .gate-ci .when-fail { display: inline; }
+.ci-pass svg .gate-ci .n.hold { fill: var(--green-wash); stroke: var(--green); }
+.ci-fail svg .gate-ci .n.hold { fill: var(--red-wash); stroke: var(--red); }
+
+.ledger { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ledger th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11px; padding: 0 8px 8px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+.ledger th.r { text-align: center; }
+.ledger th .mono { display: block; font-size: 10.5px; }
+.ledger td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.ledger td.c { text-align: center; }
+.ledger td .who { color: var(--muted); font-size: 11.5px; display: block; }
+.ledger tr.group td { color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding-top: 14px; border-bottom-color: var(--line-strong); }
+.mk { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
+.mk.open { color: var(--red); background: var(--red-wash); }
+.mk.fixed { color: var(--green); background: var(--green-wash); }
+.mk.wont { color: var(--muted); background: var(--paper-deep); }
+.mk.none { color: var(--line-strong); }
+.table-wrap { overflow-x: auto; }
+
+.cases { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.cases th { text-align: left; vertical-align: bottom; padding: 0 10px 10px; font-weight: 500; }
+.cases th .opt { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--paper-deep); font-size: 11px; font-weight: 600; margin-right: 6px; }
+.cases th .sub { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
+.cases td { padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+.cases td:first-child { width: 34%; }
+.cases td:first-child b { font-weight: 500; display: block; }
+.cases td:first-child span { color: var(--muted); font-size: 12px; }
+.cases tr.crux td { background: var(--accent-wash); border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
+.cases tr.crux td:first-child { border-left: 1px solid var(--accent); border-radius: 6px 0 0 6px; }
+.cases tr.crux td:last-child { border-right: 1px solid var(--accent); border-radius: 0 6px 6px 0; }
+.out { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.out::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: currentColor; flex: none; }
+.out.go { color: var(--green); }
+.out.warn { color: var(--amber); }
+.out.stop { color: var(--red); }
+.out { flex-wrap: wrap; }
+.out small { color: var(--muted); font-size: 11.5px; flex-basis: 100%; padding-left: 14px; }
+
+/* ——— the rail (Tend chrome) ——— */
+.side { border-left: 1px solid var(--line); background: var(--surface); display: grid; grid-template-rows: minmax(0, auto) minmax(150px, 1fr) auto; min-height: 0; }
+.side .call { overflow-y: auto; }
+.call { padding: 16px 18px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+.call h3 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
+.call p { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.5; }
+.call .ctx { color: var(--muted); }
+.link { background: none; border: 0; padding: 0; color: var(--accent-text); cursor: pointer; display: inline-flex; gap: 5px; align-items: center; font-size: 12.5px; }
+.opts { display: grid; gap: 6px; }
+.opt { display: grid; grid-template-columns: 18px 1fr; gap: 2px 10px; text-align: left; padding: 9px 11px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; }
+.opt:hover { background: var(--hover); }
+.opt .i { margin-top: 1px; }
+.opt b { font-weight: 500; }
+.opt small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-wash); }
+.opt[aria-checked="true"] .i { color: var(--accent-text); }
+.confirm { display: grid; gap: 8px; padding: 10px 11px; border-radius: 7px; background: var(--paper-deep); font-size: 12.5px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.press { display: inline-flex; align-items: center; gap: 7px; border-radius: 6px; padding: 7px 12px; border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; font-weight: 500; }
+.press.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.press.danger { color: var(--red); }
+.press:disabled { opacity: .45; cursor: default; }
+.aside-note { font-size: 12px; color: var(--muted); border-top: 1px dashed var(--line-strong); padding-top: 9px; display: grid; gap: 4px; }
+.aside-note b { color: var(--ink); font-weight: 500; }
+
+.thread { overflow-y: auto; padding: 14px 18px; display: grid; align-content: start; gap: 12px; }
+.msg { display: grid; gap: 4px; font-size: 13px; line-height: 1.5; }
+.msg .who { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 11.5px; }
+.msg.you { justify-self: end; max-width: 88%; background: var(--paper-deep); padding: 8px 11px; border-radius: 10px 10px 3px 10px; }
+.msg.you .who { display: none; }
+.msg.event { color: var(--muted); font-size: 12px; display: flex; gap: 7px; align-items: center; }
+.msg.event::before, .msg.event::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.about { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; font-size: 11.5px; color: var(--accent-text); background: var(--accent-wash); border-radius: 4px; padding: 2px 7px; }
+.about span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.about .n { font-weight: 600; }
+.typing { color: var(--muted); font: 500 17px var(--hand); }
+
+.composer { border-top: 1px solid var(--line); padding: 10px 14px 12px; display: grid; gap: 8px; }
+.box { border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 8px 8px 11px; display: grid; gap: 6px; background: var(--surface); }
+.box textarea { border: 0; resize: none; background: transparent; font: 13.5px/1.45 var(--sans); color: var(--ink); min-height: 40px; outline: none; }
+.box .row { justify-content: space-between; }
+.clear { background: none; border: 0; cursor: pointer; color: inherit; padding: 0; display: inline-flex; }
+.send { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--ink); color: var(--paper); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.proto { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--muted); }
+.proto button { border: 1px dashed var(--line-strong); background: none; border-radius: 5px; padding: 2px 7px; cursor: pointer; font-size: 11.5px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.proto button svg.i { width: 12px; height: 12px; }
+
+@media (max-width: 1180px) { .stage { grid-template-columns: minmax(0, 1fr) 340px; } }
+@container (max-width: 830px) { .note { display: none; } }
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  .app { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .nav { display: none; }
+  .main { display: block; }
+  .stage { display: flex; flex-direction: column; }
+  .board { overflow: visible; }
+  .sheet { padding: 16px; width: auto; }
+  .doc { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .doc > section:first-child { max-width: none; }
+  .side { border-left: 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; order: -1; }
+  .thread { max-height: none; }
+  .head { padding: 12px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } .note { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0 L10 5 L0 10 z"/></marker>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" class="wash-amb"/><line x1="0" y1="0" x2="0" y2="6" style="stroke: var(--amber); stroke-width: 2; opacity: .45"/></pattern>
+  </defs>
+</svg>
+
+<div class="app">
+  <nav class="nav" aria-label="Contexts">
+    <div class="wordmark">Tend</div>
+    <div class="eyebrow">Contexts</div>
+    <a class="nav-row on" href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg><span class="l">Pull requests</span></a>
+    <a class="nav-row sub review" href="#" data-go="review"><span class="dot"></span><span class="l">#3676 · waiting on CI</span></a>
+    <a class="nav-row sub fix" href="#" data-go="fix"><span class="dot"></span><span class="l">#3676 · fix · your call</span></a>
+    <a class="nav-row" href="#"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/></svg><span class="l">Workers</span></a>
+    <a class="nav-row" href="#"><svg class="i" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span class="l">Backlog</span></a>
+  </nav>
+
+  <div class="main">
+    <header class="head">
+      <div class="head-id">
+        <div class="state waiting" id="state"><span class="dot"></span><span class="eyebrow" id="state-word">Held · waiting on CI</span></div>
+        <h1 id="title">#3676 · Deploy lane: keep incident pauses, audit before granting</h1>
+        <div class="facts mono" id="facts">reviewer · round 4 · 4cea233 → 3763f72 → 8cc634c</div>
+      </div>
+      <div class="head-tools">
+        <div class="seg" role="group" aria-label="Example">
+          <button type="button" id="tab-review" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></svg>Review held</button>
+          <button type="button" id="tab-fix" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4"/><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>Fix held</button>
+        </div>
+        <button type="button" class="tool" id="comment-tool" aria-pressed="false" title="Select a part of the board to ask about it (press C)" aria-keyshortcuts="C"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Comment <kbd>C</kbd></button>
+      </div>
+    </header>
+
+    <div class="stage">
+      <main class="board" id="board" aria-label="Board">
+        <div class="sheet">
+          <div class="shape" id="shape">
+            <div class="shape-label mono"><svg class="i" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><b id="shape-name">board</b><span id="shape-meta">html · by reviewer · at 8cc634c · 21:14</span></div>
+
+            <!-- ============ REVIEW: authored HTML shape (scriptless) ============ -->
+            <article class="frame doc" id="doc-review">
+              <section class="verdict" id="r-top">
+                <div class="eyebrow">Approve · held for CI</div>
+                <p class="lede">This PR is approved. Every finding from earlier rounds is fixed or accepted. <span class="when-pending">It didn't land because CI was still running on the latest commit. It lands itself when those checks pass.</span><span class="when-pass">CI finished green after filing, so the reviewer posted it.</span><span class="when-fail">A check failed after filing, so the approval stays held while the reviewer reads the log.</span></p>
+                <div class="tally">
+                  <span class="ok" data-label="Verdict: APPROVE">✓ APPROVE</span>
+                  <span class="ok" data-label="0 open findings">✓ 0 findings open</span>
+                  <span class="ok" data-label="139/139 tests">✓ 139/139 tests · 6 suites</span>
+                  <span class="wait when-pending" data-label="CI: 19 checks still running at filing">◌ CI at filing: 22 passed · 19 running · 10 skipped</span>
+                  <span class="ok when-pass" data-label="CI: green after filing">✓ CI green after filing</span>
+                  <span class="bad when-fail" data-label="CI: a check failed after filing">✕ CI: 1 check failed after filing</span>
+                </div>
+              </section>
+
+              <section id="r-where">
+                <div class="eyebrow">Where it sits</div>
+                <p>PR #3676 hardens the <b>deploy lane</b>: the path that takes merged code onto the host and restarts the runner's timer. It also changes the one-time setup that grants the CI identity access. Blue marks what this PR touches.</p>
+                <figure data-label="System map: deploy lane and one-time setup">
+                  <svg viewBox="0 0 740 262" role="img" aria-label="Deploy lane and setup lane, with changed parts highlighted">
+                    <text class="e" x="0" y="30">EVERY DEPLOY</text>
+                    <rect x="362" y="38" width="376" height="74" rx="10" class="n outside"/>
+                    <text class="m" x="733" y="30" text-anchor="end">deploy script · stage-aware EXIT trap</text>
+                    <g data-label="Merge to main"><rect x="0" y="50" width="104" height="50" rx="7" class="n"/><text class="t" x="10" y="71">Merge to main</text><text class="s" x="10" y="88">GitHub</text></g>
+                    <path d="M104 75 H121" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="CI workflow"><rect x="123" y="50" width="104" height="50" rx="7" class="n"/><text class="t" x="133" y="71">CI workflow</text><text class="s" x="133" y="88">deploy job</text></g>
+                    <path d="M227 75 H244" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="Host wrapper"><rect x="246" y="50" width="104" height="50" rx="7" class="n touched"/><text class="t acc" x="256" y="71">Host wrapper</text><text class="s" x="256" y="88">atomic install</text></g>
+                    <path d="M350 75 H370" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="git reset + install"><rect x="372" y="50" width="112" height="50" rx="7" class="n touched"/><text class="t acc" x="382" y="71">Reset + install</text><text class="s" x="382" y="88">stage marker first</text></g>
+                    <path d="M484 75 H495" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="Restart decision"><rect x="497" y="50" width="112" height="50" rx="7" class="n touched"/><text class="t acc" x="507" y="71">Restart decision</text><text class="s" x="507" y="88">now three-way</text></g>
+                    <path d="M609 75 H620" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="Smoke + alert"><rect x="622" y="50" width="106" height="50" rx="7" class="n touched"/><text class="t acc" x="632" y="71">Smoke + alert</text><text class="s" x="632" y="88">targeted SHA</text></g>
+
+                    <text class="e" x="0" y="160">ONE-TIME SETUP</text>
+                    <g data-label="Setup script"><rect x="0" y="170" width="104" height="50" rx="7" class="n"/><text class="t" x="10" y="191">Setup script</text><text class="s" x="10" y="208">adopts existing SA</text></g>
+                    <path d="M104 195 H121" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="Audit before grant"><rect x="123" y="170" width="104" height="50" rx="7" class="n touched"/><text class="t acc" x="133" y="191">Audit</text><text class="s" x="133" y="208">SA · project · ancestors</text></g>
+                    <path d="M227 195 H244" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="Grant bindings"><rect x="246" y="170" width="104" height="50" rx="7" class="n touched"/><text class="t acc" x="256" y="191">Grant</text><text class="s" x="256" y="208">only after audit</text></g>
+                    <path d="M350 195 H370" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="WIF provider"><rect x="372" y="170" width="112" height="50" rx="7" class="n"/><text class="t" x="382" y="191">WIF provider</text><text class="s" x="382" y="208">CI identity</text></g>
+                    <path d="M484 195 H540" class="ln dash" marker-end="url(#ah)"/>
+                    <g data-label="Follow-up PR: ciDeployer"><rect x="542" y="170" width="186" height="50" rx="7" class="n outside"/><text class="t" x="552" y="191">Follow-up PR · ciDeployer</text><text class="s" x="552" y="208">runbook step 3 · THE-5450</text></g>
+                    <path d="M635 170 V128 H175 V104" class="ln dash" marker-end="url(#ah)"/>
+                    <text class="s" x="400" y="123" text-anchor="middle">the deploy job's grants need it</text>
+
+                    <rect x="0" y="244" width="12" height="12" rx="3" class="n touched"/><text class="s" x="18" y="254">changed in this PR</text>
+                    <rect x="140" y="244" width="12" height="12" rx="3" class="n"/><text class="s" x="158" y="254">unchanged</text>
+                    <rect x="240" y="244" width="12" height="12" rx="3" class="n outside"/><text class="s" x="258" y="254">outside this PR</text>
+                  </svg>
+                </figure>
+              </section>
+
+              <section id="r-restart">
+                <div class="eyebrow">The main change</div>
+                <h2>A deploy no longer undoes an incident pause</h2>
+                <p>An operator can stop the runner's timer on purpose during an incident. The earlier review (finding F2) asked that a deploy respect that. The restart decision now has three outcomes. Each is pinned in the contract test.</p>
+                <figure data-label="Restart decision: three outcomes">
+                  <svg viewBox="0 0 740 232" role="img" aria-label="Restart decision tree with three outcomes">
+                    <rect x="0" y="96" width="138" height="40" rx="20" class="n"/>
+                    <text class="t" x="69" y="120" text-anchor="middle">Deploy reaches restart</text>
+                    <path d="M138 116 H176" class="ln" marker-end="url(#ah)"/>
+                    <path d="M230 78 L280 116 L230 154 L180 116 Z" class="n"/>
+                    <text class="t" x="230" y="113" text-anchor="middle">Timer</text><text class="t" x="230" y="128" text-anchor="middle">state?</text>
+                    <path d="M268 107 C300 80, 300 38, 336 38" class="ln" marker-end="url(#ah)"/>
+                    <path d="M280 116 H336" class="ln acc" marker-end="url(#ah)"/>
+                    <path d="M268 125 C300 152, 300 194, 336 194" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="Enabled and running: one verified cycle"><rect x="338" y="10" width="400" height="56" rx="7" class="n"/>
+                      <text class="e" x="352" y="29">ENABLED · RUNNING</text>
+                      <text class="t" x="352" y="48">One verified cycle</text>
+                      <text class="s" x="486" y="48">runs once, synchronously, then checks it</text></g>
+                    <g data-label="Enabled but stopped on purpose: smoke only, timer stays stopped"><rect x="338" y="88" width="400" height="56" rx="7" class="n touched"/>
+                      <text class="e" x="352" y="107" style="fill: var(--accent-text)">ENABLED · STOPPED ON PURPOSE</text>
+                      <rect x="664" y="96" width="62" height="18" rx="4" class="wash-acc"/><text class="m" x="695" y="109" text-anchor="middle" style="fill: var(--accent-text)">new · F2</text>
+                      <text class="t" x="352" y="126">Smoke only, timer stays stopped</text>
+                      <text class="s" x="560" y="126">no Slack writes</text></g>
+                    <g data-label="Disabled: smoke only, unchanged"><rect x="338" y="166" width="400" height="56" rx="7" class="n"/>
+                      <text class="e" x="352" y="185">DISABLED</text>
+                      <text class="t" x="352" y="204">Smoke only</text>
+                      <text class="s" x="430" y="204">unchanged</text></g>
+                  </svg>
+                </figure>
+              </section>
+
+              <section id="r-trap">
+                <div class="eyebrow">Failure handling</div>
+                <h2>If a deploy dies halfway, the timer stays stopped</h2>
+                <p>The deploy script records how far it got. If it fails before touching the checkout, it puts the timer back. If it fails after, it leaves the timer stopped and logs recovery steps, so a half-written tree never runs. Round 4 moved the marker to <i>before</i> <code>git reset --hard</code>, which closed the last gap.</p>
+                <figure data-label="Deploy timeline: where the stage marker sits">
+                  <svg viewBox="0 0 740 214" role="img" aria-label="Deploy stages on a line with failure outcomes before and after the stage marker">
+                    <path d="M30 86 H716" class="ln"/>
+                    <g data-label="Round 3 marker position (after reset)">
+                      <path d="M372 86 V52" class="ln dash"/>
+                      <path d="M372 52 h54 l-8 8 l8 8 h-54 z" style="fill: none; stroke: var(--muted); stroke-dasharray: 3 3"/>
+                      <text class="m" x="378" y="64">round 3</text>
+                    </g>
+                    <path d="M366 40 C320 12, 240 12, 205 36" class="ln acc" marker-end="url(#ah)"/>
+                    <text class="s acc" x="290" y="18" text-anchor="middle">round 4 moved it here</text>
+                    <g data-label="DEPLOY_STAGE marker (round 4)">
+                      <path d="M196 86 V46" style="stroke: var(--accent); stroke-width: 2"/>
+                      <path d="M196 46 h96 l-8 8 l8 8 h-96 z" class="wash-acc" style="stroke: var(--accent)"/>
+                      <text class="m" x="202" y="58" style="fill: var(--accent-text)">DEPLOY_STAGE</text>
+                    </g>
+                    <circle cx="70" cy="86" r="6" class="n"/><text class="s" x="70" y="108" text-anchor="middle">preflight</text>
+                    <circle cx="196" cy="86" r="6" class="n touched"/><text class="s" x="196" y="108" text-anchor="middle">write marker</text>
+                    <circle cx="330" cy="86" r="6" class="n"/><text class="m" x="330" y="108" text-anchor="middle">git reset --hard</text>
+                    <circle cx="460" cy="86" r="6" class="n"/><text class="s" x="460" y="108" text-anchor="middle">install (atomic)</text>
+                    <circle cx="580" cy="86" r="6" class="n"/><text class="s" x="580" y="108" text-anchor="middle">restart decision</text>
+                    <circle cx="690" cy="86" r="6" class="n"/><text class="s" x="690" y="108" text-anchor="middle">smoke</text>
+
+                    <g data-label="Fails before the marker: timer restored">
+                      <rect x="30" y="128" width="164" height="50" rx="6" class="wash-grn"/>
+                      <text class="t grn" x="42" y="148">Fails here</text>
+                      <text class="s" x="42" y="165">timer put back · exit code kept</text>
+                    </g>
+                    <g data-label="Fails after the marker: timer left stopped">
+                      <rect x="198" y="128" width="518" height="50" rx="6" class="wash-amb"/>
+                      <text class="t amb" x="386" y="148">Fails here</text>
+                      <text class="s" x="386" y="165">timer left STOPPED · recovery steps logged · exit code kept</text>
+                    </g>
+                    <g data-label="The gap round 4 closed">
+                      <rect x="198" y="128" width="174" height="50" rx="6" fill="url(#hatch)" opacity=".7"/>
+                      <path d="M285 180 V194" class="ln"/>
+                      <text class="s" x="285" y="208" text-anchor="middle">before round 4, a reset that died here was read as “before” and restarted the timer</text>
+                    </g>
+                  </svg>
+                </figure>
+              </section>
+
+              <section id="r-audit">
+                <div class="eyebrow">Setup</div>
+                <h2>Setup checks an existing account before granting it anything</h2>
+                <p>When the setup script adopts a service account that already exists, it now audits it first. A failed audit stops the script before any binding is added. The fake-gcloud tests assert that <code>add-iam-policy-binding</code> never runs on a failure path.</p>
+                <figure data-label="Audit before grant flow">
+                  <svg viewBox="0 0 740 160" role="img" aria-label="Setup flow: adopt, audit four cases, then grant or stop">
+                    <rect x="0" y="22" width="120" height="50" rx="7" class="n"/><text class="t" x="12" y="43">Adopt existing</text><text class="s" x="12" y="60">service account</text>
+                    <path d="M120 47 H146" class="ln" marker-end="url(#ah)"/>
+                    <g data-label="Pre-grant audit: four cases"><rect x="148" y="8" width="262" height="78" rx="7" class="n touched"/>
+                      <text class="t acc" x="160" y="29">Pre-grant audit</text><text class="s" x="266" y="29">+ project/ancestor audit</text>
+                      <rect x="160" y="42" width="72" height="18" rx="4" class="wash-acc"/><text class="m" x="196" y="55" text-anchor="middle">no bindings</text>
+                      <rect x="238" y="42" width="66" height="18" rx="4" class="wash-acc"/><text class="m" x="271" y="55" text-anchor="middle">expected</text>
+                      <rect x="160" y="62" width="90" height="18" rx="4" class="wash-acc"/><text class="m" x="205" y="75" text-anchor="middle">extra binding</text>
+                      <rect x="256" y="62" width="100" height="18" rx="4" class="wash-acc"/><text class="m" x="306" y="75" text-anchor="middle">duplicate role</text></g>
+                    <path d="M410 47 H440" class="ln" marker-end="url(#ah)"/>
+                    <path d="M478 22 L514 47 L478 72 L442 47 Z" class="n"/><text class="t" x="478" y="51" text-anchor="middle">clean?</text>
+                    <path d="M514 47 H566" class="ln grn" marker-end="url(#ah)"/><text class="s grn" x="540" y="40" text-anchor="middle">yes</text>
+                    <rect x="568" y="22" width="170" height="50" rx="7" class="n ok"/><text class="t" x="580" y="43">Grant bindings</text><text class="s" x="580" y="60">then the WIF provider</text>
+                    <path d="M478 72 V104" class="ln" marker-end="url(#ah)"/><text class="s rd" x="486" y="92">no</text>
+                    <g data-label="Stop: nothing granted"><rect x="398" y="106" width="160" height="44" rx="7" class="n bad"/><text class="t" x="410" y="126">Stop · nothing granted</text><text class="s" x="410" y="141">exits non-zero</text></g>
+                    <text class="s" x="572" y="124">fake-gcloud tests assert</text><text class="s" x="572" y="140">no binding on this path</text>
+                  </svg>
+                </figure>
+              </section>
+
+              <section id="r-ledger">
+                <div class="eyebrow">Every finding, every round</div>
+                <h2>Nothing is open</h2>
+                <p class="quiet">Three fixed, four hardening changes verified, three accepted as won't-fix with a reason. Where each finding opened is read from the round summaries.</p>
+                <div class="table-wrap">
+                  <table class="ledger" data-label="Finding ledger across rounds">
+                    <thead><tr><th>Finding</th><th class="r">round 2<span class="mono">4cea233</span></th><th class="r">round 3<span class="mono">3763f72</span></th><th class="r">round 4<span class="mono">8cc634c</span></th></tr></thead>
+                    <tbody>
+                      <tr class="group"><td colspan="4">Fixed</td></tr>
+                      <tr data-label="F2: deploy restarted a paused timer"><td>A deploy restarted a timer stopped on purpose<span class="who">F2 · reviewer, carried from round 2</span></td><td class="c"><span class="mk open">● open</span></td><td class="c"><span class="mk fixed">✓ fixed</span></td><td class="c"><span class="mk fixed">✓</span></td></tr>
+                      <tr data-label="Reset dying mid-write read as pre-reset"><td>A reset that died mid-write read as “before”<span class="who">the trap's last edge</span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk open">● open</span></td><td class="c"><span class="mk fixed">✓ fixed</span></td></tr>
+                      <tr data-label="Setup granted before auditing"><td>Setup granted before auditing an adopted account</td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk open">● open</span></td><td class="c"><span class="mk fixed">✓ fixed</span></td></tr>
+                      <tr class="group"><td colspan="4">Hardening added in round 3 · verified</td></tr>
+                      <tr data-label="Stage-aware EXIT trap"><td>Stage-aware EXIT trap<span class="who">a failure after reset leaves the timer stopped</span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk fixed">✓ added</span></td><td class="c"><span class="mk fixed">✓</span></td></tr>
+                      <tr data-label="Alert names the targeted SHA"><td>Failure alert names the deployed commit<span class="who"><code>steps.target.outputs.sha || github.sha</code></span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk fixed">✓ added</span></td><td class="c"><span class="mk fixed">✓</span></td></tr>
+                      <tr data-label="Atomic wrapper and conf install"><td>Wrapper and conf install atomically<span class="who">same-directory temp file, then rename</span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk fixed">✓ added</span></td><td class="c"><span class="mk fixed">✓</span></td></tr>
+                      <tr data-label="Runbook updates checkout first"><td>Runbook updates the host checkout before installing</td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk fixed">✓ added</span></td><td class="c"><span class="mk fixed">✓</span></td></tr>
+                      <tr class="group"><td colspan="4">Accepted as won't-fix</td></tr>
+                      <tr data-label="Won't-fix: .env freshness only warns"><td><code>.env</code> freshness only warns<span class="who">plan §12.5 says warn; missing required keys still stop</span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk wont">⊘ accepted</span></td><td class="c"><span class="mk wont">⊘</span></td></tr>
+                      <tr data-label="Won't-fix: worktree vs marker trust"><td>Worktree-vs-marker trust<span class="who">Codex · tampering by root is outside the F1 threat model</span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk wont">⊘ accepted</span></td></tr>
+                      <tr data-label="Won't-fix: partial unit-install detection"><td>Partial unit-install detection<span class="who">Codex · <code>--reinstall-units</code> is the recovery</span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk none">–</span></td><td class="c"><span class="mk wont">⊘ accepted</span></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section id="r-hold">
+                <div class="eyebrow">Why it didn't land</div>
+                <h2>One gate was still running</h2>
+                <p>The reviewer posts an approval on its own only when every gate passes on the commit it reviewed. Four passed. CI on <code>8cc634c</code> had 19 checks still running when it filed, so it held the draft instead of guessing.</p>
+                <div class="widget" data-label="Live widget: PR checks">
+                  <div class="widget-head"><span>live · PRs station · pr:3676:checks</span><span id="ci-updated"></span></div>
+                  <div class="ci-live running" id="ci-live" role="status" aria-live="polite">
+          <div class="top"><span class="now"><span class="dot"></span><span id="ci-word">CI running</span></span><span class="mono" id="ci-head">8cc634c · head unchanged</span></div>
+          <div class="bar" id="ci-bar"><span class="b-pass"></span><span class="b-fail"></span><span class="b-run"></span><span class="b-skip"></span></div>
+          <div class="counts" id="ci-counts"></div>
+        </div>
+                <figure data-label="Landing gates: CI is the hold">
+                  <svg viewBox="0 0 740 266" role="img" aria-label="Five landing gates; the CI gate is holding">
+                    <g><rect x="0" y="40" width="112" height="58" rx="8" class="n ok"/><text class="e" x="12" y="60">VERDICT</text><text class="t" x="12" y="80">✓ APPROVE</text></g>
+                    <path d="M112 69 H124" class="ln grn"/>
+                    <g><rect x="124" y="40" width="112" height="58" rx="8" class="n ok"/><text class="e" x="136" y="60">FINDINGS</text><text class="t" x="136" y="80">✓ 0 open</text></g>
+                    <path d="M236 69 H248" class="ln grn"/>
+                    <g><rect x="248" y="40" width="112" height="58" rx="8" class="n ok"/><text class="e" x="260" y="60">LOCAL CHECKS</text><text class="t" x="260" y="80">✓ 139/139</text></g>
+                    <path d="M360 69 H372" class="ln grn"/>
+                    <g data-label="Bot review gate"><rect x="372" y="40" width="112" height="58" rx="8" class="n ok"/><text class="e" x="384" y="60">BOT REVIEW</text><text class="t" x="384" y="80">✓ CodeRabbit</text><text class="m" x="384" y="93">at 3763f72</text></g>
+                    <path d="M484 69 H500" class="ln grn"/>
+                    <g class="gate-ci" data-label="CI gate at 8cc634c">
+                      <rect x="500" y="26" width="132" height="86" rx="9" class="n hold"/>
+                      <g class="when-pending"><rect x="530" y="14" width="72" height="22" rx="11" class="fill-amb"/><text x="566" y="29" text-anchor="middle" style="fill: var(--surface); font-weight: 600; font-size: 11px; letter-spacing: .06em">HOLD</text></g>
+                      <text class="e" x="514" y="56">CI AT 8CC634C</text>
+                      <text class="t when-pending" x="514" y="78" id="gate-running">◌ 19 running</text>
+                      <text class="t grn when-pass" x="514" y="78">✓ all green</text>
+                      <text class="t rd when-fail" x="514" y="78">✕ 1 failed</text>
+                      <text class="s" x="514" y="96" id="gate-passed">22 passed</text>
+                    </g>
+                    <path d="M632 69 H652" class="ln amb"/>
+                    <g><rect x="652" y="40" width="88" height="58" rx="8" class="n outside"/><text class="e" x="664" y="60">LAND</text><text class="t" x="664" y="80">post</text></g>
+
+                    <path d="M566 112 V134" class="ln"/>
+                    <g data-label="CI checks at filing: 22 passed, 19 running, 10 skipped">
+                      <text class="e" x="0" y="150">CHECKS NOW · 51</text>
+                      <rect x="0" y="158" width="319" height="26" rx="4" class="fill-grn" opacity=".85" id="bar-pass"/>
+                      <rect x="321" y="158" width="275" height="26" fill="url(#hatch)" style="stroke: var(--amber)" id="bar-run"/>
+                      <rect x="598" y="158" width="142" height="26" rx="4" class="fill-mut"/>
+                      <text x="10" y="176" style="fill: var(--surface); font-weight: 600; font-size: 12px" id="bar-pass-label">22 passed</text>
+                      <text class="amb" x="331" y="176" style="font-weight: 600; font-size: 12px" id="bar-run-label">19 still running</text>
+                      <text x="608" y="176" style="font-size: 12px; fill: var(--muted)">10 skipped</text>
+                    </g>
+
+                    <text class="e" x="0" y="214">WHEN THE RUN FINISHES</text>
+                    <g data-label="If CI passes: reviewer posts itself"><rect x="0" y="222" width="360" height="40" rx="7" class="wash-grn"/><text class="t grn" x="12" y="246">All pass</text><text class="s" x="76" y="246">→ reviewer re-checks the head, posts itself</text></g>
+                    <g data-label="If CI fails: reviewer investigates and tells you"><rect x="372" y="222" width="368" height="40" rx="7" class="wash-amb" style="fill: var(--red-wash)"/><text class="t rd" x="384" y="246">Any fails</text><text class="s" x="452" y="246">→ reviewer reads the log, tells you here</text></g>
+                  </svg>
+                </figure>
+                </div>
+              </section>
+            </article>
+
+            <!-- ============ FIX: authored HTML shape (scriptless, illustrative) ============ -->
+            <article class="frame doc" id="doc-fix" hidden>
+              <section class="verdict" id="f-top">
+                <div class="eyebrow">Fix ready · not pushed</div>
+                <p class="lede">The fixer made a stale <code>.env</code> stop the deploy, as CodeRabbit asked. The fix works and its tests pass. It reverses a rule in the approved plan, so it's waiting for you to choose.</p>
+                <div class="tally">
+                  <span class="ok">✓ fix committed</span>
+                  <span class="ok">✓ 3 new tests pass</span>
+                  <span class="ask" data-label="Contradicts plan §12.5">◆ contradicts plan §12.5</span>
+                </div>
+              </section>
+
+              <section id="f-where">
+                <div class="eyebrow">Where it sits</div>
+                <p>Before the deploy script touches anything, the host wrapper runs a preflight. One step compares the host's <code>.env</code> to the template. The fix changes what happens when they differ.</p>
+                <figure data-label="Where the .env check runs">
+                  <svg viewBox="0 0 740 150" role="img" aria-label="Deploy lane with the .env preflight check highlighted">
+                    <text class="e" x="0" y="20">EVERY DEPLOY</text>
+                    <rect x="0" y="32" width="104" height="46" rx="7" class="n faded"/><text class="t" x="10" y="60" opacity=".5">Merge to main</text>
+                    <path d="M104 55 H121" class="ln" marker-end="url(#ah)"/>
+                    <rect x="123" y="32" width="104" height="46" rx="7" class="n faded"/><text class="t" x="133" y="60" opacity=".5">CI workflow</text>
+                    <path d="M227 55 H244" class="ln" marker-end="url(#ah)"/>
+                    <rect x="246" y="32" width="250" height="100" rx="9" class="n"/>
+                    <text class="t" x="258" y="52">Host wrapper · preflight</text>
+                    <g data-label=".env freshness check"><rect x="258" y="64" width="226" height="54" rx="7" class="n touched"/>
+                      <text class="t acc" x="270" y="85">.env vs template</text>
+                      <text class="s" x="270" y="104">required keys · staleness</text></g>
+                    <path d="M496 55 H513" class="ln" marker-end="url(#ah)"/>
+                    <rect x="515" y="32" width="104" height="46" rx="7" class="n faded"/><text class="t" x="525" y="60" opacity=".5">Reset + install</text>
+                    <path d="M619 55 H636" class="ln" marker-end="url(#ah)"/>
+                    <rect x="638" y="32" width="100" height="46" rx="7" class="n faded"/><text class="t" x="648" y="60" opacity=".5">Restart</text>
+                  </svg>
+                </figure>
+              </section>
+
+              <section id="f-change">
+                <div class="eyebrow">What the fix changes</div>
+                <h2>Stale now stops the deploy, not just warns</h2>
+                <p>Missing required keys already stop a deploy, and the fix leaves that alone. It only changes the case where every required key is present but the file is older than the template.</p>
+                <figure data-label="Before and after the fix">
+                  <svg viewBox="0 0 740 150" role="img" aria-label="Before: stale env warns and continues. After: stale env stops.">
+                    <text class="e" x="0" y="34">PLAN §12.5</text>
+                    <rect x="110" y="12" width="150" height="40" rx="20" class="n"/><text class="t" x="185" y="37" text-anchor="middle">.env is stale</text>
+                    <path d="M260 32 H296" class="ln" marker-end="url(#ah)"/>
+                    <rect x="298" y="12" width="170" height="40" rx="7" class="wash-amb"/><text class="t amb" x="312" y="37">warn in the log</text>
+                    <path d="M468 32 H504" class="ln" marker-end="url(#ah)"/>
+                    <rect x="506" y="12" width="150" height="40" rx="7" class="n ok"/><text class="t" x="518" y="37">deploy continues</text>
+
+                    <text class="e acc" x="0" y="112">THE FIX</text>
+                    <rect x="110" y="90" width="150" height="40" rx="20" class="n"/><text class="t" x="185" y="115" text-anchor="middle">.env is stale</text>
+                    <path d="M260 110 H296" class="ln acc" marker-end="url(#ah)"/>
+                    <g data-label="Fix: stop the deploy"><rect x="298" y="90" width="170" height="40" rx="7" class="n bad"/><text class="t rd" x="312" y="115">stop the deploy</text></g>
+                    <text class="s" x="486" y="115">someone updates the host's .env, then re-runs</text>
+                  </svg>
+                </figure>
+              </section>
+
+              <section id="f-cases">
+                <div class="eyebrow">Every case, every option</div>
+                <h2>They only disagree on one row</h2>
+                <p class="quiet">Three ways to settle it. The highlighted row is where the choice matters.</p>
+                <div class="table-wrap">
+                  <table class="cases" data-label="Case by option comparison">
+                    <thead><tr>
+                      <th>Case</th>
+                      <th><span class="opt">A</span>Keep warn-only<span class="sub">plan §12.5 · drop the fix</span></th>
+                      <th><span class="opt">B</span>Stop on stale<span class="sub">push the fix as written</span></th>
+                      <th><span class="opt">C</span>Warn, stop after 7 days<span class="sub">fixer rewrites</span></th>
+                    </tr></thead>
+                    <tbody>
+                      <tr data-label="Case: .env matches template"><td><b>.env matches the template</b><span>the usual deploy</span></td><td><span class="out go">deploys</span></td><td><span class="out go">deploys</span></td><td><span class="out go">deploys</span></td></tr>
+                      <tr data-label="Case: required key missing"><td><b>A required key is missing</b><span>already stopped today</span></td><td><span class="out stop">stops</span></td><td><span class="out stop">stops</span></td><td><span class="out stop">stops</span></td></tr>
+                      <tr data-label="Case: stale, new optional key"><td><b>Template gained an optional key</b><span>host .env behind by a day</span></td><td><span class="out warn">warns, deploys</span></td><td><span class="out stop">stops</span></td><td><span class="out warn">warns, deploys</span></td></tr>
+                      <tr class="crux" data-label="Crux: incident hotfix with stale .env"><td><b>Incident hotfix, .env behind</b><span>the fix must ship now</span></td><td><span class="out go">ships<small>stale settings may linger</small></span></td><td><span class="out stop">blocked<small>until someone edits the host</small></span></td><td><span class="out go">ships<small>unless stale for 7+ days</small></span></td></tr>
+                      <tr data-label="Case: stale for weeks"><td><b>.env stale for weeks</b><span>nobody reads warnings</span></td><td><span class="out warn">keeps warning<small>drift can hide</small></span></td><td><span class="out stop">stops</span></td><td><span class="out stop">stops on day 7</span></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section id="f-hold">
+                <div class="eyebrow">Why it didn't push</div>
+                <h2>It works, but it changes a decided rule</h2>
+                <p>The fixer pushes on its own when the fix is tested and stays inside what was already decided. This one passes its tests but overturns plan §12.5. Changing an approved plan is a person's call, so it stopped before pushing.</p>
+                <figure data-label="Fix gates: plan check is the hold">
+                  <svg viewBox="0 0 740 130" role="img" aria-label="Four fix gates; the plan check is holding">
+                    <g><rect x="0" y="40" width="130" height="58" rx="8" class="n ok"/><text class="e" x="12" y="60">FINDING</text><text class="t" x="12" y="80">✓ CodeRabbit</text></g>
+                    <path d="M130 69 H146" class="ln grn"/>
+                    <g><rect x="146" y="40" width="130" height="58" rx="8" class="n ok"/><text class="e" x="158" y="60">FIX WRITTEN</text><text class="t" x="158" y="80">✓ committed</text></g>
+                    <path d="M276 69 H292" class="ln grn"/>
+                    <g><rect x="292" y="40" width="130" height="58" rx="8" class="n ok"/><text class="e" x="304" y="60">TESTS</text><text class="t" x="304" y="80">✓ 3 new pass</text></g>
+                    <path d="M422 69 H440" class="ln grn"/>
+                    <g data-label="Plan check gate: contradicts §12.5">
+                      <rect x="440" y="26" width="170" height="86" rx="9" class="n hold" style="fill: var(--accent-wash); stroke: var(--accent)"/>
+                      <rect x="478" y="14" width="94" height="22" rx="11" style="fill: var(--accent)"/><text x="525" y="29" text-anchor="middle" style="fill: var(--accent-fg); font-weight: 600; font-size: 11px; letter-spacing: .06em">YOUR CALL</text>
+                      <text class="e" x="454" y="56">MATCHES THE PLAN?</text>
+                      <text class="t acc" x="454" y="78">◆ reverses §12.5</text>
+                      <text class="s" x="454" y="96">warn-only was approved</text>
+                    </g>
+                    <path d="M610 69 H636" class="ln dash"/>
+                    <g><rect x="636" y="40" width="104" height="58" rx="8" class="n outside"/><text class="e" x="648" y="60">PUSH</text><text class="t" x="648" y="80">or drop</text></g>
+                  </svg>
+                </figure>
+              </section>
+            </article>
+          </div>
+        </div>
+              <div class="drafts-bar" id="drafts-bar" hidden><span id="drafts-word"></span><button type="button" class="press primary" id="drafts-send"></button></div>
+      </main>
+
+      <aside class="side" aria-label="Decision and conversation">
+        <section class="call" id="call"></section>
+        <div class="thread" id="thread" aria-live="polite"></div>
+        <div class="composer">
+          <form class="box" id="composer">
+            <div id="about-slot"></div>
+            <label for="msg" class="eyebrow" style="position:absolute;left:-9999px">Message</label>
+            <textarea id="msg" rows="2" placeholder="Ask, challenge, or give direction…"></textarea>
+            <div class="row">
+              <button type="button" class="link" id="point"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Select on the board</button>
+              <button type="submit" class="send" aria-label="Send"><svg class="i" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z"/></svg></button>
+            </div>
+          </form>
+          <div class="proto" id="proto"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<script>
+const ICON = {
+  clock: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></svg>',
+  send: '<svg class="i" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z"/></svg>',
+  x: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  eye: '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  pin: '<svg class="i" viewBox="0 0 24 24"><path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></svg>',
+  play: '<svg class="i" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
+  undo: '<svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+  a: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>',
+  on: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>',
+};
+
+const SCENARIOS = {
+  review: {
+    state: ["waiting", "Held · waiting on CI"],
+    title: "#3676 · Deploy lane: keep incident pauses, audit before granting",
+    facts: "reviewer · round 4 · 4cea233 → 3763f72 → 8cc634c",
+    meta: "pr-3676 · on the reviewer's conversation · drawn at 8cc634c · 21:14",
+    eyebrow: "Nothing needed · you can step in",
+    question: "Let it land itself, or post the approval now?",
+    context: "The reviewer approves 8cc634c. All 22 finished checks passed; 19 were still running. If you wait, it posts the approval itself once they pass. If you post now and a check then fails, the author sees an approval on a red commit.",
+    see: "r-hold",
+    options: [
+      { id: "wait", icon: "clock", label: "Let it land itself", sub: "Default. Posts when CI is green." },
+      { id: "post", icon: "send", label: "Post approval now", sub: "Skips the CI gate.", confirm: "Posts APPROVE on 8cc634c to GitHub while 19 checks are still running." },
+      { id: "discard", icon: "x", label: "Discard the draft", sub: "Nothing is posted; the reviewer stops.", confirm: "Deletes the held review. The reviewer won't post it when CI passes." },
+    ],
+    fyi: ["Worth knowing", "The follow-up PR that sets ciDeployer is still needed before the deploy job's grants work (runbook step 3, THE-5450). I treat it as a follow-up, not a blocker for this PR.", "r-where"],
+    opening: "Round 4 is done: APPROVE at 8cc634c, nothing open. I held it only because CI hadn't finished. The context wakes me when the run completes; green means I post, red means I read the log and tell you here first.",
+    chips: ["Why are the won't-fixes OK?", "Show me the marker test", "What if CI fails?"],
+  },
+  fix: {
+    state: ["ask", "Fix held · your call"],
+    title: "#3676 · Fix: stop deploys on a stale .env",
+    facts: "fixer · CodeRabbit finding · 2 files · illustrative",
+    meta: "pr-3676 · on the author's conversation · drawn at a41f09e · illustrative",
+    eyebrow: "Your call · fix waiting to push",
+    question: "Should a stale .env stop a deploy?",
+    context: "CodeRabbit asked for it, and the fix works. But the approved plan (§12.5) says a stale .env only warns. The options differ when an incident hotfix has to ship while the host's .env is behind.",
+    see: "f-cases",
+    choice: true,
+    options: [
+      { id: "A", label: "A · Keep warn-only", sub: "Drop the fix. Matches the plan." },
+      { id: "B", label: "B · Stop on stale", sub: "Push the fix. A hotfix waits for someone to update the host." },
+      { id: "C", label: "C · Warn, stop after 7 days", sub: "The fixer rewrites it. One more rule to keep." },
+    ],
+    fyi: null,
+    opening: "The fix is committed with 3 new tests passing, but it reverses plan §12.5's warn-only rule. I stopped before pushing. The hotfix row on the board is where the options differ.",
+    chips: ["Who wrote §12.5 and why?", "How often is .env stale?", "Draft option C first"],
+  },
+};
+
+const REPLIES = [
+  [/ci|check|fail|running|gate/i, "19 checks were still running when I filed, and all 22 finished ones were green. When the run completes, the context wakes me. I confirm the head is still 8cc634c and post. If anything is red, I read its log and tell you here before posting anything."],
+  [/marker|reset|trap|stage|timeline|round 3|round 4/i, "The contract test pins the order: DEPLOY_STAGE is written, then git reset --hard runs. If the reset dies halfway, the trap reads “after” and leaves the timer stopped with recovery steps. That's the safe side: a half-written tree never runs."],
+  [/won.?t|threat|codex|accepted|trust|reinstall/i, "Worktree-vs-marker trust needs someone with root on the host to tamper with the checkout. That's outside the F1 threat model, which covers workflow edits. For partial unit installs, --reinstall-units is the documented recovery. I can draw either as a failure case if you want to see it."],
+  [/pause|incident|restart|timer|f2/i, "An operator stops the timer during an incident. Before F2, the next deploy would start it again. Now the deploy sees “enabled but stopped”, runs a Slack-free smoke, and leaves the timer stopped."],
+  [/audit|grant|binding|setup|gcloud/i, "The audit runs before any binding step. The fake-gcloud tests record every call and fail if add-iam-policy-binding shows up on a failure path. All four audit cases are covered."],
+  [/env|12\.5|stale|hotfix|option|plan/i, "Plan §12.5 chose warn-only so a stale file never blocks a deploy during an incident. Only missing required keys stop a deploy. Option C keeps that for fresh drift and stops long drift. I can draft it before you decide."],
+  [/ciDeployer|follow|5450/i, "This PR creates the identity. The follow-up sets ciDeployer once it exists, and until then the deploy job can't use its grants. THE-5450 owns it, and runbook step 3 points there."],
+];
+
+const $ = (s) => document.querySelector(s);
+const board = $("#board"), shape = $("#shape"), thread = $("#thread"), msg = $("#msg");
+let scenario = "review", about = null, pins = 0, picked = {};
+
+function el(tag, cls, html) { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
+
+function say(who, text, target) {
+  const m = el("div", "msg " + who);
+  if (who === "event") { m.textContent = text; }
+  else {
+    if (who === "agent") m.append(el("div", "who", '<span class="dot" style="color:var(--green)"></span>' + (scenario === "review" ? "reviewer" : "fixer")));
+    if (target) m.append(el("span", "about", '<span class="n">' + target.n + '</span><span>' + target.label + "</span>"));
+    m.append(el("div", "", text));
+  }
+  thread.append(m);
+  thread.scrollTop = thread.scrollHeight;
+}
+
+function reply(text) {
+  const t = el("div", "typing", "thinking…");
+  thread.append(t); thread.scrollTop = thread.scrollHeight;
+  const found = REPLIES.find(([re]) => re.test(text));
+  const answer = found ? found[1] : "I'd answer here with that part of the board attached, and redraw it if the answer changes the picture.";
+  setTimeout(() => { t.remove(); say("agent", answer); }, 700);
+}
+
+function setState(kind, word) {
+  const s = $("#state");
+  s.className = "state " + kind;
+  $("#state-word").textContent = word;
+}
+
+function renderCall() {
+  const sc = SCENARIOS[scenario], call = $("#call");
+  const choice = picked[scenario];
+  call.innerHTML = "";
+  if (sc.done === "landed") {
+    call.append(el("div", "state landed", '<span class="dot"></span><span class="eyebrow">Landed · nothing to do</span>'));
+    call.append(el("h3", "", "The reviewer posted the approval on 8cc634c."));
+    call.append(el("p", "ctx", "CI finished green and the head hadn't moved. The board and this conversation stay here if you want to ask about it later."));
+    return;
+  }
+  call.append(el("div", "state " + sc.state[0], '<span class="dot"></span><span class="eyebrow">' + sc.eyebrow + "</span>"));
+  call.append(el("h3", "", sc.question));
+  call.append(el("p", "ctx", sc.context));
+  const see = el("button", "link", ICON.eye + "See it on the board");
+  see.type = "button"; see.onclick = () => focusOn(sc.see);
+  call.append(see);
+
+  const opts = el("div", "opts"); opts.setAttribute("role", "radiogroup");
+  sc.options.forEach((o) => {
+    const isOn = sc.done === o.id || (pendingAct?.id === o.id) || (!sc.done && !pendingAct && o.id === "wait");
+    const b = el("button", "opt", (o.icon ? ICON[o.icon] : isOn ? ICON.on : ICON.a) + "<b>" + o.label + "</b><small>" + o.sub + "</small>");
+    b.type = "button"; b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(isOn));
+    b.disabled = pendingAct !== null || (sc.done !== null && sc.done !== undefined && sc.done !== "wait");
+    b.onclick = () => act(o);
+    opts.append(b);
+  });
+  call.append(opts);
+  if (pendingAct) {
+    const bar = el("div", "confirm undo", "");
+    const word = el("span", "", pendingAct.label + " in " + pendingAct.left + "s");
+    const undo = el("button", "press", ICON.undo + "Undo");
+    undo.type = "button"; undo.onclick = cancelAct;
+    const row = el("div", "row"); row.append(word, undo); bar.append(row); call.append(bar);
+  }
+  if (sc.choice) {
+    const drop = el("button", "press danger", ICON.x + "Discard fix");
+    drop.type = "button"; drop.disabled = pendingAct !== null || Boolean(sc.done);
+    drop.onclick = () => act({ id: "discard", label: "Discard fix" });
+    call.append(drop);
+  }
+}
+
+/* One click acts. A hard-to-reverse act waits five seconds with an Undo before it happens. */
+const UNDO_SECONDS = 5;
+let pendingAct = null;
+
+const EFFECTS = {
+  review: {
+    wait: () => say("event", "You chose to wait. The reviewer posts when CI is green."),
+    post: () => { say("event", "You posted APPROVE on 8cc634c"); setState("landed", "Posted by you"); },
+    discard: () => { say("event", "You discarded the held review"); setState("failed", "Discarded"); },
+  },
+  fix: {
+    A: () => { say("you", "Go with option A."); setTimeout(() => say("agent", "Dropping the fix. I'll reply to CodeRabbit citing plan §12.5 and mark the finding won't-fix."), 500); },
+    B: () => { say("you", "Go with option B."); setTimeout(() => say("agent", "Pushing the fix. I'll add a note to the plan that §12.5 is superseded and link this PR."), 500); },
+    C: () => { say("you", "Go with option C."); setTimeout(() => say("agent", "Rewriting it: warn under 7 days, stop after. I'll show you the new cases on this board before pushing."), 500); },
+    discard: () => { say("event", "You discarded the fix"); setState("failed", "Discarded"); },
+  },
+};
+const ACT_WORDS = { post: "Posting the approval", discard: "Discarding", A: "Sending option A", B: "Sending option B", C: "Sending option C" };
+
+function act(o) {
+  const sc = SCENARIOS[scenario];
+  if (pendingAct || (sc.done && sc.done !== "wait")) return;
+  if (o.id === "wait") { EFFECTS[scenario].wait(); return; }
+  pendingAct = { id: o.id, scenario, label: ACT_WORDS[o.id], left: UNDO_SECONDS };
+  pendingAct.timer = setInterval(() => {
+    pendingAct.left -= 1;
+    if (pendingAct.left > 0) { renderCall(); return; }
+    clearInterval(pendingAct.timer);
+    const done = pendingAct; pendingAct = null;
+    SCENARIOS[done.scenario].done = done.id;
+    EFFECTS[done.scenario][done.id]();
+    renderCall();
+  }, 1000);
+  renderCall();
+}
+
+function cancelAct() {
+  if (!pendingAct) return;
+  clearInterval(pendingAct.timer);
+  say("event", pendingAct.label + " · undone");
+  pendingAct = null;
+  renderCall();
+}
+
+
+function renderProto() {
+  const p = $("#proto");
+  if (scenario !== "review") { p.innerHTML = '<span>Prototype · this fix example is made up · nothing is sent</span>'; return; }
+  p.innerHTML = '<span>Prototype · skip to the end of the CI run:</span>';
+  const pass = el("button", "", ICON.play + "CI passes"), fail = el("button", "", ICON.play + "CI fails"), reset = el("button", "", ICON.undo + "Back to waiting");
+  [pass, fail, reset].forEach((b) => (b.type = "button"));
+  pass.onclick = () => { ci.passed += ci.running; ci.running = 0; finishCi(); };
+  fail.onclick = () => { ci.passed += Math.max(0, ci.running - 1); ci.failed = 1; ci.running = 0; finishCi(); };
+  reset.onclick = () => { SCENARIOS.review.done = null; picked.review = null; renderCall(); board.classList.remove("ci-pass", "ci-fail"); setState(...SCENARIOS.review.state); startCi(); };
+  p.append(pass, fail, reset);
+}
+
+const CI_AT_FILING = { passed: 22, running: 19, failed: 0, skipped: 10 };
+let ci = { ...CI_AT_FILING }, ciTimer = null, ciSettled = false;
+
+function renderCi() {
+  const isDone = ci.running === 0;
+  $("#ci-live").className = "ci-live " + (!isDone ? "running" : ci.failed > 0 ? "red" : "green");
+  $("#ci-word").textContent = !isDone ? "CI running" : ci.failed > 0 ? ci.failed + " check failed" : "CI green";
+  const parts = $("#ci-bar").children;
+  [ci.passed, ci.failed, ci.running, ci.skipped].forEach((n, i) => (parts[i].style.flexGrow = String(n)));
+  const W = 596, total = ci.passed + ci.running + ci.failed || 1;
+  const passW = Math.round(W * (ci.passed / total));
+  $("#bar-pass").setAttribute("width", String(Math.max(0, passW - 2)));
+  $("#bar-run").setAttribute("x", String(passW));
+  $("#bar-run").setAttribute("width", String(Math.max(0, W - passW)));
+  $("#bar-run-label").setAttribute("x", String(passW + 10));
+  $("#bar-pass-label").textContent = ci.passed + " passed";
+  $("#bar-run-label").textContent = ci.running ? ci.running + " still running" : "";
+  $("#gate-running").textContent = "◌ " + ci.running + " running";
+  $("#gate-passed").textContent = ci.passed + " passed";
+  $("#ci-updated").textContent = "updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  $("#ci-counts").textContent = ci.passed + " passed · " + (ci.failed ? ci.failed + " failed · " : "") + ci.running + " running · " + ci.skipped + " skipped";
+}
+
+function finishCi() {
+  clearInterval(ciTimer);
+  renderCi();
+  if (ciSettled) return;
+  ciSettled = true;
+  paintCiOutcome();
+  if (ci.failed > 0) {
+    say("event", ci.failed + " check failed on 8cc634c");
+    say("agent", "One check failed after I filed. I'm reading its log now and will keep the approval held until I can tell you whether this PR caused it.");
+    return;
+  }
+  if (scenario === "review") renderCall();
+  say("event", "CI green on 8cc634c · " + ci.passed + " passed");
+  say("agent", "CI is green on 8cc634c and the head hasn't moved. I posted the approval.");
+}
+
+function paintCiOutcome() {
+  if (!ciSettled || scenario !== "review") return;
+  const isRed = ci.failed > 0;
+  if (!isRed) SCENARIOS.review.done = "landed";
+  board.classList.toggle("ci-fail", isRed);
+  board.classList.toggle("ci-pass", !isRed);
+  setState(isRed ? "failed" : "landed", isRed ? "Held · a check failed" : "Landed · posted by reviewer");
+}
+
+function startCi() {
+  clearInterval(ciTimer);
+  ci = { ...CI_AT_FILING }; ciSettled = false;
+  renderCi();
+  ciTimer = setInterval(() => {
+    ci.running -= 1; ci.passed += 1;
+    if (ci.running === 0) finishCi(); else renderCi();
+  }, 3000);
+}
+
+function tagGroups() {
+  document.querySelectorAll(".doc > section").forEach((g) => {
+    const count = g.querySelectorAll(":scope > .eyebrow, :scope > h2, :scope > p, :scope > figure, :scope > .table-wrap, :scope > .tally, :scope > .widget").length;
+    g.dataset.shapes = String(count);
+  });
+}
+
+function placeNotes() {
+  document.querySelectorAll(".note").forEach((n) => {
+    const a = document.getElementById(n.dataset.anchor);
+    if (a && !a.closest("[hidden]")) n.style.top = (a.offsetTop + a.closest(".doc").offsetTop - 6) + "px";
+  });
+}
+
+function show(name) {
+  scenario = name;
+  const sc = SCENARIOS[name];
+  $("#doc-review").hidden = name !== "review";
+  $("#doc-fix").hidden = name !== "fix";
+  document.querySelectorAll(".note").forEach((n) => (n.hidden = n.dataset.for !== name));
+  document.querySelectorAll(".pin").forEach((p) => (p.hidden = p.dataset.for !== name));
+  document.querySelectorAll(".note-box").forEach((n) => n.remove());
+  renderDrafts();
+  $("#tab-review").setAttribute("aria-pressed", String(name === "review"));
+  $("#tab-fix").setAttribute("aria-pressed", String(name === "fix"));
+  document.querySelectorAll(".nav-row.sub").forEach((r) => r.classList.toggle("on", r.dataset.go === name));
+  $("#title").textContent = sc.title;
+  $("#facts").textContent = sc.facts;
+  $("#shape-meta").textContent = sc.meta;
+  setState(...sc.state);
+  board.classList.remove("ci-pass", "ci-fail");
+  if (pendingAct) { clearInterval(pendingAct.timer); pendingAct = null; }
+  sc.done = null; picked[name] = null;
+  paintCiOutcome();
+  thread.innerHTML = "";
+  say("agent", sc.opening);
+  if (sc.fyi) say("agent", sc.fyi[1]);
+  setAbout(null);
+  renderCall(); renderProto();
+  requestAnimationFrame(placeNotes);
+}
+
+function focusOn(id) {
+  const t = document.getElementById(id);
+  if (!t) return;
+  t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  t.classList.remove("flash"); void t.offsetWidth; t.classList.add("flash");
+}
+
+function setAbout(target) {
+  about = target;
+  const slot = $("#about-slot"); slot.innerHTML = "";
+  if (!target) return;
+  const chip = el("span", "about", '<span class="n">' + target.n + "</span><span>" + target.label + "</span>");
+  const x = el("button", "clear", ICON.x); x.type = "button"; x.setAttribute("aria-label", "Clear");
+  x.onclick = () => setAbout(null);
+  chip.append(x); slot.append(chip);
+}
+
+function commentMode(on) {
+  board.classList.toggle("commenting", on);
+  $("#comment-tool").setAttribute("aria-pressed", String(on));
+  if (!on) document.querySelectorAll(".pick-hover").forEach((n) => n.classList.remove("pick-hover"));
+}
+
+function pickable(node) {
+  const doc = node.closest(".doc");
+  if (!doc) return null;
+  return node.closest("[data-label]") || node.closest("p, h2, li, td, .lede") || null;
+}
+
+board.addEventListener("mouseover", (e) => {
+  if (!board.classList.contains("commenting")) return;
+  document.querySelectorAll(".pick-hover").forEach((n) => n.classList.remove("pick-hover"));
+  const t = pickable(e.target);
+  if (t) t.classList.add("pick-hover");
+});
+
+board.addEventListener("click", (e) => {
+  if (!board.classList.contains("commenting")) return;
+  const t = pickable(e.target);
+  if (!t) return;
+  const label = (t.dataset.label || t.textContent).replace(/\s+/g, " ").trim().slice(0, 70);
+  const r = shape.getBoundingClientRect();
+  const pin = el("div", "pin", String(++pins));
+  pin.dataset.for = scenario;
+  pin.style.left = (e.clientX - r.left) + "px";
+  pin.style.top = (e.clientY - r.top) + "px";
+  shape.append(pin);
+  commentMode(false);
+  openNoteBox(pin, { n: pins, label });
+});
+
+/* Board comments work as Tend's do: each pin is a draft until Send delivers them all to the session as one message. */
+const drafts = [];
+
+function openNoteBox(pin, target) {
+  document.querySelectorAll(".note-box").forEach((n) => n.remove());
+  const existing = drafts.find((d) => d.n === target.n);
+  const box = el("form", "note-box");
+  box.style.left = pin.style.left;
+  box.style.top = pin.style.top;
+  box.append(el("span", "about", '<span class="n">' + target.n + "</span><span>" + target.label + "</span>"));
+  const area = document.createElement("textarea");
+  area.id = "note-" + target.n;
+  area.rows = 2;
+  area.placeholder = "Comment on this part…";
+  area.value = existing ? existing.text : "";
+  area.setAttribute("aria-label", "Comment on " + target.label);
+  box.append(area);
+  const row = el("div", "row");
+  const cancel = el("button", "press", ICON.x + (existing ? "Delete" : "Cancel"));
+  const add = el("button", "press primary", ICON.pin + (existing ? "Save" : "Add"));
+  cancel.type = "button"; add.type = "submit";
+  cancel.onclick = () => {
+    box.remove(); pin.remove();
+    const i = drafts.findIndex((d) => d.n === target.n);
+    if (i >= 0) drafts.splice(i, 1);
+    renderDrafts();
+  };
+  row.append(cancel, add); box.append(row);
+  box.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = area.value.trim();
+    if (!text) return;
+    if (existing) existing.text = text;
+    else {
+      drafts.push({ n: target.n, label: target.label, text, pin, scenario });
+      pin.classList.add("draft");
+      pin.style.pointerEvents = "auto";
+      pin.onclick = (ev) => { ev.stopPropagation(); openNoteBox(pin, target); };
+    }
+    box.remove();
+    renderDrafts();
+  });
+  area.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); box.requestSubmit(); }
+    if (e.key === "Escape") { if (existing) box.remove(); else cancel.click(); }
+  });
+  box.addEventListener("click", (e) => e.stopPropagation());
+  shape.append(box);
+  area.focus();
+}
+
+function renderDrafts() {
+  const bar = $("#drafts-bar");
+  const mine = drafts.filter((d) => d.scenario === scenario);
+  bar.hidden = mine.length === 0;
+  if (!mine.length) return;
+  const who = scenario === "review" ? "reviewer" : "fixer";
+  $("#drafts-word").textContent = mine.length + (mine.length === 1 ? " comment" : " comments") + " not sent yet";
+  $("#drafts-send").innerHTML = ICON.send + "Send to " + who;
+}
+
+function sendDrafts() {
+  const mine = drafts.filter((d) => d.scenario === scenario);
+  if (!mine.length) return;
+  const m = el("div", "msg you");
+  m.append(el("div", "", mine.length + (mine.length === 1 ? " board comment" : " board comments")));
+  mine.forEach((d) => {
+    m.append(el("span", "about", '<span class="n">' + d.n + "</span><span>" + d.label + "</span>"));
+    m.append(el("div", "", d.text));
+    d.pin.classList.remove("draft"); d.pin.classList.add("sent");
+    d.pin.onclick = null; d.pin.style.pointerEvents = "none";
+  });
+  thread.append(m); thread.scrollTop = thread.scrollHeight;
+  reply(mine.map((d) => d.text + " " + d.label).join(" "));
+  mine.forEach((d) => drafts.splice(drafts.indexOf(d), 1));
+  renderDrafts();
+}
+
+$("#composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = msg.value.trim();
+  if (!text) return;
+  say("you", text, about);
+  reply(text + " " + (about ? about.label : ""));
+  msg.value = ""; setAbout(null);
+});
+msg.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#composer").requestSubmit(); } });
+$("#drafts-send").onclick = sendDrafts;
+$("#comment-tool").onclick = () => commentMode(!board.classList.contains("commenting"));
+$("#point").onclick = () => commentMode(true);
+$("#tab-review").onclick = () => show("review");
+$("#tab-fix").onclick = () => show("fix");
+document.querySelectorAll(".nav-row.sub").forEach((r) => r.addEventListener("click", (e) => { e.preventDefault(); show(r.dataset.go); }));
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("textarea")) return;
+  if (e.key === "c" || e.key === "C") commentMode(!board.classList.contains("commenting"));
+  if (e.key === "Escape") commentMode(false);
+});
+addEventListener("resize", placeNotes);
+document.fonts && document.fonts.ready.then(placeNotes);
+tagGroups();
+show("review");
+startCi();
+</script>
+</body>
+</html>
