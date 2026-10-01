@@ -70,7 +70,7 @@ body ("The person answered: …", "Claim …") and parsing them back.
    then the body verbatim. The transcript prints the body, then one muted
    `from · via · tag` line under it; nothing is added to the body.
 
-7. **Storage.** State document rung 13 → 14 (`mailMeta`) moves each message's
+7. **Storage.** State document rung 14 → 15 (`mailMeta`) moves each message's
    top-level `delivery` into `meta` (absent reads `queue`); no older message
    gains `via` or tags. The strict decoder requires `meta` thereafter. A
    message also keeps the `requestId` its sender named — the send's
