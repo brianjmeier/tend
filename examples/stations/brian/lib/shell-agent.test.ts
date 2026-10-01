@@ -93,3 +93,31 @@ test.each([
 		expect(result.stdout.trim().split("\n")).toEqual([`CLI=${name}`, ...args.map(arg => `ARG=${arg}`)]);
 	} finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test.each(["pi", "peer"] as const)("a %s launch naming TEND_PATH_FRONT keeps that directory first after the dev shell rewrites PATH", async (kind) => {
+	const directory = await mkdtemp(join(tmpdir(), "tend-shell-front-"));
+	try {
+		const adapterBin = join(directory, "adapter");
+		const devBin = join(directory, "dev");
+		const front = join(directory, "shim");
+		for (const bin of [adapterBin, devBin, front]) await mkdir(bin);
+		const shell = join(directory, "devshell");
+		await writeFile(shell, '#!/bin/sh\nPATH="$FAKE_DEV_PATH:$PATH"\nexport PATH\nexec "$@"\n');
+		await chmod(shell, 0o700);
+		const printer = '#!/bin/sh\nprintf "PATH=%s\\nPARENT=%s\\n" "$PATH" "$TEND_PI_PARENT_PATH"\n';
+		await writeFile(join(adapterBin, "pi"), printer);
+		await writeFile(join(devBin, "peer-cli"), printer);
+		await chmod(join(adapterBin, "pi"), 0o700);
+		await chmod(join(devBin, "peer-cli"), 0o700);
+		const extension = `/prepared/${LITELLM_MODEL_DISCOVERY_SHA256}-litellm-models.js`;
+		const agent = kind === "pi"
+			? agentInShell(shell)
+			: peerInShell({ id: "peer", transport: agentInShell("/usr/bin/env").transport, command: () => ({ executable: "peer-cli", args: [] }) }, shell);
+		const launch = agent.command({ stateDir: directory, files: { "litellm-models.js": extension } } as Parameters<typeof agent.command>[0]);
+		const parent = `${front}:/usr/bin:/bin`;
+		const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: `${adapterBin}:${parent}`, TEND_PI_PARENT_PATH: parent, TEND_PATH_FRONT: front, FAKE_DEV_PATH: devBin } });
+		expect(result.status, result.stderr).toBe(0);
+		const [path] = result.stdout.trim().split("\n");
+		expect(path).toStartWith(`PATH=${adapterBin}:${front}:${devBin}:`);
+	} finally { await rm(directory, { recursive: true, force: true }); }
+});

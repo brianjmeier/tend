@@ -12,6 +12,8 @@ export type WorkflowSettings = {
 	program?: string;
 	gcloudAuth: boolean;
 	tunnels: boolean;
+	/** Databases from the Pantry station: the database tools, the skill and the supabase shim. */
+	pantry?: boolean;
 };
 
 /** What a delegation with no repository configured refuses with, wherever it resolves one. */

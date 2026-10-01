@@ -23,6 +23,10 @@ export const DEV_SHELL_AVAILABILITY_NOTE = "Dev shell · executable unverified";
  * the environment, pi is resolved to an absolute path BEFORE the shell is
  * entered, because the dev shell's PATH will not carry an npm-global.
  *
+ * A launch that names `TEND_PATH_FRONT` (Workers' supabase shim) keeps that
+ * directory first: the dev shell may put its own CLIs ahead of anything the
+ * launch PATH carried.
+ *
  * The daemon owns the session file's path and sets the child's cwd (the
  * conversation's `cwd` — a managed checkout); the shell command with no
  * installable argument uses exactly that directory's flake. A child that
@@ -70,6 +74,9 @@ done
 if [ -z "$runtime_path" ]; then
   printf "%s\\n" "The dev shell left no usable PATH for the pi adapter." >&2
   exit 126
+fi
+if [ -n "\${TEND_PATH_FRONT-}" ]; then
+  runtime_path="$TEND_PATH_FRONT:$runtime_path"
 fi
 export TEND_PI_PARENT_PATH="$runtime_path"
 export PATH="$TEND_BIN:$runtime_path"
@@ -138,6 +145,9 @@ done
 if [ -z "$runtime_path" ]; then
   printf "%s\\n" "The dev shell left no usable PATH for the agent." >&2
   exit 126
+fi
+if [ -n "\${TEND_PATH_FRONT-}" ]; then
+  runtime_path="$TEND_PATH_FRONT:$runtime_path"
 fi
 export TEND_PI_PARENT_PATH="$runtime_path"
 export PATH="$TEND_BIN:$runtime_path"

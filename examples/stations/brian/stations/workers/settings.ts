@@ -9,6 +9,7 @@ export const WORKERS_SETTINGS = {
 	program: setting.text({ title: "Program workers start on: pi, claude-code, codex, opencode", optional: true }),
 	gcloudAuth: setting.switch({ title: "Google Cloud sign-in for workers" }),
 	tunnels: setting.switch({ title: "Port forwarding through this Mac's tunnels station" }),
+	pantry: setting.switch({ title: "Databases from the Pantry station" }),
 };
 
 export type WorkersSettings = SettingsOf<typeof WORKERS_SETTINGS>;

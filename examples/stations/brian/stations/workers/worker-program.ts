@@ -6,11 +6,16 @@ import { withGcloudAuth } from "./gcloud-guidance";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { delegationGuidance, withDelegationGuidance } from "./delegation-guidance";
 import { monitorGuidance, withMonitorGuidance } from "./monitor-guidance";
+import { pantryGuidance, withPantryGuidance } from "./pantry-guidance";
+import { withPathFront } from "./supabase-shim";
 import { tendGuidance, withTendGuidance } from "./tend-guidance";
 import { withWorkflowGuidance, workflowGuidance } from "./workflow-guidance";
 
-/** Workers' own skills, in the order pi is taught them. */
+/** Workers' own skills, in the order pi is taught them; the databases skill
+ *  joins them when the station's Pantry switch is on. */
 const WORKER_SKILLS = [boardGuidance, monitorGuidance, delegationGuidance, workflowGuidance, tendGuidance] as const;
+
+const workerSkills = (pantry: boolean): readonly string[] => (pantry ? [...WORKER_SKILLS, pantryGuidance] : WORKER_SKILLS);
 
 const FRONTMATTER = /^---\nname: (.+)\ndescription: (.+)\n---\n/;
 
@@ -30,19 +35,21 @@ export const skillSection = (skill: string): string => {
  *  appended system prompt file, Codex as the thread's developer
  *  instructions, OpenCode as its launch's OPENCODE_CONFIG_CONTENT layer —
  *  never a file in the person's provider setup. */
-export const workerGuidanceSource = (): string =>
-	[TEND_CLI_PAIRING, "# Workers", ...WORKER_SKILLS.map(skillSection)].join("\n\n");
+export const workerGuidanceSource = (pantry = false): string =>
+	[TEND_CLI_PAIRING, "# Workers", ...workerSkills(pantry).map(skillSection)].join("\n\n");
 
-/** pi's route: each skill a `--skill` launch file, and the gcloud
- *  extension when the station's sign-in switch is on. */
-const teachPi = (agent: AgentProgram, gcloudAuth: boolean): AgentProgram => {
-	const taught = withTendGuidance(withWorkflowGuidance(withDelegationGuidance(withMonitorGuidance(withBoardGuidance(agent)))));
+/** pi's route: each skill a `--skill` launch file, the databases skill
+ *  when the Pantry switch is on, and the gcloud extension when the
+ *  sign-in switch is on. */
+const teachPi = (agent: AgentProgram, gcloudAuth: boolean, pantry: boolean): AgentProgram => {
+	const base = withTendGuidance(withWorkflowGuidance(withDelegationGuidance(withMonitorGuidance(withBoardGuidance(agent)))));
+	const taught = pantry ? withPantryGuidance(base) : base;
 	return gcloudAuth ? withGcloudAuth(taught) : taught;
 };
 
 /** The shipped programs other than pi, each taught Workers' guidance. */
-const taughtPeers = (): AgentProgram[] => {
-	const guidance = { source: workerGuidanceSource() };
+const taughtPeers = (pantry: boolean): AgentProgram[] => {
+	const guidance = { source: workerGuidanceSource(pantry) };
 	return [claudeCode({ guidance }), codex({ guidance }), opencode({ guidance })];
 };
 
@@ -57,13 +64,16 @@ const taughtPeers = (): AgentProgram[] => {
 export const guidedMachine = (profile: WorkflowProfile) => {
 	const base = profile.execution.machine();
 	if (!base.agent) return base;
-	const gcloudAuth = profile.providers.gcloudAuth;
-	const peers = taughtPeers().map(profile.execution.wrapProgram);
-	const agent = peers.find((peer) => peer.id === base.agent?.id) ?? teachPi(base.agent, gcloudAuth);
+	const { gcloudAuth, pantry } = profile.providers;
+	/* With Pantry on, every program finds the supabase shim first on its PATH. */
+	const fronted = (program: AgentProgram): AgentProgram => (pantry ? withPathFront(program) : program);
+	const peers = taughtPeers(pantry).map(profile.execution.wrapProgram);
+	const chosen = peers.find((peer) => peer.id === base.agent?.id) ?? teachPi(base.agent, gcloudAuth, pantry);
+	const agent = fronted(chosen);
 	const agents = [
-		...(agent.id === "pi" ? [] : [teachPi(profile.execution.wrapProgram(pi()), gcloudAuth)]),
-		...peers.filter((peer) => peer.id !== agent.id),
-	];
+		...(chosen.id === "pi" ? [] : [teachPi(profile.execution.wrapProgram(pi()), gcloudAuth, pantry)]),
+		...peers.filter((peer) => peer.id !== chosen.id),
+	].map(fronted);
 	if (base.transport === "local") return local({ terminal: base.terminal, agent, agents });
 	return ssh({ host: base.host, terminal: base.terminal, agent, agents });
 };

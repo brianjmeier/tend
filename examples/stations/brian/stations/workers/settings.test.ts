@@ -29,9 +29,9 @@ test("a local station declares zellij and pi; a named host declares ssh to it", 
   expect(box.execution.machine()).toMatchObject({ transport: "ssh", host: "box" })
 })
 
-test("the providers are switches: a Workers with nothing configured has both off", () => {
+test("the providers are switches: a Workers with nothing configured has every one off", () => {
   const profile = createWorkflowProfile(workersSettingsOf({}))
-  expect(profile.providers).toEqual({ gcloudAuth: false, tunnels: false })
+  expect(profile.providers).toEqual({ gcloudAuth: false, tunnels: false, pantry: false })
 })
 
 test("a Workers with nothing configured stands at import on this machine and refuses a delegation that resolves no repository", () => {

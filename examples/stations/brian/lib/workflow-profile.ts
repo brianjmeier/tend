@@ -22,7 +22,7 @@ export type WorkflowProfile = Readonly<{
 		typescript: { executable: string; args: readonly string[] };
 	};
 	identity: { login?: string };
-	providers: { gcloudAuth: boolean; tunnels: boolean };
+	providers: { gcloudAuth: boolean; tunnels: boolean; pantry: boolean };
 	models: {
 		resolve(requested?: string): string | undefined;
 		naming(runner?: ManagedCommandRunner): ConversationNamer;
@@ -34,7 +34,7 @@ export type WorkflowProfile = Readonly<{
 		catalog: ManagedRepositories;
 	};
 	state: {
-		stationId(name: "workers" | "prs" | "shells" | "backlog" | "retrospective" | "day"): string;
+		stationId(name: "workers" | "prs" | "shells" | "backlog" | "retrospective" | "day" | "pantry"): string;
 		namespace(name: string): string;
 	};
 }>;
@@ -90,7 +90,7 @@ export const createWorkflowProfile = (settings: WorkflowSettings): WorkflowProfi
 			typescript: { executable: "typescript-language-server", args: ["--stdio"] },
 		},
 		identity: { login: settings.login },
-		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels },
+		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels, pantry: settings.pantry === true },
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			watchCatalog: (tend) => liveCatalog?.watch(tend),

@@ -134,3 +134,27 @@ test("a skill becomes a section that keeps its name, its use and its words, its 
   expect(section).toBe("## The worker-monitors skill\n\nUse when waiting.\n\n### Monitors\n\nAdd one.\n\n#### Contract\n\nReturn a status.")
   expect(() => skillSection("# No frontmatter")).toThrow("frontmatter")
 })
+
+test.each([
+  ["on this machine", {}],
+  ["on a devbox, through the dev shell", { machine: "dev-brian", agentShell: "nix develop --command" }],
+] as const)("with the Pantry switch on %s, every program Workers launches finds the supabase shim first on its PATH and is taught the databases skill", (_where, extra) => {
+  const shim = "/home/me/.local/state/tend/workers/bin"
+  for (const named of [undefined, "claude-code", "codex", "opencode"]) {
+    const catalog = agentProgramsFor(machineOn(named, { pantry: true, ...extra }))
+    expect(catalog.map((program) => program.id).sort()).toEqual(["claude-code", "codex", "opencode", "pi"])
+    for (const program of catalog) {
+      const launch = program.command({ stateDir: "/state/w1", files: prepared(program), environment: { HOME: "/home/me", XDG_STATE_HOME: "/home/me/.local/state", PATH: "/usr/bin:/bin" } })
+      expect(launch.env?.PATH, program.id).toBe(`${shim}:/usr/bin:/bin`)
+      expect(launch.env?.TEND_PATH_FRONT, program.id).toBe(shim)
+      expect(taughtTo(program), program.id).toContain("worker-databases")
+    }
+  }
+})
+
+test("with the Pantry switch off, no program carries the shim or the databases skill", () => {
+  for (const program of agentProgramsFor(machineOn(undefined, { machine: "dev-brian", agentShell: "nix develop --command" }))) {
+    expect(launchOf(program).env?.TEND_PATH_FRONT).toBeUndefined()
+    expect(taughtTo(program)).not.toContain("worker-databases")
+  }
+})
