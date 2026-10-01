@@ -1309,6 +1309,37 @@ describe("the Board", () => {
     await Promise.resolve()
   })
 
+  test("⌘G groups the selection in one patch and ⌘Z takes it back in one; the island offers Group and Ungroup; a double-click in a group picks the member (BD-22)", async () => {
+    const it = world()
+    const two: BoardRecord = { ...board, selection: ["intake", "deliver"] }
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: two })} />)
+    expect(within(view.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Group" })).toBeDefined()
+    fireEvent.keyDown(window, { key: "g", metaKey: true })
+    const grouping = it.patches[0]?.ops ?? []
+    expect(grouping.map((op) => (op.op === "set" ? [op.id, typeof op.fields.group] : op.op))).toEqual([["intake", "string"], ["deliver", "string"]])
+    fireEvent.keyDown(window, { key: "z", metaKey: true })
+    expect(it.patches[1]?.ops).toEqual([{ op: "replace", shape: board.shapes[1] }, { op: "replace", shape: board.shapes[0] }])
+    view.unmount()
+
+    const grouped: BoardRecord = {
+      ...board,
+      shapes: board.shapes.map((shape) => (shape.id === "intake" || shape.id === "deliver" ? { ...shape, group: "g1" } : shape)),
+      selection: ["intake", "deliver"],
+    }
+    const again = world()
+    const view2 = render(<BoardCanvas client={again.client} session={session({ plan: grouped })} />)
+    fireEvent.dblClick(view2.container.querySelector('[data-shape="intake"] rect')!)
+    expect(again.patches[0]?.ops).toEqual([{ op: "select", ids: ["intake"] }])
+    expect(view2.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+    /* Ungroup from the member alone takes the whole group apart. */
+    fireEvent.click(within(view2.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Ungroup" }))
+    expect(again.patches[1]?.ops).toEqual([
+      { op: "set", id: "intake", fields: { group: null } },
+      { op: "set", id: "deliver", fields: { group: null } },
+    ])
+    await Promise.resolve()
+  })
+
   test("board tabs do not carry a second close system", () => {
     const it = world()
     const view = render(

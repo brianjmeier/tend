@@ -1,6 +1,6 @@
 /**
  * The sheet's keys (h4): Esc clears the selection — never leaves the pane
- * — ⌘A all, Delete, ⌘D duplicate, ⌘Z / ⌘⇧Z, space+drag hand, the bare tool
+ * — ⌘A all, Delete, ⌘D duplicate, ⌘G group / ⌘⇧G ungroup, ⌘Z / ⌘⇧Z, space+drag hand, the bare tool
  * keys (the letters V H S R D O A L P T E and Excalidraw's digits 1–9,
  * pen.ts's TOOL_KEYS) and C for the colour well. A bare key fires only
  * while focus is outside an editable field (h3 key scope); the ⌘ chords
@@ -16,6 +16,8 @@ export type SheetCommand =
   | { readonly kind: "select-all" }
   | { readonly kind: "delete" }
   | { readonly kind: "duplicate" }
+  | { readonly kind: "group" }
+  | { readonly kind: "ungroup" }
   | { readonly kind: "undo" }
   | { readonly kind: "redo" }
   | { readonly kind: "edit-text" }
@@ -84,6 +86,7 @@ export const sheetCommandOf = (event: SheetKeyEvent, editable: SheetFocus): Shee
   if (command && event.altKey !== true) {
     if (!event.shiftKey && letter === "a") return { kind: "select-all" }
     if (!event.shiftKey && letter === "d") return { kind: "duplicate" }
+    if (letter === "g") return event.shiftKey === true ? { kind: "ungroup" } : { kind: "group" }
     if (letter === "z") return event.shiftKey === true ? { kind: "redo" } : { kind: "undo" }
     if (!event.shiftKey && letter === "y") return { kind: "redo" }
     return null

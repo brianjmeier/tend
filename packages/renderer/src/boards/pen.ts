@@ -137,6 +137,42 @@ export const isLine = (shape: BoardShape): shape is LineShape => isLineKind(shap
 export const newShapeId = (): string =>
   `s-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`
 
+/** A fresh group id, in the same voice. */
+export const newGroupId = (): string =>
+  `g-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`
+
+/* ————— groups (BD-22) ————— */
+
+/** The ids widened to every member of each group they touch, in board order. */
+export const withGroups = (shapes: readonly BoardShape[], ids: Iterable<string>): string[] => {
+  const picked = new Set(ids)
+  const groups = new Set(shapes.flatMap((shape) => (picked.has(shape.id) && shape.group !== undefined ? [shape.group] : [])))
+  return shapes
+    .filter((shape) => picked.has(shape.id) || (shape.group !== undefined && groups.has(shape.group)))
+    .map((shape) => shape.id)
+}
+
+/** Whether these shapes already share one group. */
+export const isOneGroup = (shapes: readonly BoardShape[]): boolean =>
+  shapes.length > 0 && shapes[0]!.group !== undefined && shapes.every((shape) => shape.group === shapes[0]!.group)
+
+/** ⌘G: the selection under one fresh group id, one `set` per shape. Nothing
+ *  for fewer than two shapes, or for shapes that already share a group. */
+export const groupOps = (shapes: readonly BoardShape[], ids: ReadonlySet<string>, id: () => string): BoardOp[] => {
+  const members = shapes.filter((shape) => ids.has(shape.id))
+  if (members.length < 2 || isOneGroup(members)) return []
+  const group = id()
+  return members.map((shape) => ({ op: "set", id: shape.id, fields: { group } }))
+}
+
+/** ⌘⇧G: every group the selection touches, ungrouped — one `set` per member. */
+export const ungroupOps = (shapes: readonly BoardShape[], ids: ReadonlySet<string>): BoardOp[] => {
+  const members = new Set(withGroups(shapes, ids))
+  return shapes
+    .filter((shape) => members.has(shape.id) && shape.group !== undefined)
+    .map((shape) => ({ op: "set", id: shape.id, fields: { group: null } }))
+}
+
 /* ————— geometry ————— */
 
 export const normalizeBox = (from: BoardPoint, to: BoardPoint): Box => ({
@@ -575,6 +611,13 @@ export const duplicateOps = (
   }
   const copies = new Map<string, string>()
   for (const shape of shapes) if (ids.has(shape.id)) copies.set(shape.id, id())
+  /* A group duplicated whole or in part is a fresh group of the copies;
+     a lone copy is no group. */
+  const copiedPerGroup = new Map<string, number>()
+  for (const shape of shapes) {
+    if (copies.has(shape.id) && shape.group !== undefined) copiedPerGroup.set(shape.group, (copiedPerGroup.get(shape.group) ?? 0) + 1)
+  }
+  const regrouped = new Map([...copiedPerGroup].filter(([, copied]) => copied > 1).map(([group]) => [group, id()]))
   const anchor = (held: BoardAnchor): BoardAnchor =>
     typeof held === "string"
       ? (copies.get(held) ?? held)
@@ -582,7 +625,7 @@ export const duplicateOps = (
   const ops: BoardOp[] = shapes.flatMap((shape) => {
     const copy = copies.get(shape.id)
     if (copy === undefined) return []
-    const { link: _link, ...bare } = shape
+    const { link: _link, group, ...bare } = shape
     let made: BoardShape
     switch (bare.kind) {
       case "rect":
@@ -621,7 +664,8 @@ export const duplicateOps = (
         made = { ...bare, id: copy, from: anchor(bare.from), to: anchor(bare.to) }
         break
     }
-    return [{ op: "add", shape: made }]
+    const fresh = group === undefined ? undefined : regrouped.get(group)
+    return [{ op: "add", shape: fresh === undefined ? made : { ...made, group: fresh } }]
   })
   return { ops, ids: [...copies.values()] }
 }
@@ -1105,7 +1149,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
       if (under === undefined) return { kind: "marquee", from: at, to: at }
       /* A press on a selected shape moves the whole selection; on another,
          just it. Shift keeps the press a toggle, never a move. */
-      const ids = world.selection.has(under.id) && !press.shift ? [...world.selection] : [under.id]
+      const ids = world.selection.has(under.id) && !press.shift ? [...world.selection] : withGroups(world.shapes, [under.id])
       return { kind: "move", ids, pressed: under.id, from: at, to: at, additive: press.shift }
     }
   }
@@ -1200,12 +1244,26 @@ export const penResnap = (gesture: Gesture, world: PenWorld, bypass: boolean): G
   }
 }
 
-/** A still press on a shape: it becomes the selection. Under the select
- *  tool, a shape already the one selected has nothing to say; a drawing
- *  tool holds no selection of its own (picking the tool clears it), so
- *  its pick is always said. */
-const pickOf = (tool: Tool, world: PenWorld, id: string): PenEffect =>
-  tool === "select" && world.selection.size === 1 && world.selection.has(id) ? { kind: "none" } : { kind: "select", ids: [id] }
+/** A still press on a shape: it and every member of its group become the
+ *  selection. Under the select tool, a press on what is already picked —
+ *  the whole group, or the one member a double press picked — has nothing
+ *  to say; a drawing tool holds no selection of its own (picking the tool
+ *  clears it), so its pick is always said. */
+const pickOf = (tool: Tool, world: PenWorld, id: string): PenEffect => {
+  const ids = withGroups(world.shapes, [id])
+  const isPicked =
+    (world.selection.size === 1 && world.selection.has(id)) ||
+    (world.selection.size === ids.length && ids.every((member) => world.selection.has(member)))
+  return tool === "select" && isPicked ? { kind: "none" } : { kind: "select", ids }
+}
+
+/** A double press on a shape (BD-22): inside a group, until that member is
+ *  the selection alone, it picks the member; after that, and on a shape in
+ *  no group, it opens the editor. */
+export const doublePressOf = (world: PenWorld, shape: BoardShape): { kind: "select"; ids: string[] } | { kind: "edit" } =>
+  shape.group !== undefined && !(world.selection.size === 1 && world.selection.has(shape.id))
+    ? { kind: "select", ids: [shape.id] }
+    : { kind: "edit" }
 
 /** Whether a stroke stayed within the click slop of where it landed: a
  *  finger's tap reports a move or two, and is still a tap. */
@@ -1300,8 +1358,12 @@ export const penUp = (
            plain makes it the selection. */
         if (gesture.additive) {
           const ids = new Set(world.selection)
-          if (ids.has(gesture.pressed)) ids.delete(gesture.pressed)
-          else ids.add(gesture.pressed)
+          const members = withGroups(world.shapes, [gesture.pressed])
+          const isPicked = ids.has(gesture.pressed)
+          for (const member of members) {
+            if (isPicked) ids.delete(member)
+            else ids.add(member)
+          }
           return { kind: "select", ids: [...ids] }
         }
         return pickOf(tool, world, gesture.pressed)
@@ -1347,7 +1409,7 @@ export const penUp = (
       /* A still press on empty space clears the selection; a band takes
          what it touches. */
       if (!traveled(gesture.from, at)) return world.selection.size === 0 ? { kind: "none" } : { kind: "select", ids: [] }
-      return { kind: "select", ids: marqueeHits(world, normalizeBox(gesture.from, at)) }
+      return { kind: "select", ids: withGroups(world.shapes, marqueeHits(world, normalizeBox(gesture.from, at))) }
     }
     case "group": {
       if (handleStill(gesture, world, at)) return { kind: "none" }

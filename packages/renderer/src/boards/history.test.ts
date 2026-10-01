@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { applyOpsLocally } from "./apply-ops"
-import { penDown, penMove, penUp, type PenWorld } from "./pen"
+import { groupOps, penDown, penMove, penUp, ungroupOps, type PenWorld } from "./pen"
 import { applies, dropRefused, EMPTY_HISTORY, HISTORY_DEPTH, inverseOf, record, takeRedo, takeUndo } from "./history"
 
 const a: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "a" }
@@ -204,4 +204,25 @@ test("converting a legacy Mermaid block cannot make a partial or impossible Undo
   expect(record(EMPTY_HISTORY, held, conversion)).toEqual(EMPTY_HISTORY)
   const earlier = record(EMPTY_HISTORY, held, [{ op: "set", id: "m", fields: { x: 20 } }])
   expect(record(earlier, held, conversion)).toEqual(EMPTY_HISTORY)
+})
+
+test("⌘G and ⌘⇧G are one patch and one undo each, and each undo puts the grouping back exactly (BD-22)", () => {
+  const held: BoardRecord = { revision: 1, shapes: [a, b, c] }
+  const grouping = groupOps(held.shapes, new Set(["a", "b", "c"]), () => "g1")
+  const grouped = record(EMPTY_HISTORY, held, grouping)
+  expect(grouped.undo).toHaveLength(1)
+  const after = applyOpsLocally(held, grouping)!
+  expect(after.shapes.map((shape) => shape.group)).toEqual(["g1", "g1", "g1"])
+  const ungrouping = ungroupOps(after.shapes, new Set(["b"]))
+  const both = record(grouped, after, ungrouping)
+  expect(both.undo).toHaveLength(2)
+  const loose = applyOpsLocally(after, ungrouping)!
+  expect(loose.shapes).toEqual([a, b, c])
+  const undoUngroup = takeUndo(both, loose)
+  const regrouped = applyOpsLocally(loose, undoUngroup.ops!)!
+  expect(regrouped.shapes).toEqual(after.shapes)
+  const undoGroup = takeUndo(undoUngroup.history, regrouped)
+  expect(applyOpsLocally(regrouped, undoGroup.ops!)!.shapes).toEqual([a, b, c])
+  expect(undoGroup.history.undo).toEqual([])
+  expect(undoGroup.history.redo).toHaveLength(2)
 })

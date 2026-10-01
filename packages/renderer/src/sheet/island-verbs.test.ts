@@ -35,12 +35,20 @@ describe("the island's verbs", () => {
     expect(islandModelOf([linked], (id) => id === "c-rank").verbs).toEqual(["unlink", "duplicate", "delete"])
   })
 
-  test("arrows, lines, text and paths never link; a multi-selection has the base verbs alone", () => {
+  test("arrows, lines, text and paths never link; a multi-selection has the base verbs and Group", () => {
     expect(islandModelOf([text], never).verbs).toEqual(["duplicate", "delete"])
     expect(islandModelOf([arrow], never).verbs).toEqual(["duplicate", "delete"])
     const model = islandModelOf([rect({ text: "a" }), rect({ id: "r2" })], never)
-    expect(model.verbs).toEqual(["duplicate", "delete"])
+    expect(model.verbs).toEqual(["group", "duplicate", "delete"])
     expect(model.count).toBe(2)
     expect(model.box).toBeUndefined()
+  })
+
+  test("shapes not yet one group offer Group; any shape in a group offers Ungroup (BD-22)", () => {
+    expect(islandModelOf([rect(), text], never).verbs).toEqual(["group", "duplicate", "delete"])
+    const g1 = [rect({ group: "g1" }), { ...text, group: "g1" }]
+    expect(islandModelOf(g1, never).verbs).toEqual(["ungroup", "duplicate", "delete"])
+    expect(islandModelOf([...g1, arrow], never).verbs).toEqual(["group", "ungroup", "duplicate", "delete"])
+    expect(islandModelOf([rect({ group: "g1" })], never).verbs).toEqual(["link", "ungroup", "duplicate", "delete"])
   })
 })

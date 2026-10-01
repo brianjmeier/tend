@@ -1,6 +1,8 @@
 /**
  * What the selection island offers (h4): the base group for any selection
- * — 'N selected' · swatches · S M L · B · Duplicate · Delete — and, for one
+ * — 'N selected' · swatches · S M L · B · Group · Ungroup · Duplicate ·
+ * Delete, Group for shapes not yet one group and Ungroup when any is in
+ * one — and, for one
  * box, the link verbs by its state: unlinked → Link… (and Delegate… when it
  * has words); linked and standing → Open beside · Relink · Unlink; linked
  * to a session that left → Unlink only, its click a plain select. Arrows,
@@ -10,6 +12,7 @@
 
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { isBoxKind } from "../../../boards/src/board-geometry"
+import { isOneGroup } from "../boards/pen"
 
 export type IslandVerb =
   | "delegate"
@@ -17,6 +20,8 @@ export type IslandVerb =
   | "open-beside"
   | "relink"
   | "unlink"
+  | "group"
+  | "ungroup"
   | "duplicate"
   | "delete"
 
@@ -48,18 +53,22 @@ export const islandModelOf = (
       verbs.push("open-beside", "relink", "unlink")
     }
   }
+  if (selected.length > 1 && !isOneGroup(selected)) verbs.push("group")
+  if (selected.some((shape) => shape.group !== undefined)) verbs.push("ungroup")
   verbs.push("duplicate", "delete")
   return { count: selected.length, box, verbs }
 }
 
 /** The island's words for its verbs (drawn: 'Delegate…', 'Link…', 'Open
- *  beside', 'Relink', 'Unlink', 'Duplicate', 'Delete'). */
+ *  beside', 'Relink', 'Unlink', 'Group', 'Ungroup', 'Duplicate', 'Delete'). */
 export const ISLAND_WORD: Readonly<Record<IslandVerb, string>> = {
   delegate: "Delegate…",
   link: "Link…",
   "open-beside": "Open beside",
   relink: "Relink",
   unlink: "Unlink",
+  group: "Group",
+  ungroup: "Ungroup",
   duplicate: "Duplicate",
   delete: "Delete",
 }

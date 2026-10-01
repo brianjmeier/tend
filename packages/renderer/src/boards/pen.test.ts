@@ -13,10 +13,12 @@ import {
   bindAt,
   bindTargetOf,
   DEFAULT_BOX,
+  doublePressOf,
   END_SLOP_PX,
   endpointLineOf,
   duplicateOps,
   extentOf,
+  groupOps,
   hitShape,
   IDLE,
   moveOp,
@@ -38,6 +40,7 @@ import {
   stillPressedShape,
   TOOL_KEYS,
   TOOLS,
+  ungroupOps,
   type Pointer,
   type PenWorld,
 } from "./pen"
@@ -498,6 +501,76 @@ describe("the pen", () => {
     expect(hitShape([evidence], { x: 350, y: 60 }, world().ends)?.id).toBe("ev")
     expect(hitShape([evidence], { x: 350, y: 121 }, world().ends)).toBeUndefined()
     expect(extentOf({ ...world(), shapes: [evidence] }, new Set(["ev"]))).toEqual({ x: 200, y: 0, w: 300, h: 120 })
+  })
+
+  describe("groups (BD-22)", () => {
+    /* Two boxes and the arrow between them, grouped; the text stands alone. */
+    const grouped = shapes.map((shape) => (["a", "b", "ab"].includes(shape.id) ? { ...shape, group: "g1" } : shape))
+    const inGroup = (selection: string[] = []): PenWorld => ({ ...world(selection), shapes: grouped })
+    const press = (w: PenWorld, points: { x: number; y: number }[], shift = false) => {
+      const [first, ...rest] = points
+      let held = penDown("select", w, { at: first!, shift })
+      for (const point of rest) held = penMove(held, w, point)
+      return penUp("select", held, w, points[points.length - 1]!, id)
+    }
+
+    test("clicking a member selects every member; clicking the group again says nothing; shift toggles the whole group", () => {
+      expect(press(inGroup(), [{ x: 10, y: 10 }])).toEqual({ kind: "select", ids: ["a", "b", "ab"] })
+      expect(press(inGroup(), [{ x: 240, y: 32 }])).toEqual({ kind: "select", ids: ["a", "b", "ab"] })
+      expect(press(inGroup(["a", "b", "ab"]), [{ x: 10, y: 10 }])).toEqual({ kind: "none" })
+      expect(press(inGroup(["t"]), [{ x: 10, y: 10 }], true)).toEqual({ kind: "select", ids: ["t", "a", "b", "ab"] })
+      expect(press(inGroup(["t", "a", "b", "ab"]), [{ x: 240, y: 32 }], true)).toEqual({ kind: "select", ids: ["t"] })
+      /* A band touching one member takes the group. */
+      expect(press(inGroup(), [{ x: -5, y: -5 }, { x: 30, y: 30 }])).toEqual({ kind: "select", ids: ["a", "b", "ab"] })
+    })
+
+    test("a double press picks only the member; once it is the selection, the next double press edits", () => {
+      const a = grouped[0]!
+      expect(doublePressOf(inGroup(["a", "b", "ab"]), a)).toEqual({ kind: "select", ids: ["a"] })
+      expect(doublePressOf(inGroup(), a)).toEqual({ kind: "select", ids: ["a"] })
+      expect(doublePressOf(inGroup(["a"]), a)).toEqual({ kind: "edit" })
+      expect(doublePressOf(inGroup(), grouped[2]!)).toEqual({ kind: "edit" })
+      /* The member picked alone is pressed without leaving the group's inside. */
+      expect(press(inGroup(["a"]), [{ x: 10, y: 10 }])).toEqual({ kind: "none" })
+    })
+
+    test("dragging any member moves the group as one patch; dragging the member picked alone moves only it", () => {
+      expect(press(inGroup(), [{ x: 210, y: 10 }, { x: 220, y: 20 }])).toEqual({
+        kind: "patch",
+        ops: [
+          { op: "set", id: "a", fields: { x: 10, y: 10 } },
+          { op: "set", id: "b", fields: { x: 210, y: 10 } },
+        ],
+      })
+      expect(press(inGroup(["b"]), [{ x: 210, y: 10 }, { x: 220, y: 20 }])).toEqual({
+        kind: "patch",
+        ops: [{ op: "set", id: "b", fields: { x: 210, y: 10 } }],
+      })
+    })
+
+    test("grouping sets one fresh id on each selected shape; ungrouping clears every member the selection touches", () => {
+      expect(groupOps(shapes, new Set(["a", "t"]), () => "g9")).toEqual([
+        { op: "set", id: "a", fields: { group: "g9" } },
+        { op: "set", id: "t", fields: { group: "g9" } },
+      ])
+      expect(groupOps(shapes, new Set(["a"]), () => "g9")).toEqual([])
+      expect(groupOps(grouped, new Set(["a", "b", "ab"]), () => "g9")).toEqual([])
+      expect(groupOps(grouped, new Set(["a", "b", "ab", "t"]), () => "g9")).toHaveLength(4)
+      expect(ungroupOps(grouped, new Set(["a"]))).toEqual([
+        { op: "set", id: "a", fields: { group: null } },
+        { op: "set", id: "b", fields: { group: null } },
+        { op: "set", id: "ab", fields: { group: null } },
+      ])
+      expect(ungroupOps(shapes, new Set(["a"]))).toEqual([])
+    })
+
+    test("a duplicated group is a fresh group of its copies; a lone copy of a member is in none", () => {
+      let n = 0
+      const whole = duplicateOps(grouped, new Set(["a", "b", "ab"]), () => `c${(n += 1)}`)
+      expect(whole.ops.map((op) => (op.op === "add" ? op.shape.group : "?"))).toEqual(["c4", "c4", "c4"])
+      const lone = duplicateOps(grouped, new Set(["a"]), () => "c9")
+      expect(lone.ops).toEqual([{ op: "add", shape: { id: "c9", kind: "rect", x: 10, y: 10, w: 100, h: 40, text: "a" } }])
+    })
   })
 
   test("a curved arrow is hit on its painted bend, not its straight chord", () => {

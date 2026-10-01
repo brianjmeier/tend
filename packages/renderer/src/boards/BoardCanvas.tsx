@@ -166,16 +166,19 @@ import {
 import {
   bindTargetOf,
   cornersOf,
+  doublePressOf,
   duplicateOps,
   endpointLineOf,
   erasingOf,
   extentOf,
+  groupOps,
   IDLE,
   isBox,
   isLine,
   isLiveEdit,
   isResizable,
   isFramed,
+  newGroupId,
   newShapeId,
   normalizeBox,
   nudgeOps,
@@ -191,6 +194,7 @@ import {
   screenToBoard,
   slopAt,
   stillPressedShape,
+  ungroupOps,
   waypointArrowOf,
   type Corner,
   type End,
@@ -2361,6 +2365,14 @@ export function BoardCanvas({
     const made = duplicateOps(shapes, selection)
     patch([...made.ops, { op: "select", ids: made.ids }])
   }
+  const groupSelection = () => {
+    const ops = groupOps(shapes, selection, newGroupId)
+    if (ops.length > 0) patch(ops)
+  }
+  const ungroupSelection = () => {
+    const ops = ungroupOps(shapes, selection)
+    if (ops.length > 0) patch(ops)
+  }
   /** One `set` per selected shape: the island's swatches and S·M·L·B. */
   const archiveBoard = (id: string) => {
     if (boardFrom(boards, id) === undefined) return
@@ -2452,7 +2464,7 @@ export function BoardCanvas({
   const paintGesture = (next: Gesture) => flushSync(() => holdGesture(next))
 
   /* The keys (h4, sheet-keys.ts): Esc clears the selection — out of an
-     editor first — and never leaves the pane; ⌘A / ⌘D / ⌘Z; Delete; the
+     editor first — and never leaves the pane; ⌘A / ⌘D / ⌘G / ⌘Z; Delete; the
      arrows nudge; space pans; the bare letters pick tools, only while
      focus is outside an editable field; only the focused pane's sheet
      listens. A key the sheet takes is defaultPrevented so the shell's
@@ -2505,6 +2517,14 @@ export function BoardCanvas({
         case "duplicate":
           event.preventDefault()
           duplicateSelection()
+          return
+        case "group":
+          event.preventDefault()
+          groupSelection()
+          return
+        case "ungroup":
+          event.preventDefault()
+          ungroupSelection()
           return
         case "undo":
           event.preventDefault()
@@ -3094,8 +3114,12 @@ export function BoardCanvas({
        the svg itself in a real browser, so the shape is found by the
        point, never by the event's target. */
     const targeted = (event.target as Element | null)?.closest?.("[data-shape]")?.getAttribute("data-shape")
-    const shape = targeted === null || targeted === undefined ? hitIn(worldFor(lastPressType.current), toBoard(event)) : byId.get(targeted)
-    if (shape !== undefined) openEditorOn(shape)
+    const reached = worldFor(lastPressType.current)
+    const shape = targeted === null || targeted === undefined ? hitIn(reached, toBoard(event)) : byId.get(targeted)
+    if (shape === undefined) return
+    const press = doublePressOf(reached, shape)
+    if (press.kind === "select") select(press.ids)
+    else openEditorOn(shape)
   }
 
   const penWidth = penDownId.current === null ? undefined : pathWidthOfSum(pressures.current)
@@ -3251,6 +3275,12 @@ export function BoardCanvas({
         return
       case "unlink":
         if (linkBox !== undefined) patch([{ op: "unlink", id: linkBox.id }])
+        return
+      case "group":
+        groupSelection()
+        return
+      case "ungroup":
+        ungroupSelection()
         return
       case "duplicate":
         duplicateSelection()
