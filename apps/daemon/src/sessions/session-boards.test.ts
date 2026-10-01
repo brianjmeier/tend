@@ -605,6 +605,30 @@ describe("board.patch", () => {
     await reopened.close()
   })
 
+  test("the board just closed is always kept, whatever its id, and closing one again makes it the newest", async () => {
+    const { writer, boards } = await world()
+    const closedIds = () => {
+      const plan = writer.current().contexts[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
+      return Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})
+    }
+    const close = async (board: string, create = true) => {
+      if (create) await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "clear" }] }, user)
+      await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
+    }
+    for (let index = 0; index < BOARDS_MAX_CLOSED_PER_SESSION; index += 1) await close(`plan-${index}`)
+    await close("7")
+    expect(closedIds()).toContain("7")
+    expect(closedIds()).toHaveLength(BOARDS_MAX_CLOSED_PER_SESSION)
+    await boards.patch({ session: "sess-plan", board: "7", ops: [{ op: "restore" }] }, user)
+
+    await boards.patch({ session: "sess-plan", board: "plan-1", ops: [{ op: "restore" }] }, user)
+    await close("plan-1", false)
+    await close("plan-next")
+    expect(closedIds()).toContain("plan-1")
+    expect(closedIds()).toContain("plan-next")
+    await writer.close()
+  })
+
   test("a longer history an older build wrote still boots, and the next close trims it", async () => {
     const { writer, directory } = await world()
     const history = Object.fromEntries(

@@ -331,8 +331,10 @@ export const assertMayDrawStationBoard = (
  *  hand closes it only once each one is resolved. */
 /** A conversation's history with one more closed board, keeping only the
  *  most recent BOARDS_MAX_CLOSED_PER_SESSION. */
-const withClosed = (history: BoardsRecord | undefined, boardId: string, board: BoardRecord): BoardsRecord =>
-  Object.fromEntries(Object.entries({ ...(history ?? {}), [boardId]: board }).slice(-BOARDS_MAX_CLOSED_PER_SESSION))
+const withClosed = (history: BoardsRecord | undefined, boardId: string, board: BoardRecord): BoardsRecord => {
+  const earlier = Object.entries(history ?? {}).filter(([id]) => id !== boardId)
+  return Object.fromEntries([...earlier.slice(-(BOARDS_MAX_CLOSED_PER_SESSION - 1)), [boardId, board]])
+}
 
 const assertMayClose = (
   board: BoardRecord | undefined,
