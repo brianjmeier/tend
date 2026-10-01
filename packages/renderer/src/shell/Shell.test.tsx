@@ -1838,7 +1838,7 @@ describe("a station's notice reaches the person from another screen", () => {
     return { view, clock, publish }
   }
 
-  test("a new needs notice raises bottom-right while Day is out of view, stands until pressed, and the press opens Day's page", async () => {
+  test("a new needs notice raises bottom-right while Day is out of view; Open takes the person to Day's page and the card stands until Cleared", async () => {
     const { view, clock, publish } = startOnWorkers()
     expect(notices(view)).toHaveLength(0)
     publish([{ id: "held:THE-12", headline: "THE-12 is blocked on you", severity: "needs" }], 2)
@@ -1849,8 +1849,13 @@ describe("a station's notice reaches the person from another screen", () => {
     expect(notices(view)).toHaveLength(1)
     fireEvent.click(within(notices(view)[0]!).getByRole("button", { name: "Open" }))
     await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("day"))
-    await waitFor(() => expect(notices(view)).toHaveLength(0))
+    act(() => clock.advance(60_000))
     publish([{ id: "held:THE-12", headline: "THE-12 is blocked on you", severity: "needs" }], 3)
+    expect(notices(view)).toHaveLength(1)
+    fireEvent.click(within(notices(view)[0]!).getByRole("button", { name: "Clear" }))
+    act(() => clock.advance(1_000))
+    await waitFor(() => expect(notices(view)).toHaveLength(0))
+    publish([{ id: "held:THE-12", headline: "THE-12 is blocked on you", severity: "needs" }], 4)
     expect(notices(view)).toHaveLength(0)
   })
 
@@ -1860,7 +1865,7 @@ describe("a station's notice reaches the person from another screen", () => {
     await waitFor(() => expect(notices(view)).toHaveLength(2))
     act(() => clock.advance(INFO_NOTICE_MS))
     await waitFor(() => expect(notices(view).map((notice) => notice.textContent)).toEqual([expect.stringContaining("THE-4 is blocked")]))
-    fireEvent.click(within(notices(view)[0]!).getByRole("button", { name: "Dismiss" }))
+    fireEvent.click(within(notices(view)[0]!).getByRole("button", { name: "Clear" }))
     act(() => clock.advance(1_000))
     await waitFor(() => expect(notices(view)).toHaveLength(0))
     publish([{ id: "landed:3480", headline: "#3480 Landed", severity: "info" }, { id: "held:THE-4", headline: "THE-4 is blocked", severity: "needs" }], 3)

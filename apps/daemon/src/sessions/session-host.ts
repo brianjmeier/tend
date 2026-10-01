@@ -40,6 +40,7 @@ import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgen
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, type SessionMail } from "./session-mail"
+import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { createMailDelivery, type MailDelivery } from "./mail-delivery"
 import {
@@ -99,6 +100,7 @@ import type {
   SessionIdentity,
   SessionRef,
   SessionRemovalReason,
+  SessionReviveOptions,
   Terminal,
 } from "../../../../packages/tend/src/index"
 import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
@@ -172,9 +174,7 @@ const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: stri
   if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId))) {
     speakably("A sessions.prompt requestId is letters, digits, dot, dash and underscore, at most 128 characters.")
   }
-  if (expectedInputRevision !== undefined && (!Number.isSafeInteger(expectedInputRevision) || expectedInputRevision < 0)) {
-    speakably("expectedInputRevision must be a nonnegative safe integer.")
-  }
+  requireRevisionShape(expectedInputRevision)
   return {
     ...(requestId === undefined
       ? {}
@@ -325,7 +325,7 @@ export type UserSessionVerbs = {
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<{ id: string }>
-  revive(id: string): Promise<void>
+  revive(id: string, options?: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
@@ -468,7 +468,7 @@ export type ConversationCustody = {
   ): Promise<{ id: string }>
   /** Resume the conversation — with its program at hand when its station
    *  is running, so the launch is derived again with the program's resume. */
-  revive(id: string, options?: ProgramAtHand): Promise<void>
+  revive(id: string, options?: ProgramAtHand & SessionReviveOptions): Promise<void>
   /** Archive's half: stop the child, keep the record, mark it resting. */
   rest(id: string): Promise<void>
   /** Permanent archive cleanup: transcript and per-session attachments. */
@@ -2259,7 +2259,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     id: string,
     withinStationId?: string,
     lease?: MutationLease,
+    options: SessionReviveOptions = {},
   ) => {
+    const { expectedInputRevision } = options
+    requireRevisionShape(expectedInputRevision)
     assertProcessAdmissionOpen()
     const found = requireSession(id)
     requireOwnership(
@@ -2268,6 +2271,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       withinStationId,
       "a station revives only its own sessions",
     )
+    requireExpectedRevision(found.session, expectedInputRevision)
     if (found.session.alive) return
     /* A revive during a removal would hand the owner's hook a session whose
        custody it just released — the same interleaving move is refused for. */
@@ -2275,7 +2279,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     /* A conversation revives by resuming its state directory, not through
        a terminal adapter — with its program at hand when its station runs. */
     if (found.session.run?.kind === "conversation") {
-      await conversationsOr().revive(id, programAtHand(found.stationId, found.session.run.program))
+      await conversationsOr().revive(id, {
+        ...programAtHand(found.stationId, found.session.run.program),
+        ...(expectedInputRevision === undefined ? {} : { expectedInputRevision }),
+      })
       return
     }
     const expected = incarnationOf(found.session)
@@ -2337,6 +2344,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             withinStationId,
             "a station revives only its own sessions",
           )
+          requireExpectedRevision(current.session, expectedInputRevision)
           return {
             ...document,
             stations: document.stations.map((candidate) => ({
@@ -3330,7 +3338,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       },
       grantCalls: (input) => readGrantCalls(stationId, input, lease),
       spawn: (input) => spawnInto(stationId, input, lease),
-      revive: (id) => reviveSession(id, stationId, lease),
+      revive: (id, options) => reviveSession(id, stationId, lease, options),
       move: (id, targetStationId) =>
         moveSession(id, targetStationId, stationId, lease),
       archive: (id) => archiveSession(id, stationId, lease),
@@ -3356,7 +3364,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }),
     userVerbs: (): UserSessionVerbs => ({
       spawnInto: (stationId, input) => spawnInto(stationId, input),
-      revive: (id) => reviveSession(id),
+      revive: (id, options) => reviveSession(id, undefined, undefined, options),
       move: (id, stationId) => moveSession(id, stationId),
       archive: (id) => archiveSession(id),
       restore: (id) => restoreSession(id),

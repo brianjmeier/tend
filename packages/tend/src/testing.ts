@@ -139,7 +139,8 @@ export type ConversationTestKit = {
     abort(id: string): Promise<void>
     respond(input: { id: string; requestId: string; answer: ConversationAnswer }): Promise<void>
     configure(input: { id: string } & TestConversationConfigure): Promise<void>
-    revive(id: string): Promise<void>
+    /** The daemon's revive: `expectedInputRevision` refuses a moved revision. */
+    revive(id: string, options?: { expectedInputRevision?: number }): Promise<void>
     archive(id: string): Promise<void>
     delete(id: string): Promise<void>
   }
@@ -313,8 +314,13 @@ export const conversationTestKit = (): ConversationTestKit => {
           lane.glance.model = change.value
         }
       },
-      revive: async (id) => {
-        reviveLane(get(id))
+      revive: async (id, options = {}) => {
+        const lane = get(id)
+        const { expectedInputRevision } = options
+        if (expectedInputRevision !== undefined && expectedInputRevision !== lane.inputRevision) {
+          speakably(`The session "${id}" input revision changed; expected ${expectedInputRevision}, current ${lane.inputRevision}.`)
+        }
+        reviveLane(lane)
       },
       archive: async (id) => {
         get(id)

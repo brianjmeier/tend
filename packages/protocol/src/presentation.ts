@@ -154,7 +154,8 @@ export const NOTICE_ID_MAX = 200
 export type StationNotice = {
   readonly id: string
   readonly headline: string
-  /** `needs` stands until pressed or dismissed; `info` fades by itself. */
+  /** `needs` stands until the person clears it or the station drops it —
+   *  opening the station or pressing the card does not; `info` fades by itself. */
   readonly severity: "info" | "needs"
   /** Pressing opens this session beside; absent, the station's page. */
   readonly opens?: { readonly sessionId: string }

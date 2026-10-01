@@ -1231,6 +1231,26 @@ describe("revive", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a revive expecting an input revision runs only while that revision stands, and refuses a malformed one", async () => {
+    const { writer, host, fake } = await openWorld()
+    const verbs = host.verbsFor("workers")
+    const { id } = await verbs.spawn({
+      displayName: "X",
+      launch: { executable: "/bin/zsh", args: ["-lc", "work"] },
+    })
+    await expect(verbs.revive(id, { expectedInputRevision: 1 })).rejects.toThrow(`The session "${id}" input revision changed; expected 1, current 0.`)
+    fake.living.clear()
+    await host.pollOnce()
+    await expect(verbs.revive(id, { expectedInputRevision: -1 })).rejects.toThrow("expectedInputRevision must be a nonnegative safe integer.")
+    await expect(verbs.revive(id, { expectedInputRevision: 1 })).rejects.toThrow(`The session "${id}" input revision changed; expected 1, current 0.`)
+    expect(sessionsOf(writer, "workers")[0].alive).toBe(false)
+    expect(fake.spawns).toHaveLength(1)
+    await verbs.revive(id, { expectedInputRevision: 0 })
+    expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
+    await host.userVerbs().revive(id, { expectedInputRevision: 0 })
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a revived credential is discoverable before spawn and replaces the durable token only at publication", async () => {
     const { writer, host, fake } = await openWorld()
     const verbs = host.verbsFor("workers")

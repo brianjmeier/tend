@@ -21,6 +21,7 @@ import { sameJsonPaint, toJsonPaint } from "../../../../packages/tend/src/json-p
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type {
+  SessionReviveOptions,
   BoardPatchAnswer,
   BoardPatchInput,
   BoardReadAnswer,
@@ -102,7 +103,7 @@ export type SessionVerbs = {
           unlisted?: true
         },
   ): Promise<{ id: string }>
-  revive(id: string): Promise<void>
+  revive(id: string, options?: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
   draw(id: string, card: unknown): Promise<void>
   archive(id: string): Promise<void>
@@ -445,9 +446,9 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.spawn(startOn(input, options.start))
       },
-      revive: async (id) => {
+      revive: async (id, options) => {
         assertLive()
-        return sessionVerbs.revive(id)
+        return sessionVerbs.revive(id, options)
       },
       move: async (id, stationId) => {
         assertLive()

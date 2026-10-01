@@ -198,6 +198,10 @@ export type RegionStage = {
    *  `openSession` on a session's, so this is the hand for a desk that is
    *  neither. In place unless told otherwise. Absent in a harness. */
   readonly openDesk?: (target: { readonly station: string; readonly desk: string }, how?: SessionOpening) => void
+  /** Take me to another station's page, named by its id on the board. In
+   *  place unless told otherwise; a station not on the board is refused in
+   *  words and nothing opens. Absent in a harness. */
+  readonly openStation?: (stationId: string, how?: SessionOpening) => void
   /** This station's own settings, as the daemon lists them, with the two
    *  hands a page may lend the person: save the file, or hand the refusal
    *  to an agent. Absent when the station declares nothing to configure. */

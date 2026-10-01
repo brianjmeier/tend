@@ -368,7 +368,8 @@ export const buildProcedures = (options: {
     },
     "sessions.revive": async (input, execution) => {
       requireUser(execution)
-      await user.revive((input as Record<string, unknown>).id as string)
+      const body = input as { id: string; expectedInputRevision?: number }
+      await user.revive(body.id, body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision })
     },
     "sessions.move": async (input, execution) => {
       requireUser(execution)

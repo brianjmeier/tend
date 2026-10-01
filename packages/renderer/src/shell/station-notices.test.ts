@@ -34,14 +34,14 @@ describe("a station's notices", () => {
     expect(raisedIds(away)).toEqual([])
   })
 
-  test("a raised notice leaves when the station drops it or its page comes into view, and wears the station's latest headline meanwhile", () => {
+  test("a raised notice leaves when the station drops it, not when its page comes into view, and wears the station's latest headline meanwhile", () => {
     const raised = settleNotices(EMPTY, [station("day", { notices: [needs("a"), needs("b")] }), station("prs", { notices: [info("c")] })], nowhere)
     const renamed = settleNotices(raised, [station("day", { notices: [needs("a", "Now reworded"), needs("b")] }), station("prs", { notices: [info("c")] })], nowhere)
     expect(renamed.raised[0]!.notice.headline).toBe("Now reworded")
     const dropped = settleNotices(renamed, [station("day", { notices: [needs("b")] }), station("prs", { notices: [info("c")] })], nowhere)
     expect(raisedIds(dropped)).toEqual(["day/b", "prs/c"])
     const looking = settleNotices(dropped, [station("day", { notices: [needs("b")] }), station("prs", { notices: [info("c")] })], (id) => id === "prs")
-    expect(raisedIds(looking)).toEqual(["day/b"])
+    expect(raisedIds(looking)).toEqual(["day/b", "prs/c"])
   })
 
   test("an id the station dropped and lists again is a new fact and raises again", () => {

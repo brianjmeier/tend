@@ -856,6 +856,8 @@ export function Suggestion({
   onDismiss,
   ttl = 8000,
   rest = false,
+  staysOnPress = false,
+  dismissLabel = "Dismiss",
 }: {
   readonly children: ReactNode
   readonly action: { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
@@ -869,6 +871,10 @@ export function Suggestion({
   /** Drawn in its container's flow instead of floating at the corner, so
    *  a caller can stack several. */
   readonly rest?: boolean
+  /** The press runs and the card keeps standing: only the x lets it go. */
+  readonly staysOnPress?: boolean
+  /** The x's word, in its tooltip and to a screen reader. */
+  readonly dismissLabel?: string
 }) {
   const animated = useMotion()
   /* The stand and the slide out run on the kit's timers (clock.ts). */
@@ -909,10 +915,10 @@ export function Suggestion({
       )}
     >
       <span className="min-w-0 truncate">{children}</span>
-      <Press kind="primary" size="sm" icon={action.icon} onClick={() => { action.onPress(); leave() }}>
+      <Press kind="primary" size="sm" icon={action.icon} onClick={() => { action.onPress(); if (!staysOnPress) leave() }}>
         {action.label}
       </Press>
-      <IconButton name="x" label="Dismiss" size={13} box={28} onClick={leave} />
+      <IconButton name="x" label={dismissLabel} size={13} box={28} onClick={leave} />
       {/* The time left, along the foot: a hairline that drains over the
           stand and holds still under the pointer, paint only. */}
       {drainMs === null ? null : <span

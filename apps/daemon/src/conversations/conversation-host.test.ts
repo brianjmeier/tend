@@ -789,6 +789,26 @@ describe("the conversation host", () => {
     expect(writer.current().stations[0]?.sessions).toEqual([])
   })
 
+  test("a revive expecting an input revision is admitted only while that revision stands, so a revive by anyone else in between refuses it", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Guarded", program: fakeProgram })
+    await host.rest(id)
+    const resting = recordOf(writer, id)?.inputRevision ?? 0
+    await host.revive(id, { program: fakeProgram, expectedInputRevision: resting })
+    expect(recordOf(writer, id)?.inputRevision).toBe(resting + 1)
+    await host.revive(id, { expectedInputRevision: resting + 1 })
+    await host.rest(id)
+    await host.revive(id, { program: fakeProgram })
+    await expect(host.revive(id, { expectedInputRevision: resting + 1 })).rejects.toThrow(
+      `The session "${id}" input revision changed; expected ${resting + 1}, current ${resting + 2}.`)
+    await host.rest(id)
+    await expect(host.revive(id, { program: fakeProgram, expectedInputRevision: resting + 1 })).rejects.toThrow(
+      `The session "${id}" input revision changed; expected ${resting + 1}, current ${resting + 2}.`)
+    expect(recordOf(writer, id)?.alive).toBe(false)
+    expect(recordOf(writer, id)?.inputRevision).toBe(resting + 2)
+    await host.kill(id)
+  })
+
   test("missing or changed prepared source refuses revive instead of silently losing instructions", async () => {
     const { host } = await world()
     let path = ""

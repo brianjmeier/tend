@@ -41,6 +41,7 @@
  */
 
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
+import { requireExpectedRevision } from "../sessions/input-revision"
 import {
   compactOnTarget,
   modelOfValue,
@@ -1151,7 +1152,9 @@ export type ConversationPolicy = {
   programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
 }
-
+/** A revive's options: its program at hand, and the input revision it is
+ *  admitted only against, checked in the write that publishes it. */
+export type ReviveOptions = ProgramAtHand & { expectedInputRevision?: number }
 /** How a relaunch dresses its target, beyond the program itself. */
 export type RelaunchOptions = {
   guard?: (record: SessionRecord, ownerStationId: string) => void
@@ -1188,7 +1191,7 @@ export type ConversationHost = {
   ): Promise<{ id: string }>
   /** Resumes the conversation under a fresh token and the next epoch.
    *  Reviving an alive conversation is a successful no-op (§5). */
-  revive(id: string, options?: ProgramAtHand): Promise<void>
+  revive(id: string, options?: ReviveOptions): Promise<void>
   /** Stops the child and rests the record in place — archive's half of
    *  custody. A resting conversation is a no-op. */
   rest(id: string): Promise<void>
@@ -2828,7 +2831,7 @@ export const createConversationHost = (options: {
     }
   }
 
-  const revive = async (id: string, options?: ProgramAtHand): Promise<void> => {
+  const revive = async (id: string, options?: ReviveOptions): Promise<void> => {
     /* One environment snapshot for this incarnation and the daemon's own
        directory, both captured synchronously here, before this entry reaches
        the gate's first await and before the program's `command` is called.
@@ -2844,12 +2847,13 @@ export const createConversationHost = (options: {
    *  inside the program. */
   const reviveHeld = async (
     id: string,
-    options: ProgramAtHand | undefined,
+    options: ReviveOptions | undefined,
     inherited: Readonly<Record<string, string>>,
     ambientCwd: AmbientCwd,
   ): Promise<void> => {
       if (!scope.accepting) speakably("The daemon is stopping.")
       const found = requireConversation(id)
+      requireExpectedRevision(found.session, options?.expectedInputRevision)
       /* §5: reviving an alive session is a successful no-op. */
       if (found.session.alive || running.has(id)) return
       const run = found.session.run
@@ -2928,6 +2932,7 @@ export const createConversationHost = (options: {
             ) {
               speakably(`The session "${id}" changed mid-revive.`)
             }
+            requireExpectedRevision(session, options?.expectedInputRevision)
             const inputRevision = session.inputRevision ?? 0
             if (inputRevision >= Number.MAX_SAFE_INTEGER) {
               speakably(`The session "${id}" input revision cannot advance further.`)

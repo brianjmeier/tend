@@ -345,8 +345,17 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.revive",
     kind: "verb",
-    description: "Revive a dead session from its recorded launch.",
-    input: sessionIdInputSchema,
+    description:
+      "Revive a dead session from its recorded launch. A conversation's revive advances inputRevision; expectedInputRevision checks that counter in the same write, so a revive is refused once anyone else has written to or revived the session.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        expectedInputRevision: { type: "number" },
+      },
+    },
   },
   {
     name: "sessions.move",

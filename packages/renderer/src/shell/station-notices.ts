@@ -5,8 +5,9 @@
  * headline the shell never reads. The shell remembers, per station, the ids
  * it has seen; an id it has not seen raises a corner toast, but only while
  * that station's page is not in view — on the page, the station says it
- * itself. A raised toast leaves when it is pressed or dismissed, when the
- * station drops the fact, or when the station's page comes into view.
+ * itself. A raised card leaves when the person clears it or the station
+ * drops the fact; opening the station's page does not clear it (Catch-up
+ * answer 14, 2026-10-01). An info card also fades on its own.
  *
  * What was seen outlives the window, so a relaunch does not raise every
  * fact still standing; the memory holds only ids a station still lists.
@@ -61,7 +62,7 @@ export const settleNotices = (
     const notices = noticesOf(context)
     if (notices === null) return [raised]
     const current = notices.find((notice) => notice.id === raised.notice.id)
-    if (current === undefined || isInView(raised.contextId)) return []
+    if (current === undefined) return []
     return [current === raised.notice ? raised : { contextId: raised.contextId, notice: current }]
   })
   const isMemoryUnchanged = memory.size === state.memory.size &&

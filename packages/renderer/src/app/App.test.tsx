@@ -770,7 +770,9 @@ describe("a station's desk", () => {
     `export default (props) => runtime.createElement("div",`,
     `  { "data-planner-view": "", "data-stage-key": props.stage.key ?? "none" },`,
     `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#9") }, "Open #9"),`,
-    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openDesk({ station: "reviews", desk: "#7" }, "beside") }, "Open the review beside"))`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openDesk({ station: "reviews", desk: "#7" }, "beside") }, "Open the review beside"),`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openStation("reviews", "beside") }, "Open Reviews beside"),`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openStation("nowhere") }, "Open nowhere"))`,
   ].join("\n")
   const conversation: TendBoardSession = {
     ...aSession("sess-c1", "Fixing #7"),
@@ -971,6 +973,22 @@ describe("a station's desk", () => {
     expect(view.container.querySelector("[data-reviews-desk]")!.getAttribute("data-reviews-desk")).toBe("#7")
     expect(view.getByRole("region", { name: "Reviews · #7 on stage" })).toBeDefined()
     /* Beside: the planner's page still stands in its own pane. */
+    expect(view.container.querySelectorAll("[data-pane-path]").length).toBe(2)
+    expect(view.container.querySelector("[data-planner-view]")).not.toBeNull()
+  })
+
+  test("a view opens another station's page through the stage's openStation; a station not on the board is refused in words", async () => {
+    const view = renderBoard(deskClient())
+    await waitFor(() => expect(view.container.querySelector("[data-planner-view]")).not.toBeNull())
+    ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () =>
+      ({ left: 244, top: 0, width: 1196, height: 900, right: 1440, bottom: 900, x: 244, y: 0, toJSON: () => ({}) }) as DOMRect
+
+    fireEvent.click(view.getByRole("button", { name: "Open nowhere" }))
+    await waitFor(() => expect(view.getByText('No station "nowhere" is on the board.').closest("[role='status']")).not.toBeNull())
+    expect(view.container.querySelectorAll("[data-pane-path]").length).toBe(1)
+
+    fireEvent.click(view.getByRole("button", { name: "Open Reviews beside" }))
+    await waitFor(() => expect(view.container.querySelector("[data-reviews-view]")).not.toBeNull())
     expect(view.container.querySelectorAll("[data-pane-path]").length).toBe(2)
     expect(view.container.querySelector("[data-planner-view]")).not.toBeNull()
   })

@@ -314,6 +314,16 @@ export type MachineFileUploadInput = {
   data: string
 }
 
+/** A revive's guard. A conversation's revive is itself one admitted input:
+ *  it advances inputRevision, so a caller holding a revision can revive only
+ *  while nobody else has written to or revived the session since. */
+export type SessionReviveOptions = {
+  /** Checked against the session's inputRevision in the same durable write
+   *  that revives it; a moved revision refuses it, as sessions.prompt. An
+   *  alive session with this revision is the usual successful no-op. */
+  expectedInputRevision?: number
+}
+
 export type ConversationPromptInput = {
   id: string
   message: string
@@ -771,8 +781,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     ): Promise<{ id: string }>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
      *  re-runs the recorded launch: same id, same card. Reviving an
-     *  alive session is a successful no-op. */
-    revive(id: string): Promise<void>
+     *  alive session is a successful no-op. `expectedInputRevision` is
+     *  checked in the same durable write that revives it. */
+    revive(id: string, options?: SessionReviveOptions): Promise<void>
     /** Verb: move a session to another station — ownership only, and legal
      *  only between stations declaring the same machine and terminal. */
     move(id: string, stationId: string): Promise<void>

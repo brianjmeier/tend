@@ -130,6 +130,24 @@ describe("a suggestion", () => {
     expect(dismissed).toBe(1)
   })
 
+  test("a card that stays on its press runs the press and keeps standing; its x wears the caller's word and still lets go", () => {
+    let pressed = 0
+    let dismissed = 0
+    const { view, advance } = renderOnClock(
+      <Suggestion ttl={null} staysOnPress dismissLabel="Clear" action={{ label: "Open", icon: "external", onPress: () => { pressed += 1 } }} onDismiss={() => { dismissed += 1 }}>
+        A worker is blocked on you
+      </Suggestion>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Open" }))
+    advance(SUGGESTION_LEAVE_MS)
+    expect(pressed).toBe(1)
+    expect(dismissed).toBe(0)
+    expect(view.getByRole("status").getAttribute("data-phase")).toBe("standing")
+    fireEvent.click(view.getByRole("button", { name: "Clear" }))
+    advance(SUGGESTION_LEAVE_MS)
+    expect(dismissed).toBe(1)
+  })
+
   test("at rest it stands in its container's flow, so several can stack", () => {
     const { view } = renderOnClock(
       <Suggestion rest action={{ label: "Open", icon: "external", onPress: () => {} }} onDismiss={() => {}}>

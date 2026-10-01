@@ -1150,6 +1150,13 @@ export function Shell({
         openTab(place, how)
       },
       openDesk: (target, how = "replace") => openTab(deskTab(target.station, target.desk), how),
+      openStation: (stationId, how = "replace") => {
+        if (!stations.some((station) => station.id === stationId)) {
+          refuse(new Error(`No station "${stationId}" is on the board.`))
+          return
+        }
+        openTab(pageTab(stationId), how)
+      },
       ...(settings === undefined ? {} : { settings }),
       menuFor: rowMenu?.row.sessionId ?? null,
       focusRow: (sessionId) => {
@@ -2444,6 +2451,8 @@ export function Shell({
               <Suggestion
                 rest
                 ttl={notice.severity === "needs" ? null : INFO_NOTICE_MS}
+                staysOnPress={notice.severity === "needs"}
+                dismissLabel="Clear"
                 action={{ label: "Open", icon: "arrow_ur", onPress: () => openNotice(contextId, notice) }}
                 onDismiss={() => setNoticeState((held) => dismissNotice(held, contextId, notice.id))}
               >

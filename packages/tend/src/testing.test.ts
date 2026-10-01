@@ -69,6 +69,18 @@ describe("the conversation test kit", () => {
     expect(kit.get(id).prompts).toHaveLength(1)
   })
 
+  test("a revive expecting an input revision refuses one that moved, as the daemon does", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: {} })
+    kit.rest(id)
+    await kit.sessions.revive(id)
+    kit.rest(id)
+    await expect(kit.sessions.revive(id, { expectedInputRevision: 0 })).rejects.toThrow("input revision changed; expected 0, current 1")
+    expect(kit.get(id).alive).toBe(false)
+    await kit.sessions.revive(id, { expectedInputRevision: 1 })
+    expect(kit.props()[0]!.inputRevision).toBe(2)
+  })
+
   test("settle and rest script a lane's life; revive raises the epoch", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({

@@ -656,7 +656,11 @@ export type ManagedWork<T> = {
   that admits the prompt, and a `requestId`, scoped to the person or the
   prompting station and kept durably on the session (the newest 64), makes an
   exact retry a no-op and refuses changed words. A prompt the program refuses
-  frees its id; its revision stays advanced. Station props and the snapshot
+  frees its id; its revision stays advanced. A conversation's revive is
+  itself one admitted input, and `sessions.revive` takes the same
+  `expectedInputRevision` (amendment, 2026-10-01), checked in the write that
+  revives it: a caller can revive only while nobody else has written to or
+  revived the session since. Station props and the snapshot
   expose the revision, without interpreting why an input arrived.
 - **Requests are durable, addressed asks** (amendment, 2026-09-23;
   SDK-08). `requests.open` commits through the one writer and is durable at
