@@ -1,7 +1,8 @@
 // view.ts — what the page is drawn from: every run newest first, each with its state (working · reported · gone), its findings as rows (each with the url the ledger gave its subject and the session discussing it, when either stands), its proposed edits as cards with what a person discarded, the facts the worker kept. Imports memory (types, the finding id). Nothing here reaches node: safe in a view bundle.
 
 import { opt } from "./lib/decode"
-import { discussionOf, editIdOf, findingIdOf, reportedOf, type Edit, type Fact, type Finding, type Run, type Severity, type State } from "./memory"
+import type { Retrospects } from "./lib/friction"
+import { discussionOf, editIdOf, findingIdOf, reportedOf, type Edit, type Fact, type Finding, type Improvement, type Run, type Severity, type State } from "./memory"
 
 export type RunState = "working" | "reported" | "gone"
 
@@ -11,7 +12,10 @@ export type DrawnDiscussion = { id: string; state: DiscussionState }
 
 export type DrawnFinding = Finding & { id: string; url?: string; discussion: DrawnDiscussion | null }
 export type DrawnEdit = Edit & { id: string; index: number; isDiscarded: boolean }
-export type DrawnRun = { id: string; at: string; session: string; state: RunState; findings: DrawnFinding[]; edits: DrawnEdit[]; facts: Fact[] }
+/** DAY-06: what a station asked a run on — the station, why, how many records — and the improvements its worker staged, each landing only on the person's Allow. */
+export type DrawnFriction = { station: string; why: string; records: number; improvements: Improvement[] }
+/** `friction` only on a run a station asked on its friction. */
+export type DrawnRun = { id: string; at: string; session: string; state: RunState; findings: DrawnFinding[]; edits: DrawnEdit[]; facts: Fact[]; friction?: DrawnFriction }
 
 export type RetrospectiveDraw = { runs: DrawnRun[]; window: { from: string; to: string } }
 
@@ -47,8 +51,19 @@ const drawnRun = (run: Run, sessions: readonly SessionGlance[]): DrawnRun => {
     findings: report.findings.map((finding, index) => drawnFinding(run, finding, index, sessions)),
     edits: report.edits.map((edit, index) => ({ ...edit, id: editIdOf(run.id, index), index, isDiscarded: run.discarded.includes(index) })),
     facts: report.facts,
+    ...(run.scope === null ? {} : { friction: { station: run.scope.station, why: run.scope.why, records: run.scope.records.length, improvements: run.improvements } }),
   }
 }
+
+/** DAY-06: what the Retrospective publishes for the stations that asked: each friction run by its request, its state, its findings and the improvements it staged. */
+export const retrospectsOf = (state: State, sessions: readonly SessionGlance[], at: number): Retrospects => ({
+  publishedAt: at,
+  runs: state.runs.flatMap((run) => (run.scope === null ? [] : [{
+    requestId: run.scope.requestId, run: run.id, station: run.scope.station, session: run.session, state: stateOf(run, sessions),
+    findings: reportedOf(run).findings.map((finding, index) => ({ id: findingIdOf(run.id, index), severity: finding.severity, subject: finding.subject, what: finding.what })),
+    improvements: run.improvements.map((improvement) => ({ askId: improvement.askId, contextId: improvement.contextId, subject: improvement.subject })),
+  }])),
+})
 
 export const drawOf = (state: State, sessions: readonly SessionGlance[], window: { from: number; to: number }): RetrospectiveDraw => ({
   runs: state.runs.map((run) => drawnRun(run, sessions)),

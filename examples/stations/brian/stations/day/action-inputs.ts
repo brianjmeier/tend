@@ -279,6 +279,27 @@ export const askFirstMeetingInput = {
   id: { type: "string", description: "The recurring meeting, by the series Day's settings list it under." },
 } as const
 
+/** DAY-06: friction an agent in one of Day's flows noticed — its judgment, with Day's facts it judges relevant as evidence. */
+export const noteFrictionInput = {
+  station: { type: "string", optional: true, description: "The station whose flow it was, by its id: day, workers, prs, backlog… Day's own when absent." },
+  flow: { type: "string", description: "The flow: Night, Tidy, a double's answer, a meeting transcript, the morning plan, Land…" },
+  step: { type: "string", optional: true, description: "The step inside the flow where it happened, when there is one." },
+  what: { type: "string", description: "What was awkward or went wrong: a step that took several tries, a confusing tool result, a flow that did not fit what was wanted, a workaround you had to invent." },
+  why: { type: "string", description: "Why you judge it friction, in your words." },
+  evidence: { type: "array", items: "string", optional: true, description: "The refs of Day's facts that bear on it, as frictionFacts lists them; only the ones you judge relevant." },
+} as const
+
+/** DAY-06: the assistant's judgment that one station's friction warrants a retrospective. */
+export const proposeRetrospectiveInput = {
+  station: { type: "string", description: "The station the retrospective is on, by its id: Day's own, or another station whose flow you watched." },
+  records: { type: "array", items: "string", description: "The friction records it looks at, by their ids, each about that station." },
+  why: { type: "string", description: "Why this friction warrants a retrospective now, in a sentence Brian reads on the row." },
+} as const
+
+export const retrospectiveInput = {
+  id: { type: "string", description: "The proposed retrospective, by the id its Needs you row carries." },
+} as const
+
 export const snoozeInput = {
   ...needInput,
   until: { type: "string", enum: SNOOZES, description: "hour: back in an hour; morning: back tomorrow at 08:00." },

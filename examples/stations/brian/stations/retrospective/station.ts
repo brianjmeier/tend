@@ -1,14 +1,20 @@
-// station.ts — the only file that knows Tend. Declares the station: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, Discuss on a finding (one frontline session per finding, started by the first words from its desk and told every later one until it draws), and `report`, the worker's last word. The runs are kept in one durable file.
+// station.ts — the only file that knows Tend. Declares the station: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, Discuss on a finding (one frontline session per finding, started by the first words from its desk and told every later one until it draws), and `report`, the worker's last word. DAY-06: Day's `retrospect` request — asked only on Brian's Take — starts one worker on a station's friction records, granted Workers' station-replacement verbs so the improvements it proposes to that station's code are staged behind Brian's Allow; `reportFriction` is its last word, and what each such run found is published for Day to place under the station's group in Needs you. The runs are kept in one durable file.
 //
 //   memory ← report · brief · view ← station
 //   settings · presentation beside
 
+import { dirname, join } from "node:path"
+
 import { type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { dayWordOf, discussionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
+import { dayWordOf, discussionBrief, frictionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
+import { quietly } from "./lib/errors"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
+import { answerRetrospect, RETROSPECT, RETROSPECTS_FILE, type Retrospect } from "./lib/friction"
+import { publishRetrospects } from "./lib/retrospects-file"
+import { isStillPending, refuseUnread, requestsOf, settleOnce, type RequestPass } from "./lib/request-pass"
 import { NO_URL } from "./lib/lanes/memory"
 import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
@@ -17,10 +23,10 @@ import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions }
 import { countWord } from "./lib/text"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
-import { decodeState, discussing, discussionOf, EMPTY_STATE, encodeState, findingNamed, reportedOf, runOfSession, STATE, unreportedRun, withRun, type Finding, type Run, type State } from "./memory"
-import { reportInput, reportOf, type ReportInput } from "./report"
+import { decodeState, discussing, discussionOf, EMPTY_STATE, encodeState, findingNamed, reportedOf, runOfRequest, runOfSession, STATE, unreportedRun, withRun, type Finding, type Run, type State } from "./memory"
+import { frictionReportInput, frictionReportOf, reportInput, reportOf, type FrictionReportInput, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
-import { drawOf, type RetrospectiveDraw, type SessionGlance } from "./view"
+import { drawOf, retrospectsOf, type RetrospectiveDraw, type SessionGlance } from "./view"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
@@ -78,7 +84,13 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     await saveDurableFile(settings.statePath, encodeState(next))
     return next
   }
-  const draw = (tend: Tend<RetrospectiveDraw, WorkerCard>, standing: State, ctx: StationProps, spawned: readonly string[] = []) => tend.draw(drawOf(standing, glancesOf(ctx, spawned), windowOf(now())))
+  const retrospectsFile = join(dirname(settings.statePath), RETROSPECTS_FILE)
+  /** The page drawn, and what the friction runs stand at published beside it for the station that asked. */
+  const draw = async (tend: Tend<RetrospectiveDraw, WorkerCard>, standing: State, ctx: StationProps, spawned: readonly string[] = []) => {
+    const glances = glancesOf(ctx, spawned)
+    await tend.draw(drawOf(standing, glances, windowOf(now())))
+    await publishRetrospects(retrospectsFile, retrospectsOf(standing, glances, now()))
+  }
   /** A press is answered after the draw that already shows what it spawned. */
   const answered = async <T extends { spawned: readonly string[] }>(tend: Tend<RetrospectiveDraw, WorkerCard>, ctx: StationProps, { spawned, ...result }: T): Promise<Omit<T, "spawned">> => {
     await draw(tend, await load(), ctx, spawned)
@@ -134,9 +146,40 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
       return { run: pending.id, spawned: [], records: records.length, words: "The retrospective already on the run was told to run again." }
     }
     const at = now()
-    const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [], discussions: {}, subjects: subjectsOf(records) }
+    const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [], discussions: {}, subjects: subjectsOf(records), scope: null, improvements: [] }
     await save({ runs: [started, ...standing.runs] })
     return { run: started.id, spawned: [provided.id], records: records.length, words: `Retrospective started over ${countWord(records.length, "record")}.` }
+  }
+
+  const workersId = profile.state.contextId("workers")
+  /** Workers' context-replacement verbs: a friction run's worker drafts the station's source and stages a change behind the person's Allow (ADR 2026-09-16). */
+  const replacementOperations = ["contextSource", "replaceContext", "landReplacement"].map((verb) => `actions.${workersId}.${verb}`)
+
+  /** DAY-06: a station's request on its friction — the run it already started for that request, or one worker on those records, granted the replacement verbs, the run filed above the others. */
+  const retrospect = async (tend: RetrospectiveTend, ctx: StationProps, requestId: string, asked: Retrospect): Promise<string> => {
+    const standing = await load()
+    const started = runOfRequest(standing, requestId)
+    if (started !== null) return started.id
+    const scope = { requestId, station: asked.station, why: asked.why, records: asked.records }
+    const worker = await delegateBriefed(tend, ctx, "background", frictionBrief(scope, workersId), `Retrospective · ${asked.station} friction`)
+    const id = `friction-${requestId}`
+    await tend.grants.mint({ sessionId: worker.id, for: "user", resources: ["@action"], operations: replacementOperations, epoch: `retrospect-${requestId}` })
+    const at = now()
+    await save({ runs: [{ id, at, session: worker.id, report: null, discarded: [], discussions: {}, subjects: {}, scope, improvements: [] }, ...(await load()).runs] })
+    return id
+  }
+
+  /** Each retrospect request waiting here is run and answered with its run, or refused saying why — only Day asks, on Brian's Take; any other kind is refused. Answers the sessions it spawned, which this pass's props cannot know yet. */
+  const hearRequests = async (tend: RetrospectiveTend, ctx: StationProps): Promise<string[]> => {
+    const pass: RequestPass = { tend, ctx }
+    const dayId = profile.state.contextId("day")
+    const before = new Set((await load()).runs.map((each) => each.session))
+    const waiting = requestsOf(pass, contextId, RETROSPECT).filter((request) => request.outcome.state === "pending")
+    for (const request of waiting) {
+      if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerRetrospect(request, { asker: dayId }, (id, asked) => retrospect(tend, ctx, id, asked)))
+    }
+    await quietly(refuseUnread(pass, [RETROSPECT], "Retrospective"))
+    return (await load()).runs.map((each) => each.session).filter((session) => !before.has(session))
   }
 
   const discardInput = { run: { type: "string", description: "The run's id, as the page names it." }, edit: { type: "number", description: "The edit's index in the run's report, from 0." } } as const
@@ -152,7 +195,10 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     machine: profile.execution.machine(),
     loop: {
       every: "60s",
-      run: async (tend, ctx) => { await draw(tend, await load(), ctx) },
+      run: async (tend, ctx) => {
+        const spawned = await hearRequests(tend as RetrospectiveTend, ctx)
+        await draw(tend, await load(), ctx, spawned)
+      },
     },
     sessionLifecycle: {
       remove: (tend, event, ctx) => delegation.remove(tend as RetrospectiveTend, event, ctx),
@@ -193,6 +239,20 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
           if (target === null) throw new Error("No retrospective run belongs to this session.")
           const report = reportOf(input)
           await draw(tend, await save(withRun(standing, target, { report, discarded: [] })), ctx)
+          return { accepted: true }
+        },
+      },
+      reportFriction: {
+        description: "File the retrospective on a station's friction: one finding per flow that was awkward or went wrong, the improvements you staged with replaceContext, the facts you kept in shared memory — every list present, empty when there were none. Your last word, unless a staged change's answer reaches you as mail.",
+        input: frictionReportInput,
+        run: async (tend, input: FrictionReportInput, ctx: ActionProps) => {
+          const caller = callerOf(ctx.caller)
+          if (caller.kind !== "agent") throw new Error("Only a friction retrospective's worker files its report.")
+          const standing = await load()
+          const target = runOfSession(standing, caller.sessionId)
+          if (target === null || target.scope === null) throw new Error("No friction retrospective belongs to this session.")
+          const filed = frictionReportOf(input)
+          await draw(tend, await save(withRun(standing, target, { report: filed.report, improvements: filed.improvements, discarded: [] })), ctx)
           return { accepted: true }
         },
       },

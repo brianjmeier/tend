@@ -1,0 +1,73 @@
+/**
+ * DAY-06's shared shapes: a friction record any station's agents file, the
+ * `retrospect` request a station asks the Retrospective with, and what the
+ * Retrospective publishes of the retrospectives it ran on friction.
+ */
+
+import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { answerRetrospect, decodeFrictionRecord, decodeRetrospect, decodeRetrospectAccepted, NO_RETROSPECTS, RETROSPECT_RECORDS_AT_MOST, type FrictionRecord } from "./friction";
+import { publishRetrospects, readRetrospects } from "./retrospects-file";
+
+const RECORD: FrictionRecord = {
+	id: "fr-1", station: "day", flow: "Night", step: "start", what: "The start was refused twice before it ran",
+	why: "Workers refused the repository and I had to propose one by hand", evidence: [{ ref: "log:1", at: 1, headline: "Workers refused · no repository" }], by: "s-assistant", at: 2,
+};
+
+describe("a friction record", () => {
+	test("reads back as written; one missing its flow, its words or its author is none", () => {
+		expect(decodeFrictionRecord(JSON.parse(JSON.stringify(RECORD)))).toEqual(RECORD);
+		expect(decodeFrictionRecord({ ...RECORD, step: "" })).toEqual({ ...RECORD, step: "" });
+		expect(decodeFrictionRecord({ ...RECORD, flow: "" })).toBeNull();
+		expect(decodeFrictionRecord({ ...RECORD, why: undefined })).toBeNull();
+		expect(decodeFrictionRecord({ ...RECORD, by: 3 })).toBeNull();
+		expect(decodeFrictionRecord({ ...RECORD, evidence: [{ ref: "x" }] })).toBeNull();
+	});
+});
+
+describe("the retrospect request", () => {
+	const asked = { station: "day", records: [RECORD], why: "Night refused two starts this week" };
+	const fromDay = { id: "rq-1", from: { kind: "context", contextId: "day" }, input: asked } as const;
+
+	test("names one station, the records and why; a shape that is not one is none", () => {
+		expect(decodeRetrospect(asked)).toEqual(asked);
+		expect(decodeRetrospect({ ...asked, records: [] })).toBeNull();
+		expect(decodeRetrospect({ ...asked, records: Array.from({ length: RETROSPECT_RECORDS_AT_MOST + 1 }, () => RECORD) })).toBeNull();
+		expect(decodeRetrospect({ ...asked, why: "" })).toBeNull();
+	});
+
+	test("the asker's request is run and answered with the run; a stranger's, a bad shape and the runner's own refusal are refused saying why", async () => {
+		const ran: string[] = [];
+		const runner = async (id: string) => { ran.push(id); return "run-1"; };
+		expect(await answerRetrospect(fromDay, { asker: "day" }, runner)).toEqual({ result: { accepted: true, run: "run-1" } });
+		expect(ran).toEqual(["rq-1"]);
+		expect(await answerRetrospect({ ...fromDay, from: { kind: "context", contextId: "prs" } }, { asker: "day" }, runner)).toEqual({ refusal: "Only day asks for a retrospective on friction, on Brian's Take there." });
+		expect(await answerRetrospect({ ...fromDay, input: {} }, { asker: "day" }, runner)).toMatchObject({ refusal: expect.stringContaining("names one station") });
+		expect(await answerRetrospect(fromDay, { asker: "day" }, async () => { throw new Error("No program."); })).toEqual({ refusal: "No program." });
+	});
+
+	test("the answer reads back as one; anything else is none", () => {
+		expect(decodeRetrospectAccepted({ accepted: true, run: "run-1" })).toEqual({ accepted: true, run: "run-1" });
+		expect(decodeRetrospectAccepted({ accepted: true })).toBeNull();
+	});
+});
+
+describe("what the Retrospective publishes", () => {
+	test("the runs it holds on friction, read back; nothing written reads as none", async () => {
+		const root = await mkdtemp(join(tmpdir(), "friction-"));
+		try {
+			const path = join(root, "retrospects.json");
+			expect(await readRetrospects(path)).toEqual(NO_RETROSPECTS);
+			const published = { publishedAt: 5, runs: [{ requestId: "rq-1", run: "run-1", station: "day", session: "s-r", state: "reported" as const,
+				findings: [{ id: "run-1:f0", severity: "medium" as const, subject: "Night · start", what: "Starts refused for a missing repository" }],
+				improvements: [{ askId: "ask:1", contextId: "day", subject: "Propose a repository before Night starts" }] }] };
+			await publishRetrospects(path, published);
+			expect(await readRetrospects(path)).toEqual(published);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+});

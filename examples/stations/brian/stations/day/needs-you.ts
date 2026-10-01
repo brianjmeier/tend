@@ -29,8 +29,10 @@ const KNOWN_FOR = DAY
 export type NeedStations = { day: DrawnNeedStation; workers: DrawnNeedStation; prs: DrawnNeedStation; backlog: DrawnNeedStation }
 /** Day's assistant while it waits on Brian in its chat: its session, its question, since when; none while it does not. */
 export type AssistantAsking = { sessionId: string; question: string; at: Instant } | null
-/** A change to a station's source the assistant staged (DAY-05), waiting on Brian's one press: Workers' confirm ask, by its id, the question the assistant wrote. */
-export type ReplacementAsk = { askId: string; sessionId: string; question: string; at: Instant }
+/** A change to a station's source an agent in Day's flows staged (DAY-05; DAY-06: any agent in a flow, and the Retrospective's friction runs), waiting on Brian's one press: Workers' confirm ask, by its id, the question the agent wrote, the station it changes — whose group it stands in — who staged it, and the hop's words into that agent. */
+export type ReplacementAsk = { askId: string; sessionId: string; question: string; at: Instant; station: DrawnNeedStation; who: string; talk: string }
+/** Who in Day's flows stages a change, as the row names them and the hop opens them. */
+export type FlowAuthor = { who: string; talk: string }
 /** The reports Day holds, the runs that made them, and each report revision already sent to Backlog, as `reportId:revision`. */
 export type ReportShelf = { drafts: readonly ReportDraft[]; runs: readonly ReportRun[]; sent: ReadonlySet<string> }
 
@@ -60,10 +62,12 @@ export type NeedInputs = {
   setAside?: ReadonlySet<string>
   /** The refinement prep's rows (refinement.ts, DAY-03), built where its inputs are read. */
   refinement: readonly NeedRow[]
-  /** The station changes the assistant staged, each waiting on Brian's Allow. */
+  /** The station changes agents in Day's flows staged, each waiting on Brian's Allow. */
   replacements?: readonly ReplacementAsk[]
   /** DAY-04's meeting rows (meeting-transcripts.ts), built where their inputs are read. */
   meetings?: readonly Raw[]
+  /** DAY-06's friction rows (friction.ts): retrospectives proposed, and what the Retrospective found, each under its station. */
+  friction?: readonly Raw[]
 }
 
 /** A row before Day's memory reads it: everything but whether it is new. */
@@ -261,18 +265,17 @@ const dayProposalRowOf = (inputs: NeedInputs) => (drawn: DrawnDayProposal): Raw 
   }
 }
 
-/** DAY-05: the assistant asks to replace a station's source. Allow and Refuse are Workers' own answer to its ask, pressed as Brian; the assistant hears it as mail and lands it, or not. */
+/** DAY-05: an agent in Day's flows asks to replace a station's source (DAY-06: the assistant, a double, or the Retrospective's friction run), and the row stands in the group of the station it changes. Allow and Refuse are Workers' own answer to its ask, pressed as Brian; the agent hears it as mail and lands it, or not. */
 const replacementRowOf = (inputs: NeedInputs) => (ask: ReplacementAsk): Raw => {
-  const station = inputs.stations.day
   const workers = inputs.stations.workers.id
   const title = clip(ask.question.split("\n")[0]!, 200)
   const answer = (confirmed: boolean) => ({ sessionId: ask.sessionId, requestId: ask.askId, confirmed })
   return {
-    id: `replacement:${ask.askId}`, station, title, word: "Change asked", headline: "Day's assistant · lands only on your Allow", at: ask.at,
+    id: `replacement:${ask.askId}`, station: ask.station, title, word: "Change asked", headline: `${ask.who} · lands only on your Allow`, at: ask.at,
     isBlocked: true, target: "", input: answer(true),
     lead: { action: "answer", label: "Allow", icon: "check", elsewhere: { station: workers } },
     menu: [{ label: "Refuse", action: "answer", danger: true, elsewhere: { station: workers, input: answer(false) } }],
-    hop: hopOf(sessionHop("Talk to Day's assistant", ask.sessionId, `About your change "${title}": `, ""), [], talkToDayOf("")),
+    hop: hopOf(sessionHop(ask.talk, ask.sessionId, `About your change "${title}": `, ""), [], talkToDayOf("")),
     canDismiss: false, canSnooze: true, severity: "needs",
   }
 }
@@ -525,6 +528,7 @@ const rawRowsOf = (inputs: NeedInputs): Raw[] => {
     ...inputs.dayProposals.map(dayProposalRowOf(inputs)),
     ...(inputs.replacements ?? []).map(replacementRowOf(inputs)),
     ...(inputs.meetings ?? []),
+    ...(inputs.friction ?? []),
     ...tonightRowsOf(inputs),
     ...assistantRowsOf(inputs),
     ...startRowsOf(inputs),

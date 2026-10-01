@@ -44,6 +44,8 @@ export type DoublesPorts = {
   readItems(): Promise<Items>
   logging(words: string): Promise<void>
   drawn(tend: Tend<DayDraw>): Promise<void>
+  /** DAY-06: friction a checker noted beside its verdict. */
+  noteFriction(note: { flow: string; step: string; what: string; why: string; by: string }): Promise<void>
 }
 
 export type DoubleRecord = { catchUp: DrawnCatchUp; log: DoubleLogEntry[]; logDays: { day: PlanningDay; count: number }[]; hasHandover: boolean }
@@ -275,6 +277,7 @@ export const createDoubles = (ports: DoublesPorts) => {
       return station.workerTitle === claim.sessionId ? { ...station, workerTitle: claim.workerTitle } : station
     },
     workerStationOf,
+    noteFriction: ports.noteFriction,
   })
   const review = (tend: Tend<DayDraw>, request: GrantReviewRequest, sessions: readonly SessionSummary[]): Promise<GrantReviewVerdict> => reviewCall(reviewPortsOf(tend), request, sessions)
   /** A ticked act of the assistant's that reaches outside Tend or deletes (DAY-05 answer 3). */

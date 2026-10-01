@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 
 import type { SessionSummary } from "tend"
 
+import { fixBriefLineOf, frictionBriefLineOf } from "../lib/friction"
 import { grantEpochOf, TICKET_DOORS, type DoubleClaimBook, type DoubleSignal } from "./claims"
 
 export const DOUBLE_REF_KIND = "double-for"
@@ -101,7 +102,8 @@ export const dispatchDoubleClaims = async (
     if (!(await ports.isOpen(epoch))) return
     const grant = await ports.mint({ sessionId: double.id, workerId: claim.sessionId, epoch, grantEpoch: grantEpochOf(claim), ...grantScopeOf(ports, claim) })
     if (grant === null) return
-    const mandate = doubleMandateOf(ports, claim.sessionId)
+    /* DAY-06: the approved mandate stays verbatim; noticing friction and proposing a fix in the moment follow it as words of their own. */
+    const mandate = [doubleMandateOf(ports, claim.sessionId), frictionBriefLineOf(ports.dayId), fixBriefLineOf(ports.workersId)].join("\n\n")
     if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: mandate, requestId: requestIdOf("mandate", [claim.sessionId, mandate]), tags: [] }))) return
     if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: claim.mailBody, requestId: claim.id, tags: ["double-claim"] }))) return
   }

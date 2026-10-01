@@ -38,6 +38,7 @@ import type {
   DeskReveal,
 } from "../../../examples/stations/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
+import type { RetrospectiveDraw } from "../../../examples/stations/brian/stations/retrospective/view"
 import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp, type DrawnNeed as DayNeed, type DrawnNeedGroup as DayNeedGroup, type DrawnNeedStation as DayNeedStation, type DrawnNight as DayNight, type DrawnTonight as DayTonight, type Hop as DayHop } from "../../../examples/stations/brian/stations/day/presentation"
 import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
@@ -2025,6 +2026,29 @@ const backlogStations: readonly TendBoardStation[] = [
   },
 ]
 
+/* state=retrospective-friction; layout=r1retro stands the Retrospective's page up (the view built by fixture-views.ts from examples/contexts/brian/contexts/retrospective/tend.view.tsx as `brian-retrospective`) on a run Day asked on Workers' friction (DAY-06): why it was asked, its findings, the change its worker staged behind the Allow — beside last week's run on the landing ledgers. */
+const RETRO_AT = new Date(FIXTURE_NOW - 40 * 60_000).toISOString()
+const retrospectiveDraw: RetrospectiveDraw = {
+  runs: [
+    {
+      id: "friction-rp-tidy", at: RETRO_AT, session: "retro-friction-1", state: "reported",
+      findings: [
+        { id: "friction-rp-tidy:f0", question: 8, subject: "Tidy · file", what: "A new folder cannot be filed into in the same tidy", since: "fr-2, fr-5: Workers refused the folder both times; the assistant made it first by hand", severity: "high", discussion: null },
+        { id: "friction-rp-tidy:f1", question: 8, subject: "Tidy · rename", what: "A rename is refused when the folder's name differs only in case", since: "fr-7: refused once", severity: "low", discussion: null },
+      ],
+      edits: [], facts: [{ tags: ["tend", "workers", "tidy"], sentence: "Workers applies a tidy's folder steps in the order given, so a new folder must come before the files filed into it." }],
+      friction: { station: "workers", why: "Filing into a new folder took two tidies twice this week", records: 3,
+        improvements: [{ askId: "ask:fold", contextId: "workers", subject: "File into a folder made in the same tidy", why: "Answers finding 1: tidy-requests applies newFolder steps before file steps. Workers' tidy tests pass, one added." }] },
+    },
+    { id: "run-2026-09-15T10:00:00.000Z", at: "2026-09-15T10:00:00.000Z", session: "retro-landing", state: "reported", findings: [], edits: [], facts: [] },
+  ],
+  window: { from: "2026-09-08T10:00:00.000Z", to: "2026-09-14T10:00:00.000Z" },
+}
+const retrospectiveContexts: readonly TendBoardStation[] = [
+  ...s2Contexts,
+  { ...context("retrospective", "Retrospective", [s2Session("retro-friction-1", "Retrospective · workers friction", "idle", since(40))]), draw: retrospectiveDraw, ...fixtureView("brian-retrospective") },
+]
+
 
 /* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-group-resized · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks · day-wrap-up · day-wrapped · day-wrap-skipped · day-wrap-up-default · day-log · day-log-sunday · day-afk · day-afk-back · day-proposed · day-proposed-filing · day-proposed-agreed · day-needs · day-night); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
@@ -2521,6 +2545,31 @@ const DAY_MEETING_GROUPS: readonly DayNeedGroup[] = [needGroup([
 const dayMeetings: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [] },
   needsYou: { total: 3, newCount: 2, groups: DAY_MEETING_GROUPS },
   meetings: { automatic: [{ series: "standup@google.com", title: "Daily standup", press: { action: "askFirstMeeting", label: "Ask first", icon: "x" } }, { series: "weekly@google.com", title: "Team weekly", press: { action: "askFirstMeeting", label: "Ask first", icon: "x" } }] } }
+/* DAY-06: the friction the agents in Day's flows noticed, and what came of it — the assistant's proposed retrospective on Workers' friction waiting under Workers (Take, Drop in its ⋯), what the Retrospective found there and the change it staged behind the Allow, and a proposed retrospective on Day's own Night. */
+const TAKE_RETROSPECTIVE = { action: "takeRetrospective", label: "Take", icon: "check" } as const
+const DROP_RETROSPECTIVE = { label: "Drop", action: "dropRetrospective", danger: true }
+const DAY_FRICTION_GROUPS: readonly DayNeedGroup[] = [
+  needGroup([
+    dayNeed(NEED_STATIONS.workers, "retro-proposal:rp-tidy", "Run a retrospective on Workers?", "Friction", "2 records · Filing into a new folder took two tidies twice this week", "3m", {
+      isNew: true, target: "rp-tidy", lead: TAKE_RETROSPECTIVE, menu: [DROP_RETROSPECTIVE],
+      hop: { lead: talkTo("Talk to Day's assistant", "day-assistant"), others: [talkToDay("")] },
+    }),
+    dayNeed(NEED_STATIONS.workers, "replacement:ask:fold", "Replace context workers: File into a folder made in the same tidy?", "Change asked", "The Retrospective · lands only on your Allow", "9m", {
+      isBlocked: true, lead: { action: "answer", label: "Allow", icon: "check" }, menu: [{ label: "Refuse", action: "answer", danger: true }],
+      hop: { lead: talkTo("Talk to the Retrospective's worker", "retro-friction-1"), others: [talkToDay("")] },
+    }),
+    dayNeed(NEED_STATIONS.workers, "retro-finding:friction-rp-1:f0", "A new folder cannot be filed into in the same tidy", "Finding", "High · Tidy · file", "9m", {
+      canDismiss: true, hop: { lead: { label: "Open in Retrospective", to: { kind: "desk", context: "retrospective", desk: "friction-rp-1:f0" }, compose: "" }, others: [talkToDay("")] },
+    }),
+  ]),
+  needGroup([
+    dayNeed(NEED_STATIONS.day, "retro-proposal:rp-night", "Run a retrospective on Day?", "Friction", "1 record · Night refused two starts for a missing repository", "25m", {
+      target: "rp-night", lead: TAKE_RETROSPECTIVE, menu: [DROP_RETROSPECTIVE],
+      hop: { lead: talkTo("Talk to Day's assistant", "day-assistant"), others: [talkToDay("")] },
+    }),
+  ]),
+]
+const dayFriction: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [] }, needsYou: { total: 4, newCount: 1, groups: DAY_FRICTION_GROUPS } }
 /* Back at 13:34: the doubles' answers wait in Catch up; the two questions nothing answered stand on their workers' own rows in Needs you, blocked, the held answer after the worker's line (v2 #27). */
 const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
   waiting: [],
@@ -3364,6 +3413,11 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-reach-dark": ready(dayStationsOf(dayReach), "dark", s2Pins),
   "day-meetings": ready(dayStationsOf(dayMeetings), "light", s2Pins),
   "day-meetings-dark": ready(dayStationsOf(dayMeetings), "dark", s2Pins),
+  "day-friction": ready(dayStationsOf(dayFriction), "light", s2Pins),
+  "day-friction-dark": ready(dayStationsOf(dayFriction), "dark", s2Pins),
+  /* DAY-06: the Retrospective's page (`layout=r1retro`) on a run Day asked on Workers' friction. */
+  "retrospective-friction": ready(retrospectiveStations, "light", s2Pins),
+  "retrospective-friction-dark": ready(retrospectiveStations, "dark", s2Pins),
   "day-night": ready(dayStationsOf(dayNight), "light", s2Pins),
   "day-night-dark": ready(dayStationsOf(dayNight), "dark", s2Pins),
   "day-afk-dark": ready(dayStationsOf(dayAfk), "dark", s2Pins),
@@ -3763,7 +3817,9 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark", "day-needs", "day-needs-dark", "day-refinement", "day-refinement-dark", "day-reach", "day-reach-dark", "day-meetings", "day-meetings-dark", "day-night", "day-night-dark"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark", "day-needs", "day-needs-dark", "day-refinement", "day-refinement-dark", "day-reach", "day-reach-dark", "day-meetings", "day-meetings-dark", "day-friction", "day-friction-dark", "day-night", "day-night-dark"].map((name) => [name, dayClientOptions])),
+  "retrospective-friction": { machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
+  "retrospective-friction-dark": { machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-afk-planned": dayClientOptions,
   "day-afk-planned-dark": dayClientOptions,

@@ -797,3 +797,28 @@ picks per agent. Built on the [one action seam](2026-10-01-one-action-seam.md).
    `contextSource`, `replaceContext` and `landReplacement`. The confirm ask
    `replaceContext` opens stands in Day's Needs you; Allow and Refuse are
    Workers' own `answer`, pressed as Brian.
+
+## Amendment 2026-10-01 — Day improves itself, with the Retrospective (DAY-06)
+
+1. **Friction is judgment, facts are evidence.** The agents in Day's flows —
+   the assistant, a double, a meeting's reader — record friction through
+   Day's `noteFriction {station?, flow, step?, what, why, evidence?}`; a
+   checker's note rides its verdict (`friction`, optional) and its reviewer,
+   Day's code, records it. `frictionFacts` offers Day's Log of the last day
+   and its grant-call lines by ref; the agent attaches what it judges
+   relevant. No rule decides what counts as friction. The record's shape is
+   generic (`lib/friction.ts`): any station may expose the same verbs.
+2. **In the moment, any agent.** Doubles hold Workers' replacement verbs
+   under an unreviewed grant of their own (`day-fixes-<session>`); a reader
+   already holds them as a Worker. A change any of them (or the assistant,
+   or a friction run) stages waits in Needs you under the group of the
+   station it changes, Allow and Refuse being Workers' `answer` as Brian.
+3. **A retrospective is proposed, never automatic.** Only the assistant
+   proposes one (`proposeRetrospective {station, records, why}`), on one
+   station's records — Day's own or another station's it watched. It waits
+   in that station's group; Brian's `takeRetrospective` opens a
+   `retrospect {station, records, why}` request to the Retrospective, which
+   accepts it from Day only, runs a worker on those records and that
+   station's code, and stages its improvements through the same replacement
+   route. Its findings come back under the station's group through the
+   Retrospective's published `retrospects.json`.

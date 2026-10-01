@@ -248,11 +248,13 @@ describe("the grants over every worker (ruling 15)", () => {
     expect(harnessed.revoked.map((each) => each.epoch)).toContain("assistant-reach-1")
   })
 
-  test("answer 2: its mail to workers rides its reviewed grants, never a capability; Day's other sessions declare nothing", async () => {
+  test("answer 2: its mail to workers rides its reviewed grants, never a capability; a double declares only noting friction (DAY-06), every other session nothing", async () => {
     const station = dayWith({ workerFeed: async () => ({ status: "fresh", at: NOW, workers: [fact("w-1")] }) })
     const scopes = await station.sessionCapabilities!.forSession(assistantSession, {} as never)
     expect(scopes.flatMap((scope) => scope.operations)).not.toContain("sessions.send")
-    expect(await station.sessionCapabilities!.forSession({ id: "d-1", displayName: "Double", alive: true, refs: [{ kind: "double-for", id: "w-1" }] }, {} as never)).toEqual([])
+    expect(scopes.flatMap((scope) => scope.operations)).toEqual(expect.arrayContaining(["actions.day.noteFriction", "actions.day.frictionFacts", "actions.day.proposeRetrospective"]))
+    expect(await station.sessionCapabilities!.forSession({ id: "d-1", displayName: "Double", alive: true, refs: [{ kind: "double-for", id: "w-1" }] }, {} as never)).toEqual([{ operations: ["actions.day.noteFriction", "actions.day.frictionFacts"], resources: ["@action"] }])
+    expect(await station.sessionCapabilities!.forSession({ id: "c-1", displayName: "Check", alive: true, refs: [{ kind: "double-review", id: "d-1" }] }, {} as never)).toEqual([])
   })
 })
 

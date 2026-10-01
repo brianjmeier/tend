@@ -181,20 +181,23 @@ test("after Back, Talk to the double re-grants it for that one claim; it withdra
   const { proposalId, claim } = await fileWhileAway(day)
   await day.tick()
   expect(await day.run("talkToDouble", { claimId: claim.id })).toEqual({ id: "double-notes" })
-  expect(day.minted).toHaveLength(1)
+  /* DAY-06: beside its reviewed grants, the double holds one unreviewed grant of its own for proposing fixes. */
+  const reviewed = () => day.minted.filter((each) => !each.epoch.startsWith("day-fixes-"))
+  expect(day.minted.filter((each) => each.epoch === "day-fixes-double-notes")).toMatchObject([{ resources: ["@action"], operations: ["actions.workers.contextSource", "actions.workers.replaceContext", "actions.workers.landReplacement"] }])
+  expect(reviewed()).toHaveLength(1)
 
   await day.run("back", {})
   day.clock.at = utc("2026-09-21T14:00:00Z")
   await day.run("talkToDouble", { claimId: claim.id })
   const regrant = day.minted.at(-1)!
-  expect(day.minted).toHaveLength(2)
+  expect(reviewed()).toHaveLength(2)
   expect(regrant).toMatchObject({ sessionId: "double-notes", resources: ["s-notes", proposalId], review: "issuer",
     operations: ["actions.workers.readWorkerTranscript", "actions.day.recordDoubleUndo", "actions.day.withdrawFiledTicket"] })
   expect(regrant.epoch).not.toBe(grantEpochOf(claim))
   expect(day.mail.at(-1)!.body).toContain("undo or correct your own earlier decision on this one claim")
   expect((await readDoubleClaimBook(day.root)).undoGrants).toMatchObject([{ claimId: claim.id, epoch: regrant.epoch, state: "active" }])
   await day.run("talkToDouble", { claimId: claim.id })
-  expect(day.minted).toHaveLength(2)
+  expect(reviewed()).toHaveLength(2)
 
   await day.run("withdrawFiledTicket", { id: proposalId }, day.agent("double-notes"))
   expect(day.requests.props("backlog").requests.filter((request) => request.kind === WITHDRAW_TICKET)).toMatchObject([{ input: { key: "THE-123" } }])

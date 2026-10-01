@@ -42,6 +42,8 @@ export type ReviewPorts = {
   saveReviewer(reviewer: Reviewer): Promise<void>
   stationOf(claim: DoubleSignal): Promise<ReviewStation>
   workerStationOf(workerId: string): Promise<ReviewStation>
+  /** DAY-06: friction a checker noted beside its verdict, kept as Day's own record. */
+  noteFriction(note: { flow: string; step: string; what: string; why: string; by: string }): Promise<void>
 }
 
 type Checked = { verdict: ReviewVerdict; checkerId?: string }
@@ -127,6 +129,12 @@ const withinBudget = async (ports: ReviewPorts, job: Job, sessions: readonly Ses
 
 const verdictOf = (verdict: ReviewVerdict): GrantReviewVerdict => (verdict.verdict === "allow" ? { allow: true } : { allow: false, reason: verdict.reason })
 
+/** DAY-06: a checker's note of friction reaches Day through its reviewer, Day's own code, never through a tool of the checker's; a note that fails to keep never touches the verdict. */
+const notingFriction = async (ports: ReviewPorts, checked: Checked, flow: string, operation: string): Promise<void> => {
+  if (checked.verdict.friction === undefined || checked.checkerId === undefined) return
+  await ports.noteFriction({ flow, step: operation.split(".").at(-1) ?? operation, what: checked.verdict.friction, why: `The checker noted it while reviewing the call; its verdict was ${checked.verdict.verdict}: ${checked.verdict.reason}`, by: checked.checkerId }).catch(() => undefined)
+}
+
 const judged = (ports: ReviewPorts, job: Job, sessions: readonly SessionSummary[]): Promise<Checked> =>
   namesBrian(saidOf(job.material.operation, job.material.input)) ? Promise.resolve({ verdict: { verdict: "refuse", reason: NAMES_BRIAN } }) : withinBudget(ports, job, sessions)
 
@@ -150,6 +158,7 @@ export const reviewDoubleCall = async (ports: ReviewPorts, request: GrantReviewR
     inputHash: digestOf(request.call.input), said, question: station.question.slice(0, 2_000), verdict: checked.verdict.verdict, reason: checked.verdict.reason.slice(0, 2_000),
     ...(checked.checkerId === undefined ? {} : { checkerId: checked.checkerId }), at: new Date(at).toISOString(),
   })
+  await notingFriction(ports, checked, "A double's answer", request.call.operation)
   return verdictOf(checked.verdict)
 }
 
@@ -163,6 +172,7 @@ export const reviewAssistantCall = async (ports: ReviewPorts, request: GrantRevi
     instructions: assistantCheckerInstructionsOf(ports.doors.workersId),
     material: { operation: request.call.operation, input: request.call.input, workerId, workerTitle: station.workerTitle, question: station.question, brief: station.brief },
   }, sessions)
+  await notingFriction(ports, checked, "The assistant's message to a worker", request.call.operation)
   return verdictOf(checked.verdict)
 }
 

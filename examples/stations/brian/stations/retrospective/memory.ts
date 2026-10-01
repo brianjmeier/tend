@@ -1,8 +1,13 @@
-// memory.ts — what only Tend knows about the retrospective: every run pressed for, the worker it spawned, the report the worker filed, which of its proposed edits a person discarded, the session discussing each finding and the url the ledger gave each subject. Imports lib/decode. No Tend import; nothing here reaches node.
+// memory.ts — what only Tend knows about the retrospective: every run pressed for, the worker it spawned, the report the worker filed, which of its proposed edits a person discarded, the session discussing each finding and the url the ledger gave each subject; and, for a run a station asked on its friction (DAY-06), what it was asked — the station, the records, why — and the improvements its worker staged behind the person's Allow. Imports lib/decode, lib/friction. No Tend import; nothing here reaches node.
 
 import { isRecord, isString, isStringArray } from "./lib/decode"
+import { decodeFrictionRecord, type FrictionRecord } from "./lib/friction"
 
-export const QUESTIONS = [1, 2, 3, 4, 5, 6, 7] as const
+/** The seven questions a run on the landing ledgers answers. */
+export const LANDING_QUESTIONS = [1, 2, 3, 4, 5, 6, 7] as const
+/** DAY-06: what a run on a station's friction answers — a flow that was awkward or went wrong. */
+export const FRICTION_QUESTION = 8
+export const QUESTIONS = [...LANDING_QUESTIONS, FRICTION_QUESTION] as const
 export type Question = (typeof QUESTIONS)[number]
 
 export const SEVERITIES = ["low", "medium", "high"] as const
@@ -21,8 +26,14 @@ export type Fact = { tags: string[]; sentence: string }
 export type Report = { findings: Finding[]; edits: Edit[]; facts: Fact[] }
 export const EMPTY_REPORT: Report = { findings: [], edits: [], facts: [] }
 
-/** One press of Run: when, which session was spawned, what it filed, the edits a person discarded (by their index in the report), the session discussing each finding (by its index) and the url the ledger gave each subject in the window (a subject without one is absent). */
-export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[]; discussions: Record<string, string>; subjects: Record<string, string> }
+/** DAY-06: what a station asked a run on: the request it came by, the station, its friction records and why. */
+export type Scope = { requestId: string; station: string; why: string; records: FrictionRecord[] }
+
+/** A change a friction run's worker staged through Workers' context replacement: the person's ask that guards it, the context it replaces, its subject and why. It lands only on the person's Allow. */
+export type Improvement = { askId: string; contextId: string; subject: string; why: string }
+
+/** One press of Run, or one station's request (`scope`): when, which session was spawned, what it filed, the edits a person discarded (by their index in the report), the session discussing each finding (by its index), the url the ledger gave each subject in the window (a subject without one is absent) and the improvements a friction run staged. */
+export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[]; discussions: Record<string, string>; subjects: Record<string, string>; scope: Scope | null; improvements: Improvement[] }
 
 export type State = { runs: Run[] }
 export const EMPTY_STATE: State = { runs: [] }
@@ -32,8 +43,11 @@ export const STATE = { name: "retrospective.json", version: 1 }
 const DAY = 24 * 60 * 60 * 1000
 export const WINDOW = { days: 7, youngest: DAY }
 
-/** The run Brian's next press speaks to: the latest one still without a report. */
-export const unreportedRun = (state: State): Run | null => state.runs.find((run) => run.report === null) ?? null
+/** The run Brian's next press speaks to: the latest one on the landing ledgers still without a report. */
+export const unreportedRun = (state: State): Run | null => state.runs.find((run) => run.report === null && run.scope === null) ?? null
+
+/** The run a station's request started, by the request's id. */
+export const runOfRequest = (state: State, requestId: string): Run | null => state.runs.find((run) => run.scope?.requestId === requestId) ?? null
 
 export const runOfSession = (state: State, session: string): Run | null => state.runs.find((run) => run.session === session) ?? null
 
@@ -96,13 +110,32 @@ const reportOf = (value: unknown): Report | null => {
   return { findings: value.findings.map(findingOf), edits: value.edits.map(editOf), facts: value.facts.map(factOf) }
 }
 
+const improvementOf = (value: unknown): Improvement => {
+  if (!isRecord(value) || !isString(value.askId) || !isString(value.contextId) || !isString(value.subject) || !isString(value.why)) throw new Error("An improvement in the file is not one.")
+  return { askId: value.askId, contextId: value.contextId, subject: value.subject, why: value.why }
+}
+
+const frictionOf = (value: unknown): FrictionRecord => {
+  const record = decodeFrictionRecord(value)
+  if (record === null) throw new Error("A friction record in the file is not one.")
+  return record
+}
+
+/** A run's scope as an older file lacks it: absent reads as a run on the landing ledgers. */
+const scopeOf = (value: unknown): Scope | null => {
+  if (value === undefined || value === null) return null
+  if (!isRecord(value) || !isString(value.requestId) || !isString(value.station) || !isString(value.why) || !Array.isArray(value.records)) throw new Error("A run's scope in the file is not one.")
+  return { requestId: value.requestId, station: value.station, why: value.why, records: value.records.map(frictionOf) }
+}
+
 /** A map of strings as an older file may lack it: absent or malformed reads as none. */
 const stringsOf = (value: unknown): Record<string, string> => (isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => isString(entry[1]))) : {})
 
 const runOf = (value: unknown): Run => {
   if (!isRecord(value) || !isString(value.id) || typeof value.at !== "number" || !isString(value.session)) throw new Error("A run in the file is not one.")
   const discarded = Array.isArray(value.discarded) ? value.discarded.filter((index): index is number => typeof index === "number") : []
-  return { id: value.id, at: value.at, session: value.session, report: reportOf(value.report ?? null), discarded, discussions: stringsOf(value.discussions), subjects: stringsOf(value.subjects) }
+  const improvements = Array.isArray(value.improvements) ? value.improvements.map(improvementOf) : []
+  return { id: value.id, at: value.at, session: value.session, report: reportOf(value.report ?? null), discarded, discussions: stringsOf(value.discussions), subjects: stringsOf(value.subjects), scope: scopeOf(value.scope), improvements }
 }
 
 /** The file read back: its runs newest first. A file of another version is refused by its number. */

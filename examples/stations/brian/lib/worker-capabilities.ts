@@ -22,10 +22,11 @@ export type WorkerActionStationIds = { day: string; backlog: string; prs: string
 
 const TASK_ACTIONS: Record<keyof WorkerActionStationIds, readonly string[]> = {
 	/* DAY-04: a meeting's reader Day started proposes through Day; Day admits only its readers. */
-	day: ["read", "proposeGoal", "proposeNorth", "workers", "proposeLater", "proposeBlock", "fileAndSpec", "proposeAction"],
+	day: ["read", "proposeGoal", "proposeNorth", "workers", "proposeLater", "proposeBlock", "fileAndSpec", "proposeAction", "noteFriction", "frictionFacts"],
 	backlog: ["update", "read", "search", "comment", "create", "split", "report"],
 	prs: ["fix", "send-review", "report", "babysit"],
-	retrospective: ["report"],
+	/* DAY-06: a friction run's worker files through its own verb. */
+	retrospective: ["report", "reportFriction"],
 };
 
 const taskActionsFor = (stationId: string, stations: WorkerActionStationIds): string[] =>

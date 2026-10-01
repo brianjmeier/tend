@@ -1,11 +1,11 @@
-// station.ts — Day's Tend boundary. DAY-05 (ADR 2026-10-01, one action seam): every press of Day's page is an agent-callable action, What the assistant may do picks which other stations' actions the assistant holds under one reviewed reach grant — an unticked one is its proposal, which Brian's Take presses as his own on the page — and the assistant works in the main checkout and stages station changes behind his Allow. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s.
+// station.ts — Day's Tend boundary. DAY-05 (ADR 2026-10-01, one action seam): every press of Day's page is an agent-callable action, What the assistant may do picks which other stations' actions the assistant holds under one reviewed reach grant — an unticked one is its proposal, which Brian's Take presses as his own on the page — and the assistant works in the main checkout and stages station changes behind his Allow. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s. DAY-06: the agents in Day's flows note friction by their own judgment, Day's facts attached as evidence; the assistant may propose a retrospective on one station's friction, which Brian takes into a `retrospect` request to the Retrospective; any of them may stage a fix behind Brian's Allow, and what the Retrospective found stands under the station it is about.
 
 import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type StationActionListing, type Tend } from "tend"
 
-import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
+import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, noteFrictionInput, proposeRetrospectiveInput, retrospectiveInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
 import { asksRecord } from "./lib/asks-record"
@@ -16,7 +16,14 @@ import { actionTaken, drawnProposalOf, dropProposal, proposeAction, proposalLine
 import { dismissNeed, isSnoozeFor, seeNeeds, snoozedUntil, snoozeNeed, wakeSnoozes } from "./need-memory"
 import { talkToDayOf } from "./need-hops"
 import { meetingTranscripts } from "./meeting-transcripts-station"
-import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type NeedStations, type ReplacementAsk, type ReportShelf } from "./needs-you"
+import { dayFriction } from "./friction-station"
+import { factsOf, factsProseOf } from "./friction"
+import { NO_RETROSPECTS, RETROSPECTS_FILE, type Retrospects } from "./lib/friction"
+import { readRetrospects } from "./lib/retrospects-file"
+import { REPLACEMENT_VERBS } from "./assistant-reach"
+import { DOUBLE_REF_KIND } from "./doubles/dispatch"
+import type { DrawnNeedStation } from "./presentation"
+import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type FlowAuthor, type NeedStations, type ReplacementAsk, type ReportShelf } from "./needs-you"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
 import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, retireCalendarWrites, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
@@ -85,6 +92,10 @@ export type DayDraw = DayDrawLike
 
 /** A session as a station's props carry it, with its conversation. */
 type StationSessions = ActionProps["sessions"]
+
+const ASSISTANT_AUTHOR: FlowAuthor = { who: "Day's assistant", talk: "Talk to Day's assistant" }
+const DOUBLE_AUTHOR: FlowAuthor = { who: "A double", talk: "Talk to the double" }
+const RETROSPECTIVE_AUTHOR: FlowAuthor = { who: "The Retrospective", talk: "Talk to the Retrospective's worker" }
 
 const PROPOSED = "Proposed to Brian. He agrees it, edits it or dismisses it on Day; read the north again once he has."
 const ASSISTANT_PROPOSED = "Proposed to Brian on the Day page; he takes it or drops it. Read the day again to see what he did."
@@ -160,6 +171,8 @@ export type DaySeams = {
   reviewBudgetMs?: number
   /** What Backlog published of its refinement prep (DAY-03). */
   refinement?: () => Promise<Refinement>
+  /** DAY-06: what the Retrospective published of its runs on friction. */
+  retrospects?: () => Promise<Retrospects>
 }
 
 /** The kinds Day asks the publisher; it reads no request of its own. */
@@ -196,6 +209,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const workerFeed = seams.workerFeed ?? (() => readDayWorkerFeed(dayWorkerFeedRoot(process.env, profile.state.namespace("workers")), now()))
   const currentWorkers = async (): Promise<DayWorkerFeed> => (await quietly(workerFeed())) ?? NO_WORKERS
   const prsId = profile.state.stationId("prs")
+  const retrospectiveId = profile.state.stationId("retrospective")
+  const retrospects = seams.retrospects ?? (() => readRetrospects(join(defaultRosterRoot(process.env, profile.state.namespace("retrospective")), RETROSPECTS_FILE)))
   const prFeed = seams.prItems ?? (() => readPrItems(prItemsPath(process.env, profile.state.namespace("prs")), now()))
   /** PRs' list as Day reads it each tick: one that will not read is missing, said so where it is drawn. */
   const currentPrs = async (): Promise<PrFeed> => (await quietly(prFeed())) ?? { ...NO_PR_ITEMS, status: "missing" }
@@ -228,6 +243,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     dayId, workersId, backlogId, root: doubleRoot, clock, isOn: sweep !== undefined, reviewBudgetMs: seams.reviewBudgetMs ?? REVIEW_BUDGET_MS,
     now, sleep, inTurn, currentWorkers, eligibility, loadState: () => store.load(), readItems: () => names.read(),
     logging: (words) => logging(words), drawn: (tend) => drawn(tend),
+    noteFriction: async ({ by, ...note }) => { await friction.note(note, by, []) },
   })
   const reportWords: Record<ReportTrigger, string> = { "wrap-up": "Wrap up report", morning: "08:00 report", standup: "Standup report", "on-demand": "On-demand report" }
   /** A finished report and its Log line live in separate durable files. A
@@ -397,13 +413,26 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       return []
     }
   }
-  /** The assistant's staged station changes still waiting on Brian's Allow, from the asks record Workers keeps. */
-  const replacementAsks = (state: State): ReplacementAsk[] => {
-    const standing = standingAssistant(lastSessions, state.assistant, now())
-    if (!assistantOn || standing === null) return []
-    const assistant = standing.id
-    return openAsksOrNone().filter((ask) => ask.from.kind === "session" && ask.from.id === assistant && ask.about?.kind === "station" && ask.kind === "confirm")
-      .map((ask) => ({ askId: ask.id, sessionId: assistant, question: ask.question, at: Date.parse(ask.askedAt) }))
+  /** DAY-06: Needs you groups a row under the station it is about — the four Day reads by name, the Retrospective, and any other running station by the title it lists. */
+  const needStationOf = (id: string): DrawnNeedStation => {
+    const known = [...Object.values(needStations()), { id: retrospectiveId, title: "Retrospective", icon: "clock" as const }].find((station) => station.id === id)
+    return known ?? { id, title: listings.find((listing) => listing.station === id)?.stationTitle ?? id, icon: "shapes" }
+  }
+  /** Who in Day's flows staged a station change, by session: the assistant, a double, a friction run of the Retrospective's (DAY-06: any agent in a flow may propose a fix). */
+  const flowAuthors = async (state: State): Promise<ReadonlyMap<string, FlowAuthor>> => {
+    const standing = assistantOn ? standingAssistant(lastSessions, state.assistant, now()) : null
+    const doublesNow = lastSessions.filter((session) => session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND)).map((session) => [session.id, DOUBLE_AUTHOR] as const)
+    const runs = [...await friction.runSessions()].map((session) => [session, RETROSPECTIVE_AUTHOR] as const)
+    return new Map([...runs, ...doublesNow, ...(standing === null ? [] : [[standing.id, ASSISTANT_AUTHOR] as const])])
+  }
+  /** The station changes agents in Day's flows staged, still waiting on Brian's Allow, from the asks record Workers keeps — each under the station it changes. */
+  const replacementAsks = async (state: State): Promise<ReplacementAsk[]> => {
+    const authors = await flowAuthors(state)
+    return openAsksOrNone().flatMap((ask) => {
+      const author = ask.from.kind === "session" ? authors.get(ask.from.id) : undefined
+      if (author === undefined || ask.from.kind !== "session" || ask.about?.kind !== "station" || ask.kind !== "confirm") return []
+      return [{ askId: ask.id, sessionId: ask.from.id, question: ask.question, at: Date.parse(ask.askedAt), station: needStationOf(ask.about.id), ...author }]
+    })
   }
   const drawn = async (tend: Tend<DayDraw>, workers?: DayWorkerFeed): Promise<void> => {
     const state = await store.load()
@@ -423,8 +452,9 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const needsYou = needsYouOf({
       state, clock, now: at, stations, blocks, proposals: base.proposals, goalProposals: base.goalProposals, dayProposals, wrapUp: base.wrapUp,
       catchUp, feed, items: ports.items, prs, reports: await reportShelf(), assistant: assistantAsking(lastSessions), standing, setAside: setAsideProposalsOf(await readDoubleClaimBook(doubleRoot)),
-      tonight: tonightDecisionsOf(state, ports), repositories: Object.keys(repositories.catalog), refinement: prep.rows, replacements: replacementAsks(state),
+      tonight: tonightDecisionsOf(state, ports), repositories: Object.keys(repositories.catalog), refinement: prep.rows, replacements: await replacementAsks(state),
       meetings: await meetings.rows(state.calendar, stations.day, talkToDayOf),
+      friction: await friction.rows(talkToDayOf),
     })
     lastNeeds = needsYou
     await tend.draw({ ...base, blocks,
@@ -695,6 +725,17 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const meetings = meetingTranscripts({
     path: join(dirname(settings.statePath), "day.meetings.json"), ids: { day: dayId, backlog: backlogId, workers: workersId }, now, clock, delegated, seats: proposalSeats, log: logging,
   })
+  /* DAY-06: friction the agents in Day's flows notice, and the retrospectives the assistant proposes on it — asked of the Retrospective only on Brian's Take. */
+  const friction = dayFriction({
+    path: join(dirname(settings.statePath), "day.friction.json"), ids: { day: dayId, retrospective: retrospectiveId }, now, newId: () => `fr-${randomUUID()}`,
+    retrospects: async () => (await quietly(retrospects())) ?? NO_RETROSPECTS, stationOf: (id) => needStationOf(id), log: logging,
+  })
+  /** The facts Day offers as friction's evidence: its Log of the last day, and what its doubles and assistant did under their grants. */
+  const frictionFacts = async (tend: Tend<DayDraw>) => {
+    const state = await store.load()
+    const record = await doubles.recordFor(tend, state, await currentWorkers())
+    return factsOf([...state.log, ...record.log], now())
+  }
   const wakeNeeds = () => changing((state) => wakeSnoozes(state, now()))
   /** One tick's closure list: the back-burner blocks past a day, saved when the list changed. */
   const listClosures = () => changing((state) => closedState(state, now()))
@@ -945,6 +986,25 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const onlyTheAssistantSide = async (ctx: ActionProps): Promise<void> => {
     if (!(await isAssistantSide(ctx))) throw new Error(ONLY_THE_ASSISTANT)
   }
+  /** DAY-06: a double notes friction and reads Day's facts as a session; its fixes ride a grant of their own. */
+  const flowScopesOf = (session: { refs?: readonly { kind: string }[] }): { resources: string[]; operations: string[] }[] =>
+    session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND) ? [{ operations: [`actions.${dayId}.noteFriction`, `actions.${dayId}.frictionFacts`], resources: ["@action"] }] : []
+  /** DAY-06 (Brian: any agent in a flow may propose a fix): each double holds Workers' replacement verbs under an unreviewed grant of its own — a change it stages lands only on Brian's Allow, so no checker stands between. An exact mint again is the same grant. */
+  const grantedFixes = new Set<string>()
+  const grantDoublesTheirFixes = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
+    const fresh = sessions.filter((session) => session.alive && session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND) && !grantedFixes.has(session.id))
+    for (const double of fresh) {
+      await tend.grants.mint({ sessionId: double.id, for: "user", resources: ["@action"], operations: REPLACEMENT_VERBS.map((verb) => `actions.${workersId}.${verb}`), epoch: `day-fixes-${double.id}` })
+      grantedFixes.add(double.id)
+    }
+  }
+  /** DAY-06: who may note friction here — Brian, and the agents in Day's flows: the assistant, a meeting's reader, a double. A checker's note comes through its reviewer, Day's own code. */
+  const isDouble = (ctx: ActionProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND))
+  const frictionAuthorOf = async (ctx: ActionProps): Promise<string> => {
+    if (ctx.caller.kind === "user") return "person"
+    if (await isAssistantSide(ctx) || isDouble(ctx, ctx.caller.sessionId)) return ctx.caller.sessionId
+    throw new Error("Only an agent in one of Day's flows notes friction here: Day's assistant, a meeting's reader or a double.")
+  }
   const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${randomUUID()}`, repositories })
   const takingPorts = (items: Items, at: Instant): TakingPorts => ({ clock, items, newId, newGoalId, at, repositories, rail: railOf(clock, clock.dayOf(at), settings.hours) })
   /** An assistant's proposal filed in its turn and drawn: what it proposed, and what it answers the assistant. */
@@ -977,7 +1037,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     },
     /* The assistant reaches Day's own verbs and, by mail, exactly the workers in the feed; every other session Day owns — doubles, sweeps, checkers — declares nothing here and holds only what Day mints it. */
     sessionCapabilities: {
-      forSession: (session) => (assistantOn && isAssistantSession(session) ? assistantScopesOf(dayId, backlogId) : []),
+      forSession: (session) => (assistantOn && isAssistantSession(session) ? assistantScopesOf(dayId, backlogId) : flowScopesOf(session)),
     },
     loop: {
       every: "30s",
@@ -1010,6 +1070,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await quietly(readListings(tend))
         await quietly(observeAssistant(tend, ctx.sessions, workers))
         await quietly(observeReach(tend, ctx.sessions))
+        await quietly(grantDoublesTheirFixes(tend, ctx.sessions))
+        await quietly(friction.tick(pass))
         await doubles.scheduleEscalations(tend)
         await listClosures()
         await scheduledReports(tend, ctx.sessions)
@@ -1842,6 +1904,51 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           const asked = await meetings.ask(input.id)
           await drawn(tend)
           return asked
+        },
+      },
+      noteFriction: {
+        description: "Record friction you noticed in one of Day's flows (DAY-06): a step that took several tries, a confusing tool result, a flow that did not fit what was wanted, a workaround you had to invent — your judgment, not a rule. Name the flow, the step, what felt wrong and why, and attach the facts frictionFacts lists that you judge relevant. Day keeps it; its assistant may propose a retrospective on it.",
+        input: noteFrictionInput, title: "Note friction", access: "all",
+        run: async (tend, input: InferActionInput<typeof noteFrictionInput>, ctx) => {
+          const by = await frictionAuthorOf(ctx)
+          const record = await friction.note(input, by, await frictionFacts(tend))
+          return { noted: record.id }
+        },
+      },
+      frictionFacts: {
+        description: "Read the facts Day holds of the last day that may bear on friction — refusals, undone Takes and Changes, dropped proposals, failed starts, held Night items, nudges, errors — each with the ref noteFriction takes as evidence, and the friction already noted.",
+        input: {}, title: "Read friction facts", access: "all",
+        run: async (tend, _input, ctx) => {
+          await frictionAuthorOf(ctx)
+          return { facts: factsProseOf(await frictionFacts(tend)), noted: await friction.prose() }
+        },
+      },
+      proposeRetrospective: {
+        description: "Day's assistant only: propose a retrospective on one station's friction when you judge it warrants one — a notable failure, or a day with friction at Wrap up. Name the station, the records (each about that station) and why. It waits in Needs you under that station's group; Brian's Take asks the Retrospective to run on those records, Drop takes it away. Never automatic.",
+        input: proposeRetrospectiveInput, title: "Propose a retrospective", access: "all",
+        run: async (tend, input: InferActionInput<typeof proposeRetrospectiveInput>, ctx) => {
+          onlyTheAssistant(ctx)
+          const id = await friction.propose(input, await frictionAuthorOf(ctx))
+          await drawn(tend)
+          return { proposed: id, words: ASSISTANT_PROPOSED }
+        },
+      },
+      takeRetrospective: {
+        description: "Take a proposed retrospective: Day asks the Retrospective to run on that station's friction records; its findings and the improvements it stages come back under the station's group in Needs you, each improvement landing only on your Allow.",
+        input: retrospectiveInput, title: "Take a retrospective", access: "user", delegable: true,
+        run: async (tend, input: InferActionInput<typeof retrospectiveInput>) => {
+          const asked = await friction.take(tend.requests, input.id)
+          await drawn(tend)
+          return asked
+        },
+      },
+      dropRetrospective: {
+        description: "Drop a proposed retrospective: the proposal leaves Needs you; the friction records stay.",
+        input: retrospectiveInput, title: "Drop a retrospective", access: "user", delegable: true,
+        run: async (tend, input: InferActionInput<typeof retrospectiveInput>) => {
+          const dropped = await friction.drop(input.id)
+          await drawn(tend)
+          return dropped
         },
       },
       talkToDayAbout: {

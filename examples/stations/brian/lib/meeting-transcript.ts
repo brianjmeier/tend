@@ -1,4 +1,6 @@
-// meeting-transcript.ts — reading a meeting's Fireflies transcript into proposals, the one piece every meeting flow shares (DAY-04; DAY-03's Sprint Grooming builds its planning steps on it): the meeting as Day's calendar names it, whether it recurs, which have ended, the words that find its transcript, the monitor that waits for a slow one (Fireflies takes a while to save), what to take out of it, and the one table of where each action point goes. A flow composes these with its own steps and its own routes. The model reads and judges; whether a meeting recurs or ended is an `if`. Node-free; no Tend value.
+// meeting-transcript.ts — reading a meeting's Fireflies transcript into proposals, the one piece every meeting flow shares (DAY-04; DAY-03's Sprint Grooming builds its planning steps on it): the meeting as Day's calendar names it, whether it recurs, which have ended, the words that find its transcript, the monitor that waits for a slow one (Fireflies takes a while to save), what to take out of it, and the one table of where each action point goes. A flow composes these with its own steps and its own routes. The model reads and judges; whether a meeting recurs or ended is an `if`. DAY-06: a reader is told to note friction and may propose a fix in the moment (friction.ts's words). Node-free; no Tend value.
+
+import { fixBriefLineOf, frictionBriefLineOf } from "./friction"
 
 /** A meeting as a flow names it: its title and when it starts and ends, milliseconds since the epoch. */
 export type Meeting = { title: string; start: number; end: number }
@@ -121,4 +123,6 @@ export const transcriptBriefOf = (meeting: HeldMeeting, ids: StationIds): string
   ...actionPointLines(dayRoutesOf(ids)),
   `Start every reason with "From ${meeting.title}:" so the person sees where it came from.`,
   "Never act on an action point yourself: no message sent, no ticket written, no code changed. When every action point is proposed, say in a few lines what you proposed and what you left out, and come to rest.",
+  frictionBriefLineOf(ids.day),
+  fixBriefLineOf(ids.workers),
 ].join("\n\n")

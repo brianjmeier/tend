@@ -169,7 +169,24 @@ describe("what the assistant may do", () => {
     await station.loop!.run(tend, loopProps())
     const row = draws.at(-1)!.needsYou!.groups.flatMap((group) => group.rows).find((each) => each.id === "replacement:ask:1")!
     expect(row).toMatchObject({ title: "Replace station prs: Mute quieter?", isBlocked: true, input: { sessionId: "s-1", requestId: "ask:1", confirmed: true },
+      station: { id: "prs", title: "Pull Requests" }, headline: "Day's assistant · lands only on your Allow",
       lead: { action: "answer", label: "Allow", elsewhere: { station: "workers" } } })
     expect(row.menu).toEqual([{ label: "Refuse", action: "answer", danger: true, elsewhere: { station: "workers", input: { sessionId: "s-1", requestId: "ask:1", confirmed: false } } }])
+  })
+
+  test("DAY-06: a change a double or the Retrospective's friction run staged waits the same way, under the group of the station it changes; a change from any other session is not Day's to show", async () => {
+    const retrospects = { publishedAt: NOW, runs: [{ requestId: "rp-1", run: "friction-rp-1", station: "workers", session: "s-retro", state: "reported" as const, findings: [], improvements: [] }] }
+    const station = dayWith({ retrospects: async () => retrospects })
+    const { tend, draws } = harness()
+    const double: SessionSummary = { id: "s-double", displayName: "Double · w-1", alive: true, refs: [{ kind: "double-for", id: "w-1" }] }
+    const ask = (id: string, from: string, context: string) => asksRecord().open({ id, from: { kind: "session", id: from }, about: { kind: "context", id: context }, to: { kind: "you" }, question: `Replace context ${context}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+    ask("ask:d", "s-double", "day")
+    ask("ask:r", "s-retro", "workers")
+    ask("ask:x", "s-stranger", "workers")
+    await station.loop!.run(tend, { ...(loopProps() as object), sessions: [assistant, double] } as never)
+    const rows = draws.at(-1)!.needsYou!.groups.flatMap((group) => group.rows.map((row) => ({ ...row, group: group.station.title })))
+    expect(rows.find((row) => row.id === "replacement:ask:d")).toMatchObject({ group: "Day", headline: "A double · lands only on your Allow", hop: { lead: { label: "Talk to the double", to: { kind: "session", sessionId: "s-double" } } } })
+    expect(rows.find((row) => row.id === "replacement:ask:r")).toMatchObject({ group: "Workers", headline: "The Retrospective · lands only on your Allow", input: { sessionId: "s-retro", requestId: "ask:r", confirmed: true } })
+    expect(rows.find((row) => row.id === "replacement:ask:x")).toBeUndefined()
   })
 })

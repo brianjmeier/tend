@@ -19,6 +19,7 @@ export const QUESTION_WORD: Readonly<Record<Question, string>> = {
   5: "We were not aligned with what the ticket asked",
   6: "We changed for a reviewer's comment that was wrong",
   7: "A fix blew past the scope of its ticket",
+  8: "A flow was awkward or went wrong",
 }
 
 export const RUN_WORD: Readonly<Record<RunState, string>> = { working: "Running", reported: "Reported", gone: "Gone" }

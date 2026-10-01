@@ -37,6 +37,8 @@ const builds: readonly { readonly id: string; readonly viewPath: string; readonl
   { id: "brian-backlog", viewPath: join(examplesDirectory, "brian", "stations", "backlog", "tend.view.tsx"), optional: true },
   /* Brian's Day view (state=day, day-norths, day-crowded, day-noon, day-back, day-cut, day-empty, day-group, day-group-resized, day-late, day-gap, day-undo, day-undone, day-undo-refused, day-later, day-parked, day-planned, day-filing, day-repo, day-repo-attached, day-starting, day-start-refused, day-planned-worker, day-back-burner, day-back-burner-asks, day-wrap-up, day-wrapped, day-wrap-skipped, day-wrap-up-default, day-log, day-log-sunday, day-afk, day-afk-back, day-proposed, day-proposed-filing, day-proposed-agreed). */
   { id: "brian-day", viewPath: join(examplesDirectory, "brian", "stations", "day", "tend.view.tsx"), optional: true },
+  /* Brian's Retrospective view (state=retrospective-friction, layout=r1retro). */
+  { id: "brian-retrospective", viewPath: join(examplesDirectory, "brian", "stations", "retrospective", "tend.view.tsx"), optional: true },
 ]
 for (const { id, viewPath, optional } of builds) {
   if (optional && !existsSync(viewPath)) {
