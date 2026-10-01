@@ -998,12 +998,17 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       grantedFixes.add(double.id)
     }
   }
-  /** DAY-06: who may note friction here — Brian, and the agents in Day's flows: the assistant, a meeting's reader, a double. A checker's note comes through its reviewer, Day's own code. */
+  /** DAY-06: who may note friction here — Brian, and any agent in Day's flows: the assistant, a meeting's reader, a double, a Worker Day started for a block or a night. A checker's note comes through its reviewer, Day's own code. */
   const isDouble = (ctx: ActionProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND))
+  const isDayStartedWorker = async (sessionId: string): Promise<boolean> => {
+    const seat = (await seats()).find((entry) => entry.sessionId === sessionId)
+    if (seat === undefined) return false
+    return (await store.load()).starts.some((start) => (start.state === "accepted" || start.state === "started") && (start.requestId === seat.requestId || start.slot === seat.slot))
+  }
   const frictionAuthorOf = async (ctx: ActionProps): Promise<string> => {
     if (ctx.caller.kind === "user") return "person"
-    if (await isAssistantSide(ctx) || isDouble(ctx, ctx.caller.sessionId)) return ctx.caller.sessionId
-    throw new Error("Only an agent in one of Day's flows notes friction here: Day's assistant, a meeting's reader or a double.")
+    if (await isAssistantSide(ctx) || isDouble(ctx, ctx.caller.sessionId) || await isDayStartedWorker(ctx.caller.sessionId)) return ctx.caller.sessionId
+    throw new Error("Only an agent in one of Day's flows notes friction here: Day's assistant, a meeting's reader, a double, or a Worker Day started for a block or a night.")
   }
   const filingPorts = async (): Promise<FilingPorts> => ({ clock, now: now(), items: await names.read(), newId: () => `dp-${randomUUID()}`, repositories })
   const takingPorts = (items: Items, at: Instant): TakingPorts => ({ clock, items, newId, newGoalId, at, repositories, rail: railOf(clock, clock.dayOf(at), settings.hours) })

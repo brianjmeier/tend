@@ -1,6 +1,7 @@
 /**
  * DAY-06 at Day's boundary: the agents in Day's flows — the assistant, a
- * double, a meeting's reader — note friction, attaching the facts Day holds
+ * double, a meeting's reader, a Worker Day started for a block or a night
+ * — note friction, attaching the facts Day holds
  * as evidence when they judge them relevant, and no other agent may; the
  * assistant alone proposes a retrospective, which waits in Needs you under
  * the station it is about; Brian's Take asks the Retrospective through a
@@ -91,6 +92,27 @@ test("the agents in Day's flows note friction, attaching the facts Day offers wh
   expect(logOf(draws.at(-1)!)).toEqual(expect.arrayContaining(["Friction noted · Workers · Tidy · Filing into a new folder took two tidies", "Friction noted · Day · A double's answer · The question came twice"]))
   const again = await day.actions!.frictionFacts!.run(tend, {} as never, as({ kind: "agent", sessionId: "s-double" })) as { noted: string[] }
   expect(again.noted).toHaveLength(3)
+})
+
+test("a Worker Day started for a block or for the night is in Day's flow too: it notes friction and reads the facts; a Worker whose start failed is not", async () => {
+  await createDayStore(join(root, "day.json")).save({ ...EMPTY_STATE, starts: [
+    { state: "started", requestId: "start-block", slot: "w-block", sessionId: "s-block", via: "delegate", block: "b-1", at: NOW },
+    { state: "accepted", requestId: "night-e1:later:l-1", slot: "w-night", block: "b-2", at: NOW },
+    { state: "failed", requestId: "start-failed", slot: "w-failed", why: "no repository", block: "b-3", at: NOW },
+  ] })
+  const { tend } = harness()
+  const day = dayWith({ seats: async () => [
+    { slot: "w-block", sessionId: "s-block", requestId: "start-block" },
+    { slot: "w-night", sessionId: "s-night", requestId: "night-e1:later:l-1" },
+    { slot: "w-failed", sessionId: "s-failed", requestId: "start-failed" },
+  ] })
+  const noted = await day.actions!.noteFriction!.run(tend, { flow: "Block", what: "The brief named the wrong repository", why: "I had to ask" } as never, as({ kind: "agent", sessionId: "s-block" })) as { noted: string }
+  expect(noted.noted).toMatch(/^fr-/)
+  await day.actions!.noteFriction!.run(tend, { flow: "Night", what: "The item's note was cut off", why: "I guessed the rest" } as never, as({ kind: "agent", sessionId: "s-night" }))
+  const read = await day.actions!.frictionFacts!.run(tend, {} as never, as({ kind: "agent", sessionId: "s-night" })) as { noted: string[] }
+  expect(read.noted).toHaveLength(2)
+  await expect(day.actions!.noteFriction!.run(tend, { flow: "x", what: "y", why: "z" } as never, as({ kind: "agent", sessionId: "s-failed" }))).rejects.toThrow("Only an agent in one of Day's flows notes friction here")
+  await expect(day.actions!.frictionFacts!.run(tend, {} as never, as({ kind: "agent", sessionId: "s-failed" }))).rejects.toThrow("Only an agent in one of Day's flows notes friction here")
 })
 
 test("only the assistant proposes a retrospective; it waits under the station's group, never automatic; Take asks the Retrospective with the records in full; its answer is logged and forgotten", async () => {
