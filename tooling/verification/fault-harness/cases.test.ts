@@ -34,7 +34,7 @@ import { openSealedLine, type SealSocket } from "../../../apps/daemon/src/phone/
 import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
 import { createRelayCore, RELAY_AUTH_GRACE_MS, RELAY_PIPE_HOME_AWAY, type HomeSocket } from "../../../apps/relay/relay-core"
 import { startRelay, type Relay } from "../../../apps/relay/relay"
-import type { Timers } from "../../../packages/protocol/src/timers"
+import { testClock } from "../../../packages/protocol/src/test-clock"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
@@ -358,23 +358,6 @@ test("a phone's line to a home that is away is closed home-away, before and duri
 // The hosts door: a socket that never authenticates expires, in every runtime
 // ---------------------------------------------------------------------------
 
-const manualTimers = () => {
-  let time = 0
-  const pending: Array<{ callback: () => void; due: number }> = []
-  const timers: Timers = {
-    setTimeout: (callback, ms) => { const entry = { callback, due: time + ms }; pending.push(entry); return entry },
-    clearTimeout: (handle) => { const index = pending.indexOf(handle as (typeof pending)[number]); if (index !== -1) pending.splice(index, 1) },
-  }
-  return {
-    timers,
-    armed: () => pending.length,
-    advance: (ms: number) => {
-      time += ms
-      for (const entry of pending.filter((entry) => entry.due <= time)) { pending.splice(pending.indexOf(entry), 1); entry.callback() }
-    },
-  }
-}
-
 const homeSocket = () => {
   const closes: Array<{ code?: number; reason?: string }> = []
   const sent: string[] = []
@@ -385,15 +368,15 @@ const homeSocket = () => {
   return { socket, closes, sent }
 }
 
-test("the relay core expires an unauthenticated socket at the grace, so the Worker's door expires one like the Bun relay's", () => {
-  const clock = manualTimers()
-  const core = createRelayCore({ timers: clock.timers })
+test("the relay core expires an unauthenticated socket at the grace, so the Worker's door expires one like the Bun relay's", async () => {
+  const clock = testClock()
+  const core = createRelayCore({ now: clock.now, timers: clock.timers })
   const silent = homeSocket()
   const session = core.homeOpened(silent.socket)
-  expect(clock.armed()).toBe(1)
-  clock.advance(RELAY_AUTH_GRACE_MS - 1)
+  expect(clock.pending()).toEqual([RELAY_AUTH_GRACE_MS])
+  await clock.advance(RELAY_AUTH_GRACE_MS - 1)
   expect(silent.closes).toEqual([])
-  clock.advance(1)
+  await clock.advance(1)
   expect(silent.closes).toEqual([{ code: 4401, reason: "auth first" }])
   expect(session.authenticated).toBe(false)
   expect(clock.armed()).toBe(0)
@@ -402,7 +385,7 @@ test("the relay core expires an unauthenticated socket at the grace, so the Work
   const brief = homeSocket()
   core.homeOpened(brief.socket).closed()
   expect(clock.armed()).toBe(0)
-  clock.advance(RELAY_AUTH_GRACE_MS)
+  await clock.advance(RELAY_AUTH_GRACE_MS)
   expect(brief.closes).toEqual([])
   core.stop()
 })
