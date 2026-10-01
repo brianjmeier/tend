@@ -192,6 +192,8 @@ export const sessionsOf = <D, L extends string>(memory: Memory<D, L>): [L, Sessi
 export const currentSession = <D, L extends string>(memory: Memory<D, L>): Session | null =>
   sessionsOf(memory).map(([, session]) => session).sort((a, b) => Number(b.running) - Number(a.running) || b.lastActiveAt - a.lastActiveAt)[0] ?? null
 export const isBusy = <D, L extends string>(memory: Memory<D, L>) => sessionsOf(memory).some(([, session]) => isRunning(session))
+/** Busy only with turns already told to end — a Stop whose abort is still landing, a report's last words. */
+export const isStopping = <D, L extends string>(memory: Memory<D, L>) => isBusy(memory) && sessionsOf(memory).filter(([, session]) => isRunning(session)).every(([, session]) => session.reported === true)
 /** The memory as one lane reads it: a press for another lane is no press here. */
 export const asReadBy = <D, L extends string>(memory: Memory<D, L>, lane: L): Memory<D, L> =>
   memory.pressedFor === null || memory.pressedFor === lane ? memory : { ...memory, pressed: false }

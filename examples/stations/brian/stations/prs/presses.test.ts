@@ -410,6 +410,21 @@ describe("the presses that touch no worker", () => {
 		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3462") }]);
 	});
 
+	test("a press while the abort is still landing is answered, not swallowed: the PR is still stopping, and once the turn ends the press goes through", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await tend.press.fix(3462);
+		await tend.tick();
+		await tend.press.stop(3462);
+		tend.worker("sess-1", "running");
+		await tend.tick();
+		await expect(tend.press.fix(3462)).rejects.toThrow("#3462 is still stopping");
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.press.fix(3462);
+		await tend.tick();
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3462") }]);
+	});
+
 	test("Stop is no failure when the abort lands late: the turn that ends a tick afterwards is the rest Stop asked for", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await tend.press.fix(3462);

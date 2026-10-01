@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane, roster.
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { STALLED_WITHOUT_A_WORD, asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStopping, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "./rules"
 
@@ -360,6 +360,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
       await write(key, { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null })
       return io.workers.send(toWake, words)
     }
+    if (isStopping(memory)) throw new Error(`${source.label(key)} is still stopping. Try again once its worker's turn ends.`)
     if (isBusy(memory) || memory.pending) return
     const next = presses.press(memory, laneName, words, undoes)
     if (!subject) throw new Error(`${source.label(key)} is no longer on the board. Refresh and try again.`)
