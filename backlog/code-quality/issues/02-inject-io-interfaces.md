@@ -275,20 +275,11 @@ All four become the protocol `TestClock`; the others re-export or go.
 - [ ] Behaviour unchanged. Each step lands tests first (`bun run test`,
       `bun run check-deps`, `bun run check-types` green).
 
-## Open questions for Brian
+## Decisions (Brian, 2026-10-01)
 
-- **Station clock:** should the station SDK give station code a clock (for
-  example `ctx.clock`, catalogued in the SDK so humans and agents get the same
-  one), or should each station's `tend.station.ts` construct `realClock` and
-  pass it down? The first changes the authoring surface; the second keeps the
-  rule local but repeats a root in every station.
-- **Filesystem:** inject a `Files` port across the daemon (106 modules), or
-  accept real temp directories as the test IO boundary and inject only clock,
-  spawn, fetch and env? The real-temp-dir tests are deterministic. They're slow
-  rather than flaky.
-- **Time-shift run:** keep the offset-preload run (used for this audit) as an
-  occasional audit tool, or drop it once the gate holds? It patches `Date`
-  globally, which is the very technique this ticket bans inside tests.
+- **Station clock:** the station SDK gives station code a clock, `ctx.clock`. It is catalogued so people and agents get the same seam, and station tests pass a controlled one through it.
+- **Filesystem:** real temporary directories stay the test boundary for fs. Clock, spawn, fetch and env are injected; there is no `Files` interface across the daemon.
+- **Time-shift run:** dropped. It patches `Date` globally, which this ticket bans; the `check-clock` gate prevents the problem at the source.
 
 ## Comments
 
