@@ -41,13 +41,13 @@ menu group and ungroup; a double-click inside a group selects the member.
 
 ## Acceptance criteria
 
-- [ ] (Option 1) `group` decodes and refuses a non-string or an empty value. Proof: a `board-geometry` test
+- [x] (Option 1) `group` decodes and refuses a non-string or an empty value. Proof: a `board-geometry` test
   and a `session-boards` test.
-- [ ] (Option 1) Clicking a member selects every member; a double-click selects only the member. Proof:
+- [x] (Option 1) Clicking a member selects every member; a double-click selects only the member. Proof:
   `pen.test.ts`.
-- [ ] (Option 1) ⌘G and ⌘⇧G are one patch and one undo each. Proof: `history.test.ts`.
-- [ ] (Option 1) Agents' board reads show the grouping. Proof: `board-delta.test.ts`.
-- [ ] Visual proof: a [BD-02](02-board-proof-script.md) scenario video and screenshots: desk and iPad, grouping two boxes and an arrow and moving them as one.
+- [x] (Option 1) ⌘G and ⌘⇧G are one patch and one undo each. Proof: `history.test.ts`.
+- [x] (Option 1) Agents' board reads show the grouping. Proof: `board-delta.test.ts`.
+- [x] Visual proof: a [BD-02](02-board-proof-script.md) scenario video and screenshots: desk and iPad, grouping two boxes and an arrow and moving them as one. Proof: [BD-22 evidence](../evidence/BD-22/README.md), `--scenario groups`.
 
 ## Scope and non-goals
 
@@ -59,10 +59,20 @@ No nested groups; groups carry no name and no meaning.
 
 ## Defaults taken
 
-None: this waits for Brian's answer.
+Option 1, stored groups (Brian, 2026-09-30). Grouping and ungrouping are plain
+`set` ops on each member's `group` field, so one patch is one undo; `group: null`
+ungroups, the way a `set` back to a default removes a line end. ⌘G does nothing
+for fewer than two shapes or shapes that already share one group; ⌘⇧G takes
+apart every group the selection touches. A duplicated group is a fresh group of
+its copies, and a lone copy of a member is in none. The selection island is the
+menu that offers Group and Ungroup, since the board has no shape context menu,
+and a marquee touching one member takes the whole group. The eraser still takes
+only the shape it crosses.
 
 ## Comments
 
 2026-09-23 — Filed from the 2026-09-23 board audit (see the spec's Evidence section).
 
 2026-09-23 — Brian decided: **a frame, not a group** (option 2). ⌘G draws a rectangle behind the selection, and nothing new is stored.
+
+2026-09-30 — Brian reversed the 2026-09-23 ruling: stored groups (option 1).

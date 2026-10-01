@@ -399,6 +399,16 @@ grow accepted native syntax. A diagram type without a truthful native converter
 must return a specific refusal and leave the board unchanged until its converter
 ships.
 
+## 2026-09-30 — Brian: BD-22 stored groups
+
+The board stores groups (option 1 of [BD-22](board/issues/22-groups.md)),
+reconfirmed 2026-10-01 ("build groups right away"). This reverses the
+2026-09-23 "BD-22: a frame, not a group" ruling. Each shape may carry one flat
+`group` id: no nesting, no name, and no meaning to Tend. Clicking a member
+selects the group, members move, duplicate and delete together, a double-click
+selects only the member, and ⌘G / ⌘⇧G group and ungroup in one patch and one
+undo. Agents group with the same `set` ops.
+
 ## Historical readiness notes carried from 242d0cac4
 
 2026-09-23 — Brian's rulings for autonomous delivery:

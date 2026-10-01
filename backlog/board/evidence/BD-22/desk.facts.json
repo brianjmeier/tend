@@ -1,0 +1,64 @@
+{
+  "profile": "desk",
+  "ok": true,
+  "facts": {
+    "selected by the band": [
+      "intake",
+      "rank",
+      "a1"
+    ],
+    "selected by one press on intake": [
+      "intake",
+      "rank",
+      "a1"
+    ],
+    "intake before and after the drag": [
+      {
+        "x": 40,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      },
+      {
+        "x": 40,
+        "y": 410,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      }
+    ],
+    "rank before and after the drag": [
+      {
+        "x": 300,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      },
+      {
+        "x": 300,
+        "y": 410,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      }
+    ],
+    "selected by a double press on intake": [
+      "intake"
+    ],
+    "selected by a press on intake after the second ⌘Z": [
+      "intake"
+    ]
+  },
+  "failures": [],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-band-picks-three.png",
+    "desk--02-grouped.png",
+    "desk--03-press-picks-group.png",
+    "desk--04-group-moved-as-one.png",
+    "desk--05-double-press-picks-member.png",
+    "desk--06-undone-to-ungrouped.png"
+  ]
+}

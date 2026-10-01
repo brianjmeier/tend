@@ -1,0 +1,60 @@
+{
+  "profile": "ipad-port",
+  "ok": true,
+  "facts": {
+    "selected by the band": [
+      "intake",
+      "rank",
+      "a1"
+    ],
+    "selected by one press on intake": [
+      "intake",
+      "rank",
+      "a1"
+    ],
+    "intake before and after the drag": [
+      {
+        "x": 40,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      },
+      {
+        "x": 40,
+        "y": 435.83892822265625,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      }
+    ],
+    "rank before and after the drag": [
+      {
+        "x": 300,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      },
+      {
+        "x": 300,
+        "y": 435.83892822265625,
+        "w": 160,
+        "h": 56,
+        "selected": "true"
+      }
+    ],
+    "selected by a double press on intake": [
+      "intake"
+    ]
+  },
+  "failures": [],
+  "video": "ipad-port.webm",
+  "shots": [
+    "ipad-port--01-band-picks-three.png",
+    "ipad-port--02-grouped.png",
+    "ipad-port--03-press-picks-group.png",
+    "ipad-port--04-group-moved-as-one.png",
+    "ipad-port--05-double-press-picks-member.png"
+  ]
+}

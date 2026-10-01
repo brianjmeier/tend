@@ -16,6 +16,7 @@ import { installPointerMarkerInPage, installPointerWitnessInPage, summarizePoint
 import { fingerOf, type TouchEventType, type TouchPoint } from "./board-proof/proof"
 import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage, type FrameSource } from "./board-proof/timing"
 import dragCost from "./board-scenarios/drag-cost"
+import groups from "./board-scenarios/groups"
 import hitAreas from "./board-scenarios/hit-areas"
 import letterKey from "./board-scenarios/letter-key"
 import moveDrag from "./board-scenarios/move-drag"
@@ -403,5 +404,6 @@ describe("a scenario file", () => {
     expect(scenarioOf("move-drag", { default: moveDrag })).toMatchObject({ name: "move-drag", profiles: ["desk", "ipad-land", "ipad-port"] })
     expect(scenarioOf("arrow-ends", { default: arrowEnds })).toMatchObject({ name: "arrow-ends", profiles: ["desk", "ipad-land", "ipad-port"] })
     expect(scenarioOf("snap-align", { default: snapAlign })).toMatchObject({ name: "snap-align", profiles: ["desk", "ipad-land", "ipad-port"] })
+    expect(scenarioOf("groups", { default: groups })).toMatchObject({ name: "groups", profiles: ["desk", "ipad-land", "ipad-port"] })
   })
 })
