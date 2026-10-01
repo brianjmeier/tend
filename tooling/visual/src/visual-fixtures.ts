@@ -38,7 +38,7 @@ import type {
   DeskReveal,
 } from "../../../examples/stations/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
-import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp } from "../../../examples/stations/brian/stations/day/presentation"
+import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp, type DrawnNeed as DayNeed, type DrawnNeedGroup as DayNeedGroup, type DrawnNeedStation as DayNeedStation, type DrawnNight as DayNight, type DrawnTonight as DayTonight, type Hop as DayHop } from "../../../examples/stations/brian/stations/day/presentation"
 import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import type { Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
@@ -1999,7 +1999,7 @@ const backlogStations: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-group-resized · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks · day-wrap-up · day-wrapped · day-wrap-skipped · day-wrap-up-default · day-log · day-log-sunday · day-afk · day-afk-back · day-proposed · day-proposed-filing · day-proposed-agreed); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-group-resized · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks · day-wrap-up · day-wrapped · day-wrap-skipped · day-wrap-up-default · day-log · day-log-sunday · day-afk · day-afk-back · day-proposed · day-proposed-filing · day-proposed-agreed · day-needs · day-night); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/stations/brian/stations/day/tend.view.tsx as `brian-day`). The
    draw is the one the station will publish once the projection lands: the
@@ -2406,6 +2406,83 @@ const dayAfkPlanned: DayDrawLike = {
   })], []),
   afk: "on",
   doubled: { ...DAY_DOUBLED, title: "Coffee break", fromLabel: "14:00", span: { start: dayAt("14:00"), end: dayAt("14:35") }, headline: "AFK on since 14:00 · Back ends it" },
+}
+/* Needs you (the needs-you rulings): the morning at 10:12 with one list grouped by station — the new rows leading each group, then where someone is blocked — each row its lead, ↗ to the agent on it and Talk to Day last. */
+const NEED_STATIONS: Readonly<Record<"day" | "workers" | "prs" | "backlog", DayNeedStation>> = {
+  day: { id: "day", title: "Day", icon: "sun" },
+  workers: { id: "workers", title: "Workers", icon: "users" },
+  prs: { id: "prs", title: "Pull Requests", icon: "git" },
+  backlog: { id: "backlog", title: "Backlog", icon: "list" },
+}
+const talkToDay = (compose: string): DayHop => ({ label: "Talk to Day", to: { kind: "day" }, compose })
+const talkTo = (label: string, sessionId: string): DayHop => ({ label, to: { kind: "session", sessionId }, compose: "" })
+const dayNeed = (station: DayNeedStation, id: string, title: string, word: string, headline: string, ago: string, over: Partial<DayNeed> = {}): DayNeed => ({
+  id, station, title, word, headline, age: ago, at: dayAt("10:12"), isNew: false, isBlocked: false, target: "", lead: null, menu: [],
+  hop: { lead: talkToDay(`About "${title}" on ${station.title}: `), others: [] }, canDismiss: false, canSnooze: true, severity: "needs",
+  ...over,
+})
+const needGroup = (rows: readonly DayNeed[]): DayNeedGroup => ({ station: rows[0]!.station, rows, newCount: rows.filter((row) => row.isNew).length })
+const DAY_NEED_GROUPS: readonly DayNeedGroup[] = [
+  needGroup([
+    dayNeed(NEED_STATIONS.workers, "worker:focus", "Prototype the focus-group view", "Needs you", "Asks: group the list by station or by project?", "4m", {
+      isNew: true, isBlocked: true, hop: { lead: talkTo("Talk to the worker", "day-THE-4402"), others: [talkToDay("About \"Prototype the focus-group view\" on Workers: ")] },
+    }),
+    dayNeed(NEED_STATIONS.workers, "worker:intake", "Untangle the intake flow", "Needs you", "Held: Rename the public field on the decoder?", "39m", {
+      isBlocked: true, hop: { lead: talkTo("Talk to the worker", "day-THE-4398"), others: [talkTo("Talk to the double", "double-4398"), talkToDay("About \"Untangle the intake flow\" on Workers: ")] },
+    }),
+    dayNeed(NEED_STATIONS.workers, "tidy:3", "Workers holds 3 tidy rows", "Stop · archive", "Confirm or dismiss each on Workers' page", "12m"),
+  ]),
+  needGroup([
+    dayNeed(NEED_STATIONS.prs, "land:b-5172", "#5172 · fix(gc): portfolio matter import tolerates empty counsel rows", "Held", "#5172 CI · failing", "8m", {
+      isNew: true, target: "b-5172", menu: [{ label: "Clear", action: "clearLand" }], hop: { lead: talkTo("Talk to the held-reply worker", "held-5172"), others: [{ label: "Open #5172 on Pull Requests", to: { kind: "desk", context: "prs", desk: "5172" }, compose: "" }, talkToDay("Land \"#5172\" stopped: CI · failing. ")] },
+    }),
+    dayNeed(NEED_STATIONS.prs, "pr-closed:5166", "#5166 · feat(pl): bellwether cohort view reads the MDL pipeline snapshot", "Closed", "Closed without merging", "1h", { canDismiss: true }),
+  ]),
+  needGroup([
+    dayNeed(NEED_STATIONS.backlog, "spec-waits:THE-4410", "THE-4410 · Wire the cut into the day", "Waits on your reply", "Backlog's spec conversation", "6m", {
+      isNew: true, isBlocked: true, hop: { lead: talkTo("Talk to the spec conversation", "spec-4410"), others: [talkToDay("About \"THE-4410 · Wire the cut into the day\" on Backlog: ")] },
+    }),
+  ]),
+  needGroup([
+    dayNeed(NEED_STATIONS.day, "proposal:afternoon", "Review the intake rules", "Block proposed", "14:00 – 15:00 · Fits before Wrap up.", "2m", {
+      target: "afternoon", lead: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }],
+    }),
+  ]),
+]
+const DAY_NEEDS: NonNullable<DayDrawLike["needsYou"]> = {
+  total: DAY_NEED_GROUPS.reduce((count, group) => count + group.rows.length, 0),
+  newCount: DAY_NEED_GROUPS.reduce((count, group) => count + group.newCount, 0),
+  groups: DAY_NEED_GROUPS,
+}
+const dayNeeds: DayDrawLike = { ...dayMorning, needsYou: DAY_NEEDS, assistant: { isWired: true, proposals: [] } }
+/* Night (slice 8): 21:40, the rail on Night until 07:00 — the moon on the station — Tonight listing what Brian pressed for the night, each by its state word; Good night waits while Night is on; what holds a Tonight item back is a quiet Needs you row. */
+const REMOVE_FROM_TONIGHT = { label: "Remove from Tonight", action: "untonight" }
+const STARTED_TONIGHT = { ...REMOVE_FROM_TONIGHT, reason: "It started tonight; its worker keeps running." }
+const tonight = (id: string, title: string, state: DayTonight["state"], headline: string, over: Partial<DayTonight> = {}): DayTonight => ({ id, title, state, headline, headlineTone: "none", menu: [STARTED_TONIGHT], ...over })
+const DAY_NIGHT: DayNight = {
+  mode: "night",
+  untilLabel: "07:00",
+  subtitle: "Night until 07:00 · 2 running",
+  rows: [
+    tonight("block:b-4410", "Wire the cut into the day", "working", "Running · since 21:02"),
+    tonight("later:l-retry", "Split the retry ladder", "working", "Running · since 21:04"),
+    tonight("block:THE-4405", "Decode the board stream", "needs", "Held · keep the v1 decoder behind a flag?", { headlineTone: "warn" }),
+    tonight("later:l-4266", "Retire Planner", "resting", "Waiting · not specced: Backlog holds no spec for THE-4266", { headlineTone: "warn", menu: [{ label: "Run tonight anyway", action: "tonightAnyway" }, REMOVE_FROM_TONIGHT] }),
+    tonight("block:b-notes", "Tidy the intake notes", "settled", "Done · #3312 opened"),
+  ],
+  goodNight: { action: "night", label: "Good night", icon: "moon", reason: "Night is on until 07:00; Day or Back ends it." },
+}
+const dayNight: DayDrawLike = {
+  ...dayWrapped,
+  day: { ...dayWrapped.day, now: dayAt("21:40"), nowLabel: "21:40" },
+  corner: NO_DAY_CORNER,
+  night: DAY_NIGHT,
+  needsYou: {
+    total: 1, newCount: 1,
+    groups: [needGroup([dayNeed(NEED_STATIONS.workers, "worker:decoder", "Decode the board stream", "Held", "Asks: keep the v1 decoder behind a flag?", "18m", {
+      isNew: true, isBlocked: true, isQuiet: true, hop: { lead: talkTo("Talk to the worker", "day-THE-4405"), others: [talkToDay("About \"Decode the board stream\" on Workers: ")] },
+    })])],
+  },
 }
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
@@ -3198,6 +3275,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-afk": ready(dayStationsOf(dayAfk), "light", s2Pins),
   "day-catch-up": ready(dayStationsOf(dayCatchUp), "light", s2Pins),
   "day-catch-up-dark": ready(dayStationsOf(dayCatchUp), "dark", s2Pins),
+  "day-needs": ready(dayStationsOf(dayNeeds), "light", s2Pins),
+  "day-needs-dark": ready(dayStationsOf(dayNeeds), "dark", s2Pins),
+  "day-night": ready(dayStationsOf(dayNight), "light", s2Pins),
+  "day-night-dark": ready(dayStationsOf(dayNight), "dark", s2Pins),
   "day-afk-dark": ready(dayStationsOf(dayAfk), "dark", s2Pins),
   "day-afk-planned": ready(dayStationsOf(dayAfkPlanned), "light", s2Pins),
   "day-afk-planned-dark": ready(dayStationsOf(dayAfkPlanned), "dark", s2Pins),
@@ -3595,7 +3676,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark", "day-needs", "day-needs-dark", "day-night", "day-night-dark"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-afk-planned": dayClientOptions,
   "day-afk-planned-dark": dayClientOptions,

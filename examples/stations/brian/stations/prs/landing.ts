@@ -1,6 +1,6 @@
-// landing.ts — a land Brian asked for: the PRs it lands, bottom first, kept on disk; where each stands now, read off GitHub's facts and what the land already did; and how the land ends by itself — Landed, or Held with the reason — kept with its merged PRs until Brian clears it. Only a land request opens one: nothing here merges on its own. Imports memory, published, rules, lanes, view, lib/pr-items.
+// landing.ts — a land Brian asked for: the PRs it lands, bottom first, kept on disk; where each stands now, read off GitHub's facts and what the land already did; and how the land ends by itself — Landed, or Held with the reason — kept with its merged PRs until Brian clears it. Only a land request opens one: nothing here merges on its own. Imports memory, published, rules, lanes, view, lib/pr-items-shape.
 
-import { isPrSession, type PrLand, type PrSession } from "./lib/pr-items"
+import { isPrSession, type PrLand, type PrSession } from "./lib/pr-items-shape"
 import { stackOrder } from "./lanes"
 import type { PullRequest } from "./memory"
 import { sessionsPublishedOf } from "./published"

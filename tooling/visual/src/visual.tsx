@@ -437,11 +437,12 @@ if (carryVerb in CARRIED_BY_UI) {
    menu behind it stands open for the camera;
    `ui=edit-proposal:<id>` presses Edit behind a proposed north's ⋯, so its
    line stands open in place (A2a);
-   `ui=more:header` presses Day's own ⋯ in the header (A6),
+   `ui=more:header` presses the station's one ⋯ in the header, Day's
+   entries in it (A6, q41),
    `ui=more:wrap-up` the Wrap up band's ⋯ (A9), `ui=more:doubled` the AFK
    band's ⋯ (A13), and
    `ui=day-settings` presses Settings behind it, so the sheet stands open. */
-const DAY_MORES: Readonly<Record<string, string>> = { header: 'button[aria-label="More on Day"]', "wrap-up": '[data-wrap-up] button[aria-label="More"]', doubled: '[data-doubled] button[aria-label="More"]' }
+const DAY_MORES: Readonly<Record<string, string>> = { header: 'button[aria-label="Context menu"]', "wrap-up": '[data-wrap-up] button[aria-label="More"]', doubled: '[data-doubled] button[aria-label="More"]' }
 const isDaySettings = ui === "day-settings"
 /* The shared StationSettings sheet on the authored Workers page. */
 if (ui === "workers-settings") {
