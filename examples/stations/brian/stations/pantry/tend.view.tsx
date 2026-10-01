@@ -1,28 +1,39 @@
-import { useState } from "react";
-import { Banner, Chip, EmptyState, Plate, Press, type RegionProps, Tip } from "tend/kit";
+import { useMemo } from "react";
+import { Banner, Chip, controlKey, EmptyState, Plate, Press, type Projection, type RegionProps, Tip, useIntents } from "tend/kit";
 
-import { NOT_YET_DRAWN, stateTone, type DrawnInstance, type PantryDraw } from "./view";
+import { NOT_YET_DRAWN, stateTone, type DrawnInstance, type DrawnLease, type PantryDraw, type Stray } from "./view";
 
 export { present } from "./presentation";
 
 const short = (id: string): string => id.slice(0, 8);
 
+type LeaseRow = DrawnLease & { readonly isReleasing: boolean };
+type StrayRow = Stray & { readonly isStopping: boolean };
+
+/** Release: the lease shows releasing at once, until the daemon draws it gone. */
+const releasing = (input: object): Projection<LeaseRow> => ({
+	subject: (input as { lease: string }).lease,
+	project: (row) => ({ ...row, isReleasing: true }),
+	isSettled: (row) => row === undefined,
+});
+
+/** Stop: the stray shows stopping at once, until nothing of it runs. */
+const stopping = (input: object): Projection<StrayRow> => ({
+	subject: (input as { project: string }).project,
+	project: (row) => ({ ...row, isStopping: true }),
+	isSettled: (row) => row === undefined || row.running === 0,
+});
+
 /** One row per database: its state, its schema, who holds it; strays below with Stop. */
 export default function PantryView({ draw, dispatch }: RegionProps<PantryDraw>) {
-	const [busy, setBusy] = useState<string | null>(null);
-	const [failure, setFailure] = useState<string | null>(null);
-	const press = async (name: "stopStray" | "releaseLease", input: Record<string, string>, key: string) => {
-		setBusy(key);
-		setFailure(null);
-		try {
-			await dispatch(name, input);
-		} catch (refused) {
-			setFailure(refused instanceof Error ? refused.message : String(refused));
-		} finally {
-			setBusy(null);
-		}
-	};
-	const { instances, queue, strays, events, max, strayError } = draw ?? NOT_YET_DRAWN;
+	const drawn = draw ?? NOT_YET_DRAWN;
+	const leaseRows = useMemo(() => drawn.instances.flatMap((instance) => instance.leases.map((lease) => ({ ...lease, isReleasing: false }))), [drawn.instances]);
+	const strayRows = useMemo(() => drawn.strays.map((stray) => ({ ...stray, isStopping: false })), [drawn.strays]);
+	const leases = useIntents({ identity: "pantry:leases", rows: leaseRows, keyOf: (row) => row.id, dispatch, projectionOf: (_action, input) => releasing(input) });
+	const strays = useIntents({ identity: "pantry:strays", rows: strayRows, keyOf: (row) => row.project, dispatch, projectionOf: (_action, input) => stopping(input) });
+	const leaseOf = (id: string): LeaseRow | undefined => leases.rows.find((row) => row.id === id);
+	const failure = [...leaseRows.map((row) => leases.controls.state(controlKey("releaseLease", row.id)).failure), ...strayRows.map((row) => strays.controls.state(controlKey("stopStray", row.project)).failure)].find((each) => each !== undefined) ?? null;
+	const { instances, queue, events, max, strayError } = drawn;
 	const running = instances.filter((instance) => instance.state === "starting" || instance.state === "ready").length;
 	const row = (instance: DrawnInstance) => (
 		<div key={instance.id} className="flex flex-col gap-1 px-2 py-1">
@@ -34,16 +45,20 @@ export default function PantryView({ draw, dispatch }: RegionProps<PantryDraw>) 
 				{instance.apiUrl === undefined ? null : <span className="text-muted text-note truncate">{instance.apiUrl}</span>}
 				{instance.error === undefined ? null : <Tip text={instance.error}><span className="text-red text-note truncate">{instance.error}</span></Tip>}
 			</div>
-			{instance.leases.map((lease) => (
-				<div key={lease.id} className="flex items-center gap-2 pl-4 text-note">
-					<Tip text={`${lease.station} · ${lease.holder}`}><Chip mono>{short(lease.holder)}</Chip></Tip>
-					<span className="text-muted">since {lease.since.slice(11, 16)}{lease.configured ? "" : " · configuring"}</span>
-					<span className="flex-1" />
-					<Press kind="quiet" size="sm" icon="x" disabled={busy !== null} onClick={() => { void press("releaseLease", { lease: lease.id }, lease.id); }}>
-						{busy === lease.id ? "Working…" : "Release"}
-					</Press>
-				</div>
-			))}
+			{instance.leases.map((drawnLease) => {
+				const lease = leaseOf(drawnLease.id) ?? { ...drawnLease, isReleasing: false };
+				const key = controlKey("releaseLease", lease.id);
+				return (
+					<div key={lease.id} className="flex items-center gap-2 pl-4 text-note">
+						<Tip text={`${lease.station} · ${lease.holder}`}><Chip mono>{short(lease.holder)}</Chip></Tip>
+						<span className="text-muted">since {lease.since.slice(11, 16)}{lease.isReleasing ? " · releasing" : lease.configured ? "" : " · configuring"}</span>
+						<span className="flex-1" />
+						<Press kind="quiet" size="sm" icon="x" busy={leases.controls.state(key).busy === true} onClick={() => leases.controls.run(key, "releaseLease", { lease: lease.id })}>
+							Release
+						</Press>
+					</div>
+				);
+			})}
 		</div>
 	);
 	return (
@@ -70,19 +85,22 @@ export default function PantryView({ draw, dispatch }: RegionProps<PantryDraw>) 
 				</div>
 			)}
 			{strayError === undefined ? null : <Banner tone="warn">{strayError}</Banner>}
-			{strays.length === 0 ? null : (
+			{strays.rows.length === 0 ? null : (
 				<div>
-					<Plate label="Stacks Pantry did not start" count={strays.length} />
-					{strays.map((stray) => (
-						<div key={stray.project} className="flex items-center gap-2 px-2 py-1">
-							<Chip mono>{stray.project}</Chip>
-							<span className="text-muted text-note">{stray.running} of {stray.containers} containers running</span>
-							<span className="flex-1" />
-							<Press kind="quiet" size="sm" icon="square" disabled={busy !== null || stray.running === 0} onClick={() => { void press("stopStray", { project: stray.project }, stray.project); }}>
-								{busy === stray.project ? "Working…" : "Stop"}
-							</Press>
-						</div>
-					))}
+					<Plate label="Stacks Pantry did not start" count={strays.rows.length} />
+					{strays.rows.map((stray) => {
+						const key = controlKey("stopStray", stray.project);
+						return (
+							<div key={stray.project} className="flex items-center gap-2 px-2 py-1">
+								<Chip mono>{stray.project}</Chip>
+								<span className="text-muted text-note">{stray.isStopping ? "stopping" : `${stray.running} of ${stray.containers} containers running`}</span>
+								<span className="flex-1" />
+								<Press kind="quiet" size="sm" icon="square" busy={strays.controls.state(key).busy === true} disabled={stray.running === 0} onClick={() => strays.controls.run(key, "stopStray", { project: stray.project })}>
+									Stop
+								</Press>
+							</div>
+						);
+					})}
 				</div>
 			)}
 			{events.length === 0 ? null : (
