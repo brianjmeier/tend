@@ -74,6 +74,7 @@ describe("the alpha aliases", () => {
     expect(stationToolNameFor("contexts.source")).toBe("stations.source")
     expect(stationToolNameFor("contexts.history")).toBe("stations.history")
     expect(stationToolNameFor("contexts.unknown")).toBe("contexts.unknown")
+    expect(stationToolNameFor("contexts.start")).toBe("contexts.start")
     expect(stationToolNameFor("stations.load")).toBe("stations.load")
   })
 

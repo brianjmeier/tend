@@ -50,3 +50,12 @@ perform it from a speculative PR. Brian has authorized prompt forced updates
 and a backup-backed installation in the current session.
 
 2026-09-30 — The code side is ready (ADR 2026-09-30). This ticket stays Brian's: moving `~/.config/tend/contexts`, mirroring `examples/stations/brian` into ai-sharing (written stations must adopt the renamed data shapes), and installing the build.
+
+2026-09-30 — Two facts from the #447 review for the install order. The live
+setup's `lib/babysit.ts` (`openedBy`, and the withdraw check near line 204)
+reads a request's sender as `{ kind: "context", contextId }`; under the
+rename build it never matches and the babysit queue stalls without an error.
+`examples/stations/brian` already reads `{ kind: "station", stationId }`.
+And the boot-time layout migration has no inverse, so the pre-install backup
+of the whole state directory (host and remote) is the only way back to an
+older alpha.

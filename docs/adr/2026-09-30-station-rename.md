@@ -34,7 +34,13 @@ Old data is migrated once, where it is opened:
   the composed native trees. A step that finds two different records under
   the old and the new name refuses by name and moves nothing; an
   interrupted pass resumes, and a finished one leaves a marker so later
-  boots skip it.
+  boots skip it. It has no inverse: an older alpha booted on this
+  directory finds no pins, no change logs and no owned stations under the
+  names it reads, even beside a restored schema 8 document. Going back is
+  restoring the whole state directory from the backup taken before the
+  install (ST-32), on host and remote alike; a remote's own copy matters
+  because an older Mac hands it `--contexts-directory <state>/contexts`, which
+  it accepts as the alias and finds empty.
 - **Readers that stay tolerant** are the ones the daemon cannot migrate:
   the initial-sources receipt (the shell's), the renderer's stored board
   preferences and pending New-station attempts (the browser's), and
@@ -63,7 +69,8 @@ Two formats keep the pre-rename spelling on purpose:
 
 Authored code keeps working for one alpha through deprecated aliases:
 `defineContext`, `ContextConfig`, `ContextProps`, `tend.contexts`, the
-`contexts.*` tool names, `access: "context"`, a `tend.context.ts` entry,
+`contexts.load`, `contexts.source` and `contexts.history` tool names (kept
+from the SDK rename of 2026-09-21), `access: "context"`, a `tend.context.ts` entry,
 the kit's `useContextView`, the settings key, the daemon's
 `--contexts-directory` flag and the CLI's `--context` option. ST-34 removes
 them once the installed setup has moved (ST-32).
@@ -75,6 +82,16 @@ them once the installed setup has moved (ST-32).
   a ref's `target.station` and a card's `station` slot. Written stations
   must adopt them when they are mirrored, and `examples/stations/brian` is
   that mirror.
+- `contexts.start`, `contexts.programs` and `contexts.configure` are
+  renamed with no alias (`stations.start`, `stations.programs`,
+  `stations.configureDefaults`). Only the person's client calls them, and
+  it ships in the same build as its daemon; a client from before the rename
+  already fails earlier, on the snapshot's `stations` key.
+- The installed setup's stations read a request's sender as
+  `{ kind: "context", contextId }` (Brian's `lib/babysit.ts` `openedBy`).
+  Against this build those checks never match and nothing reports it: the
+  babysit queue stalls. `examples/stations/brian` already reads the new
+  shape, so the mirror lands before or with the install (ST-32).
 - The host and a remote daemon speak the same build, and the provisioner
   replaces an older remote before it serves. A remote still running a
   pre-rename build is replaced rather than spoken to across the rename.

@@ -378,7 +378,6 @@ const STATION_PROCEDURE_NAMES: Readonly<Record<string, string>> = {
   "contexts.load": "stations.load",
   "contexts.source": "stations.source",
   "contexts.history": "stations.history",
-  "contexts.models": "stations.models",
   "context-source-replacement": "station-source-replacement",
 }
 

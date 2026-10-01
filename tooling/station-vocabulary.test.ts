@@ -53,24 +53,34 @@ defineContext ContextConfig ContextProps useContextView context_order contextOrd
 settings_tolerate_and_shed_the_legacy_context_order
 `.split(/\s+/).filter(Boolean))
 
-/** Lines whose bare word is another sense, a legacy literal or an alias. */
-const LINES = new RegExp([
+/** Phrases that are another sense, a legacy literal or an alias. Each one
+ *  places only the `context` it spells; the rest of its line is still read. */
+const PHRASES = new RegExp([
   "context window", "context-window", "model'?s context", "model context", "\\bcontext (percentage|reading|limit|length|size|fill|usage)",
   "React context", "\\.Provider\\b", "context menu", "Context menu", "context-menu", "Context actions",
-  "execution context", "[Dd]iagnostic", "trace context", "traceparent", "secure context", "SECURE context",
-  "statusCheckRollup", "StatusContext", "__typename", "context: \"deploy", "context state \\}",
-  "tauri::", "std::task", "\\bPoll\\b", "from_waker", "cx: &mut Context", "--no-context-files",
+  "execution context", "trace context", "secure context", "SECURE context",
+  "StatusContext", "__typename", "context: \"deploy", "context state \\}",
+  "tauri::", "cx: &mut Context", "--no-context-files",
   "portable context", "the program rewrites its context", "the context carries the two facts", "context\\.resume", "context\\?: \\{ readonly resume",
-  "context: \\{ readonly commandId", "RESERVED_CHIPS", "printFactsOf", "reserved (id )?`context`", "id: \"context\"", "label: \"context\"",
+  "context: \\{ readonly commandId", "printFactsOf", "reserved (id )?`context`", "id: \"context\"", "label: \"context\"",
   "\"context \\d", "\\bcontext \\d", "glance's context",
   "\"hunk\" \\| \"context\"", "return \"context\"", "context: \"text-muted\"", ": \"context\"$",
     "tend-context-transfer-v1", "contexts-unavailable", "ContextsUnavailable", "The contexts directory is unavailable",
   "contexts\\.\\*", "\\^contexts\\\\\\.", "access: \"context\"", "\"context\" \\| \"user\"", "\"context\", or \"user\"", "context: true,",
   "contextsDirectory", "--contexts-directory", "--context\\b", "config/tend/contexts", "tend\\.context\\.ts", "context-builder",
-  "contexts: stations", "TendNonToolKey", "spelled === \"context\"",
-  "traceCorrelation", "Compact the context", "compacted context", "compaction", "prior context", "label \"context\" is printed", "Context [\\d,]+ tokens", "`Context \\$\\{choice",
+  "contexts: stations", "spelled === \"context\"",
+  "Compact the context", "compacted context", "prior context", "label \"context\" is printed", "Context [\\d,]+ tokens", "`Context \\$\\{choice",
   "\"contexts/\\*\\*", "`id` \\(`context`\\)", "rewriting context", "tend\\.new-context", "TEND_CONTEXT_(TEMPLATES|DRAFTS)", "\"context-drafts\"", "context-replacements",
   "verified in this context", "in their own context", "contexts: Tend<", "contexts_unavailable", "check\\.context",
+  "\"/contexts\"", "Context builder",
+].join("|"), "g")
+
+/** Words that put their whole line in another sense: a trace, a Rust task,
+ *  the model's usage chip or compaction, GitHub's status rollup, the handle's
+ *  non-tool keys. */
+const MARKERS = new RegExp([
+  "[Dd]iagnostic", "traceparent", "traceCorrelation", "std::task", "\\bPoll\\b", "from_waker",
+  "RESERVED_CHIPS", "compaction", "statusCheckRollup", "TendNonToolKey",
 ].join("|"))
 
 /** Old data's spelling and the aliases, allowed only in the file that
@@ -102,8 +112,8 @@ test("every `context` left in current source is another sense, old data, or an a
     const line = rest.join(":")
     const isOurs = EXTENSIONS.test(path) && !path.includes("/fixtures/") && !FILES.some(([pattern]) => pattern.test(path))
     const isScoped = SCOPED.some(([file, lines]) => file.test(path) && lines.test(line))
-    const stray = (line.match(TOKEN) ?? []).filter((token) => !IDENTIFIERS.has(token))
-    return isOurs && number !== "" && stray.length > 0 && !LINES.test(line) && !isScoped
+    const stray = (line.replace(PHRASES, " ").match(TOKEN) ?? []).filter((token) => !IDENTIFIERS.has(token))
+    return isOurs && number !== "" && stray.length > 0 && !MARKERS.test(line) && !isScoped
   })
   expect(unplaced).toEqual([])
 })
