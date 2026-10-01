@@ -94,6 +94,18 @@ the words take two lines beside the acts and the bar goes; under 640px the
 Draft switch goes too. The row's composition is the example's; the bar, its
 legend and the gate words are the kit's.
 
+Optimistic by default (October 2026, `backlog/optimistic-ui/audit.md`). A press
+never disables itself for its own wait: `busy` is paint, `disabled` is a fact
+about the world (no words, no target). The view shows the asked-for state at
+the press with the kit's `useIntents`, the snapshot settles it, and a refusal
+rolls it back with its reason beside the row; a second press on the same row
+composes over the first. Tend never answers "try again" for a state it will
+reach by itself — the station records the ask and returns, its loop does the
+work, the draw shows the ledger. A press that must wait (pairing, a sign-in
+code, an update download, an external consent) keeps its wait and says so.
+`packages/kit/src/optimistic-by-default.test.ts` holds every file to a ledger of
+`disabled={…busy…}` and "try again" sites; a new one fails it, a fix lowers it.
+
 Subagent decks use available columns without reserving empty columns for a lone
 card. Model/effort metadata wraps below the title. The session's live indicator
 has its own left-aligned strip directly above the composer. Toolbar glyphs share
