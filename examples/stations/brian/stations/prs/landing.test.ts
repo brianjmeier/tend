@@ -48,6 +48,27 @@ const mergeBase = (tend: Tend) => {
 	tend.github(2, { base: "main" });
 };
 
+/** #1 merges under the land; #2 and #3, both stacked on it, are rebased onto main in the same pass — #2 green, #3 failing CI. */
+const siblingsRebased = async (tend: Tend) => {
+	await tend.tick();
+	tend.github(1, { isMerged: true });
+	tend.github(2, { base: "main" });
+	tend.github(3, { base: "main" });
+	await tend.tick();
+	await tend.tick();
+	const rebasers = tend.happened.filter((event) => event.kind === "started").map((event) => [event.pr, event.session] as const);
+	expect(rebasers.map(([pr]) => pr)).toEqual([2, 3]);
+	const sessionOf = (pr: number) => rebasers.find(([each]) => each === pr)![1];
+	await tend.reports.fix(sessionOf(2), { pr: 2, verdict: "fixed", pushed: PUSHED });
+	await tend.reports.fix(sessionOf(3), { pr: 3, verdict: "fixed", pushed: PUSHED });
+	tend.github(2, { head: PUSHED });
+	tend.github(3, { head: PUSHED, ci: "failing" });
+	tend.worker(sessionOf(2), "resting");
+	tend.worker(sessionOf(3), "resting");
+	await tend.tick();
+	await tend.tick();
+};
+
 describe("Land one pull request", () => {
 	test("is recorded at once, and the next tick turns its auto merge on", async () => {
 		const tend = await standing({ prs: [mine(7)] });
@@ -260,6 +281,46 @@ describe("Land a stack", () => {
 		await tend.tick();
 		expect(armed(tend)).toHaveLength(1);
 		expect(land(tend, 2)).toBe("Held · CI · failing");
+	});
+
+	test("a land that ends Held turns auto merge off on the PRs it armed that have not merged, and says so", async () => {
+		const tend = await standing({ prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/left", base: "feature/base" }),
+			mine(3, { branch: "feature/right", base: "feature/base" }),
+		] });
+		expect(await tend.press.land(1, { stack: true })).toEqual([1, 2, 3]);
+		await siblingsRebased(tend);
+		expect(armed(tend)).toEqual([{ kind: "autoMerge", pr: 1, on: true }, { kind: "autoMerge", pr: 2, on: true }, { kind: "autoMerge", pr: 2, on: false }]);
+		expect(tend.lands()).toEqual([expect.objectContaining({ state: "Held", reason: "#3 CI · failing · auto merge turned off on #2" })]);
+		expect(land(tend, 3)).toBe("Held · CI · failing · auto merge turned off on #2");
+		await tend.tick();
+		expect(armed(tend)).toHaveLength(3);
+	});
+
+	test("a land that ends Held leaves alone auto merge it did not turn on itself", async () => {
+		const tend = await standing({ prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/left", base: "feature/base", isAutoMergeOn: true }),
+			mine(3, { branch: "feature/right", base: "feature/base" }),
+		] });
+		await tend.press.land(1, { stack: true });
+		await siblingsRebased(tend);
+		expect(armed(tend)).toEqual([{ kind: "autoMerge", pr: 1, on: true }]);
+		expect(tend.lands()).toEqual([expect.objectContaining({ state: "Held", reason: "#3 CI · failing" })]);
+	});
+
+	test("a land that ends Held says where turning its own auto merge off failed", async () => {
+		const tend = await standing({ prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/left", base: "feature/base" }),
+			mine(3, { branch: "feature/right", base: "feature/base" }),
+		] });
+		await tend.press.land(1, { stack: true });
+		tend.githubRefusesAutoMergeOffOnce("auto merge is locked");
+		await siblingsRebased(tend);
+		expect(armed(tend)).toEqual([{ kind: "autoMerge", pr: 1, on: true }, { kind: "autoMerge", pr: 2, on: true }]);
+		expect(tend.lands()).toEqual([expect.objectContaining({ state: "Held", reason: "#3 CI · failing · auto merge is still on for #2: auto merge is locked" })]);
 	});
 
 	test("auto merge someone turned off is not turned on again: the land holds and says so", async () => {

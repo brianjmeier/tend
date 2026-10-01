@@ -470,6 +470,19 @@ test("a double's timed default reaches a Worker still at the revision it named, 
   expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Default." }, { message: "Default again." }])
 })
 
+test("a double's timed default to a resting Worker whose input moved since the double read it is refused at the revive: the Worker is not woken and hears nothing", async () => {
+  const f = await fixture()
+  const double = { kind: "agent", sessionId: "double-session" } as const
+  const revision = () => f.kit.props().find(session => session.id === f.isolated.id)!.inputRevision
+  const read = revision()
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "I'll take it from here." })
+  f.kit.rest(f.isolated.id)
+  const revives = f.kit.get(f.isolated.id).revives
+  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, claimId: `double-claim-${"c".repeat(64)}`, text: "Default.", expectedInputRevision: read }, double)).rejects.toThrow("input revision changed")
+  expect(f.kit.get(f.isolated.id).revives).toBe(revives)
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "I'll take it from here." }])
+})
+
 test("the person and a granted double can each reply to one Worker", async () => {
   const f = await fixture()
   const claimId = `double-claim-${"a".repeat(64)}`
@@ -963,7 +976,7 @@ test("Brian's press on a row does its act and takes the row off; dismiss lets it
   expect(draw.tidy).toEqual([])
 })
 
-test("a confirmed fresh session is a new Worker on the same goal in the same checkout and folder; the old one is archived and its clone stays for the new one", async () => {
+test("a confirmed fresh session is a new Worker on the same goal in the same checkout and folder, opening on a blank conversation with no brief; the old one is archived and its clone stays for the new one", async () => {
   const f = await fixture()
   const requests = requestTestKit({ contexts: ["day", "workers"] })
   await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [
@@ -987,6 +1000,9 @@ test("a confirmed fresh session is a new Worker on the same goal in the same che
   const old = entries.find((entry) => entry.slot === "iso")!
   const fresh = entries.find((entry) => entry.slot === done.slot)!
   expect(fresh).toMatchObject({ goal: "iso", role: "frontline", origin: { kind: "user" }, sessionId: done.sessionId, workspace: { mode: "shared", cwd: f.clone } })
+  const opened = f.kit.conversations.find((conversation) => conversation.id === done.sessionId)!
+  expect(opened.details).not.toHaveProperty("prompt")
+  expect(opened.details).toMatchObject({ cwd: f.clone })
   expect(old.archived).toBe(true)
   expect(old.cloneRetention?.reason).toBe(CLONE_RETENTION.heldElsewhere.sentence)
   expect(existsSync(join(f.clone, "a.ts"))).toBe(true)

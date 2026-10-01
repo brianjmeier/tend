@@ -1,7 +1,7 @@
 // verbs.tsx — the verbs a row offers: the lead press at the line's end, the verbs under the pointer and in the ⋯, and the press that runs one with Brian's words. Imports presentation, view.
 
 import type { ReactNode } from "react";
-import { controlKey, type Controls, type IconName, menuGroups, type MenuEntry, type MenuItem, Press } from "tend/kit";
+import { Confirm, controlKey, type Controls, type IconName, menuGroups, type MenuEntry, type MenuItem, Press } from "tend/kit";
 
 import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { PRESS_LABEL, verbOf } from "./presentation";
@@ -22,6 +22,7 @@ export const VERB = {
 	sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
 	discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
 	cancelLand: (pr: number): Verb => ({ id: "cancel-land", label: "Cancel land", title: "Withdraw the land: auto merge goes off on every PR of it not yet merged.", icon: "square", action: "cancel-land", input: { pr }, danger: true }),
+	close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
 	clearLand: (pr: number): Verb => ({ id: "clear-land", label: "Clear", title: "The land ended: its merged PRs and its end leave the page.", icon: "x", action: "clear-land", input: { pr } }),
 };
 
@@ -111,10 +112,33 @@ export const verbItemsOf = (row: Row, controls: Controls): MenuItem[] =>
 
 export const copyNumberItem = (row: Row): MenuItem => ({ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) });
 
-/** The row's ⋯ in three groups (R9): its verbs · GitHub · Copy. */
-export const rowMenuOf = (row: Row, controls: Controls, openExternal: OpenExternal): MenuEntry[] =>
+/** Close stands on his own open PR only (answer 12, 2026-10-01): GitHub closes it unmerged. */
+export const closeVerbsOf = (row: Row): Verb[] => (row.isMine && !isMergedRow(row) ? [VERB.close(row.number)] : []);
+
+/** The row's ⋯ in groups (R9): its verbs · GitHub · Copy · and last, in red, Close, which asks first (`onClose`). */
+export const rowMenuOf = (row: Row, controls: Controls, openExternal: OpenExternal, onClose: () => void): MenuEntry[] =>
 	menuGroups(
 		verbItemsOf(row, controls),
 		[{ label: "Open on GitHub", onSelect: () => openOutside(openExternal, row.url) }],
 		[copyNumberItem(row)],
+		closeVerbsOf(row).map((verb) => ({ label: verb.label, danger: true, onSelect: onClose })),
 	);
+
+/** Close's question before it reaches GitHub: the PR closes without merging. */
+export function CloseConfirm({ row, controls, onDone }: { readonly row: Row; readonly controls: Controls; readonly onDone: () => void }) {
+	const verb = VERB.close(row.number);
+	return (
+		<Confirm
+			title={`Close #${row.number} without merging?`}
+			verb={verb.label}
+			danger
+			onCancel={onDone}
+			onConfirm={() => {
+				controls.run(verbKey(verb, row.number), verb.action, verb.input);
+				onDone();
+			}}
+		>
+			<p>GitHub closes it unmerged. Its branch and commits stay, and it can be reopened on GitHub.</p>
+		</Confirm>
+	);
+}

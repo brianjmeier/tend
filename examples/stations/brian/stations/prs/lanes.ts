@@ -20,6 +20,8 @@ export type Io = LaneIo<Report> & {
     post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
     autoMerge: (number: number, on: boolean) => Promise<void>
     setDraft?: (number: number, draft: boolean) => Promise<void>
+    /** Closes the pull request without merging it. */
+    close?: (number: number) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
   }
 }

@@ -30,6 +30,8 @@ export type Pull = {
 	isCrossRepository?: boolean;
 	isMerged?: boolean;
 	isClosed?: boolean;
+	/** How long ago a closed PR was closed; an hour when not said. */
+	closedHoursAgo?: number;
 	ci?: "green" | "failing" | "running" | "unknown";
 	failingChecks?: string[];
 	hasConflicts?: boolean;
@@ -183,7 +185,8 @@ export type Happened =
 	| { kind: "posted"; pr: number; head: string; event: string; body: string }
 	| { kind: "commented"; pr: number; body: string }
 	| { kind: "setDraft"; pr: number; draft: boolean }
-	| { kind: "autoMerge"; pr: number; on: boolean };
+	| { kind: "autoMerge"; pr: number; on: boolean }
+	| { kind: "closed"; pr: number };
 
 /** What Tend remembers about a PR after the fact, as a person would ask. */
 export type Memory = {

@@ -1,7 +1,7 @@
 // store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, the lands Brian asked for, and the presses only a PR has. Imports facts, memory, rules, briefs, lanes, view, landing, published, lib/lanes, lib/pr-items.
 
 import { messageOf, quietly } from "./lib/errors"
-import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
+import { closedFactsOf, factsOf, mergedFactsOf, PULLS_QUERY, type ClosedFacts, type ClosedNode, type GitHubFacts, type PullNode } from "./facts"
 import { fixBrief, reviewForAuthor } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
@@ -9,9 +9,9 @@ import { makeLaneStore, Resting, type Acting, type Source, type StoreState as La
 import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
-import { endedWordsOf, endOf, intakeOf, landsText, mergedRowOf, publishedOf, readLands, standingsOf, wordsOf, type LandEnd, type LandIntent, type Standing } from "./landing"
+import { endedWordsOf, endOf, intakeOf, landsText, mergedRowOf, publishedOf, readLands, selfArmedOf, standingsOf, wordsOf, type Disarm, type LandEnd, type LandIntent, type Standing } from "./landing"
 import type { PrLand, PrSession } from "./lib/pr-items"
-import { sessionsPublishedOf } from "./published"
+import { sessionsPublishedOf, type ClosedItem } from "./published"
 
 /** A review's word settled: held as a draft, or landed and kept for the desk. */
 const isReviewWord = (outcome: Outcome): boolean => outcome.kind === "drafted" || (outcome.kind === "handled" && Boolean(outcome.kept))
@@ -74,7 +74,9 @@ export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>)
   return prs
 }
 
-type Page = { rateLimit?: { cost: number; remaining: number; limit: number; resetAt: string }; repository: { pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
+type Page = { rateLimit?: { cost: number; remaining: number; limit: number; resetAt: string }; repository: { closed?: { nodes: ClosedNode[] }; pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
+/* A PR closed without merging is published this long after it closed (answer 12, 2026-10-01). */
+export const CLOSED_KEPT_MS = 7 * 24 * 60 * 60_000
 type ParentPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequest: { merged: boolean; baseRefName: string; headRefName: string; isCrossRepository: boolean } | null } }
 const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining limit resetAt }
@@ -133,6 +135,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let pushApprovals = new Map<number, PushApproval>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   let lands = new Map<number, LandIntent>()
+  let closed: ClosedFacts[] = []
   let landTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
 
@@ -148,21 +151,23 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
 
   // Every change Tend makes on GitHub is stamped at this boundary, so no lane can forget to: the PR's lanes wait for a read that began after it.
-  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft) } })
+  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) } })
 
   // The budget a read reports is the whole read's: every page's cost, and the remaining after the last.
   const readAllPages = async (): Promise<GitHubFacts[]> => {
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: io.settings.reviewBot }
     const nodes: PullNode[] = []
+    const closedNodes: ClosedNode[] = []
     let read: Budget | null = null
     let after: string | null = null
     const account = (page: { rateLimit?: Page["rateLimit"] }) => {
       if (page.rateLimit !== undefined) read = { ...page.rateLimit, cost: (read?.cost ?? 0) + page.rateLimit.cost, resetAt: Date.parse(page.rateLimit.resetAt) }
     }
     do {
-      const page = (await io.github.graphql(PULLS_QUERY, { ...variables, after })) as Page
+      const page = (await io.github.graphql(PULLS_QUERY, { ...variables, after, withClosed: after === null })) as Page
       nodes.push(...page.repository.pullRequests.nodes)
+      closedNodes.push(...(page.repository.closed?.nodes ?? []))
       account(page)
       after = page.repository.pullRequests.pageInfo.hasNextPage ? page.repository.pullRequests.pageInfo.endCursor : null
     } while (after !== null)
@@ -197,6 +202,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (stackWatchText(nextWatches) !== stackWatchText(stackWatches)) await io.file.write(stackWatchPath(io.settings.statePath), stackWatchText(nextWatches))
     stackWatches = nextWatches
     budget = read
+    closed = closedNodes.map(closedFactsOf).filter((gh) => gh.closedAt >= who.now - CLOSED_KEPT_MS)
     return facts
   }
 
@@ -348,6 +354,19 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     }),
   })
   const ended = (intent: LandIntent, end: LandEnd): LandIntent => ({ ...intent, end: { ...end, at: io.now() } })
+  /* Answer 10 (2026-10-01): a land that cannot go on takes back the auto merge it turned on, so nothing it armed merges after it stopped; auto merge it did not turn on is not its to touch. */
+  const disarmed = async (intent: LandIntent): Promise<Disarm> => {
+    const disarm: Required<Disarm> = { disarmed: [], stillArmed: [] }
+    for (const pr of selfArmedOf(intent, openPr, io.settings.me)) {
+      try {
+        await io.github.autoMerge(pr, false)
+        disarm.disarmed.push(pr)
+      } catch (error) { disarm.stillArmed.push({ pr, why: messageOf(error) }) }
+    }
+    return disarm
+  }
+  const finished = async (intent: LandIntent, end: LandEnd): Promise<LandIntent> =>
+    ended(intent, end.state === "Held" ? { ...end, ...(await disarmed(intent)) } : end)
   // Bottom first, each PR read again after the one below moved: a root found merged lets its child's rebase be pressed on the same pass. The land ends by itself on the pass that finds it landed or held.
   const advance = async (intent: LandIntent): Promise<LandIntent> => {
     let moved = freshened(intent)
@@ -356,7 +375,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (standing.step !== null) moved = await STEPS[standing.step](moved, standing.pr)
     }
     const end = endOf(moved, standingsOf(moved, openPr, io.settings.me))
-    return end === null ? moved : ended(moved, end)
+    return end === null ? moved : finished(moved, end)
   }
   /** Every land that stands one step on: a PR whose parent merged and whose rebase is done has its auto merge turned on; a land whose PRs all merged ends Landed, one that cannot go on ends Held. An ended land stays as it ended until Brian clears it. */
   const advanceLands = () => landing(async () => {
@@ -373,6 +392,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   /** The lane sessions each land kept of the PRs it holds, as they stood when last read open. */
   const landSessions = (): Map<number, PrSession[]> =>
     new Map([...lands.values()].flatMap((intent) => intent.members.flatMap((member) => (member.sessions === undefined ? [] : [[member.pr, member.sessions] as const]))))
+  /** Each PR closed without merging lately, with the lane sessions PRs still remembers on it and the land's words where a land held it. */
+  const closedPublished = (): ClosedItem[] => {
+    const words = landWords()
+    return closed.map((gh) => ({ gh, isMine: gh.author === io.settings.me, sessions: sessionsPublishedOf(core.memoryOf(gh.number)), landing: words.get(gh.number)?.reason ?? null }))
+  }
   /** Each land PRs keeps, as it publishes it. */
   const landsPublished = (): PrLand[] => [...lands.values()].map((intent) => publishedOf(intent, standingsOf(intent, openPr, io.settings.me)))
 
@@ -471,6 +495,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
     },
     autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); core.quicken() },
+    /** Close: his open PR is closed on GitHub without merging (answer 12); the next read leaves it off the page and publishes it Closed. */
+    close: async (n: number) => {
+      const pr = core.subjectOf(n)
+      if (pr === undefined || pr.gh.isMerged || !isMine.holds(pr, io.settings.me)) throw new Error("Only your pull requests are closed here.")
+      if (io.github.close === undefined) throw new Error("Closing a pull request is unavailable. Refresh and try again.")
+      await io.github.close(n)
+      core.quicken()
+    },
     /** A land asked by request `id`: one PR, or the stack from it up. Asked again — by the same id, or for a PR a land that stands already holds — it answers that land. */
     land: (id: string, root: number, isStack: boolean) => landing(async (): Promise<number[]> => {
       const standing = [...lands.values()].find((intent) => intent.id === id) ?? standingWith(root)
@@ -522,5 +554,5 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await core.tick()
     await advanceLands()
   }
-  return { read, rows, lands: landsPublished, landSessions, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
+  return { read, rows, lands: landsPublished, landSessions, closed: closedPublished, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

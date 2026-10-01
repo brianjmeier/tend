@@ -455,7 +455,8 @@ export const createWorkersStation = (
 	   goal, route and refs, in the same checkout and folder — like /new. The
 	   old one is archived as Clean up archives, its clone kept because the
 	   new one works in it; its background sub-workers take an ordinary
-	   archive, their local work kept. */
+	   archive, their local work kept. Answer 8 (2026-10-01): it opens on a
+	   blank conversation, no brief — it reads the goal itself. */
 	const startAfresh = async (tend: Handle, slot: string, ctx: ActionProps) => {
 		const named = await workerNamed({ workerId: slot });
 		if (named === null) throw new Error("That Worker has no session left to start afresh.");
@@ -468,7 +469,7 @@ export const createWorkersStation = (
 			...opt("program", recipe?.program),
 			...opt("model", recipe?.model),
 			...opt("thinkingLevel", recipe?.thinkingLevel),
-			...opt("interactive", recipe?.interactive),
+			interactive: true,
 			...opt("refs", recipe?.refs),
 		});
 		await quietly(shelf.carryFiling(named.slot, fresh.slot));
@@ -686,7 +687,7 @@ export const createWorkersStation = (
 			}),
 			/* Day's confirmed proposals (ruling 9): Brian's press on one row does its act; dismiss lets it go. */
 			confirmTidy: reconciling({
-				description: "Do what one of Day's tidy proposals on this page proposes — replace the Worker with a fresh session in the same checkout, archive it, or delete its retained clone — and take the row off. User only: Day proposes, the person confirms.",
+				description: "Do what one of Day's tidy proposals on this page proposes — replace the Worker with a fresh session (a blank conversation) in the same checkout, archive it, or delete its retained clone — and take the row off. User only: Day proposes, the person confirms.",
 				input: proposalInput,
 				access: "user",
 				run: async (tend, input: InferActionInput<typeof proposalInput>, ctx) => {

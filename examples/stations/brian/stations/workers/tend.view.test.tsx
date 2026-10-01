@@ -1839,7 +1839,7 @@ describe("Day suggests (rulings 9, 10 — 2026-09-30)", () => {
     const rows = [...view.container.querySelectorAll("[data-suggestion]")] as HTMLElement[]
     expect(rows.map((row) => row.getAttribute("data-suggestion"))).toEqual(["t-1", "t-2"])
     expect(within(rows[0]!).getByText("Its conversation ran long.")).toBeDefined()
-    expect(within(rows[0]!).getByText("A new session on its goal in the same checkout; this one is archived, its clone kept.")).toBeDefined()
+    expect(within(rows[0]!).getByText("A new session with a blank conversation in the same checkout and folder; it reads the goal itself. This one is archived, its clone kept.")).toBeDefined()
     expect(within(rows[1]!).getByText("Archives it; a clone with local work is kept.")).toBeDefined()
   })
 

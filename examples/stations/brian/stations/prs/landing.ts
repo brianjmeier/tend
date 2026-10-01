@@ -9,8 +9,10 @@ import { landRefusalOf, type Row } from "./view"
 
 /** `title`, `url` and its lane `sessions` as the PR stood when last read open: a merged PR stays listed in them. A land recorded before sessions were kept has none. */
 export type LandMember = { pr: number; parent: number | null; title: string; url: string; sessions?: PrSession[] }
+/** The auto merge a Held land turned off on the PRs it had armed itself that had not merged (answer 10, 2026-10-01): `disarmed` where GitHub took it, `stillArmed` where it refused, and why. A land that ended before this was kept has neither. */
+export type Disarm = { disarmed?: number[]; stillArmed?: { pr: number; why: string }[] }
 /** How a land ended: every PR merged; one it cannot move past, `pr` and its own `reason`; or Brian withdrew it after a PR of it merged. */
-export type LandEnd = { state: "Landed" } | { state: "Held"; pr: number; reason: string } | { state: "Cancelled" }
+export type LandEnd = { state: "Landed" } | ({ state: "Held"; pr: number; reason: string } & Disarm) | { state: "Cancelled" }
 /** `id` is the request that asked it; `armed` when the land turned each PR's auto merge on; `rebasing` the promoted children whose rebase it pressed; `refused` a press GitHub or the lane refused, and why; `end` how and when it ended, null while it stands. */
 export type LandIntent = {
   id: string
@@ -44,6 +46,11 @@ const isRebasePressed = (seen: Seen) => seen.intent.rebasing.includes(seen.membe
 const isFixing = (seen: Seen) => isPromoting(seen) || isBusy(openOf(seen).memory)
 /* A read that has not caught up with Tend's last act on the PR — turning its auto merge on among them — cannot show it yet. */
 const isArmedAfterRead = (seen: Seen) => armedAt(seen) !== null && !isCaughtUp.holds(openOf(seen), seen.me)
+const isStillArmedBySelf = (seen: Seen) => armedAt(seen) !== null && !seen.intent.merged.includes(seen.member.pr) && seen.pr !== undefined && (openOf(seen).gh.isAutoMergeOn || isArmedAfterRead(seen))
+
+/** The open PRs whose auto merge this land turned on and that have not merged, while it is still on as far as Tend can tell: the ones a Held land turns off. Auto merge Brian or anyone else turned on is not the land's. */
+export const selfArmedOf = (intent: LandIntent, open: (pr: number) => PullRequest | undefined, me: string): number[] =>
+  intent.members.filter((member) => isStillArmedBySelf({ member, pr: open(member.pr), intent, me })).map((member) => member.pr)
 
 // Read top-down; the first that holds is the PR's standing. The land moves a PR only past a merged parent and a finished rebase, and never past a gate its row calls bad.
 const SITUATIONS: Situation[] = [
@@ -72,6 +79,14 @@ export const standingsOf = (intent: LandIntent, open: (pr: number) => PullReques
     return { pr: member.pr, state: situation.state, reason: situation.reason(seen), step: situation.step }
   })
 
+const prList = (prs: readonly number[]): string => prs.map((pr) => `#${pr}`).join(", ")
+
+/** What a Held land says of the auto merge it turned off, after its reason. */
+export const disarmWordsOf = (disarm: Disarm): string[] => [
+  ...(disarm.disarmed === undefined || disarm.disarmed.length === 0 ? [] : [`auto merge turned off on ${prList(disarm.disarmed)}`]),
+  ...(disarm.stillArmed ?? []).map((still) => `auto merge is still on for #${still.pr}: ${still.why}`),
+]
+
 const said = (standing: Standing): string => [standing.state, standing.reason].filter((part) => part !== "").join(" · ")
 
 /** The land's words on each PR it holds while it stands: the lowest yet to merge says the stack's — `Landing · #12 next`, or its own when it is held — the others their own, a merged one `Merged`. */
@@ -87,7 +102,7 @@ type EndedWords = (intent: LandIntent, end: LandEnd) => Map<number, string>
 const mergedWords = (intent: LandIntent) => new Map(intent.merged.map((pr) => [pr, "Merged"]))
 const ENDED_WORDS: Record<LandEnd["state"], EndedWords> = {
   Landed: (intent) => new Map([...mergedWords(intent), [intent.root, "Landed"]]),
-  Held: (intent, end) => new Map([...mergedWords(intent), ...(end.state === "Held" ? [[end.pr, `Held · ${end.reason}`] as const] : [])]),
+  Held: (intent, end) => new Map([...mergedWords(intent), ...(end.state === "Held" ? [[end.pr, ["Held", end.reason, ...disarmWordsOf(end)].join(" · ")] as const] : [])]),
   Cancelled: mergedWords,
 }
 
@@ -103,7 +118,7 @@ export const endOf = (intent: LandIntent, standings: Standing[]): LandEnd | null
   return held === undefined ? null : { state: "Held", pr: held.pr, reason: held.reason }
 }
 
-const endReasonOf = (end: LandEnd): string => (end.state === "Held" ? `#${end.pr} ${end.reason}` : "")
+const endReasonOf = (end: LandEnd): string => (end.state === "Held" ? [`#${end.pr} ${end.reason}`, ...disarmWordsOf(end)].join(" · ") : "")
 
 /** A land as PRs publishes it: `Landing` with the lowest PR's words while it stands, else how it ended. */
 export const publishedOf = (intent: LandIntent, standings: Standing[]): PrLand => {
@@ -153,12 +168,14 @@ const isMember = (value: unknown): boolean => {
   return typeof value === "object" && value !== null && isPr(member.pr) && (member.parent === null || isPr(member.parent)) && typeof member.title === "string" && typeof member.url === "string" &&
     (member.sessions === undefined || (Array.isArray(member.sessions) && member.sessions.every(isPrSession)))
 }
+const isDisarm = (value: Disarm): boolean =>
+  (value.disarmed === undefined || isPrs(value.disarmed)) && (value.stillArmed === undefined || (Array.isArray(value.stillArmed) && value.stillArmed.every(isRefused)))
 const END_STATES: readonly LandEnd["state"][] = ["Landed", "Held", "Cancelled"]
 const isEnd = (value: unknown): boolean => {
   const end = value as LandEnd & { at: number; pr?: unknown; reason?: unknown }
   if (value === null) return true
   if (typeof value !== "object" || !END_STATES.includes(end.state) || !Number.isFinite(end.at)) return false
-  return end.state !== "Held" || (isPr(end.pr) && typeof end.reason === "string")
+  return end.state !== "Held" || (isPr(end.pr) && typeof end.reason === "string" && isDisarm(end))
 }
 const isArmed = (value: unknown): boolean => typeof value === "object" && value !== null && isPr((value as { pr: unknown }).pr) && Number.isFinite((value as { at: unknown }).at)
 const isRefused = (value: unknown): boolean => typeof value === "object" && value !== null && isPr((value as { pr: unknown }).pr) && typeof (value as { why: unknown }).why === "string"

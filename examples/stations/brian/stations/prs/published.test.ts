@@ -5,12 +5,13 @@
  * and the lands themselves.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { mergedRowOf } from "./landing";
 import type { PrLand } from "./lib/pr-items";
 import { prItemsOf } from "./published";
 import { pullsOf, rowsOf } from "./testing/board";
+import { tendOf, type Tend } from "./testing/tend";
 import { ME, NOW, type World } from "./testing/world";
 
 const READ = Date.parse(NOW);
@@ -78,5 +79,48 @@ describe("published pull requests", () => {
 		const kept = prItemsOf(pullsOf(world).map((pr) => ({ ...pr, readAt: READ })), rows, "acme/repo", READ, [land], new Map([[9, [{ lane: "fix", sessionId: "s-9", isAlive: false }]]]));
 		expect(kept.items.find((item) => item.number === 9)!.sessions).toEqual([{ lane: "fix", sessionId: "s-9", isAlive: false }]);
 		expect(items.lands).toEqual([land]);
+	});
+});
+
+const HOUR_MS = 60 * 60_000;
+const stands: Tend[] = [];
+afterEach(() => {
+	for (const tend of stands.splice(0)) tend.dispose();
+});
+const standing = async (given: World): Promise<Tend> => {
+	const tend = await tendOf(given);
+	stands.push(tend);
+	return tend;
+};
+
+describe("published pull requests closed without merging (answer 12)", () => {
+	test("a PR closed lately is published Closed, standing alone, stamped when it closed; one closed over a week ago, or merged, is not; an open one says it is not closed", async () => {
+		const tend = await standing({ now: NOW, prs: [
+			{ number: 1, author: ME, ci: "green" },
+			{ number: 2, author: ME, title: "Try the old ledger", isClosed: true, closedHoursAgo: 30 },
+			{ number: 3, author: "alice", isClosed: true, closedHoursAgo: 8 * 24 },
+			{ number: 4, author: ME, isMerged: true },
+		] });
+		await tend.tick();
+		const { items, publishedAt } = tend.published();
+		expect(items.map((item) => item.number)).toEqual([1, 2]);
+		expect(items[0]).toMatchObject({ isClosed: false, isMerged: false });
+		expect(items[1]).toEqual({
+			number: 2, repository: "acme/repo", title: "Try the old ledger", url: "https://github.com/acme/repo/pull/2", reason: "Closed",
+			stack: { root: 2, position: 0, parent: null }, isDraft: false, isMerged: false, isClosed: true, isAutoMergeOn: false, isMine: true,
+			landing: null, updatedAt: publishedAt - 30 * HOUR_MS, sessions: [],
+		});
+	});
+
+	test("Close closes his PR on GitHub without merging, and from the next read it is published Closed; another's PR is refused", async () => {
+		const tend = await standing({ now: NOW, prs: [{ number: 1, author: ME, ci: "green" }, { number: 2, author: "alice" }] });
+		await tend.tick();
+		await tend.press.close(1);
+		expect(tend.happened.filter((event) => event.kind === "closed")).toEqual([{ kind: "closed", pr: 1 }]);
+		await tend.tick();
+		expect(tend.published().items.find((item) => item.number === 1)).toMatchObject({ reason: "Closed", isClosed: true, isMerged: false });
+		expect(tend.seen().map((row) => row.number)).toEqual([2]);
+		await expect(tend.press.close(2)).rejects.toThrow("Only your pull requests are closed here.");
+		expect(tend.happened.filter((event) => event.kind === "closed")).toHaveLength(1);
 	});
 });

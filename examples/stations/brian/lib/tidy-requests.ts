@@ -8,7 +8,7 @@ import type { Answer } from "./request-pass";
 
 export const TIDY = "tidy";
 
-/** The acts Brian confirms on Workers' page. `fresh` is a new session on the same goal in the same checkout, the old one archived with its clone kept for the new one. */
+/** The acts Brian confirms on Workers' page. `fresh` is a new Worker on the same goal in the same checkout and folder, opening on a blank conversation (no brief: it reads the goal itself), the old one archived with its clone kept for the new one. */
 export const CONFIRMED_KINDS = ["fresh", "archive", "deleteClone"] as const;
 export type ConfirmedKind = (typeof CONFIRMED_KINDS)[number];
 /** The acts Workers applies at once. A `folder` names one by id or by name. */

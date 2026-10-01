@@ -99,6 +99,16 @@ describe("published pull requests", () => {
 		expect(() => decodePrItems({ ...encodePrItems(items()), items: [{ ...encodePrItems(items()).items[0], sessions: "fix" }] })).toThrow();
 	});
 
+	test("carry a PR closed without merging as Closed, neither merged nor open", () => {
+		const closed = item({ number: 14, reason: "Closed", isClosed: true, isAutoMergeOn: false, landing: null, stack: { root: 14, position: 0, parent: null } });
+		expect(decodePrItems(encodePrItems(items({ items: [item(), closed] }))).items[1]).toEqual(closed);
+	});
+
+	test("an item from a file written before closed PRs were published reads with no isClosed; one whose isClosed is not a flag is not read", () => {
+		expect("isClosed" in decodePrItems(encodePrItems(items())).items[0]!).toBe(false);
+		expect(() => decodePrItems({ ...encodePrItems(items()), items: [{ ...encodePrItems(items()).items[0], isClosed: "yes" }] })).toThrow();
+	});
+
 	test("live under the publisher's state root", () => {
 		expect(prItemsPath({ XDG_STATE_HOME: "/state" }, "prs")).toBe("/state/tend/prs/pr-items.json");
 	});

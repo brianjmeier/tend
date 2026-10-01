@@ -75,7 +75,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	const publish = async (standing: Store) => {
 		const { refreshedAt } = standing.read();
 		if (refreshedAt === 0) return;
-		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt, standing.lands(), standing.landSessions()));
+		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt, standing.lands(), standing.landSessions(), standing.closed()));
 	};
 	/* Only Day's press asks for a land: no other station, and no agent, merges through PRs. */
 	const landPolicy = { asker: dayId, repository };
@@ -227,6 +227,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				description: "Switch GitHub's auto merge on or off for this pull request of mine.",
 				input: autoMergeInput, access: "user",
 				run: pressing((standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
+			},
+			close: {
+				description: "Close this pull request of mine on GitHub without merging it. Its branch and commits stay; it can be reopened on GitHub.",
+				input: prInput, access: "user",
+				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.close(input.pr)),
 			},
 			"cancel-land": {
 				description: "Cancel the land this pull request is in: auto merge goes off on every PR of it not yet merged; a PR it already merged stays listed as Merged until cleared.",

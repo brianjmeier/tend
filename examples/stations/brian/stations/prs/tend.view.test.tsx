@@ -274,9 +274,41 @@ describe("the Pull requests page", () => {
 		openMenu(within(green).getByRole("button", { name: "More on #3080" }));
 		expect(view.queryByRole("menuitem", { name: "Fix" })).toBeNull();
 		expect(view.getByRole("menuitem", { name: "Mute" })).toBeDefined();
-		/* The ⋯ in three groups (R9): the verbs · GitHub · Copy. */
-		expect(view.getAllByRole("separator")).toHaveLength(2);
-		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Open on GitHub", "Copy PR number"]);
+		/* The ⋯ in groups (R9): the verbs · GitHub · Copy · and, last, Close on his own PR (answer 12). */
+		expect(view.getAllByRole("separator")).toHaveLength(3);
+		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Open on GitHub", "Copy PR number", "Close pull request"]);
+	});
+
+	test("Close pull request stands last in his PR's ⋯, in red, and asks first, saying it closes without merging; only the confirm closes it", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = pageOf(drawOf({ now: NOW, prs: [mine(3080, { isApproved: true })] }), async (action, input) => { calls.push({ action, input: input as object }); return {}; });
+		const green = view.container.querySelector('[data-pr="3080"]') as HTMLElement;
+		openMenu(within(green).getByRole("button", { name: "More on #3080" }));
+		const close = view.getByRole("menuitem", { name: "Close pull request" });
+		expect(view.getAllByRole("menuitem").at(-1)).toBe(close);
+		expect(close.className).toContain("text-red");
+		fireEvent.click(close);
+		const asked = view.getByRole("alertdialog", { name: "Close #3080 without merging?" });
+		fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
+		expect(view.queryByRole("alertdialog")).toBeNull();
+		expect(calls).toEqual([]);
+		openMenu(within(green).getByRole("button", { name: "More on #3080" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Close pull request" }));
+		fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Close pull request" }));
+		await waitFor(() => expect(calls).toEqual([{ action: "close", input: { pr: 3080 } }]));
+		expect(view.queryByRole("alertdialog")).toBeNull();
+	});
+
+	test("Close pull request is not offered on another's PR, nor on one a land merged", () => {
+		const view = pageOf(drawOf({ now: NOW, prs: [{ number: 7, author: "alice", requestedReviewers: [ME] }] }));
+		openMenu(within(view.container.querySelector('[data-pr="7"]') as HTMLElement).getByRole("button", { name: "More on #7" }));
+		expect(view.queryByRole("menuitem", { name: "Close pull request" })).toBeNull();
+		cleanup();
+		const drawn = drawOf({ now: NOW, prs: [mine(1, { isApproved: true })] });
+		const merged = mergedRowOf({ pr: 5, parent: null, title: "Base the ledger", url: "https://github.com/acme/repo/pull/5" }, "brian", { root: 5, reason: "Landed", isMerged: true, hasEnded: true });
+		const page = pageOf({ ...drawn, rows: [...drawn.rows, merged] });
+		openMenu(within(page.container.querySelector('[data-pr="5"]') as HTMLElement).getByRole("button", { name: "More on #5" }));
+		expect(page.queryByRole("menuitem", { name: "Close pull request" })).toBeNull();
 	});
 
 	test("a hover verb is offered only where the lane would take the press: Fix beside Auto merge on a green row that owes a fix, Review on a Volunteers row, neither where CI is not green or nobody asked", () => {

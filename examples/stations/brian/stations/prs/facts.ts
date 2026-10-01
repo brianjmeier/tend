@@ -54,11 +54,14 @@ export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
   return gh.myLastVerdict
 }
 
-// GitHub prices the read by the counts asked for, not the rows that come back, and the price is linear: two pages of 25 cost what one of 50 does (~105 points of the hour's 5000; measured 2026-09-14, 44 open PRs) — but each answers in half the time, under GitHub's ten-second wall that a page of 50 grazed. The threads are nearly the whole price and every gate reads them, so they stay whole.
+// GitHub prices the read by the counts asked for, not the rows that come back, and the price is linear: two pages of 25 cost what one of 50 does (~105 points of the hour's 5000; measured 2026-09-14, 44 open PRs) — but each answers in half the time, under GitHub's ten-second wall that a page of 50 grazed. The threads are nearly the whole price and every gate reads them, so they stay whole. The first page alone also carries the PRs closed without merging, newest first: 25 nodes with no connection inside, near nothing beside the threads.
 export const PULLS_QUERY = `
-  query($owner: String!, $name: String!, $me: String!, $bot: String!, $after: String) {
+  query($owner: String!, $name: String!, $me: String!, $bot: String!, $after: String, $withClosed: Boolean!) {
     rateLimit { cost remaining limit resetAt }
     repository(owner: $owner, name: $name) {
+      closed: pullRequests(states: CLOSED, first: 25, orderBy: { field: UPDATED_AT, direction: DESC }) @include(if: $withClosed) {
+        nodes { number title url isDraft closedAt author { login } }
+      }
       pullRequests(states: OPEN, first: 25, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
@@ -85,6 +88,12 @@ export const PULLS_QUERY = `
       }
     }
   }`
+
+/** A pull request closed without merging, as the first page of the read carries it: GitHub's CLOSED is never a merged one. */
+export type ClosedNode = { number: number; title: string; url: string; isDraft: boolean; closedAt: string | null; author: { login: string } | null }
+export type ClosedFacts = { number: number; title: string; url: string; isDraft: boolean; author: string; closedAt: number }
+export const closedFactsOf = (node: ClosedNode): ClosedFacts =>
+  ({ number: node.number, title: node.title, url: node.url, isDraft: node.isDraft, author: node.author?.login ?? "", closedAt: node.closedAt === null ? 0 : Date.parse(node.closedAt) })
 
 export type PullNode = {
   number: number; title: string; url: string; createdAt: string; author: { login: string }; headRefOid: string; headRefName: string; baseRefName: string; baseRefOid: string

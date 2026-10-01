@@ -552,28 +552,22 @@ test("the conversation never starts the ticket: its brief ends at the spec writt
   expect(written.words).toContain("posted on THE-1")
 })
 
-test("a spec written in a conversation asks Workers for no builder while the conversation stands, Starting on or not; Brian's Start does, and once the conversation is gone the switch decides again, from the next read", async () => {
-  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Close the old ones" }])
+test("a ticket specced in a conversation is started by the Starting switch like any specced ticket, while the conversation still stands; with Starting off it waits for Brian's Start", async () => {
+  const f = await fixture()
   await f.loop()
-  await f.invoke("setSwitch", { name: "starting", mode: "on" })
   const one = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
-  const two = await f.invoke("specWithMe", { id: "THE-2" }) as { sessionId: string }
   await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec one" }, { kind: "agent", sessionId: one.sessionId })
-  await f.invoke("writeSpec", { id: "THE-2", spec: "## Spec two" }, { kind: "agent", sessionId: two.sessionId })
   f.pass(1)
   await f.loop()
   f.pass(1)
   await f.loop()
   const delegated = () => f.requests.props("backlog").asked.filter((request) => request.kind === "delegate").map((request) => (request.input as { refs: { id: string }[] }).refs[0]!.id)
   expect(delegated()).toEqual([])
-  expect(f.lastDraw().rows.find((row) => row.id === "THE-1")).toMatchObject({ isSpecced: true })
-  await f.invoke("start", { id: "THE-1" })
+  await f.invoke("setSwitch", { name: "starting", mode: "on" })
+  f.pass(1)
   await f.loop()
   expect(delegated()).toEqual(["THE-1"])
-  await f.kit.sessions.kill(two.sessionId)
-  f.pass(5)
-  await f.loop()
-  expect(delegated()).toEqual(["THE-1", "THE-2"])
+  expect(conversationOf(f, one.sessionId)).toBeDefined()
 })
 
 test("each ticket Backlog publishes says how far its spec stands — none, Speccing while a conversation or a spec worker is on it, Specced once the spec is written — with the session it is being specced in, and the open tickets that block it", async () => {

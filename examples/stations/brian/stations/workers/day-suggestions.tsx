@@ -11,7 +11,7 @@ type Dispatch = RegionProps<WorkerRegion, WorkerCard>["dispatch"];
 
 /** Each kind's press and what it costs, said plainly on the row. */
 const KIND: Record<ConfirmedKind, { headline: string; icon: IconName; tone: "danger" | "muted"; consequence: string }> = {
-	fresh: { headline: "Fresh session", icon: "refresh", tone: "muted", consequence: "A new session on its goal in the same checkout; this one is archived, its clone kept." },
+	fresh: { headline: "Fresh session", icon: "refresh", tone: "muted", consequence: "A new session with a blank conversation in the same checkout and folder; it reads the goal itself. This one is archived, its clone kept." },
 	archive: { headline: "Archive", icon: "archive", tone: "muted", consequence: "Archives it; a clone with local work is kept." },
 	deleteClone: { headline: "Delete clone", icon: "trash", tone: "danger", consequence: "Deletes its clone, local edits and unpushed commits included." },
 };

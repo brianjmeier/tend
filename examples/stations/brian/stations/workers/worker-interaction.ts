@@ -78,6 +78,10 @@ const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
 
 /** The revision the prompt must still find: a revive the double does itself
  * is one admitted input of its own, not newer input from anyone else. */
+/** The revive a double does checks the revision it read, so input from anyone else in between refuses it before the Worker wakes. */
+const guardOf = (input: ReplyInput): { expectedInputRevision?: number } =>
+  input.expectedInputRevision === undefined ? {} : { expectedInputRevision: input.expectedInputRevision }
+
 const expectedAfterRevive = (input: ReplyInput, revived: boolean): { expectedInputRevision?: number } => {
   if (input.expectedInputRevision === undefined) return {}
   return { expectedInputRevision: input.expectedInputRevision + (revived ? 1 : 0) }
@@ -93,7 +97,7 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
 		const claimId = doubleClaim(input)
 		const text = replyText(input.text)
 		const isResting = !ctx.sessions.find((session) => session.id === input.workerId)?.alive
-		if (isResting) await tend.sessions.revive(input.workerId)
+		if (isResting) await tend.sessions.revive(input.workerId, guardOf(input))
 		await tend.sessions.prompt({
 			id: input.workerId,
 			message: text,

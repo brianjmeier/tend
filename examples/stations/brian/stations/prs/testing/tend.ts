@@ -157,6 +157,7 @@ export const tendOf = async (world: World) => {
   let restoreRefusal: string | null = null
   let archiveRefusal: string | null = null
   let autoMergeRefusal: string | null = null
+  let autoMergeOffRefusal: string | null = null
   let undraftRefusalAfterEffect: string | null = null
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
@@ -229,7 +230,11 @@ export const tendOf = async (world: World) => {
         const meanwhile = whileAnswering
         whileAnswering = null
         if (meanwhile !== null) await meanwhile()
-        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed).map((candidate) => {
+        const closedNodes = [...pulls.values()].filter((candidate) => candidate.isClosed === true && !candidate.isMerged).map((candidate) => {
+          const node = nodeOf(candidate, world, nowMs)
+          return { number: node.number, title: node.title, url: node.url, isDraft: node.isDraft, author: node.author, closedAt: iso(nowMs - (candidate.closedHoursAgo ?? 1) * HOUR_MS) }
+        })
+        return { repository: { ...(variables.withClosed === true ? { closed: { nodes: closedNodes } } : {}), pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed).map((candidate) => {
           const node = nodeOf(candidate, world, nowMs)
           const own = said.get(candidate.number) ?? []
           if (own.length === 0) return node
@@ -251,8 +256,17 @@ export const tendOf = async (world: World) => {
           autoMergeRefusal = null
           throw new Error(reason)
         }
+        if (!on && autoMergeOffRefusal !== null) {
+          const reason = autoMergeOffRefusal
+          autoMergeOffRefusal = null
+          throw new Error(reason)
+        }
         happened.push({ kind: "autoMerge", pr: number, on })
         pulls.set(number, { ...pull(number), isAutoMergeOn: on })
+      },
+      close: async (number) => {
+        happened.push({ kind: "closed", pr: number })
+        pulls.set(number, { ...pull(number), isClosed: true, closedHoursAgo: 0 })
       },
       setDraft: async (number, draft) => {
         if (draft && restoreRefusal !== null) {
@@ -396,6 +410,7 @@ export const tendOf = async (world: World) => {
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
     githubRefusesAutoMergeOnce: (reason: string) => { autoMergeRefusal = reason },
+    githubRefusesAutoMergeOffOnce: (reason: string) => { autoMergeOffRefusal = reason },
     githubRefusesUndraftAfterEffectOnce: (reason: string) => { undraftRefusalAfterEffect = reason },
     duringUndraft: (change: () => void) => { duringUndraft = change },
     /** The ledger refuses every line until told otherwise: a full disk, a state root nobody may write. */
@@ -431,6 +446,7 @@ export const tendOf = async (world: World) => {
       unmute: (pr: number) => store.actions.unmute(pr),
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
+      close: (pr: number) => store.actions.close(pr),
       /** Day's land request, as PRs takes it: one PR, or the stack from it up. */
       land: (pr: number, how: { stack?: boolean; id?: string } = {}) => store.actions.land(how.id ?? `land-${pr}`, pr, how.stack === true),
       cancelLand: (pr: number) => store.actions.cancelLand(pr),
@@ -459,7 +475,7 @@ export const tendOf = async (world: World) => {
     /** Each land PRs keeps, as it publishes them for Day. */
     lands: () => store.lands(),
     /** What PRs publishes for Day, as its tick writes it. */
-    published: () => prItemsOf(store.listed(), store.rows(), "acme/repo", nowMs, store.lands(), store.landSessions()),
+    published: () => prItemsOf(store.listed(), store.rows(), "acme/repo", nowMs, store.lands(), store.landSessions(), store.closed()),
     /** What Tend remembers about a PR. */
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)

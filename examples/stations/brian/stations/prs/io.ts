@@ -97,6 +97,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			// No merge-method flag: with a merge queue the queue decides, and `--rebase --auto` is refused.
 			setDraft: async (number, draft) => { await gh(current().tend, ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
 			autoMerge: async (number, on) => { await gh(current().tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
+			close: async (number) => { await gh(current().tend, ["pr", "close", String(number), "--repo", repository]); },
 			comment: async (number, body) => { await gh(current().tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
 		},
 		roster: async () => {

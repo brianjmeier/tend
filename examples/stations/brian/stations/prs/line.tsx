@@ -9,7 +9,7 @@ import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { prAge, stateOf } from "./presentation";
 import { GATE_LABEL, isMergedRow, type Gate, type GateId, type Row, type Tone } from "./view";
-import { failureOf, HIT_32, hoverVerbsOf, leadOf, leadPressOf, rowMenuOf } from "./verbs";
+import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadOf, leadPressOf, rowMenuOf } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -98,10 +98,11 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 	const stacked = countOfTree(node.children);
 	const open = !folds.has(row.number);
 	const [menuOpen, setMenuOpen] = useState(false);
+	const [isClosing, setClosing] = useState(false);
 	const { openExternal } = useRuntime();
 	/* A lone PR's lane row folds with its plate: no chip counts it (R17). */
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
-	const refusal = row.actionError ?? [...(lead === null ? [] : [lead]), ...hovered].map(failureOf(controls, row.number)).find(Boolean);
+	const refusal = row.actionError ?? [...(lead === null ? [] : [lead]), ...hovered, ...closeVerbsOf(row)].map(failureOf(controls, row.number)).find(Boolean);
 	const leadPress = leadPressOf(row, lead, controls, () => stage.open(key));
 	const draftKey = controlKey("set-draft", key);
 	const state = stateOf(row);
@@ -154,8 +155,9 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 					</span>
 					<span className="flex items-center gap-1">
 						{leadPress === undefined ? null : <span data-lead="">{leadPress}</span>}
-						<MenuButton items={rowMenuOf(row, controls, openExternal)} label={`More on #${row.number}`} onOpenChange={setMenuOpen} className={HIT_32} />
+						<MenuButton items={rowMenuOf(row, controls, openExternal, () => setClosing(true))} label={`More on #${row.number}`} onOpenChange={setMenuOpen} className={HIT_32} />
 					</span>
+					{isClosing ? <CloseConfirm row={row} controls={controls} onDone={() => setClosing(false)} /> : null}
 				</span>
 			</div>
 			{refusal === undefined ? null : <div role="alert" className={cx(COLUMNS, "pb-1 text-note text-red")}><span className={REFUSAL}>{refusal}</span></div>}
