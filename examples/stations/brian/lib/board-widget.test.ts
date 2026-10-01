@@ -1,0 +1,155 @@
+import { describe, expect, test } from "bun:test";
+
+import { boardWidgets, type Widget } from "./board-widget";
+import { memoryBoard } from "./memory-board";
+
+const MINUTE = 60_000;
+const START = Date.parse("2026-10-01T21:32:00Z");
+
+type Count = { value: number };
+
+/** A monitor over a counter the test turns: it reads the number, or fails with the reason the test gives. */
+const counterWidget = (source: { value: number | Error }, overrides: Partial<Widget<Count>> = {}): Widget<Count> => ({
+	place: { session: "sess-1", board: "pr", shape: "counter" },
+	size: { w: 240, h: 120 },
+	source: "the counter",
+	stamp: "a",
+	read: async () => {
+		if (source.value instanceof Error) throw source.value;
+		return { value: source.value };
+	},
+	render: (reading) => `<b>count ${reading.value}</b>`,
+	everyMs: () => MINUTE,
+	...overrides,
+});
+
+const htmlOf = (shapes: { id: string }[], id: string): string => {
+	const shape = shapes.find((candidate) => candidate.id === id);
+	if (shape === undefined || !("html" in shape)) throw new Error(`no html shape ${id}`);
+	return shape.html as string;
+};
+
+describe("a board widget", () => {
+	test("the first tick starts the board and adds the widget at its corner, saying its source and freshness", async () => {
+		const boards = memoryBoard();
+		const widgets = boardWidgets(boards.board);
+
+		expect(await widgets.tick(START, [counterWidget({ value: 3 })])).toEqual([]);
+
+		expect(boards.patches).toEqual([{ session: "sess-1", board: "pr", create: true, ops: [{ op: "add", shape: expect.objectContaining({ id: "counter", kind: "html", x: 0, y: 0, w: 240, h: 120 }) }] }]);
+		const html = htmlOf(boards.shapesOn("sess-1", "pr"), "counter");
+		expect(html).toContain("count 3");
+		expect(html).toContain("live · the counter · updated 21:32 UTC");
+	});
+
+	test("on a board that already exists the widget is added at its corner and what is drawn stays untouched", async () => {
+		const boards = memoryBoard();
+		boards.draw("sess-1", "pr", [{ id: "note", kind: "rect", x: 400, y: 40, w: 120, h: 60, text: "mine" }]);
+		const widgets = boardWidgets(boards.board);
+
+		await widgets.tick(START, [counterWidget({ value: 3 })]);
+
+		expect(boards.patches).toEqual([{ session: "sess-1", board: "pr", ops: [{ op: "add", shape: expect.objectContaining({ id: "counter" }) }] }]);
+		expect(boards.shapesOn("sess-1", "pr")[0]).toEqual({ id: "note", kind: "rect", x: 400, y: 40, w: 120, h: 60, text: "mine" });
+	});
+
+	test("a later due tick only sets the widget's html, leaving where a hand moved it", async () => {
+		const boards = memoryBoard();
+		const source = { value: 3 as number | Error };
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget(source)]);
+		const moved = boards.shapesOn("sess-1", "pr").map((shape) => ({ ...shape, x: 500, y: 300 }));
+		boards.draw("sess-1", "pr", [{ id: "note", kind: "rect", x: 0, y: 0, w: 80, h: 40, text: "theirs" }, ...moved]);
+
+		source.value = 5;
+		await widgets.tick(START + MINUTE, [counterWidget(source)]);
+
+		expect(boards.patches.slice(1)).toEqual([{ session: "sess-1", board: "pr", ops: [{ op: "set", id: "counter", fields: { html: expect.stringContaining("count 5") } }] }]);
+		const [note, widget] = boards.shapesOn("sess-1", "pr");
+		expect(note).toEqual({ id: "note", kind: "rect", x: 0, y: 0, w: 80, h: 40, text: "theirs" });
+		expect(widget).toMatchObject({ x: 500, y: 300 });
+		expect(htmlOf([widget!], "counter")).toContain("updated 21:33 UTC");
+	});
+
+	test("a tick before the interval runs out reads nothing and draws nothing", async () => {
+		const boards = memoryBoard();
+		let reads = 0;
+		const widget = counterWidget({ value: 3 }, { read: async () => { reads += 1; return { value: 3 }; } });
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [widget]);
+
+		await widgets.tick(START + MINUTE / 2, [widget]);
+
+		expect(reads).toBe(1);
+		expect(boards.patches).toHaveLength(1);
+	});
+
+	test("a moved stamp makes the widget due before its interval runs out", async () => {
+		const boards = memoryBoard();
+		const source = { value: 3 as number | Error };
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget(source, { everyMs: () => 10 * MINUTE })]);
+
+		source.value = 4;
+		await widgets.tick(START + MINUTE / 2, [counterWidget(source, { stamp: "b", everyMs: () => 10 * MINUTE })]);
+
+		expect(htmlOf(boards.shapesOn("sess-1", "pr"), "counter")).toContain("count 4");
+	});
+
+	test("a failed read shows the widget unavailable with the reason and the last good time, never the old numbers", async () => {
+		const boards = memoryBoard();
+		const source = { value: 3 as number | Error };
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget(source)]);
+
+		source.value = new Error("gh exited with status 1. <HTTP 502>");
+		await widgets.tick(START + 2 * MINUTE, [counterWidget(source)]);
+
+		const html = htmlOf(boards.shapesOn("sess-1", "pr"), "counter");
+		expect(html).toContain("unavailable");
+		expect(html).toContain("gh exited with status 1. &lt;HTTP 502&gt;");
+		expect(html).toContain("last good 21:32 UTC");
+		expect(html).toContain("the counter · tried 21:34 UTC");
+		expect(html).not.toContain("count 3");
+		expect(html).not.toContain("live");
+
+		await widgets.tick(START + 3 * MINUTE, [counterWidget(source)]);
+		expect(htmlOf(boards.shapesOn("sess-1", "pr"), "counter")).toContain("last good 21:32 UTC");
+	});
+
+	test("a widget whose first read fails says it was never read", async () => {
+		const boards = memoryBoard();
+		const widgets = boardWidgets(boards.board);
+
+		await widgets.tick(START, [counterWidget({ value: new Error("no token") })]);
+
+		expect(htmlOf(boards.shapesOn("sess-1", "pr"), "counter")).toContain("never read");
+	});
+
+	test("a widget removed by a hand comes back at its corner on the next due tick, and the failed write is said", async () => {
+		const boards = memoryBoard();
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget({ value: 3 })]);
+		boards.draw("sess-1", "pr", []);
+
+		const failures = await widgets.tick(START + MINUTE, [counterWidget({ value: 3 })]);
+		expect(failures).toEqual([{ place: { session: "sess-1", board: "pr", shape: "counter" }, why: 'the board holds no shape "counter".' }]);
+
+		await widgets.tick(START + 2 * MINUTE, [counterWidget({ value: 3 })]);
+		expect(boards.shapesOn("sess-1", "pr").map((shape) => shape.id)).toEqual(["counter"]);
+	});
+
+	test("one board refusing does not keep the other widgets from drawing", async () => {
+		const boards = memoryBoard();
+		const widgets = boardWidgets({ ...boards.board, patch: async (input) => {
+			if (input.session === "sess-full") throw new Error("This conversation already holds 8 boards; drop one before drawing a new one.");
+			return boards.board.patch(input);
+		} });
+		const full = counterWidget({ value: 1 }, { place: { session: "sess-full", board: "pr", shape: "counter" } });
+
+		const failures = await widgets.tick(START, [full, counterWidget({ value: 2 })]);
+
+		expect(failures.map((failure) => failure.place.session)).toEqual(["sess-full"]);
+		expect(htmlOf(boards.shapesOn("sess-1", "pr"), "counter")).toContain("count 2");
+	});
+});
