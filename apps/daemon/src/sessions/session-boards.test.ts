@@ -1050,6 +1050,38 @@ describe("the hand behind a selection", () => {
     await expect(patch([{ op: "set", id: "a", fields: { toHead: "arrow" } }])).rejects.toThrow(/unknown key "toHead"/)
     await writer.close()
   })
+
+  test("a group (BD-22) rides add and set, groups and ungroups in one patch, reads back, draws as the ungrouped shapes do, and a non-string or empty one refuses the whole patch", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const patch = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops: ops as never }, user)
+    const shapes = () => boardsOf("sess-plan")?.plan.shapes
+    await boards.patch(
+      { session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: { ...rect("a"), group: "g1" } }, { op: "add", shape: rect("b", 300) }] },
+      user,
+    )
+    expect(shapes()?.[0]).toEqual({ ...rect("a"), group: "g1" })
+    const ungrouped = boardToSvg(boardsOf("sess-plan")!.plan).svg
+    await patch([
+      { op: "set", id: "a", fields: { group: "g2" } },
+      { op: "set", id: "b", fields: { group: "g2" } },
+    ])
+    expect(shapes()?.map((shape) => shape.group)).toEqual(["g2", "g2"])
+    expect(boardsOf("sess-plan")?.plan.revision).toBe(2)
+    const read = await boards.read({ session: "sess-plan", board: "plan" }, own)
+    const answered = "boards" in read ? read.boards.plan : undefined
+    if (answered === undefined || !("shapes" in answered)) throw new Error("a full board read, not an image or an unchanged stub")
+    expect(answered.shapes.map((shape) => shape.group)).toEqual(["g2", "g2"])
+    expect(boardToSvg(boardsOf("sess-plan")!.plan).svg).toBe(ungrouped)
+    await patch([
+      { op: "set", id: "a", fields: { group: null } },
+      { op: "set", id: "b", fields: { group: null } },
+    ])
+    expect(shapes()).toEqual([rect("a"), rect("b", 300)])
+    await expect(patch([{ op: "set", id: "a", fields: { group: 3 } }])).rejects.toThrow(/group must be a non-empty string/)
+    await expect(patch([{ op: "add", shape: { ...rect("c"), group: "" } }, { op: "remove", id: "a" }])).rejects.toThrow(/group must be a non-empty string/)
+    expect(shapes()).toEqual([rect("a"), rect("b", 300)])
+    await writer.close()
+  })
 })
 
 describe("board.read", () => {

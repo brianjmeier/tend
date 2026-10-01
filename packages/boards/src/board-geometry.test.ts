@@ -176,6 +176,31 @@ describe("decodeBoardShape", () => {
     expect(mergeShapeFields(box, { x: 5, dash: false })).toEqual({ ...box, x: 5, dash: false })
   })
 
+  test("a group is a flat id on any kind: it round-trips and clones; a non-string, an empty or an over-long one is refused; a set to null ungroups (BD-22)", () => {
+    const grouped: BoardShape[] = [
+      { id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, group: "g1" },
+      { id: "c", kind: "text", x: 10, y: 100, text: "notes", group: "g1" },
+      { id: "d", kind: "arrow", from: "a", to: "c", group: "g1" },
+      { id: "h", kind: "line", from: "a", to: { x: 0, y: 0 }, group: "g1" },
+      { id: "e", kind: "path", points: [{ x: 1, y: 2 }], group: "g1" },
+      { id: "w", kind: "html", x: 0, y: 0, w: 10, h: 10, html: "<p>x</p>", group: "g1" },
+      { id: "m", kind: "mermaid", x: 0, y: 0, w: 10, h: 10, source: "graph TD; A-->B", group: "g1" },
+      { id: "f", kind: "file", x: 0, y: 0, w: 10, h: 10, source: { machine: "mac", root: "repo", path: "a.ts" }, group: "g1" },
+    ]
+    for (const shape of grouped) {
+      expect(decodeBoardShape(JSON.parse(JSON.stringify(shape)), "s", refuse)).toEqual(shape)
+      expect(cloneBoardShape(shape)).toEqual(shape)
+    }
+    const box = { id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }
+    expect(() => decodeBoardShape({ ...box, group: 7 }, "s", refuse)).toThrow(/s\.group must be a non-empty string/)
+    expect(() => decodeBoardShape({ ...box, group: "" }, "s", refuse)).toThrow(/s\.group must be a non-empty string/)
+    expect(() => decodeBoardShape({ ...box, group: null }, "s", refuse)).toThrow(/s\.group must be a non-empty string/)
+    expect(() => decodeBoardShape({ ...box, group: "g".repeat(65) }, "s", refuse)).toThrow(/s\.group must be at most 64 characters/)
+    const held: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, group: "g1" }
+    expect(mergeShapeFields(held, { group: null })).toEqual({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 })
+    expect(mergeShapeFields(held, { group: "g2" })).toEqual({ ...held, group: "g2" })
+  })
+
   test("text, path and curved-arrow lengths are bounded, not trimmed", () => {
     expect(() =>
       decodeBoardShape(

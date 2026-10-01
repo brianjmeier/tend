@@ -106,7 +106,9 @@ export type BoardFileSource = {
 /** The lines a card points at: 1-based, inclusive, `from` never after `to`. */
 export type BoardFileRange = { from: number; to: number }
 
-type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor }
+/** `group`: shapes sharing one id move, duplicate and delete together.
+ *  Flat, unnamed and meaningless to Tend; absent is ungrouped. */
+type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor; group?: string }
 
 export type BoardShape =
   | (ShapeBase & {
@@ -697,10 +699,11 @@ const LINE_END_KEYS = ["fromHead", "toHead", "dash", "labelBeside"] as const
  *  with an end set back to its default REMOVED rather than stored (BD-58):
  *  `fromHead: "none"`, `toHead` at the kind's own default, `dash: false`.
  *  Absent is the one spelling of today's drawing, so a shape whose ends were
- *  changed and changed back reads exactly as it did before. Every other
- *  field merges as it always has. */
+ *  changed and changed back reads exactly as it did before. `group: null`
+ *  ungroups the same way. Every other field merges as it always has. */
 export const mergeShapeFields = (standing: BoardShape, fields: Readonly<Record<string, unknown>>): Record<string, unknown> => {
   const merged: Record<string, unknown> = { ...standing, ...fields }
+  if (merged.group === null) delete merged.group
   if (isLineKind(standing.kind)) {
     if (merged.fromHead === "none") delete merged.fromHead
     if (merged.toHead === BOARD_LINE_HEAD_DEFAULT[standing.kind]) delete merged.toHead
@@ -731,6 +734,9 @@ export const decodeBoardShape = (
       : {}),
     ...(Object.hasOwn(value, "color")
       ? { color: expectOneOf(value.color, BOARD_COLORS, `${where}.color`, refuse) }
+      : {}),
+    ...(Object.hasOwn(value, "group")
+      ? { group: expectId(value.group, `${where}.group`, refuse) }
       : {}),
   })
   const optionalText = (): { text?: string } =>
@@ -772,7 +778,7 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h"],
-        ["text", "link", "color"],
+        ["text", "link", "color", "group"],
         where,
         refuse,
       )
@@ -790,7 +796,7 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "text"],
-        ["link", "color", "size", "bold", "wrapWidth"],
+        ["link", "color", "group", "size", "bold", "wrapWidth"],
         where,
         refuse,
       )
@@ -814,7 +820,7 @@ export const decodeBoardShape = (
       }
     }
     case "arrow": {
-      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "points", "route", ...LINE_END_KEYS], where, refuse)
+      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "group", "points", "route", ...LINE_END_KEYS], where, refuse)
       if (Object.hasOwn(value, "points") && !Array.isArray(value.points)) {
         refuse(`${where}.points must be an array`)
       }
@@ -838,7 +844,7 @@ export const decodeBoardShape = (
       }
     }
     case "line": {
-      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", ...LINE_END_KEYS], where, refuse)
+      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "group", ...LINE_END_KEYS], where, refuse)
       return {
         ...base(),
         kind: "line",
@@ -849,7 +855,7 @@ export const decodeBoardShape = (
       }
     }
     case "path": {
-      expectKeys(value, ["id", "kind", "points"], ["link", "color", "width"], where, refuse)
+      expectKeys(value, ["id", "kind", "points"], ["link", "color", "group", "width"], where, refuse)
       if (!Array.isArray(value.points)) refuse(`${where}.points must be an array`)
       const width = Object.hasOwn(value, "width")
         ? expectFinite(value.width, `${where}.width`, refuse)
@@ -870,7 +876,7 @@ export const decodeBoardShape = (
       }
     }
     case "html": {
-      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "html"], ["link", "color"], where, refuse)
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "html"], ["link", "color", "group"], where, refuse)
       const w = expectFinite(value.w, `${where}.w`, refuse)
       const h = expectFinite(value.h, `${where}.h`, refuse)
       if (w <= 0 || h <= 0) refuse(`${where} HTML dimensions must be positive`)
@@ -882,7 +888,7 @@ export const decodeBoardShape = (
       /* The source is opaque, bounded text: kept exactly, never trimmed or
          normalised, never parsed. A diagram is drawn inside its box, so the
          box must have room — unlike a rect, a zero size is refused. */
-      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link"], where, refuse)
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group"], where, refuse)
       const size = (field: "w" | "h"): number => {
         const n = expectFinite(value[field], `${where}.${field}`, refuse)
         if (n <= 0) refuse(`${where}.${field} must be above 0`)
@@ -893,6 +899,7 @@ export const decodeBoardShape = (
       return {
         id: expectId(value.id, `${where}.id`, refuse),
         ...(Object.hasOwn(value, "link") ? { link: decodeLink(value.link, `${where}.link`, refuse) } : {}),
+        ...(Object.hasOwn(value, "group") ? { group: expectId(value.group, `${where}.group`, refuse) } : {}),
         kind: "mermaid",
         x: expectFinite(value.x, `${where}.x`, refuse),
         y: expectFinite(value.y, `${where}.y`, refuse),
@@ -909,7 +916,7 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h", "source"],
-        ["range", "revision", "color"],
+        ["range", "revision", "color", "group"],
         where,
         refuse,
       )
