@@ -50,7 +50,16 @@ Old data is migrated once, where it is opened:
   the installed unit once, recognises its rung or refuses it by digest, and
   proves the standing daemon by that rung's argv. A unit that still names
   `<state>/contexts` boots a new build at `hosted-stations/`
-  (`stationsRootAfterRename`). `bun run upgrade:remote-unit` walks a devbox
+  (`stationsRootAfterRename`). A deploy that restarts a devbox under an
+  older rung moves it to `current` between the stop and the start: the
+  start intent (`v2`) records the unit digests it moves from and to before
+  the unit is published, so a deploy cut off in between finishes the move.
+  A deploy that needs no restart never rewrites the unit. When the build it
+  would roll back to is below `current`'s floor, the deploy keeps the older
+  unit and says why, since a rollback never republishes an older unit.
+  Floors compare in the order Tend shipped (`compareTendBuilds`): the
+  `0.1.x` development line is older than every alpha.
+  `bun run upgrade:remote-unit` walks a devbox
   up the ladder, restarting the daemon when the argv changes and proving a
   new process of the same build; `--to <rung>` walks it back. Each rung
   records the oldest build that accepts its argv (`current`:

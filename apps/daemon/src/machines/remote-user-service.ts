@@ -551,6 +551,15 @@ export const identifyInstalledUnit = async (
   return recognised
 }
 
+/** The plan of the rung that renders this unit digest for the account. */
+export const unitPlanOfDigest = (
+  account: RemoteUserServicePlanInput,
+  digest: string,
+): RemoteUserServicePlan | undefined =>
+  UNIT_LADDER.map((rung) => createRemoteUserServicePlanAtRung(account, rung.name)).find(
+    (candidate) => remoteUserServiceUnitIdentity(candidate).digest === digest,
+  )
+
 /** Prove the installed unit is exactly this plan's rung. */
 export const proveRemoteUserServicePrerequisites = async (
   plan: RemoteUserServicePlan,

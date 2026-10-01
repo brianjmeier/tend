@@ -82,9 +82,12 @@ const exists = (path: string): Promise<boolean> =>
     },
   )
 
-test.skipIf(process.platform !== "linux")(
-  "start intent binds exact candidate and source, then clears after health custody",
-  async () => {
+test.skipIf(process.platform !== "linux").each([
+  { kind: "unchanged" },
+  { kind: "moving", fromDigest: "1".repeat(64), toDigest: "2".repeat(64) },
+] as const)(
+  "start intent binds exact candidate and source, then clears after health custody (unit %o)",
+  async (unit) => {
     const root = await mkdtemp(join(tmpdir(), "tend-live-start-intent-"))
     const uid = String(process.getuid?.() ?? 0)
     const active = join(root, "active")
@@ -106,6 +109,7 @@ test.skipIf(process.platform !== "linux")(
         ),
         candidateIdentity,
         previous: { path: previous, identity: previousIdentity },
+        unit,
       })
       const marked = Bun.spawnSync([
         "/bin/sh", "-c", MARK_PERSISTENT_CANDIDATE_START,
@@ -123,7 +127,7 @@ test.skipIf(process.platform !== "linux")(
         stdout: inspected.stdout.toString(),
       })).toMatchObject({
         activeIdentity: candidateIdentity,
-        startIntent: { line, previous: { identity: previousIdentity } },
+        startIntent: { line, unit, previous: { identity: previousIdentity } },
       })
 
       await rm(previous, { recursive: true })

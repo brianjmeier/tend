@@ -18,20 +18,30 @@ export type PersistentActiveCustody = Readonly<{
   }>
 }>
 
+/** The user unit a start publishes before systemd runs the candidate:
+ *  `moving` names the exact unit bytes it replaces and the ones it installs. */
+export type StartIntentUnit =
+  | Readonly<{ kind: "unchanged" }>
+  | Readonly<{ kind: "moving"; fromDigest: string; toDigest: string }>
+
 export type PersistentStartIntent = Readonly<{
   buildId: string
   generation: string
   candidateIdentity: ActiveGenerationIdentity
   previous: Readonly<{ path: string; identity: ActiveGenerationIdentity }>
+  unit: StartIntentUnit
   line: string
 }>
+
+const unitFields = (unit: StartIntentUnit): readonly string[] =>
+  unit.kind === "moving" ? [unit.fromDigest, unit.toDigest] : []
 
 export const persistentStartIntentLine = (intent: Omit<PersistentStartIntent, "line">): string => {
   const candidate = intent.candidateIdentity
   const previous = intent.previous.identity
   const previousName = intent.previous.path.slice(intent.previous.path.lastIndexOf("/") + 1)
   return [
-    "v1",
+    intent.unit.kind === "moving" ? "v2" : "v1",
     intent.buildId,
     intent.generation,
     candidate.runtimeDigest,
@@ -43,6 +53,7 @@ export const persistentStartIntentLine = (intent: Omit<PersistentStartIntent, "l
     previous.runtimeBytes,
     previous.bundleDigest,
     previous.bundleBytes,
+    ...unitFields(intent.unit),
   ].join(" ")
 }
 
@@ -73,7 +84,7 @@ if [ -e "$intent" ] || [ -L "$intent" ]; then
   [ "$(stat -c %u "$intent")" = "$expected_uid" ]
   [ "$(stat -c %a "$intent")" = 600 ]
   [ "$(stat -c %s "$intent")" -gt 0 ]
-  [ "$(stat -c %s "$intent")" -le 512 ]
+  [ "$(stat -c %s "$intent")" -le 1024 ]
   [ "$(stat -c %h "$intent")" = 1 ]
   [ "$(wc -l < "$intent")" = 1 ]
   start_intent=$(cat "$intent")
@@ -97,10 +108,10 @@ printf 'previous %s\nprevious-runtime %s %s\nprevious-daemon %s %s\n' "$previous
 const IDENTITY = "([0-9a-f]{64}) ([1-9][0-9]{0,8})"
 const BUNDLE_IDENTITY = "([0-9a-f]{64}) ([1-9][0-9]{0,6})"
 const CLEAN = new RegExp(
-  `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nstart-intent ([^\\n]{1,512})\\nprevious none\\n$`,
+  `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nstart-intent ([^\\n]{1,1024})\\nprevious none\\n$`,
 )
 const PREVIOUS = new RegExp(
-  `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nstart-intent ([^\\n]{1,512})\\nprevious (active\\.previous-[0-9a-f]{16})\\nprevious-runtime ${IDENTITY}\\nprevious-daemon ${BUNDLE_IDENTITY}\\n$`,
+  `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nstart-intent ([^\\n]{1,1024})\\nprevious (active\\.previous-[0-9a-f]{16})\\nprevious-runtime ${IDENTITY}\\nprevious-daemon ${BUNDLE_IDENTITY}\\n$`,
 )
 
 const identity = (match: RegExpExecArray, offset: number): ActiveGenerationIdentity | undefined => {
@@ -118,8 +129,20 @@ const identity = (match: RegExpExecArray, offset: number): ActiveGenerationIdent
 }
 
 const START_INTENT = new RegExp(
-  `^v1 ([A-Za-z0-9][A-Za-z0-9._+-]{0,63}) ([0-9a-f]{64}) ${IDENTITY} ${BUNDLE_IDENTITY} (active\\.previous-[0-9a-f]{16}) ${IDENTITY} ${BUNDLE_IDENTITY}$`,
+  `^(?:v1|v2) ([A-Za-z0-9][A-Za-z0-9._+-]{0,63}) ([0-9a-f]{64}) ${IDENTITY} ${BUNDLE_IDENTITY} (active\\.previous-[0-9a-f]{16}) ${IDENTITY} ${BUNDLE_IDENTITY}(?: ([0-9a-f]{64}) ([0-9a-f]{64}))?$`,
 )
+
+const decodeStartIntentUnit = (
+  version: string,
+  fromDigest: string | undefined,
+  toDigest: string | undefined,
+): StartIntentUnit | undefined => {
+  if (version === "v1" && fromDigest === undefined) return { kind: "unchanged" }
+  if (version !== "v2" || fromDigest === undefined || toDigest === undefined || fromDigest === toDigest) {
+    return undefined
+  }
+  return { kind: "moving", fromDigest, toDigest }
+}
 
 const decodeStartIntent = (
   root: string,
@@ -134,7 +157,9 @@ const decodeStartIntent = (
   const buildId = match[1]
   const generation = match[2]
   const previousName = match[7]
+  const unit = decodeStartIntentUnit(line.slice(0, 2), match[12], match[13])
   if (
+    unit === undefined ||
     candidateIdentity === undefined ||
     previousIdentity === undefined ||
     buildId === undefined ||
@@ -150,6 +175,7 @@ const decodeStartIntent = (
     generation,
     candidateIdentity,
     previous: { path: `${root}/${previousName}`, identity: previousIdentity },
+    unit,
     line,
   }
 }
@@ -230,8 +256,14 @@ case "$previous" in "$root"/active.previous-*) ;; *) exit 1 ;; esac
 printf '%s\\n' "\${previous##*/}" | grep -Eq '^active[.]previous-[0-9a-f]{16}$'
 set -f
 set -- $line
-[ "$#" = 12 ]
-[ "$1" = v1 ]
+case "$1:$#" in
+  v1:12) ;;
+  v2:14)
+    printf '%s\\n' "\${13}" | grep -Eq '^[0-9a-f]{64}$'
+    printf '%s\\n' "\${14}" | grep -Eq '^[0-9a-f]{64}$'
+    [ "\${13}" != "\${14}" ] ;;
+  *) exit 1 ;;
+esac
 printf '%s\\n' "$2" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
 printf '%s\\n' "$3" | grep -Eq '^[0-9a-f]{64}$'
 [ "$8" = "\${previous##*/}" ]
@@ -266,14 +298,16 @@ intent="$root/active.start-intent"
 [ "$(stat -c %u "$intent")" = "$expected_uid" ]
 [ "$(stat -c %a "$intent")" = 600 ]
 [ "$(stat -c %s "$intent")" -gt 0 ]
-[ "$(stat -c %s "$intent")" -le 512 ]
+[ "$(stat -c %s "$intent")" -le 1024 ]
 [ "$(stat -c %h "$intent")" = 1 ]
 [ "$(wc -l < "$intent")" = 1 ]
 [ "$(cat "$intent")" = "$line" ]
 set -f
 set -- $line
-[ "$#" = 12 ]
-[ "$1" = v1 ]
+case "$1:$#" in
+  v1:12|v2:14) ;;
+  *) exit 1 ;;
+esac
 ${EXACT_GENERATION_IDENTITY}
 [ "$(generation_identity "$root/active")" = "$4 $5 $6 $7" ]
 if find "$root" -mindepth 1 -maxdepth 1 -name 'active.previous-*' -print | grep -q .; then exit 1; fi
