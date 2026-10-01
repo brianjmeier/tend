@@ -80,6 +80,16 @@ block in light and dark.
 5. **Recognising the meeting:** a Day setting; the meeting is currently titled
    "Sprint Grooming", so the default matches that title (`/sprint grooming/i`).
 
+6. **After the meeting: the Fireflies transcript turns grooming into planning.**
+   The meeting is recorded in Fireflies. Once the transcript is available, the
+   presenting agent reads it (Fireflies is an MCP already set up in Brian's
+   program config, like Moneta) and turns what was decided into proposals Brian
+   takes: ticket updates and specs, cycle and project assignments, estimates,
+   splits, new tickets, plus the action points people took. Each proposal goes
+   through Backlog's verbs (tracker changes stay his press); action points for
+   Brian become Later rows or Day blocks through Day's assistant proposals. The
+   presenting agent's board shows the result next to the prep it presented.
+
 ## Comments
 
 2026-10-01 — Brian asked whether the grooming/refinement feature existed and,
@@ -89,3 +99,7 @@ agent, stacked on tend#449.
 2026-10-01 — Brian answered the five questions (above): he scopes each time;
 per-project agents he specs with plus a presenting agent; Linear plus each
 agent's board/files/conversation, visual first; reminders, he starts it.
+
+2026-10-01 — Brian: the meeting's Fireflies transcript feeds back to turn
+grooming into proper planning; there are always useful action points in it
+(answer 6).
