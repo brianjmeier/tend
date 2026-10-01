@@ -13,6 +13,9 @@ import { resetProviderWall } from "../rules"
 import { GitHubRateLimited, makeStore } from "../store"
 import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
+import { findOrCreateSession } from "../lib/find-or-create-session"
+import { sessionOfProvided } from "../lib/lane-session"
+import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -150,6 +153,7 @@ export const tendOf = async (world: World) => {
   let commentRefusal: string | null = null
   let headRefusal: string | null = null
   let restoreRefusal: string | null = null
+  let archiveRefusal: string | null = null
   let undraftRefusalAfterEffect: string | null = null
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
@@ -188,6 +192,22 @@ export const tendOf = async (world: World) => {
   })
   const statePath = "/state/prs.json"
   files.set(statePath, memoriesText)
+
+  const isOnBoard = (id: string) => roster.has(id) && !lost.has(id) && !shelved.has(id)
+  /* The daemon's restore: refused for a session already on the board, or one it has no archived record of. */
+  const restoreFromArchive = async (session: Session) => {
+    if (isOnBoard(session.id)) throw new Error(`The session "${session.id}" is already on the board.`)
+    if (!shelved.has(session.id)) throw new Error(`The session "${session.id}" is not in the archive.`)
+    if (archiveRefusal !== null) {
+      const reason = archiveRefusal
+      archiveRefusal = null
+      throw new Error(reason)
+    }
+    const { offBoard: _, ...onBoard } = session
+    shelved.delete(session.id)
+    roster.set(session.id, { ...onBoard, running: false })
+    happened.push({ kind: "restored", session: session.id })
+  }
 
   const io: Io = {
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }) },
@@ -252,32 +272,30 @@ export const tendOf = async (world: World) => {
     roster: async () => [...roster.values()],
     workers: {
       findOrCreate: async (remembered, { goal, branch, model, thinkingLevel }) => {
-        if (remembered !== null && roster.has(remembered.id) && !lost.has(remembered.id) && !shelved.has(remembered.id)) return { session: remembered, isNew: false }
-        if (remembered !== null && shelved.has(remembered.id)) {
-          shelved.delete(remembered.id)
-          roster.set(remembered.id, { ...remembered, running: false })
-          happened.push({ kind: "restored", session: remembered.id })
-          return { session: { ...remembered, running: false }, isNew: false }
+        const create = async () => {
+          if (daemonRefusal !== null) throw new Error(daemonRefusal)
+          const meanwhile = whileStarting
+          whileStarting = null
+          if (meanwhile !== null) await meanwhile()
+          spawns += 1
+          const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
+          roster.set(session.id, session)
+          happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal, ...(model === undefined ? {} : { model }), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) })
+          return { id: session.id }
         }
-        if (daemonRefusal !== null) throw new Error(daemonRefusal)
-        const meanwhile = whileStarting
-        whileStarting = null
-        if (meanwhile !== null) await meanwhile()
-        spawns += 1
-        const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
-        roster.set(session.id, session)
-        happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal, ...(model === undefined ? {} : { model }), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) })
-        return { session, isNew: true }
+        const sessions = {
+          await: async ({ session }: SessionAwaitInput): Promise<SessionAwaitAnswer> => (isOnBoard(session!.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
+          restore: (id: string) => restoreFromArchive({ ...remembered!, id }),
+        }
+        const provided = await findOrCreateSession(sessions, remembered?.id ?? null, create)
+        if (provided.how === "created") return { session: roster.get(provided.id)!, isNew: true }
+        return sessionOfProvided(provided, remembered, nowMs)
       },
+      /* As the daemon mails it: only to a session on the board, so an archived conversation comes back first. */
       send: async (session, body) => {
         if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
-        if (shelved.has(session.id) && session.offBoard !== true) throw new Error(`The session "${session.id}" is archived; mail is only delivered to a session on the board.`)
-        if (shelved.has(session.id)) {
-          const { offBoard: _, ...onBoard } = session
-          shelved.delete(session.id)
-          roster.set(session.id, { ...onBoard, running: false })
-          happened.push({ kind: "restored", session: session.id })
-        }
+        if (session.offBoard === true) await restoreFromArchive(session)
+        if (shelved.has(session.id)) throw new Error(`The session "${session.id}" is archived; mail is only delivered to a session on the board.`)
         happened.push({ kind: "spoken", session: session.id, words: body })
         const live = roster.get(session.id)
         if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })
@@ -366,6 +384,8 @@ export const tendOf = async (world: World) => {
     daemonLoses: (session: string) => { lost.add(session) },
     /** The daemon moved this session to the archive after the roster was read. */
     daemonArchives: (session: string) => { shelved.add(session) },
+    /** The daemon refuses the next restore from the archive: the owner's restore hook could not reprovision the clone. */
+    daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
     worker: (session: string, state: WorkerState, error?: Session["error"]) => {
       const live = roster.get(session)
