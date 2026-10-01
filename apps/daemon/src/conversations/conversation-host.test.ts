@@ -7667,6 +7667,23 @@ describe("a usage limit", () => {
     await host.kill(id)
   }, 20_000)
 
+  test("a spent named account falls back to the same program's own account by relaunching onto it", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const { policy, marks } = policyOf([source])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-a", account: "work" }, { program: "fake-a" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Own account", program: source }, "first attempt")
+    await host.relaunch(id, source, { account: "work" })
+    const onWork = runOf(writer, id).stateDir
+    await host.prompt(id, { message: CUE })
+    await until(() => runOf(writer, id).stateDir !== onWork ? true : undefined, "the move onto the own account")
+    expect(marks[0]).toMatchObject({ program: "fake-a", account: "work" })
+    expect(runOf(writer, id).configured?.account).toBeUndefined()
+    const lines = await sessionLinesOf(writer, id, "fake-a", 4)
+    expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
+    await host.kill(id)
+  }, 20_000)
+
   test("a spent limit that names no reset holds its program and account for the window's length", async () => {
     const source = limitedAgent("fake-a", { window: "seven_day", exhausted: true, detail: "rejected" })
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])

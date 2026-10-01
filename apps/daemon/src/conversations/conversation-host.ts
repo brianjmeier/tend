@@ -3566,7 +3566,7 @@ export const createConversationHost = (options: {
     id: string,
     program: AgentProgram,
     options?: RelaunchOptions,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     /* The environment and the daemon's own directory, captured before the
        gate's first await: the target's launch and a source revive both run
        on this one snapshot. */
@@ -3592,7 +3592,7 @@ export const createConversationHost = (options: {
       const wear = wearOf(launchConfigured)
       const isSameAccount = account === standingAccount
       const isWearing = Object.keys(wear).length > 0
-      if (isSameProgram && isSameAccount && !isWearing) return
+      if (isSameProgram && isSameAccount && !isWearing) return false
       const base = accountBaseOf(inherited, program.id, launchConfigured)
       const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
       remember(program)
@@ -3934,6 +3934,7 @@ export const createConversationHost = (options: {
           diagnose(`[tend] the retired program child for "${id}" did not close cleanly after the switch:`, messageOf(error))
         }
       }
+      return true
       })
     } finally {
       switching.delete(id)
@@ -4057,13 +4058,14 @@ export const createConversationHost = (options: {
     let hasStood = false
     const stand = async (): Promise<void> => {
       if (hasStood) return
-      await relaunch(id, targetProgram, {
+      const hasMoved = await relaunch(id, targetProgram, {
         ...(sourceProgram === undefined ? {} : { source: sourceProgram }),
         ...(target.model === undefined ? {} : { targetModel: { value: modelValueOf(target.model) } }),
         ...(target.effort === undefined ? {} : { effort: target.effort }),
-        ...(target.account === undefined ? {} : { account: target.account }),
+        account: target.account ?? OWN_ACCOUNT,
         reason: movedBecause,
       })
+      if (!hasMoved) throw new Error(`the conversation already runs on ${target.program} with ${target.account ?? OWN_ACCOUNT} as its account`)
       hasStood = true
     }
     const handoffOperations: HandoffOperations = {

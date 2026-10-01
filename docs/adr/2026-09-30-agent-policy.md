@@ -89,7 +89,11 @@ the state document, per hosting daemon.
    same-program move on another account, model or effort relaunches too; the
    same choice again is a no-op. It needs a settled conversation. An absent
    account keeps the standing one on the same program and means the
-   program's own sign-in on another. The target launches through the path
+   program's own sign-in on another. On a ladder rung an absent account
+   always means the program's own (`"own"`): the fallback names it to the
+   relaunch explicitly, so a rung `{ program }` moves a conversation off a
+   spent named account of that same program. A fallback whose relaunch
+   would be a no-op does not count as moved. The target launches through the path
    spawn and revive use (`wearOf` for `wear`, `accountBaseOf` for the account
    home, laid beneath the author's environment), stands hidden, is checked
    for the model before the record moves, and only then is swapped in with
