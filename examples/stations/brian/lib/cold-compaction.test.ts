@@ -6,7 +6,8 @@
 
 import { expect, test } from "bun:test";
 
-import { COMPACTION_FLOOR_PERCENT, compactIfWorthIt, type CompactingSessions } from "./cold-compaction";
+import { COMPACTION_FLOOR_PERCENT } from "tend";
+import { compactIfWorthIt, type CompactingSessions } from "./cold-compaction";
 
 const recorder = () => {
 	const calls: string[] = [];

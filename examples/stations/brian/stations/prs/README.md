@@ -166,7 +166,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
-  - **cleanup**: merged with a session → retire it: the worker is archived, its clone with it — the archive is where a finished session lives, and nothing ages it out. A conversation already in the archive stays there; the PR's memory lets it go.
+  - **cleanup**: merged with a session → retire it: the worker is archived — the archive is where a finished session lives, and nothing ages it out — and its clone is removed with it unless the clone holds work nothing else does. A conversation already in the archive stays there; the PR's memory lets it go.
 
   **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent
   about to review a PR leaves an issue comment carrying a marker; a claim
@@ -240,14 +240,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   conversation woken after resting past the prompt cache's life
   (`PROMPT_CACHE_LIFE_MS`, five minutes) is compacted first — nobody is at
   the keyboard to choose — when its own context reading is at least
-  `COMPACTION_FLOOR_PERCENT` (20%) of its window (`lib/cold-compaction.ts`):
+  `COMPACTION_FLOOR_PERCENT` (20%) of its window — tend's `isWorthCompacting`,
+  the one check every handoff makes (`lib/cold-compaction.ts`):
   pi refuses anything smaller, Claude Code skips it silently, and Codex and
   OpenCode would spend a model call on it. The reading comes from the pass's
   snapshot of the station's sessions, which a conversation restored from the
   archive in that same pass is not yet in: its size is unknown, so it is
   woken as it is, uncompacted.
-  Integrate with tend#452, whose user-configured handoff strategy compacts
-  too: one place should decide whether a conversation compacts.
 - **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster
   when due (60 s → 120 s → 240 s while nothing changes; a press quickens),
   settle the workers' reports, count a session that stopped with no report as
