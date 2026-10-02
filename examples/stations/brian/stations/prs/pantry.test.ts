@@ -85,7 +85,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });
 
 	const kit = requestTestKit({ stations: ["workers", "pantry"] });
-	const databases = createDatabases({ pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], writes });
+	const databases = createDatabases({ pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], writes, sleep: async () => {}, now: () => 0 });
 	await databases.tick({ requests: kit.handle("workers"), sessions: { send: async () => undefined } }, kit.props("workers"));
 	expect(kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holder: "reviewer" }, { holders: [] }]);
 	expect(await writes.list()).toEqual([]);

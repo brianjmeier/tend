@@ -12,6 +12,7 @@
  * untouched and still there.
  */
 
+import { testClock } from "../../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -50,7 +51,12 @@ const START = Date.parse("2026-10-02T12:00:00.000Z")
 /** The environment the station is handed: each test's own state root, never the machine's. */
 let environment: Readonly<Record<string, string>> = {}
 beforeEach(() => { environment = { XDG_STATE_HOME: temp("tend-state-") } })
-const io = () => ({ now: () => START, environment })
+/** No Worker in this suite reaches the network: a monitor's fetch is refused by name. */
+const noFetch = (async () => { throw new Error("The Workers suite makes no HTTP call.") }) as unknown as typeof fetch
+const io = () => {
+  const clock = testClock({ now: START })
+  return { clock: { now: clock.now, ...clock.timers }, fetch: noFetch, environment }
+}
 
 const work = (): WorkflowProfile => createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
 

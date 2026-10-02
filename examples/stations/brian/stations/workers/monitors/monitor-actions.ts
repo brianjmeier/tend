@@ -78,14 +78,15 @@ export const createMonitorActions = ({
 	store,
 	roster,
 	runner,
-	now = () => new Date().toISOString(),
+	now,
 	createId = randomUUID,
 	compile = compileMonitor,
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
 	runner: Pick<MonitorRunner, "attempt">;
-	now?: () => string;
+	/** The instant as an ISO stamp: when a monitor was added or changed. */
+	now: () => string;
 	createId?: () => string;
 	compile?: (source: string) => MonitorChecker;
 }): MonitorActions => {

@@ -1,3 +1,4 @@
+import type { KitTimers } from "tend/kit";
 import { isRecord } from "./decode";
 import { messageOf } from "./errors";
 import { clip, oneLine } from "./text";
@@ -38,6 +39,8 @@ export type MonitorApi = {
 	signal: AbortSignal;
 	/** A bounded scratch log kept on the last run record. */
 	log(line: string): void;
+	/** The instant, in epoch milliseconds, on the station's clock. */
+	now(): number;
 };
 
 export type MonitorChecker = (api: MonitorApi) => Promise<unknown>;
@@ -117,6 +120,10 @@ export const boundedReport = (value: unknown): MonitorReport => {
 export type MonitorRunTools = {
 	run: MonitorApi["run"];
 	previous: MonitorPrevious | undefined;
+	/** What the run's deadline is armed on and its duration read from. */
+	clock: KitTimers;
+	/** The HTTP the checker's `api.fetch` reaches, its signal joined to the run's. */
+	fetch: typeof fetch;
 };
 
 export type MonitorRun = { report: MonitorReport; log: string[]; durationMs: number };
@@ -141,21 +148,22 @@ export const runMonitorOnce = async (
 				timeoutMs: Math.min(options.timeoutMs ?? timeoutMs, timeoutMs),
 			}),
 		fetch: ((input, init) =>
-			fetch(input, {
+			tools.fetch(input, {
 				...init,
 				signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
 			})) as typeof fetch,
 		previous: tools.previous,
+		now: () => tools.clock.now(),
 		signal: controller.signal,
 		log: (line) => {
 			log.push(clip(oneLine(String(line)), MONITOR_LOG_LINE_MAX));
 			if (log.length > MONITOR_LOG_MAX_LINES) log.shift();
 		},
 	};
-	const started = Date.now();
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const started = tools.clock.now();
+	let timer: unknown;
 	const timedOut = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => {
+		timer = tools.clock.setTimeout(() => {
 			const error = new Error(`The monitor timed out after ${timeoutMs}ms.`);
 			controller.abort(error);
 			reject(error);
@@ -163,8 +171,8 @@ export const runMonitorOnce = async (
 	});
 	try {
 		const value = await Promise.race([checker(api), timedOut]);
-		return { report: boundedReport(value), log, durationMs: Date.now() - started };
+		return { report: boundedReport(value), log, durationMs: tools.clock.now() - started };
 	} finally {
-		if (timer !== undefined) clearTimeout(timer);
+		if (timer !== undefined) tools.clock.clearTimeout(timer);
 	}
 };

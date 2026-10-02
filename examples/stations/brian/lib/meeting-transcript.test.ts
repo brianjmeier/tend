@@ -6,6 +6,7 @@
  * take out of it, and the one table of where each action point goes.
  */
 
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { describe, expect, test } from "bun:test"
 
 import { compileMonitor, runMonitorOnce, type MonitorPrevious } from "./monitor-runtime"
@@ -60,14 +61,10 @@ describe("the transcript, found and waited for", () => {
   })
 
   const runAt = async (now: number, previous: MonitorPrevious | undefined) => {
-    const realNow = Date.now
-    Date.now = () => now
-    try {
-      const checker = compileMonitor(transcriptWaitMonitor(heldMeetingOf(meeting())).source)
-      return (await runMonitorOnce(checker, { run: async () => ({ exitCode: 0, stdout: "", stderr: "" }), previous }, 1_000)).report
-    } finally {
-      Date.now = realNow
-    }
+    const clock = testClock({ now })
+    const checker = compileMonitor(transcriptWaitMonitor(heldMeetingOf(meeting())).source)
+    const tools = { run: async () => ({ exitCode: 0, stdout: "", stderr: "" }), previous, clock: { now: clock.now, ...clock.timers }, fetch: (async () => { throw new Error("The transcript monitor makes no HTTP call.") }) as unknown as typeof fetch }
+    return (await runMonitorOnce(checker, tools, 1_000)).report
   }
 
   test("the monitor compiles and stays quiet within a ten-minute round, alerting once when the next round begins", async () => {

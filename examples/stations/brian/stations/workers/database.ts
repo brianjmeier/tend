@@ -88,13 +88,14 @@ export const createDatabases = (deps: {
 	adapters?: readonly DatabaseAdapter[];
 	/** Where a failure nobody is waiting on is said. */
 	report?: (line: string) => void;
-	sleep?: (ms: number) => Promise<void>;
-	now?: () => number;
+	/** The pause between looks at a lease's answer. */
+	sleep: (ms: number) => Promise<void>;
+	/** The instant, in epoch milliseconds. */
+	now: () => number;
 	waitMs?: number;
 }) => {
 	const adapters = deps.adapters ?? DATABASE_ADAPTERS;
-	const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-	const now = deps.now ?? Date.now;
+	const { sleep, now } = deps;
 	const waitMs = deps.waitMs ?? WAIT_MS;
 	const report = deps.report ?? ((line: string) => console.error(`[${deps.workers}] ${line}`));
 	/** Lease requests a `database` call is waiting on: the sweep leaves their answers to it. */

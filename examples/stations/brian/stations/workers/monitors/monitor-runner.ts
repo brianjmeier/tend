@@ -1,3 +1,4 @@
+import type { KitTimers } from "tend/kit";
 import { opt } from "../lib/decode";
 import { messageOf, quietly } from "../lib/errors";
 import { groupBy } from "../lib/group-by";
@@ -123,13 +124,17 @@ export const createMonitorRunner = ({
 	store,
 	roster,
 	runnerFor,
-	now = () => new Date().toISOString(),
+	clock,
+	fetch: fetcher,
 	compile = compileMonitor,
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
 	runnerFor(tend: MonitorTend): ManagedCommandRunner;
-	now?: () => string;
+	/** The station's clock: a run's deadline, its duration and the stamp it is recorded at. */
+	clock: KitTimers;
+	/** The HTTP a checker's `api.fetch` reaches. */
+	fetch: typeof globalThis.fetch;
 	compile?: (source: string) => MonitorChecker;
 }): MonitorRunner => {
 	/* Compiled once per activation per source: a record edited since is
@@ -155,6 +160,8 @@ export const createMonitorRunner = ({
 						source: "monitor",
 					}),
 				previous,
+				clock,
+				fetch: fetcher,
 			},
 			timeoutMs,
 		);
@@ -162,8 +169,8 @@ export const createMonitorRunner = ({
 
 	/** One monitor's run, recorded whatever happened; mail when it is news. */
 	const runOne = async (tend: MonitorTend, record: MonitorRecord, entry: RosterEntry): Promise<void> => {
-		const at = now();
-		const started = Date.now();
+		const started = clock.now();
+		const at = new Date(started).toISOString();
 		const run = async (): Promise<MonitorRun> =>
 			attempt(tend, checkerFor(record), {
 				timeoutMs: record.timeoutSeconds * 1_000,
@@ -172,7 +179,7 @@ export const createMonitorRunner = ({
 			});
 		const outcome = await run().then(
 			(finished) => reported(record, at, finished),
-			(error: unknown) => failed(record, at, Date.now() - started, error),
+			(error: unknown) => failed(record, at, clock.now() - started, error),
 		);
 		await store.patch(record.id, (current) => ({
 			...current,

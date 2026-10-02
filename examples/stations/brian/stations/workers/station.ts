@@ -1,3 +1,4 @@
+import type { KitTimers } from "tend/kit";
 import { type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
 
 import {
@@ -139,8 +140,10 @@ export const MESSAGE_GONE =
 
 /** What Workers reads from outside itself, bound by `tend.station.ts`. */
 export type WorkersIo = {
-	/** The instant, in epoch milliseconds. */
-	readonly now: () => number;
+	/** The station's clock: the instant, in epoch milliseconds, and the timers waits are armed on. */
+	readonly clock: KitTimers;
+	/** The HTTP a monitor's checker reaches. */
+	readonly fetch: typeof fetch;
 	/** Where every state root this station keeps or reads stands. */
 	readonly environment: Readonly<Record<string, string | undefined>>;
 };
@@ -197,13 +200,15 @@ export const createWorkersStation = (
 ) => {
 	const id = profile.state.stationId("workers");
 	const { environment } = io;
-	const stamp = (): string => new Date(io.now()).toISOString();
+	const now = (): number => io.clock.now();
+	const stamp = (): string => new Date(now()).toISOString();
+	const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => { io.clock.setTimeout(resolve, ms); });
 	const dayFeedRoot = dayWorkerFeedRoot(environment, profile.state.namespace("workers"));
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
 	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace } = createProfileWorkers(profile, {
 		environment,
-		now: io.now,
+		now,
 		machine,
 		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
@@ -262,8 +267,10 @@ export const createWorkersStation = (
 		store: monitorStore,
 		roster,
 		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
+		clock: io.clock,
+		fetch: io.fetch,
 	});
-	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner });
+	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner, now: stamp });
 	/* The last monitor facts the loop drew: a cue redraws with them. */
 	let standingMonitors: MonitorFacts = {};
 	/* The chips each session's card wears beyond its own, so a card is
@@ -305,6 +312,8 @@ export const createWorkersStation = (
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
 		writes: databaseWritesOf(profile, environment),
+		sleep,
+		now,
 	});
 	/** The database verbs, registered only when the station's Pantry switch is on. Published like delegate, so PRs' reviewers lease through the same tool. */
 	const databaseActions = (): Record<string, ActionSection<WorkerRegion, WorkerCard>> =>
@@ -401,7 +410,7 @@ export const createWorkersStation = (
 		standing = projection;
 		/* An unreadable folder record publishes no folders at all, so Day reads them as unknown rather than as none. */
 		const [held, filed] = await Promise.all([quietly(tidy.held()), quietly(folders.read())]);
-		const at = io.now();
+		const at = now();
 		const facts = dayFactsOf(projection, ctx.sessions, openAsksOrNone(), at, held ?? [], filed ?? NO_FOLDERS);
 		await publishDayWorkerFeed(dayFeedRoot, facts, at, filed === undefined ? undefined : dayFoldersOf(filed));
 		await tend.draw(await regionOf(tend, projection, ctx));

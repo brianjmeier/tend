@@ -52,7 +52,7 @@ export const transcriptWaitMonitor = (meeting: Meeting): MonitorAdd => {
     source: [
       `const round = ${ROUND_MS};`,
       `const until = ${meeting.end + GIVE_UP_AFTER_MS};`,
-      "const now = Date.now();",
+      "const now = api.now();",
       "const previous = (api.previous === undefined ? undefined : api.previous.data) || {};",
       `if (now >= until) return previous.isOver === true ? { status: "ok", summary: "Stopped waiting", data: { isOver: true } } : { status: "alert", summary: ${over}, data: { isOver: true } };`,
       "const current = Math.floor(now / round);",

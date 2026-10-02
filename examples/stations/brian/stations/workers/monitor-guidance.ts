@@ -35,6 +35,7 @@ at most 4 KiB. \`api\` gives you:
 - \`api.previous\` — \`{ status, summary, data, at }\` from the last run, or
   undefined. Compare against it to detect change.
 - \`api.signal\` — an AbortSignal that fires at the timeout.
+- \`api.now()\` — the instant, in epoch milliseconds.
 - \`api.log(line)\` — a scratch log (20 lines, 200 characters each) kept on
   the last run record; read it back with listMonitors.
 
