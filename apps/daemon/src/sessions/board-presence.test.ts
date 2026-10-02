@@ -105,8 +105,7 @@ const world = async (options?: { seedViewers?: boolean }) => {
   const presence = createBoardPresence({ scope: runtime.scope("sessions"),
     hostname: "brians-mac",
     writer,
-    timers,
-    now: () => clock,
+    clock: { timers, now: () => clock },
     ttlMs: 30_000,
     sweepMs: 5_000,
   })

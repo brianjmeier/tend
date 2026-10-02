@@ -441,7 +441,7 @@ const boot = bootDaemonWithRollback({
     let stationLoads: ReturnType<typeof createStationLoadService> | undefined
     /* The change log (WC-08): the owner writes it as a replacement or reload
        activates; a hosting daemon adopts what the owner ships with host.sync. */
-    const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
+    const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
     const hosting = startStationHosting({
       runtime,

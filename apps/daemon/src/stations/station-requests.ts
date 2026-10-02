@@ -34,6 +34,7 @@
  */
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import type { Clock } from "../runtime/timers"
 import { report } from "../runtime/report"
 import type { RequestRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
@@ -150,12 +151,12 @@ export const createStationRequests = (options: {
   scope: DaemonScope
   writer: StateWriter
   /** The clock `openedAt` and an outcome's `at` are stamped from. */
-  clock?: () => Date
+  clock: Clock
   /** The key minted for an open that brings none. */
   mintId?: () => string
 }): StationRequests => {
   const { writer } = options
-  const clock = options.clock ?? (() => new Date())
+  const stamp = (): string => new Date(options.clock.now()).toISOString()
   const mintId = options.mintId ?? (() => `req_${crypto.randomUUID()}`)
   const scope = options.scope.child()
 
@@ -170,7 +171,7 @@ export const createStationRequests = (options: {
      sweep at boot — and after every commit from then on. */
   const sweep = (): void => {
     void writer
-      .writeIfChanged((current) => (scope.accepting ? swept(current, () => clock().toISOString()) : undefined))
+      .writeIfChanged((current) => (scope.accepting ? swept(current, stamp) : undefined))
       .catch((error: unknown) => report("[tend] the request list could not be kept:", error))
   }
   let unsubscribe = () => {}
@@ -207,7 +208,7 @@ export const createStationRequests = (options: {
       from,
       worldOf(document),
       (request): RequestRecord => ({ ...request, openedRevision: document.revision + 1 }),
-      clock().toISOString(),
+      stamp(),
     ))
     return { id }
   }
@@ -216,7 +217,7 @@ export const createStationRequests = (options: {
     const call = decodeRequestSettle(input)
     const by = requestAuthorOf(caller)
     await commit(callOptions, (document) =>
-      settleRequest(document.requests, call, by, worldOf(document), clock().toISOString()))
+      settleRequest(document.requests, call, by, worldOf(document), stamp()))
   }
 
   const forget: StationRequests["forget"] = async (input, caller, callOptions) => {

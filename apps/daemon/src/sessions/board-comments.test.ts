@@ -95,7 +95,7 @@ const openWorld = async (directory?: string): Promise<World> => {
   const boards = createSessionBoards({ writer, now: () => new Date() })
   const comments = createBoardComments({
     writer,
-    now: () => at(minute),
+    clock: { now: () => at(minute).getTime() },
     mintId: () => `bc-${++minted}`,
     mintMessageId: () => `msg-${minted}`,
   })

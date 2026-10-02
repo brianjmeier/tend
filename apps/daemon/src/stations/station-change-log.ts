@@ -16,6 +16,7 @@ import { join } from "node:path"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeTendToolInput, type StationChange, type StationChangeAuthor, type StationChangeFiles, type StationChangeMessage, type StationHistoryInput, type StationHistoryReceipt, type StationLoadManifest } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import type { Clock } from "../runtime/timers"
 import { createSerialWorker } from "../runtime/serial-worker"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { decodeStationSourceManifest } from "./station-source-snapshot"
@@ -220,9 +221,9 @@ export type StationChangeLog = {
   receive(stationId: string, changes: readonly StationChange[]): Promise<void>
 }
 
-export const createStationChangeLog = (options: { scope: DaemonScope; stateDirectory: string; now?: () => string }): StationChangeLog => {
+export const createStationChangeLog = (options: { scope: DaemonScope; stateDirectory: string; clock: Clock }): StationChangeLog => {
   const directory = join(options.stateDirectory, DIRECTORY)
-  const now = options.now ?? (() => new Date().toISOString())
+  const now = (): string => new Date(options.clock.now()).toISOString()
   const worker = createSerialWorker({ parent: options.scope, closedMessage: "The station change log is closed." })
   let prepared: Promise<void> | undefined
   const prepare = () => prepared ??= (async () => {

@@ -24,6 +24,7 @@ import {
   type StationRequests,
 } from "./station-requests"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import type { Clock } from "../runtime/timers"
 
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -66,12 +67,12 @@ const session = (id: string): SessionRecord => ({
 /** A clock the test turns by hand: each reading is the next minute. */
 const steppingClock = () => {
   let minute = 0
-  return () => new Date(Date.UTC(2026, 8, 23, 10, minute++))
+  return { now: () => Date.UTC(2026, 8, 23, 10, minute++) }
 }
 
 type World = { writer: StateWriter; requests: StationRequests; close(): Promise<void> }
 
-const openWorld = async (clock: () => Date = steppingClock()): Promise<World> => {
+const openWorld = async (clock: Clock = steppingClock()): Promise<World> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-requests-"))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
@@ -134,7 +135,7 @@ describe("opening a request", () => {
     /* A clock that runs backwards: the later commit reads the earlier time,
        so only the commit order can put these two in order. */
     let minute = 59
-    const world = await openWorld(() => new Date(Date.UTC(2026, 8, 23, 10, minute--)))
+    const world = await openWorld({ now: () => Date.UTC(2026, 8, 23, 10, minute--) })
     const first = world.requests.open({ to: "workers", kind: "delegate", input: { n: 1 }, id: "first" }, BACKLOG)
     const second = world.requests.open({ to: "workers", kind: "delegate", input: { n: 2 }, id: "second" }, BACKLOG)
     await Promise.all([first, second])

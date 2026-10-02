@@ -36,7 +36,7 @@ import {
 } from "../../../../packages/boards/src/board-hands"
 import { hostname as machineHostname } from "node:os"
 
-import { realTimers, type Timers } from "../runtime/timers"
+import type { OwnerClock } from "../runtime/timers"
 import { createLivenessLedger, createPeriodicSweep } from "../runtime/liveness"
 import { admitOperation } from "../runtime/owned-operation"
 import type { Caller } from "../transport/caller"
@@ -213,16 +213,16 @@ export const setBoardViewersInDocument = (
 export const createBoardPresence = (options: {
   scope: DaemonScope
   writer: StateWriter
-  timers?: Timers
-  now?: () => number
+  /** The clock a heartbeat is heard on and the sweep arms on. */
+  clock: OwnerClock
   ttlMs?: number
   sweepMs?: number
   /** The name the desktop's hand wears — this machine's, by default. */
   hostname?: string
 }): BoardPresence => {
   const { writer } = options
-  const timers = options.timers ?? realTimers
-  const now = options.now ?? (() => Date.now())
+  const timers = options.clock.timers
+  const now = options.clock.now
   const hostname = options.hostname ?? machineHostname()
   const ttlMs = options.ttlMs ?? BOARD_PRESENCE_TTL_MS
   const sweepMs = options.sweepMs ?? BOARD_PRESENCE_SWEEP_MS

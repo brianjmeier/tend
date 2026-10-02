@@ -564,7 +564,7 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
 test("the sync carries the station's change log bounded to what a hosting daemon accepts: a log past the wire cap ships its newest entries and its first, decodable on the other side", async () => {
   const shipped: Array<{ directoryName: string; history?: readonly StationChange[] }> = []
   const stateDirectory = join(await temporary.create("tend-hosting-changes-"), "state")
-  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
+  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
   const paths = (prefix: string) => Array.from({ length: stationChangeLimits.listedPaths }, (_, index) => `${prefix}/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
   const manifestOf = (prefix: string, sha: string) => ({ version: 1 as const, files: [...paths(prefix), "tend.station.ts"].map(path => ({ path, byteLength: 1, sha256: sha.repeat(64) })) })
   /* A full window plus the first entry, every entry at its per-entry
@@ -3097,7 +3097,7 @@ describe("the walking skeleton", () => {
 
   test("a running build this daemon refuses loads its pending version on its own, and its history says which and why", async () => {
     const stateDirectory = join(await temporary.create("tend-hosting-self-reload-"), "state")
-    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
+    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
     const { stationsRoot, writer, host } = await openGatedWorld(undefined, changes)
     const directory = await writeStationDirectory(
       stationsRoot,

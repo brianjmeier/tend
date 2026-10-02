@@ -1,6 +1,7 @@
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { bootTestHosting, fingerprintTestDirectories, startTestHosting } from "../test-support/test-daemon"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 let runtime: DaemonRuntime
 let expectedRecoveryFailures = 0
 beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRecoveryFailures = 0 })
@@ -86,7 +87,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
   const stationsRoot = join(stateDirectory, "hosted-stations")
   await mkdir(stationsRoot, { mode: 0o700, recursive: true })
   const machineId = "brian@dev.internal"
-  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
+  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
   const { hooks, filesystem } = interposedFilesystem()
   const { writer, host } = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId, hosting: { changes } })
   const controller = startRemoteHostingController({ runtime,

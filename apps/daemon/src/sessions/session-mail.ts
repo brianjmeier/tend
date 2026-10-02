@@ -34,7 +34,7 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { preRenameDigest } from "../state/pre-rename-spelling"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { OwnerClock } from "../runtime/timers"
 import type {
   ActionCaller,
   MessageAuthor,
@@ -294,9 +294,9 @@ const expectCount = (
 export const createSessionMail = (options: {
   scope: DaemonScope
   writer: StateWriter
-  timers?: Timers
-  /** The clock a message's `createdAt` is stamped from. */
-  now?: () => Date
+  /** The clock a message's `createdAt` is stamped from and a wait's
+   *  deadline arms on. */
+  clock: OwnerClock
   /** Where a waiter's cleanup failure is spoken; the daemon log unless the
    *  owner (the session host) hands in its own. */
   report?: Report
@@ -309,8 +309,8 @@ export const createSessionMail = (options: {
 }): SessionMail => {
   const { writer, relations } = options
   const report = reporterOf(options.report)
-  const timers = options.timers ?? realTimers
-  const now = options.now ?? (() => new Date())
+  const timers = options.clock.timers
+  const now = (): Date => new Date(options.clock.now())
   const canSteer = options.canSteer ?? (() => false)
 
   type WaitOutcome =

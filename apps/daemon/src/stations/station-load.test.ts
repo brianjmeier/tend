@@ -128,7 +128,7 @@ const world = async () => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     let loads!: ReturnType<typeof createTestStationLoads>
-    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
+    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
     const hostingOptions = { changes,
       loadStation: (stationId: string, input: StationLoadInput, lease: never, actor?: never) => loads.load({ kind: "station", stationId, ...(actor === undefined ? {} : { actor }) }, input, lease) }
     /* Agents need a session host with grants; the load mechanics alone do not. */

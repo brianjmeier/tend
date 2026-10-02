@@ -67,6 +67,7 @@ import {
   type BoardHolder,
 } from "./session-boards"
 import { MAIL_MAX_BODY_BYTES, messageBodyBytes, withMailTo } from "./session-mail"
+import type { Clock } from "../runtime/timers"
 
 type CallOptions = { assertLive?: () => void }
 
@@ -289,14 +290,14 @@ const mintCommentId = (): string => `bc-${crypto.randomUUID().replaceAll("-", ""
 export const createBoardComments = (options: {
   writer: StateWriter
   /** The clock every stamp (`createdAt`, `sentAt`, a reply's `at`) reads. */
-  now?: () => Date
+  clock: Clock
   /** A fresh comment id; unique within its board is the writer's to check. */
   mintId?: () => string
   /** A fresh mail message id. */
   mintMessageId?: () => string
 }): BoardComments => {
   const { writer } = options
-  const now = options.now ?? (() => new Date())
+  const now = (): Date => new Date(options.clock.now())
   const mintId = options.mintId ?? mintCommentId
   const mintMessageId = options.mintMessageId ?? (() => `msg-${crypto.randomUUID().slice(0, 13)}`)
 

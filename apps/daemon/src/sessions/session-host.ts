@@ -700,12 +700,12 @@ export const createSessionHost = (options: {
   const mail = createSessionMail({
     scope,
     writer,
-    timers,
+    clock: options.clock,
     report,
     canSteer: (id) => conversationCustody !== undefined && conversationCustody.canSteer(id),
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
   })
-  const requests = createStationRequests({ scope, writer })
+  const requests = createStationRequests({ scope, writer, clock: options.clock })
   /* Getting a committed message to its recipient is the daemon's work, not
      the sender's (mail-delivery.ts). The closures run only after
      createSessionHost has finished installing the lifecycle below. */
@@ -721,8 +721,8 @@ export const createSessionHost = (options: {
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
   const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()) })
-  const boardComments = createBoardComments({ writer })
-  const presence = createBoardPresence({ scope, writer, timers })
+  const boardComments = createBoardComments({ writer, clock: options.clock })
+  const presence = createBoardPresence({ scope, writer, clock: options.clock })
   let byStation = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined

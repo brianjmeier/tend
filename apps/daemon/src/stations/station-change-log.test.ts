@@ -14,8 +14,8 @@ const open = async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-change-log-")); roots.push(root)
   const runtime = createDaemonRuntime(); runtimes.push(runtime)
   let tick = 0
-  const log = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory: root, now: () => new Date(Date.UTC(2026, 8, 18, 12, 0, tick++)).toISOString() })
-  return { root, log, reopen: () => createStationChangeLog({ scope: runtime.scope("services"), stateDirectory: root }) }
+  const log = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory: root, clock: { now: () => Date.UTC(2026, 8, 18, 12, 0, tick++) } })
+  return { root, log, reopen: () => createStationChangeLog({ scope: runtime.scope("services"), stateDirectory: root, clock: { now: () => Date.UTC(2026, 8, 18, 12, 0, tick++) } }) }
 }
 const session = { kind: "session" as const, id: "wf-1", machine: "local" }
 
