@@ -283,6 +283,45 @@ All four become the protocol `TestClock`; the others re-export or go.
 
 ## Comments
 
+2026-10-02 — Shared packages pass (kit, renderer, protocol, boards, tend).
+Pushed to main 4a3b96321…9b3e7e1a4:
+- The page client requires `fetch`, `timers`, `now` and `leaseId` (top-10
+  row 6). `client-wire` no longer patches `globalThis.fetch`, and the
+  `randomUUID` patch is gone.
+- The chat controller requires `timers` and `mintId`, and so does the
+  draft's debounce. The backoff test steps a `testClock` instead of patching
+  `globalThis.setTimeout` (row 4), and every real sleep in `chat-session.test`
+  is now a clock advance.
+- `PhoneSettings` (row 5), `StationPage`, `AccountSettings`, `SessionSurface`,
+  the `Shell` and `App` toasts and deadlines, and the kit tail loader and
+  sheet demo all arm on `useTimers()`. Ages read the shell's minute clock
+  (`useNow`).
+- `StationPresenter` props carry a required `now`.
+- The renderer has one id source, `IdsContext`/`useMintId` in
+  `platform/ids.ts`. Board, shape, group, window, tab and new-station ids
+  are drawn from it.
+
+Left on purpose:
+- Seam definitions (`realTimers`, kit `hostTimers`, shell `clock.ts`,
+  `program-menu`, `presence`, `phone-connection`, `combined-model-picker`,
+  BoardCanvas `REAL_TIMERS`, `mintId`, `randomLeaseId`, `newSpanId`) and
+  roots (`live.tsx`, the phone entry).
+- Zero-delay ordering (`App.tsx` drop, `use-pane-drag`).
+- Optional seams with a wall-clock default (CQ-01): `sidebar-model`,
+  `palette-index`, `device-credential`, `SessionPane.crumbOf`,
+  `BoardComments`, kit `chat.tsx`, `ask-follow-through`, the `view.tsx`
+  `useNow` fallback, `own-window-browser`'s `every`, protocol `deadline.ts`,
+  and the React contexts' wall-clock defaults.
+- `stream-objects.ts`'s transfer timer and id belong to the daemon pass,
+  since its callers are daemon/CLI.
+- The packages/tend program adapters (`terminals.ts` spawn env and session
+  name, `agents.ts` `--session-id` and the `OPENCODE_CONFIG_CONTENT`
+  fallback) are SDK-surface adapters and wait on the `ctx.clock` / spawn-port
+  decision.
+- `RegionView.test` `spyOn(contentWindow.postMessage)` needs a frame `post`
+  port.
+- `PenProbe` is a diagnostic probe.
+
 2026-10-01 — Brian's correction: absolute test dates are converted to times
 relative to the injected clock even though they don't break today, because
 agents copy patterns (proposals 7-8, step 3b, two acceptance items).
