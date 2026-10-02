@@ -138,6 +138,23 @@ describe("a shape the host points at", () => {
     expect(it.viewBox()).toEqual([far.x + far.w / 2 - 400, far.y + far.h / 2 - 300, 800, 600])
   })
 
+  test("wears the selection's colour, not the app's accent", () => {
+    const it = mount({ shape: "far", element: null, nonce: 1 })
+    expect(it.mark()?.getAttribute("class")).toContain("stroke-board-selection")
+    expect(it.mark()?.getAttribute("class")).not.toContain("stroke-accent")
+  })
+
+  test("in a group brings its group: a section's caption frames and marks the whole section", () => {
+    const caption = { id: "held-why", kind: "text", x: 3000, y: 2000, text: "Why it did not land", group: "held-why" } as const
+    const member = { id: "reason", kind: "rect", x: 3000, y: 2040, w: 400, h: 200, text: "first time", group: "held-why" } as const
+    const grouped: BoardRecord = { ...drawing, shapes: [...drawing.shapes, caption, member] }
+    const it = mount(undefined)
+    it.rerender({ shape: "held-why", element: null, nonce: 1 }, grouped)
+    expect(it.shows({ x: member.x, y: member.y, w: member.w, h: member.h })).toBe(true)
+    expect(Number(it.mark()!.getAttribute("width"))).toBeGreaterThanOrEqual(member.w)
+    expect(Number(it.mark()!.getAttribute("height"))).toBeGreaterThan(member.h)
+  })
+
   test("that the board does not hold is nothing: the opening camera stands and nothing is marked", () => {
     const it = mount({ shape: "nowhere", element: null, nonce: 1 })
     expect(it.viewBox().map((value) => Number(value.toFixed(6)))).toEqual(viewBoxOf(fitCamera(drawing.shapes, SHEET)).map((value) => Number(value.toFixed(6))))

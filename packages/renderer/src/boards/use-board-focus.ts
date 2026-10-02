@@ -1,7 +1,8 @@
 /**
  * A shape the host points at: the camera glides there — or jumps, where the
  * screen asks for less motion — and the shape, or the element inside its
- * page, wears a mark for a moment. Applied once per nonce; a shape the board
+ * page, wears a mark for a moment. A shape in a group brings its group: the
+ * whole group is framed and marked. Applied once per nonce; a shape the board
  * does not hold is nothing. An element waits for its page's document, then
  * is scrolled into the page's box and framed itself.
  */
@@ -11,6 +12,7 @@ import { useEffect, useRef, useState } from "react"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardFocus } from "../../../kit/src/index"
 import type { Camera, DiagramTimers } from "./BoardCanvas"
+import { withGroups } from "./groups"
 import { elementBoxIn, type HtmlElementBox, type HtmlFrame } from "./HtmlShape"
 import type { FrameRequest } from "./live-edit"
 
@@ -41,7 +43,7 @@ export const useBoardFocus = ({
   /** The board as stored: a focus asked for before it arrives waits for it. */
   readonly board: object | undefined
   readonly shapes: readonly BoardShape[]
-  readonly boxOf: (id: string) => HtmlElementBox | undefined
+  readonly boxOf: (ids: readonly string[]) => HtmlElementBox | undefined
   readonly pages: ReadonlyMap<string, HtmlFrame>
   /** Bumped as each page's document loads. */
   readonly pagesLoaded: number
@@ -88,7 +90,7 @@ export const useBoardFocus = ({
     const page = target?.kind === "html" && focus.element !== null ? { frame: pages.get(target.id), selector: focus.element.selector } : undefined
     if (page !== undefined && page.frame === undefined) return
     focusedNonce.current = focus.nonce
-    const box = target === undefined ? undefined : boxOf(target.id)
+    const box = target === undefined ? undefined : boxOf(page === undefined ? withGroups(shapes, [target.id]) : [target.id])
     if (box === undefined) return
     page?.frame?.reveal(page.selector)
     const found = page === undefined ? undefined : elementBoxIn(box, page.frame, page.selector)

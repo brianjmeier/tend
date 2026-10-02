@@ -2166,7 +2166,7 @@ export function BoardCanvas({
     boardId: activeId,
     board: stored,
     shapes,
-    boxOf: (id) => extentOf(world, new Set([id])),
+    boxOf: (ids) => extentOf(world, new Set(ids)),
     pages: htmlFrames.current,
     pagesLoaded: htmlTick,
     frame: (box) => frameCamera(box, viewport(), "both"),
@@ -3785,7 +3785,7 @@ export function BoardCanvas({
                 height={focusMark.box.h + 8 / camera.scale}
                 rx={4 / camera.scale}
                 strokeWidth={2 / camera.scale}
-                className="pointer-events-none fill-none stroke-accent"
+                className="pointer-events-none fill-none stroke-board-selection"
               />
             )}
             {/* The shape an end would bind to, outlined (BD-08). */}
