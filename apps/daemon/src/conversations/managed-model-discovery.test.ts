@@ -6,7 +6,8 @@ import type { AgentProgram } from "../../../../packages/tend/src/index"
 import { claudeModelRows } from "../../../../packages/tend/src/claude-code-transport"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
-import { codexModelRows, discoverModelRows, opencodeModelRows, prepareManagedModelCatalogs } from "./managed-model-discovery"
+import { codexModelRows, createModelCatalogShelf, discoverModelRows, opencodeModelRows, prepareManagedModelCatalogs } from "./managed-model-discovery"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const program = (protocol: "claude-initialize" | "codex-app-server" | "opencode-models"): AgentProgram => ({
   id: protocol, transport: {} as AgentProgram["transport"], command: () => ({ executable: "unused", args: [] }),
@@ -285,42 +286,87 @@ test("a live child is signalled and its exit joined on abort", async () => {
   expect(childKills).toBe(1)
 })
 
-test("activation cache reads never start discovery and retirement cancels its refresh owner", async () => {
+const STAMP = Date.parse("2026-10-02T12:00:00.000Z")
+const HOUR = 60 * 60 * 1_000
+const MINUTE = 60 * 1_000
+const turns = async () => { for (let turn = 0; turn < 5; turn++) await new Promise(resolve => setImmediate(resolve)) }
+const signal = () => new AbortController().signal
+
+test("one program is asked once for every activation that offers it, hourly, until the last one retires", async () => {
   const runtime = createDaemonRuntime()
-  const scope = runtime.scope("hosting")
-  const selected = program("codex-app-server")
-  let calls = 0
-  const managed = prepareManagedModelCatalogs([selected], [selected], process.cwd(), async () => {
-    calls++
+  const hosting = runtime.scope("hosting")
+  const clock = testClock({ now: STAMP })
+  const asked: string[] = []
+  const shelf = createModelCatalogShelf({ scope: hosting, discovery: { clock, timers: clock.timers, discover: async (_program, cwd) => {
+    asked.push(cwd)
     return [{ value: "exact", name: "Exact" }]
-  })
-  const read = managed.programs[0]!.modelCatalog!
-  await expect(read({ signal: new AbortController().signal })).rejects.toThrow(/unavailable/)
-  expect(calls).toBe(0)
-  managed.start(scope)
-  managed.start(scope)
-  for (let i = 0; i < 100; i++) {
-    try { await read({ signal: new AbortController().signal }); break }
-    catch { await Bun.sleep(5) }
-  }
-  expect(calls).toBe(1)
-  expect((await read({ signal: new AbortController().signal })).rows).toEqual([{ value: "exact", name: "Exact" }])
-  await read({ signal: new AbortController().signal })
-  expect(calls).toBe(1)
-  await scope.close()
-  await expect(read({ signal: new AbortController().signal })).rejects.toThrow(/unavailable/)
+  } } })
+  const offered = program("claude-initialize")
+  const first = prepareManagedModelCatalogs([offered], "/first", shelf)
+  const second = prepareManagedModelCatalogs([offered], "/second", shelf)
+  const readFirst = first.programs[0]!.modelCatalog!
+  const readSecond = second.programs[0]!.modelCatalog!
+  await expect(readFirst({ signal: signal() })).rejects.toThrow(/unavailable/)
+  expect(asked).toEqual([])
+  const firstScope = hosting.child()
+  const secondScope = hosting.child()
+  first.start(firstScope)
+  first.start(firstScope)
+  second.start(secondScope)
+  await turns()
+  expect(asked).toEqual(["/first"])
+  const learned = { rows: [{ value: "exact", name: "Exact" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true }
+  expect(await readFirst({ signal: signal() })).toEqual(learned)
+  expect(await readSecond({ signal: signal() })).toEqual(learned)
+  await clock.advance(HOUR)
+  expect(asked).toEqual(["/first", "/first"])
+  expect((await readSecond({ signal: signal() })).updatedAt).toBe("2026-10-02T13:00:00.000Z")
+  await firstScope.close()
+  await expect(readFirst({ signal: signal() })).rejects.toThrow(/unavailable/)
+  expect((await readSecond({ signal: signal() })).rows).toEqual(learned.rows)
+  await secondScope.close()
+  await expect(readSecond({ signal: signal() })).rejects.toThrow(/unavailable/)
+  await clock.advance(HOUR)
+  expect(asked).toHaveLength(2)
   await runtime.dispose()
-  expect(calls).toBe(1)
 })
 
-test("activation skips undeclared shipped peers and preserves an authored cache", () => {
-  const selected = program("codex-app-server")
-  const undeclared = program("opencode-models")
-  const authored = { ...program("opencode-models"), modelCatalog: async () => ({ rows: [{ value: "own", name: "Own" }], updatedAt: new Date().toISOString(), stale: false, selectable: true }) }
-  const managed = prepareManagedModelCatalogs([selected, undeclared, authored], [selected, authored], process.cwd())
+test("a program that cannot answer is asked again within a minute, and a later refusal keeps its rows unselectable", async () => {
+  const runtime = createDaemonRuntime()
+  const hosting = runtime.scope("hosting")
+  const clock = testClock({ now: STAMP })
+  const answers = [false, true, false]
+  const shelf = createModelCatalogShelf({ scope: hosting, discovery: { clock, timers: clock.timers, discover: async () => {
+    if (answers.shift() !== true) throw new Error("The model catalog is unavailable; retry shortly.")
+    return [{ value: "exact", name: "Exact" }]
+  } } })
+  const managed = prepareManagedModelCatalogs([program("claude-initialize")], "/station", shelf)
+  const read = managed.programs[0]!.modelCatalog!
+  managed.start(hosting.child())
+  await turns()
+  await expect(read({ signal: signal() })).rejects.toThrow(/unavailable/)
+  await clock.advance(MINUTE)
+  expect(await read({ signal: signal() })).toMatchObject({ rows: [{ value: "exact", name: "Exact" }], stale: false, selectable: true })
+  await clock.advance(HOUR)
+  expect(await read({ signal: signal() })).toMatchObject({ rows: [{ value: "exact", name: "Exact" }], stale: true, selectable: false })
+  expect(answers).toEqual([])
+  await runtime.dispose()
+})
+
+test("every offered program that can describe its models is learned, and an authored catalog is kept", () => {
+  const runtime = createDaemonRuntime()
+  const clock = testClock({ now: STAMP })
+  const shelf = createModelCatalogShelf({ scope: runtime.scope("hosting"), discovery: { clock, timers: clock.timers, discover: async () => [] } })
+  const declared = program("codex-app-server")
+  const shipped = program("claude-initialize")
+  const silent: AgentProgram = { ...program("opencode-models"), modelDiscovery: undefined }
+  const authored = { ...program("opencode-models"), modelCatalog: async () => ({ rows: [{ value: "own", name: "Own" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true }) }
+  const managed = prepareManagedModelCatalogs([declared, shipped, silent, authored], process.cwd(), shelf)
   expect(managed.programs[0]!.modelCatalog).toBeDefined()
-  expect(managed.programs[1]!.modelCatalog).toBeUndefined()
-  expect(managed.programs[2]).toBe(authored)
+  expect(managed.programs[1]!.modelCatalog).toBeDefined()
+  expect(managed.programs[2]).toBe(silent)
+  expect(managed.programs[3]).toBe(authored)
+  void runtime.dispose()
 })
 
 test("class-backed programs keep prototype, nonenumerable state and private launch methods", async () => {
@@ -337,10 +383,12 @@ test("class-backed programs keep prototype, nonenumerable state and private laun
   Object.defineProperty(authored, "install", { value: "install class-backed agent", enumerable: false })
   const runtime = createDaemonRuntime()
   const scope = runtime.scope("hosting")
-  const managed = prepareManagedModelCatalogs([authored], [authored], process.cwd(), async candidate => {
+  const clock = testClock({ now: STAMP })
+  const shelf = createModelCatalogShelf({ scope, discovery: { clock, timers: clock.timers, discover: async candidate => {
     expect(candidate).toBe(authored)
     return [{ value: "provider/model", name: "model" }]
-  })
+  } } })
+  const managed = prepareManagedModelCatalogs([authored], process.cwd(), shelf)
   const offered = managed.programs[0]!
   expect(offered).toBeInstanceOf(AuthoredProgram)
   expect(offered.id).toBe("class-backed")
@@ -353,10 +401,7 @@ test("class-backed programs keep prototype, nonenumerable state and private laun
   expect(await child.exited).toBe(0)
   expect(offered.modelDiscovery?.command({ environment: {} })).toEqual({ executable: process.execPath, args: ["--pure", "models"] })
   managed.start(scope)
-  for (let i = 0; i < 100; i++) {
-    try { await offered.modelCatalog!({ signal: new AbortController().signal }); break }
-    catch { await Bun.sleep(5) }
-  }
+  await turns()
   expect((await offered.modelCatalog!({ signal: new AbortController().signal })).rows).toEqual([{ value: "provider/model", name: "model" }])
   await runtime.dispose()
 })

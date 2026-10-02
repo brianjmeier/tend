@@ -3,6 +3,7 @@
 import { join } from "node:path"
 import { createStationChangeLog } from "../stations/station-change-log"
 import { startStationHosting } from "../stations/station-hosting"
+import { NO_MODEL_DISCOVERY } from "./test-daemon"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost } from "../sessions/session-host"
@@ -20,7 +21,7 @@ try {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
-  const host = startStationHosting({ runtime, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
+  const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     scope: runtime.scope("services"), socketPath, writer,

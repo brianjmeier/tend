@@ -156,7 +156,7 @@ import {
   type SessionRemovalReason,
 } from "../../../../packages/tend/src/index"
 import { agentProgramsFor } from "../../../../packages/tend/src/agents"
-import { prepareManagedModelCatalogs } from "../conversations/managed-model-discovery"
+import { createModelCatalogShelf, prepareManagedModelCatalogs, type ModelDiscovery } from "../conversations/managed-model-discovery"
 import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
@@ -704,6 +704,9 @@ export const startStationHosting = (options: {
    *  when this daemon is hosting directories synced to that machine. */
   machineId?: string
   timers?: Timers
+  /** How the machine learns its programs' models at rest — a no-prompt
+   *  exchange with each program that can describe its models. */
+  modelDiscovery: ModelDiscovery
   /** 0 disables the poll — the caller drives tick() itself. */
   pollIntervalMs?: number
   /** The session host's surface; absent, session verbs answer not-built. */
@@ -758,6 +761,7 @@ export const startStationHosting = (options: {
   const machineId = options.machineId ?? "local"
   const credentialBackend = options.credentials ?? openCredentialFiles(credentialsDirectoryOf(stateDirectory))
   const timers = options.timers ?? realTimers
+  const modelCatalogShelf = createModelCatalogShelf({ scope: hostingScope, discovery: options.modelDiscovery })
   const programs = options.programs
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const directories = new Map<string, DirectoryState>()
@@ -918,10 +922,9 @@ export const startStationHosting = (options: {
        own: its sessions run its owner's (`runsOn`), so it prepares no
        catalog and checks no program. */
     const isOwned = state.owner !== undefined
-    const declaredPrograms = isOwned ? [] : [config.machine.agent, ...(config.machine.agents ?? [])].filter((program): program is AgentProgram => program !== undefined)
     /* A station read has no future conversation cwd. The station source
        directory is the stable project scope of this activation's inventory. */
-    const modelCatalogs = prepareManagedModelCatalogs(isOwned ? [] : agentProgramsFor(config.machine), declaredPrograms, state.directory)
+    const modelCatalogs = prepareManagedModelCatalogs(isOwned ? [] : agentProgramsFor(config.machine), state.directory, modelCatalogShelf)
     /* Parsing is one of the few activation steps that may reject; do it now,
        before the document can be accepted. */
     const everyMs =

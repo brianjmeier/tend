@@ -19,6 +19,8 @@
  * `testFingerprinter`, ...), for a suite that wires its own world.
  */
 import { join } from "node:path"
+import type { ModelDiscovery } from "../conversations/managed-model-discovery"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 import {
   collectStationTransferFiles,
@@ -66,11 +68,30 @@ export const prepareTestSource = (options: Omit<Parameters<typeof prepareCapture
 export const buildTestSource = (options: Omit<Parameters<typeof buildCapturedStationSource>[0], "worker">) =>
   buildCapturedStationSource({ ...options, worker: inProcessDiscoveryWorker })
 
-export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs"> & { readonly pollIntervalMs?: number }
+/** A machine whose programs never answer for their models: a hosting test
+ *  is not a test of model discovery, so it asks no real program and arms
+ *  no retry — each ask waits, on a clock that never moves, until it is
+ *  abandoned. */
+const FROZEN = testClock()
+export const NO_MODEL_DISCOVERY: ModelDiscovery = {
+  discover: (_program, _cwd, signal) => new Promise((_resolve, reject) => {
+    const abandoned = () => reject(new Error("The model catalog is unavailable; retry shortly."))
+    if (signal.aborted) abandoned()
+    signal.addEventListener("abort", abandoned, { once: true })
+  }),
+  clock: FROZEN,
+  timers: FROZEN.timers,
+}
+
+export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery"> & {
+  readonly pollIntervalMs?: number
+  readonly modelDiscovery?: ModelDiscovery
+}
 /** Station hosting on the in-process worker, polled only when the test
- *  ticks it (`pollIntervalMs: 0`) unless the case says otherwise. */
+ *  ticks it (`pollIntervalMs: 0`) unless the case says otherwise, and
+ *  learning no models unless the case hands in how. */
 export const startTestHosting = (options: TestHostingOptions): StationHost =>
-  startStationHosting({ pollIntervalMs: 0, ...options, discoveryWorker: inProcessDiscoveryWorker })
+  startStationHosting({ pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, ...options, discoveryWorker: inProcessDiscoveryWorker })
 
 export const createTestStationLoads = (options: Omit<LoadOptions, "discoveryWorker">) =>
   createStationLoadService({ ...options, discoveryWorker: inProcessDiscoveryWorker })

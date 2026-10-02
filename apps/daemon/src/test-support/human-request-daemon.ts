@@ -1,6 +1,7 @@
 /** Private process runner for the authored restart proof. */
 import { join } from "node:path"
 import { startStationHosting } from "../stations/station-hosting"
+import { NO_MODEL_DISCOVERY } from "./test-daemon"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
@@ -20,7 +21,7 @@ try {
   const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
   const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
-  const host = startStationHosting({ runtime, stationsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
+  const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     scope: runtime.scope("services"), socketPath, writer,

@@ -40,6 +40,7 @@ import {createDaemonRuntime} from ${module("runtime/daemon-runtime.ts")};
 import {openStateWriter} from ${module("state/state-writer.ts")};
 import {createSessionHost} from ${module("sessions/session-host.ts")};
 import {startStationHosting} from ${module("stations/station-hosting.ts")};
+import {NO_MODEL_DISCOVERY} from ${module("test-support/test-daemon.ts")};
 import {createStationLoadService} from ${module("stations/station-load.ts")};
 import {collectStationTransferSnapshot} from ${module("stations/station-discovery.ts")};
 import {createRemoteStationCoordinator} from ${module("machines/remote-stations.ts")};
@@ -64,7 +65,7 @@ gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaem
 const retirePublication=remote.retirePublication;
 remote.retirePublication=async stationId=>{await retirePublication(stationId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
 let loads;
-const hosting=startStationHosting({runtime,writer,stateDirectory:paths.state,stationsRoot:paths.stations,sessions,remoteStations:remote,pollIntervalMs:0,
+const hosting=startStationHosting({runtime,modelDiscovery:NO_MODEL_DISCOVERY,writer,stateDirectory:paths.state,stationsRoot:paths.stations,sessions,remoteStations:remote,pollIntervalMs:0,
 loadStation:(stationId,input,lease)=>loads.load({kind:"station",stationId},input,lease)});
 runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createStationLoadService({runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify});

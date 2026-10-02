@@ -65,6 +65,7 @@ import {
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { discoverModelRows } from "../conversations/managed-model-discovery"
 import type { Timers } from "../runtime/timers"
 import {
   collectTestTransferSnapshot,
@@ -108,7 +109,7 @@ const privateStateHome = (path: string) => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs"
+    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery"
   > & {
     native?: true
     grants?: true
@@ -7622,8 +7623,9 @@ export default defineStation({
   expect(host.agentPrograms("absent")).toEqual([])
 })
 
-test("a selected program warms its activation-owned catalog without a session", async () => {
-  const { host, stationsRoot, writer } = await openWorld()
+test("a declared program warms its catalog without a session", async () => {
+  const clock = testClock({ now: Date.parse("2026-10-02T12:00:00.000Z") })
+  const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: { discover: discoverModelRows, clock, timers: clock.timers } })
   const fake = `import { createInterface } from "node:readline"; for await (const line of createInterface({ input: process.stdin })) { const f = JSON.parse(line); if (f.method === "initialize") console.log(JSON.stringify({ id: f.id, result: { userAgent: "fake" } })); if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact-value", model: "underlying-slug", displayName: "Exact value", hidden: false }], nextCursor: null } })); }`
   const source = `
 import { defineStation, local, type Terminal } from "tend"
@@ -7644,4 +7646,38 @@ export default defineStation({ id: "inventory", title: "Inventory", machine: loc
   }
   expect(rows).toEqual([{ value: "exact-value", name: "Exact value" }])
   expect(stationsOf(writer).find(station => station.id === "inventory")?.sessions).toEqual([])
+})
+
+test("Claude Code is known at rest where no station declares it, asked once however many stations offer it", async () => {
+  const asked: string[] = []
+  const learned = Promise.withResolvers<void>()
+  const clock = testClock({ now: Date.parse("2026-10-02T12:00:00.000Z") })
+  const { host, stationsRoot } = await openWorld({ modelDiscovery: {
+    discover: async (program) => {
+      asked.push(program.id)
+      if (program.id !== "claude-code") throw new Error("The model catalog is unavailable; retry shortly.")
+      learned.resolve()
+      return [{ value: "opus", name: "Opus 5.5" }]
+    },
+    clock,
+    timers: clock.timers,
+  } })
+  const source = (id: string) => `
+import { defineStation, local, type Terminal } from "tend"
+import { pi } from "tend/agents"
+const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+export default defineStation({ id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, machine: local({ terminal, agent: pi() }) })
+`
+  await writeStationDirectory(stationsRoot, "first", source("first"))
+  await writeStationDirectory(stationsRoot, "second", source("second"))
+  await host.reconcileBeforeServing()
+  await learned.promise
+  await new Promise(resolve => setImmediate(resolve))
+  for (const stationId of ["first", "second"]) {
+    const claude = host.agentPrograms(stationId).find(program => program.id === "claude-code")
+    expect(await claude!.modelCatalog!({ signal: new AbortController().signal })).toEqual({
+      rows: [{ value: "opus", name: "Opus 5.5" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true,
+    })
+  }
+  expect(asked.filter(id => id === "claude-code")).toEqual(["claude-code"])
 })

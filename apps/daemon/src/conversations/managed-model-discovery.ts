@@ -1,15 +1,17 @@
-/** An activation's optional, no-session model inventory. Only selected
- * programs with a discovery descriptor opt in. The child, refresh fiber and cache retire with
- * that activation; SDK reads only observe the cache. */
+/** A machine's no-session model inventory. Every offered program with a
+ * discovery descriptor is learned once per machine, while an activation
+ * offering it runs; SDK reads only observe the cache. */
 import { Effect } from "effect"
 import type { AgentModelCatalog, AgentModelCatalogRow, AgentProgram } from "../../../../packages/tend/src/index"
 import { claudeCatalogRequest, claudeCatalogRowsFromFrame } from "../../../../packages/tend/src/claude-code-transport"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
-import { foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import type { Clock, Timers } from "../runtime/timers"
 import { hostProcessGroupSignals, type ProcessGroupSignals } from "./process-groups"
 
 const REFRESH_MS = 60 * 60 * 1_000
+const RETRY_MS = 60 * 1_000
 const DISCOVERY_MS = 15_000
 const CLOSE_MS = 3_000
 const MAX_BYTES = 1024 * 1024
@@ -241,41 +243,98 @@ const withManagedCatalog = (program: AgentProgram, read: NonNullable<AgentProgra
   })
 }
 
+/** What a machine learns its programs' models with: the no-prompt exchange,
+ * the clock a learned catalog is stamped by, and the timers its refreshes
+ * wait on. */
+export type ModelDiscovery = {
+  readonly discover: (program: AgentProgram, cwd: string, signal: AbortSignal) => Promise<AgentModelCatalogRow[]>
+  readonly clock: Clock
+  readonly timers: Timers
+}
+
+/** The machine's resting catalogs, one per offered program and shared by
+ * every activation that offers it — so a shipped peer no station declares
+ * is still known at rest, asked once however many stations offer it. */
+export type ModelCatalogShelf = {
+  /** Keep `program`'s catalog learned while `holder` accepts; the first
+   * holder's directory is where its program is asked. */
+  hold(holder: DaemonScope, program: AgentProgram, cwd: string): void
+  catalogOf(program: AgentProgram): AgentModelCatalog | undefined
+}
+
+type ShelfEntry = { catalog?: AgentModelCatalog; readonly holders: Set<DaemonScope>; readonly runner: DaemonScope }
+
+export const createModelCatalogShelf = (options: {
+  readonly scope: DaemonScope
+  readonly discovery: ModelDiscovery
+}): ModelCatalogShelf => {
+  const { discovery } = options
+  const { timers } = discovery
+  const entries = new Map<AgentProgram, ShelfEntry>()
+  const wait = (ms: number) => foreignCallback<void>(settle => {
+    const handle = timers.setTimeout(() => settle.succeed(undefined), ms)
+    return () => timers.clearTimeout(handle)
+  })
+  const learn = (entry: ShelfEntry, program: AgentProgram, cwd: string) => foreignPromise(async (signal): Promise<boolean> => {
+    try {
+      const rows = await discovery.discover(program, cwd, signal)
+      if (entry.runner.accepting) entry.catalog = { rows, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false, selectable: true }
+      return true
+    } catch (error) {
+      if (error instanceof DiscoveryCleanupFailure) throw error
+      if (entry.runner.accepting && entry.catalog) entry.catalog = { ...entry.catalog, stale: true, selectable: false }
+      return false
+    }
+  }, { boundMs: CLOSE_MS, timers })
+  const refresh = (entry: ShelfEntry, program: AgentProgram, cwd: string) => Effect.gen(function* () {
+    while (entry.runner.accepting) {
+      const isLearned = yield* learn(entry, program, cwd)
+      yield* wait(isLearned ? REFRESH_MS : RETRY_MS)
+    }
+  })
+  const started = (program: AgentProgram, cwd: string): ShelfEntry => {
+    const entry: ShelfEntry = { holders: new Set(), runner: options.scope.child() }
+    entries.set(program, entry)
+    entry.runner.runFork(refresh(entry, program, cwd))
+    return entry
+  }
+  const release = (program: AgentProgram, entry: ShelfEntry, holder: DaemonScope) => {
+    entry.holders.delete(holder)
+    if (entry.holders.size > 0) return
+    if (entries.get(program) === entry) entries.delete(program)
+    return entry.runner.close()
+  }
+  return {
+    hold: (holder, program, cwd) => {
+      if (!options.scope.accepting || !holder.accepting) return
+      const entry = entries.get(program) ?? started(program, cwd)
+      entry.holders.add(holder)
+      holder.own(() => release(program, entry, holder))
+    },
+    catalogOf: program => entries.get(program)?.catalog,
+  }
+}
+
+/** Every offered program that can describe its models without a
+ * conversation reads its catalog from the machine's shelf. SDK reads only
+ * observe it; the activation holds it while it runs. */
 export const prepareManagedModelCatalogs = (
-  programs: readonly AgentProgram[], selected: readonly AgentProgram[], cwd: string,
-  discover: typeof discoverModelRows = discoverModelRows,
+  programs: readonly AgentProgram[], cwd: string, shelf: ModelCatalogShelf,
 ): { readonly programs: readonly AgentProgram[]; start(scope: DaemonScope): void } => {
-  const caches = new Map<AgentProgram, { catalog?: AgentModelCatalog; attemptedAt?: number }>()
-  const selectedSet = new Set(selected)
+  const learned: AgentProgram[] = []
   let owner: DaemonScope | undefined
   const offered = programs.map(program => {
-    if (!selectedSet.has(program) || program.modelCatalog !== undefined || program.modelDiscovery === undefined) return program
-    const cache: { catalog?: AgentModelCatalog; attemptedAt?: number } = {}
-    caches.set(program, cache)
+    if (program.modelCatalog !== undefined || program.modelDiscovery === undefined) return program
+    learned.push(program)
     return withManagedCatalog(program, async () => {
-      if (!owner?.accepting || !cache.catalog) throw unavailable()
-      return cache.catalog
+      const catalog = shelf.catalogOf(program)
+      if (!owner?.accepting || catalog === undefined) throw unavailable()
+      return catalog
     })
   })
   return { programs: Object.freeze(offered), start: scope => {
     if (owner !== undefined) return
     owner = scope
-    for (const [program, cache] of caches) scope.runFork(Effect.gen(function* () {
-      while (scope.accepting) {
-        const elapsed = cache.attemptedAt === undefined ? REFRESH_MS : Date.now() - cache.attemptedAt
-        if (elapsed < REFRESH_MS) yield* Effect.sleep(REFRESH_MS - elapsed)
-        if (!scope.accepting) return
-        cache.attemptedAt = Date.now()
-        yield* foreignPromise(async signal => {
-          try {
-            const rows = await discover(program, cwd, signal)
-            if (scope.accepting) cache.catalog = { rows, updatedAt: new Date().toISOString(), stale: false, selectable: true }
-          } catch (error) {
-            if (error instanceof DiscoveryCleanupFailure) throw error
-            if (scope.accepting && cache.catalog) cache.catalog = { ...cache.catalog, stale: true, selectable: false }
-          }
-        }, { boundMs: CLOSE_MS })
-      }
-    }))
+    for (const program of learned) shelf.hold(scope, program, cwd)
   } }
 }

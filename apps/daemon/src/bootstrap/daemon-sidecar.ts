@@ -15,6 +15,7 @@ import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
+import { discoverModelRows } from "../conversations/managed-model-discovery"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
@@ -440,6 +441,7 @@ const boot = bootDaemonWithRollback({
     const hosting = startStationHosting({
       runtime,
       stationsRoot,
+      modelDiscovery: { discover: discoverModelRows, clock: realClock, timers: realTimers },
       ...(nativeStationsRoot === undefined ? {} : { nativeStationsRoot }),
       stateDirectory,
       writer,
