@@ -282,6 +282,7 @@ process.once("SIGINT", () => {
 })
 watchSupervisingProcess({
   runtime,
+  timers: realTimers,
   supervisingPid,
   intervalMs: 2_000,
   onSupervisorExit: () => {

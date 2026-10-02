@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import {
   liveParentPid,
   supervisingPidFromArgument,
@@ -16,26 +17,27 @@ beforeEach(() => { runtime = createDaemonRuntime() })
 afterEach(() => runtime.dispose())
 
 test("a dead supervising process drains the daemon", async () => {
+  const clock = testClock()
   const supervisor = Bun.spawn(["sleep", "0.2"])
-  const exited = new Promise<void>((resolve) => {
-    const stop = watchSupervisingProcess({ runtime,
-      supervisingPid: supervisor.pid,
-      intervalMs: 10,
-      onSupervisorExit: () => {
-        stop?.()
-        resolve()
-      },
-    })
+  let drained = 0
+  watchSupervisingProcess({ runtime, timers: clock.timers,
+    supervisingPid: supervisor.pid,
+    intervalMs: 10,
+    onSupervisorExit: () => { drained += 1 },
   })
-
+  await clock.advance(10)
+  expect(drained).toBe(0)
   await supervisor.exited
-  await exited
+  await clock.advance(10)
+  expect(drained).toBe(1)
+  expect(clock.armed()).toBe(0)
 })
 
 test("a live supervising process does not drain the daemon", async () => {
-  const supervisor = Bun.spawn(["sleep", "0.3"])
+  const clock = testClock()
+  const supervisor = Bun.spawn(["sleep", "30"])
   let drained = false
-  const stop = watchSupervisingProcess({ runtime,
+  const stop = watchSupervisingProcess({ runtime, timers: clock.timers,
     supervisingPid: supervisor.pid,
     intervalMs: 10,
     onSupervisorExit: () => {
@@ -43,16 +45,19 @@ test("a live supervising process does not drain the daemon", async () => {
     },
   })
 
-  await Bun.sleep(75)
+  await clock.advance(75)
   stop?.()
   expect(drained).toBe(false)
+  expect(clock.armed()).toBe(0)
+  supervisor.kill()
   await supervisor.exited
 })
 
-test("an absent or invalid supervising pid disables the watch", async () => {
+test("an absent or invalid supervising pid disables the watch", () => {
+  const clock = testClock()
   for (const argument of [undefined, "", "one", "0", "-1", "1.5"]) {
     expect(
-      watchSupervisingProcess({ runtime,
+      watchSupervisingProcess({ runtime, timers: clock.timers,
         supervisingPid: supervisingPidFromArgument(argument),
         intervalMs: 10,
         onSupervisorExit: () => {
@@ -63,7 +68,7 @@ test("an absent or invalid supervising pid disables the watch", async () => {
   }
 
   expect(
-    watchSupervisingProcess({ runtime,
+    watchSupervisingProcess({ runtime, timers: clock.timers,
       supervisingPid: 0,
       intervalMs: 10,
       onSupervisorExit: () => {
@@ -72,22 +77,24 @@ test("an absent or invalid supervising pid disables the watch", async () => {
     }),
   ).toBeUndefined()
 
-  await Bun.sleep(25)
+  expect(clock.armed()).toBe(0)
 })
 
 test("runtime disposal retires the parent watcher before its parent exits", async () => {
+  const clock = testClock()
   const parent = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"], {
     stdin: "ignore", stdout: "ignore", stderr: "ignore",
   })
   let exits = 0
-  watchSupervisingProcess({ runtime, supervisingPid: parent.pid, intervalMs: 1,
+  watchSupervisingProcess({ runtime, timers: clock.timers, supervisingPid: parent.pid, intervalMs: 1,
     onSupervisorExit: () => { exits += 1 },
   })
   await runtime.dispose()
   parent.kill()
   await parent.exited
-  await Bun.sleep(20)
+  await clock.advance(20)
   expect(exits).toBe(0)
+  expect(clock.armed()).toBe(0)
 })
 
 test("EPERM and a changed parent mean the supervisor is gone; other probe failures keep watching", () => {
@@ -106,23 +113,22 @@ test("EPERM and a changed parent mean the supervisor is gone; other probe failur
 })
 
 test("the watch drains on EPERM and on a reused pid whose parent link is broken", async () => {
+  const clock = testClock()
   const drains: string[] = []
-  await new Promise<void>((resolve) => {
-    watchSupervisingProcess({ runtime, supervisingPid: 4242, intervalMs: 1,
-      probe: () => { throw Object.assign(new Error("not ours"), { code: "EPERM" }) },
-      parentPid: () => 4242,
-      onSupervisorExit: () => { drains.push("eperm"); resolve() },
-    })
+  watchSupervisingProcess({ runtime, timers: clock.timers, supervisingPid: 4242, intervalMs: 1,
+    probe: () => { throw Object.assign(new Error("not ours"), { code: "EPERM" }) },
+    parentPid: () => 4242,
+    onSupervisorExit: () => { drains.push("eperm") },
   })
+  await clock.advance(1)
   let parent = 4242
-  await new Promise<void>((resolve) => {
-    watchSupervisingProcess({ runtime, supervisingPid: 4242, intervalMs: 1,
-      probe: () => {},
-      parentPid: () => parent,
-      onSupervisorExit: () => { drains.push("reparented"); resolve() },
-    })
-    parent = 1
+  watchSupervisingProcess({ runtime, timers: clock.timers, supervisingPid: 4242, intervalMs: 1,
+    probe: () => {},
+    parentPid: () => parent,
+    onSupervisorExit: () => { drains.push("reparented") },
   })
+  parent = 1
+  await clock.advance(1)
   expect(drains).toEqual(["eperm", "reparented"])
 })
 

@@ -19,6 +19,7 @@
 import { dlopen } from "bun:ffi"
 
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
+import type { Timers } from "../runtime/timers"
 
 export const supervisingPidFromArgument = (
   value: string | undefined,
@@ -76,12 +77,14 @@ export const watchSupervisingProcess = (options: {
   supervisingPid: number | undefined
   intervalMs: number
   onSupervisorExit(): void
+  /** The interval the probe re-arms on. */
+  timers: Timers
   /** Test seams: the signal-0 probe and the current parent pid. */
   probe?: (pid: number) => void
   parentPid?: () => number
 }): (() => void) | undefined => {
   options.runtime.checkpoint()
-  const { supervisingPid, intervalMs, onSupervisorExit } = options
+  const { supervisingPid, intervalMs, onSupervisorExit, timers } = options
   if (
     supervisingPid === undefined ||
     !Number.isSafeInteger(supervisingPid) ||
@@ -94,24 +97,29 @@ export const watchSupervisingProcess = (options: {
   const directChild = parentPid() === supervisingPid
 
   let stopped = false
-  const timer = setInterval(() => {
-    if (stopped) return
-    let probeError: unknown
-    try {
-      probe(supervisingPid)
-    } catch (error) {
-      probeError = error
-    }
-    if (supervisorHasExited({ probeError, directChild, supervisingPid, parentPid: parentPid() })) {
-      stopped = true
-      clearInterval(timer)
-      onSupervisorExit()
-    }
-  }, intervalMs)
+  let handle: unknown
+  const arm = () => {
+    handle = timers.setTimeout(() => {
+      if (stopped) return
+      let probeError: unknown
+      try {
+        probe(supervisingPid)
+      } catch (error) {
+        probeError = error
+      }
+      if (supervisorHasExited({ probeError, directChild, supervisingPid, parentPid: parentPid() })) {
+        stopped = true
+        onSupervisorExit()
+        return
+      }
+      arm()
+    }, intervalMs)
+  }
+  arm()
 
   const stop = () => {
     stopped = true
-    clearInterval(timer)
+    timers.clearTimeout(handle)
   }
   options.runtime.own(stop)
   return stop
