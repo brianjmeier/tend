@@ -121,14 +121,14 @@ export const MODES: readonly { readonly value: Mode; readonly label: string }[] 
 export const SWITCH_LABEL: Readonly<Record<SwitchName, string>> = { reviewing: "Reviewing", fixing: "Fixing" }
 const modeInput = (mode: boolean | string) => ({ mode })
 
-export const presentPullRequests: StationPresenter = ({ draw }) => {
+export const presentPullRequests: StationPresenter = ({ draw, now }) => {
   const drawn = prsDrawOf(draw)
   if (drawn === null) return {}
   const rows = prRowsOf(draw) ?? []
   return {
     search: prSearchCatalog(prSearchRecords(drawn.rows), drawn.repository),
     navigation: { label: "Pull requests", rows: rows.map((row) => ({ id: String(row.number), title: prName(row), state: row.state, target: { desk: String(row.number) } })) },
-    subtitle: [drawn.repository, `${drawn.rows.length} open`, ...readWord(drawn, Date.now())].join(" · "),
+    subtitle: [drawn.repository, `${drawn.rows.length} open`, ...readWord(drawn, now)].join(" · "),
     menu: [
       ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: SWITCH_LABEL[action], action, control: { value: drawn.switches[action], options: MODES, input: modeInput } })),
       { id: "refresh", label: "Refresh", action: "refresh", input: {} },

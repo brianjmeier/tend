@@ -9,7 +9,7 @@ import type { StationProps, Tend } from "tend";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
 import type { Mailbox } from "./lib/lanes/mailbox";
-import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
+import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
@@ -24,11 +24,14 @@ export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHos
 /** The activation the Io reads through: the daemon's `tend` and the sessions as of now. */
 export type Activation = { tend: PrsTend; ctx: StationProps };
 
-const runners = new WeakMap<object, ManagedCommandRunner>();
-export const githubRunnerOf = (tend: PrsTend): ManagedCommandRunner => {
-	const runner = runners.get(tend) ?? budgetedRunner(createManagedCommandRunner(tend));
-	runners.set(tend, runner);
-	return runner;
+/** One budgeted `gh` runner per activation, every one resting on the same gate. */
+export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; sleep: (ms: number) => Promise<void> }) => {
+	const runners = new WeakMap<object, ManagedCommandRunner>();
+	return (tend: PrsTend): ManagedCommandRunner => {
+		const runner = runners.get(tend) ?? budgetedRunner(createManagedCommandRunner(tend), budget);
+		runners.set(tend, runner);
+		return runner;
+	};
 };
 
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
@@ -64,12 +67,15 @@ export const writePrsFile = async (path: string, text: string): Promise<void> =>
 export type PrsWorld = {
 	readonly now: () => number;
 	readonly environment: Readonly<Record<string, string | undefined>>;
+	/** The GitHub budget's rest, shared by every reader. */
+	readonly gate: RateLimitGate;
+	readonly githubRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
 };
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
 	const gh = (tend: PrsTend, args: string[]) => {
-		return runChecked(githubRunnerOf(tend), ["gh", ...args], { source: "prs" });
+		return runChecked(world.githubRunnerOf(tend), ["gh", ...args], { source: "prs" });
 	};
 	return {
 		settings,
@@ -86,7 +92,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				try {
 					return (JSON.parse(await gh(current().tend, ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
 				} catch (error) {
-					const resting = sharedRateLimitGate().restingUntil();
+					const resting = world.gate.restingUntil();
 					if (resting !== undefined) throw new GitHubRateLimited(resting);
 					throw error;
 				}

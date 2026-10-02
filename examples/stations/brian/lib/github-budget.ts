@@ -50,11 +50,9 @@ export type RateLimitGate = {
 	answer(): void;
 };
 
-export const createRateLimitGate = (
-	options: { now?: () => number; slack?: () => number } = {},
-): RateLimitGate => {
-	const now = options.now ?? (() => Date.now());
-	const slack = options.slack ?? (() => Math.random() * SLACK_MS);
+/** `random` draws in [0, 1): the share of the slack this rest wakes late by. */
+export const createRateLimitGate = ({ now, random }: { now: () => number; random: () => number }): RateLimitGate => {
+	const slack = () => random() * SLACK_MS;
 	let until = 0;
 	let refusals = 0;
 	return {
@@ -83,9 +81,6 @@ export const createRateLimitGate = (
 		},
 	};
 };
-
-const gate = createRateLimitGate();
-export const sharedRateLimitGate = (): RateLimitGate => gate;
 
 /* How GitHub says "no more", in each wording `gh` passes along: the hourly
    budget, the burst guard, and the older name the burst guard answered under.
@@ -176,7 +171,7 @@ const resetFromGitHub = async (
 /** What the frame says while the budget is resting: how long the wait still
  *  has to run, and the moment it ends, not a status code the person can do nothing
  *  with. The wait leads, since every zone agrees on it. */
-const restingNote = (until: number, now: number = Date.now()): string => {
+const restingNote = (until: number, now: number): string => {
 	const minutes = Math.max(1, Math.ceil((until - now) / 60_000));
 	return `GitHub rate limit hit — resting ${minutes}m, until ${clockOf(until)}.`;
 };
@@ -192,16 +187,14 @@ const restingNote = (until: number, now: number = Date.now()): string => {
  */
 export const budgetedRunner = (
 	runner: ManagedCommandRunner,
-	options: {
-		gate?: RateLimitGate;
-		now?: () => number;
-		/** The pause between attempts; a test hands in one that does not wait. */
-		sleep?: (ms: number) => Promise<void>;
-	} = {},
+	{ gate, now, sleep }: {
+		/** The one rest per credential: the PRs station holds it for every GitHub reader. */
+		gate: RateLimitGate;
+		now: () => number;
+		/** The pause between attempts. */
+		sleep: (ms: number) => Promise<void>;
+	},
 ): ManagedCommandRunner => {
-	const gate = options.gate ?? sharedRateLimitGate();
-	const now = options.now ?? (() => Date.now());
-	const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 	return {
 		run: async (argv, commandOptions) => {
 			const resting = gate.restingUntil();

@@ -23,7 +23,8 @@ import { answerClearLand, answerLand, CLEAR_LAND, LAND } from "./lib/land-reques
 import { PR_ITEMS_FILE, publishPrItems } from "./lib/pr-items";
 import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
 import { activationOf } from "./lib/lane-session";
-import { githubRunnerOf, tendIoOf, type Activation, type PrsTend } from "./io";
+import { githubRunnersOf, tendIoOf, type Activation, type PrsTend } from "./io";
+import { createRateLimitGate } from "./lib/github-budget";
 import { runChecked } from "./lib/managed-command";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
@@ -77,9 +78,15 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly now: () => number;
 	/** Where the state roots are read from. */
 	readonly environment: Readonly<Record<string, string | undefined>>;
+	/** The pause between `gh` retries. */
+	readonly sleep: (ms: number) => Promise<void>;
+	/** A draw in [0, 1): how late past a GitHub reset the budget wakes. */
+	readonly random: () => number;
 };
 
-export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, ...seams }: PrsSeams) => {
+export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, ...seams }: PrsSeams) => {
+	const gate = createRateLimitGate({ now, random });
+	const githubRunnerOf = githubRunnersOf({ gate, now, sleep });
 	const { delegation, roster, cloneNamespace } = createProfileWorkers(profile, { namespace: "prs", environment, ...seams });
 	const databaseWrites: DatabaseWritesReader = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true });
@@ -100,7 +107,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const storeOf = async (tend: PrsTend, ctx: StationProps): Promise<Store> => {
 		set({ tend, ctx });
 		if (store === null) {
-			store = makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment }));
+			store = makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf }));
 			await store.load();
 		}
 		return store;

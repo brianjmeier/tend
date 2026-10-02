@@ -82,7 +82,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, 0);
 	expect(await Bun.file(join(checkout, ".env")).text()).toContain("# tend pantry lease l-1");
 
-	const station = createPrsStation(profile, settingsOf(process.env, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: () => 0, environment: process.env });
+	const station = createPrsStation(profile, settingsOf(process.env, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: () => 0, environment: process.env, sleep: async () => {}, random: () => 0 });
 	const tend = { manage: (start: () => { result: Promise<unknown> }) => start().result, sessions: { archive: async () => {}, rename: async () => ({}) } };
 	await station.sessionLifecycle!.remove(tend as never, { reason: "archive", session: { id: "reviewer", displayName: "Review it", alive: false } }, { sessions: [] } as never);
 
