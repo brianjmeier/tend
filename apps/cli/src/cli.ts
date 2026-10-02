@@ -53,7 +53,10 @@ export type CliIo = {
   /** Arms the shell's patience: `onDue` runs once after `ms`, unless the
    *  returned stop runs first. */
   readonly startTimer: (ms: number, onDue: () => void) => () => void
-  readonly invocationId?: () => string
+  /** Mints the invocation id a verb is stamped with when no flag names one. */
+  readonly invocationId: () => string
+  /** The instant a diagnose export is stamped with. */
+  readonly now: () => number
   readonly platform?: string
   readonly uid?: number
 }
@@ -340,7 +343,7 @@ export const runTendCli = async (
     machineId: "local",
     fetch: fetchUnix,
   })
-  const mint = () => parsed.flags.get("invocation-id") ?? io.invocationId?.() ?? crypto.randomUUID()
+  const mint = () => parsed.flags.get("invocation-id") ?? io.invocationId()
 
   /** The board's holder as the flags name it: a session, a station, or —
    *  for a session token — neither, its own being implied. */
@@ -499,7 +502,7 @@ export const runTendCli = async (
     const exportPath = parsed.flags.get("export")
     if (exportPath !== undefined) {
       const bundle = {
-        exportedAt: new Date().toISOString(),
+        exportedAt: new Date(io.now()).toISOString(),
         socketPath,
         logPath,
         logTail: tail ?? null,
@@ -691,4 +694,6 @@ export const runTendCliInProcess = (argv: readonly string[]): Promise<number> =>
       const timer = setTimeout(onDue, ms)
       return () => clearTimeout(timer)
     },
+    invocationId: () => crypto.randomUUID(),
+    now: () => Date.now(),
   })

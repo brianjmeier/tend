@@ -124,6 +124,9 @@ const manualTimers = () => {
   }
 }
 
+/** The instant every shell in this suite reads. */
+const CLI_NOW = 1_000_000_000_000
+
 const world = (answers: Record<string, unknown> = {}) => {
   const calls: Call[] = []
   const out: string[] = []
@@ -136,6 +139,7 @@ const world = (answers: Record<string, unknown> = {}) => {
     env: { TEND_SOCKET: "/tmp/test-tend.sock" },
     startTimer: timers.startTimer,
     invocationId: () => `inv-${++nextInvocation}`,
+    now: () => CLI_NOW,
     fetch: async (input, init) => {
       const url = new URL(String(input))
       const body =
@@ -427,6 +431,7 @@ describe("patience (ledger 189)", () => {
       env: { TEND_SOCKET: "/tmp/test-tend.sock" },
       startTimer: timers.startTimer,
       invocationId: () => "inv-slow",
+      now: () => CLI_NOW,
       fetch: async (input) => {
         const url = new URL(String(input))
         if (url.pathname === "/v1/health") return Response.json({ status: "ready", buildId: TEND_BUILD_ID })
@@ -476,6 +481,8 @@ describe("the board snapshot off a live stream", () => {
       stderr: (text) => err.push(text),
       env: { TEND_SOCKET: "/tmp/test-tend.sock" },
       startTimer: timers.startTimer,
+      invocationId: () => "inv-live",
+      now: () => CLI_NOW,
       fetch: async (input, init) => {
         if (new URL(String(input)).pathname === "/v1/health") {
           return Response.json({ status: "ready", buildId: TEND_BUILD_ID })
@@ -582,7 +589,7 @@ describe("diagnose", () => {
     expect(it.stderr()).toBe(`tend: wrote ${exportPath} (2 trace records)\n`)
     expect(it.rpcCalls().map((call) => call.path)).toEqual(["/v1/rpc/diagnostics.read"])
     const bundle = JSON.parse(await readFile(exportPath, "utf8")) as Record<string, unknown>
-    expect(bundle).toMatchObject({ logPath: join(root, "daemon.log"), logTail: ["three", "four"], daemon: { traces: TRACES } })
+    expect(bundle).toMatchObject({ exportedAt: new Date(CLI_NOW).toISOString(), logPath: join(root, "daemon.log"), logTail: ["three", "four"], daemon: { traces: TRACES } })
   })
 
   test("a dead daemon still yields the log, and says the traces were not exported", async () => {
@@ -654,6 +661,7 @@ describe("the person's drafts, from a session's shell", () => {
       resolveAgent: (token) => sessions.resolveAgent(token),
     })
     open.push(() => server.stop())
+    let invocations = 0
     const shell = (argv: string[], token?: string) => {
       const out: string[] = []
       const err: string[] = []
@@ -662,6 +670,8 @@ describe("the person's drafts, from a session's shell", () => {
         stderr: (text) => err.push(text),
         env: { TEND_SOCKET: socketPath, ...(token === undefined ? {} : { TEND_SESSION_TOKEN: token }) },
         startTimer: manualTimers().startTimer,
+        invocationId: () => `inv-${++invocations}`,
+        now: () => CLI_NOW,
       }
       return runTendCli(argv, io).then((status) => ({ status, out: out.join(""), err: err.join("") }))
     }
