@@ -51,25 +51,33 @@ export type StationSourceAdmissionSummary = {
   readonly admission: Omit<format.Admission, "capture">
   readonly encodedBytes: number
   readonly decodedBytes: number
+  /** How far the request got: its last durable progress, or `admitted` when none was written. */
+  readonly phase: format.Progress["phase"] | "admitted"
 }
 
 /** Read the existing journal inventory without retaining its source payloads. */
 export const readStationSourceJournalAdmissions = async (directory: string): Promise<StationSourceAdmissionSummary[]> => {
   const path = format.canonicalPath(directory)
   const identity = await inspectPrivateDirectory(path, "The source journal root is not private.")
-  const result: StationSourceAdmissionSummary[] = []
+  const admissions = new Map<string, Omit<StationSourceAdmissionSummary, "phase">>(), progress: string[] = []
   const entries = await opendir(path)
   let count = 0
   for await (const entry of entries) {
     if (++count > 128 || !/^(admission|progress)-[0-9a-f]{64}\.json$/.test(entry.name)) throw new Error("The source journal inventory is unknown or exceeds capacity.")
-    if (!entry.name.startsWith("admission-")) continue
+    if (!entry.name.startsWith("admission-")) { progress.push(entry.name); continue }
     const data = await readJournalRecord(path, entry.name, format.journalLimits.admissionBytes)
     const { capture, ...admission } = format.admission(data.value)
     if (entry.name !== `admission-${format.requestKey(admission.authority, admission.requestId)}.json`) throw new Error("The source admission key changed.")
-    result.push({ admission, encodedBytes: data.bytes, decodedBytes: capture.manifest.files.reduce((sum, file) => sum + file.byteLength, 0) })
+    admissions.set(entry.name.slice(10, -5), { admission, encodedBytes: data.bytes, decodedBytes: capture.manifest.files.reduce((sum, file) => sum + file.byteLength, 0) })
+  }
+  const phases = new Map<string, format.Progress["phase"]>()
+  for (const name of progress) {
+    const key = name.slice(9, -5), admitted = admissions.get(key)
+    if (!admitted) throw new Error("The source journal progress has no admission.")
+    phases.set(key, format.progress((await readJournalRecord(path, name, format.journalLimits.progressBytes)).value, admitted.admission).phase)
   }
   if (!same(identity, await inspectPrivateDirectory(path, "The source journal root changed."))) throw new Error("The source journal root changed.")
-  return result
+  return [...admissions].map(([key, summary]) => ({ ...summary, phase: phases.get(key) ?? "admitted" }))
 }
 
 export const openStationSourceJournal = async (options: {

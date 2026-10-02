@@ -1,5 +1,5 @@
 /** The public load operation. Journal admissions are its only durable inventory. */
-import { lstat, mkdir, readdir, realpath } from "node:fs/promises"
+import { lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { isStationId } from "../../../../packages/protocol/src/wire-vocabulary"
 import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
@@ -7,7 +7,7 @@ import { decodeTendToolInput, type StationChangeAuthor, type StationLoadInput, t
 import { stationChangeAuthorOf, stampStationChange, type StationChangeLog, type StampedStationChange } from "./station-change-log"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
-import { syncOwnerDirectory } from "../state/owner-file"
+import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import type { StationHost } from "./station-hosting"
 import { CapturedSourceBuildFailure, prepareCapturedStationSource } from "./station-source-build"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
@@ -39,7 +39,12 @@ class UnsupportedStationLoad extends StationLoadRefusedError {
   constructor(message: string) { super(message, "unsupported") }
 }
 type Journal = Awaited<ReturnType<typeof openStationSourceJournal>>
-type Entry = { summary: StationSourceAdmissionSummary; journal: Journal; pendingCapture?: CapturedStationSource }
+type Entry = { summary: Omit<StationSourceAdmissionSummary, "phase">; journal: Journal; pendingCapture?: CapturedStationSource }
+/** The record a request folder keeps once its load can never finish: written
+ *  beside the journal, which stays as it was. */
+const ABANDONED = "abandoned.json"
+type Abandonment = { readonly version: 1; readonly requestId: string; readonly phase: StationSourceAdmissionSummary["phase"]; readonly reason: string }
+const finished = (phase: StationSourceAdmissionSummary["phase"]) => phase === "completed" || phase === "replacement-completed" || phase === "replacement-rejected"
 type Limits = { records: number; decodedBytes: number; totalAdmissionBytes: number }
 
 export const createStationLoadService = (options: {
@@ -71,6 +76,8 @@ export const createStationLoadService = (options: {
   }
   const filesystem = openStationSourceFilesystem()
   const entries = new Map<string, Entry>(), folders = new Set<string>()
+  /** Requests whose records stay as history or abandoned, with the refusal a retry gets. */
+  const retired = new Map<string, string>()
   let rootIdentity: { device: string; inode: string } | undefined
   let stationsRoot: string
   let destinationIdentity: { device: string; inode: string } | undefined
@@ -117,16 +124,38 @@ export const createStationLoadService = (options: {
       return prepared
     },
   })
+  /** The request's own integrity; a broken one stops the service. */
   const validateAdmission = (summary: StationSourceAdmissionSummary, folder: string) => {
     const { admission } = summary, authority = admission.authority
     if (format.hash(admission.requestId) !== folder || authority.scopeId !== folder ||
         (authority.publication === undefined && authority.sourceMachineId !== "local") ||
-        authority.sourceRoot !== admission.input.source.directory || authority.destinationRoot.directory !== stationsRoot ||
-        format.hash(authority.destinationRoot.identity) !== format.hash(destinationIdentity) ||
+        authority.sourceRoot !== admission.input.source.directory ||
         format.hash(authority.allowedOperations) !== format.hash([admission.input.operation.kind]) ||
         (authority.originScope !== null && !isStationId(authority.originScope))) throw new Error("The station load admission authority is invalid.")
-    if (authority.publication && (!options.verifyPublication || format.hash(options.verifyPublication(authority.sourceMachineId, authority.publication)) !== format.hash(authority.publication))) throw new Error("The station load publication authority is invalid.")
-    if (entries.has(admission.requestId)) throw new Error("The station load request ID is ambiguous.")
+  }
+  const isBoundHere = (authority: format.ScopeAuthority) =>
+    authority.destinationRoot.directory === stationsRoot && format.hash(authority.destinationRoot.identity) === format.hash(destinationIdentity)
+  /** Where a record that no longer belongs here was admitted, in words. */
+  const formerRoot = (authority: format.ScopeAuthority) => authority.destinationRoot.directory === stationsRoot
+    ? `an earlier directory at ${stationsRoot}, which is no longer the stations root`
+    : `${authority.destinationRoot.directory}, which is no longer the stations root`
+  const readAbandonment = async (path: string, requestId: string): Promise<Abandonment> => {
+    const record = JSON.parse(await readFile(path, "utf8")) as Partial<Abandonment>
+    if (record.version !== 1 || record.requestId !== requestId || typeof record.phase !== "string" || typeof record.reason !== "string") throw new Error("The station load abandonment record is invalid.")
+    return record as Abandonment
+  }
+  /** A load bound to a stations root that is no longer configured is out of
+   *  reach: a finished one is history, an unfinished one is abandoned for good
+   *  with its reason on disk. Either way its journal stays, unopened. Returns
+   *  the refusal a retry of it gets. */
+  const retire = async (summary: StationSourceAdmissionSummary, path: string, wasAbandoned: boolean): Promise<string> => {
+    const { requestId, authority } = summary.admission
+    if (wasAbandoned) return `Station load ${requestId} was abandoned: ${(await readAbandonment(join(path, ABANDONED), requestId)).reason}.`
+    if (finished(summary.phase)) return `Station load ${requestId} was admitted under ${formerRoot(authority)}; it is history.`
+    const record: Abandonment = { version: 1, requestId, phase: summary.phase,
+      reason: `admitted under ${formerRoot(authority)} (${stationsRoot}), and never completed` }
+    await (options.write ?? writeOwnerFile)(join(path, ABANDONED), JSON.stringify(record), 0o600)
+    return `Station load ${requestId} was abandoned: ${record.reason}.`
   }
   const start = () => ready ??= (async () => {
     root = join(await realpath(options.stateDirectory), "station-loads")
@@ -146,7 +175,7 @@ export const createStationLoadService = (options: {
       await privateDirectory(path)
       folders.add(name)
       const children = await readdir(path)
-      if (children.some(child => child !== "journal" && child !== "stages")) throw new Error("The station load request inventory is unknown.")
+      if (children.some(child => child !== "journal" && child !== "stages" && child !== ABANDONED)) throw new Error("The station load request inventory is unknown.")
       const summaries = children.includes("journal") ? await readStationSourceJournalAdmissions(join(path, "journal")) : []
       if (summaries.length === 0) {
         for (const child of children) {
@@ -156,8 +185,10 @@ export const createStationLoadService = (options: {
         continue
       }
       if (summaries.length !== 1) throw new Error("The station load request ID is ambiguous.")
-      const summary = summaries[0]!
+      const summary = summaries[0]!, { authority, requestId } = summary.admission
       validateAdmission(summary, name)
+      if (children.includes(ABANDONED) || !isBoundHere(authority)) { retired.set(requestId, await retire(summary, path, children.includes(ABANDONED))); continue }
+      if (authority.publication && (!options.verifyPublication || format.hash(options.verifyPublication(authority.sourceMachineId, authority.publication)) !== format.hash(authority.publication))) throw new Error("The station load publication authority is invalid.")
       restored.push(summary)
     }
     const totals = restored.reduce((sum, summary) => ({ encoded: sum.encoded + summary.encodedBytes, decoded: sum.decoded + summary.decodedBytes }), { encoded: 0, decoded: 0 })
@@ -243,6 +274,8 @@ export const createStationLoadService = (options: {
     if (active) throw new StationLoadPendingError("Station loading is busy; retry the same request ID.")
     const run = (async () => {
       await guardRoot()
+      const refusal = retired.get(input.requestId)
+      if (refusal !== undefined) throw new StationLoadRefusedError(refusal)
       let entry = entries.get(input.requestId)
       if (entry) {
         const prior = entry.summary.admission

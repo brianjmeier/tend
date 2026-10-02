@@ -874,3 +874,45 @@ test("retirement during replacement preflight refuses before capture and admissi
   expect(captures).toBe(0)
   expect(await readdir(join(setup.stateDirectory, "station-loads"))).toEqual(inventory)
 }, 30_000)
+
+test("load records bound to a stations root that is no longer configured never stop the daemon: completed ones stay history, an unfinished one is recorded abandoned, and nothing is deleted", async () => {
+  let stall = false
+  const { setup, owner, input } = await replacementWorld({ write: async (path, contents, mode) => {
+    if (stall && JSON.parse(contents).phase === "prepared") throw new Error("progress disk unavailable")
+    return writeOwnerFile(path, contents, mode)
+  } })
+  await owner.loads.load(user, input)
+  stall = true
+  const stuck = { ...setup.input, requestId: "stuck", destinationName: "stuck" }
+  await expect(owner.loads.load(user, stuck)).rejects.toBeInstanceOf(StationLoadPendingError)
+  await owner.runtime.dispose()
+  const loads = join(setup.stateDirectory, "station-loads"), folders = await readdir(loads)
+  expect(folders).toHaveLength(3)
+  const moved = join(setup.root, "moved-stations")
+  await rename(setup.stationsRoot, moved)
+  await rm(setup.source, { recursive: true })
+
+  const next = await setup.open({ stationsRoot: moved })
+  expect(await next.hosting.invokeAction("loaded", "version", {})).toBe("replacement")
+  await expect(next.loads.load(user, setup.input)).rejects.toThrow(`Station load request was admitted under ${setup.stationsRoot}, which is no longer the stations root; it is history.`)
+  await expect(next.loads.load(user, input)).rejects.toBeInstanceOf(StationLoadRefusedError)
+  await expect(next.loads.load(user, stuck)).rejects.toThrow("Station load stuck was abandoned: ")
+  const abandoned = folders.filter(folder => existsSync(join(loads, folder, "abandoned.json")))
+  expect(abandoned).toHaveLength(1)
+  const record = JSON.parse(await readFile(join(loads, abandoned[0]!, "abandoned.json"), "utf8"))
+  expect(record).toEqual({ version: 1, requestId: "stuck", phase: "admitted",
+    reason: `admitted under ${setup.stationsRoot}, which is no longer the stations root (${moved}), and never completed` })
+  for (const folder of folders) expect(await readStationSourceJournalAdmissions(join(loads, folder, "journal"))).toHaveLength(1)
+
+  await mkdir(setup.source, { mode: 0o700 })
+  await writeFile(join(setup.source, "tend.station.ts"), controller("fresh", "fresh"))
+  const fresh = await next.loads.load(user, { ...setup.input, requestId: "fresh", destinationName: "fresh" })
+  expect(fresh.stationId).toBe("fresh")
+  await next.runtime.dispose()
+
+  const again = await setup.open({ stationsRoot: moved })
+  expect(await again.hosting.invokeAction("loaded", "version", {})).toBe("replacement")
+  expect(await again.loads.load(user, { ...setup.input, requestId: "fresh", destinationName: "fresh" })).toEqual(fresh)
+  await expect(again.loads.load(user, stuck)).rejects.toThrow("Station load stuck was abandoned: ")
+  expect(JSON.parse(await readFile(join(loads, abandoned[0]!, "abandoned.json"), "utf8"))).toEqual(record)
+}, 60_000)
