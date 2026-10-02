@@ -176,7 +176,7 @@ describe("taking a proposal is Brian's own act", () => {
 test("a proposal draws with its kind, span and reason, Take leading and Drop in its ⋯", () => {
   const filed = proposeBlock(day, { ...BLOCK, later: "l-idea" }, filing()).state
   expect(drawnProposalOf(filed, clock)(filed.assistantProposals[0]!)).toEqual({
-    id: "dp-1", title: "Review the intake", word: "block", headline: "from Later · The intake is blocking two workers.", spanLabel: "10:00 – 11:00",
+    id: "dp-1", title: "Review the intake", word: "block", headline: "from Later · The intake is blocking two workers.", span: { start: at("10:00"), end: at("11:00") }, spanLabel: "10:00 – 11:00",
     press: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }], at: at("08:05"),
   })
 })

@@ -11,6 +11,7 @@ import DayView, { present } from "./tend.view"
 import type { ReportDraft } from "./report"
 import { EMPTY_CATCH_UP, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnLog, type DrawnNeed, type DrawnWorker } from "./presentation"
 import { NO_CALENDAR_SCREEN } from "./calendar/screen"
+import type { DrawnReach } from "./assistant-reach"
 
 afterEach(cleanup)
 
@@ -154,7 +155,7 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
     if (action === "listCalendars") return { calendars: [{ id: "work", label: "Team" }, { id: "personal", label: "Personal" }] }
     if (action === "beginCalendarAuthorization") return { url: "https://accounts.google.com/o/oauth2/v2/auth?state=transient" }
     if (action === "completeCalendarAuthorization") return { connected: true }
-    if (action === "openAssistant" || action === "planWithDay") return { id: "s-day" }
+    if (action === "openAssistant") return { id: "s-day", compose: "Re-cut the rest of today" }
     if (action === "talkToDayAbout") return { id: "s-day", ...input }
     if (action === "editReportDraft" && reportAnswer !== undefined) return { draft: { ...reportAnswer, ...input, revision: reportAnswer.revision + 1 } }
     return {}
@@ -183,15 +184,15 @@ const DAY_STATION = { id: "day", title: "Day", icon: "sun" as const }
 const WORKERS_STATION = { id: "workers", title: "Workers", icon: "users" as const }
 const need = (id: string, over: Partial<DrawnNeed> = {}): DrawnNeed => ({
   id, station: DAY_STATION, title: id, word: "", headline: "", age: "1h", at: NOW, isNew: false, isBlocked: false, target: "", lead: null, menu: [],
-  hop: { lead: { label: "Talk to Day", to: { kind: "day" }, compose: "" }, others: [] }, canDismiss: false, canSnooze: false, severity: "needs", ...over,
+  hop: { lead: { label: "Ask Day about this", to: { kind: "day" }, compose: "" }, others: [] }, canDismiss: false, canSnooze: false, severity: "needs", ...over,
 })
 const withNeeds: DayDrawLike = { ...draw, needsYou: { total: 3, newCount: 1, groups: [
   { station: WORKERS_STATION, newCount: 1, rows: [need("worker:ask", { station: WORKERS_STATION, title: "Prototype the focus-group view", word: "Asks", isNew: true, isBlocked: true,
-    hop: { lead: { label: "Talk to the worker", to: { kind: "session", sessionId: "sess-4402" }, compose: "" }, others: [{ label: "Talk to Day", to: { kind: "day" }, compose: "About it" }] } })] },
+    hop: { lead: { label: "Talk to the worker", to: { kind: "session", sessionId: "sess-4402" }, compose: "" }, others: [{ label: "Ask Day about this", to: { kind: "day" }, compose: "About it" }] } })] },
   { station: DAY_STATION, newCount: 0, rows: [
     need("proposal:dp-1", { title: "Review the intake", word: "block proposed", target: "dp-1", lead: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }], canSnooze: true }),
     need("start:b-loop:1", { title: "Close the loop", word: "Start failed", headline: "no repository", target: "b-loop", lead: { action: "start", label: "Retry", icon: "bolt" }, canDismiss: true, canSnooze: true,
-      hop: { lead: { label: "Show the block", to: { kind: "page", target: { kind: "block", id: "b-loop" } }, compose: "" }, others: [{ label: "Talk to the worker", to: { kind: "session", sessionId: "" }, compose: "", reason: "It has no session yet." }, { label: "Talk to Day", to: { kind: "day" }, compose: "Start of \"Close the loop\" failed: no repository. " }] } }),
+      hop: { lead: { label: "Show the block", to: { kind: "page", target: { kind: "block", id: "b-loop" } }, compose: "" }, others: [{ label: "Talk to the worker", to: { kind: "session", sessionId: "" }, compose: "", reason: "It has no session yet." }, { label: "Ask Day about this", to: { kind: "day" }, compose: "Start of \"Close the loop\" failed: no repository. " }] } }),
   ] },
 ] } }
 
@@ -262,11 +263,13 @@ test("Log attributes the checker reason separately from the double's reading", (
   expect(detail.textContent).toContain("Checker's reasonThe Goal did not decide this.")
 })
 
+const settingsStage = (schema: NonNullable<RegionStage["settings"]>["schema"] = {}): RegionStage => ({ ...stage, settings: { schema, values: {}, file: "/day/settings.json", machines: [], configure: async () => {}, fix: async () => {} } })
+
 describe("meetings on the same Day clock", () => {
-  test("read-only status explains local blocks and retired writes without disabling planning", () => {
+  test("DAY-09: the page carries no caption about the calendar's read-only mode, and planning stays open", () => {
     const { view } = mount({ ...draw, retiredCalendarWrites: 2 })
-    expect(q(view, "[data-calendar-read-only]").textContent).toContain("Day blocks and edits stay here and do not sync to calendars")
-    expect(q(view, "[data-calendar-read-only]").textContent).toContain("2 earlier calendar changes have unconfirmed sync status")
+    expect(view.container.querySelector("[data-calendar-read-only]")).toBeNull()
+    expect(view.container.textContent).not.toContain("do not sync to calendars")
     expect(view.getByRole("button", { name: "Cut a block" }).hasAttribute("disabled")).toBe(false)
     expect(view.getByRole("button", { name: "Sync Day now" }).hasAttribute("disabled")).toBe(false)
   })
@@ -353,30 +356,43 @@ describe("the header", () => {
   test("the shell reads the crumb, the sun and Day's entries in its one ⋯; Day draws no ⋯ of its own (q41)", () => {
     expect(present).toBe(presentDay)
     const presented = present({ draw, sessions: [] })
-    expect(presented.subtitle).toBe("Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers · 1 needs you")
+    expect(presented.subtitle).toBe("Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers")
     expect(presented.icon).toBe("sun")
-    expect(presented.menu?.map((entry) => entry.label)).toEqual(["Wrap up now", "Calendars", "Settings"])
+    expect(presented.menu?.map((entry) => entry.label)).toEqual(["Wrap up now", "Settings"])
     const { slot } = mount(draw)
     expect(slot.querySelector('button[aria-label="More on Day"]')).toBeNull()
   })
 
-  test("calendar choices open inline when the ⋯ asks, the request is consumed, and Save sends the selected ids", async () => {
+  test("DAY-09: the calendars live in Day's settings — opened onto them, the request consumed, a box taking effect as it is ticked", async () => {
     const shown = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, selectedCalendarIds: ["work"] } }
-    const { view, dispatched, openThroughMenu, consumed } = mount(shown)
-    openThroughMenu("calendars")
+    const staged = settingsStage()
+    const { view, dispatched, openThroughMenu, consumed } = mount(shown, "", staged)
+    openThroughMenu("calendars", staged)
     await waitFor(() => expect(view.getByRole("checkbox", { name: "Team" })).toBeTruthy())
     expect(consumed).toEqual([1])
+    expect(q(view, "[data-day-settings]").contains(q(view, "[data-calendar-picker]"))).toBe(true)
     expect((view.getByRole("checkbox", { name: "Team" }) as HTMLInputElement).checked).toBe(true)
     fireEvent.click(view.getByRole("checkbox", { name: "Personal" }))
-    fireEvent.click(view.getByRole("button", { name: "Save calendars" }))
+    expect((view.getByRole("checkbox", { name: "Personal" }) as HTMLInputElement).checked).toBe(true)
     await waitFor(() => expect(dispatched).toContainEqual({ action: "selectCalendars", input: { calendarIds: ["work", "personal"] } }))
-    expect(view.queryByRole("dialog")).toBeNull()
+    expect(view.queryByRole("button", { name: "Save calendars" })).toBeNull()
+  })
+
+  test("DAY-09: an empty rail with no calendar chosen offers Connect a calendar, which opens Day's settings onto them", async () => {
+    const staged = settingsStage()
+    const { view } = mount({ ...draw, blocks: [], workers: [] }, "", staged)
+    fireEvent.click(within(q(view, "[data-empty-span]")).getByRole("button", { name: "Connect a calendar" }))
+    await waitFor(() => expect(view.getByRole("checkbox", { name: "Team" })).toBeTruthy())
+    cleanup()
+    const chosen = mount({ ...draw, blocks: [], workers: [], calendar: { ...NO_CALENDAR_SCREEN, selectedCalendarIds: ["work"] } }, "", staged)
+    expect(chosen.view.queryByRole("button", { name: "Connect a calendar" })).toBeNull()
   })
 
   test("calendar connection dispatches only the ephemeral consent URL and pasted redirect", async () => {
     const shown = { ...draw, calendarConnection: "Google Calendar" }
-    const { view, dispatched, openThroughMenu } = mount(shown)
-    openThroughMenu("calendars")
+    const staged = settingsStage()
+    const { view, dispatched, openThroughMenu } = mount(shown, "", staged)
+    openThroughMenu("calendars", staged)
     fireEvent.click(view.getByRole("button", { name: "Open consent" }))
     await waitFor(() => expect(opened).toEqual(["https://accounts.google.com/o/oauth2/v2/auth?state=transient"]))
     expect(dispatched).toContainEqual({ action: "beginCalendarAuthorization", input: {} })
@@ -424,7 +440,7 @@ describe("the header", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
     await Promise.resolve()
     expect(configured).toEqual([{ zone: "America/Argentina/Buenos_Aires", hours: "08:00–16:00" }])
-    expect(dispatched).toEqual([])
+    expect(dispatched.filter(({ action }) => action !== "listCalendars")).toEqual([])
     await waitFor(() => expect(view.container.querySelector("[data-day-settings]")).toBeNull())
     openThroughMenu("settings", staged)
     fireEvent.click(within(view.container.querySelector("[data-day-settings]") as HTMLElement).getByRole("button", { name: "Cancel" }))
@@ -726,18 +742,20 @@ describe("a north a worker proposed (A2a)", () => {
   const proposed: DayDrawLike = { ...draw, proposals: [PROPOSAL] }
   const moreOf = (row: HTMLElement) => row.querySelector('button[aria-label="More"]') as HTMLElement
 
-  test("stands under the norths, above +: its scope in the eyebrow, the line, when and from where, the ticket it suggests, ✓ as a bare glyph and ⋯", () => {
+  test("stands under the norths, above +: its scope in the eyebrow, the line, when and from where, the ticket it suggests, Agree as a glyph and its word (DAY-09) and ⋯", () => {
     const { view } = mount(proposed)
     const row = q(view, '[data-proposal="p-1"]')
     expect(row.closest("[data-norths]")).not.toBeNull()
     expect(qa(view, "[data-north]").at(-1)!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(row.compareDocumentPosition(q(view, 'button[aria-label="Add a north"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(row.querySelector("[data-eyebrow]")?.textContent).toBe("Proposed · Tend")
+    expect(row.querySelector("[data-eyebrow]")?.className).not.toContain("uppercase")
     expect(row.querySelector("[data-proposal-line]")?.textContent).toBe("Tidy notes into the intake flow.")
     expect(row.querySelector("[data-proposal-facts]")?.textContent).toBe("proposed 10:40 · Tidy the notes")
     expect(row.querySelector("[data-proposal-ticket]")?.textContent).toBe("Ticket · Fold the intake notes into the flow · suggested")
-    const agree = row.querySelector('button[aria-label="Agree"]') as HTMLElement
-    expect(agree.textContent).toBe("")
+    const agree = within(row).getByRole("button", { name: "Agree" })
+    expect(agree.textContent).toBe("Agree")
+    expect(agree.querySelector("svg")).not.toBeNull()
     expect(moreOf(row)).not.toBeNull()
   })
 
@@ -751,7 +769,7 @@ describe("a north a worker proposed (A2a)", () => {
     const row = q(view, '[data-proposal="p-1"]')
     fireEvent.click(row.querySelector("[data-proposal-line]") as HTMLElement)
     expect(dispatched).toEqual([])
-    fireEvent.click(row.querySelector('button[aria-label="Agree"]') as HTMLElement)
+    fireEvent.click(within(row).getByRole("button", { name: "Agree" }))
     expect(dispatched).toEqual([{ action: "agreeProposal", input: { id: "p-1" } }])
   })
 
@@ -804,13 +822,12 @@ describe("the rail and the lanes", () => {
     expect(nowLines[0]!.parentElement).toBe(q(view, "[data-hour-rail]"))
   })
 
-  test("one Today header counts blocks and Workers together", () => {
+  test("one Today plate over the rail, counting nothing the rail already shows; what needs Brian is counted once, on its own plate (DAY-09)", () => {
     const { view } = mount(draw)
     const heads = qa(view, "[data-lane-head]")
     expect(heads.map((head) => head.getAttribute("data-lane-head"))).toEqual(["planned"])
-    expect(heads[0]!.querySelector("[data-eyebrow]")?.textContent).toBe("Today")
-    expect(heads[0]!.querySelector("[data-count]")?.textContent).toBe("4 blocks")
-    expect(heads[0]!.querySelector("[data-facts]")?.textContent).toBe("5 workers · 1 needs you")
+    expect(within(heads[0]!).getByRole("button", { name: "Today" })).toBeTruthy()
+    expect(heads[0]!.textContent).not.toMatch(/block|worker|need/)
   })
 
   test("personal and Worker blocks share the clock, with tickets and Worker children inside", () => {
@@ -873,9 +890,9 @@ describe("the rail and the lanes", () => {
     expect(view.queryAllByRole("menuitem")).toHaveLength(0)
   })
 
-  test("the keyboard legend stands at the foot", () => {
+  test("DAY-09: no legend at the foot — the page explains nothing it should show", () => {
     const { view } = mount(draw)
-    expect(q(view, "[data-legend]").textContent).toBe("↑↓ move · ↵ open ⌥↵ open beside · double-click a block: Open its workers · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up")
+    expect(view.container.querySelector("[data-legend]")).toBeNull()
   })
 })
 
@@ -921,7 +938,7 @@ describe("one planned Day surface", () => {
   test("a row whose ↗ is another station's page opens it through stage.openStation (2026-10-01)", () => {
     const opened: string[] = []
     const station = need("tidy:t", { station: WORKERS_STATION, title: "Workers holds 1 tidy row", word: "archive",
-      hop: { lead: { label: "Open Workers", to: { kind: "station", stationId: "workers" }, compose: "" }, others: [{ label: "Talk to Day", to: { kind: "day" }, compose: "About it" }] } })
+      hop: { lead: { label: "Open Workers", to: { kind: "station", stationId: "workers" }, compose: "" }, others: [{ label: "Ask Day about this", to: { kind: "day" }, compose: "About it" }] } })
     const { view } = mount({ ...draw, needsYou: { total: 1, newCount: 0, groups: [{ station: WORKERS_STATION, newCount: 0, rows: [station] }] } }, "", { ...stage, openStation: (id: string) => { opened.push(id) } } as RegionStage)
     fireEvent.click(within(q(view, '[data-need="tidy:t"]')).getByRole("button", { name: "Open Workers" }))
     expect(opened).toEqual(["workers"])
@@ -938,7 +955,7 @@ describe("one planned Day surface", () => {
     expect(view.getByRole("menuitem", { name: "Talk to the worker" }).getAttribute("aria-disabled")).toBe("true")
     expect(view.getByRole("menuitem", { name: "Talk to the worker" }).getAttribute("title")).toBe("It has no session yet.")
     expect(view.getByRole("menuitem", { name: "Snooze · 1h" })).toBeTruthy()
-    fireEvent.click(view.getByRole("menuitem", { name: "Talk to Day" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Ask Day about this" }))
     await waitFor(() => expect(dispatched).toContainEqual({ action: "talkToDayAbout", input: { text: "Start of \"Close the loop\" failed: no repository. " } }))
     await waitFor(() => expect(calls).toContainEqual({ id: "s-day", how: "beside", compose: "Start of \"Close the loop\" failed: no repository. " }))
     fireEvent.click(within(start).getByRole("button", { name: "More" }))
@@ -992,21 +1009,45 @@ describe("one planned Day surface", () => {
     await waitFor(() => expect(dispatched).toContainEqual({ action: "tookAction", input: { id: "dp-9" } }))
   })
 
-  test("DAY-05: Day's settings carry What the assistant may do, a switch per station action; flipping one asks Day to let the assistant call it", async () => {
-    const reach = { stations: [{ station: "prs", title: "Pull Requests", actions: [
-      { operation: "actions.prs.close", title: "Close pull request", description: "Close it.", isAllowed: false },
-      { operation: "actions.prs.refresh", title: "Refresh pull requests", description: "Read again.", isAllowed: true },
-    ] }, { station: "workers", title: "Workers", actions: [{ operation: "actions.workers.replyToWorker", title: "replyToWorker", description: "Reply.", isAllowed: false, unoffered: "Granted per workerId, to nobody yet: each station decides later which of these it offers its agents." }] }] }
-    const settings: NonNullable<RegionStage["settings"]> = { schema: {}, values: {}, file: "/day/settings.json", machines: [], configure: async () => {}, fix: async () => {} }
-    const staged = { ...stage, settings }
+  test("DAY-08: What the assistant may do opens with what it can do in plain words, then groups switched as one, each action behind its group's fold; a held one says who holds it", async () => {
+    const reach: DrawnReach = { canDo: ["Read your day, your Goals, Backlog and every worker's conversation"], groups: [
+      { id: "stations", title: "Act in other stations", headline: "Press other stations' actions inside Tend without asking", held: "", on: 1, operations: ["actions.prs.mute", "actions.prs.refresh"], actions: [
+        { operation: "actions.prs.mute", title: "Mute a pull request", station: "Pull Requests", isAllowed: false, held: "" },
+        { operation: "actions.prs.refresh", title: "Refresh pull requests", station: "Pull Requests", isAllowed: true, held: "" },
+        { operation: "actions.workers.replyToWorker", title: "Reply to a Worker", station: "Workers", isAllowed: false, held: "Granted by Workers" },
+      ] },
+      { id: "code", title: "Change a station's code", headline: "It lands only when you allow it", held: "Always", on: 0, operations: [], actions: [{ operation: "actions.workers.replaceStation", title: "Stage a station change", station: "Workers", isAllowed: true, held: "Always" }] },
+    ] }
+    const staged = settingsStage()
     const { view, dispatched, openThroughMenu } = mount({ ...draw, assistant: { isWired: true, proposals: [], reach } }, "", staged)
     openThroughMenu("settings", staged)
     const picker = q(view, "[data-assistant-reach]")
-    expect(picker.textContent).toContain("What the assistant may do")
-    fireEvent.click(within(picker).getByRole("switch", { name: "Pull Requests · Close pull request" }))
-    await waitFor(() => expect(dispatched).toContainEqual({ action: "allowAssistant", input: { operation: "actions.prs.close", isAllowed: true } }))
-    expect(within(picker).queryByRole("switch", { name: "Workers · replyToWorker" })).toBeNull()
-    expect(picker.querySelector('[data-reach-action="actions.workers.replyToWorker"] [data-unoffered]')?.textContent).toBe("Granted per workerId, to nobody yet: each station decides later which of these it offers its agents.")
+    expect(picker.querySelector("[data-can-do]")?.textContent).toBe("Read your day, your Goals, Backlog and every worker's conversation")
+    expect(picker.textContent).toContain("1 of 2 on")
+    expect(picker.textContent).not.toMatch(/workerId|sessionId|Granted per/)
+    expect(picker.querySelectorAll("[data-reach-action]")).toHaveLength(0)
+    expect(within(q(view, '[data-reach-group="code"]')).queryByRole("switch")).toBeNull()
+    expect(q(view, '[data-reach-group="code"] [data-held]').textContent).toBe("Always")
+    fireEvent.click(within(picker).getByRole("switch", { name: "Act in other stations" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "allowAssistant", input: { operations: ["actions.prs.mute", "actions.prs.refresh"], isAllowed: true } }))
+    fireEvent.click(within(q(view, '[data-reach-group="stations"]')).getByRole("button", { name: "3 actions" }))
+    expect(picker.querySelectorAll("[data-reach-action]")).toHaveLength(3)
+    expect(q(view, '[data-reach-action="actions.workers.replyToWorker"] [data-held]').textContent).toBe("Granted by Workers")
+    fireEvent.click(within(picker).getByRole("switch", { name: "Pull Requests · Mute a pull request" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "allowAssistant", input: { operations: ["actions.prs.mute"], isAllowed: true } }))
+  })
+
+  test("DAY-09: Needs you says its count once — no new count, no counts per group, no New badge — and a row's decision is a glyph and its word; a row with none offers its hop the same way", () => {
+    const { view } = mount(withNeeds)
+    const plate = q(view, "[data-needs-you]")
+    expect(within(plate).getByRole("button", { name: "Needs you 3" })).toBeTruthy()
+    expect(plate.querySelector("[data-plate-facts]")).toBeNull()
+    expect(qa(view, "[data-need-group-head] [data-count], [data-need-group-head] [data-facts]")).toHaveLength(0)
+    expect(plate.textContent).not.toContain("New")
+    const take = within(q(view, '[data-need="proposal:dp-1"]')).getByRole("button", { name: "Take" })
+    expect([take.textContent, take.querySelector("svg") !== null]).toEqual(["Take", true])
+    const talk = within(q(view, '[data-need="worker:ask"]')).getByRole("button", { name: "Talk to the worker" })
+    expect([talk.textContent, talk.querySelector("svg") !== null]).toEqual(["Talk to the worker", true])
   })
 
   test("a group folds at six: + N more opens the rest in place", () => {
@@ -1410,8 +1451,9 @@ describe("cutting a block by hand", () => {
 
   test("on a bare day the dashed span is empty time too: a drag across it drafts a block and the span steps aside", () => {
     const { view } = mount({ ...draw, blocks: [], workers: [] })
-    fireEvent.pointerDown(q(view, "[data-empty-span]"), { button: 0, clientY: 2 * hour, pointerId: 1 })
-    fireEvent.pointerMove(window, { clientY: 4 * hour })
+    const bare = 48
+    fireEvent.pointerDown(q(view, "[data-empty-span]"), { button: 0, clientY: 2 * bare, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: 4 * bare })
     fireEvent.pointerUp(window, {})
     expect(q(view, "[data-draft]").textContent).toContain("11:00 – 13:00")
     expect(view.container.querySelector("[data-empty-span]")).toBeNull()
@@ -1617,17 +1659,16 @@ describe("a short block", () => {
 })
 
 describe("the first-run empty day", () => {
-  test("bare lanes with a + on mine, the now-line, and a dashed Pull from Backlog span from now to the day's end", () => {
+  test("bare lanes with a + on mine, the now-line, and a dashed span from now to the day's end, its hours closer while nothing stands on it, offering Connect a calendar while none is chosen (DAY-09)", () => {
     const { view } = mount({ ...draw, blocks: [], workers: [] })
     expect(qa(view, "[data-now-line]")).toHaveLength(1)
     expect(q(view, '[data-lane-head="planned"]').querySelector('button[aria-label="Cut a block"]')).not.toBeNull()
     const empty = laneOf(view, "planned").querySelector("[data-empty-span]") as HTMLElement
     expect(empty.getAttribute("data-time-band")).toBe("")
     expect(empty.className).toContain("border-dashed")
-    expect(empty.style.top).toBe("76.8px")
-    expect(empty.style.height).toBe("435.2px")
-    expect(empty.textContent).toBe("Pull from Backlog")
-    expect(q(view, '[data-lane-head="planned"] [data-count]').textContent).toBe("0 blocks")
+    expect(empty.style.top).toBe("57.6px")
+    expect(empty.style.height).toBe("326.4px")
+    expect(empty.textContent).toBe("Connect a calendar")
     expect(view.container.querySelector("[data-foot-group]")).toBeNull()
   })
 
@@ -1747,14 +1788,14 @@ describe("Back-burner and Bring back (A8)", () => {
     const rows = footRows(view)
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Speed up the board decoder"), expect.stringContaining("Review #3268")])
     expect(rows[0]!.querySelector('[data-state="needs"]')).not.toBeNull()
-    expect(q(view, '[data-lane-head="planned"] [data-facts]').textContent).toBe("5 workers · 2 need you")
+    expect(presentDay({ draw: asks, sessions: [] }).count).toBe(2)
   })
 })
 
 describe("the Wrap up band (A9)", () => {
   const bandOf = (view: ReturnType<typeof render>): HTMLElement => q(view, "[data-wrap-up]")
 
-  test("it stands across both lanes on the rail at its time, an hour tall: the time, Wrap up, and the headline naming the closure list", () => {
+  test("it stands across both lanes on the rail at its time, an hour tall: the time, the headline naming the closure list as its name, and Wrap up said once, by its pill (DAY-09)", () => {
     const { view } = mount(draw)
     const band = bandOf(view)
     expect(band.getAttribute("data-time-band")).toBe("")
@@ -1762,8 +1803,8 @@ describe("the Wrap up band (A9)", () => {
     expect(band.style.top).toBe(`${7 * 64}px`)
     expect(band.style.height).toBe("64px")
     expect(band.querySelector("[data-span]")?.textContent).toBe("16:00")
-    expect(band.querySelector('span[title="Wrap up"]')?.textContent).toBe("Wrap up")
-    expect(band.querySelector("[data-hand]")?.textContent).toBe("1 to close · 1 on the back burner, 3 days · writes the log")
+    expect(band.textContent).toContain("1 to close · 1 on the back burner, 3 days · writes the log")
+    expect(band.textContent?.match(/Wrap up/g)).toHaveLength(1)
     expect(band.className).not.toMatch(/\bborder-l-/)
   })
 
@@ -1798,7 +1839,7 @@ describe("the Wrap up band (A9)", () => {
     expect(pill.disabled).toBe(false)
     fireEvent.click(pill)
     expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
-    expect(bandOf(view).querySelector("[data-hand]")?.textContent).toBe("Wrapped up 17:00 · 2 to Later · 1 to the log")
+    expect(bandOf(view).textContent).toContain("Wrapped up 17:00 · 2 to Later · 1 to the log")
   })
 
   test("its ⋯ holds Skip tonight, Change the time and last night's report; Skip tonight asks the daemon, and the report waits on its story", () => {
@@ -1823,7 +1864,7 @@ describe("the Wrap up band (A9)", () => {
     fireEvent.click(bandOf(staged.view).querySelector('button[aria-label="More"]') as HTMLElement)
     fireEvent.click(staged.view.getByRole("menuitem", { name: "Change the time" }))
     expect(staged.view.container.querySelector("[data-day-settings]")).not.toBeNull()
-    expect(staged.dispatched).toEqual([])
+    expect(staged.dispatched.filter(({ action }) => action !== "listCalendars")).toEqual([])
     cleanup()
     const bare = mount(draw)
     fireEvent.click(bandOf(bare.view).querySelector('button[aria-label="More"]') as HTMLElement)
@@ -1931,8 +1972,8 @@ describe("Day's assistant (Q1, Q4)", () => {
   const assistant = {
     isWired: true,
     proposals: [
-      { id: "dp-1", title: "Review the intake", word: "block", headline: "Two workers wait on it.", spanLabel: "10:00 – 11:00", press: { action: "takeDayProposal", label: "Take", icon: "check" as const }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }] },
-      { id: "dp-2", title: "Plan from Later", word: "block", headline: "from Later · It fits after lunch.", spanLabel: "13:00 – 14:00", press: { action: "takeDayProposal", label: "Take", icon: "check" as const, reason: "Its Later row is gone." }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }] },
+      { id: "dp-1", title: "Review the intake", word: "block", headline: "Two workers wait on it.", span: { start: utc("2026-09-21T13:00:00Z"), end: utc("2026-09-21T14:00:00Z") }, spanLabel: "10:00 – 11:00", press: { action: "takeDayProposal", label: "Take", icon: "check" as const }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }] },
+      { id: "dp-2", title: "Plan from Later", word: "block", headline: "from Later · It fits after lunch.", span: { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T17:00:00Z") }, spanLabel: "13:00 – 14:00", press: { action: "takeDayProposal", label: "Take", icon: "check" as const, reason: "Its Later row is gone." }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }] },
     ],
   }
   const opening = () => {
@@ -1940,34 +1981,45 @@ describe("Day's assistant (Q1, Q4)", () => {
     return { opened, staged: { ...stage, openSession: (id: string, how: string) => { opened.push({ id, how }) } } as RegionStage }
   }
 
-  test("the sun in the header, Talk to Day, opens the assistant beside the page", async () => {
-    const { opened, staged } = opening()
-    const { slot, dispatched } = mount({ ...draw, assistant }, "", staged)
-    fireEvent.click(slot.querySelector('button[aria-label="Talk to Day"]') as HTMLElement)
-    await waitFor(() => expect(opened).toEqual([{ id: "s-day", how: "beside" }]))
+  test("DAY-09: Talk to Day is the station's ⋯ entry alone — no second press in the header, no Plan with Day; it opens the assistant beside, its composer holding the planning words Day offers", async () => {
+    expect(present({ draw: { ...draw, assistant }, sessions: [] }).menu?.map((entry) => entry.label)).toEqual(["Talk to Day", "Wrap up now", "Settings"])
+    const calls: { id: string; how: string; compose?: string }[] = []
+    const staged = { ...stage, openSession: (id: string, how: string, options?: { compose: string }) => { calls.push({ id, how, ...(options === undefined ? {} : { compose: options.compose }) }) } } as RegionStage
+    const { slot, dispatched, openThroughMenu } = mount({ ...draw, assistant }, "", staged)
+    expect(slot.querySelector('button[aria-label="Talk to Day"]')).toBeNull()
+    openThroughMenu("assistant", staged)
+    await waitFor(() => expect(calls).toEqual([{ id: "s-day", how: "beside", compose: "Re-cut the rest of today" }]))
     expect(dispatched).toEqual([{ action: "openAssistant", input: {} }])
   })
 
-  test("a Day without an assistant draws the sun disabled and asks nothing", () => {
-    const { slot, dispatched } = mount(draw)
-    const sun = slot.querySelector('button[aria-label="Talk to Day"]') as HTMLButtonElement
-    expect(sun.disabled).toBe(true)
-    fireEvent.click(sun)
-    expect(dispatched).toEqual([])
+  test("DAY-09: a proposed block stands on the rail where it would go, Take its labelled press, Ask Day about this in its ⋯ — and leaves Needs you, so it is decided in one place", async () => {
+    const calls: { id: string; compose?: string }[] = []
+    const staged = { ...stage, openSession: (id: string, _how: string, options?: { compose: string }) => { calls.push({ id, ...(options === undefined ? {} : { compose: options.compose }) }) } } as RegionStage
+    const row = need("proposal:dp-1", { title: "Review the intake", target: "dp-1", lead: { action: "takeDayProposal", label: "Take", icon: "check" } })
+    const { view, dispatched } = mount({ ...draw, assistant, needsYou: { total: 1, newCount: 1, groups: [{ station: DAY_STATION, newCount: 1, rows: [row] }] } }, "", staged)
+    const band = q(view, '[data-proposed="dp-1"]')
+    expect(q(view, "[data-rail-lanes]").contains(band)).toBe(true)
+    expect(band.className).toContain("border-dashed")
+    expect(view.container.querySelector('[data-need="proposal:dp-1"]')).toBeNull()
+    expect(view.container.querySelector("[data-needs-you]")).toBeNull()
+    const take = within(band).getByRole("button", { name: "Take" })
+    expect(take.textContent).toBe("Take")
+    expect(take.querySelector("svg")).not.toBeNull()
+    fireEvent.click(take)
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "takeDayProposal", input: { id: "dp-1" } }))
+    expect(within(q(view, '[data-proposed="dp-2"]')).getByRole("button", { name: "Take" }).hasAttribute("disabled")).toBe(true)
+    fireEvent.click(within(band).getByRole("button", { name: "More" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Ask Day about this" }))
+    await waitFor(() => expect(calls).toContainEqual({ id: "s-day", compose: 'About your proposal "Review the intake" (10:00 – 11:00): ' }))
   })
 
-  test("the station's ⋯ offers Talk to Day and Plan with Day; Plan with Day asks for a re-cut and opens the assistant", async () => {
-    expect(present({ draw: { ...draw, assistant }, sessions: [] }).menu?.map((entry) => entry.label)).toEqual(["Talk to Day", "Plan with Day", "Wrap up now", "Calendars", "Settings"])
-    const { opened, staged } = opening()
-    const { dispatched, openThroughMenu } = mount({ ...draw, assistant }, "", staged)
-    openThroughMenu("planWithDay", staged)
-    await waitFor(() => expect(opened).toEqual([{ id: "s-day", how: "beside" }]))
-    expect(dispatched).toEqual([{ action: "planWithDay", input: {} }])
+  test("a Day without an assistant offers no Talk to Day", () => {
+    expect(present({ draw, sessions: [] }).menu?.map((entry) => entry.label)).not.toContain("Talk to Day")
   })
 
   test("a refused opening says why on the page", async () => {
-    const { view, slot } = mount({ ...draw, assistant }, "This Day has no assistant configured.")
-    fireEvent.click(slot.querySelector('button[aria-label="Talk to Day"]') as HTMLElement)
+    const { view, openThroughMenu } = mount({ ...draw, assistant }, "This Day has no assistant configured.")
+    openThroughMenu("assistant")
     await waitFor(() => expect(view.getByText("This Day has no assistant configured.")).toBeTruthy())
   })
 

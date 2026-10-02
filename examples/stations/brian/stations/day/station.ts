@@ -8,13 +8,13 @@ import { defineStation, local, ssh, type ActionProps, type AgentProgram, type Ma
 
 import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, noteFrictionInput, proposeRetrospectiveInput, retrospectiveInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput, undoStepInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
-import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
+import { allowedAfterAll, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
 import { replacementOperationsOf } from "./lib/replacement-verbs"
 import { inSeries } from "./lib/in-series"
 import { withSkill } from "./lib/launch-files"
 import { asksRecord } from "./lib/asks-record"
 import type { Ask } from "./lib/asks"
-import { ASSISTANT_NAME, ASSISTANT_REF_KIND, reachOf, ASSISTANT_PROGRAM, assistantSkillOf, assistantOperationsOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
+import { ASSISTANT_NAME, ASSISTANT_REF_KIND, reachOf, ASSISTANT_PROGRAM, assistantSkillOf, assistantOperationsOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, PLAN_SUGGESTION, PLAN_SUGGESTION_RULE, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
 import { assistantMemoryAt } from "./assistant-memory"
 import { actionTaken, drawnProposalOf, dropProposal, proposeAction, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, proposeUnblock, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { dismissNeed, isSnoozeFor, seeNeeds, snoozedUntil, snoozeNeed, wakeSnoozes } from "./need-memory"
@@ -35,7 +35,7 @@ import type { DayCalendar } from "./calendar/port"
 import { eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./calendar/occurrence"
 import type { MeetingPromptAction, MeetingPromptStep } from "./calendar/prompt"
 import { dropBlock, dropRow, filedState, fileRow, isKeptForRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
-import { dayDrawOf, dayLogOf, railOf } from "./draw"
+import { dayDrawOf, dayLogOf, railOf, railSpansOf, shownRailOf } from "./draw"
 import { backBurner, bringBack, closedState } from "./focus"
 import { attachGoal as attachedGoalState, createGoal as createGoalRecord, goalOf, reviseGoal as reviseGoalRecord } from "./goal"
 import { approveGoalProposal, askGoalTicket, askSuggestedGoalTicket, dismissGoalProposal, hearGoalTicketAnswers, proposeGoal as proposeGoalRecord, type GoalApproval, type WorkerSeat } from "./goal-proposal"
@@ -463,7 +463,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await tend.draw({ ...base, blocks,
       later: base.later.map(withTonight(state, "later", ports)),
       calendarConnection: calendarEnabled ? calendarFor(tend).authorization?.label ?? null : null,
-      assistant: { isWired: assistantOn, proposals: dayProposals, ...(assistantOn ? { reach: drawnReachOf(listings, reachOf(state.assistant).allowed, workersId) } : {}) },
+      assistant: { isWired: assistantOn, proposals: dayProposals, ...(assistantOn ? { reach: drawnReachOf(listings, reachOf(state.assistant).allowed, { dayId, workersId }) } : {}) },
       night: nightDrawnOf(state, clock, ports, workBySlotOf(feed)),
       meetings: await meetings.drawn(),
       needsYou,
@@ -1280,7 +1280,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         description: "List calendars available from Day's configured calendar connection.",
         input: listCalendarsInput, title: "List Day calendars", access: "user", delegable: true,
         run: async (tend) => {
-          if (!calendarEnabled) throw new Error("Day has no calendar connection configured.")
+          if (!calendarEnabled) throw new Error("No calendar is connected yet: enter your Google Calendar account in Day's settings and save.")
           const provider = calendarFor(tend)
           if (provider.listCalendars === undefined) throw new Error("This calendar connection cannot list calendars.")
           const calendars = await provider.listCalendars()
@@ -1470,8 +1470,8 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         input: arrangeInput, title: "Move a block", access: "user", delegable: true,
         run: (tend, input: InferActionInput<typeof arrangeInput>) => inTurn(async () => {
           const at = now()
-          const rail = railOf(clock, clock.dayOf(at), settings.hours)
           const state = await store.load()
+          const rail = shownRailOf(clock, settings.hours, at, railSpansOf(state, clock, at))
           noPendingCalendarStep(state)
           const arranged = arrangeBlock(state, input.id, { start: input.start, end: input.end }, rail, clock, at)
           if (arranged.moved.length === 0) {
@@ -1690,17 +1690,18 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       openAssistant: {
-        description: "Open Day's assistant: the one standing conversation Day owns, started with its brief if there is none or the last one is gone. Answers its session id.",
+        description: "Open Day's assistant: the one standing conversation Day owns, started with its brief if there is none or the last one is gone. Answers its session id and the words its composer opens holding — the first time each day, a suggestion to re-cut the rest of today; nothing is sent.",
         input: {}, title: "Talk to Day", access: "user", delegable: true,
-        run: async (tend, _input, ctx) => ({ id: await ensureAssistant(tend, ctx.sessions) }),
-      },
-      planWithDay: {
-        description: "Ask Day's assistant to re-cut the rest of today into a proposal, and answer its session id so the page opens it.",
-        input: {}, title: "Plan with Day", access: "user", delegable: true,
         run: async (tend, _input, ctx) => {
           const id = await ensureAssistant(tend, ctx.sessions)
-          await tend.sessions.send({ id, body: RECUT_PROMPT, requestId: `day-assistant-recut-${randomUUID()}`, delivery: "queue" })
-          return { id }
+          const day = clock.dayOf(now())
+          const isFirstToday = await inTurn(async () => {
+            const state = await store.load()
+            if (hasRunOn(state, PLAN_SUGGESTION_RULE, day)) return false
+            await store.save(ranOn(state, PLAN_SUGGESTION_RULE, day))
+            return true
+          })
+          return { id, compose: isFirstToday ? PLAN_SUGGESTION : "" }
         },
       },
       recall: {
@@ -1826,16 +1827,17 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         }),
       },
       allowAssistant: {
-        description: "What the assistant may do (Day's settings): let it call one station action directly, under Day's reviewed grant, or leave it a proposal Brian takes. It decides what an agent holds, so it stays the person's: grant authority is never delegated.",
+        description: "What the assistant may do (Day's settings): let it call station actions directly — one, or a whole group's —, under Day's reviewed grant, or leave them proposals Brian takes. It decides what an agent holds, so it stays the person's: grant authority is never delegated.",
         input: allowAssistantInput, title: "Let the assistant call an action", access: "user",
         run: async (tend, input: InferActionInput<typeof allowAssistantInput>, ctx) => {
-          const refusal = allowRefusalOf(await readListings(tend), input.operation)
+          const listed = await readListings(tend)
+          const refusal = input.operations.map((operation) => allowRefusalOf(listed, operation)).find((each) => each !== "") ?? ""
           if (refusal !== "" && input.isAllowed) throw new Error(refusal)
           await inTurn(async () => {
             const state = await store.load()
             const reach = reachOf(state.assistant)
-            const words = `${input.isAllowed ? "The assistant may call" : "The assistant proposes"} · ${input.operation}`
-            await store.save({ ...state, assistant: { ...state.assistant, reach: { ...reach, allowed: allowedAfter(reach.allowed, input.operation, input.isAllowed) } }, log: [...state.log, lineOf(now(), words)] })
+            const words = `${input.isAllowed ? "The assistant may call" : "The assistant proposes"} · ${input.operations.join(", ")}`
+            await store.save({ ...state, assistant: { ...state.assistant, reach: { ...reach, allowed: allowedAfterAll(reach.allowed, input.operations, input.isAllowed) } }, log: [...state.log, lineOf(now(), words)] })
           })
           await quietly(observeReach(tend, ctx.sessions))
           await drawn(tend)
@@ -1972,7 +1974,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       },
       talkToDayAbout: {
         description: "Open Day's assistant about something on the page: the one standing conversation, started if there is none, answered with its session id and the words its composer opens holding. Nothing is sent.",
-        input: talkInput, title: "Talk to Day", access: "user", delegable: true,
+        input: talkInput, title: "Ask Day about this", access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof talkInput>, ctx) => ({ id: await ensureAssistant(tend, ctx.sessions), text: input.text }),
       },
       changeDoubleAnswer: {

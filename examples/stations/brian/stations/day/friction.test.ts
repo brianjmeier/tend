@@ -22,7 +22,7 @@ const STATIONS: Readonly<Record<string, DrawnNeedStation>> = {
 }
 const stationOf = (id: string): DrawnNeedStation => STATIONS[id] ?? { id, title: id, icon: "shapes" }
 const titleOf = (id: string): string => stationOf(id).title
-const talkToDay = (compose: string): Hop => ({ label: "Talk to Day", to: { kind: "day" }, compose })
+const talkToDay = (compose: string): Hop => ({ label: "Ask Day about this", to: { kind: "day" }, compose })
 
 const LOG = [
   { at: NOW - 2 * HOUR, what: "Workers refused · Night start · no repository" },

@@ -337,9 +337,9 @@ export const proposeActionInput = {
   reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
 } as const
 
-/** DAY-05: Brian's tick in "What the assistant may do". */
+/** DAY-05/DAY-08: Brian's switch in "What the assistant may do" — one action, or a whole group's. */
 export const allowAssistantInput = {
-  operation: { type: "string", description: "The action, by its operation: actions.<station>.<action>." },
+  operations: { type: "array", items: "string", description: "The actions, by their operations: actions.<station>.<action>; a group's switch names every one in it." },
   isAllowed: { type: "boolean", description: "True lets the assistant call it directly; false leaves it a proposal." },
 } as const
 

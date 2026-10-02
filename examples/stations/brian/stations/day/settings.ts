@@ -23,7 +23,7 @@ export const DAY_CORE_SETTINGS = {
 /** The shipped station offers gog; Day's core accepts other calendar ports. */
 export const DAY_SETTINGS = {
   ...DAY_CORE_SETTINGS,
-  googleAccount: setting.text({ title: "Google account for the optional gog connection", default: "" }),
+  googleAccount: setting.text({ title: "Google Calendar account — the email Day reads calendars as", default: "" }),
   calendarId: setting.text({ title: "Previous Day event calendar ID — unused while read-only", default: "" }),
 }
 

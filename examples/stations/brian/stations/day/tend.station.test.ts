@@ -467,7 +467,7 @@ const propsOf = (requests: RequestTestKit) => ({ ...props, ...requests.props("da
 /** What Day asked Backlog, as Backlog sees it waiting. */
 const waitingOf = (requests: RequestTestKit, kind: string) => requests.props("backlog").requests.filter((request) => request.kind === kind)
 
-test("every half minute the loop draws the day from the store: the rail in the zone, today's blocks on it", async () => {
+test("every half minute the loop draws the day from the store: the rail in the zone from the hour of now (DAY-09), today's blocks on it", async () => {
   const root = await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-"))
   const path = join(root, "day.json")
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }] })
@@ -476,7 +476,7 @@ test("every half minute the loop draws the day from the store: the rail in the z
   expect(station.loop?.every).toBe("30s")
   await station.loop!.run(tendOf(draws), props)
   expect(draws).toHaveLength(1)
-  expect(draws[0]!.day).toMatchObject({ label: "Mon 21 Sep", nowLabel: "10:12", hours: ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"] })
+  expect(draws[0]!.day).toMatchObject({ label: "Mon 21 Sep", nowLabel: "10:12", hours: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"] })
   expect(draws[0]!.blocks.map((block) => block.spanLabel)).toEqual(["13:00 – 15:00"])
   await rm(root, { recursive: true, force: true })
 })
@@ -1504,7 +1504,7 @@ describe("a block carried by hand", () => {
 
   test("an edge dropped off the rail, or a block no longer there, is refused with the reason: the block stays where it was", async () => {
     const { station, path, moved } = await stationWith()
-    await expect(station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T21:00:00Z") } as never, user)).rejects.toThrow("Close the loop would end at 18:00, off the rail: a drag moves an edge only where the rail shows it (09:00 – 17:00).")
+    await expect(station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T21:00:00Z") } as never, user)).rejects.toThrow("Close the loop would end at 18:00, off the rail: a drag moves an edge only where the rail shows it (10:00 – 17:00).")
     await expect(station.actions!.arrange!.run(tendOf([]), { id: "b-gone", start: LOOP.start, end: LOOP.end } as never, user)).rejects.toThrow("There is no block b-gone in the day to move.")
     expect(await createDayStore(path).load()).toEqual({ ...EMPTY_STATE, blocks: [LOOP] })
     expect(moved).toEqual([])

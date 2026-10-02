@@ -83,7 +83,7 @@ describe("Needs you rides Day's draw", () => {
     expect(drawn.needsYou!.groups[0]!.station).toEqual({ id: "workers", title: "Workers", icon: "users" })
     const presented = presentDay({ draw: drawn } as never)
     expect(presented.count).toBe(1)
-    expect(presented.subtitle).toContain("1 needs you")
+    expect(presented.subtitle).not.toContain("need")
     expect(presented.notices).toEqual([{ id: drawn.needsYou!.groups[0]!.rows[0]!.id, headline: "Workers · Rename the field · Asks", severity: "needs", opens: { sessionId: "s-a" } }])
   })
 

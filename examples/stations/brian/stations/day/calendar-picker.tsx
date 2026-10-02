@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Press, Refusal } from "tend/kit"
+import { Icon, Press, Refusal } from "tend/kit"
 
 import type { CalendarChoice } from "./calendar/port"
 
@@ -10,10 +10,6 @@ type CalendarPickerProps = {
   readonly error: string
   readonly onToggle: (id: string, selected: boolean) => void
   readonly onRefresh: () => void
-  readonly onSync: () => void
-  readonly onSave: () => void
-  readonly onCancel: () => void
-  readonly onSettings: () => void
   readonly connection?: {
     label: string
     begin: () => Promise<string>
@@ -22,8 +18,8 @@ type CalendarPickerProps = {
   }
 }
 
-/** Calendar selection belongs to Day and changes only after Save. */
-export function CalendarPicker({ selected, choices, busy, error, onToggle, onRefresh, onSync, onSave, onCancel, onSettings, connection }: CalendarPickerProps) {
+/** Day's calendars, a section of Day's settings (DAY-09): the connection, then every calendar it reads with a box each — a box takes effect as it is ticked. */
+export function CalendarPicker({ selected, choices, busy, error, onToggle, onRefresh, connection }: CalendarPickerProps) {
   const [authorizationUrl, setAuthorizationUrl] = useState("")
   const [redirect, setRedirect] = useState("")
   const [authorizationBusy, setAuthorizationBusy] = useState(false)
@@ -38,7 +34,7 @@ export function CalendarPicker({ selected, choices, busy, error, onToggle, onRef
       setAuthorizationUrl(url)
       connection.open(url)
       setAuthorizationStatus("After consent, copy the complete address from your browser and paste it below.")
-    } catch { setAuthorizationStatus("Could not open calendar consent. Try again or check Day's connection on its machine.") }
+    } catch { setAuthorizationStatus("Could not open calendar consent. Check Day's connection on its machine.") }
     finally { setAuthorizationBusy(false) }
   }
   const complete = async () => {
@@ -58,39 +54,32 @@ export function CalendarPicker({ selected, choices, busy, error, onToggle, onRef
   const available = new Set(choices.map((choice) => choice.id))
   const rows = [...choices, ...selected.filter((id) => !available.has(id)).map((id) => ({ id, label: `${id} · unavailable` }))]
   return (
-    <section aria-label="Choose calendars" data-calendar-picker="" className="mx-2 rounded-card border border-line bg-card p-3 text-ink">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-row-title font-semibold">Calendars on Day</h2>
-          <p className="text-note text-muted">Choose the calendars whose meetings should appear on your clock.</p>
-        </div>
-        <Press kind="quiet" size="sm" disabled={busy} onClick={onRefresh}>Reload calendar list</Press>
+    <section aria-label="Calendars" data-calendar-picker="" className="mx-auto mt-3 w-full max-w-[820px] rounded-card border border-line bg-card pb-2 text-ink">
+      <div className="flex min-h-9 flex-wrap items-center gap-2 px-3 pt-1">
+        <Icon name="clock" size={13} className="text-muted" />
+        <h3 className="m-0 min-w-0 flex-1 text-row-title font-semibold">Calendars</h3>
+        <Press kind="ghost" size="sm" icon="refresh" busy={busy} onClick={onRefresh}>Reload list</Press>
       </div>
-      <Refusal text={error} />
-      {connection === undefined ? null : <div className="mt-3 rounded-card border border-line bg-paper-deep p-3">
-        <h3 className="text-row-title font-semibold">Connect {connection.label}</h3>
-        <p className="text-note text-muted">Consent opens in your browser. The connection stays on Day's machine. A localhost page that cannot load after consent is expected; copy its full address.</p>
-        <Press kind="quiet" size="sm" disabled={authorizationBusy} onClick={() => { void begin() }}>Open consent</Press>
-        {authorizationUrl === "" ? null : <a className="ml-2 text-note underline" href={authorizationUrl} target="_blank" rel="noreferrer">Open consent link</a>}
-        <label className="mt-2 block text-note" htmlFor="day-calendar-redirect">Complete browser redirect URL</label>
+      <div className="px-3"><Refusal text={error} /></div>
+      {connection === undefined ? null : <div data-calendar-connection="" className="mx-3 mt-1 rounded-card border border-line bg-paper-deep p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 text-row-title font-medium">Connect {connection.label}</span>
+          <Press kind="quiet" size="sm" icon="external" busy={authorizationBusy} onClick={() => { void begin() }}>Open consent</Press>
+          {authorizationUrl === "" ? null : <a className="text-note underline" href={authorizationUrl} target="_blank" rel="noreferrer">Open consent link</a>}
+        </div>
+        <label className="mt-2 block text-note text-muted" htmlFor="day-calendar-redirect">Complete browser redirect URL</label>
         <textarea id="day-calendar-redirect" className="mt-1 w-full rounded-press border border-line bg-card p-2 text-note text-ink" rows={2}
-          value={redirect} maxLength={16_384} autoComplete="off" spellCheck={false} disabled={authorizationBusy}
+          value={redirect} maxLength={16_384} autoComplete="off" spellCheck={false}
           onChange={(event) => setRedirect(event.currentTarget.value)} />
-        <div className="flex justify-end"><Press kind="quiet" size="sm" disabled={authorizationBusy || redirect.trim() === ""} onClick={() => { void complete() }}>Finish connection</Press></div>
-        <p role="status" className="text-note text-muted">{authorizationStatus}</p>
+        <div className="flex justify-end"><Press kind="quiet" size="sm" icon="check" busy={authorizationBusy} disabled={redirect.trim() === ""} onClick={() => { void complete() }}>Finish connection</Press></div>
+        <p role="status" className="m-0 text-note text-muted">{authorizationStatus}</p>
       </div>}
-      {error === "" && rows.length === 0 ? <p className="py-3 text-note text-muted">No readable calendars found for this connection.</p> : null}
-      <div role="group" aria-label="Calendars to show on Day" className="mt-3 grid gap-1 sm:grid-cols-2">
-        {rows.map((choice) => <label key={choice.id} className="flex min-w-0 items-center gap-2 rounded-press px-2 py-2 text-row-title hover:bg-hover">
-          <input type="checkbox" checked={selected.includes(choice.id)} disabled={busy} onChange={(event) => onToggle(choice.id, event.currentTarget.checked)} />
+      {error === "" && rows.length === 0 ? <p className="m-0 px-3 py-2 text-note text-muted">No readable calendars found for this connection.</p> : null}
+      <div role="group" aria-label="Calendars to show on Day" className="mt-1 grid gap-1 px-1 sm:grid-cols-2">
+        {rows.map((choice) => <label key={choice.id} className="flex min-h-9 min-w-0 items-center gap-2 rounded-press px-2 text-row-title hover:bg-hover">
+          <input type="checkbox" checked={selected.includes(choice.id)} onChange={(event) => onToggle(choice.id, event.currentTarget.checked)} />
           <span className="min-w-0 truncate">{choice.label}</span>
         </label>)}
-      </div>
-      <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-line pt-3">
-        <Press kind="quiet" size="sm" onClick={onSettings}>Day settings</Press>
-        <Press kind="quiet" size="sm" disabled={busy} onClick={onSync}>Sync saved calendars</Press>
-        <Press kind="quiet" size="sm" onClick={onCancel}>Cancel</Press>
-        <Press kind="primary" size="sm" busy={busy} disabled={busy} onClick={onSave}>Save calendars</Press>
       </div>
     </section>
   )

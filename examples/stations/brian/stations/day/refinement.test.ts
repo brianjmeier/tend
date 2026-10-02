@@ -49,7 +49,7 @@ const PREP: Refinement = {
   }],
 }
 
-const talkToDay = (compose: string): Hop => ({ label: "Talk to Day", to: { kind: "day" }, compose })
+const talkToDay = (compose: string): Hop => ({ label: "Ask Day about this", to: { kind: "day" }, compose })
 const inputs = (over: Partial<RefinementInputs> = {}): RefinementInputs => ({
   meeting: MEETING, refinement: NO_REFINEMENT, items: ITEMS, asks: [], stations: { day: { id: "day", title: "Day", icon: "sun" }, backlog: { id: "backlog", title: "Backlog", icon: "list" } },
   clock, now: at("01", "09:00"), talkToDay, ...over,

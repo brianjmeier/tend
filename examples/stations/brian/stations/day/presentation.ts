@@ -186,8 +186,8 @@ export type DrawnGoalProposal =
       readonly ticket: DrawnTicket
     }
 
-/** A proposal of Day's assistant on the page: its words, the kind word beside them, `span · reason` under them, Take as its lead press — disabled with the reason once what it names is gone — and Drop in its ⋯. */
-export type DrawnDayProposal = { readonly id: string; readonly title: string; readonly word: string; readonly headline: string; readonly spanLabel: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[]; readonly at?: number; readonly input?: Readonly<Record<string, unknown>> }
+/** A proposal of Day's assistant on the page: its words, the kind word beside them, `span · reason` under them, Take as its lead press — disabled with the reason once what it names is gone — and Drop in its ⋯. A proposed block's `span` places it on the rail (DAY-09); null for every other kind. */
+export type DrawnDayProposal = { readonly id: string; readonly title: string; readonly word: string; readonly headline: string; readonly span: { readonly start: number; readonly end: number } | null; readonly spanLabel: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[]; readonly at?: number; readonly input?: Readonly<Record<string, unknown>> }
 /** Day's assistant as the page sees it: whether this Day has one, and what it proposed. */
 /** `reach`: what Brian lets the assistant call directly, per station action (DAY-05); absent without an assistant. */
 export type DrawnAssistant = { readonly isWired: boolean; readonly proposals: readonly DrawnDayProposal[]; readonly reach?: DrawnReach }
@@ -322,8 +322,6 @@ export const dayDrawOf = (draw: unknown): DayDrawLike | null => {
   return draw as DayDrawLike
 }
 
-export const LEGEND = "↑↓ move · ↵ open ⌥↵ open beside · double-click a block: Open its workers · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up"
-
 export const AFK_MODES: readonly { readonly value: "off" | "on"; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
 
 export const NIGHT_MODES: readonly { readonly value: DrawnNight["mode"]; readonly label: string }[] = [{ value: "day", label: "Day" }, { value: "night", label: "Night" }]
@@ -344,28 +342,24 @@ const isNeeding = (block: DrawnBlock): boolean => block.needsYou === true
 export const needsCountOf = (draw: DayDrawLike): number =>
   draw.needsYou === undefined ? laneCountsOf(draw.workers).needYou + draw.proposals.length + draw.goalProposals.length + draw.blocks.filter(isNeeding).length : draw.needsYou.total
 
-/** `Mon 21 Sep · 10:12 · <each source's label> · 2 workers · 1 needs you`, and each lane header's counts. */
+/** `Mon 21 Sep · 10:12 · <each source's label> · 2 workers`, and each lane header's counts. What needs Brian is counted once, on the badge and on the Needs you plate (DAY-09), never here. */
 export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly lanes: { readonly you: string[]; readonly workers: string[] } } => {
   const counts = laneCountsOf(draw.workers)
   return {
-    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker")), ...needYouWord(needsCountOf(draw))].join(" · "),
+    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker"))].join(" · "),
     lanes: { you: [String(draw.blocks.length)], workers: workersHeaderOf(draw.workers) },
   }
 }
 
 export const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", action: "openReport", reason: "Open reports from Log; a direct last-night shortcut is not built yet." }
 
-/** What Day's entries in the station's one ⋯ ask the view to open (q41, q42); the assistant opens beside the page. */
-export const DAY_OPENS = { calendars: "calendars", settings: "settings", assistant: "assistant", planWithDay: "planWithDay" } as const
+/** What Day's entries in the station's one ⋯ — and Settings › Stations › Day — ask the view to open (q41, q42); the assistant opens beside the page, `calendars` is Day's settings opened at its calendars. */
+export const DAY_OPENS = { calendars: "calendars", settings: "settings", assistant: "assistant" } as const
 
-/** Day's entries in the station's one ⋯ (q41): talking to the assistant first where this Day has one — Talk to Day, and Plan with Day in Re-cut's old place —, then what Day does — Wrap up now, shut with the band press's reason once it would not run (ruling 8) —, then what it reads, opened in place. Last night's report stands nowhere until built (q43). */
+/** Day's entries in the station's one ⋯ (q41): Talk to Day first where this Day has one — the one way in to the assistant; planning is the first words its composer offers (DAY-09) —, then Wrap up now, shut with the band press's reason once it would not run (ruling 8), then Settings, which holds the calendars too. Last night's report stands nowhere until built (q43). */
 export const dayMenuOf = (wrapUp: DrawnPress, hasAssistant = false): ContextMenuEntry[] => [
-  ...(hasAssistant ? [
-    { id: "assistant", label: "Talk to Day", opens: DAY_OPENS.assistant, group: "assistant" },
-    { id: "planWithDay", label: "Plan with Day", opens: DAY_OPENS.planWithDay, group: "assistant" },
-  ] : []),
+  ...(hasAssistant ? [{ id: "assistant", label: "Talk to Day", opens: DAY_OPENS.assistant, group: "assistant" }] : []),
   { id: "wrapUp", label: "Wrap up now", action: wrapUp.action, group: "acts", ...(wrapUp.reason === undefined ? {} : { disabled: { reason: wrapUp.reason } }) },
-  { id: "calendars", label: "Calendars", opens: DAY_OPENS.calendars, group: "reads" },
   { id: "settings", label: "Settings", opens: DAY_OPENS.settings, group: "reads" },
 ]
 
@@ -395,5 +389,5 @@ export const presentDay: StationPresenter = ({ draw }) => {
   const drawn = dayDrawOf(draw)
   if (drawn === null) return {}
   const night = drawn.night ?? NO_DRAWN_NIGHT
-  return { subtitle: subtitleOf(drawn, night), icon: NIGHT_ICON[night.mode], menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired), count: needsCountOf(drawn), notices: noticesOf(drawn) }
+  return { subtitle: subtitleOf(drawn, night), icon: NIGHT_ICON[night.mode], menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired), configure: { opens: DAY_OPENS.calendars }, count: needsCountOf(drawn), notices: noticesOf(drawn) }
 }

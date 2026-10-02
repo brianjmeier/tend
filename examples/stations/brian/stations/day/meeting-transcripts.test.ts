@@ -27,7 +27,7 @@ const occurrence = (changes: Partial<CalendarOccurrence> = {}): CalendarOccurren
 const WEEKLY = occurrence({ eventId: "weekly_20261001T080000Z", uid: "weekly@google.com", title: "Team weekly", start: at("11:00"), end: at("12:00"), originalStart: at("11:00") })
 const calendarOf = (occurrences: CalendarOccurrence[]) => ({ occurrences, selectedCalendarIds: ["work"] })
 
-const talkToDay = (compose: string): Hop => ({ label: "Talk to Day", to: { kind: "day" }, compose })
+const talkToDay = (compose: string): Hop => ({ label: "Ask Day about this", to: { kind: "day" }, compose })
 const inputs = (over: Partial<MeetingRowInputs> = {}): MeetingRowInputs => ({
   ended: endedOf(calendarOf([occurrence(), WEEKLY]), at("12:30")), record: NO_MEETINGS, station: { id: "day", title: "Day", icon: "sun" }, clock, talkToDay, ...over,
 })

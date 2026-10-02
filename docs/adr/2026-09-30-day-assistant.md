@@ -28,8 +28,7 @@ Brian ruled on 2026-09-30:
 ## Decision
 
 1. **One session, found by its ref.** Day spawns its assistant lazily, the
-   first time something needs it (Talk to Day, Plan with Day, or the 08:00
-   plan). The session wears the ref kind `day-assistant` and is found again
+   first time something needs it (Talk to Day or the 08:00 plan). The session wears the ref kind `day-assistant` and is found again
    by that ref, the same way doubles are. Day keeps the session id and the
    spawn instant in `day.json`. If the session is killed or archived, the
    next need spawns a new one. Every spawn starts from the same brief, and
@@ -83,8 +82,11 @@ Brian ruled on 2026-09-30:
    assistant one prompt: read the report, the day and the workers, then file
    a cut with `proposeCut`. The prompt is keyed by the planning day twice:
    once by the `assistant-plan` mark in `day.json`, and once by the send's
-   request id. A restart therefore never asks twice. Plan with Day in the
-   station's ⋯ opens the assistant and asks it to re-cut the rest of today.
+   request id. A restart therefore never asks twice. Talk to Day, the one
+   way in from the station's ⋯, opens the assistant the first time each day
+   with "Re-cut the rest of today" in its composer, unsent (DAY-09,
+   2026-10-02: Plan with Day was retired as a second press for the same
+   assistant).
 
 8. **Slices 5–7: what the assistant does directly, and what waits on
    Brian (Q3, Q9, rulings 9–12, 2026-09-30).** The line is where the cost

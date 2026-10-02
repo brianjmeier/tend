@@ -3,6 +3,7 @@
 
 import { afkBlockOf, afkNameOf, doubledFrom, isAfkOn } from "./afk"
 import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, overlaps, projectChipOf, titleOf, type Block, type BlockName } from "./block"
+import { isPlacedProposal } from "./assistant-proposal"
 import { calendarScreenOf, calendarSourceOf } from "./calendar/screen"
 import type { DoubleLogEntry } from "./doubles/log"
 import { focusOf, isBackBurner, type FocusStamp } from "./focus"
@@ -42,6 +43,34 @@ const edgeOf = (clock: PlanningClock, day: PlanningDay, time: LocalTime): Instan
 
 /** The rail over a planning day's working hours, two instants; working hours the clocks skip that day are refused with the reason. */
 export const railOf = (clock: PlanningClock, day: PlanningDay, hours: WorkingHours): { start: Instant; end: Instant } => ({ start: edgeOf(clock, day, hours.from), end: edgeOf(clock, day, hours.to) })
+
+type Span = { start: Instant; end: Instant }
+
+const floorHourOf = (clock: PlanningClock, at: Instant): Instant => at - (at % MINUTE) - Number(clock.timeOf(at).slice(3, 5)) * MINUTE
+
+const ceilHourOf = (clock: PlanningClock, at: Instant): Instant => {
+  const floor = floorHourOf(clock, at)
+  return floor === at ? at : floor + HOUR
+}
+
+/** What the page's rail must reach: today's blocks off the back burner, the calendar's meetings and the assistant's proposed blocks still ahead. */
+export const railSpansOf = (state: State, clock: PlanningClock, now: Instant): Span[] => {
+  const bounds = clock.boundsOf(clock.dayOf(now))
+  const blocks = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id)))
+  const meetings = calendarScreenOf(state.calendar, clock, now).meetings.map((meeting) => meeting.span)
+  const proposed = state.assistantProposals.filter(isPlacedProposal).filter((proposal) => proposal.end > now)
+  return [...blocks, ...meetings, ...proposed].map((span) => ({ start: span.start, end: span.end }))
+}
+
+/** DAY-09: the rail over the part of the day that matters — from the hour of now, or of the first thing before it, through the end of the working hours or the last thing after it — whole hours inside the planning day, never less than one. */
+export const shownRailOf = (clock: PlanningClock, hours: WorkingHours, now: Instant, spans: readonly Span[]): Span => {
+  const day = clock.dayOf(now)
+  const bounds = clock.boundsOf(day)
+  const inDay = spans.filter((span) => span.end > bounds.start && span.start < bounds.end)
+  const start = Math.max(bounds.start, floorHourOf(clock, Math.min(now, ...inDay.map((span) => span.start))))
+  const end = Math.min(bounds.end, ceilHourOf(clock, Math.max(railOf(clock, day, hours).end, ...inDay.map((span) => span.end))))
+  return { start, end: Math.min(bounds.end, Math.max(end, start + HOUR)) }
+}
 
 
 const isWritten = (words: string): boolean => words !== ""
@@ -701,7 +730,7 @@ export const dayLogOf = (state: State, clock: PlanningClock, now: Instant, asked
 export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }, catchUp: DrawnCatchUp = EMPTY_CATCH_UP, doubleLog: readonly DoubleLogEntry[] = [], doubleDays: readonly { day: PlanningDay; count: number }[] = [], hasHandover = false, calendarMode: "read-only" | "read-write" = "read-only"): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
-  const { start, end } = railOf(clock, day, hours)
+  const { start, end } = shownRailOf(clock, hours, now, railSpansOf(state, clock, now))
   const rows = Math.round((end - start) / HOUR)
   const today = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id)))
   const burning = state.focus.filter(isBackBurner)

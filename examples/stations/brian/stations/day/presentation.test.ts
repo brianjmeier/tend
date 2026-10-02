@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { crumbOf, dayDrawOf, dayMenuOf, EMPTY_CATCH_UP, LEGEND, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { crumbOf, dayDrawOf, dayMenuOf, EMPTY_CATCH_UP, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
 import { NO_CALENDAR_SCREEN } from "./calendar/screen"
 import { laneCountsOf, myLaneOf, workersLaneOf } from "./page"
 
@@ -90,13 +90,13 @@ describe("the lane headers count workers, not blocks, and keep the counts apart"
 })
 
 describe("the header's crumb line", () => {
-  test("date · time · the sources · N workers · N needs you", () => {
-    expect(crumbOf({ ...draw, sources: ["Google Calendar", "Tracker · ONE"] }).crumb).toBe("Mon 21 Sep · 10:12 · Google Calendar · Tracker · ONE · 5 workers · 1 needs you")
+  test("date · time · the sources · N workers — what needs Brian is counted once, on the badge and the Needs you plate, never here (DAY-09)", () => {
+    expect(crumbOf({ ...draw, sources: ["Google Calendar", "Tracker · ONE"] }).crumb).toBe("Mon 21 Sep · 10:12 · Google Calendar · Tracker · ONE · 5 workers")
   })
 
   test("a Held land in my lane counts in needs you (ruling 3)", () => {
     const held = { ...(draw.workers[0] as unknown as DrawnBlock), id: "b-land", needsYou: true }
-    expect(crumbOf({ ...draw, blocks: [held] }).crumb).toBe("Mon 21 Sep · 10:12 · 5 workers · 2 need you")
+    expect(presentDay({ draw: { ...draw, blocks: [held] }, sessions: [] }).count).toBe(2)
   })
 
   test("with nothing to say about workers the crumb stops at the sources", () => {
@@ -115,7 +115,8 @@ describe("what the shell reads", () => {
 
   test("the shell reads Day's crumb as the subtitle, the sun as its icon, and Day's entries in the station's one ⋯ (q41)", () => {
     const presented = presentDay({ draw, sessions: [] })
-    expect(presented.subtitle).toBe("Mon 21 Sep · 10:12 · 5 workers · 1 needs you")
+    expect(presented.subtitle).toBe("Mon 21 Sep · 10:12 · 5 workers")
+    expect(presented.configure).toEqual({ opens: "calendars" })
     expect(presented.icon).toBe("sun")
     expect(presented.menu).toEqual(dayMenuOf(draw.wrapUp.press))
     expect(presentDay({ draw: { rows: [] }, sessions: [] })).toEqual({})
@@ -125,26 +126,22 @@ describe("what the shell reads", () => {
     const menu = dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset" })
     expect(menu).toEqual([
       { id: "wrapUp", label: "Wrap up now", action: "wrapUp", group: "acts" },
-      { id: "calendars", label: "Calendars", opens: "calendars", group: "reads" },
       { id: "settings", label: "Settings", opens: "settings", group: "reads" },
     ])
   })
 
-  test("a Day with an assistant leads its entries with Talk to Day and Plan with Day, both opened by the page (Q1)", () => {
-    expect(dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset" }, true).slice(0, 2)).toEqual([
+  test("a Day with an assistant leads its entries with Talk to Day, the one way in to it (DAY-09: planning is its composer's first words, calendars live in Settings)", () => {
+    expect(dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset" }, true)).toEqual([
       { id: "assistant", label: "Talk to Day", opens: "assistant", group: "assistant" },
-      { id: "planWithDay", label: "Plan with Day", opens: "planWithDay", group: "assistant" },
+      { id: "wrapUp", label: "Wrap up now", action: "wrapUp", group: "acts" },
+      { id: "settings", label: "Settings", opens: "settings", group: "reads" },
     ])
   })
 
   test("Wrap up now stays in the menu while the band's press waits, shut with the band's reason (ruling 8)", () => {
     const menu = dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset", reason: "The day is already wrapped up: it ran at 17:00." })
-    expect(menu.map((item) => item.label)).toEqual(["Wrap up now", "Calendars", "Settings"])
+    expect(menu.map((item) => item.label)).toEqual(["Wrap up now", "Settings"])
     expect(menu[0]).toEqual({ id: "wrapUp", label: "Wrap up now", action: "wrapUp", group: "acts", disabled: { reason: "The day is already wrapped up: it ran at 17:00." } })
-  })
-
-  test("the keyboard legend names every key the page answers to", () => {
-    expect(LEGEND).toBe("↑↓ move · ↵ open ⌥↵ open beside · double-click a block: Open its workers · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up")
   })
 })
 

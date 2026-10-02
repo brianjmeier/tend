@@ -42,8 +42,10 @@ import type {
 } from "../../../examples/stations/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
 import type { RetrospectiveDraw } from "../../../examples/stations/brian/stations/retrospective/view"
-import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp, type DrawnNeed as DayNeed, type DrawnNeedGroup as DayNeedGroup, type DrawnNeedStation as DayNeedStation, type DrawnNight as DayNight, type DrawnTonight as DayTonight, type Hop as DayHop } from "../../../examples/stations/brian/stations/day/presentation"
+import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnDayProposal as DayProposalDrawn, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp, type DrawnNeed as DayNeed, type DrawnNeedGroup as DayNeedGroup, type DrawnNeedStation as DayNeedStation, type DrawnNight as DayNight, type DrawnTonight as DayTonight, type Hop as DayHop } from "../../../examples/stations/brian/stations/day/presentation"
 import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
+import { drawnReachOf } from "../../../examples/stations/brian/stations/day/assistant-reach"
+import type { StationActionListing } from "../../../packages/tend/src/handle"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import { decisionOf, type Checks as PrChecks, type PrReading, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
 import { HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
@@ -2307,7 +2309,8 @@ const dayCut = dayScene("10:12", [
   dayBlock("b-4410", "Wire the cut into the day", "11:30", "12:00", { chips: ["THE-4410"], headline: "Not started", menu: [] }),
   dayBlock("b-loop", "Close the loop", "13:00", "15:00", { headline: "Not started", menu: [] }),
 ], dayMorning.workers)
-const dayEmpty: DayDrawLike = { ...dayScene("10:12", [], [], [], []), wrapUp: { ...DAY_WRAP_UP, headline: "writes the log" } }
+/* DAY-09: the rail of an empty day runs from the hour of now to the end of the working hours. */
+const dayEmpty: DayDrawLike = { ...dayScene("10:12", [], [], [], []), day: { label: "Mon 21 Sep", now: dayAt("10:12"), nowLabel: "10:12", rail: { start: dayAt("10:00"), end: dayAt("17:00"), hours: 7 }, hours: DAY_HOURS.slice(1) }, wrapUp: { ...DAY_WRAP_UP, headline: "writes the log" } }
 const dayGroup = dayScene("10:12", [
   dayCut.blocks[0]!,
   dayCut.blocks[2]!,
@@ -2469,7 +2472,7 @@ const NEED_STATIONS: Readonly<Record<"day" | "workers" | "prs" | "backlog", DayN
   prs: { id: "prs", title: "Pull Requests", icon: "git" },
   backlog: { id: "backlog", title: "Backlog", icon: "list" },
 }
-const talkToDay = (compose: string): DayHop => ({ label: "Talk to Day", to: { kind: "day" }, compose })
+const talkToDay = (compose: string): DayHop => ({ label: "Ask Day about this", to: { kind: "day" }, compose })
 const talkTo = (label: string, sessionId: string): DayHop => ({ label, to: { kind: "session", sessionId }, compose: "" })
 const dayNeed = (station: DayNeedStation, id: string, title: string, word: string, headline: string, ago: string, over: Partial<DayNeed> = {}): DayNeed => ({
   id, station, title, word, headline, age: ago, at: dayAt("10:12"), isNew: false, isBlocked: false, target: "", lead: null, menu: [],
@@ -2538,14 +2541,21 @@ const dayRefinement: DayDrawLike = {
   needsYou: { total: REFINEMENT_GROUPS.reduce((count, group) => count + group.rows.length, 0), newCount: REFINEMENT_GROUPS.reduce((count, group) => count + group.newCount, 0), groups: REFINEMENT_GROUPS },
   assistant: { isWired: true, proposals: [] },
 }
-/* DAY-05: What the assistant may do, in Day's settings (`ui=day-settings`) — a switch per station action; Workers' replacement verbs always on, a per-resource action not pickable yet. */
-const reachAction = (operation: string, title: string, isAllowed: boolean, reason?: string) => ({ operation, title, description: title, isAllowed, ...(reason === undefined ? {} : { reason }) })
-const UNOFFERED = "Granted per workerId, to nobody yet: each station decides later which of these it offers its agents."
-const DAY_REACH = { stations: [
-  { station: "prs", title: "Pull Requests", actions: [reachAction("actions.prs.refresh", "Refresh pull requests", true), reachAction("actions.prs.review", "Review a pull request", true), reachAction("actions.prs.mute", "Mute a pull request", false), reachAction("actions.prs.close", "Close a pull request", false), reachAction("actions.prs.push", "Push a held fix", false)] },
-  { station: "backlog", title: "Backlog", actions: [reachAction("actions.backlog.spec", "Spec a ticket", false), reachAction("actions.backlog.notNow", "Not now", true)] },
-  { station: "workers", title: "Workers", actions: [reachAction("actions.workers.fileWorker", "File a Worker in a folder", true), reachAction("actions.workers.archive", "Archive a Worker", false), { ...reachAction("actions.workers.replyToWorker", "Reply to a Worker", false), unoffered: UNOFFERED }, reachAction("actions.workers.replaceStation", "Stage a station change", true, "Always: the assistant may change a station's source; it lands only behind your press.")] },
-] }
+/* DAY-08: What the assistant may do, in Day's settings (`ui=day-settings`) — what it does today in plain words, then four groups each switched as one, their full lists folded; Workers' replacement verbs always on, a per-item action granted by its station. */
+const reachListing = (station: string, stationTitle: string, action: string, title: string, over: Partial<StationActionListing> = {}): StationActionListing =>
+  ({ station, stationTitle, action, operation: `actions.${station}.${action}`, title, description: title, access: "user", delegable: true, ...over })
+const REACH_LISTINGS: readonly StationActionListing[] = [
+  reachListing("day", "Day", "cut", "Cut a block"), reachListing("day", "Day", "arrange", "Move a block"), reachListing("day", "Day", "park", "Park"), reachListing("day", "Day", "later", "Move to Later"),
+  reachListing("day", "Day", "createGoal", "Write a Goal"), reachListing("day", "Day", "standDoubleAnswer", "Stand double answers"), reachListing("day", "Day", "applyReport", "Apply report"),
+  reachListing("day", "Day", "removeBlocker", "Remove the blocker", { effect: "outside" }),
+  reachListing("prs", "Pull Requests", "refresh", "Refresh pull requests"), reachListing("prs", "Pull Requests", "review", "Review a pull request"), reachListing("prs", "Pull Requests", "mute", "Mute a pull request"),
+  reachListing("prs", "Pull Requests", "close", "Close a pull request", { effect: "outside", confirm: "confirmed" }), reachListing("prs", "Pull Requests", "push", "Push a held fix", { effect: "outside" }),
+  reachListing("backlog", "Backlog", "spec", "Spec a ticket"), reachListing("backlog", "Backlog", "notNow", "Not now"),
+  reachListing("workers", "Workers", "fileWorker", "File a Worker in a folder"), reachListing("workers", "Workers", "archive", "Archive a Worker", { effect: "deletes" }),
+  reachListing("workers", "Workers", "replyToWorker", "Reply to a Worker", { grantResource: "workerId" }),
+  reachListing("workers", "Workers", "stationSource", "Copy a station's source", { access: "station", delegable: false }), reachListing("workers", "Workers", "replaceStation", "Stage a station change", { access: "station", delegable: false }), reachListing("workers", "Workers", "landReplacement", "Land a station change", { access: "station", delegable: false }),
+]
+const DAY_REACH = drawnReachOf(REACH_LISTINGS, ["actions.day.cut", "actions.day.arrange", "actions.day.park", "actions.day.later", "actions.day.createGoal", "actions.day.standDoubleAnswer", "actions.day.applyReport", "actions.prs.refresh", "actions.prs.review", "actions.backlog.notNow", "actions.workers.fileWorker"], { dayId: "day", workersId: "workers" })
 const dayReach: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [], reach: DAY_REACH } }
 /* DAY-04: two meetings that ended — Check the transcript? leads each, Talk to Day the hop —, then the question a recurring one asks once Brian checked it; Day's settings (`ui=day-settings`) list a meeting read every time, with Ask first. */
 const meetingNeed = (id: string, title: string, word: string, headline: string, ago: string, lead: NonNullable<DayNeed["lead"]>, quoted: string, isNew: boolean) =>
@@ -2556,6 +2566,37 @@ const DAY_MEETING_GROUPS: readonly DayNeedGroup[] = [needGroup([
   meetingNeed("meeting-always:weekly", "Do you want me to do this automatically for all Team weekly?", "Recurring", "Each one's transcript read when it ends · Ask first in Day's settings takes it back", "1m", { action: "automateMeeting", label: "Always", icon: "refresh" }, "Team weekly", true),
   meetingNeed("meeting-suggest:design", "Check the transcript of Design review?", "Meeting ended", "08:30–09:15", "57m", CHECK_TRANSCRIPT, "Design review", false),
 ])]
+/* DAY-09 (`state=day-today`): alpha.64's afternoon at 16:40 — no blocks, two Goals, no calendar chosen, the assistant's two proposed blocks at 18:30 and 19:00 standing on a rail that now reaches them (16:00 – 20:00) instead of an empty 09:00 – 16:00, one worker asking in Needs you, Later under the rail. */
+const TODAY_RAIL = { start: dayAt("16:00"), end: dayAt("20:00"), hours: 4 }
+const TAKE_DAY_PROPOSAL = { action: "takeDayProposal", label: "Take", icon: "check" } as const
+const DROP_DAY_PROPOSAL = { label: "Drop", action: "dropDayProposal", danger: true }
+const proposedBlock = (id: string, title: string, from: string, to: string, reason: string): DayProposalDrawn => ({
+  id, title, word: "Block", headline: reason, span: { start: dayAt(from), end: dayAt(to) }, spanLabel: `${from} – ${to}`, press: TAKE_DAY_PROPOSAL, menu: [DROP_DAY_PROPOSAL], at: dayAt("16:31"),
+})
+const TODAY_PROPOSALS: readonly DayProposalDrawn[] = [
+  proposedBlock("dp-intake", "Review the intake rules", "18:30", "19:00", "Two answers came back from the intake block."),
+  proposedBlock("dp-notes", "Write the Day station notes", "19:00", "20:00", "Closes today's Goal before Wrap up."),
+]
+const proposalNeed = (proposal: DayProposalDrawn): DayNeed => dayNeed(NEED_STATIONS.day, `proposal:${proposal.id}`, proposal.title, "Block proposed", `${proposal.spanLabel} · ${proposal.headline}`, "9m", {
+  isNew: true, target: proposal.id, lead: TAKE_DAY_PROPOSAL, menu: [DROP_DAY_PROPOSAL], hop: { lead: talkToDay(`About your proposal "${proposal.title}": `), others: [] },
+})
+const TODAY_NEED_GROUPS: readonly DayNeedGroup[] = [
+  needGroup(TODAY_PROPOSALS.map(proposalNeed)),
+  needGroup([dayNeed(NEED_STATIONS.workers, "worker:focus", "Prototype the focus-group view", "Needs you", "Asks: group the list by station or by project?", "4m", {
+    isNew: true, isBlocked: true, hop: { lead: talkTo("Talk to the worker", "day-THE-4402"), others: [talkToDay("About \"Prototype the focus-group view\" on Workers: ")] },
+  })]),
+]
+const dayToday: DayDrawLike = {
+  ...dayScene("16:40", [], [], [], DAY_LATER),
+  day: { label: "Mon 21 Sep", now: dayAt("16:40"), nowLabel: "16:40", rail: TODAY_RAIL, hours: ["16:00", "17:00", "18:00", "19:00"] },
+  goals: [
+    { id: "g-day", line: "Ship the Day station cleanup", repository: "tend", agreedLabel: "agreed 09:05", revision: 1 },
+    { id: "g-queue", line: "Keep the pull request queue under five", agreedLabel: "agreed Sun 20 Sep", revision: 2 },
+  ],
+  wrapUp: { ...DAY_WRAP_UP, span: { start: dayAt("17:00"), end: dayAt("18:00") }, timeLabel: "17:00", headline: "writes the log" },
+  assistant: { isWired: true, proposals: TODAY_PROPOSALS, reach: DAY_REACH },
+  needsYou: { total: 3, newCount: 3, groups: TODAY_NEED_GROUPS },
+}
 const dayMeetings: DayDrawLike = { ...dayMorning, assistant: { isWired: true, proposals: [] },
   needsYou: { total: 3, newCount: 2, groups: DAY_MEETING_GROUPS },
   meetings: { automatic: [{ series: "standup@google.com", title: "Daily standup", press: { action: "askFirstMeeting", label: "Ask first", icon: "x" } }, { series: "weekly@google.com", title: "Team weekly", press: { action: "askFirstMeeting", label: "Ask first", icon: "x" } }] } }
@@ -3501,6 +3542,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-reach": ready(dayStationsOf(dayReach), "light", s2Pins),
   "day-reach-dark": ready(dayStationsOf(dayReach), "dark", s2Pins),
   "day-meetings": ready(dayStationsOf(dayMeetings), "light", s2Pins),
+  "day-today": ready(dayStationsOf(dayToday), "light", s2Pins),
+  "day-today-dark": ready(dayStationsOf(dayToday), "dark", s2Pins),
   "day-meetings-dark": ready(dayStationsOf(dayMeetings), "dark", s2Pins),
   "day-friction": ready(dayStationsOf(dayFriction), "light", s2Pins),
   "day-friction-dark": ready(dayStationsOf(dayFriction), "dark", s2Pins),
@@ -3837,12 +3880,18 @@ const dayStation: TendStation = {
     schema: {
       zone: { kind: "text", title: "Time zone — an IANA name like Europe/Madrid" },
       hours: { kind: "text", title: "Working hours — HH:MM–HH:MM in that zone", default: "09:00–17:00" },
+      googleAccount: { kind: "text", title: "Google Calendar account — the email Day reads calendars as", default: "" },
     },
-    values: { zone: DAY_ZONE, hours: "09:00–17:00" },
+    values: { zone: DAY_ZONE, hours: "09:00–17:00", googleAccount: "brian@example.com" },
     file: "/Users/brian/.config/tend/stations/day/settings.json",
   },
 }
 const dayClientOptions: FakeTendClientOptions = { chat: s2Chat("w-extract"), fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}), listStations: () => listed([dayStation]), configureStation: async () => {} }
+/* DAY-09: Day's settings list the calendars its connection reads, none chosen yet. */
+const dayTodayClientOptions: FakeTendClientOptions = {
+  ...dayClientOptions,
+  dispatchAction: async (_station: string, action: string) => (action === "listCalendars" ? { calendars: [{ id: "brian@example.com", label: "Brian" }, { id: "team", label: "Team" }, { id: "holidays", label: "Holidays in Argentina" }] } : {}),
+}
 /* A Day fixture whose daemon answers every arrange with one refusal, so the row's reason shows. */
 const dayRefusing = (refusal: string): FakeTendClientOptions => ({
   fetchViewBundle: fetchFixtureView,
@@ -3958,6 +4007,10 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "retrospective-friction-dark": { machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-afk-planned": dayClientOptions,
+  "day-today": dayTodayClientOptions,
+  "day-today-dark": dayTodayClientOptions,
+  /* DAY-09: no calendar connected yet — Day's settings say what to enter. */
+  "day-empty": { ...dayClientOptions, dispatchAction: async (_station: string, action: string) => { if (action === "listCalendars") throw new Error("No calendar is connected yet: enter your Google Calendar account in Day's settings and save."); return {} } },
   "day-afk-planned-dark": dayClientOptions,
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
   /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */

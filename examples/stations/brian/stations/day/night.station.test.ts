@@ -228,7 +228,7 @@ describe("Tonight and its proposal", () => {
     const { tend, kit, draws } = harness()
     const tonightRows = () => draws.at(-1)!.needsYou!.groups.flatMap((group) => group.rows).filter((each) => each.id.startsWith("tonight:"))
     await station.actions!.tonight!.run(tend, { id: "b-split" } as never, asBrian)
-    expect(tonightRows()).toMatchObject([{ title: "Split the log", word: "Blocked by ONE-11", headline: "decide", target: "block:b-split", hop: { lead: { label: "Talk to Day", to: { kind: "day" } } } }])
+    expect(tonightRows()).toMatchObject([{ title: "Split the log", word: "Blocked by ONE-11", headline: "decide", target: "block:b-split", hop: { lead: { label: "Ask Day about this", to: { kind: "day" } } } }])
     await station.actions!.night!.run(tend, {} as never, asBrian)
     expect(delegates(kit)).toHaveLength(0)
     await station.actions!.tonightAnyway!.run(tend, { id: "block:b-split" } as never, asBrian)

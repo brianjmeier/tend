@@ -250,7 +250,7 @@ describe("a Land block (slice 7)", () => {
     await station.loop!.run(tend, tickProps(kit))
     expect(draws.at(-1)!.blocks[0]).toMatchObject({ headline: "Held · #20 CI · failing", needsYou: true })
     expect(draws.at(-1)!.corner.words).toBe("Land held · #20 CI · failing · Land #20 · PR 20")
-    expect(presentDay({ draw: draws.at(-1)! } as never).subtitle).toContain("1 needs you")
+    expect(presentDay({ draw: draws.at(-1)! } as never).count).toBe(1)
   })
 
   test("a PR that roots no stack lands alone", async () => {

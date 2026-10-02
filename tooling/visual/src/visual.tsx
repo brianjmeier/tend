@@ -401,6 +401,8 @@ const PRESSED_BY_UI: Readonly<Record<string, string | RegExp>> = {
   north: "Add a north",
   "new-station": /^New station…$/,
   intake: /^(New worker|Open shell|Send a Toolwright|New plan)$/,
+  /* DAY-09: the empty rail's press onto Day's calendars. */
+  "connect-calendar": /^Connect a calendar$/,
 }
 if (ui in PRESSED_BY_UI || ui.startsWith("press:")) {
   const verb = ui.startsWith("press:") ? ui.slice("press:".length) : null

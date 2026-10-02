@@ -1,47 +1,90 @@
 import { useState } from "react";
-import { Icon, Refusal, Switch } from "tend/kit";
+import { Icon, Press, Refusal, Switch } from "tend/kit";
 
-import type { DrawnReach, DrawnReachAction } from "./assistant-reach";
+import type { DrawnReach, DrawnReachAction, DrawnReachGroup } from "./assistant-reach";
 import { messageOf } from "./lib/errors";
 
 type Dispatch = (action: string, input: object) => Promise<object>;
+/** What a switch was just asked to show, by operation, until the draw says it or a refusal takes it back. */
+type Asked = Readonly<Record<string, boolean>>;
 
-/** What the assistant may do (DAY-05): every station's agent-callable action under its station, each a switch — on, the assistant calls it under Day's reviewed grant; off, it can only propose it for Brian's Take. A switch with a reason stands where it is, the reason in its tooltip. */
+const ROW = "grid min-h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3";
+
+const isAllowedNow = (asked: Asked, action: DrawnReachAction): boolean => asked[action.operation] ?? action.isAllowed;
+
+const onCountOf = (asked: Asked, group: DrawnReachGroup): number => group.actions.filter((action) => action.held === "" && isAllowedNow(asked, action)).length;
+
+/** The state word or the switch at a row's end: a held action says who holds it, a switchable one flips. */
+function SwitchCell({ held, on, title, onFlip }: { readonly held: string; readonly on: boolean; readonly title: string; readonly onFlip: (on: boolean) => void }) {
+	if (held !== "") return <span data-held="" className="text-note text-muted">{held}</span>;
+	return <Switch label="" on={on} title={title} onFlip={onFlip} />;
+}
+
+function ReachGroup({ group, asked, flip }: { readonly group: DrawnReachGroup; readonly asked: Asked; readonly flip: (operations: readonly string[], isAllowed: boolean) => void }) {
+	const [isOpen, setIsOpen] = useState(false);
+	const on = onCountOf(asked, group);
+	const total = group.operations.length;
+	const isSome = on > 0 && on < total;
+	const isOneStation = new Set(group.actions.map((action) => action.station)).size === 1;
+	return (
+		<div data-reach-group={group.id} className="border-t border-line py-1">
+			<div className={ROW}>
+				<div className="min-w-0 py-1">
+					<div className="text-row-title font-medium text-ink">{group.title}</div>
+					<div className="text-note text-muted">{isSome ? `${group.headline} · ${on} of ${total} on` : group.headline}</div>
+				</div>
+				<SwitchCell held={group.held} on={total > 0 && on === total} title={group.title} onFlip={(isAllowed) => flip(group.operations, isAllowed)} />
+			</div>
+			<div className="px-1">
+				<Press kind="ghost" size="sm" icon={isOpen ? "chevron_d" : "chevron_r"} onClick={() => setIsOpen(!isOpen)}>
+					{group.actions.length === 1 ? "1 action" : `${group.actions.length} actions`}
+				</Press>
+			</div>
+			{isOpen ? group.actions.map((action) => (
+				<div key={action.operation} data-reach-action={action.operation} className={ROW}>
+					<span className="min-w-0 truncate text-ui text-ink">
+						{action.title}
+						{isOneStation ? null : <span className="text-muted">{` · ${action.station}`}</span>}
+					</span>
+					<SwitchCell held={action.held} on={isAllowedNow(asked, action)} title={`${action.station} · ${action.title}`} onFlip={(isAllowed) => flip([action.operation], isAllowed)} />
+				</div>
+			)) : null}
+		</div>
+	);
+}
+
+/** What the assistant may do (DAY-08): what it does today in plain words, then a few groups each switched as one — on, the assistant calls them under Day's reviewed grant; off, it proposes them for Brian's Take — each with its full list behind a disclosure. A switch shows what was asked at once; a refusal puts it back and says why. */
 export function AssistantReachPicker({ reach, dispatch }: { readonly reach: DrawnReach; readonly dispatch: Dispatch }) {
-	const [busy, setBusy] = useState("");
+	const [asked, setAsked] = useState<Asked>({});
 	const [refusal, setRefusal] = useState("");
-	const flip = (action: DrawnReachAction) => (isAllowed: boolean) => {
-		setBusy(action.operation);
+	const flip = (operations: readonly string[], isAllowed: boolean) => {
+		const without = (current: Asked): Asked => Object.fromEntries(Object.entries(current).filter(([operation]) => !operations.includes(operation)));
 		setRefusal("");
-		dispatch("allowAssistant", { operation: action.operation, isAllowed }).then(
-			() => setBusy(""),
+		setAsked((current) => ({ ...current, ...Object.fromEntries(operations.map((operation) => [operation, isAllowed])) }));
+		dispatch("allowAssistant", { operations, isAllowed }).then(
+			() => setAsked(without),
 			(error: unknown) => {
-				setBusy("");
+				setAsked(without);
 				setRefusal(messageOf(error));
 			},
 		);
 	};
 	return (
-		<section data-assistant-reach="" className="mx-auto mt-3 w-full max-w-[820px] rounded-card border border-line bg-card px-3 py-2">
-			<div className="flex items-center gap-2">
+		<section data-assistant-reach="" className="mx-auto mt-3 w-full max-w-[820px] rounded-card border border-line bg-card pb-1">
+			<div className="flex min-h-9 items-center gap-2 px-3 pt-1">
 				<Icon name="sparkles" size={13} className="text-muted" />
-				<span className="text-pane-title font-semibold text-ink">What the assistant may do</span>
+				<h3 className="m-0 text-row-title font-semibold text-ink">What the assistant may do</h3>
 			</div>
-			<p className="m-0 mt-1 text-note text-muted">On: the assistant calls it directly, each call reviewed by Day. Off: it proposes it in Needs you, and your Take runs it as your own press.</p>
-			<Refusal text={refusal} />
-			{reach.stations.map((station) => (
-				<div key={station.station} data-reach-station={station.station} className="mt-2">
-					<div data-eyebrow="" className="text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">{station.title}</div>
-					{station.actions.map((action) => (
-						<div key={action.operation} data-reach-action={action.operation} className="flex items-center justify-between gap-3 py-1" title={action.reason ?? action.unoffered ?? action.description}>
-							<span className="min-w-0 truncate text-ui text-ink">{action.title}</span>
-							{action.unoffered === undefined
-								? <Switch label="" on={action.isAllowed} busy={busy === action.operation} title={`${station.title} · ${action.title}`} {...(action.reason === undefined ? { onFlip: flip(action) } : {})} />
-								: <span data-unoffered="" className="shrink-0 text-note text-muted">{action.unoffered}</span>}
-						</div>
-					))}
-				</div>
-			))}
+			<ul data-can-do="" className="m-0 list-none px-3 pb-2">
+				{reach.canDo.map((line) => (
+					<li key={line} className="flex items-start gap-2 py-[3px] text-ui text-ink">
+						<Icon name="check" size={13} className="mt-[3px] shrink-0 text-muted" />
+						<span className="min-w-0">{line}</span>
+					</li>
+				))}
+			</ul>
+			<div className="px-3"><Refusal text={refusal} /></div>
+			{reach.groups.map((group) => <ReachGroup key={group.id} group={group} asked={asked} flip={flip} />)}
 		</section>
 	);
 }

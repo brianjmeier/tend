@@ -38,6 +38,17 @@ const state: State = {
 }
 
 describe("the day as the daemon draws it", () => {
+  test("DAY-09: the rail covers the part of the day that matters — from the hour of now through the last block the assistant proposed, past the working hours; never the empty morning behind", () => {
+    const proposed = (id: string, start: string, end: string) => ({ id, kind: "block" as const, title: id, start: utc(start), end: utc(end), later: "", goalId: "", reason: "", at: utc("2026-09-21T19:31:00Z"), cut: "" })
+    const evening: State = { ...EMPTY_STATE, assistantProposals: [proposed("dp-1", "2026-09-21T21:30:00Z", "2026-09-21T22:00:00Z"), proposed("dp-2", "2026-09-21T22:00:00Z", "2026-09-21T23:00:00Z")] }
+    const day = dayDrawOf(evening, clock, HOURS, utc("2026-09-21T19:40:00Z"), NO_ITEMS, REPOS).day
+    expect(day.hours).toEqual(["16:00", "17:00", "18:00", "19:00"])
+    expect(day.rail).toEqual({ start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T23:00:00Z"), hours: 4 })
+    const morning = dayDrawOf({ ...EMPTY_STATE, blocks: [{ ...state.blocks[0]!, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T13:00:00Z") }] }, clock, HOURS, utc("2026-09-21T15:40:00Z"), NO_ITEMS, REPOS).day
+    expect(morning.hours[0]).toBe("09:00")
+    expect(morning.hours.at(-1)).toBe("16:00")
+  })
+
   test("an unresolved double question keeps the corner strip through the wait and instruction, then clears it", () => {
     const row: DrawnCatchUpRow = { id: "claim-one", workerId: "worker-one", workerTitle: "Review", timeLabel: "10:12", ageLabel: "1m",
       question: "Which decoder?", answer: "", reason: "Ask Brian.", undo: "", reach: "local", state: "held" }
@@ -635,7 +646,7 @@ describe("the Wrap up band (A9)", () => {
 
   test("a Wrap up time the clocks skip stands where the timer fires: shifted forward", () => {
     const madrid = planningClockOf({ zone: "Europe/Madrid" })
-    const band = dayDrawOf(EMPTY_STATE, madrid, { from: "01:00", to: "09:00" }, utc("2026-03-29T03:00:00Z"), NO_ITEMS, REPOS, { time: "02:30", isReportWired: false }).wrapUp
+    const band = dayDrawOf(EMPTY_STATE, madrid, { from: "01:00", to: "09:00" }, utc("2026-03-29T00:30:00Z"), NO_ITEMS, REPOS, { time: "02:30", isReportWired: false }).wrapUp
     expect(band).toMatchObject({ timeLabel: "03:30", isOnRail: true })
     expect(band.span.start).toBe(utc("2026-03-29T01:30:00Z"))
   })

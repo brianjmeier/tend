@@ -1,4 +1,4 @@
-// assistant-reach.ts — what Day's assistant may do beyond its own verbs (DAY-05, ADR 2026-10-01 one action seam): every station's agent-callable action, as `tend.stations.actions()` lists it, ticked by Brian per action in Day's settings. Ticked ones ride one reviewed grant Day mints the assistant, beside Workers' station-replacement verbs it always holds (a replacement lands only behind Brian's press); Day's review lets a call through by an `if` while its action is still ticked. An unticked one stays a proposal — `proposeAction` — whose Take presses the owning station's own action as Brian, its confirmation asked first. A ticked action that names a grant resource is not pickable yet: its reach is per resource. The model writes words and reasons; everything here is an `if`. No Tend value; nothing here reaches node.
+// assistant-reach.ts — what Day's assistant may do beyond its own verbs (DAY-05, ADR 2026-10-01 one action seam): every station's agent-callable action, as `tend.stations.actions()` lists it, switched by Brian in Day's settings a group at a time, or one by one from a group's full list (DAY-08). Ticked ones ride one reviewed grant Day mints the assistant, beside Workers' station-replacement verbs it always holds (a replacement lands only behind Brian's press); Day's review lets a call through by an `if` while its action is still ticked. An unticked one stays a proposal — `proposeAction` — whose Take presses the owning station's own action as Brian, its confirmation asked first. A ticked action that names a grant resource is not pickable yet: its reach is per resource. The model writes words and reasons; everything here is an `if`. No Tend value; nothing here reaches node.
 
 import type { StationActionListing } from "tend"
 
@@ -69,42 +69,86 @@ export const parsedActionInput = (text: string | undefined): Record<string, unkn
 
 /* ---------- the picker ---------- */
 
-/** One action in the picker: a switch — with `reason`, standing where it is —, or, with `unoffered`, a line saying why it is no one's to pick yet. */
-export type DrawnReachAction = { readonly operation: string; readonly title: string; readonly description: string; readonly isAllowed: boolean; readonly reason?: string; readonly unoffered?: string }
-export type DrawnReachStation = { readonly station: string; readonly title: string; readonly actions: readonly DrawnReachAction[] }
-export type DrawnReach = { readonly stations: readonly DrawnReachStation[] }
+/** What the assistant does whatever is switched below, in Brian's words (DAY-08): its brief's standing reach, never a list of operations. */
+export const CAN_DO: readonly string[] = [
+  "Read your day, your Goals, Backlog and every worker's conversation",
+  "Message a worker; each message is checked before it goes",
+  "Propose changes to your day; you take or drop each one",
+  "Stage a change to a station's code; it lands only when you allow it",
+  "Propose any other action for you to take, or call it directly once you switch it on below",
+]
 
-/* Brian, DAY-05 answer 2: an action granted per resource is held by nobody by default; which of these each station offers its agents is decided later, station by station. */
-const PER_RESOURCE = (field: string): string => `Granted per ${field}, to nobody yet: each station decides later which of these it offers its agents.`
-const ALWAYS = "Always: the assistant may change a station's source; it lands only behind your press."
+/** One action in a group's full list: its switch, or — with `held` — the short word standing where the switch would, because it is not Brian's to switch here. */
+export type DrawnReachAction = { readonly operation: string; readonly title: string; readonly station: string; readonly isAllowed: boolean; readonly held: string }
+/** A group switched as one (DAY-08): what it lets the assistant do, how many of its switchable actions are on, the operations its switch flips, and every action in it. A group none of whose actions Brian may switch wears `held` in the switch's place. */
+export type DrawnReachGroup = { readonly id: string; readonly title: string; readonly headline: string; readonly held: string; readonly on: number; readonly operations: readonly string[]; readonly actions: readonly DrawnReachAction[] }
+export type DrawnReach = { readonly canDo: readonly string[]; readonly groups: readonly DrawnReachGroup[] }
+
+const ALWAYS = "Always"
+
+type Listed = { readonly listing: StationActionListing; readonly dayId: string; readonly replacements: readonly string[] }
+
+const isReplacementListing = ({ listing, replacements }: Listed): boolean => replacements.includes(listing.operation)
+const isOutside = (listed: Listed): boolean => listed.listing.effect !== undefined && !isReplacementListing(listed)
+const isDays = (listed: Listed): boolean => listed.listing.station === listed.dayId && !isOutside(listed)
+const isElsewhere = (listed: Listed): boolean => !isDays(listed) && !isOutside(listed) && !isReplacementListing(listed)
+
+/* Brian, DAY-08: a few groups that mean something, in this order; every listed action falls in exactly one. */
+const GROUPS: readonly { readonly id: string; readonly title: string; readonly headline: string; readonly holds: (listed: Listed) => boolean }[] = [
+  { id: "day", title: "Change your day", headline: "Cut, move and drop blocks, Later rows and Goals without asking", holds: isDays },
+  { id: "stations", title: "Act in other stations", headline: "Press other stations' actions inside Tend without asking", holds: isElsewhere },
+  { id: "outside", title: "Reach outside Tend or delete", headline: "Each call is checked first, then runs without asking", holds: isOutside },
+  { id: "code", title: "Change a station's code", headline: "It lands only when you allow it", holds: isReplacementListing },
+]
 
 const titleOfListing = (listing: StationActionListing): string => listing.title ?? listing.action
 
-const drawnActionOf = (allowed: readonly string[], replacements: readonly string[]) => (listing: StationActionListing): DrawnReachAction => {
-  const drawn = { operation: listing.operation, title: clip(oneLine(titleOfListing(listing)), 80), description: clip(oneLine(listing.description), 300) }
-  if (replacements.includes(listing.operation)) return { ...drawn, isAllowed: true, reason: ALWAYS }
-  if (listing.grantResource !== undefined) return { ...drawn, isAllowed: false, unoffered: PER_RESOURCE(listing.grantResource) }
-  return { ...drawn, isAllowed: allowed.includes(listing.operation) }
+/* DAY-05 answer 2: an action granted per item is held by nobody until its station offers it; here it says only who grants it. */
+const grantedByOf = (listing: StationActionListing): string => `Granted by ${listing.stationTitle}`
+
+const heldOf = (listed: Listed): string => {
+  if (isReplacementListing(listed)) return ALWAYS
+  return listed.listing.grantResource === undefined ? "" : grantedByOf(listed.listing)
 }
 
-/** Every station's agent-callable actions, grouped by station in the order listed, each ticked or not. */
-export const drawnReachOf = (listings: readonly StationActionListing[], allowed: readonly string[], workersId: string): DrawnReach => {
-  const replacements = replacementOperationsOf(workersId)
-  const stations = [...new Map(listings.map((listing) => [listing.station, listing.stationTitle] as const)).entries()]
+const drawnActionOf = (allowed: readonly string[]) => (listed: Listed): DrawnReachAction => {
+  const held = heldOf(listed)
+  const { listing } = listed
+  return { operation: listing.operation, title: clip(oneLine(titleOfListing(listing)), 80), station: listing.stationTitle, isAllowed: held === ALWAYS || (held === "" && allowed.includes(listing.operation)), held }
+}
+
+const isSwitchable = (action: DrawnReachAction): boolean => action.held === ""
+
+/** Every station's agent-callable actions in the groups Brian switches, each group's on count and full list; a group with nothing listed is left out. */
+export const drawnReachOf = (listings: readonly StationActionListing[], allowed: readonly string[], ids: { readonly dayId: string; readonly workersId: string }): DrawnReach => {
+  const replacements = replacementOperationsOf(ids.workersId)
+  const listed = listings.map((listing): Listed => ({ listing, dayId: ids.dayId, replacements }))
+  const groups = GROUPS.map((group) => ({ group, actions: listed.filter(group.holds).map(drawnActionOf(allowed)) })).filter(({ actions }) => actions.length > 0)
   return {
-    stations: stations.map(([station, title]) => ({
-      station, title,
-      actions: listings.filter((listing) => listing.station === station).map(drawnActionOf(allowed, replacements)),
-    })),
+    canDo: CAN_DO,
+    groups: groups.map(({ group, actions }) => {
+      const switchable = actions.filter(isSwitchable)
+      return {
+        id: group.id, title: group.title, headline: group.headline,
+        held: switchable.length === 0 ? actions[0]!.held : "",
+        on: switchable.filter((action) => action.isAllowed).length,
+        operations: switchable.map((action) => action.operation),
+        actions,
+      }
+    }),
   }
 }
 
-/** A tick refused by an `if`: an operation no station lists, or one that names a grant resource. */
+/** A switch refused by an `if`: an operation no station lists, or one its station grants per item. */
 export const allowRefusalOf = (listings: readonly StationActionListing[], operation: string): string => {
   const listing = listings.find((each) => each.operation === operation)
   if (listing === undefined) return `No running station lists ${operation}.`
-  return listing.grantResource === undefined ? "" : PER_RESOURCE(listing.grantResource)
+  return listing.grantResource === undefined ? "" : `${titleOfListing(listing)}: ${grantedByOf(listing).toLowerCase()}, not here.`
 }
+
+/** Switching several at once, as a group's switch does. */
+export const allowedAfterAll = (allowed: readonly string[], operations: readonly string[], isAllowed: boolean): string[] =>
+  operations.reduce((current, operation) => allowedAfter(current, operation, isAllowed), [...allowed])
 
 /** The assistant's own reading of what it may call and what it proposes, one line each. */
 export const reachProseOf = (listings: readonly StationActionListing[], allowed: readonly string[], workersId: string): string => {

@@ -359,6 +359,9 @@ const lateWrapUpRowsOf = (inputs: NeedInputs): Raw[] => {
   }]
 }
 
+/* A held question keeps Answer (2026-09-22 verb ruling); Talk to Day is the station's own entry (DAY-09). */
+const ANSWER_DAY = "Answer Day"
+
 /** The assistant waits on Brian in its chat: its question is his to answer (v2 §4 — no double answers it). */
 const assistantRowsOf = (inputs: NeedInputs): Raw[] => {
   const asking = inputs.assistant
@@ -367,7 +370,7 @@ const assistantRowsOf = (inputs: NeedInputs): Raw[] => {
   return [{
     id: `assistant-asks:${asking.sessionId}:${stableIdOf(asking.question)}`, station, title: "Day", word: "Asks", headline: asking.question, at: asking.at,
     isBlocked: true, target: "", lead: null, menu: [],
-    hop: { lead: { label: TALK_TO_DAY, to: { kind: "session", sessionId: asking.sessionId }, compose: "" }, others: [] },
+    hop: { lead: { label: ANSWER_DAY, to: { kind: "session", sessionId: asking.sessionId }, compose: "" }, others: [] },
     canDismiss: false, canSnooze: false, severity: "needs",
   }]
 }

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Confirm, ContextMenu, controlKey, type Controls, Icon, IconButton, type MenuEntry, type MenuItem, Plate, Press, Refusal, Row } from "tend/kit";
+import { Confirm, ContextMenu, controlKey, type Controls, Icon, IconButton, type MenuEntry, type MenuItem, Plate, Press, Refusal, Row, useScreen } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
 import { NEEDS_FOLD_AT, SNOOZE_WORDS, SNOOZES, type DrawnElsewhere, type DrawnMenuItem, type DrawnNeed, type DrawnNeedGroup, type DrawnNeedsYou, type DrawnPress, type DrawnTarget, type Hop } from "./presentation";
 
-/* Needs you (the needs-you rulings): one plate above the timeline, a group per station by its name and icon, each folded at six. A row's lead is its own verb, ↗ the hop to the agent on it, ⋯ its own entries, then every other agent involved, Talk to Day last, then Snooze and Dismiss where nobody waits on it. Pressing or opening a row marks it seen; nothing leaves the list because it was read. Take all, in a group's ⋯, presses every row's own lead in turn, the way Brian's own press would. */
+/* Needs you (the needs-you rulings): one plate above the timeline, a group per station by its name and icon, each folded at six. A row's lead is its own verb, a glyph and its word (DAY-09) — or, with none, the hop to the agent on it, worded the same way; ⋯ holds its own entries, then every agent involved, Ask Day about this last, then Snooze and Dismiss where nobody waits on it. The plate says the count once; a row says only its own state. Pressing or opening a row marks it seen; nothing leaves the list because it was read. Take all, in a group's ⋯, presses every row's own lead in turn, the way Brian's own press would. */
 
 type Dispatch = (action: string, input: object) => Promise<object>;
 type At = { readonly x: number; readonly y: number };
@@ -58,6 +58,7 @@ const waitingOf = (item: DrawnMenuItem): Pick<MenuItem, "disabled" | "title"> =>
 function NeedRow({ row, hands, see, ask }: { readonly row: DrawnNeed; readonly hands: NeedsYouHands; readonly see: (row: DrawnNeed) => void; readonly ask: Ask }) {
 	const [moreAt, setMoreAt] = useState<At | null>(null);
 	const [elsewhere, setElsewhere] = useState<{ busy: boolean; failure: string }>({ busy: false, failure: "" });
+	const isPhone = useScreen().kind === "phone";
 	const { controls } = hands;
 	const pressing = (work: () => Promise<unknown>) => {
 		see(row);
@@ -98,15 +99,17 @@ function NeedRow({ row, hands, see, ask }: { readonly row: DrawnNeed; readonly h
 		...(row.canSnooze ? SNOOZES.map((until): MenuItem => ({ label: SNOOZE_WORDS[until], onSelect: () => run("snoozeNeed", "", { id: row.id, until }) })) : []),
 		...(row.canDismiss ? [{ label: "Dismiss", danger: true, onSelect: () => run("dismissNeed", "", { id: row.id }) }] : []),
 	];
-	const menu: MenuEntry[] = [row.menu.map(own), row.hop.others.map((other) => hopEntryOf(other, hop)), leaving]
+	const hops = row.lead === null ? row.hop.others : [row.hop.lead, ...row.hop.others];
+	const menu: MenuEntry[] = [row.menu.map(own), hops.map((other) => hopEntryOf(other, hop)), leaving]
 		.filter((group) => group.length > 0)
 		.flatMap((group, index): MenuEntry[] => (index === 0 ? group : [{ separator: true }, ...group]));
-	const lead = row.lead === null ? null : (
-		<IconButton name={row.lead.icon} label={row.lead.label} size={13} box={24} busy={elsewhere.busy || controls.state(controlKey(row.lead.action, idFor(row.target))).busy === true}
-			{...(row.lead.reason === undefined ? {} : { disabled: true, reason: row.lead.reason })}
-			onClick={() => (isElsewhere(row.lead!) ? pressing(() => pressLead(hands, ask, row)) : run(row.lead!.action, row.target, row.input))} />
+	const lead = row.lead === null ? (
+		<Press kind="quiet" size="sm" icon="arrow_ur" {...(row.hop.lead.reason === undefined ? {} : { disabled: true, title: row.hop.lead.reason })} onClick={() => hop(row.hop.lead)}>{row.hop.lead.label}</Press>
+	) : (
+		<Press kind="quiet" size="sm" icon={row.lead.icon} busy={elsewhere.busy || controls.state(controlKey(row.lead.action, idFor(row.target))).busy === true}
+			{...(row.lead.reason === undefined ? {} : { disabled: true, title: row.lead.reason })}
+			onClick={() => (isElsewhere(row.lead!) ? pressing(() => pressLead(hands, ask, row)) : run(row.lead!.action, row.target, row.input))}>{row.lead.label}</Press>
 	);
-	const arrow = <IconButton name="arrow_ur" label={row.hop.lead.label} size={13} box={24} {...(row.hop.lead.reason === undefined ? {} : { disabled: true, reason: row.hop.lead.reason })} onClick={() => hop(row.hop.lead)} />;
 	const pressTitle = (event: { readonly target: EventTarget }) => {
 		if ((event.target as Element).closest("button, [role='menu']") !== null) return;
 		see(row);
@@ -115,8 +118,9 @@ function NeedRow({ row, hands, see, ask }: { readonly row: DrawnNeed; readonly h
 	const actions = [...(row.lead === null ? [] : [row.lead.action]), ...row.menu.map((item) => item.action), "snoozeNeed", "dismissNeed"];
 	return (
 		<div data-need={row.id} data-new={row.isNew ? "" : undefined} data-blocked={row.isBlocked ? "" : undefined} onClick={pressTitle}>
-			<Row name={row.title} state={row.isBlocked ? "needs" : "resting"} word={row.word} age={row.age} hand={row.headline} chips={row.isNew ? ["New"] : []}
-				lead={<span className="inline-flex items-center">{lead}{arrow}</span>} atRest="more" menuOpen={moreAt !== null} onMore={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
+			<Row name={row.title} state={row.isBlocked ? "needs" : "resting"} word={row.word} age={row.age} hand={row.headline}
+				{...(isPhone ? {} : { lead })} atRest="more" menuOpen={moreAt !== null} onMore={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
+			{isPhone ? <div data-need-press="" className="flex justify-end px-4 pb-2">{lead}</div> : null}
 			<div className="pl-3 empty:hidden">
 				{actions.map((action) => <Refusal key={action} text={controls.state(controlKey(action, action.endsWith("Need") ? row.id : idFor(row.target))).failure} />)}
 				<Refusal text={elsewhere.failure} />
@@ -154,9 +158,7 @@ function NeedGroup({ group, hands, see, ask }: { readonly group: DrawnNeedGroup;
 		<div data-need-group={group.station.id} className="mt-1">
 			<div data-need-group-head="" className="flex h-7 items-center gap-2 px-[10px]">
 				<Icon name={group.station.icon} size={13} className="text-muted" />
-				<span data-eyebrow="" className="text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">{group.station.title}</span>
-				<span data-count="" className="font-mono text-fact text-muted">{group.rows.length}</span>
-				{group.newCount === 0 ? null : <span data-facts="" className="font-mono text-fact text-faint">{`${group.newCount} new`}</span>}
+				<span data-eyebrow="" className="text-note text-muted">{group.station.title}</span>
 				<span className="ml-auto flex items-center">
 					<IconButton name="dots" label={`More on the ${group.station.title} group`} size={13} box={24} tone="faint" busy={taking} active={moreAt !== null} onClick={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
 				</span>
@@ -173,7 +175,7 @@ function NeedGroup({ group, hands, see, ask }: { readonly group: DrawnNeedGroup;
 	);
 }
 
-/** Needs you, as a plate: its total and how many are new in its head, then each station's group. */
+/** Needs you, as a plate: its total in its head — said once (DAY-09) —, then each station's group. */
 export function NeedsYouList({ needs, hands }: { readonly needs: DrawnNeedsYou; readonly hands: NeedsYouHands }) {
 	const [isOpen, setIsOpen] = useState(true);
 	const [asking, setAsking] = useState<{ readonly question: string; readonly resolve: (isYes: boolean) => void } | null>(null);
@@ -188,7 +190,7 @@ export function NeedsYouList({ needs, hands }: { readonly needs: DrawnNeedsYou; 
 	};
 	return (
 		<section data-needs-you="" className="mb-2 ml-[60px] phone:ml-0">
-			<Plate label="Needs you" count={needs.total} {...(needs.newCount === 0 ? {} : { facts: [{ word: "new", count: needs.newCount }] })} open={isOpen} onToggle={() => setIsOpen(!isOpen)} />
+			<Plate label="Needs you" count={needs.total} open={isOpen} onToggle={() => setIsOpen(!isOpen)} />
 			{isOpen ? needs.groups.map((group) => <NeedGroup key={group.station.id} group={group} hands={hands} see={see} ask={ask} />) : null}
 			{asking === null ? null : (
 				<Confirm title={asking.question} verb="Confirm" onConfirm={() => answer(true)} onCancel={() => answer(false)}>

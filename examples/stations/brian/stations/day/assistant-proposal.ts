@@ -380,7 +380,7 @@ export const dropProposal = (state: State, id: string, at: Instant): State => {
 
 export const titleOfProposal = (proposal: DayProposal): string => (proposal.kind === "goal" ? proposal.line : proposal.title)
 
-const isPlacedProposal = (proposal: DayProposal): proposal is BlockProposal | LandProposal => proposal.kind === "block" || proposal.kind === "land"
+export const isPlacedProposal = (proposal: DayProposal): proposal is BlockProposal | LandProposal => proposal.kind === "block" || proposal.kind === "land"
 
 /** A proposal as the assistant reads it back, one line. */
 export const proposalLineOf = (proposal: DayProposal, clock: PlanningClock): string => {
@@ -452,6 +452,7 @@ export const drawnProposalOf = (state: State, clock: PlanningClock, placing: Pla
     title: titleOfProposal(proposal),
     word: WORDS[proposal.kind],
     headline: [passed.fact, factOf(state, proposal), proposal.reason].filter(isWritten).join(" · "),
+    span: isPlacedProposal(proposal) ? { start: proposal.start, end: proposal.end } : null,
     spanLabel: isPlacedProposal(proposal) ? `${clock.timeOf(proposal.start)} – ${clock.timeOf(proposal.end)}` : "",
     press: pressOf(proposal, stale),
     menu: [DROP_PROPOSAL],

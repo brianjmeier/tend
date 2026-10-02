@@ -86,29 +86,32 @@ const review = (station: ReturnType<typeof dayWith>, tend: Tend<DayDraw>, epoch:
   station.grantReview!.review(tend, { grant: { id: "g", epoch, resources: ["@action"], operations: [operation] }, call: { sessionId: "s-1", operation, resource: "@action", input: {} } }, loopProps())
 
 describe("what the assistant may do", () => {
-  test("the tick grants the assistant Workers' replacement verbs under a reviewed grant of its own, and Day draws every listed action to tick", async () => {
+  test("the tick grants the assistant Workers' replacement verbs under a reviewed grant of its own, and Day draws what it can do and every listed action in the group Brian switches (DAY-08)", async () => {
     const station = dayWith()
     const { tend, draws, minted } = harness()
     await station.loop!.run(tend, loopProps())
     expect(reachGrants(minted)).toEqual([{ sessionId: "s-1", for: "user", resources: ["@action"], epoch: "assistant-reach-1", review: "issuer",
       operations: ["actions.workers.landReplacement", "actions.workers.replaceStation", "actions.workers.stationSource"] }])
-    expect(draws.at(-1)!.assistant!.reach!.stations.map((each) => [each.station, each.actions.map((action) => [action.title, action.isAllowed, action.reason !== undefined])])).toEqual([
-      ["prs", [["Close pull request", false, false], ["mute", false, false]]],
-      ["workers", [["replyToWorker", false, false], ["replaceStation", true, true]]],
+    const reach = draws.at(-1)!.assistant!.reach!
+    expect(reach.canDo[0]).toBe("Read your day, your Goals, Backlog and every worker's conversation")
+    expect(reach.groups.map((group) => [group.title, group.held, group.on, group.operations, group.actions.map((action) => [action.title, action.isAllowed, action.held])])).toEqual([
+      ["Act in other stations", "", 0, ["actions.prs.mute"], [["mute", false, ""], ["replyToWorker", false, "Granted by workers"]]],
+      ["Reach outside Tend or delete", "", 0, ["actions.prs.close"], [["Close pull request", false, ""]]],
+      ["Change a station's code", "Always", 0, [], [["replaceStation", true, "Always"]]],
     ])
-    expect(draws.at(-1)!.assistant!.reach!.stations[1]!.actions[0]!.unoffered).toBe("Granted per workerId, to nobody yet: each station decides later which of these it offers its agents.")
+    expect(JSON.stringify(reach)).not.toContain("workerId")
   })
 
   test("a tick lets the assistant call it under a fresh epoch, the old revoked; Day's review lets it through while it stays ticked", async () => {
     const station = dayWith()
     const { tend, minted, revoked } = harness()
     await station.loop!.run(tend, loopProps())
-    expect(await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.mute", isAllowed: true } as never, props())).toEqual({ allowed: ["actions.prs.mute"] })
+    expect(await station.actions!.allowAssistant!.run(tend, { operations: ["actions.prs.mute"], isAllowed: true } as never, props())).toEqual({ allowed: ["actions.prs.mute"] })
     expect(reachGrants(minted).at(-1)).toMatchObject({ epoch: "assistant-reach-2", operations: ["actions.prs.mute", "actions.workers.landReplacement", "actions.workers.replaceStation", "actions.workers.stationSource"] })
     expect(revoked).toEqual([{ sessionId: "s-1", epoch: "assistant-reach-1" }])
     expect(await review(station, tend, "assistant-reach-2", "actions.prs.mute")).toEqual({ allow: true })
     expect(await review(station, tend, "assistant-reach-2", "actions.workers.replaceStation")).toEqual({ allow: true })
-    await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.mute", isAllowed: false } as never, props())
+    await station.actions!.allowAssistant!.run(tend, { operations: ["actions.prs.mute"], isAllowed: false } as never, props())
     expect(await review(station, tend, "assistant-reach-2", "actions.prs.mute")).not.toEqual({ allow: true })
     expect((await createDayStore(join(root, "day.json")).load()).log.map((line) => line.what)).toContain("The assistant proposes · actions.prs.mute")
   })
@@ -117,19 +120,30 @@ describe("what the assistant may do", () => {
     const station = dayWith()
     const { tend } = harness()
     await station.loop!.run(tend, loopProps())
-    await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.close", isAllowed: true } as never, props())
-    await station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.mute", isAllowed: true } as never, props())
+    await station.actions!.allowAssistant!.run(tend, { operations: ["actions.prs.close"], isAllowed: true } as never, props())
+    await station.actions!.allowAssistant!.run(tend, { operations: ["actions.prs.mute"], isAllowed: true } as never, props())
     expect(await review(station, tend, "assistant-reach-3", "actions.prs.mute")).toEqual({ allow: true })
     const judged = await review(station, tend, "assistant-reach-3", "actions.prs.close")
     expect(judged).toMatchObject({ allow: false })
     expect((judged as { reason: string }).reason).toContain("The review could not finish")
   })
 
+  test("a group's switch lets the assistant call every action in it at once, under one fresh epoch; switched off, they are proposals again", async () => {
+    const station = dayWith()
+    const { tend, draws, minted } = harness()
+    await station.loop!.run(tend, loopProps())
+    const outside = draws.at(-1)!.assistant!.reach!.groups.find((group) => group.title === "Act in other stations")!
+    expect(await station.actions!.allowAssistant!.run(tend, { operations: outside.operations, isAllowed: true } as never, props())).toEqual({ allowed: ["actions.prs.mute"] })
+    expect(reachGrants(minted).at(-1)).toMatchObject({ epoch: "assistant-reach-2" })
+    expect(draws.at(-1)!.assistant!.reach!.groups.find((group) => group.title === "Act in other stations")!.on).toBe(1)
+    expect(await station.actions!.allowAssistant!.run(tend, { operations: outside.operations, isAllowed: false } as never, props())).toEqual({ allowed: [] })
+  })
+
   test("an action granted per resource, or one no station lists, is not ticked", async () => {
     const { tend } = harness()
     const station = dayWith()
-    await expect(station.actions!.allowAssistant!.run(tend, { operation: "actions.workers.replyToWorker", isAllowed: true } as never, props())).rejects.toThrow("Granted per workerId")
-    await expect(station.actions!.allowAssistant!.run(tend, { operation: "actions.prs.nothing", isAllowed: true } as never, props())).rejects.toThrow("No running station lists actions.prs.nothing.")
+    await expect(station.actions!.allowAssistant!.run(tend, { operations: ["actions.workers.replyToWorker"], isAllowed: true } as never, props())).rejects.toThrow("replyToWorker: granted by workers, not here.")
+    await expect(station.actions!.allowAssistant!.run(tend, { operations: ["actions.prs.nothing"], isAllowed: true } as never, props())).rejects.toThrow("No running station lists actions.prs.nothing.")
   })
 
   test("an unticked action is the assistant's proposal: its Take presses the owning station's action as Brian, asking its confirmation, then Day takes it off", async () => {

@@ -165,7 +165,9 @@ export const wrapUpTidyOf = (day: PlanningDay): string => [
 /** The once-a-day mark Wrap up's tidy prompt is keyed by. */
 export const WRAP_UP_TIDY_RULE = "assistant-tidy"
 
-export const RECUT_PROMPT = "Re-cut the rest of today: read the day again, then file a fresh cut with proposeCut from now to the end of the working day. It replaces your earlier cut."
+/** Talk to Day's composer opens holding this the first time each day (DAY-09: planning is a first message, not a press of its own); the once-a-day mark it is keyed by. */
+export const PLAN_SUGGESTION = "Re-cut the rest of today"
+export const PLAN_SUGGESTION_RULE = "assistant-suggest"
 
 const clipped = (value: string, max: number): string => clip(oneLine(value), max)
 

@@ -37,7 +37,7 @@ const inputs = (over: Partial<NeedInputs> = {}): NeedInputs => ({
   ...over,
 })
 
-const proposal = (id: string, title: string, when: string): DrawnDayProposal => ({ id, title, word: "block", headline: "Fits before Wrap up.", spanLabel: "15:00 – 16:00", press: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }], at: at(when) })
+const proposal = (id: string, title: string, when: string): DrawnDayProposal => ({ id, title, word: "block", headline: "Fits before Wrap up.", span: { start: at("15:00"), end: at("16:00") }, spanLabel: "15:00 – 16:00", press: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }], at: at(when) })
 
 const rowsOf = (drawn: ReturnType<typeof needsYouOf>): DrawnNeed[] => drawn.groups.flatMap((group) => group.rows)
 
@@ -93,12 +93,17 @@ describe("Needs you: one list, grouped by the station each thing comes from", ()
 describe("what each row is, and the hop to the agent on it", () => {
   const held: DrawnCatchUpRow = { id: "claim-1", workerId: "s-a", workerTitle: "Worker a", timeLabel: "12:10", ageLabel: "1h 50m", question: "Which decoder?", answer: "", reason: "Two readings", undo: "", reach: "product", state: "held", doubleId: "s-double", checkerId: "s-checker" }
 
+  test("DAY-09: the assistant's own question is answered in its chat — the hop says Answer Day, never the station's Talk to Day", () => {
+    const row = rowsOf(needsYouOf(inputs({ assistant: { sessionId: "s-day", question: "Which block first?", at: NOW } })))[0]!
+    expect(row).toMatchObject({ word: "Asks", headline: "Which block first?", isBlocked: true, hop: { lead: { label: "Answer Day", to: { kind: "session", sessionId: "s-day" } } } })
+  })
+
   test("a worker that asks is blocked: no Dismiss, no Snooze; ↗ is the worker with nothing pre-filled, its double's hold rides the same row", () => {
     const drawn = needsYouOf(inputs({ feed: feedOf([fact("a")]), catchUp: { ...EMPTY_CATCH_UP, waiting: [held] }, standing: new Set(["s-double"]) }))
     const [row] = rowsOf(drawn)
     expect(row).toMatchObject({ station: { title: "Workers" }, word: "Asks", isBlocked: true, canDismiss: false, canSnooze: false, headline: "Which decoder for a? · Held: Which decoder?" })
     expect(row!.hop.lead).toEqual({ label: "Talk to the worker", to: { kind: "session", sessionId: "s-a" }, compose: "" })
-    expect(row!.hop.others.map((hop) => [hop.label, hop.reason ?? ""])).toEqual([["Talk to the double", ""], ["Talk to the checker", "The checker is archived."], ["Talk to Day", ""]])
+    expect(row!.hop.others.map((hop) => [hop.label, hop.reason ?? ""])).toEqual([["Talk to the double", ""], ["Talk to the checker", "The checker is archived."], ["Ask Day about this", ""]])
     expect(row!.hop.others.at(-1)!.compose).toContain("Which decoder for a?")
     expect(drawn.total).toBe(1)
   })
@@ -106,7 +111,7 @@ describe("what each row is, and the hop to the agent on it", () => {
   test("the assistant's proposal is Day's: Take leads, Drop in its ⋯, ↗ is the assistant with the proposal quoted", () => {
     const [row] = rowsOf(needsYouOf(inputs({ dayProposals: [proposal("dp-1", "Review the intake", "13:00")], state: { ...EMPTY_STATE, assistantProposals: [{ id: "dp-1", kind: "later", title: "Review the intake", goalId: "", reason: "Two workers wait.", at: at("13:00"), cut: "" }] } })))
     expect(row).toMatchObject({ station: { title: "Day" }, lead: { action: "takeDayProposal" }, target: "dp-1", menu: [{ action: "dropDayProposal" }] })
-    expect(row!.hop).toEqual({ lead: { label: "Talk to Day", to: { kind: "day" }, compose: 'About your proposal "Review the intake" (Two workers wait.): ' }, others: [] })
+    expect(row!.hop).toEqual({ lead: { label: "Ask Day about this", to: { kind: "day" }, compose: 'About your proposal "Review the intake" (Two workers wait.): ' }, others: [] })
   })
 
   test("a land that ended is a PRs row until cleared: Held needs him, ↗ the held-reply worker; Landed only wants knowing, Clear leads", () => {
@@ -117,7 +122,7 @@ describe("what each row is, and the hop to the agent on it", () => {
     const [heldRow] = rowsOf(needsYouOf(inputs({ state: ended("Held"), prs })))
     expect(heldRow).toMatchObject({ station: { title: "Pull Requests" }, word: "Held", headline: "#12 CI · failing", lead: null, menu: [{ action: "clearLand" }], severity: "needs", canDismiss: false })
     expect(heldRow!.hop.lead.to).toEqual({ kind: "session", sessionId: "s-held" })
-    expect(heldRow!.hop.others.map((hop) => [hop.label, hop.reason ?? ""])).toEqual([["Open in PRs", ""], ["Talk to the fix worker on #12", "The fix worker on #12 is gone."], ["Talk to Day", ""]])
+    expect(heldRow!.hop.others.map((hop) => [hop.label, hop.reason ?? ""])).toEqual([["Open in PRs", ""], ["Talk to the fix worker on #12", "The fix worker on #12 is gone."], ["Ask Day about this", ""]])
     const [landed] = rowsOf(needsYouOf(inputs({ state: ended("Landed"), prs })))
     expect(landed).toMatchObject({ word: "Landed", lead: { action: "clearLand", label: "Clear" }, severity: "info" })
     expect(landed!.hop.lead.to).toEqual({ kind: "desk", station: "prs", desk: "12" })
@@ -127,7 +132,7 @@ describe("what each row is, and the hop to the agent on it", () => {
     const draft = { id: "r-1", day: "2026-09-30", revision: 2, createdAt: at("08:00"), updatedAt: at("08:05"), latestRunKey: "k", sweepSessionId: null, recap: "", sources: {} as ReportDraft["sources"], changes: [{ id: "c-1", kind: "close" as const, itemId: "ONE-3", reason: "Done in #12" }] } satisfies ReportDraft
     const [row] = rowsOf(needsYouOf(inputs({ reports: { drafts: [draft], runs: [], sent: new Set() } })))
     expect(row).toMatchObject({ station: { title: "Day" }, word: "1 ticket change", lead: { action: "applyReport" }, input: { expectedRevision: 2 }, target: "r-1" })
-    expect(row!.hop.lead).toMatchObject({ label: "Talk to Day", compose: expect.stringContaining("close ONE-3: Done in #12") })
+    expect(row!.hop.lead).toMatchObject({ label: "Ask Day about this", compose: expect.stringContaining("close ONE-3: Done in #12") })
     expect(needsYouOf(inputs({ reports: { drafts: [draft], runs: [], sent: new Set(["r-1:2"]) } })).total).toBe(0)
   })
 
@@ -173,7 +178,7 @@ describe("Catch up's Change, and what he should only know", () => {
     expect(compose.toLowerCase()).not.toMatch(/double|afk|away/)
     const [hopped] = withCatchUpHops({ ...EMPTY_CATCH_UP, answered: [row] }, feedOf([fact("a")]), new Set(["s-double"])).answered
     expect(hopped!.change).toEqual({ label: "Change", to: { kind: "session", sessionId: "s-a" }, compose })
-    expect(hopped!.hop!.others.map((hop) => hop.label)).toEqual(["Talk to the double", "Talk to Day"])
+    expect(hopped!.hop!.others.map((hop) => hop.label)).toEqual(["Talk to the double", "Ask Day about this"])
   })
 
   test("a spec conversation opened and a land's pull request merged are notices to know, for a day, never rows", () => {
@@ -201,7 +206,7 @@ describe("the refusal audit: what holds a thing back tonight is a row, the assis
         { label: "Remove from Tonight", action: "untonight" },
       ],
     })
-    expect(row.hop.lead).toEqual({ label: "Talk to Day", to: { kind: "day" }, compose: `"Split the log" is on tonight's list, but Backlog publishes it blocked by ONE-11. Help me decide: remove or relate the blocker in Backlog, split off what can run now, take it off tonight, or run it tonight anyway. ` })
+    expect(row.hop.lead).toEqual({ label: "Ask Day about this", to: { kind: "day" }, compose: `"Split the log" is on tonight's list, but Backlog publishes it blocked by ONE-11. Help me decide: remove or relate the blocker in Backlog, split off what can run now, take it off tonight, or run it tonight anyway. ` })
     expect(row.hop.others).toEqual([])
   })
 
@@ -239,7 +244,7 @@ describe("the refusal audit: what holds a thing back tonight is a row, the assis
       ["Backlog", "ONE-12 blocking ONE-15", "Not put back", "The tracker is down.", true],
       ["Backlog", "ONE-11 blocking ONE-13", "Not removed", "No such relation.", true],
     ])
-    expect(rows[1]!.hop.lead).toEqual({ label: "Talk to Day", to: { kind: "day" }, compose: "Backlog did not remove ONE-11 blocking ONE-13: No such relation. " })
+    expect(rows[1]!.hop.lead).toEqual({ label: "Ask Day about this", to: { kind: "day" }, compose: "Backlog did not remove ONE-11 blocking ONE-13: No such relation. " })
   })
 
   test("the row is new again when what holds it back changes", () => {
@@ -362,6 +367,6 @@ describe("2026-10-01: Workers' tidy rows point at Workers' own page", () => {
     const row = rowsOf(needsYouOf(inputs({ feed: feedOf([fact("a", { work: "working", ownNeeds: false, tidy: [{ id: "t-1", kind: "archive", state: "pending" }] } as never)]) })))
       .find((each) => each.id.startsWith("tidy:"))!
     expect(row.hop.lead).toEqual({ label: "Open Workers", to: { kind: "station", stationId: "workers" }, compose: "" })
-    expect(row.hop.others.at(-1)).toMatchObject({ label: "Talk to Day", compose: expect.stringContaining("Workers holds for me") })
+    expect(row.hop.others.at(-1)).toMatchObject({ label: "Ask Day about this", compose: expect.stringContaining("Workers holds for me") })
   })
 })

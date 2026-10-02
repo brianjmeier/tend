@@ -37,8 +37,8 @@ function CatchUpRow({ row, openHop, stand, change }: { row: DrawnCatchUpRow; ope
   return <div data-catch-up-row={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-line px-3 py-2 phone:grid-cols-1">
     <button type="button" className="min-w-0 rounded-press border-0 bg-transparent p-0 text-left outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" onClick={() => { if (lead !== undefined) openHop({ ...lead, compose: "" }) }} aria-label={`Open ${row.workerTitle}`}>
       <span className="flex flex-wrap items-baseline gap-x-2 text-note">
-        <span className="font-mono text-fact text-muted">{row.timeLabel}</span>
-        <span className="font-mono text-fact text-muted">{row.ageLabel}</span>
+        <span className="text-note tabular-nums text-muted">{row.timeLabel}</span>
+        <span className="text-note tabular-nums text-muted">{row.ageLabel}</span>
         <span className="font-semibold text-ink">{row.workerTitle}</span>
         <span className="text-green">{settlementLabel(row)} · {row.reach}</span>
       </span>
@@ -82,7 +82,7 @@ export function CatchUpView({ catchUp, openHop, stand, change, error }: { catchU
           const rows = rowsOf(window)
           if (rows.length === 0) return null
           return <div key={window.id} data-catch-up-window={window.id}>
-            {window.spanLabel === "" ? null : <div className="px-3 pt-2 font-mono text-fact text-muted">{window.spanLabel}</div>}
+            {window.spanLabel === "" ? null : <div className="px-3 pt-2 text-note tabular-nums text-muted">{window.spanLabel}</div>}
             {rows.map((row) => <CatchUpRow key={row.id} row={row} openHop={openHop} stand={stand} change={change} />)}
           </div>
         })}

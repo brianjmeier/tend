@@ -9,35 +9,33 @@ import type { CalendarChoice } from "./calendar/port"
 
 afterEach(cleanup)
 
-test("the inline calendar picker keeps selected and newly available calendars distinct", () => {
+test("Day's calendars keep selected and newly available calendars distinct; a box is the whole choice, no Save behind it (DAY-09)", () => {
   const toggled: Array<{ id: string; selected: boolean }> = []
-  let syncs = 0
+  let reloads = 0
   const view = render(<CalendarPicker
     selected={["work", "missing"]}
     choices={[{ id: "work", label: "Team" }, { id: "personal", label: "Personal" }]}
     busy={false} error=""
     onToggle={(id, selected) => toggled.push({ id, selected })}
-    onRefresh={() => {}} onSync={() => { syncs += 1 }} onSave={() => {}} onCancel={() => {}} onSettings={() => {}}
+    onRefresh={() => { reloads += 1 }}
   />)
   expect((view.getByRole("checkbox", { name: "Team" }) as HTMLInputElement).checked).toBe(true)
   expect(view.getByText("missing · unavailable")).toBeTruthy()
   fireEvent.click(view.getByRole("checkbox", { name: "Personal" }))
   expect(toggled).toEqual([{ id: "personal", selected: true }])
-  fireEvent.click(view.getByRole("button", { name: "Sync saved calendars" }))
-  expect(syncs).toBe(1)
+  fireEvent.click(view.getByRole("button", { name: "Reload list" }))
+  expect(reloads).toBe(1)
+  expect(view.queryByRole("button", { name: /Save/ })).toBeNull()
   expect(view.queryByRole("dialog")).toBeNull()
 })
 
-test("a disconnected picker explains the settings path without losing its selection", () => {
-  let settings = 0
+test("a disconnected list says why without losing its selection", () => {
   const view = render(<CalendarPicker
     selected={["work"]} choices={[]} busy={false} error="Google Calendar is not connected."
-    onToggle={() => {}} onRefresh={() => {}} onSync={() => {}} onSave={() => {}} onCancel={() => {}} onSettings={() => { settings += 1 }}
+    onToggle={() => {}} onRefresh={() => {}}
   />)
   expect(view.getByText("Google Calendar is not connected.")).toBeTruthy()
   expect((view.getByRole("checkbox", { name: "work · unavailable" }) as HTMLInputElement).checked).toBe(true)
-  fireEvent.click(view.getByRole("button", { name: "Day settings" }))
-  expect(settings).toBe(1)
 })
 
 test("calendar consent opens transiently and clears a pasted redirect before completion", async () => {
@@ -52,7 +50,7 @@ test("calendar consent opens transiently and clears a pasted redirect before com
     const [choices, setChoices] = useState<CalendarChoice[]>([])
     return <CalendarPicker selected={[]} choices={choices} busy={false} error="" onToggle={() => {}}
       onRefresh={() => { reloads += 1; setChoices([{ id: "work", label: "Work" }]) }}
-      onSync={() => {}} onSave={() => {}} onCancel={() => {}} onSettings={() => {}}
+     
       connection={{ label: "Google Calendar", begin: async () => url, open: (value) => { opened.push(value) },
         complete: async (value) => { completed.push(value); await pending } }} />
   }
@@ -74,7 +72,7 @@ test("calendar consent opens transiently and clears a pasted redirect before com
 test("a refused redirect does not refresh choices or show the code", async () => {
   let reloads = 0
   const view = render(<CalendarPicker selected={[]} choices={[]} busy={false} error="" onToggle={() => {}}
-    onRefresh={() => { reloads += 1 }} onSync={() => {}} onSave={() => {}} onCancel={() => {}} onSettings={() => {}}
+    onRefresh={() => { reloads += 1 }}
     connection={{ label: "Google Calendar", begin: async () => "", open: () => {},
       complete: async (redirect) => { throw new Error(`rejected ${redirect}`) } }} />)
   fireEvent.change(view.getByRole("textbox", { name: "Complete browser redirect URL" }), { target: { value: "http://localhost:1/?state=s&code=private-code" } })

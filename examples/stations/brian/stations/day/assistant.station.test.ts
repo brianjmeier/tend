@@ -13,7 +13,7 @@ import { join } from "node:path"
 import type { ManagedWork, SessionSummary, Tend } from "tend"
 import { requestTestKit } from "tend/testing"
 
-import { ASSISTANT_REF_KIND, RECUT_PROMPT } from "./assistant"
+import { ASSISTANT_REF_KIND, PLAN_SUGGESTION } from "./assistant"
 import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
@@ -111,14 +111,14 @@ describe("the one standing assistant", () => {
   test("Talk to Day spawns it once, briefed and wearing its ref; the next press finds it", async () => {
     const station = dayWith()
     const { tend, spawned } = harness()
-    expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toEqual({ id: "s-1" })
+    expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toEqual({ id: "s-1", compose: PLAN_SUGGESTION })
     expect(spawned).toHaveLength(1)
     expect(spawned[0]).toMatchObject({ displayName: "Day assistant", refs: [{ kind: ASSISTANT_REF_KIND, id: "day" }] })
     expect(spawned[0]!.conversation).toMatchObject({ program: "day-assistant" })
     expect(spawned[0]!.conversation).not.toHaveProperty("prompt")
     expect((await createDayStore(join(root, "day.json")).load()).assistant).toMatchObject({ sessionId: "s-1", spawnedAt: NOW })
-    expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([assistantSession]))).toEqual({ id: "s-1" })
-    expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toEqual({ id: "s-1" })
+    expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([assistantSession]))).toEqual({ id: "s-1", compose: "" })
+    expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toEqual({ id: "s-1", compose: "" })
     expect(spawned).toHaveLength(1)
   })
 
@@ -130,14 +130,19 @@ describe("the one standing assistant", () => {
     await createDayStore(join(root, "day.json")).load()
     const later = dayWith({ now: () => NOW + 2 * 60_000 })
     await createDayStore(join(root, "day.json")).save({ ...(await createDayStore(join(root, "day.json")).load()), assistant: { sessionId: "s-gone", spawnedAt: NOW, epochs: 0, grants: [] } })
-    expect(await later.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toEqual({ id: "s-1" })
+    expect(await later.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toMatchObject({ id: "s-1" })
     expect(spawned).toHaveLength(1)
   })
 
-  test("Plan with Day opens it and asks for a re-cut of the rest of today", async () => {
+  test("DAY-09: planning is the first words Talk to Day offers each day, never sent and never a press of its own", async () => {
     const { tend, sent } = harness()
-    expect(await dayWith().actions!.planWithDay!.run(tend, {} as never, propsWith([assistantSession]))).toEqual({ id: "s-1" })
-    expect(sent).toMatchObject([{ id: "s-1", body: RECUT_PROMPT }])
+    const station = dayWith()
+    expect(PLAN_SUGGESTION).toBe("Re-cut the rest of today")
+    expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([assistantSession]))).toEqual({ id: "s-1", compose: PLAN_SUGGESTION })
+    expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([assistantSession]))).toEqual({ id: "s-1", compose: "" })
+    expect(await dayWith({ now: () => NOW + 24 * 3_600_000 }).actions!.openAssistant!.run(tend, {} as never, propsWith([assistantSession]))).toEqual({ id: "s-1", compose: PLAN_SUGGESTION })
+    expect(sent).toEqual([])
+    expect(station.actions).not.toHaveProperty("planWithDay")
   })
 
   test("a Day without an assistant says so", async () => {

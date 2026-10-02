@@ -2,9 +2,9 @@
 
 import type { DrawnHop, DrawnNeedStation, DrawnTarget, Hop } from "./presentation"
 
-export const TALK_TO_DAY = "Talk to Day"
+export const TALK_TO_DAY = "Ask Day about this"
 
-/** Talk to Day, with the row quoted: it is on every row's ⋯, last. */
+/** Ask Day about this, with the row quoted: last on every row's ⋯ — never named like the station's own Talk to Day (DAY-09). */
 export const talkToDayOf = (compose: string): Hop => ({ label: TALK_TO_DAY, to: { kind: "day" }, compose })
 
 const NO_SESSION_YET = "It has no session yet."
