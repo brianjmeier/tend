@@ -236,6 +236,9 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
      shipped `workers` row (state=stations; the press happens below). */
   setWorkspaceTree({ ...s2Tile([settingsTab("stations")]), history: { entries: [settingsTab("stations")], at: 0 } })
   setWorkspaceActiveStation(settingsTab("stations"))
+} else if (layoutParam === "g3agents") {
+  setWorkspaceTree({ ...s2Tile([settingsTab("agents")]), history: { entries: [settingsTab("agents")], at: 0 } })
+  setWorkspaceActiveStation(settingsTab("agents"))
 } else if (layoutParam === "g3settings") {
   setWorkspaceTree({ ...s2Tile(["p:settings"]), history: { entries: ["p:settings"], at: 0 } })
   setWorkspaceActiveStation("p:settings")
@@ -626,7 +629,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|d1day|r1retro)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3agents|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|d1day|r1retro)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

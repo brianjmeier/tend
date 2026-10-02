@@ -167,6 +167,56 @@ test("the default is chosen program, then model, then effort, and each choice is
   await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "pi" } }))
 })
 
+test("the default can be any program some machine runs, even one the first machine listed cannot, and the pick drops the old program's model, effort and account", async () => {
+  const signedOut = { id: "codex", label: "Codex", state: "signed-out", available: false, reason: "Not signed in", catalog: null } as const
+  const mac: AgentPolicyHost = {
+    ...HERE,
+    machine: "brian@mac",
+    default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high", account: "work" },
+    fallback: null,
+    stations: HERE.stations.map((station) => ({ ...station, programs: station.programs.map((program) => (program.id === "codex" ? signedOut : program)) })),
+  }
+  const devbox: AgentPolicyHost = { ...HERE, machine: "brian@dev-brian", local: false, default: mac.default, fallback: null }
+  const { client, calls } = daemon({ hosts: [mac, devbox], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const choice = await view.findByRole("group", { name: "Default" })
+
+  fireEvent.pointerDown(within(choice).getByRole("button", { name: "Provider: Claude Code" }))
+  fireEvent.click(within(choice).getByRole("button", { name: "Provider: Claude Code" }))
+  const codex = within(view.getByRole("menu", { name: "Provider" })).getByRole("menuitemradio", { name: "Codex" })
+  expect(codex.getAttribute("aria-disabled")).toBeNull()
+  fireEvent.pointerDown(codex)
+  fireEvent.click(codex)
+
+  await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "codex" } }]))
+  expect(await within(view.getByRole("group", { name: "Default" })).findByRole("button", { name: "Provider: Codex" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Default model: default model" })).toBeDefined()
+  expect(view.queryByRole("menu", { name: "Provider" })).toBeNull()
+})
+
+test("a program no machine can run stays blocked in the default's menu", async () => {
+  const signedOut = { id: "codex", label: "Codex", state: "signed-out", available: false, reason: "Not signed in", catalog: null } as const
+  const host: AgentPolicyHost = { ...HERE, stations: HERE.stations.map((station) => ({ ...station, programs: station.programs.map((program) => (program.id === "codex" ? signedOut : program)) })) }
+  const { client, calls } = daemon({ hosts: [host], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  fireEvent.click(within(await view.findByRole("group", { name: "Default" })).getByRole("button", { name: "Provider: Claude Code" }))
+  const codex = within(view.getByRole("menu", { name: "Provider" })).getByRole("menuitemradio", { name: "Codex" })
+  expect(codex.getAttribute("aria-disabled")).toBe("true")
+  fireEvent.click(codex)
+  expect(configured(calls)).toEqual([])
+})
+
+test("the account a choice names by naming none reads as this machine's sign-in, and choosing it writes no account", async () => {
+  const { client, calls } = daemon({ hosts: [{ ...HERE, default: { program: "claude-code", account: "work" } }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const account = await view.findByRole("group", { name: "Default account" })
+  fireEvent.click(within(account).getByRole("button", { name: "work" }))
+  fireEvent.click(view.getByRole("menuitem", { name: "This machine's sign-in" }))
+  await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "claude-code" } }]))
+  expect(await within(view.getByRole("group", { name: "Default account" })).findByRole("button", { name: "This machine's sign-in" })).toBeDefined()
+  expect(view.queryByText("own")).toBeNull()
+})
+
 test("a program whose catalog cannot be read says why instead of offering models", async () => {
   const { client } = daemon({ hosts: [{ ...HERE, default: { program: "codex" } }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
@@ -310,6 +360,7 @@ test("accounts stand per program with their state and exhaustion; one is added a
   expect(within(work).getByText(/five_hour exhausted until/)).toBeDefined()
   const own = claude.querySelector('[data-account-row="claude-code/own"]') as HTMLElement
   expect(within(own).queryByRole("button")).toBeNull()
+  expect(own.textContent).toBe("This machine's sign-in")
 
   const codex = view.getByRole("region", { name: "Codex accounts" })
   fireEvent.change(within(codex).getByRole("textbox", { name: "New Codex account name" }), { target: { value: "spare" } })

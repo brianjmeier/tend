@@ -15,6 +15,7 @@ import type { BoardComment } from "../../../packages/boards/src/board-comments"
 import { applyOpsLocally } from "../../../packages/renderer/src/boards/apply-ops"
 import { boxOf } from "../../../packages/renderer/src/boards/board-comment-layout"
 import type { BoardOp } from "../../../packages/tend/src/index"
+import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram } from "../../../packages/protocol/src/agents-wire"
 import type {
   FakeTendClient,
   FakeTendClientOptions,
@@ -3400,6 +3401,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      Stations, the fixture's native `workers` with a settings schema and the
      written `notes` the daemon refused. */
   stations: ready(stationsBoard, "light", s2Pins),
+  agents: ready(stationsBoard, "light", s2Pins),
   "stations-dark": ready(stationsBoard, "dark", s2Pins),
   /* Page 1 Subagents: `layout=s2subagents`. */
   "shell-subagents": ready(s2SubagentStations, "light", s2Pins),
@@ -3776,6 +3778,52 @@ const stationsClient: FakeTendClientOptions = (() => {
   }
 })()
 
+/* Settings › Agents (`state=agents`, `layout=g3agents`): two machines, the
+   Mac where Codex is not signed in listed first, the devbox where it is
+   ready; each write changes what the next read says, as the daemon's
+   document does. */
+const agentsClient: FakeTendClientOptions = (() => {
+  const catalog = (models: ReadonlyArray<{ value: string; label: string }>) => ({ status: "ok", models: { models } })
+  const claude = (state: "ready" | "signed-out"): AgentStationProgram => ({ id: "claude-code", label: "Claude Code", state, available: state === "ready", efforts: ["low", "medium", "high", "xhigh", "max"], catalog: catalog([{ value: "claude-opus-5-5", label: "Opus 5.5" }, { value: "claude-sonnet-5", label: "Sonnet 5" }]) })
+  const codex = (state: "ready" | "signed-out"): AgentStationProgram => ({ id: "codex", label: "Codex", state, available: state === "ready", efforts: ["minimal", "low", "medium", "high", "xhigh"], catalog: catalog([{ value: "gpt-5.6", label: "GPT-5.6" }]) })
+  const pi: AgentStationProgram = { id: "pi", label: "Pi", state: "installed", available: true, catalog: catalog([{ value: "litellm/sol", label: "Sol" }]) }
+  const host = (machine: string, local: boolean, programs: readonly AgentStationProgram[]): AgentPolicyHost => ({
+    machine,
+    local,
+    default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" },
+    fallback: null,
+    handoff: "compact-on-target",
+    stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", effective: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" }, programs }],
+    accounts: [{ program: "claude-code", name: "own", state: "own" }, { program: "codex", name: "own", state: "own" }],
+  })
+  let listing: AgentPolicyListing = {
+    hosts: [host("brian@mac", true, [claude("ready"), codex("signed-out"), pi]), host("brian@dev-brian", false, [claude("ready"), codex("ready"), pi])],
+    unreachable: [],
+  }
+  const answered = () => ({ hosts: listing.hosts.map(({ machine, local }) => ({ machine, local })), unreachable: [] })
+  return {
+    agents: {
+      policy: async () => listing,
+      configure: async (change: AgentPolicyChange) => {
+        listing = {
+          ...listing,
+          hosts: listing.hosts.map(({ default: held, ...rest }) => {
+            const next = change.default === undefined ? held : change.default
+            return { ...rest, ...(next === null || next === undefined ? {} : { default: next }), fallback: change.fallback === undefined ? rest.fallback : change.fallback }
+          }),
+        }
+        return answered()
+      },
+      listAccounts: async () => ({ hosts: listing.hosts.map(({ machine, local, accounts }) => ({ machine, local, accounts })), unreachable: [] }),
+      addAccount: async (_machine, program, name) => ({ program, name, state: "signed-out" }),
+      removeAccount: async () => {},
+      beginSignIn: async () => ({ key: "fixture", url: "https://example.com/device" }),
+      completeSignIn: async () => ({ state: "pending" }),
+      signInStatus: async () => ({ state: "pending" }),
+    },
+  }
+})()
+
 /* The station behind Brian's Day page, as the daemon lists it: the zone and the working hours, so the header's Settings opens the sheet every station draws. */
 const dayStation: TendStation = {
   name: "day",
@@ -3850,6 +3898,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   stations: stationsClient,
   "stations-dark": stationsClient,
+  agents: agentsClient,
   "shell-subagents": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "shell-subagents-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "gone-links": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },

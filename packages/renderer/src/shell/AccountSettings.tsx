@@ -4,7 +4,7 @@
  * grouped by program, with the verbs on each: Sign in (the program's own
  * page opens; a pasted code goes through the masked field, or the device
  * code is shown and the sign-in is watched until it settles), Remove, and
- * Add account. Your own home is listed first and takes neither.
+ * Add account. This machine's sign-in is listed first and takes neither.
  */
 
 import { useEffect, useState } from "react"
@@ -18,6 +18,10 @@ const SIGN_IN_POLL_MS = 2_000
 
 const OWN_STATE = "own"
 
+/** The account a choice names by naming none: the program's own sign-in on
+ *  that machine, said as such. Every other account is its name. */
+export const accountWordsOf = (name: string): string => (name === OWN_STATE ? "This machine's sign-in" : name)
+
 const DOT_OF: Readonly<Record<AgentAccountRow["state"], DotState>> = {
   own: "settled",
   "signed-in": "settled",
@@ -25,8 +29,8 @@ const DOT_OF: Readonly<Record<AgentAccountRow["state"], DotState>> = {
   unknown: "idle",
 }
 
-const WORD_OF: Readonly<Record<AgentAccountRow["state"], string>> = {
-  own: "your own",
+const WORD_OF: Readonly<Record<AgentAccountRow["state"], string | null>> = {
+  own: null,
   "signed-in": "signed in",
   "signed-out": "signed out",
   unknown: "unknown",
@@ -160,13 +164,13 @@ export function AccountSettings({
       <div key={key} className={inset} data-account-row={key} data-account-state={account.state}>
         <div className={row}>
           <StateDot state={account.exhausted === undefined ? DOT_OF[account.state] : "broken"} size={6} />
-          <span className="min-w-0 flex-1 truncate font-mono">{account.name}</span>
+          <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.name)}</span>
           {account.exhausted === undefined ? null : (
             <span className="truncate font-mono text-fact text-muted">
               {account.exhausted.window} exhausted until {untilWords(account.exhausted.until, now())}
             </span>
           )}
-          <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>
+          {WORD_OF[account.state] === null ? null : <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>}
           {isOwn ? null : (
             <>
               <Press kind="ghost" size={pressSize} icon="external" busy={busy === `sign-in:${key}`} onClick={() => void begin(account)}>

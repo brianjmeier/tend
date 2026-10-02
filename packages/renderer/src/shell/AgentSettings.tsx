@@ -34,7 +34,7 @@ import { modelOfValue, modelValueOf, WARNING_MOVES, type AgentChoice, type Agent
 import { ModelMenu } from "../sessions/model-menu"
 import { shortModel } from "../sessions/names"
 import { catalogAgeFromInfo, modelsFromInfo } from "../sessions/use-chat"
-import { AccountSettings } from "./AccountSettings"
+import { AccountSettings, accountWordsOf } from "./AccountSettings"
 
 const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
 export const READING_WORDS = "Reading the agent settings…"
@@ -72,13 +72,16 @@ const rulesSentences = (rules: FallbackRules): readonly string[] => [
     : "It stays on the fallback after the limit it left resets.",
 ]
 
-/** Every program the stations offer, once each, the first station's row
- *  (and so its model catalog) standing for it. */
+/** Every program the stations offer, once each, the first station that can
+ *  run it (and so its model catalog) standing for it: the policy is written
+ *  to every machine, so a program one machine lacks is still a choice. */
 const programsOf = (stations: readonly AgentStationRow[]): readonly AgentStationProgram[] => {
   const seen = new Map<string, AgentStationProgram>()
   for (const station of stations) {
     for (const program of station.programs) {
-      if (!seen.has(program.id)) seen.set(program.id, program)
+      const held = seen.get(program.id)
+      const isBetterRow = held === undefined || (!held.available && program.available)
+      if (isBetterRow) seen.set(program.id, program)
     }
   }
   return [...seen.values()]
@@ -91,7 +94,7 @@ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgr
     label,
     choice.model === undefined ? undefined : shortModel(choice.model.modelId),
     choice.effort,
-    choice.account,
+    choice.account === undefined ? undefined : accountWordsOf(choice.account),
   ].filter((word): word is string => word !== undefined).join(" · ")
 }
 
@@ -191,8 +194,8 @@ function AgentChoiceEditor({
         <span role="group" aria-label={`${label} account`}>
           <IntakeChoice
             icon="users"
-            value={value.account ?? OWN_ACCOUNT}
-            options={programAccounts.map((account) => ({ label: account.name, value: account.name }))}
+            value={accountWordsOf(value.account ?? OWN_ACCOUNT)}
+            options={programAccounts.map((account) => ({ label: accountWordsOf(account.name), value: account.name }))}
             onChoose={(account) => {
               const { account: _account, ...withoutAccount } = value
               onChange(account === OWN_ACCOUNT ? withoutAccount : { ...value, program: programId, account })
