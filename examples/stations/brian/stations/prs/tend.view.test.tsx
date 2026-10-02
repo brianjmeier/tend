@@ -19,7 +19,7 @@ import { openMenu, setScreenWidth } from "../../testing/test-dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 
-import { sessionKey, TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { sessionKey, TendViewProvider, TimersContext, type RegionStage, type TendViewRuntime } from "tend/kit";
 import { manualClock } from "../../../../../packages/kit/test-support/manual-timers";
 import { renderOnClock } from "../../../../../packages/kit/test-support/render-on-clock";
 
@@ -27,7 +27,6 @@ import PrsView, { screenOf } from "./region";
 import { mergedRowOf } from "./landing";
 import { Desk } from "./tend.view";
 import { drawOf } from "./testing/board";
-import { TimersContext } from "./undo";
 import { ME, NOW, type World, type WorldPull } from "./testing/world";
 import type { PrsDraw } from "./station";
 

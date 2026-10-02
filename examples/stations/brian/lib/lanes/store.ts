@@ -12,13 +12,13 @@ type Step = 0 | 1 | 2
 export class Resting extends Error { constructor(readonly until: number) { super("The source asked us to rest") } }
 
 /** The source as the store reads it: facts in, subjects out, and what makes a subject the same one across reads. */
-export type Source<F, S extends Remembered<D, L>, D, L extends string, K extends Key> = {
+export type Source<F, S extends Remembered<D, L, C>, D, L extends string, K extends Key, C extends string = string> = {
   read: () => Promise<F[]>
-  build: (facts: F[], memories: Map<K, Memory<D, L>>) => S[]
+  build: (facts: F[], memories: Map<K, Memory<D, L, C>>) => S[]
   keyOf: (subject: S) => K
   stampOf: (subject: S) => Stamp
   /** A subject the read no longer lists while a session is still on it stays until the session is retired. */
-  ghost: (key: K, before: S | undefined, memory: Memory<D, L>) => S
+  ghost: (key: K, before: S | undefined, memory: Memory<D, L, C>) => S
   fingerprint: (subjects: S[]) => string
   /** The subject as a sentence names it: `#3075`, `THE-4335`. */
   label: (key: K) => string
@@ -43,57 +43,57 @@ export type Acting<K> = <Args extends unknown[], Result>(change: (key: K, ...arg
 /** The session a report came from, and the lane whose worker it is. */
 export type Filed<L extends string> = { lane: L; session: Session }
 
-export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>> = {
+export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>, C extends string = string> = {
   /** The world, with its source's writes wrapped in `acting` — a station that writes to its source builds its Io from it. */
   io: Io | ((acting: Acting<K>) => Io)
-  source: Source<F, S, D, L, K>
+  source: Source<F, S, D, L, K, C>
   pace?: Partial<Pace>
-  lanes: Lane<S, D, Io, W, L>[]
+  lanes: Lane<S, D, Io, W, L, C>[]
   switches: readonly W[]
   state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L>; draftOf?: (draft: unknown) => D }
   /** The ledger's name for this station, and the subject as a record names it. */
   ledger: { station: string; subjectOf: (subject: S) => LedgerSubject }
   /** What a worker's report leads to. */
-  settle: (subject: S, report: R, filed: Filed<L>, io: Io) => Promise<Outcome<D, L>>
+  settle: (subject: S, report: R, filed: Filed<L>, io: Io) => Promise<Outcome<D, L, C>>
   /** Which session a lane goes on with when it has none of its own; `fresh` unless the station says otherwise. */
   handoff?: Handoff<S, L>
   /** The failure budget at this stamp is spent — or the error is one waking the worker cannot fix: the lane gives the subject back, and the station says so where the subject's people look (the PRs station closes its review claim on the pull request). */
-  onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L>, io: Io) => Promise<void>
+  onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L, C>, io: Io) => Promise<void>
   /** A report's outcome is written: what the station does next with it — the PRs station hands a self-review to the PR's author. */
-  afterSettle?: (key: K, lane: L, outcome: Outcome<D, L>) => Promise<void>
+  afterSettle?: (key: K, lane: L, outcome: Outcome<D, L, C>) => Promise<void>
   /** A subject's conversations last as long as it does: one the roster stops listing is remembered and restored, a stall or a Stop aborts the turn rather than archiving it, and only retirement lets one go. Off by default. */
   keepsConversations?: boolean
 }
 
-export type StoreState<S, D, L extends string, W extends string, K extends Key> = {
+export type StoreState<S, D, L extends string, W extends string, K extends Key, C extends string = string> = {
   subjects: S[]
-  memories: Map<K, Memory<D, L>>
+  memories: Map<K, Memory<D, L, C>>
   switches: Switches<W>
   refreshedAt: number; step: Step; restingUntil: number; fingerprint: string
 }
 
-export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>>(spec: StoreSpec<F, S, D, L, W, K, R, Io>, initial: Partial<StoreState<S, D, L, W, K>> = {}) => {
+export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>, C extends string = string>(spec: StoreSpec<F, S, D, L, W, K, R, Io, C>, initial: Partial<StoreState<S, D, L, W, K, C>> = {}) => {
   const { source, lanes } = spec
   const pace: Pace = { ...ON_CADENCE, ...spec.pace }
   const handoff = spec.handoff ?? fresh<S, L>()
   const keeps = spec.keepsConversations === true
   const offSwitches = Object.fromEntries(spec.switches.map((name) => [name, "off"])) as Switches<W>
-  let state: StoreState<S, D, L, W, K> = { subjects: [], memories: new Map(), switches: offSwitches, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
+  let state: StoreState<S, D, L, W, K, C> = { subjects: [], memories: new Map(), switches: offSwitches, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
 
   const ownedLanes: L[] = lanes.filter(doesOwnSessions).map((lane) => lane.name)
   const isOwned = (lane: L) => ownedLanes.includes(lane)
-  const ownedSessions = (memory: Memory<D, L>): Session[] => sessionsOf(memory).filter(([lane]) => isOwned(lane)).map(([, session]) => session)
+  const ownedSessions = (memory: Memory<D, L, C>): Session[] => sessionsOf(memory).filter(([lane]) => isOwned(lane)).map(([, session]) => session)
 
-  const beforePress = new Map<K, Memory<D, L>>()
+  const beforePress = new Map<K, Memory<D, L, C>>()
   const read = () => state
   const listed = (): S[] => state.subjects.filter(source.isListed ?? (() => true))
-  const memoryOf = (key: K): Memory<D, L> => state.memories.get(key) ?? emptyMemory<D, L>()
+  const memoryOf = (key: K): Memory<D, L, C> => state.memories.get(key) ?? emptyMemory<D, L, C>()
   const subjectOf = (key: K) => state.subjects.find((subject) => source.keyOf(subject) === key)
-  const withMemory = (subject: S, memory: Memory<D, L>): S => ({ ...subject, memory })
+  const withMemory = (subject: S, memory: Memory<D, L, C>): S => ({ ...subject, memory })
 
   const persist = () => io.file.write(io.settings.statePath, encodeState(spec.state.version, state.memories, state.switches))
 
-  const write = async (key: K, memory: Memory<D, L>) => {
+  const write = async (key: K, memory: Memory<D, L, C>) => {
     const memories = new Map(state.memories).set(key, memory)
     state = { ...state, memories, subjects: state.subjects.map((subject) => (source.keyOf(subject) === key ? withMemory(subject, memory) : subject)) }
     await persist()
@@ -104,7 +104,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const stamp = () => (clock = Math.max(io.now(), clock + 1))
 
   // Tend changed the subject on the source: its lanes wait for a read that begins after — which a source that prices nothing makes on the next tick, before the lanes look.
-  const withAct = (memory: Memory<D, L>): Memory<D, L> => {
+  const withAct = (memory: Memory<D, L, C>): Memory<D, L, C> => {
     if (pace.afterAct === "read") quicken()
     return { ...memory, actedAt: stamp() }
   }
@@ -115,10 +115,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   }
   const io: Io = typeof spec.io === "function" ? spec.io(acting) : spec.io
   /** An act Tend was told of rather than made — a worker's push — is stamped off its outcome; one Tend made was stamped at the boundary. */
-  const didAct = (outcome: Outcome<D, L>) => outcome.kind === "handled" && outcome.acted === true
+  const didAct = (outcome: Outcome<D, L, C>) => outcome.kind === "handled" && outcome.acted === true
   const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
   /** A report that says whether its work landed or held goes into the ledger, whatever lane filed it: the retrospective reads the reason a week later. The ledger is written after the memory and never in its way: a line it refuses is said on the subject's row, and the outcome stands. */
-  const recordLanding = async (key: K, outcome: Outcome<D, L>, lane: L) => {
+  const recordLanding = async (key: K, outcome: Outcome<D, L, C>, lane: L) => {
     const landing = landingOf(outcome)
     const subject = subjectOf(key)
     if (landing === null || subject === undefined) return
@@ -126,7 +126,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     catch (error) { await write(key, { ...memoryOf(key), actionError: `Could not write ${source.label(key)}'s ${landing.land ? "landing" : "hold"} to the ledger: ${messageOf(error)}.` }) }
   }
   /** The outcome folded into the memory as it stands (`andThen` what the fold does not know — a report's moment), written, then its landing into the ledger. A failure that spends the budget is told to the station once, here, so every way of failing — a report, a quit, a stall, a vanishing — says so in one place. */
-  const remembered = async (key: K, outcome: Outcome<D, L>, lane: L, andThen: (memory: Memory<D, L>) => Memory<D, L> = (memory) => memory) => {
+  const remembered = async (key: K, outcome: Outcome<D, L, C>, lane: L, andThen: (memory: Memory<D, L, C>) => Memory<D, L, C> = (memory) => memory) => {
     const wasGivenUp = outcome.kind === "failed" && hasGivenUp(memoryOf(key), outcome.stamp)
     const memory = andThen(remember(memoryOf(key), outcome, lane))
     await write(key, didAct(outcome) ? withAct(memory) : memory)
@@ -150,7 +150,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const load = async () => {
     const text = await io.file.read(io.settings.statePath)
     if (text === null) return
-    const loaded = decodeState<D, W, K, L>(text, { ...spec.state, switches: spec.switches })
+    const loaded = decodeState<D, W, K, L, C>(text, { ...spec.state, switches: spec.switches })
     state = { ...state, memories: loaded.memories, switches: loaded.switches }
   }
 
@@ -158,7 +158,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   let stoppedNow = new Map<K, Map<L, Session>>()
   const noteStopped = (key: K, lane: L, session: Session) => { stoppedNow.set(key, new Map(stoppedNow.get(key) ?? []).set(lane, session)) }
 
-  const ghostsWithASession = (open: S[], memories: Map<K, Memory<D, L>>): S[] => {
+  const ghostsWithASession = (open: S[], memories: Map<K, Memory<D, L, C>>): S[] => {
     const listed = new Set(open.map((subject) => source.keyOf(subject)))
     return [...memories]
       .filter(([key, memory]) => sessionsOf(memory).length > 0 && !listed.has(key))
@@ -166,7 +166,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   }
 
   // The roster is the daemon's, not the source's: it is read on every tick, so a worker that quit or was archived is seen even while the source is resting.
-  const rosterMemories = async (): Promise<Map<K, Memory<D, L>>> => {
+  const rosterMemories = async (): Promise<Map<K, Memory<D, L, C>>> => {
     const roster = await io.roster()
     const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster, keeps)]))
     for (const [key, memory] of memories) quitsSince(state.memories.get(key), memory, isOwned).forEach(([lane, session]) => noteStopped(key, lane, session))
@@ -181,10 +181,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const stampsOf = (subjects: readonly S[]): Map<K, Stamp> => new Map(subjects.map((subject) => [source.keyOf(subject), source.stampOf(subject)]))
 
   // A refusal was about the stamp it was written at; a new stamp is asked afresh.
-  const forgottenAtNewStamps = (memories: Map<K, Memory<D, L>>, open: S[]): Map<K, Memory<D, L>> => {
+  const forgottenAtNewStamps = (memories: Map<K, Memory<D, L, C>>, open: S[]): Map<K, Memory<D, L, C>> => {
     const now = stampsOf(open)
     const before = stampsOf(state.subjects)
-    const hasMovedOn = (key: K, memory: Memory<D, L>) => memory.actionError !== null && now.has(key) && before.has(key) && now.get(key) !== before.get(key)
+    const hasMovedOn = (key: K, memory: Memory<D, L, C>) => memory.actionError !== null && now.has(key) && before.has(key) && now.get(key) !== before.get(key)
     return new Map([...memories].map(([key, memory]) => [key, hasMovedOn(key, memory) ? { ...memory, actionError: null } : memory]))
   }
 
@@ -294,23 +294,23 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   }
 
   /** A start refused — by the rules a pending press now fails on, or by the machine — is said on the subject's row over the memory as it stood before the press, and the press is let go. */
-  const refuseStart = async (lane: Lane<S, D, Io, W, L>, key: K, why: string, advice: string) => {
+  const refuseStart = async (lane: Lane<S, D, Io, W, L, C>, key: K, why: string, advice: string) => {
     const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
     await write(key, unstarted(previous, `Could not start ${lane.name} for ${source.label(key)}: ${why}. ${advice}`))
     beforePress.delete(key)
   }
 
-  const modeFor = (lane: Lane<S, D, Io, W, L>): Mode => (lane.switch === null ? "off" : state.switches[lane.switch])
+  const modeFor = (lane: Lane<S, D, Io, W, L, C>): Mode => (lane.switch === null ? "off" : state.switches[lane.switch])
 
   // A pending press fails on a stop; behind a wait it stands until time lifts it.
-  const failStoppedPresses = async (lane: Lane<S, D, Io, W, L>, subjects: S[]) => {
+  const failStoppedPresses = async (lane: Lane<S, D, Io, W, L, C>, subjects: S[]) => {
     for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name)) {
       const reasons = stops(lane.rules, subject, io.settings.me)
       if (reasons.length) await refuseStart(lane, source.keyOf(subject), reasonsOf(reasons), "Refresh and try again.")
     }
   }
 
-  const tickLane = async (lane: Lane<S, D, Io, W, L>) => {
+  const tickLane = async (lane: Lane<S, D, Io, W, L, C>) => {
     // The lane looks at each subject its own way — its switch, its press — but every outcome folds into the memory as it stands.
     const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane)))
     await failStoppedPresses(lane, subjects)

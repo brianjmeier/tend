@@ -38,12 +38,12 @@ export type LaneIo<R> = {
 export type Handoff<S, L extends string> = (from: L, to: L, subject: S) => Session | null
 export const fresh = <S, L extends string>(): Handoff<S, L> => () => null
 
-export type Lane<S, D, Io, W extends string = string, L extends string = string> = {
+export type Lane<S, D, Io, W extends string = string, L extends string = string, C extends string = string> = {
   name: L
   switch: W | null
   needsWorker: boolean
   rules: Rule<S>[]
-  work: (subject: S, io: Io, handoff: Handoff<S, L>) => Promise<Outcome<D, L>>
+  work: (subject: S, io: Io, handoff: Handoff<S, L>) => Promise<Outcome<D, L, C>>
   /** A lane whose sessions belong to another station remembers them and reads them off the roster, but never stops, reaps or retires one. Default true. */
   ownsSessions?: boolean
 }
@@ -85,9 +85,10 @@ export const sessionToWake = <S extends Remembered<D, L>, D, L extends string>(s
   return handed ?? { session: null }
 }
 
-/** The draft and the lane names a subject's memory is typed over, so a start infers both from the subject and the lane it is asked for is checked against them. */
+/** The draft, the lane names and the landing criteria a subject's memory is typed over, so a start infers them from the subject and the lane it is asked for is checked against them. */
 export type DraftOf<S> = S extends Remembered<infer D, string> ? D : never
 export type LaneOf<S> = S extends Remembered<unknown, infer L> ? L : never
+export type CriterionOf<S> = S extends Remembered<unknown, string, infer C> ? C : never
 
 /** What a start takes beside the subject, the lane and the Io: the brief the worker is told, the stamp the outcome is filed under, the branch it works on; a handoff from another lane's session (fresh by default), the refs its session wears and the route it launches with when the lane names one. `compactAfterIdleMs`: a conversation woken after resting this long is compacted first — nobody is there to choose, and its prompt cache is cold. */
 export type Start<S, L extends string> = { brief: string; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string }; compactAfterIdleMs?: number }
@@ -99,7 +100,7 @@ const compactIfCold = async <R>(io: LaneIo<R>, session: Session, afterIdleMs: nu
   try { await io.workers.compact(session) } catch { return }
 }
 
-export const startWorker = async <S extends Remembered<D, L>, D = DraftOf<S>, L extends string = LaneOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, stamp, branch, handoff = fresh(), refs = [], launch = {}, compactAfterIdleMs }: Start<S, NoInfer<L>>): Promise<Outcome<D, L>> => {
+export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>, L extends string = LaneOf<S>, C extends string = CriterionOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, stamp, branch, handoff = fresh(), refs = [], launch = {}, compactAfterIdleMs }: Start<S, NoInfer<L>>): Promise<Outcome<D, L, C>> => {
   const wake = sessionToWake(subject, lane, handoff)
   const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs, ...launch })
   if (!isNew) {

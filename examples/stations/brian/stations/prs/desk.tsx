@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, useIntents, useStationView } from "tend/kit";
 
-import { decisionOf, HeldDesk, ReviewBody } from "./held";
+import { HeldDesk, ReviewBody } from "./held";
 import type { WorkerCard as WorkerCardOf } from "./lib/worker-delegation";
 import { ageOf, dotClassOf, headlineFactsOf } from "./line";
 import type { LaneName } from "./memory";
@@ -11,8 +11,8 @@ import { asDrawn, projectionOf, rowKey } from "./intents";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { PLATE_LABEL, prAge, prStateWord, stateOf } from "./presentation";
-import { GATE_LABEL, type Gate, type PrsDraw, type Row, type Tone } from "./view";
-import { copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, VERB, verbItemsOf, VerbPress, verbKey } from "./verbs";
+import { GATE_LABEL, VERB, type Gate, type PrsDraw, type Row, type Tone } from "./view";
+import { copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -171,7 +171,6 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards }: 
 	const closingOnMute = async (action: string, input: object) => { const result = await dispatch(action, input); if (action === "mute") stage.close(); return result; };
 	const intents = useIntents({ identity: `${station.id}:${draw?.repository}`, rows: drawn, keyOf: rowKey, dispatch: closingOnMute, projectionOf: projectionOf(drawn) });
 	const controls = intents.controls;
-	const onBoard = station.sessions;
 	const pr = Number(staged);
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
@@ -183,85 +182,111 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards }: 
 	const row = asDrawn(intents.rows).find((candidate) => candidate.number === pr);
 	if (draw === null) return null;
 	if (row === undefined) return <EmptyState icon="git">PR #{staged} is not on the board</EmptyState>;
+	const onBoard: ReadonlySet<string> = new Set(station.sessions.map((session) => session.id));
+	const decision = row.pending ? null : row.decision;
+	const desk = (body: ReactNode) => (
+		<div data-desk={row.number} aria-busy={Boolean(row.pending) || undefined} className="flex min-h-0 flex-1 flex-col">
+			<DeskCrumb row={row} controls={controls} stage={stage} />
+			{body}
+		</div>
+	);
+	if (decision !== null) {
+		return desk(
+			<HeldDesk
+				row={row}
+				decision={decision}
+				controls={controls}
+				conversation={decision.conversation !== null && onBoard.has(decision.conversation) ? decision.conversation : null}
+				Conversation={Conversation}
+				Boards={Boards}
+				header={<HeldHeader row={row} />}
+				below={row.isMine && row.held?.side === "fix" ? <Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /> : null}
+			/>,
+		);
+	}
+	return desk(<PlainDesk row={row} rows={draw.rows} repository={draw.repository} controls={controls} stage={stage} onBoard={onBoard} words={words} onWords={setWords} Conversation={Conversation} />);
+}
+
+/** The desk's top line: crumb · the row's state word · Convert to draft · Open beside · ⋯. */
+function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
 	const state = stateOf(row);
 	const word = prStateWord(row) ?? PLATE_LABEL[row.plate].toLowerCase();
+	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), copyNumberItem(row), { label: "Close", onSelect: () => stage.close() }];
+	return (
+		<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+			<span className="flex items-center gap-2 text-note text-muted">
+				<span className="font-semibold text-ink">Pull requests</span>
+				<span className="text-faint">›</span>
+				<Link href={row.url} label={`#${row.number} on GitHub`} className="font-mono">#{row.number}</Link>
+			</span>
+			<span className="flex-1" />
+			<span className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
+				{row.pending ? <Loader size="sm" label="Pending" /> : <StateDot state={state} />}
+				{row.pending ? `Pending ${row.pending}` : word}
+			</span>
+			{row.isMine ? <VerbPress verb={VERB.setDraft(row)} pr={row.number} controls={controls} /> : null}
+			<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(String(row.number), "beside")} />
+			<MenuButton items={menuItems} label="More" size={16} />
+		</div>
+	);
+}
+
+/** The desk where no call waits on Brian: title · author · the worker's landed word · Next or the lead card · the gates · a kept review · the conversation or the composer. */
+function PlainDesk({ row, rows, repository, controls, stage, onBoard, words, onWords, Conversation }: {
+	readonly row: Row;
+	readonly rows: readonly Row[];
+	readonly repository: string;
+	readonly controls: Controls;
+	readonly stage: Stage;
+	readonly onBoard: ReadonlySet<string>;
+	readonly words: string;
+	readonly onWords: (words: string) => void;
+	readonly Conversation: DeskProps["Conversation"];
+}) {
 	const lead = row.pending ? null : leadOf(row);
 	const primary = lead !== null && lead.id !== "stop" ? lead : null;
-	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), copyNumberItem(row), { label: "Close", onSelect: () => stage.close() }];
-	const conversation = row.session !== null && onBoard.some((session) => session.id === row.session?.id) ? row.session.id : null;
-	const stacked = draw.rows.filter((candidate) => candidate.parent === row.number);
-	const sent = () => setWords("");
-	const decision = row.pending ? null : decisionOf(row);
-	const asking = decision !== null && onBoard.some((session) => session.id === decision.conversation) ? decision.conversation : null;
+	const conversation = row.session !== null && onBoard.has(row.session.id) ? row.session.id : null;
+	const stacked = rows.filter((candidate) => candidate.parent === row.number);
+	const sent = () => onWords("");
 	return (
-		<div data-desk={row.number} aria-busy={Boolean(row.pending) || undefined} className="flex min-h-0 flex-1 flex-col">
-			<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
-				<span className="flex items-center gap-2 text-note text-muted">
-					<span className="font-semibold text-ink">Pull requests</span>
-					<span className="text-faint">›</span>
-					<Link href={row.url} label={`#${row.number} on GitHub`} className="font-mono">#{row.number}</Link>
-				</span>
-				<span className="flex-1" />
-				<span className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
-					{row.pending ? <Loader size="sm" label="Pending" /> : <StateDot state={state} />}
-					{row.pending ? `Pending ${row.pending}` : word}
-				</span>
-				{row.isMine ? <VerbPress verb={VERB.setDraft(row)} pr={row.number} controls={controls} /> : null}
-				<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(String(row.number), "beside")} />
-				<MenuButton items={menuItems} label="More" size={16} />
-			</div>
-			{decision !== null ? (
-				<HeldDesk
-					row={row}
-					decision={decision}
-					controls={controls}
-					conversation={asking}
-					Conversation={Conversation}
-					Boards={Boards}
-					header={<HeldHeader row={row} />}
-					below={row.isMine && row.held?.side === "fix" ? <Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /> : null}
-				/>
-			) : (
-			<div className="min-h-0 flex-1 overflow-y-auto">
-				<div className="mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]">
-					<h1 className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">
-						<Link href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-[15px] text-faint">#{row.number}</Link>
-						{row.title}
-					</h1>
-					<div className="mt-[6px] flex min-w-0 items-center gap-[6px] whitespace-nowrap text-note text-muted">
-						<span className="text-faint">Author</span>
-						<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />
-						<span>· {ageOf(row)}</span>
-						<span className="min-w-0 truncate font-mono">· <Link href={`https://github.com/${draw.repository}/tree/${row.branch}`} label={`${row.branch} on GitHub`}>{row.branch}</Link> → {row.base}</span>
-						{stacked.length === 0 ? null : (
-							<span>
-								· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<Link href={child.url} label={`#${child.number} on GitHub`} className="font-mono">#{child.number}</Link></span>)} stacked on it
-							</span>
-						)}
-					</div>
-					<StackLinks rows={draw.rows} selected={row} stage={stage} />
-					{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
-					{hoverVerbsOf(row).map((verb) => {
-						const failure = failureOf(controls, row.number)(verb);
-						return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;
-					})}
-					{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
-					{row.isMine && isWorkersWord(row) ? <WorkerCard row={row} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" />} /> : null}
-					{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
-					{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
-					<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
-					<DraftCard row={row} controls={controls} />
-					{conversation === null ? (
-						<FirstMessage row={row} controls={controls} words={words} onWords={setWords} />
-					) : (
-						<div className="mt-[22px] flex min-h-0 flex-1 flex-col">
-							<Conversation key={conversation} sessionId={conversation} />
-						</div>
+		<div className="min-h-0 flex-1 overflow-y-auto">
+			<div className="mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]">
+				<h1 className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">
+					<Link href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-[15px] text-faint">#{row.number}</Link>
+					{row.title}
+				</h1>
+				<div className="mt-[6px] flex min-w-0 items-center gap-[6px] whitespace-nowrap text-note text-muted">
+					<span className="text-faint">Author</span>
+					<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />
+					<span>· {ageOf(row)}</span>
+					<span className="min-w-0 truncate font-mono">· <Link href={`https://github.com/${repository}/tree/${row.branch}`} label={`${row.branch} on GitHub`}>{row.branch}</Link> → {row.base}</span>
+					{stacked.length === 0 ? null : (
+						<span>
+							· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<Link href={child.url} label={`#${child.number} on GitHub`} className="font-mono">#{child.number}</Link></span>)} stacked on it
+						</span>
 					)}
-					</>}
 				</div>
+				<StackLinks rows={rows} selected={row} stage={stage} />
+				{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
+				{hoverVerbsOf(row).map((verb) => {
+					const failure = failureOf(controls, row.number)(verb);
+					return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;
+				})}
+				{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
+				{row.isMine && isWorkersWord(row) ? <WorkerCard row={row} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" />} /> : null}
+				{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
+				{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
+				<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
+				<DraftCard row={row} controls={controls} />
+				{conversation === null ? (
+					<FirstMessage row={row} controls={controls} words={words} onWords={onWords} />
+				) : (
+					<div className="mt-[22px] flex min-h-0 flex-1 flex-col">
+						<Conversation key={conversation} sessionId={conversation} />
+					</div>
+				)}
+				</>}
 			</div>
-			)}
 		</div>
 	);
 }

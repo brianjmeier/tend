@@ -7,7 +7,7 @@ import type { Settings } from "./lib/prs-settings"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
-import type { LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
+import type { HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import { doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
 
 export type { Settings }
@@ -26,7 +26,7 @@ export type Io = LaneIo<Report> & {
   }
 }
 
-export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName>
+export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName, HeldFor>
 
 /** The ref a worker wears from spawn: the PR it is on, so its report can find the PR even when no memory holds the session. */
 const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url })
@@ -257,7 +257,7 @@ export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneN
   switch (report.kind) {
     case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", acted: true, landing: { land: true, why: report.why, heldFor: [] }, keepDraft }
     case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
-    case "question": return { kind: "question", session, question: report.question, options: report.options }
+    case "question": return { kind: "question", session, question: { text: report.question, options: report.options } }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io)

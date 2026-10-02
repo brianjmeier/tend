@@ -1,8 +1,11 @@
-// view.ts — a PR's situation, and the one record the page draws from it. Imports facts, memory, rules, lanes.
+// view.ts — a PR's situation, and the one record the page draws from it: the verbs it offers and the call it puts to Brian. Imports facts, memory, rules, lanes, lib/landing-judgment.
+
+import type { IconName } from "tend/kit"
 
 import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type QuestionOption, type Review, type Session, type Switches, type Verdict } from "./memory"
+import { currentSession, hasLandedAt, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
+import { HELD_FOR } from "./lib/landing-judgment"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
 
@@ -17,8 +20,37 @@ export type Gate = { id: GateId; tone: Tone; facts: string[] }
 /** The gates' names as the row, the desk and ⌘K print them: the fourth is Merge — GitHub's word for the queue and auto merge (PR lane density, 2026-09-14). */
 export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: "Review", rebase: "Rebase", land: "Merge" }
 
-/** Work a worker held for Brian, as the desk lays it out: the side that held it, the conversation whose board explains it, the worker's reason and the criteria it named, the head the explanation is stamped with, and whether the hold only waits — `ci-pending` alone. */
-export type Held = { side: "review" | "fix"; conversation: string | null; why: string; heldFor: HeldFor[]; explains: Head; isOnlyWaiting: boolean }
+/** Work a worker held for Brian, as the desk lays it out: the side that held it, the conversation whose board explains it, the criteria it named and the head the explanation is stamped with. */
+export type Held = { side: "review" | "fix"; conversation: string | null; heldFor: readonly HeldFor[]; explains: Head }
+
+/** A hold that only waits: CI has not finished, and nothing else held it. */
+export const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "ci-pending")
+
+export type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string }
+
+/* Every verb the page and the desk offer, spelled once: the lead reads ⌘K's (`leadOf`), the rest are made here. */
+const MUTE_TITLE = { mine: "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention.", theirs: "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention." }
+export const VERB = {
+  fix: (pr: number): Verb => ({ id: "fix", label: "Fix", icon: "bolt", action: "fix", input: { pr } }),
+  review: (pr: number): Verb => ({ id: "review", label: "Review", icon: "eye", action: "review", input: { pr } }),
+  setDraft: (row: Pick<Row, "number" | "isDraft">): Verb => ({ id: "set-draft", label: row.isDraft ? "Mark ready for review" : "Convert to draft", icon: "git", action: "set-draft", input: { pr: row.number, draft: !row.isDraft } }),
+  mute: (row: Pick<Row, "number" | "isMine">): Verb => ({ id: "mute", label: "Mute", title: row.isMine ? MUTE_TITLE.mine : MUTE_TITLE.theirs, icon: "bell_off", action: "mute", input: { pr: row.number } }),
+  unmute: (pr: number): Verb => ({ id: "unmute", label: "Unmute", icon: "bell_off", action: "unmute", input: { pr } }),
+  stop: (pr: number): Verb => ({ id: "stop", label: "Stop", icon: "square", action: "stop", input: { pr }, danger: true }),
+  post: (pr: number): Verb => ({ id: "post", label: "Post", icon: "send", action: "post", input: { pr } }),
+  sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
+  discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
+  push: (pr: number): Verb => ({ id: "push", label: "Push", icon: "send", action: "push", input: { pr } }),
+  answer: (pr: number, text: string): Verb => ({ id: "answer", label: "Answer", icon: "send", action: "answer", input: { pr, text } }),
+  cancelLand: (pr: number): Verb => ({ id: "cancel-land", label: "Cancel land", title: "Withdraw the land: auto merge goes off on every PR of it not yet merged.", icon: "square", action: "cancel-land", input: { pr }, danger: true }),
+  close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
+  clearLand: (pr: number): Verb => ({ id: "clear-land", label: "Clear", title: "The land ended: its merged PRs and its end leave the page.", icon: "x", action: "clear-land", input: { pr } }),
+}
+
+/** One of the call's choices: its label, what picking it does, and the verb it dispatches once its countdown ends with what the countdown says meanwhile — none for the choice that leaves things as they are. */
+export type Choice = { id: string; label: string; consequence: string; act: { verb: Verb; doing: string } | null }
+/** The call on the desk: the eyebrow, the question, why the work was held, the head the explanation is behind where it moved, the choices, and the conversation whose board explains it. */
+export type Decision = { eyebrow: string; question: string; reasons: string[]; stale: string | null; choices: Choice[]; conversation: string | null }
 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
@@ -46,12 +78,12 @@ export type Row = {
   /** The desk's Next and its then-clause, each `Gate · reason`; the row prints `headline` under `headlineGate` instead. */
   next: string | null; then: string[]
   gates: Gate[]
-  question: string | null
-  /** The choices the worker's question offers; empty where it is answered in words. */
-  options: QuestionOption[]
+  question: Question | null
   draft: Review | null
   /** The review or fix held for Brian; null where nothing is held. */
   held: Held | null
+  /** The call the desk puts to Brian — the worker's question, else the work it held; null where nothing waits on him. */
+  decision: Decision | null
   /** The review on the desk — a held draft, else a self-review that landed — and whether it is heard on GitHub (Post) or stays inside Tend (Send to worker). */
   reviewOnDesk: Review | null
   isReviewPublic: boolean; session: Session | null; instruction: string | null
@@ -255,7 +287,7 @@ export const SITUATIONS: Situation[] = [
   { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", says: says(pendingHeadline, "warn") },
   // A worker's report the station could not read outranks what the worker does next — the quit, the wakes, the give-up — so the cause stays on the row until a report reads or Brian presses.
   { holds: wasRefused,   plate: "needsYou",   press: null,        says: says(refusedHeadline, "bad") },
-  { holds: asksYou,      plate: "needsYou",   press: "answer",    says: says((pr) => `asks you · ${pr.memory.question}`, "warn") },
+  { holds: asksYou,      plate: "needsYou",   press: "answer",    says: says((pr) => `asks you · ${pr.memory.question?.text}`, "warn") },
   // A turn told to end — Stop, or a report's last words — says so from the press until the roster shows it ended, never the work it is ending.
   { holds: (pr) => isStopping(pr.memory), plate: "working", press: null, says: says(() => "stopping", "none") },
   { holds: isSelfReviewing, plate: "working", press: "stop",      says: says(() => "self-review", "ok") },
@@ -295,14 +327,91 @@ const LATER: Later[] = [
 
 const HOUR_MS = 3_600_000
 
-const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "ci-pending")
 const conversationOf = (session: Session | undefined): string | null => (session === undefined || session.offBoard === true ? null : session.id)
 const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
   const { draft, landing, sessions } = pr.memory
-  if (draft !== null) return { side: "review", conversation: conversationOf(sessions[lane]), why: draft.why, heldFor: draft.heldFor, explains: draft.head, isOnlyWaiting: isOnlyWaiting(draft.heldFor) }
+  if (draft !== null) return { side: "review", conversation: conversationOf(sessions[lane]), heldFor: draft.heldFor, explains: draft.head }
   if (landing === null || !isFixHeld(pr, me)) return null
-  const heldFor = landing.heldFor as HeldFor[]
-  return { side: "fix", conversation: conversationOf(sessions.fix), why: landing.why, heldFor, explains: landing.stamp, isOnlyWaiting: isOnlyWaiting(heldFor) }
+  return { side: "fix", conversation: conversationOf(sessions.fix), heldFor: landing.heldFor, explains: landing.stamp }
+}
+
+export const VERDICT_WORD: Readonly<Record<Verdict, string>> = { APPROVE: "approve", REQUEST_CHANGES: "request changes" }
+
+export type Undecided = Omit<Row, "decision">
+
+const listed = (words: readonly string[]): string => (words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`)
+
+/** `The reviewer held it because CI has not finished at this head.` then `In its words: 19 checks still running at filing` — the criteria said once, the worker's own fact on its own line. */
+const heldLines = (who: string, held: Held, why: string): string[] => {
+  const reasons = listed(held.heldFor.map((criterion) => HELD_FOR[criterion]))
+  const criteria = reasons === "" ? `${who} held it.` : `${who} held it because ${reasons}.`
+  return why === "" ? [criteria] : [criteria, `In its words: ${why}`]
+}
+
+const workerOf = (row: Undecided, held: Held): string => {
+  if (held.side === "fix") return "The fixer"
+  return row.isReviewPublic ? "The reviewer" : "The self-reviewer"
+}
+
+const staleOf = (row: Undecided, held: Held): string | null => (held.explains === row.head ? null : `Explains ${short(held.explains)}, head is now ${short(row.head)}`)
+
+/** The choice that leaves held work as it is: chosen until Brian picks another. */
+export const WAIT_ID = "wait"
+const LEAVE_IT: Readonly<Record<Held["side"], Choice>> = {
+  review: { id: WAIT_ID, label: "Leave it held", consequence: "Nothing is posted; it stays here until you choose.", act: null },
+  fix: { id: WAIT_ID, label: "Leave it held", consequence: "Nothing is pushed; it stays here until you choose.", act: null },
+}
+
+const reviewChoices = (row: Undecided, draft: Review, waits: boolean): Choice[] => {
+  const now = waits ? " now" : ""
+  const send: Choice = row.isReviewPublic
+    ? { id: "post", label: `Post the review${now}`, consequence: `Posts ${VERDICT_WORD[draft.verdict]} at ${short(draft.head)} on GitHub, as drafted.`, act: { verb: VERB.post(row.number), doing: "Posting the review" } }
+    : { id: "send-review", label: `Send to the worker${now}`, consequence: "The findings go to the author's worker; nothing reaches GitHub.", act: { verb: VERB.sendReview(row.number), doing: "Sending to the worker" } }
+  const discard: Choice = { id: "discard", label: "Discard the draft", consequence: "Nothing is posted; the draft is gone.", act: { verb: VERB.discard(row.number), doing: "Discarding the draft" } }
+  return [...(waits ? [LEAVE_IT.review] : []), send, discard]
+}
+
+const fixChoices = (row: Undecided, waits: boolean): Choice[] => [
+  ...(waits ? [LEAVE_IT.fix] : []),
+  { id: "push", label: waits ? "Push the fix now" : "Push the fix", consequence: `The fixer pushes its commits to ${row.branch}.`, act: { verb: VERB.push(row.number), doing: "Pushing the fix" } },
+]
+
+const QUESTION_OF: Readonly<Record<Held["side"], (row: Undecided, waits: boolean) => string>> = {
+  review: (row, waits) => {
+    if (waits) return "Leave the review held, or post it now?"
+    return row.isReviewPublic ? "Post this review, or discard it?" : "Send this review to the worker, or discard it?"
+  },
+  fix: (_row, waits) => (waits ? "Leave the fix held, or push it now?" : "Push this fix?"),
+}
+
+const WAITING = "Nothing needed · you can step in"
+
+const questionDecision = (row: Undecided, question: Question): Decision => ({
+  eyebrow: "Your call · the worker asks",
+  question: question.text,
+  reasons: [],
+  stale: null,
+  choices: question.options.map((option, index) => ({ id: `option-${index}`, label: option.label, consequence: option.consequence, act: { verb: VERB.answer(row.number, option.label), doing: `Answering “${option.label}”` } })),
+  conversation: row.session?.id ?? null,
+})
+
+const heldDecision = (row: Undecided, held: Held): Decision => {
+  const waits = isOnlyWaiting(held.heldFor)
+  const why = held.side === "review" ? row.draft?.why ?? "" : row.landing?.why ?? ""
+  return {
+    eyebrow: waits ? WAITING : `Your call · ${held.side} held`,
+    question: QUESTION_OF[held.side](row, waits),
+    reasons: heldLines(workerOf(row, held), held, why),
+    stale: staleOf(row, held),
+    choices: held.side === "review" && row.draft !== null ? reviewChoices(row, row.draft, waits) : fixChoices(row, waits),
+    conversation: held.conversation,
+  }
+}
+
+/** The call a row puts on the desk: the worker's question, else the work it held; none where nothing waits on Brian. */
+export const decisionOf = (row: Undecided): Decision | null => {
+  if (row.question !== null) return questionDecision(row, row.question)
+  return row.held === null ? null : heldDecision(row, row.held)
 }
 
 /** What the page is drawn from. */
@@ -325,7 +434,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const mine = isMine.holds(pr, me)
   const route = routeOf(pr, me)
   const [nearest, ...later] = nextsOf(pr, me)
-  return {
+  const row: Undecided = {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), landing: memory.landing,
     pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
@@ -337,8 +446,9 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
-    question: memory.question, options: memory.options, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
+    question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
     whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
     land: null,
   }
+  return { ...row, decision: decisionOf(row) }
 }

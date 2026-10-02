@@ -6,7 +6,7 @@ import { fixBrief, reviewForAuthor } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 import { endedWordsOf, endOf, intakeOf, isPr, landsText, mergedRowOf, publishedOf, readLands, selfArmedOf, standingsOf, wordsOf, type Disarm, type LandEnd, type LandIntent, type Standing } from "./landing"
@@ -22,7 +22,7 @@ export type Budget = { cost: number; remaining: number; limit: number; resetAt: 
 
 export class GitHubRateLimited extends Resting { constructor(readonly resetAt: number) { super(resetAt) } }
 
-export type StoreState = LaneStoreState<PullRequest, Review, LaneName, SwitchName, number> & { prs: PullRequest[]; budget: Budget | null }
+export type StoreState = LaneStoreState<PullRequest, Review, LaneName, SwitchName, number, HeldFor> & { prs: PullRequest[]; budget: Budget | null }
 
 // The least time between reads: the hour's remaining share spread over the reads it affords; none at all once the share is spent; nothing once the hour has turned and the budget is unknown again.
 export const budgetFloorMs = (budget: Budget | null, now: number): number => {
@@ -207,7 +207,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return facts
   }
 
-  const source: Source<GitHubFacts, PullRequest, Review, LaneName, number> = {
+  const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readAllPages,
     build: withParents,
     keyOf: (pr) => pr.gh.number,
@@ -219,7 +219,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     isListed: (pr) => !pr.gh.isMerged,
   }
 
-  const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, Io>({
+  const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, Io, HeldFor>({
     io: stamped,
     source,
     lanes,
@@ -231,15 +231,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         const approval = pushApprovals.get(pr.gh.number)
         const held = pr.memory.landing
         if (filed.lane !== "fix" || approval?.sessionId !== filed.session.id || approval?.heldHead !== held?.stamp || approval?.baseRef !== pr.gh.baseRef || held.by !== "fix" || held.land !== false)
-          return { kind: "question", session: { ...filed.session, running: false }, question: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] }
+          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] } }
         let current: Awaited<ReturnType<typeof io.github.head>>
         try { current = await io.github.head(pr.gh.number) }
         catch {
-          return { kind: "question", session: { ...filed.session, running: false }, question: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [] }
+          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [] } }
         }
         if (current.head !== report.head || current.baseRef !== approval.baseRef) {
           await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-          return { kind: "question", session: { ...filed.session, running: false }, question: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [] }
+          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [] } }
         }
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
       } else if (pr.gh.isAdr && filed.lane === "fix" && pushApprovals.has(pr.gh.number)) {

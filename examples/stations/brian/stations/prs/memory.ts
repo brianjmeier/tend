@@ -4,7 +4,7 @@ import type { GitHubFacts, Head } from "./facts"
 import type { HeldFor } from "./lib/landing-judgment"
 import { emptyMemory, NO_WORD, type Memory as LaneMemory, type Outcome as LaneOutcome, type QuestionOption, type Switches as LaneSwitches } from "./lib/lanes/memory"
 
-export type { Landed, Mode, QuestionOption, Session } from "./lib/lanes/memory"
+export type { Landed, Mode, Question, QuestionOption, Session } from "./lib/lanes/memory"
 export type { HeldFor } from "./lib/landing-judgment"
 export { currentSession, hasLandedAt, heldWordOf, isHeldAt, presses, refusalOf, remember, sessionsOf, wordOf } from "./lib/lanes/memory"
 export { underMode } from "./lib/lanes/lane"
@@ -24,13 +24,17 @@ export type Report =
   | { kind: "failed"; reason: string }
 
 export type LaneName = "fix" | "review" | "self-review" | "nudge" | "held-reply" | "cleanup"
-export type Memory = LaneMemory<Review, LaneName>
-export type Outcome = LaneOutcome<Review, LaneName>
+export type Memory = LaneMemory<Review, LaneName, HeldFor>
+export type Outcome = LaneOutcome<Review, LaneName, HeldFor>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 /** The review a person reads on the PR's desk: a held draft, else a self-review that landed. */
 export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ?? memory.kept
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; readAt?: number }
+
+/** The board every PR conversation holds its drawing and widgets on, and the checks widget's shape on it. */
+export const PR_BOARD = "pr"
+export const CHECKS_SHAPE = "pr-checks"
 
 export type SwitchName = "fixing" | "reviewing"
 export const SWITCHES: readonly SwitchName[] = ["fixing", "reviewing"]

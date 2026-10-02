@@ -10,7 +10,7 @@ import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
-import { rowOf, type Press, type Row } from "../view"
+import { isOnlyWaiting, rowOf, type Press, type Row } from "../view"
 import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type Plate, type HeldFor, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -108,8 +108,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
   return {
     ...EMPTY_MEMORY,
     sessions: session === null ? {} : { [remembered.review === undefined && remembered.session?.role !== "review" ? "fix" : "review"]: session },
-    question: remembered.fix?.state === "question" ? remembered.fix.question ?? "" : null,
-    options: remembered.fix?.state === "question" ? remembered.fix.options ?? [] : [],
+    question: remembered.fix?.state === "question" ? { text: remembered.fix.question ?? "", options: remembered.fix.options ?? [] } : null,
     instruction: remembered.instruction ?? null,
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: draft.why ?? HELD_FOR_YOUR_EYES, heldFor: draft.heldFor ?? FIRST_TIME },
     kept: remembered.kept === undefined ? null : { kind: "reviewed", head, summary: remembered.kept.summary, verdict: remembered.kept.event, findings: Array.from({ length: remembered.kept.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: true, why: remembered.kept.why, heldFor: [] },
@@ -150,8 +149,8 @@ const seenOf = (row: Row): Seen => ({
   landing: row.landing === null ? null : { land: row.landing.land, why: row.landing.why },
   refusal: row.actionError,
   land: row.land === null ? null : row.land.reason,
-  held: row.held === null ? null : { side: row.held.side, heldFor: row.held.heldFor, onlyWaits: row.held.isOnlyWaiting, conversation: row.held.conversation },
-  options: row.options,
+  held: row.held === null ? null : { side: row.held.side, heldFor: [...row.held.heldFor], onlyWaits: isOnlyWaiting(row.held.heldFor), conversation: row.held.conversation },
+  options: row.question?.options ?? [],
 })
 
 /** Every row on the page, in the order the page draws them. */

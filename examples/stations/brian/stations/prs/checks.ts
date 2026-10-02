@@ -1,16 +1,14 @@
-// checks.ts — the PR-checks monitor and its widget: a PR's checks at its head, read off GitHub and drawn on each of its conversations' boards, and the station's tick that refreshes them. Imports facts, briefs, memory, store, lib/board-widget, lib/github.
+// checks.ts — the PR-checks monitor and its widget: a PR's checks at its head, read off GitHub and drawn on each of its conversations' boards, and the station's tick that refreshes them. Imports facts, memory, store, lib/board-widget, lib/github.
 
-import { CHECKS_SHAPE, PR_BOARD } from "./briefs"
 import { boardWidgets, escapeHtml, UNTIL_THE_STAMP_MOVES, type Widget, type WidgetBoard, type WidgetFailure } from "./lib/board-widget"
 import { checksFrom } from "./lib/github"
-import type { GitHubFacts } from "./facts"
-import { sessionsOf, type PullRequest } from "./memory"
+import { short, type GitHubFacts } from "./facts"
+import { CHECKS_SHAPE, PR_BOARD, sessionsOf, type PullRequest } from "./memory"
 import type { Store } from "./store"
 
 /** The checks at one head: how many passed, failed, are still running, or were skipped. */
 export type Checks = { head: string; passed: number; failed: number; pending: number; skipped: number }
 
-export { CHECKS_SHAPE, PR_BOARD }
 const SIZE = { w: 260, h: 132 }
 const SOURCE = "PR checks"
 
@@ -62,7 +60,7 @@ export const renderChecks = (checks: Checks): string => {
 		`<div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:${verdict.color}"></span>${verdict.word}</div>`,
 		`<div>${counts}</div>`,
 		`<div style="display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden">${bar}</div>`,
-		`<div style="opacity:.75;font-family:ui-monospace,monospace">head ${escapeHtml(checks.head.slice(0, 7))}</div>`,
+		`<div style="opacity:.75;font-family:ui-monospace,monospace">head ${escapeHtml(short(checks.head))}</div>`,
 	].join("")
 }
 

@@ -92,7 +92,7 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
     refs: remembered.pr === undefined ? [] : [{ kind: "pr", id: remembered.pr.id, ...(remembered.pr.url === undefined ? {} : { url: remembered.pr.url }) }],
     draft: remembered.draft === undefined ? null : { kind: "spec", body: remembered.draft.body, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES },
     landing: landingOf(remembered, stamp),
-    question: remembered.ask?.question ?? null,
+    question: remembered.ask === undefined ? null : { text: remembered.ask.question, options: [] },
     instruction: remembered.backToSpec === undefined ? null : questionsText(remembered.backToSpec),
     failedAt: remembered.gaveUp === true ? stamp : null,
     failedCount: remembered.gaveUp === true ? MAX_ATTEMPTS : 0,

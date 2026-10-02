@@ -328,7 +328,9 @@ suggestion), `line.tsx` (one PR on one 40px line), `desk.tsx` (a PR's desk)
 and `verbs.tsx` (the verbs a row offers and the press that runs one).
 
 Where a call waits on Brian — the worker's question, a held review, a held
-fix — the desk is `held.tsx` (held-PR decision desk, 2026-10-01): the asking
+fix — the row carries the call (`decision`, built in `view.ts` from the
+verbs it dispatches) and the desk is `held.tsx` (held-PR decision desk,
+2026-10-01), which only renders it: the asking
 conversation's board `pr` (through the desk's `Boards`, with the live checks
 widget on it) beside a rail, the conversation under the rail. The rail says
 the question in plain words, the worker's `why` with its `heldFor` in words,
@@ -336,7 +338,7 @@ and — where the head moved past the head the explanation is stamped with —
 `Explains <old>, head is now <new>`. Each choice acts on one click; one that
 is hard to reverse (Post, Discard, Send to the worker, Push, a question's
 option) counts five seconds down with Undo before its action is dispatched
-(`undo.ts`, on injected timers). A hold for `ci-pending` alone only waits:
+(`undo.ts`, on the kit's timers). A hold for `ci-pending` alone only waits:
 `Nothing needed · you can step in`, with Leave it held chosen — nothing
 posts by itself, the landing rules are unchanged.
 

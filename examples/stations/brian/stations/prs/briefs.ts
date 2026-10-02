@@ -2,7 +2,7 @@
 
 import { short, threadsAwaitingAuthor } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
-import type { PullRequest, Review } from "./memory"
+import { CHECKS_SHAPE, PR_BOARD, type PullRequest, type Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
@@ -18,10 +18,6 @@ export const SELF_REVIEW_PREPARATION = [
   "Review the final pushed head, not the head in the original brief. In the `simplification` field of your `reviewed` report tell the author what changed, what you kept or discarded, or that the pass was skipped for a usage limit. The PRs station delivers that review to the authoring worker.",
 ].join("\n")
 
-/** The board every PR conversation holds its drawing and widgets on, and the checks widget's shape on it. */
-export const PR_BOARD = "pr"
-export const CHECKS_SHAPE = "pr-checks"
-
 /** A hold or a question is decided beside a drawing of it: the worker draws it on its own conversation's board, in native shapes, one group per section. */
 export const HELD_EXPLANATION = [
   `When you hold or ask a question, draw it on your own conversation's board \`${PR_BOARD}\` before you file, so the person decides beside it. Four sections, top to bottom, each inside a grouping box (a large rect with no text) with a short text shape as its caption at its top-left:`,
@@ -33,7 +29,7 @@ export const HELD_EXPLANATION = [
 ].join("\n")
 
 const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`ci-pending\` alone tells the person it only waits; anything else asks them to decide.`
-const QUESTION_CONTEXT_LINE = "- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question."
+const QUESTION_IN_PLAIN_WORDS = "- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question."
 const OPTIONS_LINE = "- A question whose answer is a pick also carries `options`: at most 3, each a short `label` and its `consequence`; the person picks one with one click, or answers in words."
 
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
@@ -45,7 +41,7 @@ const FIX_REPORT = [
   "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
   "- kind `ready` with `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;",
   "- kind `question` with `question` when only a person can decide — one concrete question;",
-  QUESTION_CONTEXT_LINE,
+  QUESTION_IN_PLAIN_WORDS,
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
@@ -56,7 +52,7 @@ const REVIEW_REPORT = [
   FILE_THE_REPORT,
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`; with `land: false`, `heldFor` too;",
   "- kind `question` with `question` when a material clarification prevents a verdict;",
-  QUESTION_CONTEXT_LINE,
+  QUESTION_IN_PLAIN_WORDS,
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
   OPTIONS_LINE,

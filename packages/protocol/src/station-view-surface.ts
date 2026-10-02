@@ -311,6 +311,10 @@ export const STATION_VIEW_MODULES: Readonly<
     "useOverlayFocus",
     "useRestoreFocus",
     "useWait",
+    /* The kit's timers, for a view whose own wait (an Undo countdown)
+       runs on the clock the tree stands, and for its test's manual one. */
+    "TimersContext",
+    "useTimers",
     "controlKey",
     "EMPTY_SELECTION",
     "Link",

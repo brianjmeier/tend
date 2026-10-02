@@ -60,5 +60,5 @@ export const waitOnTicket = (asks: readonly Ask[], ticketId: string): Ask | null
 export const withAsks = (subjects: readonly Subject[], asks: readonly Ask[]): Subject[] =>
   subjects.map((subject) => {
     const standing = askOnTicket(asks, subject.ticket.id)
-    return { ...subject, memory: { ...subject.memory, question: standing === null ? null : standing.question } }
+    return { ...subject, memory: { ...subject.memory, question: standing === null ? null : { text: standing.question, options: [] } } }
   })

@@ -99,7 +99,7 @@ const pendingHeadline = (subject: Subject, me: string): string => {
 export const SITUATIONS: Situation[] = [
   { holds: isMuted,                          press: "unmute", headline: () => "Not now",                          tone: "none", state: "resting" },
   { holds: isPending,                        press: "stop",   headline: pendingHeadline,                          tone: "warn", state: "working" },
-  { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question}`, tone: "warn", state: "needs" },
+  { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question?.text}`, tone: "warn", state: "needs" },
   { holds: hasDraft,                         press: "post",   headline: waitingHeadline,                          tone: "warn", state: "needs" },
   { holds: isBuildHeld,                      press: "open",   headline: (s) => heldHeadline("Build ready", s),    tone: "warn", state: "needs" },
   { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok",   state: "working" },
@@ -146,7 +146,7 @@ export const rowOf = (subject: Subject, me: string, now: number): Row => {
     headline: situation.headline(subject, me), headlineTone: situation.tone, press,
     isSpecced: isSpeccedFor(subject), changedSinceSpec: hasChangedSinceSpec(subject),
     landing: memory.landing,
-    question: memory.question, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction,
+    question: memory.question?.text ?? null, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction,
     sessions: memory.sessions, session: currentSession(memory),
     whyNot: {
       spec: stops(specLane.rules, pressed(subject), me).map((rule) => rule.reason),

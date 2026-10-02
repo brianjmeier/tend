@@ -39,10 +39,10 @@ const requiredHeldFor = (value: readonly HeldFor[] | undefined): HeldFor[] => {
 };
 const heldForOf = (land: boolean, value: readonly HeldFor[] | undefined): HeldFor[] => (land ? [] : requiredHeldFor(value));
 
-export const OPTIONS_AT_MOST = 3;
+const QUESTION_OPTIONS_AT_MOST = 3;
 const optionsOf = (value: readonly QuestionOption[] | undefined): QuestionOption[] => {
 	const options = (value ?? []).map((option) => ({ label: option.label.trim(), consequence: option.consequence.trim() }));
-	if (options.length > OPTIONS_AT_MOST) throw new ReportRefused(`offers more than ${OPTIONS_AT_MOST} \`options\``);
+	if (options.length > QUESTION_OPTIONS_AT_MOST) throw new ReportRefused(`offers more than ${QUESTION_OPTIONS_AT_MOST} \`options\``);
 	if (options.some((option) => option.label === "")) throw new ReportRefused("names an option without its `label`");
 	return options;
 };

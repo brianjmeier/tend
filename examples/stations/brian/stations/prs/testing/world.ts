@@ -5,6 +5,8 @@
  * whatever code stands behind the page.
  */
 
+import type { HeldFor } from "../lib/landing-judgment";
+
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted";
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
 export type Tone = "bad" | "warn" | "ok" | "none";
@@ -91,8 +93,7 @@ export type Thread = {
 	isResolved?: boolean;
 };
 
-/** The landing criteria a hold names, as the judgment spells them. */
-export type HeldFor = "reaches-someone" | "bigger-than-ask" | "disagree" | "evidence-thin" | "ci-pending" | "first-time" | "question-open";
+export type { HeldFor };
 
 export type FixState = "running" | "queued" | "failed" | "question" | "stopped" | "unanswered";
 

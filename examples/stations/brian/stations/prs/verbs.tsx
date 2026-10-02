@@ -5,26 +5,7 @@ import { Confirm, controlKey, type Controls, type IconName, menuGroups, type Men
 
 import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { PRESS_LABEL, verbOf } from "./presentation";
-import { isMergedRow, type Press as PressId, type Row } from "./view";
-
-export type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string };
-
-/* Every verb the page and the desk offer, spelled once: the lead reads ⌘K's (`leadOf`), the rest are made here. */
-const MUTE_TITLE = { mine: "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention.", theirs: "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention." };
-export const VERB = {
-	fix: (pr: number): Verb => ({ id: "fix", label: "Fix", icon: "bolt", action: "fix", input: { pr } }),
-	review: (pr: number): Verb => ({ id: "review", label: "Review", icon: "eye", action: "review", input: { pr } }),
-	setDraft: (row: Row): Verb => ({ id: "set-draft", label: row.isDraft ? "Mark ready for review" : "Convert to draft", icon: "git", action: "set-draft", input: { pr: row.number, draft: !row.isDraft } }),
-	mute: (row: Row): Verb => ({ id: "mute", label: "Mute", title: row.isMine ? MUTE_TITLE.mine : MUTE_TITLE.theirs, icon: "bell_off", action: "mute", input: { pr: row.number } }),
-	unmute: (pr: number): Verb => ({ id: "unmute", label: "Unmute", icon: "bell_off", action: "unmute", input: { pr } }),
-	stop: (pr: number): Verb => ({ id: "stop", label: "Stop", icon: "square", action: "stop", input: { pr }, danger: true }),
-	post: (pr: number): Verb => ({ id: "post", label: "Post", icon: "send", action: "post", input: { pr } }),
-	sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
-	discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
-	cancelLand: (pr: number): Verb => ({ id: "cancel-land", label: "Cancel land", title: "Withdraw the land: auto merge goes off on every PR of it not yet merged.", icon: "square", action: "cancel-land", input: { pr }, danger: true }),
-	close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
-	clearLand: (pr: number): Verb => ({ id: "clear-land", label: "Clear", title: "The land ended: its merged PRs and its end leave the page.", icon: "x", action: "clear-land", input: { pr } }),
-};
+import { isMergedRow, VERB, type Press as PressId, type Row, type Verb } from "./view";
 
 /* Push and Post let held work go, so they wear the one glyph: the work is sent. */
 const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { fix: "bolt", review: "eye", answer: "send", post: "send", push: "send", autoMerge: "merge", stop: "square", unmute: "bell_off" };
