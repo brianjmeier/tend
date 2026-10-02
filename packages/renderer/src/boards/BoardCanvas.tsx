@@ -136,6 +136,7 @@ import type {
 import { TAB_DRAG_SLOP_PX } from "./own-window"
 import { nextBoardName, selectorOf, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
+import { useNow } from "../shell/clock"
 import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 import { boardLineDrawing } from "../../../boards/src/board-line-ends"
 import { EndsControl, endsModelOf, LineHeads, setEndsOps, swapEndsOps, toggleDashOps } from "./line-ends"
@@ -1879,6 +1880,7 @@ export function BoardCanvas({
   const [sendWord, setSendWord] = useState<string>()
   const [recipientChoice, setRecipientChoice] = useState<string>()
   const [commentList, setCommentList] = useState(false)
+  const now = useNow()
   /* The drafts the person unticked in the panel: held back from the next
      send — the way to send fewer at once. A new draft always goes. */
   const [heldBack, setHeldBack] = useState<ReadonlySet<string>>(() => new Set())
@@ -3839,6 +3841,7 @@ export function BoardCanvas({
             detail={composerView.detail}
             {...(openComment === undefined ? {} : { comment: openComment.comment })}
             names={commentNames}
+            now={now}
             busy={commentBusy}
             {...(commentError === undefined ? {} : { error: commentError })}
             {...(openComment === undefined ? {} : { unsent: unsentAnswers.current.get(openComment.comment.id) ?? "" })}

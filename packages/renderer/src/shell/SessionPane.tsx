@@ -33,7 +33,7 @@ export type SessionVerbs = {
 /** station · machine · model · age — what the wire carries of h3's crumb
  *  line (repo/branch is not on the snapshot: ledger 23; the age is the
  *  session's, ledger 18 a), in the drawing's spellings (ledger 46). */
-export const crumbOf = (session: TendBoardSession, station: TendBoardStation | undefined, now: number = Date.now()): string =>
+export const crumbOf = (session: TendBoardSession, station: TendBoardStation | undefined, now: number): string =>
   [
     station?.title,
     shortMachine(session.machine),

@@ -188,7 +188,7 @@ const Number_ = ({ number, state }: { readonly number: number; readonly state: B
   </span>
 )
 
-export function CommentComposer({ place, number, label, detail, comment, names, now = Date.now(), busy = false, error, unsent, onUnsent, onAdd, onRewrite, onReply, onDelete, onResolve, onClose }: {
+export function CommentComposer({ place, number, label, detail, comment, names, now, busy, error, unsent, onUnsent, onAdd, onRewrite, onReply, onDelete, onResolve, onClose }: {
   readonly place: ComposerPlace
   /** The comment's number on the board; a new one's is the next. */
   readonly number: number
@@ -199,8 +199,8 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   /** Absent: a new draft is being written. */
   readonly comment?: BoardComment
   readonly names: CommentNames
-  readonly now?: number
-  readonly busy?: boolean
+  readonly now: number
+  readonly busy: boolean
   /** The daemon's sentence, when it refused. */
   readonly error?: string
   /** A thread's answer written earlier and not sent: back in the field. */

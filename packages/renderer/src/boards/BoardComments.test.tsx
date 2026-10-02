@@ -116,7 +116,7 @@ describe("the composer", () => {
     return {
       it,
       props: {
-        names, now: NOW,
+        names, now: NOW, busy: false,
         onAdd: (body: string) => it.added.push(body),
         onRewrite: (body: string) => it.rewritten.push(body),
         onReply: (body: string) => { it.replied.push(body) },
