@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { restedByDaemonIds, reviveRestedByDaemon } from "./boot-revive"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { SessionRecord, StateDocument } from "../state/state-document"
 
 const conversation = (
@@ -55,27 +56,24 @@ describe("the boot revive sweep", () => {
     ])
     expect(restedByDaemonIds(document, "local")).toEqual(["a", "c", "d"])
 
-    const revived: string[] = []
-    const sleeps: number[] = []
-    const result = await reviveRestedByDaemon({
+    const clock = testClock()
+    const revived: Array<{ id: string; at: number }> = []
+    const sweeping = reviveRestedByDaemon({
       document,
       machineId: "local",
       revive: async (id) => {
-        revived.push(id)
+        revived.push({ id, at: clock.now() })
       },
       stopped: () => false,
       concurrency: 2,
       gapMs: 400,
-      sleep: async (ms) => {
-        sleeps.push(ms)
-      },
+      clock,
     })
-    expect(revived).toEqual(["a", "c", "d"])
+    await clock.advance(800)
+    const result = await sweeping
     expect(result).toEqual({ attempted: ["a", "c", "d"], failed: [] })
-    /* The first start is free; every later start waited for its gap. */
-    expect(sleeps.length).toBe(2)
-    for (const ms of sleeps) expect(ms).toBeGreaterThan(0)
-    expect(Math.max(...sleeps)).toBeLessThanOrEqual(800)
+    /* The first start is free; every later start waits for its gap. */
+    expect(revived).toEqual([{ id: "a", at: 0 }, { id: "c", at: 400 }, { id: "d", at: 800 }])
   })
 
   test("a failure is one line and the sweep goes on", async () => {
@@ -91,7 +89,8 @@ describe("the boot revive sweep", () => {
         if (id === "a") throw new Error("pi is gone")
       },
       stopped: () => false,
-      sleep: async () => {},
+      gapMs: 0,
+      clock: testClock(),
       report: (line) => lines.push(line),
     })
     expect(result).toEqual({ attempted: ["a", "b"], failed: ["a"] })
@@ -115,7 +114,8 @@ describe("the boot revive sweep", () => {
       },
       stopped: () => stopping,
       concurrency: 1,
-      sleep: async () => {},
+      gapMs: 0,
+      clock: testClock(),
     })
     expect(revived).toEqual(["a"])
     expect(result.attempted).toEqual(["a"])
@@ -131,7 +131,8 @@ describe("the boot revive sweep", () => {
         calls += 1
       },
       stopped: () => false,
-      sleep: async () => {},
+      gapMs: 0,
+      clock: testClock(),
     })
     expect(calls).toBe(0)
     expect(result).toEqual({ attempted: [], failed: [] })
@@ -154,7 +155,7 @@ describe("the boot revive sweep", () => {
     expect(restedByDaemonIds(document, "local")).toEqual(["local-a", "local-b"])
     expect(restedByDaemonIds(document, "devbox")).toEqual(["remote-a", "remote-b"])
     const local: string[] = []
-    await reviveRestedByDaemon({ document, machineId: "local", revive: async id => { local.push(id) }, stopped: () => false, gapMs: 0 })
+    await reviveRestedByDaemon({ document, machineId: "local", revive: async id => { local.push(id) }, stopped: () => false, gapMs: 0, clock: testClock() })
     expect(local).toEqual(["local-a", "local-b"])
   })
 })
@@ -169,7 +170,7 @@ test("runtime shutdown joins an admitted revive and refuses the remaining sweep"
   const sweep = startBootRevive(runtime, {
     document: documentWith([conversation("a", { restedByDaemon: true }), conversation("b", { restedByDaemon: true })]),
     machineId: "local",
-    concurrency: 1, gapMs: 0,
+    concurrency: 1, gapMs: 0, clock: testClock(),
     revive: async (id) => { seen.push(id); entered.resolve(); await released.promise },
   })
   await entered.promise

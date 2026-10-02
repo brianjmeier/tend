@@ -17,6 +17,7 @@
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { StateDocument } from "../state/state-document"
 import { report as defaultReport } from "../runtime/report"
+import type { OwnerClock } from "../runtime/timers"
 
 export const BOOT_REVIVE_CONCURRENCY = 2
 export const BOOT_REVIVE_GAP_MS = 400
@@ -41,7 +42,7 @@ export const reviveRestedByDaemon = async ({
   stopped,
   concurrency = BOOT_REVIVE_CONCURRENCY,
   gapMs = BOOT_REVIVE_GAP_MS,
-  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  clock,
   report = defaultReport,
 }: {
   readonly document: StateDocument
@@ -52,7 +53,8 @@ export const reviveRestedByDaemon = async ({
   readonly stopped: () => boolean
   readonly concurrency?: number
   readonly gapMs?: number
-  readonly sleep?: (ms: number) => Promise<void>
+  /** Spaces the starts: read for the next start, armed for the gap. */
+  readonly clock: OwnerClock
   readonly report?: (line: string) => void
 }): Promise<{ readonly attempted: string[]; readonly failed: string[] }> => {
   const queue = restedByDaemonIds(document, machineId)
@@ -66,9 +68,10 @@ export const reviveRestedByDaemon = async ({
       if (id === undefined) return
       /* One clock for every lane: starts are at least a gap apart, whichever
          lane takes the next item. */
-      const wait = nextStartAt - Date.now()
-      nextStartAt = Math.max(Date.now(), nextStartAt) + gapMs
-      if (wait > 0) await sleep(wait)
+      const now = clock.now()
+      const wait = nextStartAt - now
+      nextStartAt = Math.max(now, nextStartAt) + gapMs
+      if (wait > 0) await new Promise<void>((resolve) => clock.timers.setTimeout(resolve, wait))
       if (stopped()) return
       attempted.push(id)
       try {

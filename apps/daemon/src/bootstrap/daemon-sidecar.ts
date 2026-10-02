@@ -721,6 +721,7 @@ const boot = bootDaemonWithRollback({
        a child, through a person's own Revive so every owner hears it. A
        stop mid-sweep ends the sweep between items. */
     void startBootRevive(runtime, {
+      clock: { now: realClock.now, timers: realTimers },
       document: writer.current(),
       machineId,
       revive: (id) => sessions.userVerbs().revive(id),

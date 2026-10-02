@@ -591,7 +591,7 @@ describe("the conversation host", () => {
     await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
       revive: id => rebooted.host.revive(id, { program: fakeProgram }),
-      stopped: () => false, concurrency: 1, gapMs: 0,
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock(),
     })
     expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
     expect(runOf(rebooted.writer, active).summary.status).toBe("idle")
@@ -1736,7 +1736,7 @@ describe("the conversation host", () => {
     const swept = await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
       revive: id => rebooted.host.revive(id, { program: fakeProgram }),
-      stopped: () => false, concurrency: 1, gapMs: 0,
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock(),
     })
     expect(swept).toEqual({ attempted: [worker, reviewer], failed: [] })
     expect(recordOf(rebooted.writer, worker)?.alive).toBe(true)
@@ -1760,7 +1760,7 @@ describe("the conversation host", () => {
     await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
       revive: id => rebooted.host.revive(id, { program: fakeProgram }),
-      stopped: () => false, concurrency: 1, gapMs: 0,
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock(),
     })
     expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
     expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
@@ -7088,7 +7088,8 @@ describe("a program switch", () => {
       machineId: "local",
       revive: (session) => rebooted.host.revive(session, { program: b }),
       stopped: () => false,
-      sleep: async () => {},
+      gapMs: 0,
+      clock: testClock(),
     })
     expect(swept).toEqual({ attempted: [id], failed: [] })
     const revived = runOf(rebooted.writer, id)
