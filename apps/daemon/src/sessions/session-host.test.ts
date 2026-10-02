@@ -4225,6 +4225,41 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a conversation spawn's skills reach its custody whole; a skill that does not name itself in its frontmatter is refused", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: Array<Record<string, unknown>> = []
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentProgram: () => ({ id: "pi", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_stationId: string, input: unknown) => {
+        spawns.push(input as Record<string, unknown>)
+        return { id: `conv-${spawns.length}` }
+      },
+    } as never)
+    const user = host.userVerbs()
+    const skill = { name: "day-assistant", source: "---\nname: day-assistant\ndescription: Read first.\n---\nBody.\n" }
+    await user.spawnInto("planner", { displayName: "Assistant", conversation: { skills: [skill] } })
+    expect(spawns[0]?.skills).toEqual([skill])
+    await user.spawnInto("planner", { displayName: "Plain", conversation: {} })
+    expect(spawns[1]).not.toHaveProperty("skills")
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: [{ name: "day-assistant", source: "---\nname: other\ndescription: d\n---\n" }] } }))
+      .rejects.toThrow(/names itself differently/)
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: [{ name: "day-assistant", source: "no frontmatter" }] } }))
+      .rejects.toThrow(/needs name and description frontmatter/)
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: [skill, skill] } }))
+      .rejects.toThrow(/named twice/)
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: [{ ...skill, name: "Day Assistant" }] } }))
+      .rejects.toThrow(/lowercase/)
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: [{ ...skill, extra: true }] as never } }))
+      .rejects.toThrow(/extra/)
+    expect(spawns).toHaveLength(2)
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a conversation spawn that names no model wears the station's default; one that names a model keeps it", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<Record<string, unknown>> = []

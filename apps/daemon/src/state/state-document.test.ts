@@ -1013,6 +1013,10 @@ describe("decodeStateDocument", () => {
     /* The minimal shape is legal: the whole point is that no derived
        executable, argv or environment is part of it. */
     expect(decodeStateDocument(configured({ kind: "configured-agent" })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent" })
+    /* The skills it carries are kept by name; their files live in its state directory. */
+    expect(decodeStateDocument(configured({ kind: "configured-agent", skills: ["day-assistant"] })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
+    expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: "day-assistant" }))).toThrow(/skills must be an array/)
+    expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: [7] }))).toThrow(/skills\[0\]/)
 
     /* A raw key inside the configured shape is refused, and a raw shape
        cannot smuggle the discriminant. */

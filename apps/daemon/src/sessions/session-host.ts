@@ -86,6 +86,7 @@ import type {
   ConversationAnswer,
   ConversationQuestionAnswer,
   ConversationSettingChange,
+  ConversationSkill,
   ConversationSpawnDetails,
   ConversationTranscriptAnswer,
   ConversationTranscriptInput,
@@ -116,6 +117,7 @@ import {
   type ConversationState,
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
+import { validConversationSkills } from "../conversations/conversation-skills"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
@@ -253,6 +255,9 @@ const identityPatchOf =
     }
   }
 
+const conversationDetailsOf = (details: ConversationSpawnDetails): ConversationSpawnDetails =>
+  details.skills === undefined ? details : { ...details, skills: validConversationSkills(details.skills) }
+
 const validateSpawnInput = (input: unknown): SpawnInput => {
   const decoded = decodeTendToolInput(
     "sessions.spawn",
@@ -277,7 +282,7 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
         displayName,
         ...subtitle,
         ...refs,
-        conversation: decoded.conversation as ConversationSpawnDetails,
+        conversation: conversationDetailsOf(decoded.conversation as ConversationSpawnDetails),
         ...link,
         ...parent,
         ...unlisted,
@@ -458,6 +463,7 @@ export type ConversationCustody = {
       prompt?: string
       cwd?: string
       env?: Record<string, string>
+      skills?: readonly ConversationSkill[]
       lifecycleOwner?: { stationId: string }
       /** Runs inside the record commit — the lease's recheck. */
       guard?: () => void
@@ -2149,6 +2155,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(input.conversation.env === undefined
           ? {}
           : { env: input.conversation.env }),
+        ...(input.conversation.skills === undefined
+          ? {}
+          : { skills: input.conversation.skills }),
         ...(choice.model === undefined ? {} : { model: choice.model }),
         ...(choice.effort === undefined ? {} : { thinkingLevel: choice.effort }),
         ...(choice.account === undefined ? {} : { account: choice.account }),

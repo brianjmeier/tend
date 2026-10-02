@@ -7,7 +7,7 @@ function withLaunchFile(agent: AgentProgram, flag: "--skill" | "--extension", na
 		files: { ...agent.files, [name]: text },
 		command: (input) => {
 			const path = input.files?.[name];
-			if (!path) throw new Error(`Launch file ${name} was not prepared for this launch.`);
+			if (!path) throw new Error(`Workers launch file ${name} was not prepared for this launch.`);
 			const command = agent.command(input);
 			return { ...command, args: [...command.args, flag, path] };
 		},

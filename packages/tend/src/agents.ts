@@ -21,7 +21,7 @@
  * speaks or hears lives in `pi-transport.ts`, and nowhere else.
  */
 
-import type { AgentProgram, AgentWear, MachineDeclaration, TranscriptRootsInput } from "./index"
+import type { AgentProgram, AgentWear, LaunchSkills, MachineDeclaration, TranscriptRootsInput } from "./index"
 import { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
 import { speakably } from "./refusals"
 import { piSessionFileOf, piTransport } from "./pi-transport"
@@ -144,11 +144,12 @@ export const pi = (options?: {
     install: PI_INSTALL,
     files,
     transport: piTransport(),
-    command: ({ stateDir, files: prepared, resume }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ stateDir, files: prepared, resume, skills: carried }: Parameters<AgentProgram["command"]>[0]) => {
       const sessionFile = piSessionFileOf(stateDir, resume)
+      const conversationSkills = skillFoldersOf(carried).flatMap(folder => ["--skill", folder])
       if (prepared === undefined) {
         if (selection !== undefined) speakably("Custom Pi guidance needs prepared program files; launch through the station's agent program.")
-        return { executable, args: ["--mode", "rpc", "--session", sessionFile, ...extra] }
+        return { executable, args: ["--mode", "rpc", "--session", sessionFile, ...conversationSkills, ...extra] }
       }
       const skills = Object.keys(files).flatMap(name => {
         const path = prepared[name]
@@ -157,7 +158,7 @@ export const pi = (options?: {
       })
       return {
       executable,
-      args: ["--mode", "rpc", "--session", sessionFile, ...skills, ...extra],
+      args: ["--mode", "rpc", "--session", sessionFile, ...skills, ...conversationSkills, ...extra],
       env: { TEND_PI_GUIDANCE_SUPPLIED: "1" },
       }
     },
@@ -195,6 +196,13 @@ const codexGuidanceOf = (name: string, selection: false | { source: string } | u
 const CLAUDE_EFFORTS: readonly string[] = Object.freeze(["low", "medium", "high", "xhigh", "max"])
 
 const NO_WEAR: AgentWear = Object.freeze({})
+
+/** Each skill's own folder under a launch's skills root. */
+const skillFoldersOf = (skills: LaunchSkills | undefined): readonly string[] =>
+  skills === undefined ? [] : skills.names.map(name => `${skills.root}/skills/${name}`)
+
+/** The folder of skill folders, for a program that reads skills from one. */
+const skillsFolderOf = (skills: LaunchSkills): string => `${skills.root}/skills`
 
 /**
  * Claude Code over `claude -p --input-format stream-json --output-format
@@ -280,7 +288,7 @@ export const claudeCode = (options?: {
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
       ] }),
     } : undefined,
-    command: ({ files: prepared, resume, environment, wear = NO_WEAR }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ files: prepared, resume, environment, wear = NO_WEAR, skills }: Parameters<AgentProgram["command"]>[0]) => {
       const wornModel = wear.model ?? model
       const wornEffort = wear.effort ?? effort
       if (wornEffort !== undefined && !CLAUDE_EFFORTS.includes(wornEffort)) speakably('claudeCode() wears effort "low", "medium", "high", "xhigh" or "max".')
@@ -305,6 +313,8 @@ export const claudeCode = (options?: {
           "--permission-prompt-tool", "stdio",
           ...(bare ? ["--bare"] : []),
           "--append-system-prompt-file", guidance!,
+          /* The skills root is a plugin root as it stands: its skills are the conversation's own. */
+          ...(skills === undefined ? [] : ["--plugin-dir", skills.root]),
           ...(wornModel === undefined ? [] : ["--model", wornModel]),
           ...(permissionMode === undefined ? [] : ["--permission-mode", permissionMode]),
           ...(wornEffort === undefined ? [] : ["--effort", wornEffort]),
@@ -428,6 +438,13 @@ const opencodeInheritedConfig = (raw: string): Record<string, unknown> => {
   return parsed as Record<string, unknown>
 }
 
+/** The inherited `skills` block with the conversation's folder added to its paths. */
+const opencodeSkillsOf = (inherited: unknown, folder: string): Record<string, unknown> => {
+  const block = typeof inherited === "object" && inherited !== null && !Array.isArray(inherited) ? inherited as Record<string, unknown> : {}
+  const paths = Array.isArray(block.paths) ? block.paths.filter((entry): entry is string => typeof entry === "string") : []
+  return { ...block, paths: [...paths, folder] }
+}
+
 /** The configuration this launch hands the program: every inherited key
  *  retained, Tend's guidance appended to the instructions in order, and
  *  only an explicitly supplied model or agent replacing one. The agent is
@@ -438,6 +455,7 @@ const opencodeConfigOf = (
   model: string | undefined,
   agent: string | undefined,
   environment: Readonly<Record<string, string>> | undefined,
+  skills: LaunchSkills | undefined,
 ): string => {
   const raw = environment === undefined ? process.env.OPENCODE_CONFIG_CONTENT : environment.OPENCODE_CONFIG_CONTENT
   const inherited = raw === undefined || raw.trim() === "" ? {} : opencodeInheritedConfig(raw)
@@ -445,6 +463,7 @@ const opencodeConfigOf = (
   const layered: Record<string, unknown> = { ...inherited, instructions: [...existing, guidance] }
   if (model !== undefined) layered.model = model
   if (agent !== undefined) layered.default_agent = agent
+  if (skills !== undefined) layered.skills = opencodeSkillsOf(inherited.skills, skillsFolderOf(skills))
   return JSON.stringify(layered)
 }
 
@@ -517,13 +536,13 @@ export const opencode = (options?: {
       protocol: "opencode-models" as const,
       command: () => ({ executable, args: ["--pure", "models"] }),
     } : undefined,
-    command: ({ files: prepared, environment }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ files: prepared, environment, skills }: Parameters<AgentProgram["command"]>[0]) => {
       const guidance = prepared?.["tend-opencode.md"]
       if (guidance === undefined) speakably("opencode() needs its prepared guidance file; launch it through the station's agent program.")
       return {
         executable,
         args: ["acp", ...extra],
-        env: { OPENCODE_CONFIG_CONTENT: opencodeConfigOf(guidance!, model, agent, environment) },
+        env: { OPENCODE_CONFIG_CONTENT: opencodeConfigOf(guidance!, model, agent, environment, skills) },
       }
     },
   })

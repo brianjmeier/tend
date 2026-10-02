@@ -197,3 +197,22 @@ test("a custom program's efforts are a non-empty list of one-line words, checked
   expect(() => local({ terminal, agents: [custom("deep")] })).toThrow(refusal)
   expect(() => local({ terminal, agents: [custom(["deep\nwide"])] })).toThrow(refusal)
 })
+
+test("a conversation's skills reach each program the way it takes skills, and none when it carries none", () => {
+  const skills = { root: "/state/sess-1/tend-skills", names: ["day-assistant", "notes"] }
+  const piArgs = pi().command({ stateDir: "/state/sess-1", files: { "tend-board.md": "/b", "tend-pairing.md": "/p" }, skills }).args
+  expect(piArgs).toContain("/state/sess-1/tend-skills/skills/day-assistant")
+  expect(piArgs.filter((arg) => arg.startsWith("/state/sess-1/tend-skills")).map((arg) => piArgs[piArgs.indexOf(arg) - 1])).toEqual(["--skill", "--skill"])
+  expect(pi().command({ stateDir: "/state/sess-1" }).args.some((arg) => arg.includes("tend-skills"))).toBe(false)
+
+  const claudeLaunch = { stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: { HOME: "/home/me" } }
+  const claudeArgs = claudeCode().command({ ...claudeLaunch, skills }).args
+  expect(claudeArgs[claudeArgs.indexOf("--plugin-dir") + 1]).toBe("/state/sess-1/tend-skills")
+  expect(claudeCode().command(claudeLaunch).args).not.toContain("--plugin-dir")
+
+  const configOf = (launch: Parameters<AgentProgram["command"]>[0]) => JSON.parse(opencode().command(launch).env!.OPENCODE_CONFIG_CONTENT!) as { skills?: { paths: string[]; urls?: string[] }; instructions: string[] }
+  const inherited = JSON.stringify({ skills: { paths: ["/mine"], urls: ["https://example.com/skills/"] } })
+  const opencodeLaunch = { stateDir: "/s", files: { "tend-opencode.md": "/g" }, environment: { OPENCODE_CONFIG_CONTENT: inherited } }
+  expect(configOf({ ...opencodeLaunch, skills }).skills).toEqual({ paths: ["/mine", "/state/sess-1/tend-skills/skills"], urls: ["https://example.com/skills/"] })
+  expect(configOf(opencodeLaunch).skills).toEqual({ paths: ["/mine"], urls: ["https://example.com/skills/"] })
+})

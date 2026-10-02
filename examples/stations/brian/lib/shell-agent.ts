@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
-import type { AgentProgram } from "tend";
+import type { AgentProgram, LaunchSkills } from "tend";
 import { piSessionFileOf, piTransport } from "tend/agents";
 import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
 import { stateRoot } from "./private-state";
@@ -108,6 +108,10 @@ exec pi "$@" --workflow-profile tend --mode rpc --session "$session"
 ' tend-shell-pi "$session" "$@"
 `;
 
+/** The conversation's own skills, each a `--skill` folder for pi. */
+const skillArgsOf = (skills: LaunchSkills | undefined): string[] =>
+	skills === undefined ? [] : skills.names.flatMap((name) => ["--skill", join(skills.root, "skills", name)]);
+
 /** The agent program for a machine whose pi runs through a dev shell command. */
 export const agentInShell = (command: string): AgentProgram => ({
 	id: "pi",
@@ -116,7 +120,7 @@ export const agentInShell = (command: string): AgentProgram => ({
 	/* The shell runs pi in RPC mode: pi's transport speaks to it. */
 	transport: piTransport(),
 	files: { [MODEL_DISCOVERY_FILE]: LITELLM_MODEL_DISCOVERY_SOURCE },
-	command: ({ stateDir, resume, files, environment }) => {
+	command: ({ stateDir, resume, files, environment, skills }) => {
 		const extension = files?.[MODEL_DISCOVERY_FILE];
 		/* A recorded session pins immutable source bytes. Never launch its old
 		   key-fetching extension even when the authored program has been updated. */
@@ -125,7 +129,7 @@ export const agentInShell = (command: string): AgentProgram => ({
 		}
 		return {
 			executable: "/bin/sh",
-			args: ["-c", shellPiAgentScript(command), "tend-shell-pi", piSessionFileOf(stateDir, resume), extension],
+			args: ["-c", shellPiAgentScript(command), "tend-shell-pi", piSessionFileOf(stateDir, resume), extension, ...skillArgsOf(skills)],
 			env: { TEND_LITELLM_CATALOG_CACHE: join(stateRoot(environment ?? process.env, "workers", "model-catalog"), "catalog.json") },
 		};
 	},

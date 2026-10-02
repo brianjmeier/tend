@@ -51,7 +51,7 @@ type Minted = { sessionId: string; for: string; resources: string[]; operations:
 
 const harness = () => {
   const draws: DayDraw[] = []
-  const spawned: { conversation?: { prompt?: string; cwd?: string; program?: string } }[] = []
+  const spawned: { conversation?: { prompt?: string; cwd?: string; skills?: { name: string; source: string }[] } }[] = []
   const minted: Minted[] = []
   const revoked: { sessionId: string; epoch: string }[] = []
   const requests = requestTestKit({ stations: ["day", "backlog"] })
@@ -60,7 +60,7 @@ const harness = () => {
     draw: async (draw: DayDraw) => { draws.push(draw) },
     manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) },
     sessions: {
-      spawn: async (input: { conversation?: { prompt?: string; cwd?: string } }) => { spawned.push(input); return { id: "s-1" } },
+      spawn: async (input: { conversation?: { prompt?: string; cwd?: string; skills?: { name: string; source: string }[] } }) => { spawned.push(input); return { id: "s-1" } },
       send: async () => {},
       revive: async () => {},
     },
@@ -171,8 +171,8 @@ describe("what the assistant may do", () => {
   test("the assistant starts in the checkout Day's settings name", async () => {
     const { tend, spawned } = harness()
     await dayWith({}, { assistantCheckout: "/Users/brian/dev/tend" }).actions!.openAssistant!.run(tend, {} as never, { ...(props() as object), sessions: [] } as never)
-    expect(spawned[0]!.conversation).toMatchObject({ cwd: "/Users/brian/dev/tend", program: "day-assistant" })
-    expect(dayWith().machine!.agents!.find((program) => program.id === "day-assistant")?.files?.["day-assistant.md"]).toContain("never run a shell command that acts outside Tend")
+    expect(spawned[0]!.conversation).toMatchObject({ cwd: "/Users/brian/dev/tend" })
+    expect(spawned[0]!.conversation!.skills?.[0]?.source).toContain("never run a shell command that acts outside Tend")
   })
 
   test("a station change the assistant staged waits in Needs you on Brian's Allow, Workers' own answer pressed as him", async () => {

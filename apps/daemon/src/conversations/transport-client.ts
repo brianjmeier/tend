@@ -18,7 +18,7 @@
  */
 
 import { Effect } from "effect"
-import type { ChildTransport, ConversationEvent, ConversationRequest, ProbeRequest, PromptDisposition } from "../../../../packages/tend/src/index"
+import type { ChildTransport, ConversationEvent, ConversationRequest, LaunchSkills, ProbeRequest, PromptDisposition } from "../../../../packages/tend/src/index"
 import { reporterOf } from "../runtime/report"
 import { realTimers } from "../runtime/timers"
 import { clockOf, DRAIN_BOUND_MS, drainedExit, ProgramRefusal, spawnChild, type ChildExit, type ChildOptions, type ChildSpawn } from "./child"
@@ -111,6 +111,8 @@ export type TransportClientOptions = ChildOptions & {
    *  it: passed to every `encode` beside the memo, for a program whose
    *  requests name the ids it minted. */
   resume?: unknown
+  /** The skills the launch carries, for a transport that hands them to its program over the wire. */
+  skills?: LaunchSkills
   probeTimeoutMs?: number
   requestTimeoutMs?: number
   memoBoundBytes?: number
@@ -216,7 +218,7 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
     let frames: readonly unknown[]
     /* The memo rides into `encode` as data: the adapter reads what its own
        `decode` learned (a thread id, a running turn) and writes nothing. */
-    try { frames = transport.encode(request, { commandId, memo, ...(options.resume === undefined ? {} : { resume: options.resume }) }) }
+    try { frames = transport.encode(request, { commandId, memo, ...(options.resume === undefined ? {} : { resume: options.resume }), ...(options.skills === undefined ? {} : { skills: options.skills }) }) }
     catch (error) {
       const message = `The agent program's transport could not encode "${kind}": ${error instanceof Error ? error.message : String(error)}`
       report(`[tend] ${message}`, error)

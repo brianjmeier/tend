@@ -88,6 +88,9 @@ export type ConfiguredAgentLaunchRecord = {
   kind: "configured-agent"
   cwd?: string
   env?: Record<string, string>
+  /** The names of the skills the conversation carries; their files live in
+   *  its state directory. */
+  skills?: readonly string[]
 }
 
 /** What a session's `launch` may be: a raw, verbatim launch (terminals and
@@ -1005,11 +1008,16 @@ const decodeLaunchEnv = (
   return env
 }
 
+const decodeLaunchSkills = (value: unknown, where: string): readonly string[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return value.map((name, index) => expectString(name, `${where}[${String(index)}]`))
+}
+
 const decodeLaunch = (value: unknown, where: string): SessionLaunch => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   if (record.kind === "configured-agent") {
-    expectKeys(record, ["kind"], ["cwd", "env"], where)
+    expectKeys(record, ["kind"], ["cwd", "env", "skills"], where)
     return {
       kind: "configured-agent",
       ...(Object.hasOwn(record, "cwd")
@@ -1017,6 +1025,9 @@ const decodeLaunch = (value: unknown, where: string): SessionLaunch => {
         : {}),
       ...(Object.hasOwn(record, "env")
         ? { env: decodeLaunchEnv(record.env, `${where}.env`) }
+        : {}),
+      ...(Object.hasOwn(record, "skills")
+        ? { skills: decodeLaunchSkills(record.skills, `${where}.skills`) }
         : {}),
     }
   }

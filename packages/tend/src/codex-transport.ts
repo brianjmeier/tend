@@ -110,6 +110,7 @@ import type {
   ConversationQuestion,
   ConversationQuestionAnswer,
   ConversationRequest,
+  LaunchSkills,
   ProgramDescription,
   ProgramSetting,
   UsageLimit,
@@ -223,8 +224,8 @@ const RESERVED = Object.freeze({ model: "model", effort: "effort", serviceTier: 
 
 /** The step a request serves, carried in its id: `<commandId>#<step>`. A
  *  configure's id also carries what it set: `<commandId>#configure#<setting>=<value>`. */
-type Step = "initialize" | "config" | "thread" | "describe" | "history" | "prompt" | "steer" | "abort" | "compact" | "respond" | "configure"
-const STEPS: readonly Step[] = ["initialize", "config", "thread", "describe", "history", "prompt", "steer", "abort", "compact", "respond", "configure"]
+type Step = "initialize" | "skills" | "config" | "thread" | "describe" | "history" | "prompt" | "steer" | "abort" | "compact" | "respond" | "configure"
+const STEPS: readonly Step[] = ["initialize", "skills", "config", "thread", "describe", "history", "prompt", "steer", "abort", "compact", "respond", "configure"]
 
 const idOf = (commandId: string, step: Step, setting?: { readonly id: string; readonly value: string }): string =>
   setting === undefined ? `${commandId}#${step}` : `${commandId}#${step}#${setting.id}=${encodeURIComponent(setting.value)}`
@@ -566,7 +567,7 @@ const threadCall = (commandId: string, threadId: string | undefined, facts: Reco
 const NOT_UNDERSTOOD = Object.freeze([-32700, -32601, -32602])
 
 const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] => {
-  const describe = (memo: CodexMemo, commandId: string, resume: unknown): readonly unknown[] => {
+  const describe = (memo: CodexMemo, commandId: string, resume: unknown, skills: LaunchSkills | undefined): readonly unknown[] => {
     const named = codexResumeOf(resume)
     /* With guidance to hand, the thread waits for the configuration read:
        `config/read` with the server's own working directory (".", which it
@@ -582,11 +583,13 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
         call(idOf(commandId, "initialize"), "initialize", { clientInfo: { name: "tend", title: "Tend", version: "0" }, capabilities: {} }),
         notify("initialized"),
       ]),
+      /* The conversation's own skills, as a root Codex reads skills from, before its thread. */
+      ...(memo.threadId !== undefined || skills === undefined ? [] : [call(idOf(commandId, "skills"), "skills/extraRoots/set", { extraRoots: [join(skills.root, "skills")] })]),
       ...(memo.threadId !== undefined ? [] : thread),
       call(idOf(commandId, "describe"), "model/list", {}),
     ]
   }
-  const encode: ChildTransport["encode"] = (request, { commandId, memo: previous, resume }) => {
+  const encode: ChildTransport["encode"] = (request, { commandId, memo: previous, resume, skills }) => {
     const memo = memoOf(previous)
     switch (request.kind) {
       case "prompt": {
@@ -632,12 +635,12 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
             return speakably(`Codex has no setting "${request.setting}".`)
         }
       case "describe":
-        return describe(memo, commandId, resume)
+        return describe(memo, commandId, resume, skills)
       case "history":
         return [call(idOf(commandId, "history"), "thread/read", { threadId: needThread(memo), includeTurns: true })]
       case "probe":
         return request.probe.kind === "describe"
-          ? describe(memo, commandId, resume)
+          ? describe(memo, commandId, resume, skills)
           : speakably("Codex's history read needs a thread, which the describe probe starts; probe describe first.")
     }
   }
@@ -1169,7 +1172,7 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
     ]
     /* A step of a describe refuses the whole describe; a describe waiting
        on this thread is answered too. */
-    if (step === "initialize" || step === "config" || step === "thread") {
+    if (step === "initialize" || step === "skills" || step === "config" || step === "thread") {
       const waiting = memo.describeWaiting
       return { events: [...said, ...(waiting !== undefined && waiting !== commandId ? [{ kind: "refused" as const, commandId: waiting, message }] : [])], memo: { ...memo, describeWaiting: undefined } }
     }
@@ -1177,6 +1180,8 @@ const decodeResponse = (memo: CodexMemo, frame: Record<string, unknown>, options
   }
   const result = isRecord(frame.result) ? frame.result : {}
   switch (step) {
+    case "skills":
+      return nothing(memo)
     case "initialize": {
       const agent = stringOf(result.userAgent)
       return nothing({ ...memo, initialized: true, facts: { ...memo.facts, ...(typeof result.codexHome === "string" ? { codexHome: result.codexHome } : {}), ...(agent === undefined ? {} : { version: agent }) } })

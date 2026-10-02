@@ -80,6 +80,21 @@ test("a machine without nix starts Pi plainly", async () => {
 	} finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test("the dev-shell Pi launch hands pi each of the conversation's skills", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "tend-shell-skills-"));
+	try {
+		await writeFile(join(directory, "pi"), '#!/bin/sh\nprintf "%s\\n" "$@"\n');
+		await chmod(join(directory, "pi"), 0o700);
+		const agent = agentInShell("/usr/bin/env");
+		const extension = join(directory, `${LITELLM_MODEL_DISCOVERY_SHA256}-litellm-models.js`);
+		const skills = { root: join(directory, "tend-skills"), names: ["day-assistant"] };
+		const command = agent.command({ stateDir: directory, files: { "litellm-models.js": extension }, skills } as Parameters<typeof agent.command>[0]);
+		const result = spawnSync(command.executable, command.args, { encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
+		expect(result.status).toBe(0);
+		expect(result.stdout.trim().split("\n")).toEqual(["--extension", extension, "--skill", join(directory, "tend-skills", "skills", "day-assistant"), "--workflow-profile", "tend", "--mode", "rpc", "--session", join(directory, "session.jsonl")]);
+	} finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test("a pinned old Pi extension refuses before a child can launch", () => {
 	const agent = agentInShell("nix develop --command");
 	expect(() => agent.command({ stateDir: "/state/worker", files: { "litellm-models.js": "/prepared/old-litellm-models.js" } } as Parameters<typeof agent.command>[0])).toThrow(/outdated/);

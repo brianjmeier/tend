@@ -1080,6 +1080,59 @@ describe("the conversation host", () => {
     expect(rebooted.host.transcript(id)?.sent).toEqual(["typed"])
   })
 
+  test("a conversation's skills are written into its state, recorded by name, and handed to its program at spawn, at revive and after a program switch", async () => {
+    const { host, writer } = await world()
+    const source = "---\nname: day-assistant\ndescription: Read first.\n---\nYou are the assistant.\n"
+    const handed: { program: string; skills: unknown }[] = []
+    const watching = (program: AgentProgram): AgentProgram => ({
+      ...program,
+      command: (input) => {
+        handed.push({ program: program.id, skills: input.skills })
+        return program.command(input)
+      },
+    })
+    const { id } = await host.spawnInto("workers", { displayName: "Assistant", program: watching(fakeProgram), skills: [{ name: "day-assistant", source }] })
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
+    const first = handed.at(-1)!.skills as { root: string; names: string[] }
+    expect(first.names).toEqual(["day-assistant"])
+    expect(first.root).toBe(join(runOf(writer, id).stateDir!, "tend-skills"))
+    expect(await Bun.file(join(first.root, "skills", "day-assistant", "SKILL.md")).text()).toBe(source)
+    await host.rest(id)
+    await host.revive(id, { program: watching(fakeProgram) })
+    expect(handed.at(-1)).toEqual({ program: fakeProgram.id, skills: first })
+    await host.switchProgram(id, watching({ ...fakeAgent({ executable: process.execPath }), id: "fake-b" }))
+    const switched = handed.at(-1)!
+    expect(switched.program).toBe("fake-b")
+    const moved = switched.skills as { root: string; names: string[] }
+    expect(moved).toEqual({ root: join(runOf(writer, id).stateDir!, "tend-skills"), names: ["day-assistant"] })
+    expect(await Bun.file(join(moved.root, "skills", "day-assistant", "SKILL.md")).text()).toBe(source)
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
+    await host.rest(id)
+  })
+
+  test("a fork carries the source's skills into its own state", async () => {
+    const { host, writer } = await world()
+    const source = "---\nname: notes\ndescription: Read first.\n---\nKeep notes.\n"
+    const { id } = await host.spawnInto("workers", { displayName: "Source", program: fakeProgram, skills: [{ name: "notes", source }] })
+    await settledTurn(host, writer, id, () => host.prompt(id, { recall: null, message: "fork here" }), "You said: fork here")
+    const point = await until(() => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined), "the fork point")
+    const forked = await host.fork(id, point.cursor!, { program: fakeProgram })
+    const forkId = forked.id!
+    expect(recordOf(writer, forkId)?.launch).toEqual({ kind: "configured-agent", skills: ["notes"] })
+    expect(await Bun.file(join(runOf(writer, forkId).stateDir!, "tend-skills", "skills", "notes", "SKILL.md")).text()).toBe(source)
+    await host.rest(forkId)
+    await host.rest(id)
+  })
+
+  test("a conversation that names no skills hands its program none", async () => {
+    const { host, writer } = await world()
+    let handed: unknown = "unset"
+    const { id } = await host.spawnInto("workers", { displayName: "Plain", program: { ...fakeProgram, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
+    expect(handed).toBeUndefined()
+    expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent" })
+    await host.rest(id)
+  })
+
   test("the sent list belongs to the session: a program switch keeps it", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Switcher", program: fakeProgram })

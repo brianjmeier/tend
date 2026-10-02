@@ -665,6 +665,17 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(() => transport.encode({ kind: "probe", probe: { kind: "history" } }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0 })).toThrow(/probe describe first/)
   })
 
+  test("a conversation's skills are a root Codex reads skills from, set before its thread; a refusal refuses the describe", () => {
+    const skills = { root: "/state/sess-1/tend-skills", names: ["day-assistant"] }
+    const fresh = transport.encode({ kind: "probe", probe: { kind: "describe" } }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0, skills }) as { id?: string; method: string; params?: unknown }[]
+    expect(fresh.map(frame => frame.method)).toEqual(["initialize", "initialized", "skills/extraRoots/set", "config/read", "model/list"])
+    expect(fresh[2]).toEqual({ id: "tend-cmd-1#skills", method: "skills/extraRoots/set", params: { extraRoots: ["/state/sess-1/tend-skills/skills"] } })
+    expect(transport.encode({ kind: "describe" }, { commandId: "tend-cmd-3", memo, skills })).toEqual([{ id: "tend-cmd-3#describe", method: "model/list", params: {} }])
+    expect(transport.decode({ id: "tend-cmd-1#skills", result: {} }, CODEX_MEMO0).events).toEqual([])
+    const refused = transport.decode({ id: "tend-cmd-1#skills", error: { code: -32601, message: "Method not found: skills/extraRoots/set" } }, { ...CODEX_MEMO0, describeWaiting: "tend-cmd-1" })
+    expect(refused.events).toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "Method not found: skills/extraRoots/set" }])
+  })
+
   test("explicit launch options ride the thread start and every turn exactly; provider-reported facts never do", () => {
     const launched = codexTransport({ guidance: "g", approvalPolicy: "never", sandbox: "danger-full-access", effort: "high" })
     expect(threadRequestOf(launched)).toEqual({ id: "tend-cmd-1#thread", method: "thread/start", params: { developerInstructions: "g", approvalPolicy: "never", sandbox: "danger-full-access" } })

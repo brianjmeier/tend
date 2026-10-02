@@ -156,6 +156,15 @@ export type AgentLaunchInput = {
    *  that takes them only on its command line. Absent, the program's own
    *  options stand. */
   readonly wear?: AgentWear
+  /** The skills this conversation carries, absent when it carries none:
+   *  `root` is a folder holding each as `skills/<name>/SKILL.md` — the
+   *  Agent Skills layout, and a plugin root as it stands. */
+  readonly skills?: LaunchSkills
+}
+
+export type LaunchSkills = {
+  readonly root: string
+  readonly names: readonly string[]
 }
 
 export type AgentWear = {
@@ -590,7 +599,7 @@ export interface ChildTransport {
    *  memo as `decode` last left it — read here, never written — and
    *  `resume`, the record's last `{kind:"resume"}` exactly as `command`
    *  was handed it. A transport that needs neither ignores them. */
-  encode(request: ConversationRequest, context: { readonly commandId: string; readonly memo?: unknown; readonly resume?: unknown }): readonly unknown[]
+  encode(request: ConversationRequest, context: { readonly commandId: string; readonly memo?: unknown; readonly resume?: unknown; readonly skills?: LaunchSkills }): readonly unknown[]
   /** Turn one frame into zero or more events, carrying the fold forward.
    *  Unknown frames yield `{events: [], memo}`. Pure. The memo is a decode
    *  aid, not a ledger: the daemon bounds its size, resets it at every

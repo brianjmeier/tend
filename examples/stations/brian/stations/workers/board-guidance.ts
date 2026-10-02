@@ -1,6 +1,6 @@
 import type { AgentProgram } from "tend";
 
-import { withSkill } from "./lib/launch-files";
+import { withSkill } from "./launch-files";
 
 export const boardGuidance = `---
 name: board-drawing

@@ -201,7 +201,7 @@ export const pi = (options?) => AgentProgram
 // context file
 machine: local({ terminal: zellij(), agent: pi() })   // agent optional
 // spawn union — a conversation is still a session; no new spawn verb (§4 law)
-sessions.spawn({ displayName, launch: Launch } | { displayName, conversation: { prompt?, cwd?, env? } })
+sessions.spawn({ displayName, launch: Launch } | { displayName, conversation: { prompt?, cwd?, env?, skills? } })
 ```
 
 SessionRecord gains `run: {kind:"terminal"} | {kind:"conversation", program,

@@ -285,8 +285,20 @@ export type ConversationSpawnDetails = {
   prompt?: string
   cwd?: string
   env?: Record<string, string>
+  /** Skills this one conversation carries, on whichever program it runs:
+   *  recorded with it, so a revive, a fork and a program switch keep them,
+   *  and handed to the program the way it takes skills. */
+  skills?: readonly ConversationSkill[]
   model?: AgentModel
   thinkingLevel?: string
+}
+
+/** One skill a conversation carries: a `SKILL.md` — Markdown whose
+ *  frontmatter names it (`name`, equal to `name` here) and says when to use
+ *  it (`description`). */
+export type ConversationSkill = {
+  name: string
+  source: string
 }
 
 /** What a conversation runs on: a program by its catalog id, and — when
