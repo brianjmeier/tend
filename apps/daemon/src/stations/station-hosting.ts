@@ -1,6 +1,6 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
-import type { HandoffStrategy, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
+import type { HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Hosting (§2): a daemon discovering, running, supervising, and
@@ -490,6 +490,10 @@ export type RemoteStationDelegate = {
   }>
   publicationOwnershipForSource?(directoryName: string): { stationId: string; sourceDirectory: string; machineId: string; fingerprint: string; host?: string } | undefined
   retirePublication?(stationId: string): Promise<void>
+  /** Optional only to keep standalone host fixtures source-compatible; the
+   * production coordinator always provides it. What the machines it reaches
+   * host, read across the link (DAY-07). */
+  actionListings?(): Promise<StationActionListing[]>
 }
 
 type ReloadTarget = {
@@ -625,6 +629,8 @@ export type StationHost = {
    *  every running station's actions, an agent its current owner's reachable
    *  ones. */
   actionTools(audience: ActionToolAudience): ActionTool[]
+  /** Every agent-callable action the stations this daemon hosts declare — what it answers a reading daemon's `stations.actions`. */
+  localStationActions(): StationActionListing[]
   /** The owning station's declarative session capability provider. */
   sessionCapabilityGeneration(stationId: string): string | undefined
   runSessionCapabilities(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<readonly import("../../../../packages/tend/src/station-config").SessionCapabilityScope[]>
@@ -1386,11 +1392,20 @@ export const startStationHosting = (options: {
       operation, resource, input: decoded }, runAction)
   }
 
-  const listStationActions = () =>
+  /** What this daemon hosts — the answer it gives a reading daemon too. */
+  const localStationActions = (): StationActionListing[] =>
     writer.current().stations.flatMap((station) => {
       const activation = activationOf(station.id)
       return activation === undefined || activation.ownerSessionId !== undefined ? [] : stationAgentCallableActions(activation.config)
     })
+
+  /** `tend.stations.actions`: this daemon's own, then each reached machine's; a station both list stays this daemon's. */
+  const listStationActions = async (): Promise<StationActionListing[]> => {
+    const here = localStationActions()
+    const remote = await options.remoteStations?.actionListings?.() ?? []
+    const local = new Set(here.map((listing) => listing.station))
+    return [...here, ...remote.filter((listing) => !local.has(listing.station))]
+  }
 
   const actionTools = (audience: ActionToolAudience) => {
     const tools: ActionTool[] = []
@@ -4285,6 +4300,7 @@ export const startStationHosting = (options: {
     },
     views,
     invokeAction,
+    localStationActions,
     drawStation: (stationId, view) => {
       const activation = activationOf(stationId)
       return makeTendHandle({

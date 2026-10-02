@@ -44,7 +44,7 @@ import { startLoopHost } from "./loop-host"
 import { openStationSourceFilesystem, type StationSourceFilesystem } from "./station-source-filesystem"
 import { stationChangeFiles, stationChangeLimits, createStationChangeLog, decodeShippedStationHistory, type StationChangeLog } from "./station-change-log"
 import * as sourceFilesystemModule from "./station-source-filesystem"
-import type { AgentProgram, StationChange, StationChangeAuthor, StationLoadInput } from "../../../../packages/tend/src/index"
+import type { AgentProgram, StationActionListing, StationChange, StationChangeAuthor, StationLoadInput } from "../../../../packages/tend/src/index"
 import {
   createRemoteStationCoordinator,
   type RemoteMachineGateway,
@@ -5127,8 +5127,8 @@ describe("the walking skeleton", () => {
     report: { description: "A worker's report.", input: {}, run() { return {} } }`))
     await host.tick()
     expect(await host.invokeAction("day", "pick", {})).toEqual([
-      { station: "prs", stationTitle: "PRS", action: "close", operation: "actions.prs.close", description: "Close a pull request.", access: "user", delegable: true, confirm: "confirmed" },
-      { station: "prs", stationTitle: "PRS", action: "fix", operation: "actions.prs.fix", title: "Fix", description: "Fix a pull request.", access: "all", delegable: false },
+      { station: "prs", stationTitle: "PRS", action: "close", operation: "actions.prs.close", description: "Close a pull request.", access: "user", delegable: true, confirm: "confirmed", runsOn: "here" },
+      { station: "prs", stationTitle: "PRS", action: "fix", operation: "actions.prs.fix", title: "Fix", description: "Fix a pull request.", access: "all", delegable: false, runsOn: "here" },
     ])
     const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
     const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
@@ -5137,6 +5137,32 @@ describe("the walking skeleton", () => {
     expect(await host.invokeAction("prs", "close", { pr: 7, confirmed: true }, token)).toEqual({ closed: 7 })
     await expect(host.invokeAction("prs", "close", { pr: 8 })).rejects.toThrow("asks for confirmation: a call sets confirmed: true")
     expect(await host.invokeAction("prs", "close", { pr: 8, confirmed: true })).toEqual({ closed: 8 })
+  })
+
+  test("DAY-07: a station's listing adds what the machines this daemon reaches host, each naming its host; one this daemon hosts too stays its own; a daemon's own answer is only its own", async () => {
+    const remote = (station: string): StationActionListing => ({ station, stationTitle: station, action: "fix", operation: `actions.${station}.fix`, description: "Fix it.", access: "all", delegable: false, runsOn: { host: "dev-brian" } })
+    const { stationsRoot, host } = await openWorld({ remoteStations: {
+      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
+      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+      actionListings: async () => [remote("workers"), remote("prs")],
+    } })
+    const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`
+    await writeStationDirectory(stationsRoot, "day", `
+      import { defineStation, local, type Terminal } from "tend"
+      ${terminal}
+      export default defineStation({ id: "day", title: "Day", machine: local({ terminal }), actions: { pick: { description: "List.", input: {}, access: "user", run: (tend) => tend.stations.actions() } } })
+    `)
+    await writeStationDirectory(stationsRoot, "prs", `
+      import { defineStation, local, type Terminal } from "tend"
+      ${terminal}
+      export default defineStation({ id: "prs", title: "PRs", machine: local({ terminal }), actions: { fix: { description: "Fix here.", input: {}, access: "all", run() { return {} } } } })
+    `)
+    await host.tick()
+    const here = { station: "prs", stationTitle: "PRs", action: "fix", operation: "actions.prs.fix", description: "Fix here.", access: "all", delegable: false, runsOn: "here" }
+    expect(await host.invokeAction("day", "pick", {})).toEqual([here, remote("workers")])
+    expect(host.localStationActions()).toEqual([here as StationActionListing])
   })
 
   test("one seam: the person, a granted agent and a double meet the same confirmation, review and record on Close", async () => {
@@ -5239,7 +5265,7 @@ describe("the walking skeleton", () => {
     `)
     await host.tick()
     expect(await host.invokeAction("day", "pick", {})).toEqual([
-      { station: "workers", stationTitle: "Workers", action: "archive", operation: "actions.workers.archive", description: "Archive a worker.", access: "station", delegable: true },
+      { station: "workers", stationTitle: "Workers", action: "archive", operation: "actions.workers.archive", description: "Archive a worker.", access: "station", delegable: true, runsOn: "here" },
     ])
     const own = await sessions.userVerbs().spawnInto("workers", { displayName: "Worker", launch: { executable: "sh" } })
     const foreign = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })

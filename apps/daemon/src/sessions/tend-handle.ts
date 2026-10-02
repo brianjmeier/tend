@@ -258,8 +258,9 @@ export const makeTendHandle = (options: {
   /** `tend.stations.release`: the same reach, letting a hosted station go. */
   releaseStation?: (input: StationReleaseInput, lease: MutationLease) => Promise<void>
   /** `tend.stations.actions`: every running station's agent-callable
-   *  declarations; absent on an owned handle. */
-  listStationActions?: () => StationActionListing[]
+   *  declarations, a reached machine's read across the link; absent on an
+   *  owned handle. */
+  listStationActions?: () => Promise<StationActionListing[]>
   /** `tend.stations.calls`: the journal of calls made to this station's own
    *  actions; absent on an owned handle. */
   readStationCalls?: (input: GrantCallsInput) => Promise<{ calls: StationCallSummary[]; next: string | null }>

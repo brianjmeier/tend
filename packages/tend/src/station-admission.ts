@@ -358,6 +358,7 @@ export const stationAgentCallableActions = (
             ...(action.grantResource === undefined ? {} : { grantResource: action.grantResource }),
             ...(action.confirm === undefined ? {} : { confirm: action.confirm }),
             ...(action.effect === undefined ? {} : { effect: action.effect }),
+            runsOn: "here" as const,
           },
         ]
       : [],

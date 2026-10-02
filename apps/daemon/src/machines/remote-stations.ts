@@ -30,6 +30,8 @@ import {
   type SshProcessRunner,
 } from "./machine-ssh"
 import { MachineUnavailable, PublicationAuthorityBusy, isMachineUnavailable } from "./machine-failures"
+import { decodeStationActions, listingsFromMachine, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
+import type { StationActionListing } from "../../../../packages/tend/src/handle"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "../state/snapshot-merge"
 import {
   openRemoteOwnershipLedger,
@@ -427,6 +429,9 @@ export type RemoteStationCoordinator = {
   machineForStation(stationId: string): string | undefined
   terminalForStation(stationId: string): string | undefined
   machineIds(): string[]
+  /** Every agent-callable action the machines this daemon reaches host, each
+   *  read from its machine (DAY-07); a machine that cannot answer lists none. */
+  actionListings(): Promise<StationActionListing[]>
   withPublicationAuthorityGate<Result>(machineId: string, run: (references: readonly { stationId: string; generation: string }[]) => Promise<Result>): Promise<Result>
   publicationAuthorityReferenceDigest(machineId: string): string
   wrapAttach(machineId: string, command: AttachCommand): AttachCommand
@@ -1452,6 +1457,24 @@ export const createRemoteStationCoordinator = (options: {
     machineForStation: (stationId) => ownership.get(stationId)?.machine.id,
     terminalForStation: (stationId) => {
       return ownership.get(stationId)?.terminalId
+    },
+    actionListings: async () => {
+      const hosts = new Map<string, Map<string, string>>()
+      for (const declaration of ownership.values()) {
+        const owned = hosts.get(declaration.machine.id) ?? new Map<string, string>()
+        owned.set(declaration.stationId, declaration.host)
+        hosts.set(declaration.machine.id, owned)
+      }
+      const read = async ([machineId, owned]: [string, ReadonlyMap<string, string>]): Promise<StationActionListing[]> => {
+        const client = machines.get(machineId)?.supervisor.currentClient()
+        if (client === undefined) return []
+        try {
+          return listingsFromMachine(decodeStationActions(await client.rpc(STATION_ACTIONS_PROCEDURE, {})), owned)
+        } catch {
+          return []
+        }
+      }
+      return (await Promise.all([...hosts].map(read))).flat()
     },
     machineIds: () => {
       const ids = new Set(machines.keys())

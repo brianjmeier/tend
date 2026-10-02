@@ -2543,7 +2543,7 @@ const dayRefinement: DayDrawLike = {
 }
 /* DAY-08: What the assistant may do, in Day's settings (`ui=day-settings`) — what it does today in plain words, then four groups each switched as one, their full lists folded; Workers' replacement verbs always on, a per-item action granted by its station. */
 const reachListing = (station: string, stationTitle: string, action: string, title: string, over: Partial<StationActionListing> = {}): StationActionListing =>
-  ({ station, stationTitle, action, operation: `actions.${station}.${action}`, title, description: title, access: "user", delegable: true, ...over })
+  ({ station, stationTitle, action, operation: `actions.${station}.${action}`, title, description: title, access: "user", delegable: true, runsOn: "here", ...over })
 const REACH_LISTINGS: readonly StationActionListing[] = [
   reachListing("day", "Day", "cut", "Cut a block"), reachListing("day", "Day", "arrange", "Move a block"), reachListing("day", "Day", "park", "Park"), reachListing("day", "Day", "later", "Move to Later"),
   reachListing("day", "Day", "createGoal", "Write a Goal"), reachListing("day", "Day", "standDoubleAnswer", "Stand double answers"), reachListing("day", "Day", "applyReport", "Apply report"),

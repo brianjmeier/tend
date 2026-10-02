@@ -106,7 +106,13 @@ const titleOfListing = (listing: StationActionListing): string => listing.title 
 /* DAY-05 answer 2: an action granted per item is held by nobody until its station offers it; here it says only who grants it. */
 const grantedByOf = (listing: StationActionListing): string => `Granted by ${listing.stationTitle}`
 
+/* DAY-07: Day's grant does not reach another machine yet, so an action there is the assistant's proposal only. A listing without `runsOn` (an older daemon) runs here. */
+const hostOf = (listing: StationActionListing): string | null => typeof listing.runsOn === "object" ? listing.runsOn.host : null
+const elsewhereOf = (host: string): string => `Runs on ${host} — proposals only for now`
+
 const heldOf = (listed: Listed): string => {
+  const host = hostOf(listed.listing)
+  if (host !== null) return elsewhereOf(host)
   if (isReplacementListing(listed)) return ALWAYS
   return listed.listing.grantResource === undefined ? "" : grantedByOf(listed.listing)
 }
@@ -139,10 +145,12 @@ export const drawnReachOf = (listings: readonly StationActionListing[], allowed:
   }
 }
 
-/** A switch refused by an `if`: an operation no station lists, or one its station grants per item. */
+/** A switch refused by an `if`: an operation no station lists, one on another machine, or one its station grants per item. */
 export const allowRefusalOf = (listings: readonly StationActionListing[], operation: string): string => {
   const listing = listings.find((each) => each.operation === operation)
   if (listing === undefined) return `No running station lists ${operation}.`
+  const host = hostOf(listing)
+  if (host !== null) return `${titleOfListing(listing)}: ${elsewhereOf(host).toLowerCase()}.`
   return listing.grantResource === undefined ? "" : `${titleOfListing(listing)}: ${grantedByOf(listing).toLowerCase()}, not here.`
 }
 
@@ -153,7 +161,7 @@ export const allowedAfterAll = (allowed: readonly string[], operations: readonly
 /** The assistant's own reading of what it may call and what it proposes, one line each. */
 export const reachProseOf = (listings: readonly StationActionListing[], allowed: readonly string[], workersId: string): string => {
   const replacements = replacementOperationsOf(workersId)
-  const isCallable = (listing: StationActionListing): boolean => allowed.includes(listing.operation) || replacements.includes(listing.operation)
+  const isCallable = (listing: StationActionListing): boolean => hostOf(listing) === null && (allowed.includes(listing.operation) || replacements.includes(listing.operation))
   const line = (listing: StationActionListing): string => `  ${listing.station} · ${listing.action} · ${clip(oneLine(listing.description), 160)}${listing.confirm === undefined ? "" : ` · asks confirmation (${listing.confirm})`}`
   const callable = listings.filter(isCallable)
   const proposable = listings.filter((listing) => !isCallable(listing) && listing.grantResource === undefined)

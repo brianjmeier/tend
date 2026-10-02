@@ -16,6 +16,8 @@ import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server
 import { StationLoadPendingError } from "../stations/station-load"
 import { decodeShippedStationHistory } from "../stations/station-change-log"
 import { decodePublicationProvision } from "../machines/remote-source-publication-protocol"
+import { STATION_ACTIONS_PROCEDURE } from "../machines/remote-action-listings"
+import type { StationActionListing } from "../../../../packages/tend/src/handle"
 import type { PhoneGateway } from "../phone/phone-gateway"
 import type {
   ActionTool,
@@ -263,6 +265,9 @@ export const buildProcedures = (options: {
   machineFiles?: Pick<MachineFileStore, "upload" | "discard">
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
+  /** What a reading daemon reads across the link for `tend.stations.actions`
+   *  (DAY-07): this daemon's own stations' agent-callable actions. */
+  stationActions?: () => StationActionListing[]
   /** `stations.start` (AG-03): a station's action run as the user's way to
    *  start a session, with the program they picked — a conversation the
    *  action spawns without naming one starts on it. */
@@ -837,6 +842,13 @@ export const buildProcedures = (options: {
       requireUser(execution)
       const body = expectOnly(input, "host.release", ["stationId"])
       await options.releaseMachinePin(expectString(body.stationId, "stationId"))
+    },
+    [STATION_ACTIONS_PROCEDURE]: async (input, execution) => {
+      requireDesktop(execution, "The station action listing")
+      const body = expectRecord(input, STATION_ACTIONS_PROCEDURE)
+      if (Object.keys(body).length > 0) speakably(`${STATION_ACTIONS_PROCEDURE} takes no input.`)
+      if (!options.stationActions) throw new Error("Station action listing is unavailable on this daemon.")
+      return { actions: options.stationActions() }
     },
     "stations.list": async (input, execution) => {
       requireUser(execution)

@@ -20,8 +20,8 @@ import { join, resolve } from "node:path"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
 import { isVerifiedPlatform, UNVERIFIED_PLATFORM } from "../../examples/file-authoring/rooted-read"
 import { closeWorlds, expectOk, installTerminal, openWorld, rpc, TEST_TIMEOUT_MS, until, type WorldPeer } from "./world"
+import { startPeerDaemon, type Owned } from "./peer-daemon"
 
-const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
 const EXAMPLES = resolve(import.meta.dir, "../../examples")
 /** The peer as the world knows it: a canonical id on the wire, an authored alias in the source. */
 const PEER = { machineId: "brian@dev.internal", host: "dev-brian" } as const
@@ -55,34 +55,6 @@ const board = async (socket: string): Promise<any> => {
   } finally { await reader.cancel().catch(() => undefined) }
 }
 
-type Owned = { stop(): Promise<void> }
-/** One owned sidecar daemon process, ready on its socket; stop asserts a clean exit. */
-const startPeerDaemon = async (root: string, socket: string): Promise<Owned> => {
-  const state = join(root, "state"), stations = join(root, "stations"), manifest = join(root, "artifact-manifest")
-  for (const path of [state, stations]) await mkdir(path, { mode: 0o700 })
-  await writeFile(manifest, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
-  const child = Bun.spawn([process.execPath, join(daemonSource, "bootstrap/daemon-sidecar.ts"), "--socket-path", socket, "--state-directory", state,
-    "--stations-directory", stations, "--machine-id", PEER.machineId, "--artifact-manifest-path", manifest], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
-  const output = new Response(child.stdout).text(), errors = new Response(child.stderr).text()
-  let stopped: Promise<void> | undefined
-  const stop = () => stopped ??= (async () => {
-    child.kill("SIGTERM")
-    const exited = await Promise.race([child.exited, Bun.sleep(8000).then(() => undefined)])
-    if (exited === undefined) { child.kill("SIGKILL"); await child.exited }
-    await output
-    expect(exited, await errors).toBe(0)
-  })()
-  for (let attempt = 0; attempt < 400; attempt++) {
-    const response = await fetch("http://tend.local/v1/health", { unix: socket }).catch(() => undefined)
-    await response?.arrayBuffer()
-    if (response?.ok) return { stop }
-    if (child.exitCode !== null) throw new Error(`The peer daemon exited ${child.exitCode}: ${await errors}`)
-    await Bun.sleep(25)
-  }
-  await stop().catch(() => undefined)
-  throw new Error("The peer daemon did not become ready.")
-}
-
 if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip("files-actions remote acceptance: set TEND_ACCEPTANCE=1", () => {})
 } else if (!isVerifiedPlatform()) {
@@ -94,7 +66,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const peerSocket = join(peerRoot, "dev.sock"), peer: WorldPeer = { ...PEER, socketPath: peerSocket }
     let daemon: Owned | undefined
     try {
-      daemon = await startPeerDaemon(peerRoot, peerSocket)
+      daemon = await startPeerDaemon(peerRoot, peerSocket, PEER.machineId)
       const world = await openWorld({ peer })
       /* The files the peer owns: a root configured on the station, under the
          peer's tree, nowhere the world's daemon was told about. */

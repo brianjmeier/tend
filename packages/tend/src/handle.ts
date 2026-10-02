@@ -589,6 +589,9 @@ export type StationActionListing = {
   confirm?: string
   /** Whether it acts outside Tend or deletes something, as its station says; absent = neither. */
   effect?: "outside" | "deletes"
+  /** Where its station runs: on this daemon, or on the machine its station
+   *  declares — `host` as the declaration names it — read across the link. */
+  runsOn: "here" | { host: string }
 }
 
 export type StationLoadInput = {
@@ -701,7 +704,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  running station's agent-callable actions, as declared: what a
      *  station offers the person to pick from when it grants its agents
      *  reach. It grants nothing; each call is still admitted against a
-     *  current grant. A session-owned station is not listed. */
+     *  current grant. A session-owned station is not listed. A reading
+     *  daemon adds the stations each machine it reaches hosts, as that
+     *  machine lists them, `runsOn` naming the host; a machine it cannot
+     *  reach lists nothing this time. */
     actions(): Promise<StationActionListing[]>
     /** Trusted station code only — no wire verb, no agent tool. The daemon
      *  journal of calls made to this station's own actions — the person's

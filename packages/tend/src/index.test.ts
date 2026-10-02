@@ -1044,11 +1044,11 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     })
     const id = config.id
     expect(stationAgentCallableActions(config)).toEqual([
-      { station: id, stationTitle: config.title, action: "close", operation: `actions.${id}.close`, description: "c", access: "user", delegable: true, confirm: "confirmed" },
-      { station: id, stationTitle: config.title, action: "answer", operation: `actions.${id}.answer`, description: "a", access: "user", delegable: true, grantResource: "sessionId" },
-      { station: id, stationTitle: config.title, action: "fix", operation: `actions.${id}.fix`, title: "Fix", description: "f", access: "all", delegable: false },
-      { station: id, stationTitle: config.title, action: "archive", operation: `actions.${id}.archive`, description: "ar", access: "station", delegable: true, effect: "deletes" },
-      { station: id, stationTitle: config.title, action: "file", operation: `actions.${id}.file`, description: "fi", access: "station", delegable: true },
+      { station: id, stationTitle: config.title, action: "close", operation: `actions.${id}.close`, description: "c", access: "user", delegable: true, confirm: "confirmed", runsOn: "here" },
+      { station: id, stationTitle: config.title, action: "answer", operation: `actions.${id}.answer`, description: "a", access: "user", delegable: true, grantResource: "sessionId", runsOn: "here" },
+      { station: id, stationTitle: config.title, action: "fix", operation: `actions.${id}.fix`, title: "Fix", description: "f", access: "all", delegable: false, runsOn: "here" },
+      { station: id, stationTitle: config.title, action: "archive", operation: `actions.${id}.archive`, description: "ar", access: "station", delegable: true, effect: "deletes", runsOn: "here" },
+      { station: id, stationTitle: config.title, action: "file", operation: `actions.${id}.file`, description: "fi", access: "station", delegable: true, runsOn: "here" },
     ])
   })
 })
