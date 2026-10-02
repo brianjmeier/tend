@@ -7767,7 +7767,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Queued mail", program: source }, "first attempt")
-    await host.prompt(id, { message: "ask me first" })
+    await host.prompt(id, { recall: null, message: "ask me first" })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "the held turn")
     await host.deliverMail(id, "mail that waits", "queue")
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
