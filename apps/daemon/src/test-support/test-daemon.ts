@@ -128,6 +128,7 @@ export const bootTestHosting = async (options: {
   const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
   const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
   const sessions = createSessionHost({
+    clock: testClock(),
     ...options.sessions,
     scope: runtime.scope("services"),
     writer,

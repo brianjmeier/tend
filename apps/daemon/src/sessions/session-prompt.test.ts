@@ -6,6 +6,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { ConversationPromptInput } from "../../../../packages/tend/src/index"
 import { createSessionHost, type ConversationCustody } from "./session-host"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -37,7 +38,7 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
   const runtime = createDaemonRuntime()
   cleanup.push(() => runtime.dispose())
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused" })
+  const host = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   host.wireConversations({
     prompt: async (id: string, input: { message: string }) => {
       const refusal = refuse.next

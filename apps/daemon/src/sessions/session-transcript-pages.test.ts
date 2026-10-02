@@ -36,7 +36,7 @@ const world = async () => {
   const state = { ...withItems(initialConversationState(1), rows), revision: 7 }
   const snapshot = state
   const pager = createConversationPager({ incarnation: "test-daemon" })
-  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
+  const host = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
   return { host, state, snapshot, rows, pager, writer, runtime, directory }
 }

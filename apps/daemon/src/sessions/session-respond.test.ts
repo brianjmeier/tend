@@ -7,6 +7,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
 import type { ConversationAnswer } from "../../../../packages/tend/src/index"
 import { createSessionHost, type ConversationCustody } from "./session-host"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -36,7 +37,7 @@ const world = async () => {
       }],
     }],
   }))
-  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused" })
+  const host = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   /* A hand-written custody that keeps what it was handed: the answer the
      wire decoded is what the conversation host would relay. */
   const relayed: Array<{ id: string; requestId: string; answer: ConversationAnswer }> = []

@@ -67,7 +67,7 @@ const world = async (
   /* Port 0: the arm binds an ephemeral port and the status names it. */
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
   let phoneApp
   if (options.phoneApp === true) {
     const dist = join(directory, "dist-mobile")

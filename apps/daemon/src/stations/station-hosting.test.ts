@@ -124,7 +124,7 @@ const openWorld = async (
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const grantStore = grants === true ? await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") }) : undefined
   const grantJournal = grants === true ? await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") }) : undefined
-  const sessions = createSessionHost({ scope: runtime.scope("services"),
+  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"),
     writer,
     socketPath: join(root, "tend.sock"),
     ...(grantStore === undefined ? {} : { grantStore }),
@@ -237,7 +237,7 @@ const openFaultWorld = async () => {
     stateDirectory,
     onPublicationFailure: (error) => publicationFailures.push(error),
   })
-  const realSessions = createSessionHost({ scope: runtime.scope("services"),
+  const realSessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"),
     writer,
     socketPath: join(root, "tend.sock"),
   })
@@ -4117,7 +4117,7 @@ describe("the walking skeleton", () => {
     })
     const machineId = "brian@dev.internal"
     const remoteMachine = merger.machine(machineId, "dev-brian")
-    const realSessions = createSessionHost({ scope: runtime.scope("services"),
+    const realSessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"),
       writer,
       socketPath: join(root, "tend.sock"),
     })
@@ -4714,7 +4714,7 @@ describe("the walking skeleton", () => {
     await mkdir(stationsRoot, { recursive: true })
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const machineId = "brian@dev.internal"
-    const sessions = createSessionHost({ scope: runtime.scope("services"),
+    const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"),
       writer,
       socketPath: join(root, "tend.sock"),
       machineId,

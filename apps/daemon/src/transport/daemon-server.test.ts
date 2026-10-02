@@ -287,7 +287,7 @@ const startSessionDaemon = async (
             return backingWriter.write(update, beforePublish)
           },
         }
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
   sessions.registerAdapter("workers", terminal)
   let observePendingLookup!: () => void
   const pendingLookup = new Promise<void>((resolve) => {
@@ -3415,7 +3415,7 @@ describe("board comments over the wire", () => {
     }))
     const grantStore = await openSessionGrantStore({ path: join(directory, "grants.json") })
     const grantJournal = await openGrantJournal({ path: join(directory, "grant-calls.json") })
-    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     await sessions.verbsFor("workers").mintGrant!({
       sessionId: "sess-plan",
       for: "session",

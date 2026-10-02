@@ -81,7 +81,7 @@ import {
 import { createStreamEnvelopeWriter } from "../../../../packages/protocol/src/stream-envelope"
 import { reporterOf } from "../runtime/report"
 import { withoutDraftCommentsSource } from "../boards/draft-privacy"
-import type { Timers } from "../runtime/timers"
+import type { OwnerClock } from "../runtime/timers"
 
 
 /**
@@ -287,10 +287,7 @@ export const PUBLICATION_BODY_TIMEOUT_MS = 5_000
 
 /** The server's time: timers for its bounds and keepalives, and a
  *  monotonic reading for trace spans (`performance.now` at the root). */
-export type ServerClock = {
-  readonly now: () => number
-  readonly timers: Timers
-}
+export type ServerClock = OwnerClock
 
 export const startDaemonServer = async (options: {
   scope: DaemonScope

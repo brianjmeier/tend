@@ -20,15 +20,18 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
+  ARCHIVE_CLEANUP_RETRY_MS,
   createSessionHost,
   GRANT_REVIEW_TIMEOUT_MS,
   type HostingPort,
+  type SessionHost,
   type StartingAgentIdentity,
 } from "./session-host"
 import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
 import type { StationRecord, RawLaunchSessionRecord, SessionRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import type { Timers } from "../runtime/timers"
+import type { OwnerClock, Timers } from "../runtime/timers"
+import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { makeTendHandle } from "./tend-handle"
 import { openSessionGrantStore } from "./grant-store"
 import { openGrantJournal } from "./grant-journal"
@@ -58,9 +61,9 @@ const fromHere = (reports: { readonly lines: readonly ReportLine[] }) => {
  *  the runtime's services scope and the test socket unless a case says
  *  otherwise; everything else is the case's own. */
 const sessionHost = (
-  options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath">
-    & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath">>,
-) => createSessionHost({ report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", ...options })
+  options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock">
+    & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock">>,
+) => createSessionHost({ report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", clock: testClock(), ...options })
 /** These fixtures archive terminal sessions; the coupled union needs the raw
  *  launch arm named before a conversation run is put on one. */
 const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
@@ -133,7 +136,7 @@ const openWorld = async (
     programAdapterBinDirectory?: string
     inheritedPath?: string
     orphanCleanupCapacity?: number
-    timers?: Timers
+    clock?: OwnerClock
     grants?: boolean
     grantReadWork?: (kind: "visited" | "cloned") => void
   } = {},
@@ -231,7 +234,7 @@ test("a paused admission serializes journal commit with revocation and move", as
 
 describe("a reviewed grant", () => {
   const reviewedWorld = async (review: HostingPort["runGrantReview"], timers?: Timers) => {
-    const world = await openWorld({ grants: true, ...(timers === undefined ? {} : { timers }) })
+    const world = await openWorld({ grants: true, ...(timers === undefined ? {} : { clock: { now: () => 0, timers } }) })
     world.host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), runGrantReview: review }))
     const double = await world.host.verbsFor("workers").spawn({ displayName: "Double", launch: { executable: "sh" } })
     const grant = await world.host.verbsFor("workers").mintGrant!({ sessionId: double.id, for: "session", resources: ["worker"],
@@ -1036,13 +1039,13 @@ describe("spawn", () => {
     const scheduled: Array<{ callback: () => void; delayMs: number }> = []
     const host = sessionHost({
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delayMs) => {
           scheduled.push({ callback, delayMs })
           return callback
         },
         clearTimeout: () => {},
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "silent",
@@ -1083,7 +1086,7 @@ describe("spawn", () => {
     let finishSpawn!: (id: string) => void
     const host = sessionHost({
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback) => {
           scheduled.set(callback, callback)
           return callback
@@ -1091,7 +1094,7 @@ describe("spawn", () => {
         clearTimeout: (handle) => {
           scheduled.delete(handle)
         },
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "late-spawn",
@@ -1161,7 +1164,7 @@ describe("archive's walls", () => {
     let finishKill!: () => void
     const host = sessionHost({
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback) => {
           scheduled.set(callback, callback)
           return callback
@@ -1169,7 +1172,7 @@ describe("archive's walls", () => {
         clearTimeout: (handle) => {
           scheduled.delete(handle)
         },
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "late-kill",
@@ -1379,7 +1382,7 @@ describe("the alive poll", () => {
     const scheduled: Scheduled[] = []
     const host = sessionHost({
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delayMs) => {
           const entry = { callback, delayMs, fired: false, cleared: false }
           scheduled.push(entry)
@@ -1388,7 +1391,7 @@ describe("the alive poll", () => {
         clearTimeout: (handle) => {
           if (handle !== undefined) (handle as Scheduled).cleared = true
         },
-      },
+      } },
     })
     const silent: Terminal = {
       id: "silent",
@@ -2273,7 +2276,8 @@ describe("archive, restore, rename — amendment 01", () => {
      a second failure is recorded, because there is no one left to ask. */
   test("a failed archive cleanup is retried once and then recorded", async () => {
     const world = async () => {
-      const { writer, host, reports } = await openWorld()
+      const clock = testClock()
+      const { writer, host, reports } = await openWorld({ clock })
       const { id } = await host.verbsFor("workers").spawn({
         displayName: "Forget me",
         launch: { executable: "sh" },
@@ -2303,7 +2307,13 @@ describe("archive, restore, rename — amendment 01", () => {
             : entry,
         ),
       }))
-      return { writer, host, id, reports }
+      return { writer, host, id, reports, clock }
+    }
+    const deleteThroughRetry = async (at: { host: SessionHost; id: string; clock: TestClock }) => {
+      const deleting = at.host.userVerbs().delete(at.id)
+      while (at.clock.armed() === 0) await new Promise(resolve => setImmediate(resolve))
+      await at.clock.advance(ARCHIVE_CLEANUP_RETRY_MS)
+      await deleting
     }
 
     const once = await world()
@@ -2315,7 +2325,7 @@ describe("archive, restore, rename — amendment 01", () => {
       },
     } as never)
     const quiet = fromHere(once.reports)
-    await once.host.userVerbs().delete(once.id)
+    await deleteThroughRetry(once)
     expect(attempts).toBe(2)
     expect(quiet.lines).toEqual([])
     await once.writer.close()
@@ -2329,7 +2339,7 @@ describe("archive, restore, rename — amendment 01", () => {
       },
     } as never)
     const errors = fromHere(twice.reports)
-    await twice.host.userVerbs().delete(twice.id)
+    await deleteThroughRetry(twice)
     expect(tries).toBe(2)
     expect(errors.lines).toHaveLength(1)
     expect(String(errors.lines[0]?.[0])).toContain(twice.id)
@@ -2930,13 +2940,13 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const host = sessionHost({
       report: errors.report,
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback) => {
           scheduled.set(callback, callback)
           return callback
         },
         clearTimeout: (handle) => scheduled.delete(handle),
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "late-rejection",
@@ -2996,7 +3006,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     })
     const host = sessionHost({
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delayMs) => {
           scheduled.set(callback, { callback, delayMs })
           return callback
@@ -3004,7 +3014,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         clearTimeout: (handle) => {
           scheduled.delete(handle)
         },
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "late-cleanup",
@@ -3060,13 +3070,13 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     })
     const host = sessionHost({
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delayMs) => {
           scheduled.set(callback, { callback, delayMs })
           return callback
         },
         clearTimeout: (handle) => scheduled.delete(handle),
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "refused-cleanup",
@@ -3178,13 +3188,13 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       const host = sessionHost({
         report: errors.report,
         writer,
-        timers: {
+        clock: { now: () => 0, timers: {
           setTimeout: (callback, delayMs) => {
             scheduled.set(callback, { callback, delayMs })
             return callback
           },
           clearTimeout: (handle) => scheduled.delete(handle),
-        },
+        } },
       })
       host.registerAdapter("workers", {
         id: "refused-revive",
@@ -3549,14 +3559,14 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const host = sessionHost({
       report: errors.report,
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delayMs) => {
           const handle = { callback, delayMs }
           scheduled.set(handle, handle)
           return handle
         },
         clearTimeout: (handle) => scheduled.delete(handle),
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "stop-late-spawn",
@@ -3757,14 +3767,14 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let retired = false
     const host = sessionHost({
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback) => {
           const handle = { callback }
           scheduled.set(handle, handle)
           return handle
         },
         clearTimeout: (handle) => scheduled.delete(handle),
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "stop-settle-race",
@@ -3880,14 +3890,14 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const host = sessionHost({
       report: errors.report,
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delayMs) => {
           const handle = { callback, delayMs }
           scheduled.set(handle, handle)
           return handle
         },
         clearTimeout: (handle) => scheduled.delete(handle),
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "stop-late-revive",
@@ -3972,14 +3982,14 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const host = sessionHost({
       report: errors.report,
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delayMs) => {
           const handle = { callback, delayMs }
           scheduled.set(handle, handle)
           return handle
         },
         clearTimeout: (handle) => scheduled.delete(handle),
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "contract-violating-spawn",
@@ -4054,14 +4064,14 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const host = sessionHost({
       report: errors.report,
       writer,
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delayMs) => {
           const handle = { callback, delayMs }
           scheduled.set(handle, handle)
           return handle
         },
         clearTimeout: (handle) => scheduled.delete(handle),
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "stop-cleanup",
@@ -4787,7 +4797,7 @@ describe("session lifecycle hooks (§6)", () => {
     killedTerminals: string[]
   }
 
-  const lifecycleWorld = async (options: { timers?: Timers } = {}) => {
+  const lifecycleWorld = async (options: { clock?: OwnerClock } = {}) => {
     const world = await openWorld(options)
     const removals: RemovalCall[] = []
     const restores: Array<{
@@ -5017,14 +5027,14 @@ describe("session lifecycle hooks (§6)", () => {
   test("a hook that outruns its sixty seconds refuses the verb", async () => {
     const scheduled: Array<{ callback: () => void; delayMs: number }> = []
     const world = await lifecycleWorld({
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback: () => void, delayMs: number) => {
           const entry = { callback, delayMs }
           scheduled.push(entry)
           return entry
         },
         clearTimeout: () => {},
-      },
+      } },
     })
     const id = await spawnOwned(world, "Hung")
     let entered!: () => void
@@ -5392,7 +5402,7 @@ describe("daemon-owned session polling", () => {
     const scheduled: Array<{ callback: () => void; delay: number; cleared: boolean }> = []
     const host = sessionHost({
       scope: owner.scope("services"), writer, socketPath: "/tmp/poll-owner.sock",
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delay) => {
           const timer = { callback, delay, cleared: false }; scheduled.push(timer); return timer
         },
@@ -5400,7 +5410,7 @@ describe("daemon-owned session polling", () => {
           if (timer) (timer as typeof scheduled[number]).cleared = true
           reenterStop()
         },
-      },
+      } },
     })
     reenterStop = () => { reentrantStop ??= host.stop() }
     const parked = host.mail.await({ session: { id: "worker", until: "gone" } }, { kind: "user" })
@@ -5446,10 +5456,10 @@ describe("daemon-owned session polling", () => {
           return writer.write(update, beforePublish)
         },
       },
-      timers: {
+      clock: { now: () => 0, timers: {
         setTimeout: (callback, delay) => { if (delay === 2_000) poll = callback; return undefined },
         clearTimeout: () => {},
-      },
+      } },
     })
     host.registerAdapter("workers", {
       id: "held",

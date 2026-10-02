@@ -23,6 +23,7 @@ import {
   REQUESTS_SHUTDOWN_MESSAGE,
   type StationRequests,
 } from "./station-requests"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -606,7 +607,7 @@ const writeStation = async (stationsRoot: string, name: string, source: string):
  *  that outlives it. */
 const bootDaemon = async (root: string) => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
+  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
   const host = startTestHosting({
     runtime,
     stationsRoot: join(root, "stations"),

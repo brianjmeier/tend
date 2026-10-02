@@ -23,6 +23,7 @@ import {
   type Terminal,
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const bareStation = (id: string): StationRecord => ({
   id,
@@ -54,7 +55,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   }))
   const grantStore = grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
   const grantJournal = grants ? await openGrantJournal({ path: join(directory, "grant-calls.json") }) : undefined
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
+  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
     ...(grantStore === undefined ? {} : { grantStore }), ...(grantJournal === undefined ? {} : { grantJournal }) })
   sessions.registerAdapter("workers", quietTerminal)
   const reloads: Array<{

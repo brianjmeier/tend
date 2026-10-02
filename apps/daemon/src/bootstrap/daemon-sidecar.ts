@@ -346,6 +346,7 @@ const boot = bootDaemonWithRollback({
     const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
     const agentAccounts = await openAgentAccounts({ stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     const sessions = createSessionHost({
+      clock: { now: realClock.now, timers: realTimers },
       conversationPager,
       grantStore,
       grantJournal,

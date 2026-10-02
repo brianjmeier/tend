@@ -20,7 +20,7 @@ const runtime = createDaemonRuntime()
 try {
   const socketPath = join(root, "tend.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
   sessions.wireHosting(host)

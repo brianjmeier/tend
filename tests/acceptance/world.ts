@@ -97,7 +97,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
 
     const grantStore = await openSessionGrantStore({ path: join(world.stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(world.stateDirectory, "grant-calls.json") })
-    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: world.socketPath,
+    const sessions = createSessionHost({ clock: { now: realClock.now, timers: realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
     const machineFiles = createMachineFileStore({
       scope: runtime.scope("services"),

@@ -7,6 +7,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter } from "../state/state-writer"
 import { startTestHosting } from "../test-support/test-daemon"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -53,7 +54,7 @@ const bootDaemon = async () => {
   await mkdir(join(root, "stations", "courier"), { recursive: true })
   await writeFile(join(root, "stations", "courier", "tend.station.ts"), COURIER)
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
+  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
   const host = startTestHosting({
     runtime,
     stationsRoot: join(root, "stations"),

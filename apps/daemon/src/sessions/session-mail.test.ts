@@ -34,6 +34,7 @@ import { projectSnapshot, withConversationRun, type StationRecord } from "../sta
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import type { Terminal } from "../../../../packages/tend/src/index"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 /**
  * Mail (§5), from the outside: what a send does to the document, what a
@@ -132,7 +133,7 @@ const openWorld = async (): Promise<World> => {
   const host = createSessionHost({ scope: runtime.scope("services"),
     writer,
     socketPath: "/tmp/test-tend-mail.sock",
-    timers,
+    clock: { now: () => 0, timers },
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
@@ -1184,7 +1185,7 @@ describe("the mailbox rides its session's life", () => {
       stations: [bareStation("workers")],
     }))
     const fake = fakeTerminal()
-    const host = createSessionHost({ scope: runtime.scope("services"),
+    const host = createSessionHost({ clock: testClock(), scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend-mail.sock",
     })

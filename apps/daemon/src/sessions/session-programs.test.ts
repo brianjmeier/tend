@@ -7,6 +7,7 @@ import { openStateWriter } from "../state/state-writer"
 import { mapConversationRun } from "../state/state-document"
 import type { AgentProgram, ConversationAgentInfoAnswer } from "../../../../packages/tend/src/index"
 import type { Timers } from "../runtime/timers"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import type { Report } from "../runtime/report"
 import {
@@ -71,7 +72,7 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
       }],
     }],
   }))
-  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", timers: options.timers, report: options.report })
+  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", clock: { now: () => 0, timers: options.timers ?? testClock().timers }, report: options.report })
   return { host, writer, runtime }
 }
 

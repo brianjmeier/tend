@@ -62,7 +62,7 @@ import { MAX_REVIEW_REASON_LENGTH, type GrantCall, type GrantCallReview, type Gr
 import { grantCallPageSize, projectGrantCallPage, stationCallSummaryOf } from "./grant-call-projection"
 import { clampDetail } from "../stations/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../stations/program-preflight"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { OwnerClock } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import {
   sameJsonPaint, toJsonPaint,
@@ -133,7 +133,7 @@ const ALIVE_POLL_CONCURRENCY = 8
 /** How long a failed archive sweep waits before its one retry (ledger 300,
  *  4). The delete has already committed and is waiting on this, so the bound
  *  is short: a busy moment, not an outage. */
-const ARCHIVE_CLEANUP_RETRY_MS = 100
+export const ARCHIVE_CLEANUP_RETRY_MS = 100
 const ADAPTER_CALL_TIMEOUT_MESSAGE =
   "The terminal adapter did not answer within 5 seconds."
 /** §6's bound on one lifecycle hook invocation. A hook that runs longer has
@@ -625,7 +625,8 @@ export const createSessionHost = (options: {
   /** `local` on the user's computer; canonical user@hostname on a remotely
    *  provisioned daemon. The launcher derives and pins it. */
   machineId?: string
-  timers?: Timers
+  /** Stamps, the alive poll and archive-cleanup retries read and arm here. */
+  clock: OwnerClock
   /** Internal lifecycle seams: production uses the finite defaults; tests
    *  lower them to exercise capacity and exhaustion without spawning dozens
    *  of fake processes. */
@@ -648,7 +649,8 @@ export const createSessionHost = (options: {
   }
   const report = reporterOf(options.report)
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
-  const timers = options.timers ?? realTimers
+  const timers = options.clock.timers
+  const stamp = (): string => new Date(options.clock.now()).toISOString()
   let pollingStarted = false
   let drainMail = () => {}
   const startingAgents = new Map<
@@ -718,7 +720,7 @@ export const createSessionHost = (options: {
   })
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
-  const boards = createSessionBoards({ writer, now: () => new Date() })
+  const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()) })
   const boardComments = createBoardComments({ writer })
   const presence = createBoardPresence({ scope, writer, timers })
   let byStation = new Map<string, Terminal>()
@@ -976,7 +978,7 @@ export const createSessionHost = (options: {
     await ensureAgentCapabilities(use.sessionId, use.issuer)
     const journalOr = (): GrantJournal => options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
     const admission = (grant: SessionGrant) => ({ grantId: grant.id, sessionId: use.sessionId,
-      operation: use.operation, resource: use.resource, input: use.input, at: new Date().toISOString() })
+      operation: use.operation, resource: use.resource, input: use.input, at: stamp() })
     const admitReviewed = async (reviewed: SessionGrant): Promise<GrantCall> => {
       const review = await reviewGrantCall(reviewed, use)
       const call = await withGrantTransition(use.sessionId, async () => {
@@ -1011,7 +1013,7 @@ export const createSessionHost = (options: {
   const recordPersonCall = async <T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T> => {
     const journal = options.grantJournal
     if (journal === undefined) return run()
-    const call = await journal.admitPerson({ operation: use.operation, input: use.input, at: new Date().toISOString() })
+    const call = await journal.admitPerson({ operation: use.operation, input: use.input, at: stamp() })
     return finishing(journal, call.id, run)
   }
 
@@ -2227,7 +2229,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             link === undefined
               ? document
               : linkShapeInDocument(document, link, linkCaller, id)
-          const spawnedAt = new Date().toISOString()
+          const spawnedAt = stamp()
           return {
             ...linked,
             stations: linked.stations.map((candidate) =>
@@ -2375,7 +2377,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
               ...candidate,
               sessions: candidate.sessions.map((session) =>
                 session.id === id
-                  ? { ...session, alive: true, terminalSessionId, token, lastActiveAt: new Date().toISOString() }
+                  ? { ...session, alive: true, terminalSessionId, token, lastActiveAt: stamp() }
                   : session,
               ),
             })),

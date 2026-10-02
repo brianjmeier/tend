@@ -72,7 +72,7 @@ export default lifecycleStation({
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
-    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({ clock: { now: realClock.now, timers: realTimers }, scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
     const conversations = createConversationHost({ timers: realTimers, clock: realClock, scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
