@@ -1,25 +1,23 @@
-// checks.ts — the PR monitor and its widget: a PR's checks at its head, read off GitHub and drawn on each of its conversations' boards — on a held PR beside its gates, merge and queue — and the station's tick that refreshes them. Imports facts, memory, store, view, lib/board-widget, lib/github, lib/landing-judgment.
+// checks.ts — the PR monitor: a PR's checks at its head, read off GitHub on the station's own loop with no agent in it, published into the draw with the merge and the queue the store already read — and the old `pr-checks` card it once drew, removed from each conversation's board. Imports facts, memory, store, view, lib/errors, lib/github, lib/text.
 
-import type { BoardReadBoard } from "tend"
+import type { Tend } from "tend"
 
-import { boardWidgets, escapeHtml, UNTIL_THE_STAMP_MOVES, type Widget, type WidgetBoard, type WidgetFailure } from "./lib/board-widget"
+import { messageOf } from "./lib/errors"
 import { checksFrom } from "./lib/github"
-import { HELD_FOR } from "./lib/landing-judgment"
-import { short, type GitHubFacts, type Queue } from "./facts"
-import { CHECKS_SHAPE, HELD_SIZE, PR_BOARD, sessionsOf, type PullRequest } from "./memory"
+import { clip, oneLine } from "./lib/text"
+import type { GitHubFacts } from "./facts"
+import { CHECKS_SHAPE, PR_BOARD, sessionsOf, type PullRequest } from "./memory"
 import type { Store } from "./store"
-import { GATE_LABEL, type Gate, type Row, type Tone } from "./view"
+import type { Checks, ChecksReading, PrReading } from "./view"
 
-/** The checks at one head: how many passed, which failed, how many are still running or were skipped. */
-export type Checks = { head: string; passed: number; failing: string[]; pending: number; skipped: number }
-
-export const SIZE = { w: 260, h: 132 }
-export const SOURCE = "PR checks"
-export const HELD_SOURCE = "PR state"
+export type { Checks } from "./view"
 
 const MINUTE_MS = 60_000
 const WHILE_RUNNING_MS = MINUTE_MS
 const WHILE_ABSENT_MS = 2 * MINUTE_MS
+const UNTIL_THE_STAMP_MOVES = Number.POSITIVE_INFINITY
+const READS_AT_ONCE = 4
+const REASON_CHARS = 160
 
 /** The `gh pr view` fields one read asks for: the head and the checks GitHub rolls up at it, in one answer. */
 export const CHECKS_FIELDS = "headRefOid,statusCheckRollup"
@@ -33,111 +31,15 @@ export const checksOf = (answer: string): Checks => {
 	return { head: parsed.headRefOid, passed: summary.passed, failing: summary.failing, pending: summary.pending, skipped: summary.skipped }
 }
 
-type BoardColor = NonNullable<Extract<BoardReadBoard, { shapes: unknown }>["shapes"][number]["color"]>
-const board = (name: BoardColor) => `var(--tend-board-${name})`
-const TONE_COLOR: Readonly<Record<Tone, string>> = { bad: board("brick"), warn: board("amber"), ok: board("green"), none: board("muted") }
+const UNREAD: ChecksReading = { kind: "unread" }
 
-/** Each kind of check as the card counts it and colours it, in the order the counts and the bar say them. */
-const BUCKETS = [
-	{ count: (checks: Checks) => checks.failing.length, word: "failed", color: TONE_COLOR.bad },
-	{ count: (checks: Checks) => checks.pending, word: "running", color: TONE_COLOR.warn },
-	{ count: (checks: Checks) => checks.passed, word: "passed", color: TONE_COLOR.ok },
-	{ count: (checks: Checks) => checks.skipped, word: "skipped", color: TONE_COLOR.none },
-] as const
+/** A PR's reading: the monitor's checks, the merge and the queue as the store last read them. */
+export const prReadingOf = (gh: GitHubFacts, checks: ChecksReading): PrReading => ({ checks, base: gh.baseRef, hasConflicts: gh.hasConflicts, queue: gh.queue })
 
-type Said = { word: string; tone: Tone }
-
-const verdictOf = (checks: Checks): Said => {
-	if (checks.failing.length > 0) return { word: "red", tone: "bad" }
-	if (checks.pending > 0) return { word: "running", tone: "warn" }
-	if (checks.passed > 0) return { word: "green", tone: "ok" }
-	return { word: "no checks", tone: "none" }
-}
-
-const dot = (tone: Tone) => `<span style="flex:none;width:8px;height:8px;border-radius:50%;background:${TONE_COLOR[tone]}"></span>`
-const mono = (text: string) => `<span style="font-family:ui-monospace,monospace">${escapeHtml(text)}</span>`
-const stateLine = (said: Said) => `<div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px">${dot(said.tone)}${escapeHtml(said.word)}</div>`
-const label = (text: string) => `<div style="font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;opacity:.65">${text}</div>`
-
-const countedOf = (checks: Checks) => BUCKETS.map((bucket) => ({ ...bucket, count: bucket.count(checks) })).filter(({ count }) => count > 0)
-const countsOf = (checks: Checks): string => {
-	const counted = countedOf(checks)
-	return counted.length === 0 ? "nothing reported at this head" : counted.map(({ count, word }) => `${count} ${word}`).join(" · ")
-}
-const barOf = (checks: Checks): string => {
-	const counted = countedOf(checks)
-	const parts = counted.length === 0
-		? `<div style="flex:1;background:${TONE_COLOR.none}"></div>`
-		: counted.map(({ count, color }) => `<div style="flex:${count};background:${color}"></div>`).join("")
-	return `<div style="display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden">${parts}</div>`
-}
-
-/** The card's body: the state word and its dot, the counts, a bar of them, the head. */
-export const renderChecks = (checks: Checks): string => [
-	stateLine(verdictOf(checks)),
-	`<div>${countsOf(checks)}</div>`,
-	barOf(checks),
-	`<div style="opacity:.75;font-family:ui-monospace,monospace">head ${escapeHtml(short(checks.head))}</div>`,
-].join("")
-
-/** What a held PR's card says beside its checks, all of it from the station's own read of the PR and the call on its desk: the gates past CI, the merge and the queue. */
-export type PrState = { number: number; base: string; call: string; heldFor: string[]; gates: Gate[]; hasConflicts: boolean; review: string; queue: Queue }
-export type HeldReading = { checks: Checks; state: PrState }
-
-const REVIEW_WORDS: { holds: (gh: GitHubFacts) => boolean; word: string }[] = [
-	{ holds: (gh) => gh.hasChangesRequested, word: "changes requested" },
-	{ holds: (gh) => gh.isApproved, word: "approved" },
-	{ holds: (gh) => gh.approvalsShort > 0, word: "review required" },
-	{ holds: () => true, word: "no review decision" },
-]
-
-const prStateOf = (pr: PullRequest, row: Row, decision: NonNullable<Row["decision"]>): PrState => ({
-	number: pr.gh.number,
-	base: pr.gh.baseRef,
-	call: decision.eyebrow,
-	heldFor: row.held === null ? [] : row.held.heldFor.map((criterion) => HELD_FOR[criterion]),
-	gates: row.gates.filter((gate) => gate.id !== "ci"),
-	hasConflicts: pr.gh.hasConflicts,
-	review: REVIEW_WORDS.find((entry) => entry.holds(pr.gh))!.word,
-	queue: pr.gh.queue,
-})
-
-const queueSaidOf = (queue: Queue): Said => {
-	if (queue.kind === "queued") return { word: `queued · position ${queue.position}`, tone: "ok" }
-	if (queue.kind === "removed") return { word: `removed · ${queue.reason}`, tone: "bad" }
-	return { word: "not queued", tone: "none" }
-}
-
-const CI_GATE_WORDS: Readonly<Record<Tone, string>> = { bad: "✕ failing", warn: "running", ok: "✓ green", none: "no checks" }
-const isHolding = (gate: Gate) => gate.tone === "bad" || gate.tone === "warn"
-const chip = (gate: Gate) => {
-	const text = escapeHtml(`${GATE_LABEL[gate.id]} · ${gate.facts.join(" · ")}`)
-	return `<span title="${text}" style="box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;padding:2px 8px;border-radius:999px;border:1px solid ${TONE_COLOR[gate.tone]};font-weight:${isHolding(gate) ? 600 : 400}">${dot(gate.tone)}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${text}</span></span>`
-}
-const line = (said: Said) => `<div style="display:flex;align-items:center;gap:6px">${dot(said.tone)}${escapeHtml(said.word)}</div>`
-
-/** The held card's body: the PR and its head with the call on the desk, the gates with the holding ones marked, the checks live with a red check named, the merge and the queue. */
-export const renderHeld = ({ checks, state }: HeldReading): string => {
-	const verdict = verdictOf(checks)
-	const ciGate: Gate = { id: "ci", tone: verdict.tone, facts: [CI_GATE_WORDS[verdict.tone]] }
-	const failingLine = checks.failing.length === 0 ? "" : `<div style="color:${TONE_COLOR.bad};font-weight:600">${escapeHtml(checks.failing.join(", "))} failed</div>`
-	const heldForLine = state.heldFor.length === 0 ? "" : `<div>held for · ${escapeHtml(state.heldFor.join(" · "))}</div>`
-	const conflict: Said = state.hasConflicts ? { word: `conflicts with ${state.base}`, tone: "bad" } : { word: `no conflicts with ${state.base}`, tone: "ok" }
-	return [
-		`<div style="display:flex;justify-content:space-between;gap:12px;opacity:.85">${mono(`#${state.number} · head ${short(checks.head)}`)}<span style="font-weight:600">${escapeHtml(state.call)}</span></div>`,
-		`<div style="display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%">${[ciGate, ...state.gates].map(chip).join("")}</div>`,
-		heldForLine,
-		`<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">`,
-		`<div style="display:flex;flex-direction:column;gap:4px">${label("CI")}${stateLine(verdict)}${failingLine}<div>${countsOf(checks)}</div>${barOf(checks)}</div>`,
-		`<div style="display:flex;flex-direction:column;gap:4px">${label("Merge")}${line(conflict)}${line({ word: state.review, tone: "none" })}${label("Merge queue")}${line(queueSaidOf(state.queue))}</div>`,
-		`</div>`,
-	].join("")
-}
-
-/** Settled checks stand until the head or its CI state moves. GitHub's rollup does not tell running checks from none yet, so an empty reading is asked again too, only slower. */
-const everyMs = (checks: Checks | null): number => {
-	if (checks === null || checks.pending > 0) return WHILE_RUNNING_MS
-	if (checks.passed + checks.failing.length + checks.skipped === 0) return WHILE_ABSENT_MS
+/** Settled checks stand until the head or its CI state moves. GitHub's rollup does not tell running checks from none yet, so an empty reading is asked again too, only slower; a failed read is asked again while running would be. */
+const everyMs = (reading: ChecksReading): number => {
+	if (reading.kind !== "live" || reading.checks.pending > 0) return WHILE_RUNNING_MS
+	if (reading.checks.passed + reading.checks.failing.length + reading.checks.skipped === 0) return WHILE_ABSENT_MS
 	return UNTIL_THE_STAMP_MOVES
 }
 
@@ -151,58 +53,91 @@ const stampOf = (gh: GitHubFacts): string => {
 const conversationsOf = (pr: PullRequest): string[] =>
 	[...new Set(sessionsOf(pr.memory).filter(([, session]) => session.offBoard !== true).map(([, session]) => session.id))]
 
-/** A PR on the page with its row: the row says whether a call waits on Brian, and the gates. */
-export type Subject = { pr: PullRequest; row: Row }
-
-type Face = Omit<Widget<unknown>, "place" | "boardName">
-
-const checksFace = (pr: PullRequest, read: () => Promise<Checks>): Face => ({ size: SIZE, source: SOURCE, stamp: stampOf(pr.gh), read, render: renderChecks, everyMs })
-
-/** A held PR's face: its stamp carries everything the card says off the store's read, so a merge or queue change redraws it. */
-const heldFace = (pr: PullRequest, state: PrState, read: () => Promise<Checks>): Face => {
-	const widget: Omit<Widget<HeldReading>, "place" | "boardName"> = {
-		size: HELD_SIZE,
-		source: HELD_SOURCE,
-		stamp: `${stampOf(pr.gh)}|${JSON.stringify(state)}`,
-		read: async () => ({ checks: await read(), state }),
-		render: renderHeld,
-		everyMs: (reading) => everyMs(reading === null ? null : reading.checks),
+/** `work` over every item, at most `limit` running at once, answering in the items' order. */
+const atMostAtOnce = async <T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> => {
+	const results: R[] = []
+	const queue = items.map((item, index) => ({ item, index }))
+	const lane = async (): Promise<void> => {
+		const next = queue.shift()
+		if (next === undefined) return
+		results[next.index] = await work(next.item)
+		await lane()
 	}
-	return widget
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane))
+	return results
 }
 
-/** One widget per conversation of an open PR, all of them over a single read of its checks per tick: the PR-state card on a PR whose desk holds a call, the checks card on the rest. */
-const widgetsOf = (readChecks: (pr: number) => Promise<string>) => ({ pr, row }: Subject): Widget<unknown>[] => {
-	if (pr.gh.isMerged) return []
-	let reading: Promise<Checks> | null = null
-	const read = () => (reading ??= readChecks(pr.gh.number).then(checksOf))
-	const face = row.decision === null ? checksFace(pr, read) : heldFace(pr, prStateOf(pr, row, row.decision), read)
-	return conversationsOf(pr).map((session) => ({
-		place: { session, board: PR_BOARD, shape: CHECKS_SHAPE },
-		boardName: `Pull request #${pr.gh.number}`,
-		...face,
-	}))
+export type MonitorBoard = Pick<Tend["board"], "patch" | "read">
+/** A conversation whose board the old card could not be taken off, and why. */
+export type MonitorFailure = { session: string; why: string }
+
+type Held = { stamp: string; dueAt: number; reading: ChecksReading; lastGoodAt: number | null }
+
+/**
+ * The station's PR monitor. `tick(now, listed)` reads, a few at once, the checks of each open PR that keeps a conversation on the board when they are due — their interval ran out, or the store's read moved the head or its CI state — and takes the `pr-checks` card an older station drew off each such conversation's `pr` board, once per conversation. `readingsOf(listed)` is every open PR's reading for the draw. A tick while the last is still running does nothing. `readChecks` answers `gh pr view <n> --json headRefOid,statusCheckRollup`.
+ */
+export const prMonitor = (board: MonitorBoard, readChecks: (pr: number) => Promise<string>) => {
+	const held = new Map<number, Held>()
+	const swept = new Set<string>()
+	let running: Promise<MonitorFailure[]> | null = null
+
+	const readOne = async (pr: PullRequest, now: number): Promise<void> => {
+		const { number } = pr.gh
+		const standing = held.get(number)
+		const stamp = stampOf(pr.gh)
+		if (standing !== undefined && standing.stamp === stamp && now < standing.dueAt) return
+		const lastGoodAt = standing === undefined ? null : standing.lastGoodAt
+		try {
+			const checks = checksOf(await readChecks(number))
+			const reading: ChecksReading = { kind: "live", checks, at: now }
+			held.set(number, { stamp, dueAt: now + everyMs(reading), reading, lastGoodAt: now })
+		} catch (error) {
+			const reading: ChecksReading = { kind: "unavailable", why: clip(oneLine(messageOf(error)), REASON_CHARS), at: now, lastGoodAt }
+			held.set(number, { stamp, dueAt: now + everyMs(reading), reading, lastGoodAt })
+		}
+	}
+
+	const sweep = async (session: string): Promise<MonitorFailure | null> => {
+		swept.add(session)
+		try {
+			const answer = await board.read({ session })
+			const page = "boards" in answer ? answer.boards[PR_BOARD] : undefined
+			const shapes = page !== undefined && "shapes" in page ? page.shapes : []
+			if (shapes.some((shape) => shape.id === CHECKS_SHAPE)) await board.patch({ session, board: PR_BOARD, ops: [{ op: "remove", id: CHECKS_SHAPE }] })
+			return null
+		} catch (error) {
+			return { session, why: clip(oneLine(messageOf(error)), REASON_CHARS) }
+		}
+	}
+
+	const run = async (now: number, listed: readonly PullRequest[]): Promise<MonitorFailure[]> => {
+		const watched = listed.filter((pr) => !pr.gh.isMerged && conversationsOf(pr).length > 0)
+		const named = new Set(watched.map((pr) => pr.gh.number))
+		for (const number of held.keys()) if (!named.has(number)) held.delete(number)
+		await atMostAtOnce(watched, READS_AT_ONCE, (pr) => readOne(pr, now))
+		const unswept = [...new Set(watched.flatMap(conversationsOf))].filter((session) => !swept.has(session))
+		const failures = await atMostAtOnce(unswept, READS_AT_ONCE, sweep)
+		return failures.filter((failure) => failure !== null)
+	}
+
+	const tick = (now: number, listed: readonly PullRequest[]): Promise<MonitorFailure[]> => {
+		if (running !== null) return Promise.resolve([])
+		running = run(now, listed).finally(() => {
+			running = null
+		})
+		return running
+	}
+
+	const readingsOf = (listed: readonly PullRequest[]): Record<number, PrReading> =>
+		Object.fromEntries(listed.filter((pr) => !pr.gh.isMerged).map((pr) => [pr.gh.number, prReadingOf(pr.gh, held.get(pr.gh.number)?.reading ?? UNREAD)]))
+
+	return { tick, readingsOf }
 }
 
-/** The station's PR widgets: `tick` with the PRs on the page and their rows places and refreshes one on each conversation they keep. `readChecks` answers `gh pr view <n> --json headRefOid,statusCheckRollup`. */
-export const prChecksWidgets = (board: WidgetBoard, readChecks: (pr: number) => Promise<string>) => {
-	const runner = boardWidgets(board)
-	return { tick: (now: number, subjects: readonly Subject[]) => runner.tick(now, subjects.flatMap(widgetsOf(readChecks))) }
-}
+export type PrMonitor = ReturnType<typeof prMonitor>
 
-export type PrChecksWidgets = ReturnType<typeof prChecksWidgets>
-
-/** The PRs the store lists, each with its row. */
-const subjectsOf = (store: Pick<Store, "listed" | "rows">): Subject[] => {
-	const rows = new Map(store.rows().map((row) => [row.number, row]))
-	return store.listed().flatMap((pr) => {
-		const row = rows.get(pr.gh.number)
-		return row === undefined ? [] : [{ pr, row }]
-	})
-}
-
-/** The station's one tick: the store reads and acts, then the widgets refresh over the PRs it lists. It answers once the store has ticked, so the page need not wait on the widgets; `widgets` settles when they are drawn. */
-export const tickStation = async (store: Pick<Store, "tick" | "listed" | "rows">, checks: PrChecksWidgets, now: number): Promise<{ widgets: Promise<WidgetFailure[]> }> => {
+/** The station's one tick: the store reads and acts, then the monitor reads over the PRs it lists. It answers once the store has ticked, so the page need not wait on the monitor; `monitor` settles when its readings stand. */
+export const tickStation = async (store: Pick<Store, "tick" | "listed">, monitor: PrMonitor, now: number): Promise<{ monitor: Promise<MonitorFailure[]> }> => {
 	await store.tick()
-	return { widgets: checks.tick(now, subjectsOf(store)) }
+	return { monitor: monitor.tick(now, store.listed()) }
 }

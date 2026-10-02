@@ -45,10 +45,8 @@ import type { RetrospectiveDraw } from "../../../examples/stations/brian/station
 import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp, type DrawnNeed as DayNeed, type DrawnNeedGroup as DayNeedGroup, type DrawnNeedStation as DayNeedStation, type DrawnNight as DayNight, type DrawnTonight as DayTonight, type Hop as DayHop } from "../../../examples/stations/brian/stations/day/presentation"
 import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
-import { decisionOf, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
-import { HELD_SOURCE, renderHeld } from "../../../examples/stations/brian/stations/prs/checks"
-import { htmlOf as widgetHtml } from "../../../examples/stations/brian/lib/board-widget"
-import { CHECKS_SHAPE, HELD_SECTION, HELD_SIZE, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
+import { decisionOf, type Checks as PrChecks, type PrReading, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
+import { HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
 import type { StationRender } from "../../../packages/kit/src/station-view"
 import { grepFiles } from "../../../examples/stations/brian/lib/grep-output"
 
@@ -2698,6 +2696,10 @@ const prRow = (over: Partial<Omit<PrRow, "decision">> & Pick<PrRow, "number" | "
   }
   return { ...row, decision: decisionOf(row) }
 }
+/* Each PR's reading as the station's monitor publishes it: the checks read two minutes ago where the PR keeps a conversation, the store's read alone where it keeps none. */
+const PRS_READ_AT = PRS_LANES_NOW - 2 * 60_000
+const liveRead = (number: number, counts: Omit<PrChecks, "head">, over: Partial<Omit<PrReading, "checks">> = {}): PrReading => ({ checks: { kind: "live", at: PRS_READ_AT, checks: { head: `${number}a1b2c3d4e5f6`, ...counts } }, base: "main", hasConflicts: false, queue: { kind: "none" }, ...over })
+const listRead = (over: Partial<Omit<PrReading, "checks">> = {}): PrReading => ({ checks: { kind: "unread" }, base: "main", hasConflicts: false, queue: { kind: "none" }, ...over })
 const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000 })
 const prsLanesDraw: PrsDrawLike = {
   rows: [
@@ -2712,6 +2714,18 @@ const prsLanesDraw: PrsDrawLike = {
     prRow({ number: 5203, title: "chore(ci): split the e2e matrix by product", author: "kaio", isMine: false, plate: "volunteers", headline: "", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 14 }),
     prRow({ number: 5150, title: "fix(pl): bellwether export loses the plaintiff's county", author: "kaio", isMine: false, plate: "later", laterGroup: "with-author", headline: "not asked", whyNot: { fix: ["not yours"], review: ["not asked"] }, waitingHours: 40 }),
   ],
+  readings: {
+    5172: liveRead(5172, { passed: 24, failing: [], pending: 0, skipped: 1 }),
+    5188: liveRead(5188, { passed: 21, failing: [], pending: 19, skipped: 2 }),
+    5166: listRead({ hasConflicts: true }),
+    5201: listRead(),
+    5185: liveRead(5185, { passed: 18, failing: ["unit (bun)", "typecheck"], pending: 0, skipped: 1 }),
+    5190: liveRead(5190, { passed: 12, failing: [], pending: 6, skipped: 0 }),
+    5194: liveRead(5194, { passed: 22, failing: [], pending: 0, skipped: 2 }),
+    5180: listRead({ queue: { kind: "queued", position: 2 } }),
+    5203: listRead(),
+    5150: listRead(),
+  },
   switches: { fixing: "on", reviewing: "on" },
   repository: "example-org/monorepo",
   readAge: 2 * 60_000,
@@ -2735,6 +2749,7 @@ const prsReadyDraw: PrsDrawLike = {
       waitingHours: 0.5,
     }),
   ],
+  readings: { ...prsLanesDraw.readings, 5212: listRead() },
 }
 /* The held review's drawing on its reviewer's board `pr` (held-PR decision desk). */
 const heldSectionShapes = (group: string, shapes: readonly BoardShape[]): BoardShape[] => shapes.map((shape) => ({ ...shape, group }))
@@ -2751,22 +2766,6 @@ const heldComparison = applyOpsLocally(undefined, boardTable({
   board: { revision: 0, shapes: [] },
   origin: { x: 0, y: 380 },
 }).patch.ops)!.shapes
-const heldChecksHtml = widgetHtml(HELD_SOURCE, {
-  isLive: true,
-  body: renderHeld({
-    checks: { head: "5188a1b2c3d4e5f6", passed: 21, failing: [], pending: 19, skipped: 2 },
-    state: {
-      number: 5188,
-      base: "main",
-      call: "Nothing needed · you can step in",
-      heldFor: [],
-      gates: [{ id: "review", tone: "ok", facts: ["approved"] }, { id: "rebase", tone: "ok", facts: ["up to date"] }, { id: "land", tone: "none", facts: ["not queued"] }],
-      hasConflicts: false,
-      review: "approved",
-      queue: { kind: "none" },
-    },
-  }),
-}, Date.parse("2026-10-01T12:04:00Z"))
 const heldReviewBoard: BoardRecord = {
   name: "Pull request #5188",
   revision: 3,
@@ -2795,7 +2794,6 @@ const heldReviewBoard: BoardRecord = {
       { id: "y-fact", kind: "rect", x: 290, y: 590, w: 300, h: 60, text: "caching the role would serve a stale role after a change" },
       { id: "y-a1", kind: "arrow", from: "y-disagree", to: "y-fact" },
     ]),
-    { id: CHECKS_SHAPE, kind: "html", x: 640, y: 0, ...HELD_SIZE, html: heldChecksHtml },
   ],
 }
 const heldReviewer = s2Session("review-5188", "review lane · #5188", "idle", since(26 * 60))

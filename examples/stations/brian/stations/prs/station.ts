@@ -26,7 +26,7 @@ import { settingsOf } from "./lib/prs-settings";
 import { activationOf } from "./lib/lane-session";
 import { githubRunnerOf, tendIoOf, type Activation, type PrsTend } from "./io";
 import { runChecked } from "./lib/managed-command";
-import { CHECKS_FIELDS, prChecksWidgets, tickStation } from "./checks";
+import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
 import type { Mode, Report } from "./memory";
@@ -84,7 +84,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	   (the daemon's sessions as of now): the Io reads the latest, never the
 	   one it was built with, or every session would soon read as departed. */
 	const { current, set } = activationOf<Activation>("PRs");
-	const checks = prChecksWidgets(
+	const monitor = prMonitor(
 		{ patch: (input) => current().tend.board.patch(input), read: (input) => current().tend.board.read(input) },
 		(pr) => runChecked(githubRunnerOf(current().tend), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
 	);
@@ -135,6 +135,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 		const state = standing.read();
 		return {
 			rows: standing.rows(),
+			readings: monitor.readingsOf(standing.listed()),
 			switches: state.switches,
 			repository,
 			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
@@ -186,10 +187,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				await quietly(settleLands(standing, { tend, ctx }));
 				/* What no protocol here reads is refused, not left to hold PRs' room. */
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND, CLEAR_LAND], "Pull Requests"));
-				const { widgets } = await tickStation(standing, checks, Date.now());
+				const { monitor: reading } = await tickStation(standing, monitor, Date.now());
 				await quietly(publish(standing));
-				void widgets.then((failures) => {
-					for (const failure of failures) console.warn(`[prs] the checks widget on session ${failure.place.session} could not be drawn: ${failure.why}`);
+				void reading.then(async (failures) => {
+					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
+					await quietly(tend.draw(drawOf(standing)));
 				});
 				await tend.draw(drawOf(standing));
 			},
@@ -219,17 +221,17 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 			review: {
 				description: "Review this pull request: a reviewer starts on the next tick, or the words reach the reviewer already on it.",
 				input: wordsInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof wordsInput>) => standing.actions.review(input.pr, input.instruction ?? null)),
+				run: pressing((standing, input: InferActionInput<typeof wordsInput>, ctx) => standing.actions.review(input.pr, input.instruction ?? null, ctx.caller.kind)),
 			},
 			send: {
 				description: "Say something to the worker on this pull request; with none, the words wait for the worker to come.",
 				input: textInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof textInput>) => standing.actions.send(input.pr, input.text)),
+				run: pressing((standing, input: InferActionInput<typeof textInput>, ctx) => standing.actions.send(input.pr, input.text, ctx.caller.kind)),
 			},
 			answer: {
-				description: "Answer the worker's question; it resumes with the answer on the next tick.",
+				description: "Answer the worker's question: the worker that asked hears it at once, in your own voice, and resumes.",
 				input: textInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof textInput>) => standing.actions.answer(input.pr, input.text)),
+				run: pressing((standing, input: InferActionInput<typeof textInput>, ctx) => standing.actions.answer(input.pr, input.text, ctx.caller.kind)),
 			},
 			stop: {
 				description: "Stop the worker on this pull request.",

@@ -333,15 +333,31 @@ describe("a fix worker's report", () => {
 		return tend;
 	};
 
-	test("a question files under Needs you with Answer; the answer is sent to the same worker and the row is Working again", async () => {
+	test("a question files under Needs you with Answer; the answer reaches the same worker at once as Brian's own words, and the row is Working again", async () => {
 		const tend = await reported({ pr: 3260, verdict: "needs-brian", questions: ["keep both columns?"] });
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "asks you · keep both columns?", press: "Answer" });
 		expect(started(tend)).toHaveLength(1);
 		await tend.press.answer(3260, "keep both");
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "keep both", from: "user" }]);
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("@brian says: keep both") }]);
+		expect(spoken(tend)).toHaveLength(1);
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
+	});
+
+	test("an agent's answer reaches the worker as the agent's mail, never in Brian's voice", async () => {
+		const tend = await reported({ pr: 3260, verdict: "needs-brian", questions: ["keep both columns?"] });
+		await tend.press.answer(3260, "keep both", "agent");
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "keep both", from: "agent" }]);
+	});
+
+	test("a worker that stops after an answer without reporting quit: the answer told it to go on", async () => {
+		const tend = await reported({ pr: 3260, verdict: "needs-brian", questions: ["keep both columns?"] });
+		await tend.press.answer(3260, "keep both");
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(await tend.remembered(3260)).toMatchObject({ failedAt: expect.any(String) });
 	});
 
 	test("a question filed while the worker is still saying its last words survives the rest that follows: the row keeps asking with Answer, no failure is counted, and the answer reaches the same worker", async () => {
@@ -362,7 +378,7 @@ describe("a fix worker's report", () => {
 		await tend.press.answer(3260, "keep both");
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("@brian says: keep both") }]);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "keep both", from: "user" }]);
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
 	});
 
@@ -415,7 +431,7 @@ describe("a fix worker's report", () => {
 		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend)).toEqual([]);
 		await tend.press.push(3260);
-		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it." }]);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it.", from: "station" }]);
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pushing · the fixer was told", press: null, held: null });
 		await tend.tick();
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pushing · the fixer was told", press: null, held: null });
@@ -1254,7 +1270,7 @@ describe("Reviewing on", () => {
 		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "asks you · is the feature flag meant to ship on?", press: "Answer" });
 		await tend.press.answer(7, "yes, on");
 		await tend.tick();
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("@brian says: yes, on") }]);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "yes, on", from: "user" }]);
 	});
 });
 

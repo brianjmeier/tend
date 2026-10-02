@@ -10,7 +10,8 @@ import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
-import { isOnlyWaiting, rowOf, type Press, type Row } from "../view"
+import { prReadingOf } from "../checks"
+import { isOnlyWaiting, rowOf, type ChecksReading, type Press, type Row } from "../view"
 import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type Plate, type HeldFor, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -168,9 +169,20 @@ export const seenRows = (rows: Row[]): Seen[] => {
 
 export const seen = (world: World): Seen[] => seenRows(rowsOf(world))
 
-/** The draw the page renders, for tests that mount the view. */
+/** The checks the monitor reads off a world's PR at `at`: its CI as GitHub's rollup would count it. */
+const checksReadingOf = (pull: WorldPull, at: number): ChecksReading => {
+  const ci = pull.ci ?? "green"
+  const head = pull.head ?? headOf(pull.number)
+  if (ci === "unknown") return { kind: "unread" }
+  if (ci === "failing") return { kind: "live", at, checks: { head, passed: 1, failing: pull.failingChecks ?? ["test"], pending: 0, skipped: 0 } }
+  if (ci === "running") return { kind: "live", at, checks: { head, passed: 1, failing: [], pending: 1, skipped: 0 } }
+  return { kind: "live", at, checks: { head, passed: 2, failing: [], pending: 0, skipped: 0 } }
+}
+
+/** The draw the page renders, for tests that mount the view: each PR's reading as the monitor would publish it a minute after `now`. */
 export const drawOf = (world: World) => ({
   rows: rowsOf(world),
+  readings: Object.fromEntries(world.prs.filter((pull) => pull.isMerged !== true).map((pull) => [pull.number, prReadingOf(factsOf(pull, world), checksReadingOf(pull, Date.parse(world.now ?? NOW) - 60_000))])),
   switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
   repository: world.repository ?? "acme/repo",
   readAge: 60_000,

@@ -12,7 +12,7 @@ import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { compactIfWorthIt } from "./lib/cold-compaction";
-import { continueSession, sessionOfProvided } from "./lib/lane-session";
+import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
 import type { Io, Settings } from "./lanes";
@@ -134,6 +134,12 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const { sessions } = current().tend;
 				if (session.offBoard === true) await sessions.restore(session.id);
 				await continueSession(sessions, session, body, tags);
+			},
+			relay: async (session, said) => {
+				const { tend, ctx } = current();
+				if (session.offBoard === true) await tend.sessions.restore(session.id);
+				const isAlive = session.offBoard !== true && ctx.sessions.some((entry) => entry.id === session.id && entry.alive);
+				await relaySaid(tend.sessions, { id: session.id, isAlive }, said);
 			},
 			stop: (session) => current().tend.sessions.archive(session.id),
 			abort: (session) => current().tend.sessions.abort(session.id),

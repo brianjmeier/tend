@@ -16,7 +16,7 @@ import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
 import { memoryBoard } from "./memory-board"
-import { prChecksWidgets, tickStation } from "../checks"
+import { prMonitor, tickStation } from "../checks"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
@@ -344,7 +344,15 @@ export const tendOf = async (world: World) => {
         if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
         if (session.offBoard === true) await restoreFromArchive(session)
         if (shelved.has(session.id)) throw new Error(`The session "${session.id}" is archived; mail is only delivered to a session on the board.`)
-        happened.push({ kind: "spoken", session: session.id, words: body })
+        happened.push({ kind: "spoken", session: session.id, words: body, from: "station" })
+        const live = roster.get(session.id)
+        if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })
+      },
+      relay: async (session, said) => {
+        if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
+        if (session.offBoard === true) await restoreFromArchive(session)
+        if (shelved.has(session.id)) throw new Error(`The session "${session.id}" is archived; words reach only a session on the board.`)
+        happened.push({ kind: "spoken", session: session.id, words: said.text, from: said.by })
         const live = roster.get(session.id)
         if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })
       },
@@ -389,13 +397,14 @@ export const tendOf = async (world: World) => {
 
   const boards = memoryBoard()
   let checksReads = 0
-  const checks = prChecksWidgets(boards.board, async (number) => {
+  const monitorFailures: { session: string; why: string }[] = []
+  const monitor = prMonitor(boards.board, async (number) => {
     checksReads += 1
     return checksAnswerOf(pull(number))
   })
   const stationTick = async () => {
-    const { widgets } = await tickStation(store, checks, nowMs)
-    await widgets
+    const reading = await tickStation(store, monitor, nowMs)
+    monitorFailures.push(...await reading.monitor)
   }
 
   const file = (session: string, report: Report) => { mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }]) }
@@ -420,10 +429,16 @@ export const tendOf = async (world: World) => {
       nowMs += MINUTE_MS / 2
       await stationTick()
     },
-    /** The HTML shapes on a conversation's PR board, as the person sees them there. */
-    widgetsOn: (session: string) => boards.shapesOn(session, PR_BOARD).flatMap((shape) => (shape.kind === "html" ? [{ id: shape.id, html: shape.html, w: shape.w, h: shape.h }] : [])),
-    /** The name a conversation's PR board carries. */
-    prBoardNameOf: (session: string) => boards.nameOf(session, PR_BOARD),
+    /** The shapes on a conversation's PR board, as the person sees them there. */
+    prBoardOf: (session: string) => boards.shapesOn(session, PR_BOARD),
+    /** Someone draws these shapes on a conversation's PR board — an older station's card among them. */
+    drawOnPrBoard: (session: string, shapes: Parameters<typeof boards.draw>[2]) => boards.draw(session, PR_BOARD, shapes),
+    /** Every patch a board took from the station, in order. */
+    boardPatches: () => boards.patches,
+    /** The boards the monitor could not clear, and why. */
+    monitorFailures: () => monitorFailures,
+    /** Each open PR's reading, as the station draws it for the desk. */
+    readings: () => monitor.readingsOf(store.listed()),
     /** How many times the checks were read off GitHub. */
     checksReads: () => checksReads,
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
@@ -475,14 +490,14 @@ export const tendOf = async (world: World) => {
       roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...(error === undefined ? {} : { error }) })
     },
     press: {
-      review: (pr: number, words?: string) => store.actions.review(pr, words ?? null),
+      review: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.review(pr, words ?? null, caller),
       fix: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.fix(pr, words ?? null, caller),
       stop: (pr: number) => store.actions.stop(pr),
       post: (pr: number) => store.actions.post(pr),
       discard: (pr: number) => store.actions.discard(pr),
       sendReview: (pr: number) => store.actions.sendReview(pr),
-      talk: (pr: number, words: string) => store.actions.send(pr, words),
-      answer: (pr: number, words: string) => store.actions.answer(pr, words),
+      talk: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.send(pr, words, caller),
+      answer: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.answer(pr, words, caller),
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),

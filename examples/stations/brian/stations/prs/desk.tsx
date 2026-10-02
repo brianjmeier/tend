@@ -1,9 +1,11 @@
-// desk.tsx — a PR's desk: crumb · the row's state word · GitHub ↗ · ⋯; where a call waits on Brian — the worker's question, a held review or fix — the held desk (`held.tsx`); else title · author · the worker's landed word on his own PR · the Next card (or a market PR's lead card) · the gates CI / Review / Rebase / Merge · a kept review · the worker's conversation or the composer whose press is the verb. The view decides; this file is kit pieces over it. Imports presentation, view, verbs, line, intents, held, PrFilters.
+// desk.tsx — a PR's desk: crumb · the row's state word · GitHub ↗ · ⋯, over the desk's resizable row (`regions.tsx`) — the PR conversation's board under its live strip, beside what the PR needs now: where a call waits on Brian — the worker's question, a held review or fix — the call (`held.tsx`); else title · author · the worker's landed word on his own PR · the Next card (or a market PR's lead card) · the gates CI / Review / Rebase / Merge · a kept review — and the worker's conversation or the composer whose press is the verb. The view decides; this file is kit pieces over it. Imports presentation, view, verbs, line, intents, held, regions, strip, PrFilters.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, useIntents, useStationView } from "tend/kit";
+import { type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, type TendBoardSession, useIntents, useStationView } from "tend/kit";
 
-import { HeldDesk, ReviewBody } from "./held";
+import { DecisionRail, ReviewBody } from "./held";
+import { PrRegions, type BoardOwner } from "./regions";
+import { TONE_DOT } from "./strip";
 import type { WorkerCard as WorkerCardOf } from "./lib/worker-delegation";
 import { ageOf, dotClassOf, headlineFactsOf } from "./line";
 import type { LaneName } from "./memory";
@@ -11,17 +13,10 @@ import { asDrawn, projectionOf, rowKey } from "./intents";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { PLATE_LABEL, prAge, prStateWord, stateOf } from "./presentation";
-import { GATE_LABEL, VERB, type Gate, type PrsDraw, type Row, type Tone } from "./view";
+import { GATE_LABEL, VERB, type Decision, type Gate, type PrsDraw, type Row } from "./view";
 import { copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
-
-const TONE_DOT: Readonly<Record<Tone, string>> = {
-	bad: "border-red bg-red",
-	warn: "border-amber bg-amber",
-	ok: "border-green bg-green",
-	none: "border-line-strong bg-transparent",
-};
 
 /* With the switch drawn on the Land gate, the `auto merge on / off` fact is the switch's own state and goes. */
 const AUTO_MERGE_WORD = /^auto merge (on|off)$/;
@@ -182,31 +177,46 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 	const row = asDrawn(intents.rows).find((candidate) => candidate.number === pr);
 	if (draw === null) return null;
 	if (row === undefined) return <EmptyState icon="git">PR #{staged} is not on the board</EmptyState>;
-	const onBoard: ReadonlySet<string> = new Set(station.sessions.map((session) => session.id));
 	const decision = row.pending ? null : row.decision;
-	const desk = (body: ReactNode) => (
+	const isMineHeldFix = row.isMine && row.held?.side === "fix";
+	return (
 		<div data-desk={row.number} aria-busy={Boolean(row.pending) || undefined} className="flex min-h-0 flex-1 flex-col">
 			<DeskCrumb row={row} controls={controls} stage={stage} />
-			{body}
-		</div>
-	);
-	if (decision !== null) {
-		return desk(
-			<HeldDesk
+			<PrRegions
 				row={row}
 				decision={decision}
-				controls={controls}
-				conversation={station.sessions.find((session) => session.id === decision.conversation) ?? null}
+				reading={draw.readings[row.number] ?? null}
+				owner={ownerOf(conversationOf(row, decision), station.sessions)}
 				Conversation={Conversation}
 				Boards={Boards}
 				rememberDesk={rememberDesk}
-				header={<HeldHeader row={row} />}
-				below={row.isMine && row.held?.side === "fix" ? <Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /> : null}
-			/>,
-		);
-	}
-	return desk(<PlainDesk row={row} rows={draw.rows} repository={draw.repository} controls={controls} stage={stage} onBoard={onBoard} words={words} onWords={setWords} Conversation={Conversation} />);
+				name={decision === null ? "Pull request" : "Your call"}
+				side={(seeOnBoard) => decision === null ? (
+					<PlainSide row={row} rows={draw.rows} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} />
+				) : (
+					<>
+						<div className="px-[18px] pt-4"><HeldHeader row={row} /></div>
+						<DecisionRail key={`${row.number}:${decision.question}`} row={row} decision={decision} controls={controls} seeOnBoard={seeOnBoard === null ? null : () => seeOnBoard(decision.section)} />
+						{isMineHeldFix ? <div data-held-below className="px-[18px] pb-4"><Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /></div> : null}
+					</>
+				)}
+				foot={decision === null && !row.pending ? <div className="flex-none px-[18px] pb-4"><FirstMessage row={row} controls={controls} words={words} onWords={setWords} /></div> : null}
+			/>
+		</div>
+	);
 }
+
+/** The conversation the PR's board and arrangement belong to: the asking one where a call waits, else the PR's current worker's. */
+const conversationOf = (row: Row, decision: Decision | null): string | null => {
+	if (decision !== null) return decision.conversation;
+	return row.session === null ? null : row.session.id;
+};
+
+const ownerOf = (conversation: string | null, sessions: readonly TendBoardSession[]): BoardOwner => {
+	if (conversation === null) return { kind: "none" };
+	const session = sessions.find((candidate) => candidate.id === conversation);
+	return session === undefined ? { kind: "gone" } : { kind: "conversation", session };
+};
 
 /** The desk's top line: crumb · the row's state word · Convert to draft · Open beside · ⋯. */
 function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
@@ -232,62 +242,50 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 	);
 }
 
-/** The desk where no call waits on Brian: title · author · the worker's landed word · Next or the lead card · the gates · a kept review · the conversation or the composer. */
-function PlainDesk({ row, rows, repository, controls, stage, onBoard, words, onWords, Conversation }: {
+/** What the desk holds where no call waits on Brian: title · author · the worker's landed word · Next or the lead card · the gates · a kept review. */
+function PlainSide({ row, rows, repository, controls, stage, words, onWords }: {
 	readonly row: Row;
 	readonly rows: readonly Row[];
 	readonly repository: string;
 	readonly controls: Controls;
 	readonly stage: Stage;
-	readonly onBoard: ReadonlySet<string>;
 	readonly words: string;
 	readonly onWords: (words: string) => void;
-	readonly Conversation: DeskProps["Conversation"];
 }) {
 	const lead = row.pending ? null : leadOf(row);
 	const primary = lead !== null && lead.id !== "stop" ? lead : null;
-	const conversation = row.session !== null && onBoard.has(row.session.id) ? row.session.id : null;
 	const stacked = rows.filter((candidate) => candidate.parent === row.number);
 	const sent = () => onWords("");
 	return (
-		<div className="min-h-0 flex-1 overflow-y-auto">
-			<div className="mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]">
-				<h1 className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">
-					<Link href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-[15px] text-faint">#{row.number}</Link>
-					{row.title}
-				</h1>
-				<div className="mt-[6px] flex min-w-0 items-center gap-[6px] whitespace-nowrap text-note text-muted">
-					<span className="text-faint">Author</span>
-					<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />
-					<span>· {ageOf(row)}</span>
-					<span className="min-w-0 truncate font-mono">· <Link href={`https://github.com/${repository}/tree/${row.branch}`} label={`${row.branch} on GitHub`}>{row.branch}</Link> → {row.base}</span>
-					{stacked.length === 0 ? null : (
-						<span>
-							· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<Link href={child.url} label={`#${child.number} on GitHub`} className="font-mono">#{child.number}</Link></span>)} stacked on it
-						</span>
-					)}
-				</div>
-				<StackLinks rows={rows} selected={row} stage={stage} />
-				{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
-				{hoverVerbsOf(row).map((verb) => {
-					const failure = failureOf(controls, row.number)(verb);
-					return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;
-				})}
-				{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
-				{row.isMine && isWorkersWord(row) ? <WorkerCard row={row} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" />} /> : null}
-				{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
-				{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
-				<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
-				<DraftCard row={row} controls={controls} />
-				{conversation === null ? (
-					<FirstMessage row={row} controls={controls} words={words} onWords={onWords} />
-				) : (
-					<div className="mt-[22px] flex min-h-0 flex-1 flex-col">
-						<Conversation key={conversation} sessionId={conversation} />
-					</div>
+		<div className="flex flex-col px-[18px] pb-4 pt-4">
+			<h1 className="m-0 text-pane-title font-semibold leading-[1.35] text-ink">
+				<Link href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-faint">#{row.number}</Link>
+				{row.title}
+			</h1>
+			<div className="mt-[6px] flex min-w-0 flex-wrap items-center gap-[6px] text-note text-muted">
+				<span className="text-faint">Author</span>
+				<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />
+				<span>· {ageOf(row)}</span>
+				<span className="min-w-0 truncate font-mono">· <Link href={`https://github.com/${repository}/tree/${row.branch}`} label={`${row.branch} on GitHub`}>{row.branch}</Link> → {row.base}</span>
+				{stacked.length === 0 ? null : (
+					<span>
+						· {stacked.map((child, index) => <span key={child.number}>{index === 0 ? "" : ", "}<Link href={child.url} label={`#${child.number} on GitHub`} className="font-mono">#{child.number}</Link></span>)} stacked on it
+					</span>
 				)}
-				</>}
 			</div>
+			<StackLinks rows={rows} selected={row} stage={stage} />
+			{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
+			{hoverVerbsOf(row).map((verb) => {
+				const failure = failureOf(controls, row.number)(verb);
+				return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;
+			})}
+			{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
+			{row.isMine && isWorkersWord(row) ? <WorkerCard row={row} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" />} /> : null}
+			{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
+			{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
+			<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
+			<DraftCard row={row} controls={controls} />
+			</>}
 		</div>
 	);
 }

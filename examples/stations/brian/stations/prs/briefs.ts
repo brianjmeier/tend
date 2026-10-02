@@ -2,7 +2,7 @@
 
 import { short, threadsAwaitingAuthor } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
-import { CHECKS_SHAPE, HELD_SECTION, HELD_SIZE, PR_BOARD, type PullRequest, type Review } from "./memory"
+import { HELD_SECTION, PR_BOARD, type PullRequest, type Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
@@ -25,7 +25,7 @@ export const HELD_EXPLANATION = [
   `2. \`${HELD_SECTION.changed}\` What changed — before and after, as a flowchart or at most three short text shapes.`,
   `3. \`${HELD_SECTION.comparison}\` The comparison — the cases, options or findings side by side; mark the one that decides it. Cases against options, or findings against review rounds, is a \`boardTable\`, its cells coloured: \`green\` fixed or passed, \`amber\` open or held, \`brick\` broken or failed, \`muted\` won't fix or outside this PR, \`accent\` changed in this PR. Anything else is a flowchart or \`boardMermaid\`.`,
   `4. \`${HELD_SECTION.why}\` Why it did not land — each \`heldFor\` criterion and the fact behind it; for a question, \`${HELD_SECTION.ask}\` What you are asking — the choices side by side and what each leads to.`,
-  `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\`, \`boardMermaid\` or \`boardTable\`. No HTML shape, no notes beside other shapes. Leave the \`${CHECKS_SHAPE}\` shape alone and draw clear of it: it is the live widget the station keeps — the PR's checks, gates, merge and merge queue while your call waits. It takes up to ${HELD_SIZE.w}×${HELD_SIZE.h} from where it stands, so read its place and keep that whole area free.`,
+  `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\`, \`boardMermaid\` or \`boardTable\`. No HTML shape, no notes beside other shapes. The whole board is yours. The station shows the PR's live state — its checks, gates, merge and merge queue — above the board, so do not draw CI or merge state.`,
 ].join("\n")
 
 const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`ci-pending\` alone tells the person it only waits; anything else asks them to decide.`

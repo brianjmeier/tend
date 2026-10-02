@@ -32,11 +32,9 @@ export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ??
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; readAt?: number }
 
-/** The board every PR conversation holds its drawing and widgets on, and the checks widget's shape on it. */
+/** The board every PR conversation holds its drawing on, and the card an older station drew on it — taken off once. */
 export const PR_BOARD = "pr"
 export const CHECKS_SHAPE = "pr-checks"
-/** The checks widget at its largest: the card a held PR's conversations carry, as wide as a board section. */
-export const HELD_SIZE = { w: 720, h: 228 }
 /** The ids of a hold's four sections on that board — each section's group and its caption's shape; on a question, `ask` stands where `why` does. */
 export const HELD_SECTION = { where: "held-where", changed: "held-changed", comparison: "held-comparison", why: "held-why", ask: "held-ask" } as const
 export type HeldSection = (typeof HELD_SECTION)[keyof typeof HELD_SECTION]

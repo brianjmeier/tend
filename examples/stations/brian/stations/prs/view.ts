@@ -2,7 +2,7 @@
 
 import type { IconName } from "tend/kit"
 
-import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview } from "./facts"
+import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
@@ -425,9 +425,21 @@ export const decisionOf = (row: Undecided): Decision | null => {
   return row.held === null ? null : heldDecision(row, row.held)
 }
 
+/** The checks at one head: how many passed, which failed, how many are still running or were skipped. */
+export type Checks = { head: string; passed: number; failing: string[]; pending: number; skipped: number }
+/** The monitor's last word on a PR's checks: read live at `at`, a read that failed at `at` with the last good moment, or none yet — a PR that keeps no conversation is not read, and its CI is the store's. */
+export type ChecksReading =
+  | { kind: "live"; checks: Checks; at: number }
+  | { kind: "unavailable"; why: string; at: number; lastGoodAt: number | null }
+  | { kind: "unread" }
+/** What the desk's strip says of a PR beside its gates: the monitor's checks, and the merge and the queue off the store's own read. */
+export type PrReading = { checks: ChecksReading; base: string; hasConflicts: boolean; queue: Queue }
+
 /** What the page is drawn from. */
 export type PrsDraw = {
   rows: Row[]
+  /** Each open PR's reading, by its number. */
+  readings: Readonly<Record<number, PrReading>>
   switches: Switches
   repository: string
   /** How old the GitHub read is, in ms; null before the first. */

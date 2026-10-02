@@ -6,11 +6,11 @@ import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import { flatten, pageOf, PLATES } from "./page"
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
 import type { Mode, SwitchName } from "./memory"
-import { GATE_LABEL, type Plate, type Press, type Row, type Tone } from "./view"
+import { GATE_LABEL, type Plate, type PrReading, type Press, type Row, type Tone } from "./view"
 
 export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", landed: "Landed", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
 
-export type PrsDrawLike = { readonly rows: readonly Row[]; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
+export type PrsDrawLike = { readonly rows: readonly Row[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
 
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string"
 

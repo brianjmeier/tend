@@ -184,7 +184,8 @@ export type Seen = {
 export type Happened =
 	| { kind: "started"; pr: number; session: string; checkout: string; goal: string; model?: string; thinkingLevel?: string }
 	| { kind: "cloned"; pr: number }
-	| { kind: "spoken"; session: string; words: string }
+	/** Words that reached a session, and in whose voice: the station's mail, the person's own prompt, an agent's mail. */
+	| { kind: "spoken"; session: string; words: string; from: "station" | "user" | "agent" }
 	| { kind: "woken"; session: string }
 	| { kind: "restored"; session: string }
 	| { kind: "stopped"; session: string }

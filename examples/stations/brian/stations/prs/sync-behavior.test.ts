@@ -43,16 +43,16 @@ test("queued work remains Pending until launch and failed launch restores its pr
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
-    workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, stop: async () => {}, retire: async () => {} },
+    workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
   const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
-  await store.actions.review(1)
+  await store.actions.review(1, null, "user")
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "Pending review", pending: "review" })
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "needsYou", pending: null })
   expect(store.rows()[0]!.actionError).toContain("Host is offline")
   fail = false
-  await store.actions.review(1)
+  await store.actions.review(1, null, "user")
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "reviewing", pending: null, actionError: null })
   await expect(store.actions.setDraft(1, true)).rejects.toThrow("Only your pull requests")
@@ -80,7 +80,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
         started.push(2)
         return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true }
       },
-      send: async () => {}, stop: async () => {}, retire: async () => {},
+      send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {},
     },
   }
   const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null }, { gh: two, memory: EMPTY_MEMORY, parent: null }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
@@ -99,7 +99,7 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
     file: { read: async (path) => path === "prs.json" ? text : null, write: async (path, written) => { onDisk.set(path, written) } },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
-    workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, stop: async () => {}, retire: async () => {} },
+    workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   })
   const store = makeStore(ioOf(JSON.stringify({
     version: 3,

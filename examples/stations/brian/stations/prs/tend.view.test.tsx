@@ -17,6 +17,7 @@
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { useEffect } from "react";
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 
 import { type BoardFocus, sessionKey, TendViewProvider, TimersContext, type RegionStage, type TendViewRuntime } from "tend/kit";
@@ -790,6 +791,27 @@ describe("the desk carries the worker's question and the drafted review", () => 
 		fireEvent.click(within(question).getByRole("button", { name: "Answer and resume" }));
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "answer", input: { pr: 3260, text: "keep both" } }]));
 	});
+
+	test("once answered, the asking conversation stands where it stood — the same one, never mounted afresh at its top", () => {
+		const mounts: string[] = [];
+		function CountedConversation({ sessionId }: { readonly sessionId: string }) {
+			useEffect(() => { mounts.push(sessionId); }, [sessionId]);
+			return <div data-conversation={sessionId} />;
+		}
+		const asking = drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "question", question: "keep both columns?", sessionId: lane.id } } })] });
+		const answered = drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "running", sessionId: lane.id } } })] });
+		const deskWith = (drawn: PrsDraw) => (
+			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>
+				<Desk {...deskProps("3260")} draw={drawn} Conversation={CountedConversation} />
+			</TendViewProvider>
+		);
+		const view = render(deskWith(asking));
+		expect(view.container.querySelector("[data-question]")).not.toBeNull();
+		view.rerender(deskWith(answered));
+		expect(view.container.querySelector("[data-question]")).toBeNull();
+		expect(view.container.querySelector(`[data-conversation="${lane.id}"]`)).not.toBeNull();
+		expect(mounts).toEqual([lane.id]);
+	});
 });
 
 /* ————— the held desk: the board beside a decision rail (held-PR decision desk, 2026-10-01) ————— */
@@ -1071,6 +1093,73 @@ describe("a held self-review and a held fix take the same rail", () => {
 		const { view, rail } = heldDeskOf(drawOf({ now: NOW, repository: "acme/held-question", prs: [mine(3261, { remembered: { session: { id: lane.id, state: "resting" }, fix: { state: "question", question: "Should a stale .env stop a deploy?" } } })] }), "3261");
 		fireEvent.click(within(rail()).getByRole("button", { name: "See it on the board" }));
 		expect(JSON.parse(view.container.querySelector("[data-board]")!.getAttribute("data-focus")!)).toMatchObject({ shape: "held-ask", element: null });
+	});
+});
+
+describe("every PR desk stands on its board, the PR's live strip fixed above it", () => {
+	const READ_AT = new Date(Date.parse(NOW) - 60_000).toISOString().slice(11, 16);
+	const red = (over: Partial<WorldPull> = {}): PrsDraw => drawOf({ now: NOW, repository: "acme/strip", prs: [mine(3300, { ci: "failing", failingChecks: ["unit", "typecheck"], hasConflicts: true, isQueued: true, queuePosition: 2, remembered: { fix: { state: "running", sessionId: lane.id } }, ...over })] });
+	const stripOf = (view: ReturnType<typeof render>) => view.container.querySelector("[data-pr-strip]") as HTMLElement;
+	const itemOf = (strip: HTMLElement, id: string) => strip.querySelector(`[data-strip-item="${id}"]`) as HTMLElement;
+	const regionOf = (view: ReturnType<typeof render>, key: string) => view.container.querySelector(`[data-region="${key}"]`) as HTMLElement;
+
+	test("a PR with no call stands on its worker's board under the strip, beside its facts and the conversation", () => {
+		const { view } = heldDeskOf(red(), "3300");
+		expect(view.container.querySelector("[data-decision]")).toBeNull();
+		const board = regionOf(view, "board");
+		expect(board.querySelector("[data-pr-strip]")?.getAttribute("data-pr-strip")).toBe("3300");
+		expect(board.querySelector("[data-board]")?.getAttribute("data-board")).toBe(lane.id);
+		expect(board.querySelector("[data-board]")?.getAttribute("data-board-id")).toBe("pr");
+		expect(board.querySelector("[data-pr-strip] [data-board]")).toBeNull();
+		const side = regionOf(view, "chat");
+		expect(side.querySelector("[data-next]")).not.toBeNull();
+		expect(side.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
+		expect(view.getByRole("complementary", { name: "Pull request and conversation" })).toBeDefined();
+		expect(view.getAllByRole("separator").map((divider) => divider.getAttribute("aria-label"))).toEqual(["Resize Board"]);
+	});
+
+	test("the strip says the PR's head, CI as the monitor read it with the red checks named, the gates, the merge and the queue, and when the checks were read", () => {
+		const { view } = heldDeskOf(red(), "3300");
+		const strip = stripOf(view);
+		expect(strip.textContent).toContain("#3300 · head 3300");
+		expect(itemOf(strip, "ci").textContent).toBe("CI · red · unit, typecheck failed · 2 failed · 1 passed");
+		expect(itemOf(strip, "ci").getAttribute("data-tone")).toBe("bad");
+		expect(itemOf(strip, "ci").className).toContain("font-semibold");
+		for (const gate of ["review", "rebase", "land"]) expect(itemOf(strip, gate)).not.toBeNull();
+		expect(itemOf(strip, "rebase").getAttribute("data-tone")).toBe("bad");
+		expect(itemOf(strip, "conflicts").textContent).toBe("conflicts with main");
+		expect(itemOf(strip, "queue").textContent).toBe("Merge queue · queued · position 2");
+		expect(strip.querySelector("[data-strip-freshness]")?.textContent).toBe(`live · updated ${READ_AT} UTC`);
+		expect(strip.querySelector("[data-strip-held-for]")).toBeNull();
+		expect(strip.querySelector("[style]")).toBeNull();
+	});
+
+	test("a read that failed says so with when it was tried, and CI falls back to the page's own read", () => {
+		const drawn = red();
+		const failed: PrsDraw = { ...drawn, readings: { 3300: { ...drawn.readings[3300]!, checks: { kind: "unavailable", why: "gh timed out", at: Date.parse(NOW), lastGoodAt: null } } } };
+		const { view } = heldDeskOf(failed, "3300");
+		const strip = stripOf(view);
+		expect(strip.querySelector("[data-strip-freshness]")?.textContent).toBe("checks unavailable · gh timed out · tried 12:00 UTC · never read");
+		expect(itemOf(strip, "ci").getAttribute("data-tone")).toBe("bad");
+		expect(itemOf(strip, "ci").textContent).not.toContain("unit");
+	});
+
+	test("a held PR's strip carries the call's eyebrow and what held it, above the board beside the call", () => {
+		const { view, rail } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["first-time"], why: "first review" }), "3676");
+		const strip = stripOf(view);
+		expect(within(strip).getByText("Your call · review held")).toBeDefined();
+		expect(strip.querySelector("[data-strip-held-for]")?.textContent).toBe("held for · it is the first time");
+		expect(regionOf(view, "board").contains(strip)).toBe(true);
+		expect(regionOf(view, "chat").contains(rail())).toBe(true);
+	});
+
+	test("a PR no worker has touched shows the board's empty state under the strip, and the composer that starts one", () => {
+		const { view } = heldDeskOf(drawOf({ now: NOW, repository: "acme/strip-none", prs: [mine(3301, { ci: "running" })] }), "3301");
+		const board = regionOf(view, "board");
+		expect(board.querySelector("[data-pr-strip]")).not.toBeNull();
+		expect(within(board).getByText("No worker on this PR yet, so no board")).toBeDefined();
+		expect(regionOf(view, "chat").querySelector("[data-first-message]")).not.toBeNull();
+		expect(view.container.querySelector("[data-conversation]")).toBeNull();
 	});
 });
 

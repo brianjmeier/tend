@@ -4,7 +4,7 @@ import { messageOf, quietly } from "./lib/errors"
 import { closedFactsOf, factsOf, mergedFactsOf, PULLS_QUERY, type ClosedFacts, type ClosedNode, type GitHubFacts, type PullNode } from "./facts"
 import { fixBrief, reviewForAuthor } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
-import type { Handoff } from "./lib/lanes/lane"
+import { saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { EMPTY_MEMORY, isHeldAt, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
@@ -434,22 +434,22 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const actions = {
-    fix:       (n: number, words: string | null = null, caller: "user" | "agent" = "user") => {
+    fix:       (n: number, words: string | null = null, caller: CallerKind = "user") => {
       const pr = core.subjectOf(n)
       if (caller === "agent" && pr?.gh.isAdr) {
         if (pr.memory.landing?.by === "fix" && pr.memory.landing.land === false)
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
-      return core.actions.press(n, "fix", words)
+      return core.actions.press(n, "fix", saidOf(words, caller))
     },
     // Review on a draft of mine is its self-review: the press runs it again, past a give-up at this head, handed over or not.
-    review:    (n: number, words: string | null = null) => {
+    review:    (n: number, words: string | null, caller: CallerKind) => {
       const pr = core.subjectOf(n)
-      return core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, words)
+      return core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, caller))
     },
-    send:      (n: number, words: string) => core.actions.press(n, "fix", words),
-    answer:    core.actions.answer,
+    send:      (n: number, words: string, caller: CallerKind) => core.actions.press(n, "fix", { text: words, by: caller }),
+    answer:    (n: number, text: string, caller: CallerKind) => core.actions.answer(n, { text, by: caller }),
     mute:      (n: number) => {
       const pr = core.subjectOf(n)
       const mine = pr !== undefined && isMine.holds(pr, io.settings.me)

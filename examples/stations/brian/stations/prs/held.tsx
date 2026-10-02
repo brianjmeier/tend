@@ -1,12 +1,10 @@
-// held.tsx — the desk of work that needs Brian's call, standing in the desk's own resizable row: the asking conversation's board beside one region holding a rail — the question in plain words with what answering it needs, the choices on one click (a hard-to-reverse one waits with Undo, a hairline shrinking over the wait, before it runs), the worker's reason — and the conversation under it — its sizes remembered beside that conversation as a Worker's desk remembers its own. The view decides the call; this file renders it. Imports facts, memory, view, verbs, undo, lib/desk-arrangement, lib/desk-standing.
+// held.tsx — the call on a PR's desk where work needs Brian: the rail — the question in plain words with what answering it needs, the choices on one click (a hard-to-reverse one waits with Undo, a hairline shrinking over the wait, before it runs), the worker's reason — and the review Post would say. The view decides the call; this file renders it. Imports facts, memory, view, verbs, undo.
 
-import { useState, type ReactNode } from "react";
-import { type BoardFocus, Chip, controlKey, type Controls, type DeskProps, type DeskRegion, EmptyState, OptionCard, Press, RegionRow, StateWord, type TendBoardSession, TimeLeft, useNonceRequest, useScreen } from "tend/kit";
+import { useState } from "react";
+import { Chip, controlKey, type Controls, OptionCard, Press, StateWord, TimeLeft } from "tend/kit";
 
-import { FIRST_DESK, openInArrangement, type DeskArrangement, type DeskCapacity } from "./lib/desk-arrangement";
-import { useDeskStanding } from "./lib/desk-standing";
 import { short } from "./facts";
-import { PR_BOARD, type Review } from "./memory";
+import type { Review } from "./memory";
 import { useUndoable } from "./undo";
 import { runWithWords } from "./verbs";
 import { isOnlyWaiting, VERDICT_WORD, WAIT_ID, type Choice, type Decision, type Row } from "./view";
@@ -65,7 +63,7 @@ function AnswerField({ row, controls }: { readonly row: Row; readonly controls: 
 }
 
 /** The rail: the eyebrow, the question, what answering needs, the way to the board's section on it, the choices — one click each, the hard-to-reverse ones held with Undo while a hairline shrinks — then what Post would say, or the field for an answer in words. */
-function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: Row; readonly decision: Decision; readonly controls: Controls; readonly seeOnBoard: (() => void) | null }) {
+export function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: Row; readonly decision: Decision; readonly controls: Controls; readonly seeOnBoard: (() => void) | null }) {
 	const { counting, start, undo } = useUndoable();
 	const choose = (choice: Choice) => {
 		const act = choice.act;
@@ -115,98 +113,5 @@ function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: R
 				</div>
 			) : null}
 		</section>
-	);
-}
-
-/** The board the desk can show: the lent whiteboard on the asking conversation. */
-type ShownBoard = { readonly Boards: NonNullable<DeskProps["Boards"]>; readonly conversation: string };
-
-/** The board column: the asking conversation's `pr` board, or what stands in its place. */
-function BoardColumn({ board, isLent, focus }: { readonly board: ShownBoard | null; readonly isLent: boolean; readonly focus: BoardFocus | null }) {
-	if (!isLent) return <EmptyState icon="shapes">The board cannot open here</EmptyState>;
-	if (board === null) return <EmptyState icon="shapes">The worker's conversation is gone, and its board with it</EmptyState>;
-	return <board.Boards address={{ session: board.conversation }} boardId={PR_BOARD} focus={focus} />;
-}
-
-/** The held desk's two regions on its first open: the board at the share a Worker's board opens at, beside the call. */
-const HELD_FIRST: DeskArrangement = openInArrangement(FIRST_DESK, "board");
-const HELD_CAPACITY: DeskCapacity = { board: true, chat: true };
-const HELD_MIN = { board: 560, chat: 360 } as const;
-const HELD_MIN_BLOCK = { board: 240, chat: 320 } as const;
-
-/** The held desk: the board beside one region holding the call — the rail, what stands below it (the gates of a held fix on his own PR) and the conversation under them — sized by the desk's own divider and remembered beside the asking conversation. `conversation` is the asking session where it is on the board. */
-export function HeldDesk(props: HeldDeskProps) {
-	return <HeldRow key={props.conversation === null ? "" : props.conversation.id} {...props} />;
-}
-
-type HeldDeskProps = {
-	readonly row: Row;
-	readonly decision: Decision;
-	readonly controls: Controls;
-	readonly conversation: TendBoardSession | null;
-	readonly Conversation: DeskProps["Conversation"];
-	readonly Boards: DeskProps["Boards"];
-	readonly rememberDesk: DeskProps["rememberDesk"];
-	readonly header: ReactNode;
-	readonly below: ReactNode;
-};
-
-const revisionOf = (session: TendBoardSession): number => (session.conversation === undefined ? 0 : session.conversation.revision);
-
-function HeldRow({ row, decision, controls, conversation, Conversation, Boards, rememberDesk, header, below }: HeldDeskProps) {
-	const [focus, askFocus] = useNonceRequest<Omit<BoardFocus, "nonce">>();
-	const screen = useScreen();
-	const standing = useDeskStanding({
-		remembered: conversation === null ? undefined : conversation.desk,
-		first: HELD_FIRST,
-		revision: conversation === null ? 0 : revisionOf(conversation),
-		capacity: HELD_CAPACITY,
-		given: undefined,
-		onArrangement: undefined,
-		rememberDesk: conversation === null || rememberDesk === undefined ? undefined : (bytes) => rememberDesk(conversation.id, bytes),
-		tablet: screen.kind === "tablet",
-	});
-	const board: ShownBoard | null = Boards !== undefined && conversation !== null ? { Boards, conversation: conversation.id } : null;
-	const seeOnBoard = board === null ? null : () => askFocus({ shape: decision.section, element: null });
-	const regions: readonly DeskRegion[] = [
-		{
-			key: "board",
-			name: "Board",
-			icon: "shapes",
-			min: HELD_MIN.board,
-			minBlock: HELD_MIN_BLOCK.board,
-			node: (
-				<div data-held-board={conversation === null ? "" : conversation.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-					<BoardColumn board={board} isLent={Boards !== undefined} focus={focus} />
-				</div>
-			),
-		},
-		{
-			key: "chat",
-			name: "Your call",
-			icon: "leaf",
-			min: HELD_MIN.chat,
-			minBlock: HELD_MIN_BLOCK.chat,
-			...(standing.chatActivity ? { dot: "unread" as const } : {}),
-			node: (
-				<aside aria-label="Decision and conversation" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-					<div className="max-h-[60%] flex-none overflow-y-auto">
-						<div className="px-[18px] pt-4">{header}</div>
-						<DecisionRail key={`${row.number}:${decision.question}`} row={row} decision={decision} controls={controls} seeOnBoard={seeOnBoard} />
-						{below === null ? null : <div data-held-below className="px-[18px] pb-4">{below}</div>}
-					</div>
-					{conversation === null ? null : (
-						<div className="flex min-h-0 flex-1 flex-col border-t border-line">
-							<Conversation key={conversation.id} sessionId={conversation.id} />
-						</div>
-					)}
-				</aside>
-			),
-		},
-	];
-	return (
-		<div data-held-desk={row.number} className="flex min-h-0 min-w-0 flex-1 flex-col">
-			<RegionRow label="Held desk regions" touch={screen.touch} stacked={screen.kind === "phone"} regions={regions} layout={standing.regions} onLayout={standing.arrange} />
-		</div>
 	);
 }

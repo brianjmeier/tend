@@ -223,14 +223,22 @@ describe("what Brian types reaches the worker", () => {
 		expect(spoken(tend)).toMatchObject([{ session: worker, words: expect.stringContaining("also answer reviewer-alpha's thread") }]);
 	});
 
-	test("talking to the PR reaches its worker, working or resting", async () => {
+	test("talking to the PR reaches its worker, working or resting, as Brian's own words", async () => {
 		const running = await standing({ prs: [mine({ remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state: "running", role: "fix" } } })] });
 		await running.press.talk(3462, "use the retry helper");
-		expect(spoken(running)).toMatchObject([{ session: "sess-fix", words: expect.stringContaining("use the retry helper") }]);
+		expect(spoken(running)).toEqual([{ kind: "spoken", session: "sess-fix", words: "use the retry helper", from: "user" }]);
 
 		const resting = await standing({ prs: [mine({ remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state: "resting", role: "fix" } } })] });
 		await resting.press.talk(3462, "use the retry helper");
-		expect(spoken(resting)).toMatchObject([{ session: "sess-fix", words: expect.stringContaining("use the retry helper") }]);
+		expect(spoken(resting)).toEqual([{ kind: "spoken", session: "sess-fix", words: "use the retry helper", from: "user" }]);
+	});
+
+	test("an agent talking to the PR reaches its worker in the agent's voice, never Brian's", async () => {
+		const tend = await standing({ prs: [mine({ remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state: "resting", role: "fix" } } })] });
+		await tend.press.talk(3462, "use the retry helper", "agent");
+		await tend.press.review(3462, "and look at the flake", "agent");
+		expect(spoken(tend).map((event) => event.from)).not.toContain("user");
+		expect(spoken(tend)[0]).toEqual({ kind: "spoken", session: "sess-fix", words: "use the retry helper", from: "agent" });
 	});
 
 	test("talking to a PR with no worker keeps the words for the worker to come", async () => {

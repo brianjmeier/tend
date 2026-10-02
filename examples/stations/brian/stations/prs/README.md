@@ -96,7 +96,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   coloured `boardTable` where it is cases × options or findings × rounds),
   why it did not land or what it asks — in native shapes and
   `boardFlowchart`/`boardMermaid`/`boardTable`, no HTML shape, no margin
-  notes, the `pr-checks` widget left alone and drawn clear of. The held desk's "See it on the
+  notes, no CI or merge state — the station shows that above the board. The held desk's "See it on the
   board" frames the section the call is about. A question may offer up to three
   `options`, each a `label` and its `consequence`.
 - **lanes.ts** — a lane is a name, a switch, rules and one way to work. The
@@ -289,51 +289,26 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   worker delegation and the sessions API, the mailbox and the ledger. The
   store is built once, but every activation brings a fresh `ctx`, so the Io
   reads the latest through `current`, never the one it was built with.
-- **checks.ts** — the PR monitor and its widget, built on
-  [`lib/board-widget`](../../lib/board-widget.ts) (Brian, 2026-10-01: a
-  stateful board widget is a prebuilt monitor and widget pair, no agent in
-  the loop). Every tick, each open PR's conversations on the board (the
-  `memory.sessions` of both sides, `offBoard` ones skipped) get one HTML
-  shape, `pr-checks`, on their `pr` board — the board is started, named
-  `Pull request #<n>`, if the conversation has none. One `gh pr view <n> --json
-  headRefOid,statusCheckRollup` per PR per due tick, under the shared budget,
-  serves every conversation of that PR: the state word and dot (`running` ·
-  `green` · `red` · `no checks`), the counts, a bar, the head and `live · PR
-  checks · updated HH:MM UTC`. A PR whose desk holds a call (`row.decision` —
-  held work or a worker's question) gets the PR-state card in the same shape
-  instead, 720 × 228: `#<n> · head <sha>` and the call's eyebrow; the four
-  gates as chips (CI from this read, Review · Rebase · Merge from the row's
-  `gates`), the holding ones bold; `held for · …` in `HELD_FOR`'s words; the
-  checks with the failing ones named; the merge (conflicts with the base,
-  the review decision); and the merge queue (`not queued` · `queued ·
-  position N` · `removed · <reason>`, the facts' `queue`). Everything past the
-  checks comes from the store's own read, so it costs no extra call, and it
-  is in the card's stamp: a move in the gates, the merge or the queue redraws
-  it though its checks have settled. The runner sets a card's size with its
-  first draw in a process and whenever the size moves, so a PR that becomes
-  held grows its card in place and one that stops shrinks it back. The counts read checks the way
+- **checks.ts** — the PR monitor (Brian, 2026-10-02: the live PR state is
+  the desk's strip, not a board shape). Every tick, after the store's, one
+  `gh pr view <n> --json headRefOid,statusCheckRollup` per PR that keeps a
+  conversation on the board (the `memory.sessions` of both sides, `offBoard`
+  ones skipped), under the shared budget, when it is due: every minute while
+  checks run or a read failed, every two while none are reported, and at
+  once when the head or its CI state in the store's read moves; settled
+  checks are not read again until then. A PR that keeps no conversation is
+  not read. The reading is published into the draw (`readings`, by PR
+  number): the checks — `live` with the counts, the red ones by name and
+  when, `unavailable` with the reason, when it was tried and the last good
+  moment, or `unread` — and the merge (the base, whether it conflicts) and
+  the merge queue (`queue`) off the store's own read, so a move in either
+  reaches the desk at no extra call. The counts read checks the way
   [`lib/github`](../../lib/github.ts) does: one name is one check at its
-  worst run. A read is due every minute while checks run, every two while
-  none are reported, and at once when the head or its CI state in the
-  store's read moves; settled checks are not read again until then. A
-  failed read says `unavailable`, the reason and the last good time, never
-  the old counts. The widgets refresh a few at once, after the store's tick
-  and without holding up the page's draw. A card is drawn only when it
-  changed or its `updated` time is five minutes old. A board that refuses
-  the widget is tried again only when the widget is next due (at most ten
-  minutes on), and the refusal is logged once, when it starts. The widget lands at the
-  board's top-left once and is only ever rewritten in place after (`set` of
-  its `html`, an `add` or a new board only when that is refused), so a moved
-  widget stays moved. When the card is first drawn or grows (the held
-  card is 720×228), the station reads the board first: if the card at its
-  place would cover any other shape, it is placed 40px left of the
-  drawing's leftmost shape, level with its topmost, and the drawing itself
-  is never moved (Brian, 2026-10-02). One a hand removed comes back when it is next drawn
-  (a deletion can be an instruction to the agent, so it is not remembered as
-  "never show"), and a hand-edit of its HTML lasts until then (Brian,
-  2026-10-01). A PR that leaves the open list — merged or closed — is no
-  longer refreshed: the cleanup lane archives its conversations on that same
-  tick, and their boards with them.
+  worst run. The page is drawn again once the monitor's reads settle. The
+  monitor draws nothing on a board: the board is the agent's. An older
+  station drew a `pr-checks` card on each conversation's `pr` board; the
+  monitor reads each conversation's board once and removes that shape where
+  it stands, then leaves the board alone.
 - **station.ts** — the station: the store's one activation, the loop, the
   actions (`pressing` acts on the store and draws again), and the reports'
   way in. A report is accepted only for a session some PR remembers, or one
@@ -346,19 +321,36 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
 The view stands on the row alone: `presentation.ts` (the sidebar, ⌘K, the
 subtitle), `region.tsx` (the page: plates, folds, the rails, the stack
-suggestion), `line.tsx` (one PR on one 40px line), `desk.tsx` (a PR's desk)
+suggestion), `line.tsx` (one PR on one 40px line), `desk.tsx` (a PR's desk),
+`regions.tsx` (its resizable row), `strip.tsx` (the live strip above its board)
 and `verbs.tsx` (the verbs a row offers and the press that runs one).
+
+Every PR's desk (`desk.tsx`) stands on the desk's own resizable row
+(`regions.tsx`, the same `RegionRow` the Workers desk stands on, through
+`lib/desk-standing.ts` and `lib/desk-arrangement.ts`; stacked on a phone as
+the Workers desk is): the PR conversation's board `pr` (through the desk's
+`Boards`) beside one region holding what the PR needs now, the conversation
+under it. The board and the arrangement belong to the asking conversation
+where a call waits, else to the PR's current worker's (`row.session`); a PR
+no worker has touched shows the board region's empty state and the composer
+whose press starts one. Drag the divider to trade board for the rest, and
+the arrangement is remembered beside that conversation's session. Above the
+board, full width of its region and never panned or zoomed with the
+drawing, stands the PR's live strip (`strip.tsx`, kit tokens and the kit's
+state word): `#<n> · head <sha>`, the call's eyebrow and `held for · …` in
+`HELD_FOR`'s words where one waits, the time the checks were read (or why
+they could not be); then the gates as pills — CI from the monitor's read
+with the red checks named, else the page's own read; Review · Rebase · Merge
+from the row's `gates`, the holding ones bold — the conflict with the base
+and the merge queue.
 
 Where a call waits on Brian — the worker's question, a held review, a held
 fix — the row carries the call (`decision`, built in `view.ts` from the
-verbs it dispatches) and the desk is `held.tsx` (held-PR decision desk,
-2026-10-01), which only renders it: the asking
-conversation's board `pr` (through the desk's `Boards`, with the live PR-state
-widget on it) and the call — the rail with the conversation under it — as the
-two regions of the desk's own `RegionRow`, the same resizable row the Workers
-desk stands on (`lib/desk-standing.ts`, `lib/desk-arrangement.ts`): drag the
-divider to trade board for call, and the arrangement is remembered beside the
-asking conversation's session. The rail says
+verbs it dispatches) and the region beside the board holds it (`held.tsx`,
+held-PR decision desk, 2026-10-01), which only renders it: the rail with the
+conversation under it. Where none waits, that region holds the PR's facts:
+title · author · the worker's landed word · Next or the lead card · the
+gates · a kept review. The rail says
 the question in plain words, the worker's `why` with its `heldFor` in words,
 and — where the head moved past the head the explanation is stamped with —
 `Explains <old>, head is now <new>`. Each choice acts on one click; one that

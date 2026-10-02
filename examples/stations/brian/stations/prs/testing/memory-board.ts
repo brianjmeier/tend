@@ -1,8 +1,8 @@
-// memory-board.ts — conversations' boards held in memory, answering `board.patch` the way the daemon does for the ops a widget sends: a test's board. Imports tend, lib/board-widget.
+// memory-board.ts — conversations' boards held in memory, answering `board.read` and `board.patch` the way the daemon does for the ops the monitor sends: a test's board. Imports tend, checks.
 
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "tend";
 
-import type { WidgetBoard } from "../lib/board-widget";
+import type { MonitorBoard } from "../checks";
 
 type Board = Extract<BoardReadBoard, { shapes: unknown }>;
 type Shape = Board["shapes"][number];
@@ -26,11 +26,15 @@ export const memoryBoard = () => {
 			if (!board.shapes.some((shape) => shape.id === op.id)) throw new Error(`the board holds no shape "${op.id}".`);
 			return { ...board, shapes: board.shapes.map((shape) => (shape.id === op.id ? ({ ...shape, ...op.fields } as Shape) : shape)) };
 		}
+		if (op.op === "remove") {
+			if (!board.shapes.some((shape) => shape.id === op.id)) throw new Error(`the board holds no shape "${op.id}".`);
+			return { ...board, shapes: board.shapes.filter((shape) => shape.id !== op.id) };
+		}
 		if (op.op === "rename") return { ...board, name: op.name };
 		throw new Error(`the memory board does not draw "${op.op}".`);
 	};
 
-	const board: WidgetBoard = {
+	const board: MonitorBoard = {
 		patch: async (input) => {
 			const held = boardsOf(sessionOf(input));
 			const standing = held.get(input.board);
@@ -53,7 +57,7 @@ export const memoryBoard = () => {
 		patches,
 		shapesOn: (session: string, id: string): Shape[] => sessions.get(session)?.get(id)?.shapes ?? [],
 		nameOf: (session: string, id: string): string | undefined => sessions.get(session)?.get(id)?.name,
-		/** A hand that is not the widget's draws or moves on the board. */
+		/** A hand that is not the monitor's draws on the board. */
 		draw: (session: string, id: string, shapes: Shape[]) => { boardsOf(session).set(id, { revision: 1, shapes }); },
 	};
 };
