@@ -27,11 +27,11 @@ const background = (owner: string): RosterEntry & { sessionId: string } => ({
 	...entry(owner), role: "background", origin: { kind: "session", sessionId: "s-parent" }, supervisor: "s-parent",
 });
 
-test("a PRs worker delegates sub-Workers into PRs' own roster, never a peer on Workers", () => {
+test("a PRs worker delegates sub-Workers into PRs' own roster and still hands a peer task to Workers", () => {
 	const actions = actionsOf("prs");
 	expect(actions).toContain("actions.prs.delegate");
 	expect(actions).toContain("actions.prs.wait");
-	expect(actions).not.toContain("actions.workers.delegate");
+	expect(actions).toContain("actions.workers.delegate");
 	expect(actions).toContain("actions.workers.ask");
 });
 

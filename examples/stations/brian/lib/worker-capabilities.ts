@@ -41,9 +41,7 @@ const taskActionsFor = (stationId: string | undefined, stations: WorkerActionSta
 export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string }, ownerStationId: string, workersStationId: string, actionStationIds: WorkerActionStationIds = { day: "day", backlog: "backlog", prs: "prs", retrospective: "retrospective" }) => {
 	const taskStationId = entry.origin.kind === "station" ? entry.origin.stationId : entry.origin.kind === "session" ? undefined : ownerStationId;
 	const keepsOwnSubWorkers = ownerStationId === actionStationIds.prs;
-	const workersGrants = ownerStationId === workersStationId
-		? WORKERS_ACTIONS
-		: PUBLISHED_WORKERS_ACTIONS.filter((action) => !(keepsOwnSubWorkers && action === "delegate"));
+	const workersGrants = ownerStationId === workersStationId ? WORKERS_ACTIONS : PUBLISHED_WORKERS_ACTIONS;
 	const actions = [...new Set([
 		...workersGrants.map((action) => `actions.${workersStationId}.${action}`),
 		...(keepsOwnSubWorkers ? SUB_WORKER_ACTIONS.map((action) => `actions.${ownerStationId}.${action}`) : []),
