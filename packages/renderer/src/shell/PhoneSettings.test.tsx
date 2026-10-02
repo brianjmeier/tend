@@ -12,6 +12,8 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 
 import type { TendGatewayPort, TendGatewayStatus } from "../../../protocol/src/client"
 import { installPairingScanner } from "../platform/pairing-scanner"
+import { testClock } from "../../../protocol/src/test-clock"
+import { TimersContext } from "../../../kit/src/clock"
 import { heldFor, LinkLine, NEW_KEY_SENTENCE, PHONE_STATUS_REFRESH_MS, PhoneSettings, relayFactsSentence } from "./PhoneSettings"
 
 afterEach(() => { cleanup(); installPairingScanner() })
@@ -155,7 +157,6 @@ describe("Settings → Phone", () => {
   })
 
   test("a slow status poll cannot restore the code replaced by a mutation", async () => {
-    let tick: (() => void) | undefined
     let answerPoll: ((status: TendGatewayStatus) => void) | undefined
     let reads = 0
     const fresh = { ...on, code: { ...on.code!, code: "FRESH-CODE" } }
@@ -174,24 +175,16 @@ describe("Settings → Phone", () => {
       relay: async () => on,
       rekey: async () => on,
     }
-    const realSetInterval = globalThis.setInterval
-    const realClearInterval = globalThis.clearInterval
-    const phoneTimer = { kind: "phone-status" } as unknown as ReturnType<typeof setInterval>
-    globalThis.setInterval = ((callback: TimerHandler, ms?: number, ...args: unknown[]) => {
-      if (ms === PHONE_STATUS_REFRESH_MS && typeof callback === "function") {
-        tick = () => callback(...args)
-        return phoneTimer
-      }
-      return realSetInterval(callback, ms, ...args)
-    }) as typeof setInterval
-    globalThis.clearInterval = ((handle: ReturnType<typeof setInterval>) => {
-      if (handle !== phoneTimer) realClearInterval(handle)
-    }) as typeof clearInterval
-    try {
-      const view = render(<PhoneSettings gateway={gateway} />)
+    const clock = testClock()
+    {
+      const view = render(
+        <TimersContext.Provider value={{ ...clock.timers, now: clock.now }}>
+          <PhoneSettings gateway={gateway} />
+        </TimersContext.Provider>,
+      )
       const button = await view.findByRole("button", { name: "New code" })
-      await waitFor(() => expect(tick).toBeDefined())
-      act(() => tick?.())
+      await waitFor(() => expect(clock.pending()).toEqual([PHONE_STATUS_REFRESH_MS]))
+      await act(() => clock.advance(PHONE_STATUS_REFRESH_MS))
       await waitFor(() => expect(answerPoll).toBeDefined())
 
       fireEvent.click(button)
@@ -204,9 +197,6 @@ describe("Settings → Phone", () => {
       expect(view.getByText("FRESH-CODE")).toBeDefined()
       expect(view.queryByText("SPENT-CODE")).toBeNull()
       view.unmount()
-    } finally {
-      globalThis.setInterval = realSetInterval
-      globalThis.clearInterval = realClearInterval
     }
   })
 
@@ -291,6 +281,7 @@ describe("Settings → Phone", () => {
       <LinkLine
         link={{ ...on.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["hosts", "pipe"] }}
         enabled={false}
+        now={0}
       />,
     )
     expect(disabled.container.textContent).toBe("off")

@@ -16,6 +16,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { TendGatewayDevice, TendGatewayPort, TendGatewayStatus, TendHomeLink } from "../../../protocol/src/client"
 import { Banner, Chip, Confirm, Press, StateDot, type LifeState } from "../../../kit/src/index"
 import { Switch } from "../../../kit/src/index"
+import { useTimers } from "../../../kit/src/clock"
+import { useNow } from "./clock"
 
 /** How often the Phone section re-reads the gateway while it is on. */
 export const PHONE_STATUS_REFRESH_MS = 5_000
@@ -79,11 +81,12 @@ export const heldFor = (since: string, now: number): string => {
 export function LinkLine({
   link,
   enabled,
-  now = Date.now(),
+  now,
 }: {
   readonly link: TendHomeLink | null
   readonly enabled: boolean
-  readonly now?: number
+  /** The stamp the link's age is read against. */
+  readonly now: number
 }) {
   const state = !enabled || link === null ? "off" : link.state
   const dot: LifeState =
@@ -235,15 +238,24 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
   /* While the gateway is on, the same read every few seconds: the link
      comes up, a phone that just paired appears, a spent code leaves. */
   const enabled = status?.enabled === true
+  const timers = useTimers()
+  const now = useNow()
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
-    const handle = setInterval(() => void read(false, () => !cancelled), PHONE_STATUS_REFRESH_MS)
+    let handle: unknown
+    const arm = () => {
+      handle = timers.setTimeout(() => {
+        void read(false, () => !cancelled)
+        arm()
+      }, PHONE_STATUS_REFRESH_MS)
+    }
+    arm()
     return () => {
       cancelled = true
-      clearInterval(handle)
+      timers.clearTimeout(handle)
     }
-  }, [read, enabled])
+  }, [read, enabled, timers])
 
   const run = (kind: Exclude<Busy, null>, verb: () => Promise<TendGatewayStatus>) => {
     const ticket = ++statusTicket.current
@@ -309,7 +321,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
               {reading ? "reading…" : "unknown"}
             </span>
           ) : (
-            <LinkLine link={status.away} enabled={enabled} />
+            <LinkLine link={status.away} enabled={enabled} now={now} />
           )}
         </div>
         <p id={sentenceId} className="m-0 text-meta text-muted">
