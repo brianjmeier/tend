@@ -168,11 +168,13 @@
     }
   }
   /* A suggestion (kit Suggestion): slides in from below its rest, slides
-     back out, and the hairline along its foot drains over its stand — the
-     stand's own length set inline, so one keyframe serves every ttl. */
+     back out. */
   --animate-suggestion-in: tend-suggestion-in 200ms ease;
   --animate-suggestion-out: tend-suggestion-out 160ms ease forwards;
-  --animate-suggestion-drain: tend-suggestion-drain 8s linear forwards;
+  /* The time left (kit TimeLeft): a hairline that shrinks to nothing over
+     a stand — the stand's own length, start and easing set inline, so one
+     keyframe serves every stand. */
+  --animate-time-left: tend-time-left 1s linear forwards;
   @keyframes tend-suggestion-in {
     from {
       opacity: 0;
@@ -185,9 +187,12 @@
       transform: translateY(8px);
     }
   }
-  @keyframes tend-suggestion-drain {
+  @keyframes tend-time-left {
+    from {
+      transform: scaleX(1);
+    }
     to {
-      width: 0%;
+      transform: scaleX(0);
     }
   }
   /* The wind-blown leaf (kit Loader; packages/kit/motion/leaf-loader.ts is

@@ -150,6 +150,7 @@ export {
   type PaletteSection,
 } from "./overlays"
 export { ContextMenu, MenuButton } from "./menu-button"
+export { TimeLeft, type Stand } from "./time-left"
 export {
   BoardTabs,
   Dock,

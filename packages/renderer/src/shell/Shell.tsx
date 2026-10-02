@@ -54,6 +54,7 @@ import type {
 import type { WireSessionRef } from "../../../protocol/src/wire-vocabulary"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import type { LifeState } from "../../../kit/src/index"
+import { TOAST_MS } from "../../../kit/src/overlays"
 import { openExternalHref } from "../platform/external-links"
 import {
   Banner,
@@ -542,7 +543,7 @@ export function Shell({
   const toast = useCallback((text: string) => {
     const id = Date.now() + Math.random()
     setToasts((current) => [...current, { id, text }])
-    window.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== id)), 4000)
+    window.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== id)), TOAST_MS)
   }, [])
   const refuse = useCallback((error: unknown) => toast(speakable(error)), [toast])
   const [confirm, setConfirm] = useState<{
@@ -2448,7 +2449,7 @@ export function Shell({
         />
       )}
       {toasts.map((entry) => (
-        <Toast key={entry.id}>{entry.text}</Toast>
+        <Toast key={entry.id} standsMs={TOAST_MS}>{entry.text}</Toast>
       ))}
       {noticeState.raised.length === 0 ? null : (
         <div className="fixed bottom-4 right-4 z-[var(--z-drag)] flex max-w-[min(480px,calc(100vw-32px))] flex-col items-end gap-2 phone:bottom-[calc(16px+env(safe-area-inset-bottom))]">

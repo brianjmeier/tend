@@ -100,19 +100,22 @@ describe("a suggestion", () => {
     expect(dismissed).toBe(1)
   })
 
-  test("the hairline along its foot drains over the stand, holds still under the pointer, and drains afresh once the pointer leaves", () => {
+  test("the hairline along its foot shrinks over the stand with no number, holds still under the pointer, and starts over full once the pointer leaves", () => {
     const view = suggestionOf(() => {}, () => {})
     const status = view.getByRole("status")
-    const bar = () => status.querySelector("[data-countdown]") as HTMLElement
-    expect(bar().getAttribute("aria-hidden")).toBe("true")
-    expect(bar().getAttribute("data-countdown")).toBe("running")
+    const bar = () => within(status).getByRole("progressbar", { name: "Time left" })
+    expect(bar().getAttribute("data-time-left")).toBe("running")
     expect(bar().style.animationDuration).toBe(`${8_000 - SUGGESTION_LEAVE_MS}ms`)
+    expect(status.textContent).not.toMatch(/\d+\s*s\b/)
+    view.pass(3_000)
     fireEvent.mouseEnter(status)
-    expect(bar().getAttribute("data-countdown")).toBe("paused")
+    expect(bar().getAttribute("data-time-left")).toBe("paused")
     const held = bar()
+    view.pass(1_000)
     fireEvent.mouseLeave(status)
-    expect(bar().getAttribute("data-countdown")).toBe("running")
+    expect(bar().getAttribute("data-time-left")).toBe("running")
     expect(bar()).not.toBe(held)
+    expect(bar().style.animationDelay).toBe("0ms")
   })
 
   test("with no ttl it stands until pressed or dismissed, and draws no hairline", () => {
@@ -124,7 +127,7 @@ describe("a suggestion", () => {
     )
     advance(24 * 60 * 60 * 1000)
     expect(view.getByRole("status").getAttribute("data-phase")).toBe("standing")
-    expect(view.getByRole("status").querySelector("[data-countdown]")).toBeNull()
+    expect(within(view.getByRole("status")).queryByRole("progressbar")).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
     advance(SUGGESTION_LEAVE_MS)
     expect(dismissed).toBe(1)

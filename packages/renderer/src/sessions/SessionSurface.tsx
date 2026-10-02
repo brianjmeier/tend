@@ -60,6 +60,7 @@ import {
   type LifeState,
   type MenuItem,
 } from "../../../kit/src/index"
+import { TOAST_MS } from "../../../kit/src/overlays"
 import { useScreen } from "../../../kit/src/screen"
 import { askFollowThrough } from "../../../kit/src/ask-follow-through"
 import { openExternalHref } from "../platform/external-links"
@@ -83,7 +84,6 @@ import { catalogAgeFromInfo, modelsFromInfo, splitModelValue, useAgentPalette, u
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
 const PAGE = 200
-const TOAST_MS = 4_000
 
 /* Panel-local commands: they act on the session's controls, not the agent.
    `/reload` is not one: it is the program's own command when the program
@@ -1553,7 +1553,7 @@ function Connected({
         </Confirm>
       )}
       {toasts.map((entry) => (
-        <Toast key={entry.id} tone={entry.tone}>{entry.text}</Toast>
+        <Toast key={entry.id} tone={entry.tone} standsMs={TOAST_MS}>{entry.text}</Toast>
       ))}
     </div>
     </ChatLinkNoticeProvider>

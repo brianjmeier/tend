@@ -16,13 +16,11 @@ export type MeetingBand = {
   calendarAgeMinutes: number | null
 }
 
-export type MeetingPromptDraw = {
-  key: string
-  title: string
-  mode: "countdown" | "manual"
-  remainingSeconds: number | null
-  calendarStale: boolean
-}
+/** A countdown prompt carries its wait, ms, and what is left of it when drawn. */
+export type MeetingPromptDraw = { key: string; title: string; calendarStale: boolean } & (
+  | { mode: "countdown"; ms: number; leftMs: number }
+  | { mode: "manual" }
+)
 
 export type CalendarScreen = {
   selectedCalendarIds: readonly string[]
@@ -58,11 +56,9 @@ const meetingBand = (clock: PlanningClock, now: Instant, skipped: ReadonlySet<st
 const promptOf = (calendar: CalendarMemory, now: Instant, stale: boolean): MeetingPromptDraw | null => {
   const pending = calendar.prompt.pending
   if (pending === undefined) return null
-  return {
-    key: pending.key, title: pending.title, mode: pending.mode,
-    remainingSeconds: pending.mode === "manual" ? null : Math.max(0, Math.ceil((pending.expiresAt - now) / 1_000)),
-    calendarStale: stale,
-  }
+  const identity = { key: pending.key, title: pending.title, calendarStale: stale }
+  if (pending.mode === "manual") return { ...identity, mode: "manual" }
+  return { ...identity, mode: "countdown", ms: pending.expiresAt - pending.meetingStart, leftMs: Math.max(0, pending.expiresAt - now) }
 }
 
 /** Selected, accepted timed meetings on today's rail; skipped ones remain visible. */

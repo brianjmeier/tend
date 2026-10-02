@@ -43,7 +43,7 @@ test("today's selected meetings stay on the rail after Skip, with the prompt sep
   const screen = calendarScreenOf(calendar, clock, at("15:05"))
   expect(screen.selectedCalendarIds).toEqual(["work"])
   expect(screen.meetings[0]).toMatchObject({ key, title: "Product sync", spanLabel: "12:00 – 13:00", when: "happening", skipped: true } satisfies Partial<MeetingBand>)
-  expect(screen.prompt).toMatchObject({ key: otherKey, mode: "manual", remainingSeconds: null, calendarStale: false })
+  expect(screen.prompt).toEqual({ key: otherKey, title: "Product sync", mode: "manual", calendarStale: false })
   expect(screen.freshness.ageMinutes).toBe(10)
   expect(calendarSourceOf(calendar, screen)).toEqual(["Calendar"])
 })
@@ -55,4 +55,14 @@ test("an older snapshot is marked stale while its accepted meeting remains visib
   expect(screen.freshness).toMatchObject({ stale: true, ageMinutes: 65 })
   expect(calendarSourceOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"] }, screen)).toEqual(["Calendar 65m old"])
   expect(calendarSourceOf(EMPTY_CALENDAR, screen)).toEqual([])
+})
+
+test("a counting-down prompt draws its whole wait and what is left of it, never a number of seconds", () => {
+  const key = occurrenceKeyOf(meeting())
+  const calendar = {
+    ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], occurrences: [meeting()], syncedAt: at("14:55"),
+    prompt: { consumed: [], refused: [], pending: { key, title: "Product sync", meetingStart: at("15:00"), openedAt: at("15:00"), mode: "countdown" as const, expiresAt: at("15:00") + 18_000 } },
+  }
+  expect(calendarScreenOf(calendar, clock, at("15:00") + 5_000).prompt).toEqual({ key, title: "Product sync", mode: "countdown", ms: 18_000, leftMs: 13_000, calendarStale: false })
+  expect(calendarScreenOf(calendar, clock, at("15:00") + 30_000).prompt).toMatchObject({ mode: "countdown", ms: 18_000, leftMs: 0 })
 })

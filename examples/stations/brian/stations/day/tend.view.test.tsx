@@ -312,13 +312,26 @@ describe("meetings on the same Day clock", () => {
   })
 
   test("a late meeting prompt asks for a manual AFK choice", () => {
-    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, prompt: { key: meeting.key, title: meeting.title, mode: "manual", remainingSeconds: null, calendarStale: true } } }
+    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, prompt: { key: meeting.key, title: meeting.title, mode: "manual", calendarStale: true } } }
     const { view, dispatched } = mount(shown)
     const prompt = q(view, "[data-meeting-prompt]")
     expect(prompt.textContent).toContain("Day was away when this meeting began")
     expect(prompt.textContent).toContain("Calendar is over 30 minutes old")
     fireEvent.click(within(prompt).getByRole("button", { name: "Not now" }))
     expect(dispatched).toEqual([{ action: "notNowMeeting", input: {} }])
+  })
+
+  test("a meeting prompt counting down to AFK says so and shows the wait as a shrinking bar, never a number of seconds", () => {
+    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, prompt: { key: meeting.key, title: meeting.title, mode: "countdown", ms: 18_000, leftMs: 13_000, calendarStale: false } } }
+    const { view, dispatched } = mount(shown)
+    const prompt = q(view, "[data-meeting-prompt]")
+    expect(prompt.textContent).toContain("Starting AFK")
+    expect(prompt.textContent).not.toMatch(/\d+\s*s\b/)
+    const bar = within(prompt).getByRole("progressbar", { name: "Starting AFK" })
+    expect(bar.style.animationDuration).toBe("18000ms")
+    expect(bar.getAttribute("aria-valuetext")).toBe("13 seconds left")
+    fireEvent.click(within(prompt).getByRole("button", { name: "Take over now" }))
+    expect(dispatched).toEqual([{ action: "takeOverMeeting", input: {} }])
   })
 })
 

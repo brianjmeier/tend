@@ -1,44 +1,33 @@
-// undo.ts — one click that waits: a hard-to-reverse act stands UNDO_SECONDS with Undo before it runs, on the kit's timers. Imports nothing of the station.
+// undo.ts — one click that waits: a hard-to-reverse act stands UNDO_MS with Undo before it runs, on the kit's timers. Imports nothing of the station.
 
 import { useEffect, useRef, useState } from "react";
-import { useTimers } from "tend/kit";
+import { type Stand, useTimers } from "tend/kit";
 
-export const UNDO_SECONDS = 5;
-const SECOND_MS = 1_000;
+export const UNDO_MS = 5_000;
 
-/** The act waiting to run, and how many seconds it has left. */
-export type Counting = { readonly id: string; readonly left: number };
+/** The act waiting to run, and its stand: when it began and how long it waits. */
+export type Counting = { readonly id: string; readonly stand: Stand };
 
-/** `start` counts an act down and runs it once at zero; `undo` lets it go unrun. Only one act counts at a time; leaving the desk lets it go too. */
+/** `start` holds an act for UNDO_MS and runs it once the wait is over; `undo` lets it go unrun. Only one act waits at a time; leaving the desk lets it go too. */
 export function useUndoable(): { readonly counting: Counting | null; readonly start: (id: string, act: () => void) => void; readonly undo: () => void } {
 	const timers = useTimers();
 	const [counting, setCounting] = useState<Counting | null>(null);
 	const handle = useRef<unknown>(null);
-	const act = useRef<() => void>(() => {});
 	const stop = () => {
 		if (handle.current !== null) timers.clearTimeout(handle.current);
 		handle.current = null;
 	};
 	useEffect(() => stop, [timers]);
-	const tick = (id: string, left: number) => {
-		handle.current = timers.setTimeout(() => {
-			handle.current = null;
-			if (left > 1) {
-				setCounting({ id, left: left - 1 });
-				tick(id, left - 1);
-				return;
-			}
-			setCounting(null);
-			act.current();
-		}, SECOND_MS);
-	};
 	return {
 		counting,
-		start: (id, run) => {
+		start: (id, act) => {
 			if (handle.current !== null) return;
-			act.current = run;
-			setCounting({ id, left: UNDO_SECONDS });
-			tick(id, UNDO_SECONDS);
+			setCounting({ id, stand: { startedAt: timers.now(), ms: UNDO_MS } });
+			handle.current = timers.setTimeout(() => {
+				handle.current = null;
+				setCounting(null);
+				act();
+			}, UNDO_MS);
 		},
 		undo: () => {
 			stop();

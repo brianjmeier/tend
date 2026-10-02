@@ -288,6 +288,8 @@ export const STATION_VIEW_MODULES: Readonly<
     "NOTICES_MAX",
     "NOTICE_HEADLINE_MAX",
     "Toast",
+    /* The time left on what ends by itself: a hairline that shrinks. */
+    "TimeLeft",
     "Tip",
     "ToolGlyph",
     "ToolStrip",

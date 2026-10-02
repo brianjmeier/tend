@@ -6,7 +6,7 @@
  */
 
 import { createPortal } from "react-dom"
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 
 import { cx } from "./cx"
 import { useTimers } from "./clock"
@@ -14,7 +14,8 @@ import { useOverlayFocus } from "./use-dismiss"
 import { Icon, type IconName } from "./icons"
 import { Loader } from "./loader"
 import { FOCUS_RING, IconButton, Kbd, Press, StateDot, type DotState } from "./primitives"
-import { reducedMotionIsRequested, subscribeReducedMotion, useScreen } from "./screen"
+import { useScreen, useWantsMotion } from "./screen"
+import { TimeLeft } from "./time-left"
 
 /* ——— menu ——— */
 
@@ -918,21 +919,31 @@ export function Banner({
  * breaks a token the window cannot hold (a path, an id).
  */
 const TOAST_PILL =
-  "flex w-max max-w-[calc(100%-32px)] min-h-8 items-start gap-[10px] rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
+  "flex w-max overflow-hidden max-w-[calc(100%-32px)] min-h-8 items-start gap-[10px] rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
 
 const TOAST_TONE = { error: "text-red", warning: "text-amber", info: "text-faint" } as const
+
+/** How long a refusal's toast stands before its caller lets it go, ms. */
+export const TOAST_MS = 4_000
 
 export function Toast({
   children,
   tone = "error",
   rest = false,
+  standsMs,
 }: {
   readonly children: ReactNode
   readonly tone?: "info" | "warning" | "error"
   /** Drawn in flow, at rest (the design sheet), instead of floating over
    *  the window's foot. */
   readonly rest?: boolean
+  /** How long its caller lets it stand from when it is drawn, ms: a
+   *  hairline along its foot shrinks over it. Null: it stands until its
+   *  caller lets it go, with no hairline. */
+  readonly standsMs: number | null
 }) {
+  const timers = useTimers()
+  const [startedAt] = useState(() => timers.now())
   return (
     <div
       role="status"
@@ -949,6 +960,7 @@ export function Toast({
       <span data-toast-words="" className="min-w-0 wrap-anywhere">
         {children}
       </span>
+      {standsMs === null ? null : <TimeLeft stand={{ startedAt, ms: standsMs }} isPaused={false} label="Time left" />}
     </div>
   )
 }
@@ -958,9 +970,6 @@ export function Toast({
 /** The slide out (design-system.css `tend-suggestion-out`): the last slice
  *  of the stand, so the caller's ttl is the whole of it. */
 export const SUGGESTION_LEAVE_MS = 160
-
-/** Whether the viewer wants motion, heard live. */
-const useMotion = (): boolean => !useSyncExternalStore(subscribeReducedMotion, reducedMotionIsRequested, () => false)
 
 export function Suggestion({
   children,
@@ -977,7 +986,7 @@ export function Suggestion({
    *  the caller lets go of it here, never in `onPress`. */
   readonly onDismiss: () => void
   /** How long it stands unattended, ms; the pointer over it holds it, and
-   *  the bar along its foot says how much of the stand is left. Null: it
+   *  the hairline along its foot shrinks over what is left. Null: it
    *  stands until pressed or dismissed, with no bar. */
   readonly ttl?: number | null
   /** Drawn in its container's flow instead of floating at the corner, so
@@ -988,13 +997,13 @@ export function Suggestion({
   /** The x's word, in its tooltip and to a screen reader. */
   readonly dismissLabel?: string
 }) {
-  const animated = useMotion()
+  const animated = useWantsMotion()
   /* The stand and the slide out run on the kit's timers (clock.ts). */
   const timers = useTimers()
   const [isLeaving, setLeaving] = useState(false)
   const [isHovered, setHovered] = useState(false)
-  /* Each time the pointer leaves, the stand starts over — a new drain. */
-  const [stand, setStand] = useState(0)
+  /* Each time the pointer leaves, the stand starts over. */
+  const [startedAt, setStartedAt] = useState(() => timers.now())
   const dismiss = useRef(onDismiss)
   dismiss.current = onDismiss
   const leaving = useRef<unknown>(undefined)
@@ -1011,7 +1020,7 @@ export function Suggestion({
     if (isHovered || isLeaving || drainMs === null) return
     const timer = timers.setTimeout(leave, drainMs)
     return () => timers.clearTimeout(timer)
-  }, [isHovered, isLeaving, drainMs, leave, stand, timers])
+  }, [isHovered, isLeaving, drainMs, leave, startedAt, timers])
 
   return (
     <div
@@ -1019,7 +1028,7 @@ export function Suggestion({
       data-suggestion=""
       data-phase={isLeaving ? "leaving" : "standing"}
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { setHovered(false); setStand((count) => count + 1) }}
+      onMouseLeave={() => { setHovered(false); setStartedAt(timers.now()) }}
       className={cx(
         "inline-flex h-10 max-w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-card bg-surface pl-3 pr-1 text-ui text-ink shadow-pop motion-reduce:animate-none",
         rest ? "relative" : "fixed bottom-4 right-4 z-[var(--z-drag)] phone:bottom-[calc(16px+env(safe-area-inset-bottom))]",
@@ -1031,15 +1040,7 @@ export function Suggestion({
         {action.label}
       </Press>
       <IconButton name="x" label={dismissLabel} size={13} box={28} onClick={leave} />
-      {/* The time left, along the foot: a hairline that drains over the
-          stand and holds still under the pointer, paint only. */}
-      {drainMs === null ? null : <span
-        key={stand}
-        aria-hidden="true"
-        data-countdown={isHovered ? "paused" : "running"}
-        style={{ animationDuration: `${drainMs}ms`, animationPlayState: isHovered ? "paused" : "running" }}
-        className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-full animate-suggestion-drain bg-accent"
-      />}
+      {drainMs === null ? null : <TimeLeft stand={{ startedAt, ms: drainMs }} isPaused={isHovered} label="Time left" />}
     </div>
   )
 }

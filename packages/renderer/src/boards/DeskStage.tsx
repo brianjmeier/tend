@@ -180,7 +180,7 @@ export const boardsFor = (
           {...(focus === null ? {} : { focus })}
           {...(reachOf === undefined ? {} : { reachOf })}
         />
-        {refusal === undefined ? null : <Toast>{refusal}</Toast>}
+        {refusal === undefined ? null : <Toast standsMs={null}>{refusal}</Toast>}
       </div>
     )
   }

@@ -1,7 +1,7 @@
-// held.tsx — the desk of work that needs Brian's call, standing in the desk's own resizable row: the asking conversation's board beside one region holding a rail — the question in plain words with what answering it needs, the choices on one click (a hard-to-reverse one counts down with Undo before it runs), the worker's reason — and the conversation under it — its sizes remembered beside that conversation as a Worker's desk remembers its own. The view decides the call; this file renders it. Imports facts, memory, view, verbs, undo, lib/desk-arrangement, lib/desk-standing.
+// held.tsx — the desk of work that needs Brian's call, standing in the desk's own resizable row: the asking conversation's board beside one region holding a rail — the question in plain words with what answering it needs, the choices on one click (a hard-to-reverse one waits with Undo, a hairline shrinking over the wait, before it runs), the worker's reason — and the conversation under it — its sizes remembered beside that conversation as a Worker's desk remembers its own. The view decides the call; this file renders it. Imports facts, memory, view, verbs, undo, lib/desk-arrangement, lib/desk-standing.
 
 import { useState, type ReactNode } from "react";
-import { type BoardFocus, Chip, controlKey, type Controls, type DeskProps, type DeskRegion, EmptyState, OptionCard, Press, RegionRow, StateWord, type TendBoardSession, useNonceRequest, useScreen } from "tend/kit";
+import { type BoardFocus, Chip, controlKey, type Controls, type DeskProps, type DeskRegion, EmptyState, OptionCard, Press, RegionRow, StateWord, type TendBoardSession, TimeLeft, useNonceRequest, useScreen } from "tend/kit";
 
 import { FIRST_DESK, openInArrangement, type DeskArrangement, type DeskCapacity } from "./lib/desk-arrangement";
 import { useDeskStanding } from "./lib/desk-standing";
@@ -64,7 +64,7 @@ function AnswerField({ row, controls }: { readonly row: Row; readonly controls: 
 	);
 }
 
-/** The rail: the eyebrow, the question, what answering needs, the way to the board's section on it, the choices — one click each, the hard-to-reverse ones counted down with Undo — then what Post would say, or the field for an answer in words. */
+/** The rail: the eyebrow, the question, what answering needs, the way to the board's section on it, the choices — one click each, the hard-to-reverse ones held with Undo while a hairline shrinks — then what Post would say, or the field for an answer in words. */
 function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: Row; readonly decision: Decision; readonly controls: Controls; readonly seeOnBoard: (() => void) | null }) {
 	const { counting, start, undo } = useUndoable();
 	const choose = (choice: Choice) => {
@@ -98,8 +98,9 @@ function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: R
 				</div>
 			)}
 			{counting === null || doing === undefined ? null : (
-				<div data-undo role="status" className="flex items-center gap-3 rounded-card bg-hover px-3 py-2 text-ui text-ink">
-					<span className="flex-1">{doing} in {counting.left}s</span>
+				<div data-undo role="status" className="relative flex items-center gap-3 overflow-hidden rounded-card bg-hover px-3 py-2 text-ui text-ink">
+					<span className="flex-1">{doing}</span>
+					<TimeLeft stand={counting.stand} isPaused={false} label={doing} />
 					<Press kind="quiet" size="comfortable" icon="x" onClick={undo}>Undo</Press>
 				</div>
 			)}

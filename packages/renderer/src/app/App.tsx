@@ -21,6 +21,7 @@ import { outstandingStationConfiguration } from "./station-configuration"
  */
 
 import { cx, Toast } from "../../../kit/src/index"
+import { TOAST_MS } from "../../../kit/src/overlays"
 import { AppWindow, Leaf } from "lucide-react"
 import {
   useCallback,
@@ -529,7 +530,7 @@ export function TendApp({
      same sentence twice is spoken twice. */
   useEffect(() => {
     if (reloadFailure === null) return
-    const timer = window.setTimeout(() => setReloadFailure(null), 4000)
+    const timer = window.setTimeout(() => setReloadFailure(null), TOAST_MS)
     return () => window.clearTimeout(timer)
   }, [reloadFailure])
   const reloadRequesting = useRef(false)
@@ -1583,7 +1584,7 @@ export function TendApp({
           {...(shellInitial === undefined ? {} : { initial: shellInitial })}
         />
       </div>
-      {reloadFailure === null ? null : <Toast>{reloadFailure}</Toast>}
+      {reloadFailure === null ? null : <Toast key={reloadFailure} standsMs={TOAST_MS}>{reloadFailure}</Toast>}
       {dragVisual === null ? null : (
         <div
           className="pointer-events-none fixed z-[var(--z-drag)] flex min-h-16 max-w-[min(560px,calc(100vw-32px))] -rotate-[0.35deg] select-none items-center rounded-card border border-accent bg-surface px-[18px] py-3 font-mono text-touch text-ink shadow-pop"

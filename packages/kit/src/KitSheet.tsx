@@ -519,18 +519,18 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
 
         <Sec title="Toast (h8) — a refusal, 4s: icon · the reason, in the program's own words; never wider than the window less 16px a side, a long one wraps and keeps the icon beside its first line (UX-19)">
           <Line gap={24}>
-            <Toast rest>Too narrow to split</Toast>
-            <Toast rest tone="warning">
+            <Toast rest standsMs={null}>Too narrow to split</Toast>
+            <Toast rest tone="warning" standsMs={null}>
               Revive the session to open its board
             </Toast>
           </Line>
-          <Toast rest>{LONG_REFUSAL}</Toast>
+          <Toast rest standsMs={null}>{LONG_REFUSAL}</Toast>
           <Line gap={24}>
             {/* The phone's window to the pixel: a 390px content box (the
                 border sits outside it) with the pill centred in it, so the
                 cap leaves the 358px it leaves on the phone. */}
             <div className="flex w-[390px] box-content justify-center rounded-card border border-line bg-paper px-0 py-4" data-phone-frame="">
-              <Toast rest>{LONG_REFUSAL}</Toast>
+              <Toast rest standsMs={null}>{LONG_REFUSAL}</Toast>
             </div>
             <span className="text-meta text-muted">the same sentence at the phone's 390px</span>
           </Line>

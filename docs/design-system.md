@@ -120,6 +120,19 @@ code, an update download, an external consent) keeps its wait and says so.
 `packages/kit/src/optimistic-by-default.test.ts` holds every file to a ledger of
 `disabled={…busy…}` and "try again" sites; a new one fails it, a fix lowers it.
 
+Time left is a shrinking hairline, never a number (October 2026). Whatever
+ends by itself — an act waiting on Undo, a toast or a suggestion that leaves on
+its own, Day's wait before AFK starts — draws kit `TimeLeft` along its
+container's foot (`relative overflow-hidden`): a 2px accent bar that shrinks
+from full to empty over the stand, in the `animate-time-left` keyframe with the
+stand's length and start set inline, so nothing re-renders while it runs. The
+stand is `{ startedAt, ms }` on the kit's timers (`useTimers`), so a bar drawn
+mid-stand opens part-way down; `isPaused` holds it still where the surface
+already holds its clock (the pointer over a suggestion). Reduced motion steps it
+once a second. A screen reader hears a progress bar named by its label with the
+seconds left when it was drawn. A toast whose caller lets it go after
+`TOAST_MS` passes `standsMs`; one that stands until replaced passes nothing.
+
 Subagent decks use available columns without reserving empty columns for a lone
 card. Model/effort metadata wraps below the title. The session's live indicator
 has its own left-aligned strip directly above the composer. Toolbar glyphs share

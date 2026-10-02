@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Confirm, ContextMenu, controlKey, type Controls, cx, HourRail, Icon, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime, useScreen } from "tend/kit";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Confirm, ContextMenu, controlKey, type Controls, cx, HourRail, Icon, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, type Stand, StationSettings, Suggestion, TimeBand, TimeLeft, useControls, useRuntime, useScreen, useTimers } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
 import { countWord } from "./lib/text";
@@ -792,16 +792,16 @@ function AllDayShelf({ allDay }: { readonly allDay: CalendarScreen["allDay"] }) 
 	</div>;
 }
 
+/** The wait before AFK starts, on the view's clock: begun as long ago as the draw says has passed, read once per draw. */
+function AfkTimeLeft({ prompt }: { readonly prompt: Extract<MeetingPromptDraw, { mode: "countdown" }> }) {
+	const timers = useTimers();
+	const stand: Stand = useMemo(() => ({ startedAt: timers.now() - (prompt.ms - prompt.leftMs), ms: prompt.ms }), [prompt.key, prompt.ms, prompt.leftMs, timers]);
+	return <TimeLeft stand={stand} isPaused={false} label="Starting AFK" />;
+}
+
 function MeetingPrompt({ prompt, controls }: { readonly prompt: MeetingPromptDraw; readonly controls: Controls }) {
-	const [remaining, setRemaining] = useState(prompt.remainingSeconds);
-	useEffect(() => {
-		setRemaining(prompt.remainingSeconds);
-		if (prompt.mode !== "countdown") return;
-		const timer = setInterval(() => setRemaining((seconds) => Math.max(0, (seconds ?? 0) - 1)), 1_000);
-		return () => clearInterval(timer);
-	}, [prompt.key, prompt.mode, prompt.remainingSeconds]);
-	const words = prompt.mode === "manual" ? "Day was away when this meeting began. Start AFK?" : `AFK starts in ${remaining ?? 0}s`;
-	return <div data-meeting-prompt={prompt.key} className={cx(BOX, "mb-2 border-warning px-3 py-2")}>
+	const words = prompt.mode === "manual" ? "Day was away when this meeting began. Start AFK?" : "Starting AFK";
+	return <div data-meeting-prompt={prompt.key} className={cx(BOX, "relative mb-2 border-warning px-3 py-2")}>
 		<Row name={prompt.title} state="needs" word="Meeting started" age="" hand={words} />
 		{prompt.calendarStale ? <div className="pl-3 text-note text-warning-text">Calendar is over 30 minutes old</div> : null}
 		<div className="flex gap-2 pl-3">
@@ -809,6 +809,7 @@ function MeetingPrompt({ prompt, controls }: { readonly prompt: MeetingPromptDra
 			<Press kind="quiet" size="sm" onClick={() => controls.run("notNowMeeting", "notNowMeeting", {})}>Not now</Press>
 		</div>
 		<Refusal text={controls.state("takeOverMeeting").failure || controls.state("notNowMeeting").failure} />
+		{prompt.mode === "countdown" ? <AfkTimeLeft prompt={prompt} /> : null}
 	</div>;
 }
 

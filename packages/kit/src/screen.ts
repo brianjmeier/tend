@@ -130,6 +130,9 @@ export const reducedMotionIsRequested = (): boolean => mediaQuery(REDUCED_MOTION
  *  subscriber, removed by the returned function. */
 export const subscribeReducedMotion = subscribeTo(REDUCED_MOTION_QUERY)
 
+/** Whether the viewer wants motion, heard live. */
+export const useWantsMotion = (): boolean => !useSyncExternalStore(subscribeReducedMotion, reducedMotionIsRequested, () => false)
+
 export const readScreen = (): Screen => {
   const matches = (query: string): boolean => mediaQuery(query)?.matches === true
   if (matches(PHONE_QUERY)) return screenOf("phone", true, false)
