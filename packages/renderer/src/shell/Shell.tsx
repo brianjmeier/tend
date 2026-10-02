@@ -2149,6 +2149,7 @@ export function Shell({
     focused: focusedIndex,
     pending: pendingIds.length,
     homeSaved,
+    now,
     session: paletteSession === undefined ? null : { id: paletteSession.id, menu: sessionMenuFacts(paletteSession) },
     tab: focusedTile?.active ?? null,
     tabClose: focusedTile === null ? null : tabCloseFacts(focusedTile, focusedTile.active),

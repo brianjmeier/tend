@@ -31,6 +31,8 @@ const station = (
   ...extra,
 })
 
+const NOW = Date.parse("2026-09-03T12:00:00Z")
+
 const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   stations: [
     station("workers", "Workers", [session("w1", "Extract Sprint Grooming Action Items"), session("w2", "Assess Deadline")]),
@@ -48,10 +50,13 @@ const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   ],
   focused: 0,
   pending: 0,
+  session: null,
+  tab: null,
+  tabClose: null,
+  homeSaved: false,
+  now: NOW,
   ...extra,
 })
-
-const NOW = Date.parse("2026-09-03T12:00:00Z")
 
 describe("a session row (M6, ledger 248 / 254)", () => {
   test("uses the verified session subtitle as fallback metadata", () => {

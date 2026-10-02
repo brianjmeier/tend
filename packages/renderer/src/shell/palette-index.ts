@@ -92,17 +92,16 @@ export type PaletteWorld = {
    *  reads; the focused pane's tab, whose authored row may carry its own
    *  presses; and what that tab's close block can do (Close tab · Close
    *  others · Close to the right · Close all, off menus.ts's one list).
-   *  Absent, no Verbs. */
-  readonly session?: { readonly id: string; readonly menu: SessionMenuFacts } | null
-  readonly tab?: string | null
-  readonly tabClose?: TabCloseFacts | null
+   *  Null, no Verbs. */
+  readonly session: { readonly id: string; readonly menu: SessionMenuFacts } | null
+  readonly tab: string | null
+  readonly tabClose: TabCloseFacts | null
   /** Stations with a version waiting to load. */
   readonly pending: number
-  /** A Home layout is saved (ledger 51 b): the row says what it restores.
-   *  Absent reads as none saved. */
-  readonly homeSaved?: boolean
+  /** A Home layout is saved (ledger 51 b): the row says what it restores. */
+  readonly homeSaved: boolean
   /** The clock the ages read against (ledger 254). */
-  readonly now?: number
+  readonly now: number
 }
 
 const ROWS_PER_SECTION = 12
@@ -201,7 +200,7 @@ export const paletteSections = (
      'Archive' is never a bare word. Built only once a word is typed: at
      rest the section is not drawn (see `ranked`). */
   const verbsOf = (): PaletteEntry[] => {
-    const focusedSession = world.session ?? null
+    const focusedSession = world.session
     const held = focusedSession === null ? undefined : heldSession(world.stations, focusedSession.id)
     const sessionVerbRows: PaletteEntry[] = held === undefined || focusedSession === null ? [] : sessionVerbs(focusedSession.menu)
       .filter((verb) => verb.submenu !== true)
@@ -215,7 +214,7 @@ export const paletteSections = (
         subjectSub: true as const,
         run: { kind: "session-verb" as const, sessionId: held.id, verb: verb.verb },
       }))
-    const focusedTab = world.tab ?? null
+    const focusedTab = world.tab
     const rowVerbRows: PaletteEntry[] = focusedTab === null ? [] : world.stations.flatMap((station) => {
       const row = authoredRowOfTab(station, focusedTab)
       if (row === undefined) return []
@@ -233,7 +232,7 @@ export const paletteSections = (
        printed, dimmed — ledger 249); the sub is the tab it acts around, or
        the item's own title where the menu gives one. */
     const pane = world.panes[world.focused]
-    const tabClose = world.tabClose ?? null
+    const tabClose = world.tabClose
     const tabVerbRows: PaletteEntry[] = tabClose === null ? [] : tabCloseVerbs(tabClose).map((verb) => ({
       id: `tab-${verb.verb}`,
       icon: "x" as const,
@@ -284,7 +283,7 @@ export const paletteSections = (
       )
     }),
     { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
-    { id: "home-layout", icon: "home", label: "Home layout", sub: homeLayoutSub(world.homeSaved === true), run: { kind: "home-layout" } },
+    { id: "home-layout", icon: "home", label: "Home layout", sub: homeLayoutSub(world.homeSaved), run: { kind: "home-layout" } },
     /* The ellipsis and the sub say the truth (TDA-04, CB-01): the row opens
        the builder's page or Settings › Stations; it adds nothing itself. */
     { id: "add-station", icon: "plus", label: "Add a station…", sub: addStationSub(world.stations), keywords: ["new station", "create", "builder"], run: { kind: "add-station" } },
@@ -301,7 +300,7 @@ export const paletteSections = (
           /* The literal display name labels the session; M6's sub is
              'Workers · needs you · 41m' (ledger 254). */
           const state = sessionState(session)
-          const age = session.createdAt === undefined ? undefined : ageOf(session.createdAt, world.now ?? Date.now())
+          const age = session.createdAt === undefined ? undefined : ageOf(session.createdAt, world.now)
           return {
             id: `session-${session.id}`,
             icon: "leaf" as const,

@@ -9,7 +9,7 @@ const catalog = [{ label: "Documents", rows: [
 const world: PaletteWorld = { stations: [{ id: "arbitrary", title: "Docs", draw: { secret: "not searchable" }, updatedRevision: 1, view: null, pendingVersion: null, frame: null, sessions: [], presentation: {
   navigation: { label: "Pinned", rows: [{ id: "pin", title: "Pinned item", target: { desk: "pin" } }] },
   search: catalog,
-} }], panes: [], focused: 0, pending: 0 }
+} }], panes: [], focused: 0, pending: 0, session: null, tab: null, tabClose: null, homeSaved: false, now: 0 }
 
 test("a search catalog is independent of sidebar navigation and opaque draws", () => {
   expect(paletteSections("registry", world)[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:arbitrary/one" })
