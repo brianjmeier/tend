@@ -54,7 +54,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
-    stacks: stacksOf(),
+    stacks: stacksOf({}, async () => {}, () => now),
     ledger: { append: async () => {} },
     tickets: {
       name: "Linear · THE",

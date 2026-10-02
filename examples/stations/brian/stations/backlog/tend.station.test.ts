@@ -12,7 +12,7 @@
  * and its spec in one step.
  */
 
-import { afterEach, beforeEach, expect, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -33,11 +33,7 @@ import { APPLY_REPORT } from "./report-apply"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
-let previousState: string | undefined
-beforeEach(() => { previousState = process.env.XDG_STATE_HOME })
 afterEach(() => {
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
   for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 const temp = (prefix: string): string => {
@@ -58,7 +54,6 @@ const CHECKOUT = "/state/tend/backlog/checkouts/monorepo"
 
 const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: () => Promise<string> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
   const state = temp("tend-backlog-state-")
-  process.env.XDG_STATE_HOME = state
   let clock = NOW
   let listed = tickets.map(ticket)
   const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch } | { kind: "removed"; ticket: string } | { kind: "unblocked" | "blocked"; ticket: string; blockedBy: string })[] = []
@@ -71,6 +66,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const checkouts: SharedCheckouts = { ready: async (repository) => { readied.push(repository); return reading.checkout }, warm: async (repository) => { warmed.push(repository) }, settled: async () => {} }
   const station = createBacklogStation(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
     now: () => clock,
+    environment: { XDG_STATE_HOME: state },
     workers: { workspacesFor: () => workspaces },
     checkouts,
     tickets: () => ({
@@ -187,7 +183,7 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
   expect(f.lastDraw().filter.saved).toHaveLength(2)
   /* Another Backlog over the same state root reads the same selection: the file is the memory. */
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async () => {}, unblock: async () => {}, block: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async () => {}, unblock: async () => {}, block: async () => {} }) })
   const draws: BacklogDraw[] = []
   await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null })
   expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
@@ -210,7 +206,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
   f.kit.rest(spec.id)
   /* Another Backlog over the same state root reads the report the first one filed: it is on disk beside the state, not in memory. */
   let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW,
     workers: { workspacesFor: () => f.workspaces },
     tickets: () => ({
       name: "Linear · THE",
@@ -457,7 +453,7 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   const daemon = requestTestKit({ stations: ["backlog", "workers"] })
   const entries = [{ slot: "slot-1", sessionId: "sess-builder", role: "frontline" as const, supervisor: null, root: "slot-1", origin: { kind: "station" as const, stationId: "backlog", goal: "Build THE-1" }, goal: "Build THE-1" }]
   const listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state },
     now: () => NOW + 60_000,
     entries: async () => entries,
     workers: { workspacesFor: () => f.workspaces },
@@ -711,7 +707,7 @@ test("what Backlog filed for Day is a file of its own: a Backlog built again ove
   await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A thought" }, id: "file-1" })
   await f.loop()
   const removed: string[] = []
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { checkouts: { ready: async () => null, warm: async () => {}, settled: async () => {} }, tickets: () => ({ name: "Linear · THE", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async (id) => { removed.push(id) }, unblock: async () => {}, block: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, checkouts: { ready: async () => null, warm: async () => {}, settled: async () => {} }, tickets: () => ({ name: "Linear · THE", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async (id) => { removed.push(id) }, unblock: async () => {}, block: async () => {} }) })
   await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-1" })
   await again.loop!.run({ draw: async () => {}, manage: () => ({ retire: async () => {} }), requests: f.requests.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], ...f.requests.props("backlog"), fallback: null })
   expect(outcomeOf(f, "day", "undo-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
@@ -756,7 +752,7 @@ const prepared = async (projects: string[] = ["Deadlines"]) => {
   const f = await fixture(PREP_TICKETS)
   await f.requests.handle("day").open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { meeting: MEETING, projects }, id: "prep-1" })
   await f.loop()
-  const published = await readRefinement(refinementPath(process.env, "backlog"))
+  const published = await readRefinement(refinementPath({ XDG_STATE_HOME: f.state }, "backlog"))
   const agentOf = (project: string) => published.projects.find((each) => each.name === project)!.agent!.sessionId
   return { ...f, published, agentOf, presenter: published.presenter!.sessionId }
 }
@@ -787,7 +783,7 @@ test("starting again for the same meeting adds a project and keeps the agents st
   expect(outcomeOf(f, "day", "prep-2")).toMatchObject({ state: "settled", result: { projects: ["Deadlines", "Billing"] } })
   expect(outcomeOf(f, "workers", "prep-w")).toMatchObject({ state: "refused", refusal: "Only day asks Backlog to prepare a refinement, on Brian's press there." })
   expect(outcomeOf(f, "day", "prep-x")).toMatchObject({ state: "refused", refusal: "A prepare-refinement request carries the meeting { title, start, end } and at least one project." })
-  const published = await readRefinement(refinementPath(process.env, "backlog"))
+  const published = await readRefinement(refinementPath({ XDG_STATE_HOME: f.state }, "backlog"))
   expect(published.projects.map((project) => [project.name, project.agent?.sessionId === deadlines])).toEqual([["Deadlines", true], ["Billing", false]])
   expect(f.kit.conversations.filter((each) => each.displayName === "Refinement · Presenter")).toHaveLength(1)
 })
@@ -804,7 +800,7 @@ test("a project agent's spec goes straight onto the ticket once Brian agreed; it
   expect(await f.invoke("noteQuestions", { id: "THE-2", questions: ["Daily or weekly?"] }, agent)).toEqual({ noted: 1 })
   await expect(f.invoke("noteQuestions", { id: "THE-2", questions: ["?"] }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("Only an agent of the refinement prep notes open questions.")
   await f.loop()
-  const published = await readRefinement(refinementPath(process.env, "backlog"))
+  const published = await readRefinement(refinementPath({ XDG_STATE_HOME: f.state }, "backlog"))
   expect(published.projects[0]!.tickets.map((ticket) => [ticket.key, ticket.spec, ticket.proposals, ticket.questions, ticket.assignee])).toEqual([["THE-1", "none", ["move"], [], "Brian"], ["THE-2", "specced", ["split", "assign"], ["Daily or weekly?"], ""]])
   await f.invoke("post", { id: "THE-1" })
   expect(f.happened.at(-1)).toEqual({ kind: "updated", ticket: "THE-1", patch: { project: "Billing" } })
@@ -835,7 +831,7 @@ test("half an hour after the meeting ends, the presenting agent is asked once to
   const told = f.mail.filter((each) => each.id === f.presenter)
   expect(told).toHaveLength(1)
   expect(told[0]!.body).toContain("Fireflies")
-  expect((await readRefinement(refinementPath(process.env, "backlog"))).isFollowedUp).toBe(true)
+  expect((await readRefinement(refinementPath({ XDG_STATE_HOME: f.state }, "backlog"))).isFollowedUp).toBe(true)
 })
 
 test("the presenting agent's action points for Brian go to Day as one propose-action-points request; nobody else proposes them", async () => {

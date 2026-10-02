@@ -47,6 +47,7 @@ export type IoWorld = {
   settings: Settings
   catalog: ManagedRepositories
   now: () => number
+  environment: Readonly<Record<string, string | undefined>>
   stationId: string
   current: () => Activation
   /** The source for an activation's `tend`; made once per `tend`. */
@@ -158,6 +159,6 @@ export const backlogIo = (world: IoWorld): Io => {
       },
     },
     reports: { take: async (session) => (await reports.take(session.id)) ?? builders.take(session) },
-    ledger: { append: (record) => appendLedger(ledgerPath(process.env, "backlog"), record) },
+    ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "backlog"), record) },
   }
 }

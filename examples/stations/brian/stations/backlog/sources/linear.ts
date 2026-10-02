@@ -9,7 +9,7 @@ export type LinearOptions = {
   runner: ManagedCommandRunner
   /** The team's key: `THE`. */
   team: string
-  now?: () => number
+  now: () => number
 }
 
 /** How long the team's states, cycles, members and projects stand before they are read again. */
@@ -245,7 +245,7 @@ export const stateFor = (states: readonly TeamState[], status: Status, team: str
 const messageOf = (errors: unknown[]): string =>
   errors.map((error) => (isRecord(error) && typeof error.message === "string" ? error.message : "an unnamed error")).join("; ")
 
-export const linearSource = ({ runner, team, now = Date.now }: LinearOptions): TicketSource => {
+export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource => {
   const uuids = new Map<string, string>()
   let facts: { readAt: number; team: TeamFacts } | null = null
 

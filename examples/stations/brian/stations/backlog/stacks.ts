@@ -24,7 +24,7 @@ const isStacked = (value: unknown): value is Stacked => typeof value === "object
 export const decodeStacks = (value: unknown): Record<string, Stacked[]> =>
   typeof value !== "object" || value === null ? {} : Object.fromEntries(Object.entries(value).map(([ticket, list]) => [ticket, Array.isArray(list) ? list.filter(isStacked) : []]).filter(([, list]) => list.length > 0))
 
-export const stacksOf = (initial: Readonly<Record<string, readonly Stacked[]>> = {}, save: StacksSave = async () => {}, now: () => number = Date.now): Stacks => {
+export const stacksOf = (initial: Readonly<Record<string, readonly Stacked[]>>, save: StacksSave, now: () => number): Stacks => {
   const held = new Map<string, readonly Stacked[]>(Object.entries(initial))
   let made = 0
   const saved = () => save(Object.fromEntries(held))

@@ -17,7 +17,7 @@ import { filedRecord } from "./filed"
 import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { answerIn, askActions } from "./lib/asks-actions"
-import { asksRecord, type AsksRecord } from "./lib/asks-record"
+import { asksPath, asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
 import { isRecord, isString } from "./lib/decode"
 import { messageOf, quietly } from "./lib/errors"
@@ -41,7 +41,7 @@ import type { Mode, Report, SwitchName } from "./memory"
 import type { BacklogDrawLike, FilterClause } from "./presentation"
 import { fileTicket, itemsOf, resolveName, specsOf } from "./published"
 import { reportInput, reportOf, type ReportInput } from "./report"
-import { settingsOf, type Settings } from "./settings"
+import type { Settings } from "./settings"
 import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
@@ -102,7 +102,10 @@ export type BacklogSeams = {
   filters?: Filters
   workers?: Pick<ProfileWorkersOptions, "workspacesFor">
   checkouts?: SharedCheckouts
-  now?: () => number
+  /** The instant, in epoch milliseconds; the station root binds the wall clock. */
+  now: () => number
+  /** Where the state roots are read from; the station root binds `process.env`. */
+  environment: Readonly<Record<string, string | undefined>>
 }
 
 const FILTERS_FILE = "backlog.filters.json"
@@ -120,16 +123,16 @@ const RESTING: readonly string[] = ["idle", "waiting"]
 const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => new Set(sessions.flatMap((session) => (session.conversation !== undefined && RESTING.includes(session.conversation.status) ? [session.id] : [])))
 const askerOf = (request: Pick<StationRequest, "from">): string => (request.from.kind === "station" ? request.from.stationId : NO_ASKER)
 
-export const createBacklogStation = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: BacklogSeams = {}) => {
+export const createBacklogStation = (profile: WorkflowProfile, settings: Settings, seams: BacklogSeams) => {
   const stationId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
   const dayId = profile.state.stationId("day")
-  const { delegation } = createProfileWorkers(profile, { namespace: "backlog", ...seams.workers })
-  const now = seams.now ?? (() => Date.now())
+  const { delegation } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, ...seams.workers })
+  const { now, environment } = seams
   const stamp = () => new Date(now()).toISOString()
-  const asks = seams.asks ?? asksRecord({ now: stamp })
+  const asks = seams.asks ?? asksRecord({ path: asksPath(environment), now: stamp })
   const filters = seams.filters ?? filtersFile(join(dirname(settings.statePath), FILTERS_FILE))
-  const workersRoster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
+  const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   const builders = buildersOf({
     /* The request verbs and props of the pass the store's Io is in. */
     pass: () => current(),
@@ -146,7 +149,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   /** The reports workers filed, waiting for the tick that settles them; a refused or failed builder's report comes from the request. */
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"))
-  const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: createManagedCommandRunner(tend), team: settings.team }) : seams.tickets(tend))
+  const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: createManagedCommandRunner(tend), team: settings.team, now }) : seams.tickets(tend))
 
   // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
   /* The refinement prep (DAY-03): read at each pass's start, so the read lists its projects beside the saved filter. */
@@ -158,7 +161,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     prep = next
     return next
   }
-  const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports, alsoListed: () => prepClauses(prep) }))
+  const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports, alsoListed: () => prepClauses(prep) }))
   let loaded: Promise<void> | null = null
   const storeOf = async (tend: BacklogTend, ctx: StationProps): Promise<Store> => {
     set({ tend, ctx })
@@ -175,7 +178,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     ({ store: standing, io: standing.io, proposesOnly: (caller) => caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isRefinementAgent(session)) })
 
   /* The old queue's carry-over: the builders read on the same pass stand on their rows. */
-  const carryOld = carriedEachPass(stationId, () => legacyQueue(workersId, legacyRequestsRoot()), [DELEGATE])
+  const carryOld = carriedEachPass(stationId, () => legacyQueue(workersId, legacyRequestsRoot(environment)), [DELEGATE])
 
   let facets: Facets | null = null
   const refreshFacets = async () => { facets = (await quietly(store.io.tickets.facets())) ?? facets }
@@ -471,7 +474,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
            queue already answered is answered through the verb as the file
            says, never filed again (SDK-08 carry-over). */
         const pass: RequestPass = { tend, ctx }
-        const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot()), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
+        const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
         await settleResolves(standing, pass, carried)
         await settleFiles(standing, pass, carried)
         await settleFileAndSpecs(standing, pass, ctx, carried)
