@@ -7,6 +7,7 @@ import { openStateWriter } from "../state/state-writer"
 import { initialConversationState, withItems } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { createSessionHost, type ConversationCustody } from "./session-host"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
@@ -70,7 +71,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
   const { startDaemonServer, objectProcedure } = await import("../transport/daemon-server")
   const { createStreamObjectConsumer, decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE, STREAM_CHAT_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const { host, state, pager, writer, runtime, directory } = await world()
-  const server = await startDaemonServer({ scope: runtime.scope("services"), writer,
+  const server = await startDaemonServer({ clock: testClock(), scope: runtime.scope("services"), writer,
     socketPath: join(directory, "server.sock"), conversationPager: pager,
     procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string })) },
     conversations: { transcript: () => state, subscribe(_id, listener) {

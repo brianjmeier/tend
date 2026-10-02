@@ -27,6 +27,7 @@ import type { SnapshotSource } from "../state/snapshot-merge"
 import { openStateWriter } from "../state/state-writer"
 import { MachineUnavailable } from "./machine-failures"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const localSource: SnapshotSource = {
   current: () => ({
@@ -382,6 +383,7 @@ const expectLostResponseReplay = async (options: {
   let runs = 0
   const mutate: Procedure = async () => ({ run: ++runs })
   const hostingServer = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: hostingSocket,
     writer: hostingWriter,
@@ -467,6 +469,7 @@ const expectLostResponseReplay = async (options: {
     localFacts: () => undefined,
   })
   const readingServer = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: readingSocket,
     writer: readingWriter,
@@ -731,6 +734,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
     stateDirectory: join(root, "reading"),
   })
   const hostingServer = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: hostingSocket,
     writer: hostingWriter,
@@ -794,6 +798,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
   })
   const token = "a".repeat(32)
   const readingServer = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: readingSocket,
     writer: readingWriter,
@@ -1275,6 +1280,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     localFacts: () => undefined,
   })
   const server = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"),
     socketPath,
     writer,

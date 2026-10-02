@@ -174,6 +174,7 @@ export const serveTestDaemon = async (
   } = {},
 ) => {
   const server = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"),
     socketPath,
     writer: world.writer,

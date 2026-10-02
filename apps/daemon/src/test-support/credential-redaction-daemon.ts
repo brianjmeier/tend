@@ -10,6 +10,7 @@ import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const root = process.argv[2]
 if (!root) throw new Error("An isolated proof root is required.")
@@ -24,6 +25,7 @@ try {
   const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"), socketPath, writer,
     procedures: buildProcedures({
       sessions,

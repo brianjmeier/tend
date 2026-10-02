@@ -1,6 +1,7 @@
 /** Real daemon acceptance world with explicit programs, state and service adapters. */
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { realClock, realTimers } from "../../apps/daemon/src/runtime/timers"
+import { testClock } from "../../packages/protocol/src/test-clock"
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -166,6 +167,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     const routed = remoteStations === undefined || merger === undefined ? undefined
       : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts })
     const server = await world.dependencies.startServer({
+      clock: testClock(),
       scope: runtime.scope("services"),
       socketPath: world.socketPath,
       writer,
@@ -292,6 +294,7 @@ export default lifecycleStation({
 import real, { observeReviewRequests, startReview, removeReviewCheckout, restoreReviewCheckout } from "./source/tend.station"
 import { incomingPullRequests, pullRequestByNumber } from "./source/github"
 import { createReviewWorkspaces } from "./source/workspaces"
+import { testClock } from "../../packages/protocol/src/test-clock"
 const workspaces = tend => createReviewWorkspaces({ runner: commands(tend), environment: { XDG_STATE_HOME: ${JSON.stringify(world.stateHome)} } })
 export default defineStation({ ...real, machine: local({ terminal: ${terminal} }),
   loop: { ...real.loop, run: (tend, ctx) => observeReviewRequests(tend, ctx, () => incomingPullRequests(commands(tend)), number => pullRequestByNumber(number, commands(tend))) },

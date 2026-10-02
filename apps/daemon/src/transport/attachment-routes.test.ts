@@ -15,6 +15,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openStateWriter } from "../state/state-writer"
 import { startDaemonServer } from "./daemon-server"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 test("terminal HTTP routes require a user or paired device and isolate lease control", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-terminal-http-"))
@@ -25,6 +26,7 @@ test("terminal HTTP routes require a user or paired device and isolate lease con
   let stopped = 0
   const writes: number[][] = []
   const server = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"),
     socketPath: join(directory, "daemon.sock"), writer,
     procedures: { "sessions.attach": async ({ id }: any) => { resolved = id; return { argv: ["ssh", "recorded-devbox", "attach"] } } },

@@ -633,6 +633,7 @@ const boot = bootDaemonWithRollback({
 
     let machineGatewayReady = false
     const server = await startDaemonServer({
+      clock: { now: () => performance.now(), timers: realTimers },
       machineSealBinding: () => {
         if (!machineGatewayReady || machineCredential === undefined || gateway === undefined || !gateway.status().enabled) return undefined
         const fingerprint = gateway.status().fingerprint

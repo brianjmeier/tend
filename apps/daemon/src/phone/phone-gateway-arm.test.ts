@@ -38,6 +38,7 @@ import type { RemoteHostingController } from "../machines/remote-hosting"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const running: Array<{
   server: DaemonServer
@@ -81,7 +82,9 @@ const world = async (
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
     ...(phoneApp === undefined ? {} : { phoneApp }),
   })
+  const clock = testClock()
   const server = await startDaemonServer({
+    clock,
     scope: runtime.scope("services"),
     socketPath,
     writer,
@@ -118,7 +121,7 @@ const world = async (
     const { body } = await socketRpc("gateway.configure", { enabled: true })
     return body.url as string
   }
-  return { directory, socketPath, socketRpc, enable, gateway, writer }
+  return { directory, socketPath, socketRpc, enable, gateway, writer, clock }
 }
 
 const arm = (base: string, pathname: string, init: RequestInit = {}) =>
@@ -643,7 +646,9 @@ describe("the gateway arm", () => {
     const decoder = new TextDecoder()
     let text = ""
     while (!text.includes("\n\n")) {
-      const { value, done } = await reader.read()
+      const read = reader.read()
+      await it.clock.advance(40)
+      const { value, done } = await read
       if (done) break
       text += decoder.decode(value, { stream: true })
     }

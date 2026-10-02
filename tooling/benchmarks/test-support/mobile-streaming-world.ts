@@ -12,6 +12,7 @@ import { startDaemonServer, objectProcedure } from "../../../apps/daemon/src/tra
 import { createPageTendClient } from "../../../packages/renderer/src/client/page-client"
 import { realTimers } from "../../../packages/protocol/src/timers"
 import type { ConversationRead } from "../../../packages/protocol/src/conversation-pages"
+import { testClock } from "../../../packages/protocol/src/test-clock"
 
 export type MobileLink = { latencyMs: number; bytesPerSecond: number; fragmentBytes: number }
 export const createMobileStreamingWorld = async (turns: number, link: MobileLink, lastOutputBytes = 0) => {
@@ -35,7 +36,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   const pager = createConversationPager()
   const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
-  const server = await startDaemonServer({ scope: runtime.scope("services"), writer, conversationPager: pager,
+  const server = await startDaemonServer({ clock: testClock(), scope: runtime.scope("services"), writer, conversationPager: pager,
     socketPath: join(directory, "daemon.sock"),
     procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string } & ConversationRead)) },
     conversations: { transcript: () => state, subscribe(_id, listener) {

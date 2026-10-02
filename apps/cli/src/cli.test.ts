@@ -29,6 +29,7 @@ import { openGrantJournal } from "../../daemon/src/sessions/grant-journal"
 import { openStateWriter } from "../../daemon/src/state/state-writer"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
 import { buildProcedures } from "../../daemon/src/transport/procedures"
+import { testClock } from "../../../packages/protocol/src/test-clock"
 
 type Call = { path: string; method: string; body: unknown }
 
@@ -639,6 +640,7 @@ describe("the person's drafts, from a session's shell", () => {
       resources: ["@tool"], operations: ["board.comments.list", "board.comments.reply"], epoch: "comment-access" })
     sessions.wireConversations({ deliverMail: async () => {} } as never)
     const server = await startDaemonServer({
+      clock: testClock(),
       scope: runtime.scope("services"),
       socketPath,
       writer,

@@ -17,6 +17,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import { startDaemonServer, type DaemonServer } from "./daemon-server"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { SnapshotSource } from "../state/snapshot-merge"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const running: Array<{ runtime: DaemonRuntime; server: DaemonServer; writer: StateWriter }> = []
 
@@ -33,7 +34,7 @@ const startTestDaemon = async (snapshots: SnapshotSource) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-gate-"))
   const socketPath = join(directory, "tend.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const server = await startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, procedures: {}, snapshots })
+  const server = await startDaemonServer({ clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, snapshots })
   running.push({ runtime, server, writer })
   return socketPath
 }

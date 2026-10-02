@@ -81,7 +81,7 @@ import {
 import { createStreamEnvelopeWriter } from "../../../../packages/protocol/src/stream-envelope"
 import { reporterOf } from "../runtime/report"
 import { withoutDraftCommentsSource } from "../boards/draft-privacy"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 
 
 /**
@@ -235,6 +235,7 @@ const openRpcTrace = (
   arm: WireArm,
   name: string,
   arrivedAt: number,
+  now: () => number,
 ): RpcTrace => {
   const { traceId, parentSpanId } = traceCorrelation(context)
   const spanId = newSpanId()
@@ -242,7 +243,7 @@ const openRpcTrace = (
   let previous = arrivedAt
   let answer: { readonly outcome: TraceOutcome; readonly replay: boolean } | undefined
   const emit = (stage: TraceStage, outcome: TraceOutcome, attributes: TraceAttributes = {}) => {
-    const end = performance.now()
+    const end = now()
     capture.record({
       schemaVersion: 1, traceId, spanId, parentSpanId, name: "daemon.rpc", stage,
       start: previous, end, outcome, attributes: { ...base, ...attributes },
@@ -281,6 +282,15 @@ export const bunListen: DaemonListen = options =>
  *  it. It must stay below the away link's edge, which closes a stream after
  *  100 s of silence. */
 export const STREAM_KEEPALIVE_MS = 60_000
+/** How long a bounded request body may take to arrive in full. */
+export const PUBLICATION_BODY_TIMEOUT_MS = 5_000
+
+/** The server's time: timers for its bounds and keepalives, and a
+ *  monotonic reading for trace spans (`performance.now` at the root). */
+export type ServerClock = {
+  readonly now: () => number
+  readonly timers: Timers
+}
 
 export const startDaemonServer = async (options: {
   scope: DaemonScope
@@ -304,8 +314,6 @@ export const startDaemonServer = async (options: {
   /** Trusted managed socket only; deliberately outside the generic RPC bridge. */
   registerPublicationOwner?: (input: unknown) => Promise<unknown>
   listen?: DaemonListen
-  /** Own one publication-body deadline and return its timer cancellation. */
-  schedulePublicationBodyTimeout?: (expired: () => void, milliseconds: number) => () => void
   /** PTY process seam; production uses the daemon's Bun terminal runtime. */
   attachmentBackend?: AttachmentBackend
   views?: ViewStore
@@ -359,10 +367,10 @@ export const startDaemonServer = async (options: {
    *  proxy's idle limit never cuts it (the away link's edge closes after
    *  100 s of silence). Default `STREAM_KEEPALIVE_MS`; tests shorten it. */
   keepaliveMs?: number
-  /** The clock the stream keepalive runs on: the wall clock in production,
-   *  a test's own when it drives a heartbeat by hand. The publication
-   *  body-read bounds have their own seam, `schedulePublicationBodyTimeout`. */
-  timers?: Timers
+  /** The clock the stream keepalives and the request-body bounds run on,
+   *  and the monotonic reading RPC traces are stamped with: the wall clock
+   *  at the composition root, a test's own when it drives time by hand. */
+  clock: ServerClock
   /** The process-local trace capture (TEL-01). When present, every RPC that
    *  carries a valid diagnostic carrier records its arrival, authorization
    *  and outcome there under the carrier's trace id. Absent, nothing is
@@ -538,7 +546,11 @@ export const startDaemonServer = async (options: {
   })
 
   const keepaliveMs = options.keepaliveMs ?? STREAM_KEEPALIVE_MS
-  const timers = options.timers ?? realTimers
+  const timers = options.clock.timers
+  const bodyTimeout = (expired: () => void): (() => void) => {
+    const handle = timers.setTimeout(expired, PUBLICATION_BODY_TIMEOUT_MS)
+    return () => timers.clearTimeout(handle)
+  }
   /** A stream that says "still here" whenever it has been quiet for `ms`:
    *  the line rides the stream's own envelope, so sequence discipline holds.
    *  Every arm gets one — the socket too: a reading daemon reads a remote
@@ -1127,9 +1139,7 @@ export const startDaemonServer = async (options: {
       const cancelBody = () => cancellation ??= reader.cancel().then(() => true, error => { lifetime.cleanupFailure = { error }; return false })
       lifetime.cancelBody = cancelBody
       const expire = () => { timedOut = true; void cancelBody() }
-      const cancelTimeout = options.schedulePublicationBodyTimeout
-        ? options.schedulePublicationBodyTimeout(expire, 5_000)
-        : (() => { const timeout = setTimeout(expire, 5_000); return () => clearTimeout(timeout) })()
+      const cancelTimeout = bodyTimeout(expire)
       let input: unknown
       try {
         for (;;) {
@@ -1157,7 +1167,7 @@ export const startDaemonServer = async (options: {
     }
     const diagnosticOutcome = decodeDiagnosticHeaders(request.headers)
     const trace = options.traces !== undefined && diagnosticOutcome.kind === "valid"
-      ? openRpcTrace(options.traces, diagnosticOutcome.context, phone === undefined ? "socket" : "gateway", name, lifetime.arrivedAt)
+      ? openRpcTrace(options.traces, diagnosticOutcome.context, phone === undefined ? "socket" : "gateway", name, lifetime.arrivedAt, options.clock.now)
       : undefined
     let response: Response
     try { response = await answerRpc(request, name, lifetime, phone, diagnosticOutcome, trace) }
@@ -1180,9 +1190,7 @@ export const startDaemonServer = async (options: {
     const cancelBody = () => cancellation ??= reader.cancel().then(() => true, error => { lifetime.cleanupFailure = { error }; return false })
     lifetime.cancelBody = cancelBody
     const expire = () => { timedOut = true; cancellation = cancelBody() }
-    const cancelTimeout = options.schedulePublicationBodyTimeout
-      ? options.schedulePublicationBodyTimeout(expire, 5_000)
-      : (() => { const timeout = setTimeout(expire, 5_000); return () => clearTimeout(timeout) })()
+    const cancelTimeout = bodyTimeout(expire)
     let input: unknown
     try {
       for (;;) {
@@ -1300,9 +1308,7 @@ export const startDaemonServer = async (options: {
     let timedOut = false, size = 0
     // The cancellation promise stays in this admitted handler and is joined below.
     const expire = () => { timedOut = true; cancellation = cancel() }
-    const cancelTimeout = options.schedulePublicationBodyTimeout
-      ? options.schedulePublicationBodyTimeout(expire, 5_000)
-      : (() => { const timer = setTimeout(expire, 5_000); return () => clearTimeout(timer) })()
+    const cancelTimeout = bodyTimeout(expire)
     let input: unknown
     let invalidStatus: 400 | 413 | undefined
     try {
@@ -1343,7 +1349,7 @@ export const startDaemonServer = async (options: {
     if (!acceptingRpc || !handlers.accepting) return Promise.resolve(infrastructureResponse())
     const procedureName = stationToolNameFor(name)
     const abort = new AbortController()
-    const lifetime: RpcLifetime = { signal: abort.signal, arrivedAt: performance.now() }
+    const lifetime: RpcLifetime = { signal: abort.signal, arrivedAt: options.clock.now() }
     const cancel = () => {
       abort.abort(request.signal.reason)
       void lifetime.cancelBody?.().catch(() => undefined)

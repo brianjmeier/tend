@@ -32,6 +32,7 @@ import {
 } from "./conversation-host"
 import { piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
   .pathname
@@ -91,6 +92,7 @@ const hostingWorld = async (): Promise<{
   })
   cleanups.push({ label: "hosting host", run: () => host.stop() })
   const server: DaemonServer = await startDaemonServer({
+    clock: testClock(),
     scope: runtime.scope("services"),
     socketPath,
     writer,
@@ -131,6 +133,7 @@ describe("the conversation stream relay (S10)", () => {
     })
     cleanups.push({ label: "reading runtime", run: () => readingRuntime.dispose() })
     const readingServer = await startDaemonServer({
+      clock: testClock(),
       scope: readingRuntime.scope("services"),
       socketPath: readingSocket,
       writer: readingWriter,
