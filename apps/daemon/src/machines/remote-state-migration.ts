@@ -203,7 +203,7 @@ export const rewriteRemoteStateDocumentV1 = (input: {
   readonly document: unknown
   /** The clock an unversioned legacy document's session clocks are stamped
    *  with on the ladder; the build named on the document written back. */
-  readonly now?: number
+  readonly now: number
   readonly buildId?: string
 }): StateDocument => {
   if (
@@ -217,7 +217,7 @@ export const rewriteRemoteStateDocumentV1 = (input: {
   const document: StateDocument = (() => {
     try {
       return restoreStateDocument(input.document, {
-        now: input.now ?? Date.now(),
+        now: input.now,
         buildId: input.buildId ?? TEND_BUILD_ID,
       }).document
     } catch (error) {
@@ -625,6 +625,7 @@ const validatePublishedAuthority = async (input: {
   authoritativeState: string
   marker: RemoteStateMigrationMarker
   numericUid: number
+  now: number
 }): Promise<void> => {
   await validatePrivateDirectory(input.directory, input.numericUid)
   await validateAuthorityMarker({
@@ -657,7 +658,7 @@ const validatePublishedAuthority = async (input: {
           "utf8",
         ),
       ),
-      { now: Date.now(), buildId: TEND_BUILD_ID },
+      { now: input.now, buildId: TEND_BUILD_ID },
     ).document
   } catch {
     return refused()
@@ -1079,6 +1080,9 @@ export type MigrateRemoteStateV1Input = Readonly<{
     validation?: readonly string[]
   }>
   readonly stageToken: string
+  /** The instant the migration runs at: legacy session clocks are stamped
+   *  with it and the published document is restored against it. */
+  readonly now: number
   /** Bounded `/tmp/tend-*` smoke/test layout; production omits it. */
   readonly boundedLegacyRootOverride?: string
   /** Test seam at the exact authority boundary. */
@@ -1140,6 +1144,7 @@ const migrateRemoteStateV1Transaction = async (
         authoritativeState: input.persistentStateDirectory,
         marker: expectedMarker,
         numericUid,
+        now: input.now,
       })
     } catch (error) {
       const authority = await validateAuthorityMarker({
@@ -1256,6 +1261,7 @@ const migrateRemoteStateV1Transaction = async (
             boundedLegacyRootOverride: input.boundedLegacyRootOverride,
           }),
       document: legacyDocument,
+      now: input.now,
     })
     const targetDocumentPath = join(stage, STATE_DOCUMENT)
     await writeOwnerFile(
@@ -1298,6 +1304,7 @@ const migrateRemoteStateV1Transaction = async (
         path: join(stage, REMOTE_STATE_MIGRATION_MANIFEST),
       },
       numericUid,
+      now: input.now,
     }).catch(() => refused())
     await input.beforeStatePublication?.()
     if (!(await missing(input.persistentStateDirectory))) refused()

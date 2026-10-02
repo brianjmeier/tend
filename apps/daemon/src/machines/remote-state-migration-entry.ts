@@ -54,6 +54,7 @@ export const runRemoteStateMigrationV1 = async (
       persistentStateDirectory,
       migrationReceipt,
       stageToken,
+      now: Date.now(),
       ...(boundedLegacyRootOverride === undefined
         ? {}
         : { boundedLegacyRootOverride }),

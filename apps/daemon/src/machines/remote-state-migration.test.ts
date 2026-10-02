@@ -317,12 +317,16 @@ const createFilesystemWorld = async () => {
   return { legacy, remoteHome, remoteUid, service }
 }
 
+/** The instant every migration in this suite runs at. */
+const MIGRATED_AT = 1_000_000_000_000
+
 describe("remote durable-state migration", () => {
   test("only typed active and archived conversation paths move to persistent state", () => {
     const source = document()
     const before = JSON.stringify(source)
 
     const migrated = rewriteRemoteStateDocumentV1({
+      now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
@@ -392,6 +396,7 @@ describe("remote durable-state migration", () => {
   test("a document a newer build wrote is refused by its versions, never as the generic refusal", () => {
     expect(() =>
       rewriteRemoteStateDocumentV1({
+        now: MIGRATED_AT,
         remoteUid: "1000",
         legacyStateDirectory: sourceRoot,
         persistentStateDirectory: targetState,
@@ -401,6 +406,7 @@ describe("remote durable-state migration", () => {
     ).toThrow(StateDocumentNewerError)
     expect(() =>
       rewriteRemoteStateDocumentV1({
+        now: MIGRATED_AT,
         remoteUid: "1000",
         legacyStateDirectory: sourceRoot,
         persistentStateDirectory: targetState,
@@ -432,6 +438,7 @@ describe("remote durable-state migration", () => {
     source.stations[0]!.sessions.push(branchy)
 
     const migrated = rewriteRemoteStateDocumentV1({
+      now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
@@ -464,6 +471,7 @@ describe("remote durable-state migration", () => {
       return source
     }
     const migrated = rewriteRemoteStateDocumentV1({
+      now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
@@ -487,6 +495,7 @@ describe("remote durable-state migration", () => {
        exactly as the raw shape refuses it. */
     expect(() =>
       rewriteRemoteStateDocumentV1({
+        now: MIGRATED_AT,
         remoteUid: "1000",
         legacyStateDirectory: sourceRoot,
         persistentStateDirectory: targetState,
@@ -508,6 +517,7 @@ describe("remote durable-state migration", () => {
       return source
     }
     const migrated = rewriteRemoteStateDocumentV1({
+      now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
@@ -521,6 +531,7 @@ describe("remote durable-state migration", () => {
     expect(moved.run.retired).toEqual([`${targetState}/conversations/branchy`, `${targetState}/conversations/branchy-a`])
     for (const outside of [["/elsewhere/branchy"], [`${sourceRoot}/conversations/nested/deeper`]]) {
       expect(() => rewriteRemoteStateDocumentV1({
+        now: MIGRATED_AT,
         remoteUid: "1000",
         legacyStateDirectory: sourceRoot,
         persistentStateDirectory: targetState,
@@ -551,6 +562,7 @@ describe("remote durable-state migration", () => {
       },
     })
     const migrated = rewriteRemoteStateDocumentV1({
+      now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
@@ -587,6 +599,7 @@ describe("remote durable-state migration", () => {
     for (const refused of [siblingArgument, siblingEnv, rootItself]) {
       expect(() =>
         rewriteRemoteStateDocumentV1({
+          now: MIGRATED_AT,
           remoteUid: "1000",
           legacyStateDirectory: sourceRoot,
           persistentStateDirectory: targetState,
@@ -596,7 +609,7 @@ describe("remote durable-state migration", () => {
     }
     /* A launch that names nothing under the root has nothing to rebase and is not refused. */
     const elsewhere = stateDirRecord({ executable: "/usr/bin/pi", args: ["--resume", "abc"] })
-    expect(rawLaunchOf(rewriteRemoteStateDocumentV1({ remoteUid: "1000", legacyStateDirectory: sourceRoot, persistentStateDirectory: targetState, document: elsewhere })
+    expect(rawLaunchOf(rewriteRemoteStateDocumentV1({ now: MIGRATED_AT, remoteUid: "1000", legacyStateDirectory: sourceRoot, persistentStateDirectory: targetState, document: elsewhere })
       .stations[0]!.sessions[1]!).args).toEqual(["--resume", "abc"])
   })
 
@@ -616,6 +629,7 @@ describe("remote durable-state migration", () => {
     for (const refused of [missing, duplicate, outside]) {
       expect(() =>
         rewriteRemoteStateDocumentV1({
+          now: MIGRATED_AT,
           remoteUid: "1000",
           legacyStateDirectory: sourceRoot,
           persistentStateDirectory: targetState,
@@ -636,6 +650,7 @@ describe("remote durable-state migration", () => {
     try {
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -705,7 +720,7 @@ describe("remote durable-state migration", () => {
          without a rung to climb: a moved daemon never migrates it again. */
       const published = JSON.parse(await readFile(join(target, STATE_DOCUMENT_FILENAME), "utf8"))
       expect(published).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: TEND_BUILD_ID })
-      const restored = restoreStateDocument(published, { now: Date.now(), buildId: TEND_BUILD_ID })
+      const restored = restoreStateDocument(published, { now: MIGRATED_AT, buildId: TEND_BUILD_ID })
       expect(restored.migrations).toEqual([])
       expect(restored.document.stations[0]!.sessions[0]!.createdAt).toBeDefined()
       expect((await lstat(join(target, "gateway.json"))).mode & 0o777).toBe(
@@ -784,6 +799,7 @@ describe("remote durable-state migration", () => {
       await symlink(join(world.legacy, "relay.url"), join(home, "elsewhere"))
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -797,6 +813,7 @@ describe("remote durable-state migration", () => {
 
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -833,6 +850,7 @@ describe("remote durable-state migration", () => {
     const target = world.service.daemon.stateDirectory
     try {
       await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -850,6 +868,7 @@ describe("remote durable-state migration", () => {
 
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -877,6 +896,7 @@ describe("remote durable-state migration", () => {
     const victim = await mkdtemp(join(tmpdir(), "tend-retirement-victim-"))
     try {
       await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -888,6 +908,7 @@ describe("remote durable-state migration", () => {
       await symlink(victim, join(world.legacy, "conversations"))
 
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -920,6 +941,7 @@ describe("remote durable-state migration", () => {
     let replaced = false
     try {
       await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -934,6 +956,7 @@ describe("remote durable-state migration", () => {
       )
 
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -978,6 +1001,7 @@ describe("remote durable-state migration", () => {
     const receipt = world.service.service.migrationReceipt
     try {
       const interruption = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1046,6 +1070,7 @@ describe("remote durable-state migration", () => {
 
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -1093,6 +1118,7 @@ describe("remote durable-state migration", () => {
 
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -1132,6 +1158,7 @@ describe("remote durable-state migration", () => {
     try {
       await unlink(join(world.legacy, "conversations/active.jsonl"))
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1157,6 +1184,7 @@ describe("remote durable-state migration", () => {
     const retiredLegacy = `${world.legacy}.unavailable`
     try {
       const publicationFailure = await migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -1210,6 +1238,7 @@ describe("remote durable-state migration", () => {
       await rename(world.legacy, retiredLegacy)
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -1253,6 +1282,7 @@ describe("remote durable-state migration", () => {
 
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -1289,6 +1319,7 @@ describe("remote durable-state migration", () => {
     const target = world.service.daemon.stateDirectory
     try {
       await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1302,6 +1333,7 @@ describe("remote durable-state migration", () => {
       await rm(join(target, STATE_DOCUMENT_FILENAME))
 
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1329,6 +1361,7 @@ describe("remote durable-state migration", () => {
     const sourceBefore = await directorySnapshot(world.legacy)
     try {
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1370,6 +1403,7 @@ describe("remote durable-state migration", () => {
 
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -1393,6 +1427,7 @@ describe("remote durable-state migration", () => {
     const displaced = `${stage}.displaced`
     try {
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1436,6 +1471,7 @@ describe("remote durable-state migration", () => {
     }
     const run = (token: string) =>
       migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1475,6 +1511,7 @@ describe("remote durable-state migration", () => {
     const foreignReceipt = "foreign authority\n"
     try {
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1508,6 +1545,7 @@ describe("remote durable-state migration", () => {
     const foreignReceipt = "foreign authority won the race\n"
     try {
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1540,6 +1578,7 @@ describe("remote durable-state migration", () => {
     const receipt = world.service.service.migrationReceipt
     try {
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1564,6 +1603,7 @@ describe("remote durable-state migration", () => {
 
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -1591,6 +1631,7 @@ describe("remote durable-state migration", () => {
     const partial = `${receipt.path}.incoming-${"f".repeat(32)}`
     try {
       await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1605,6 +1646,7 @@ describe("remote durable-state migration", () => {
 
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: target,
@@ -1627,6 +1669,7 @@ describe("remote durable-state migration", () => {
     const retiredLegacy = `${world.legacy}.unavailable`
     try {
       await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1649,6 +1692,7 @@ describe("remote durable-state migration", () => {
       await rename(world.legacy, retiredLegacy)
 
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: target,
@@ -1680,6 +1724,7 @@ describe("remote durable-state migration", () => {
     try {
       await privateFile(receipt.path, receipt.text)
       const failure = await migrateRemoteStateV1({
+        now: MIGRATED_AT,
         remoteUid: world.remoteUid,
         legacyStateDirectory: world.legacy,
         persistentStateDirectory: world.service.daemon.stateDirectory,
@@ -1709,6 +1754,7 @@ describe("remote durable-state migration", () => {
       await symlink(victim, world.service.daemon.root)
       await expect(
         migrateRemoteStateV1({
+          now: MIGRATED_AT,
           remoteUid: world.remoteUid,
           legacyStateDirectory: world.legacy,
           persistentStateDirectory: world.service.daemon.stateDirectory,
