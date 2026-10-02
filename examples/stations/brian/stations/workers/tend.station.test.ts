@@ -842,7 +842,7 @@ test("a Worker inspects itself to learn who it reports to; the person cannot ins
   await expect(f.invoke("inspect", { self: true })).rejects.toThrow("Only a Worker can inspect itself.")
 })
 
-test("inspect with {} answers the roster in brief — a line per Worker not archived and a count of the archived — far under what an agent's tool carries", async () => {
+test("inspect with {} or a root answers the roster or that tree in brief — a line per Worker not archived and a count of the archived — far under what an agent's tool carries", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })
   const brief = (n: number) =>
@@ -851,6 +851,7 @@ test("inspect with {} answers the roster in brief — a line per Worker not arch
   const lanes = await Promise.all(
     Array.from({ length: 39 }, (_, n) => f.kit.sessions.spawn({ displayName: `worker:lane${n} · Lane ${n}`, conversation: {} })),
   )
+  const kid = await f.kit.sessions.spawn({ displayName: "worker:kid · Review the fix", conversation: {} })
   const archived = (n: number): RosterEntry => ({
     slot: `gone${n}`, role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso",
     goal: brief(n), workspace: { mode: "conversation" }, createdAt: "2026-08-01T00:00:00.000Z", archived: true,
@@ -865,6 +866,10 @@ test("inspect with {} answers the roster in brief — a line per Worker not arch
         sessionId: lane.id, workspace: { mode: "conversation" }, createdAt: "2026-09-20T00:00:00.000Z",
         ...(n === 0 ? { outcome: { at: "2026-09-21T00:00:00.000Z", summary: report } } : {}),
       })),
+      {
+        slot: "kid", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: brief(400),
+        sessionId: kid.id, workspace: { mode: "conversation" }, createdAt: "2026-09-22T00:00:00.000Z",
+      },
       ...Array.from({ length: 358 }, (_, n) => archived(n)),
     ],
     result: undefined,
@@ -880,7 +885,7 @@ test("inspect with {} answers the roster in brief — a line per Worker not arch
   expect(Buffer.byteLength(JSON.stringify(answer))).toBeLessThan(16 * 1024)
   expect(answer.archived).toBe(358)
   expect(answer.detail).toBe("Inspect one Worker by workerId for its goal, workspace, result and mail; archived Workers answer the same way.")
-  expect(answer.workers.map(({ workerId }) => workerId).sort()).toEqual(["frn", "iso", "shr", ...lanes.map((_, n) => `lane${n}`)].sort())
+  expect(answer.workers.map(({ workerId }) => workerId).sort()).toEqual(["frn", "iso", "kid", "shr", ...lanes.map((_, n) => `lane${n}`)].sort())
   expect(answer.workers.find(({ workerId }) => workerId === "iso")).toEqual({
     workerId: "iso", sessionId: f.isolated.id, title: "Fix the thing", state: "running", supervisor: null, lastChangedAt: "2026-09-09T00:00:00.000Z",
   })
@@ -889,6 +894,19 @@ test("inspect with {} answers the roster in brief — a line per Worker not arch
   })
   expect(answer.ungrouped).toEqual([f.unrostered.id])
   expect(JSON.stringify(answer)).not.toContain("end to end")
+
+  const tree = await f.invoke("inspect", { root: "iso" }) as typeof answer
+  expect(Buffer.byteLength(JSON.stringify(tree))).toBeLessThan(16 * 1024)
+  expect(tree.workers).toEqual([
+    { workerId: "iso", sessionId: f.isolated.id, title: "Fix the thing", state: "running", supervisor: null, lastChangedAt: "2026-09-09T00:00:00.000Z" },
+    { workerId: "kid", sessionId: kid.id, title: "Review the fix", state: "running", supervisor: f.isolated.id, lastChangedAt: "2026-09-22T00:00:00.000Z" },
+  ])
+  expect(tree.archived).toBe(358)
+  expect(tree.detail).toBe(answer.detail)
+  expect(JSON.stringify(tree)).not.toContain("end to end")
+  const lane = await f.invoke("inspect", { root: "lane3" }) as typeof answer
+  expect(lane.workers).toEqual(answer.workers.filter(({ workerId }) => workerId === "lane3"))
+  expect(lane.archived).toBe(0)
 
   const one = await f.invoke("inspect", { workerId: "gone7" }) as { workers: { workerId: string; goal: string; state: string; result: unknown }[] }
   expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone7", goal: brief(7), state: "archived", result: expect.objectContaining({ summary: report }) })])

@@ -4,11 +4,10 @@ import { originOf } from "./caller";
 import { inspectInput, modelsInput, stopTreeInput, workerIdInput } from "./delegation-inputs";
 import type { WorkerCard, WorkerDelegation } from "./worker-delegation";
 
-const isWholeRoster = (input: InferActionInput<typeof inspectInput>): boolean =>
+const asksForBrief = (input: InferActionInput<typeof inspectInput>): boolean =>
 	input.workerId === undefined &&
 	input.slot === undefined &&
 	input.sessionId === undefined &&
-	input.root === undefined &&
 	input.self !== true;
 
 /**
@@ -19,10 +18,10 @@ const isWholeRoster = (input: InferActionInput<typeof inspectInput>): boolean =>
 export const recoveryActions = <Region, Card extends WorkerCard>(workerController: WorkerDelegation): Record<string, ActionSection<Region, Card>> => ({
 	inspect: {
 		description:
-			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, mail, and retry lineage — for one workerId, slot or sessionId, or every Worker in one root. With {} it answers the roster in brief instead: each Worker not archived as workerId, title, state, supervisor and lastChangedAt, and how many are archived. self: true answers your own record, and its supervisor is who you report to.",
+			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, mail, and retry lineage — for one workerId, slot or sessionId. With {} it answers the roster in brief instead, and with root that tree in brief: each Worker not archived as workerId, title, state, supervisor and lastChangedAt, and how many are archived. self: true answers your own record, and its supervisor is who you report to.",
 		input: inspectInput,
 		run: (tend, input: InferActionInput<typeof inspectInput>, ctx) => {
-			if (isWholeRoster(input)) return workerController.rosterBrief(tend, ctx);
+			if (asksForBrief(input)) return workerController.rosterBrief(tend, ctx, input.root ?? null);
 			if (input.self !== true) return workerController.inspect(tend, ctx, input);
 			if (ctx.caller.kind !== "agent") throw new Error("Only a Worker can inspect itself.");
 			return workerController.inspect(tend, ctx, { sessionId: ctx.caller.sessionId });

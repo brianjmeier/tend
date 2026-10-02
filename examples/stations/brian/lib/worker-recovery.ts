@@ -141,10 +141,11 @@ export const createWorkerRecovery = ({
 		return { workers, ungrouped: projection.ungrouped };
 	};
 
-	const rosterBrief = async (tend: WorkerTend, ctx: WorkerStation): Promise<RosterBrief> => {
+	const rosterBrief = async (tend: WorkerTend, ctx: WorkerStation, root: string | null): Promise<RosterBrief> => {
 		const projection = await projectionFor(tend, ctx, undefined);
 		const sessions = new Map(ctx.sessions.map((session) => [session.id, session]));
-		const standing = projection.workers.filter((worker) => worker.state !== "archived");
+		const members = projection.workers.filter((worker) => root === null || worker.root === root);
+		const standing = members.filter((worker) => worker.state !== "archived");
 		return {
 			workers: standing.map((worker) => ({
 				workerId: worker.slot,
@@ -154,7 +155,7 @@ export const createWorkerRecovery = ({
 				supervisor: worker.supervisor,
 				lastChangedAt: lastChangeOf(worker),
 			})),
-			archived: projection.workers.length - standing.length,
+			archived: members.length - standing.length,
 			detail: ROSTER_DETAIL,
 			ungrouped: projection.ungrouped,
 		};

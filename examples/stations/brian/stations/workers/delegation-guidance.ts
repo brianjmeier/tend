@@ -40,7 +40,8 @@ the body.
 Delegate through actions.workers.delegate, not your program's own subagents.
 Discover model ids with actions.workers.models. Keep the returned workerId;
 inspect with it and logs expose terminal errors (inspect with {} is the roster
-in brief, one line per Worker), wait returns bounded status, cancel
+in brief, one line per Worker, and with root that tree in brief), wait returns
+bounded status, cancel
 interrupts a running child, and retry creates a linked new attempt after it
 stops. A returned lifecycle state alone does not mean success; check
 result.status. Do not retry unavailable tools in a loop.

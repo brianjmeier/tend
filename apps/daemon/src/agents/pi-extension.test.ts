@@ -616,12 +616,12 @@ describe("the shipped Pi program adapter", () => {
       { "board.over": overByAHalfCharacter, "actions.workers.inspect": answerOfBytes(ANSWER_BOUND_BYTES + 1, "") },
       async (tool, asked) => {
         expect(await rejectedMessage(tool.execute("pi-over", { command: "board.over", input: {} }, undefined))).toBe(
-          "Tend answered board.over, but the answer was larger than 512 KiB, so it was not delivered; ask for less (a narrower input).",
+          "Tend ran board.over, but its answer was over 512 KiB and was not delivered. Do not run it again; read what you need with a narrower call.",
         )
         expect(
           await rejectedMessage(tool.execute("pi-inspect-1", { command: "actions.workers.inspect", input: {} }, undefined)),
         ).toBe(
-          "Tend answered actions.workers.inspect, but the answer was larger than 512 KiB, so it was not delivered; ask for less (a narrower input).",
+          "Tend ran actions.workers.inspect, but its answer was over 512 KiB and was not delivered. Do not run it again; read what you need with a narrower call.",
         )
         expect(await asked()).toEqual(["board.over pi-over", "actions.workers.inspect pi-inspect-1"])
       },

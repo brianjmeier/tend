@@ -133,7 +133,7 @@ export const inspectInput = {
 	root: {
 		type: "string",
 		optional: true,
-		description: "Inspect every Worker in one tree.",
+		description: "Inspect one tree in brief: a line per Worker not archived, and how many are archived.",
 	},
 	self: {
 		type: "boolean",

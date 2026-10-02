@@ -324,7 +324,7 @@ const MAX_CLI_OUTPUT_BYTES = MAX_RESPONSE_BYTES
  *  question earns the same answer, and an action has already happened. */
 const oversizedAnswer = (subject: string): TendPiRefusal =>
   new TendPiRefusal(
-    `Tend answered ${subject}, but the answer was larger than ${MAX_CLI_OUTPUT_BYTES / 1024} KiB, so it was not delivered; ask for less (a narrower input).`,
+    `Tend ran ${subject}, but its answer was over ${MAX_CLI_OUTPUT_BYTES / 1024} KiB and was not delivered. Do not run it again; read what you need with a narrower call.`,
   )
 
 const isStdoutOverflow = (error: Error): boolean =>
