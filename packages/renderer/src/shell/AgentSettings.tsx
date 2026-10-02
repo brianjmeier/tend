@@ -30,9 +30,8 @@ import {
 } from "../../../kit/src/index"
 import type { AgentAccountRow, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
 import type { TendClientPort } from "../../../protocol/src/client"
-import { modelOfValue, modelValueOf, WARNING_MOVES, type AgentChoice, type AgentOverride, type FallbackRules, type WarningMove } from "../../../tend/src/index"
+import { modelNameOf, modelOfValue, modelValueOf, WARNING_MOVES, type AgentChoice, type AgentModel, type AgentOverride, type FallbackRules, type WarningMove } from "../../../tend/src/index"
 import { ModelMenu } from "../sessions/model-menu"
-import { shortModel } from "../sessions/names"
 import { catalogAgeFromInfo, modelsFromInfo } from "../sessions/use-chat"
 import { AccountSettings, accountWordsOf } from "./AccountSettings"
 
@@ -87,12 +86,19 @@ const programsOf = (stations: readonly AgentStationRow[]): readonly AgentStation
   return [...seen.values()]
 }
 
+/** A chosen model in words: its program's catalog name for it, else the
+ *  name its id spells. */
+const modelWordOf = (program: AgentStationProgram | undefined, model: AgentModel): string => {
+  const value = modelValueOf(model)
+  return modelsFromInfo(program?.catalog).find((row) => row.value === value)?.name ?? modelNameOf(model.modelId)
+}
+
 /** A choice in words: program · model · effort · account, each only when named. */
 const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
-  const label = programs.find((program) => program.id === choice.program)?.label ?? choice.program
+  const program = programs.find((candidate) => candidate.id === choice.program)
   return [
-    label,
-    choice.model === undefined ? undefined : shortModel(choice.model.modelId),
+    program?.label ?? choice.program,
+    choice.model === undefined ? undefined : modelWordOf(program, choice.model),
     choice.effort,
     choice.account === undefined ? undefined : accountWordsOf(choice.account),
   ].filter((word): word is string => word !== undefined).join(" · ")
@@ -140,7 +146,7 @@ function AgentChoiceEditor({
   const efforts = value.effort === undefined || listed.includes(value.effort) ? listed : [...listed, value.effort]
   const programAccounts = accounts.filter((account) => account.program === programId)
   const model = value.model
-  const modelWord = model === undefined ? "default model" : shortModel(model.modelId)
+  const modelWord = model === undefined ? models[0]?.name ?? "Choose a model" : modelWordOf(program, model)
   const choose = (next: AgentOverride) => {
     setOpen(null)
     onChange(next)

@@ -105,6 +105,7 @@ import type {
 } from "./index"
 import { join, resolve } from "node:path"
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
+import { modelNameOf } from "./agent-model"
 import { elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
 // A no-prompt catalog connection uses the same initialization control frame
@@ -123,17 +124,6 @@ export const claudeCatalogRequest = (): Record<string, unknown> => ({
 const CLAUDE_CODE_PICKS = "default"
 
 type ClaudeModel = { readonly value: string; readonly label: string; readonly description?: string; readonly resolved?: string }
-
-/** A Claude model id in words: `claude-opus-4-8` is `Opus 4.8`,
- *  `claude-haiku-4-5-20251001` is `Haiku 4.5`. Any other spelling is its
- *  own name. */
-const modelNameOf = (id: string): string => {
-  const parts = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id)
-  if (parts === null) return id
-  const [, family = "", major = "", minor] = parts
-  const version = minor === undefined ? major : `${major}.${minor}`
-  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version}`
-}
 
 /** One offered model, named in words: the program's display name, unless
  *  that name is only the id again — then the name its id spells. */

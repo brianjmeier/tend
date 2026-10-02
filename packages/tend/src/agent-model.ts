@@ -18,3 +18,14 @@ export const modelOfValue = (value: string): AgentModel => {
     ? { provider: value.slice(0, slash), modelId: value.slice(slash + 1) }
     : { modelId: value }
 }
+
+/** A model id in words: `claude-opus-4-8` is `Opus 4.8`,
+ *  `claude-haiku-4-5-20251001` is `Haiku 4.5`. Any other spelling is its
+ *  own name. */
+export const modelNameOf = (id: string): string => {
+  const parts = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id)
+  if (parts === null) return id
+  const [, family = "", major = "", minor] = parts
+  const version = minor === undefined ? major : `${major}.${minor}`
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version}`
+}

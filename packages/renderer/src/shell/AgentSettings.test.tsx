@@ -113,7 +113,7 @@ test("the policy stands once, each host's stations say what they start on, and a
   const view = render(<AgentSettings client={client} />)
 
   const policy = await view.findByRole("region", { name: "Every machine" })
-  expect(within(policy).getByRole("group", { name: "Default" }).textContent).toContain("claude-opus-5-5")
+  expect(within(policy).getByRole("group", { name: "Default" }).textContent).toContain("Opus 5.5")
   expect(within(within(policy).getByRole("group", { name: "Default effort" })).getByText("medium")).toBeDefined()
   expect(within(policy).getByRole("group", { name: "Fallback 1" })).toBeDefined()
   expect(within(within(policy).getByRole("group", { name: "Fallback 2 account" })).getByText("work")).toBeDefined()
@@ -122,7 +122,7 @@ test("the policy stands once, each host's stations say what they start on, and a
 
   const host = view.getByRole("region", { name: "brian@dev-brian" })
   const workers = host.querySelector('[data-agent-station="workers"]') as HTMLElement
-  expect(within(workers).getByText("Claude Code · claude-opus-5-5 · medium")).toBeDefined()
+  expect(within(workers).getByText("Claude Code · Opus 5.5 · medium")).toBeDefined()
   const prs = host.querySelector('[data-agent-station="prs"]') as HTMLElement
   expect(within(prs).getByText("override")).toBeDefined()
   expect(within(prs).getByRole("button", { name: "Clear PRs's override" })).toBeDefined()
@@ -146,7 +146,7 @@ test("the default is chosen program, then model, then effort, and each choice is
   const view = render(<AgentSettings client={client} />)
   const choice = await view.findByRole("group", { name: "Default" })
 
-  fireEvent.click(within(choice).getByRole("button", { name: "Default model: claude-opus-5-5" }))
+  fireEvent.click(within(choice).getByRole("button", { name: "Default model: Opus 5.5" }))
   fireEvent.click(within(view.getByRole("menu", { name: "Default model" })).getByRole("menuitemradio", { name: /Sonnet 5/ }))
   await waitFor(() => expect(configured(calls)).toEqual([
     { default: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "medium" } },
@@ -190,8 +190,28 @@ test("the default can be any program some machine runs, even one the first machi
 
   await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "codex" } }]))
   expect(await within(view.getByRole("group", { name: "Default" })).findByRole("button", { name: "Provider: Codex" })).toBeDefined()
-  expect(view.getByRole("button", { name: "Default model: default model" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Default model: Choose a model" })).toBeDefined()
   expect(view.queryByRole("menu", { name: "Provider" })).toBeNull()
+})
+
+test("a saved model reads by name — the catalog's when it lists it, the id's own otherwise — and a choice naming none reads as the program's first model", async () => {
+  const host: AgentPolicyHost = {
+    ...HERE,
+    default: { program: "claude-code", model: { modelId: "claude-opus-4-8" } },
+    fallback: { rungs: [{ program: "claude-code", model: { modelId: "claude-sonnet-5" } }, { program: "claude-code" }], rules: STAYING },
+    stations: [{ ...HERE.stations[0]!, effective: { program: "claude-code", model: { modelId: "claude-opus-4-8" } } }],
+  }
+  const { client } = daemon({ hosts: [host], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  await view.findByRole("group", { name: "Default" })
+
+  expect(view.getByRole("button", { name: "Default model: Opus 4.8" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Fallback 1 model: Sonnet 5" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Fallback 2 model: Opus 5.5" })).toBeDefined()
+  const workers = view.container.querySelector('[data-agent-station="workers"]') as HTMLElement
+  expect(within(workers).getByText("Claude Code · Opus 4.8")).toBeDefined()
+  expect(view.container.textContent).not.toContain("claude-")
+  expect(view.container.textContent).not.toContain("default model")
 })
 
 test("a program no machine can run stays blocked in the default's menu", async () => {
@@ -221,7 +241,7 @@ test("a program whose catalog cannot be read says why instead of offering models
   const { client } = daemon({ hosts: [{ ...HERE, default: { program: "codex" } }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const choice = await view.findByRole("group", { name: "Default" })
-  fireEvent.click(within(choice).getByRole("button", { name: "Default model: default model" }))
+  fireEvent.click(within(choice).getByRole("button", { name: "Default model: Choose a model" }))
   const menu = view.getByRole("menu", { name: "Default model" })
   expect(within(menu).getByText("Codex's catalog is unavailable; retry shortly.")).toBeDefined()
   expect(within(menu).queryByRole("menuitemradio")).toBeNull()
