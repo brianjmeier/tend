@@ -31,4 +31,4 @@ The caption is the self-explaining-surfaces smell: if the choice needs a sentenc
 
 ## Comments
 
-- 2026-10-02: Done in 59018adaa (feat(workers): New worker opens its draft and composer at the press). The draft is its bar — Fresh clone of main · repository, or No checkout, and Discard draft as a glyph control in the same row — and the composer; the caption is gone.
+- 2026-10-02: Done in 4770bec33 (feat(workers): New worker opens its draft and composer at the press). The draft is its bar — Fresh clone of main · repository, or No checkout, and Discard draft as a glyph control in the same row — and the composer; the caption is gone.
