@@ -175,6 +175,11 @@ export type StationPresentation = {
    *  definition declares — so an icon can follow the station's state. */
   readonly icon?: IconName
   readonly menu?: readonly ContextMenuEntry[]
+  /** The station's own settings in its view, beyond its settings file (a
+   *  picker, a connection): Settings › Stations › Configure offers them beside
+   *  the file's form, opening the station's page and handing `opens` to its
+   *  view as the stage's `openRequest`. Opaque: core never reads it. */
+  readonly configure?: { readonly opens: string }
   /** The station's badge, over the count of its rows that say `needs`. */
   readonly count?: number
   readonly notices?: readonly StationNotice[]

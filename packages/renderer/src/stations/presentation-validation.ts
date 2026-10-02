@@ -91,6 +91,7 @@ export const validPresentation = (value: unknown): value is StationPresentation 
       optionalString(row.summary) && optionalString(row.model))) return false
   }
   if (value.icon !== undefined && !isIconName(value.icon)) return false
+  if (value.configure !== undefined && (!record(value.configure) || typeof value.configure.opens !== "string" || value.configure.opens.length === 0)) return false
   if (value.count !== undefined && !isCount(value.count)) return false
   if (value.notices !== undefined && !hasValidNotices(value.notices)) return false
   if (value.menu !== undefined) {

@@ -310,6 +310,19 @@ function DocsLink() {
   )
 }
 
+/** Under a Configure sheet: the station's own settings, opened on its page —
+ *  for what its settings file cannot hold (a picker, a connection). */
+function OwnSettings({ title, open, size }: { readonly title: string; readonly open: (() => void) | null; readonly size: "touch" | "sm" }) {
+  if (open === null) return null
+  return (
+    <div data-own-settings="" className="flex justify-end pt-2">
+      <Press kind="quiet" size={size} icon="arrow_ur" label={`More settings in ${title}`} onClick={open}>
+        {`More in ${title}`}
+      </Press>
+    </div>
+  )
+}
+
 export function SettingsPage({
   client,
   settings,
@@ -324,6 +337,7 @@ export function SettingsPage({
   onReload,
   onRelease,
   onOpenStation,
+  ownSettingsOf,
   onOpenSession,
   onRefreshStations,
   directorySuggestions,
@@ -356,6 +370,10 @@ export function SettingsPage({
   readonly onReload: (stationId: string) => void
   readonly onRelease: (stationId: string) => void
   readonly onOpenStation: (stationId: string) => void
+  /** A station's own settings in its view (`presentation.configure`): the
+   *  press that opens them there, offered under its Configure sheet; null for
+   *  a station with none. */
+  readonly ownSettingsOf: (stationId: string) => (() => void) | null
   /** Open the repair conversation the daemon spawned for a station. The
    *  session may not be on the board yet when the daemon answers, so the
    *  row's station — where the repair was spawned — rides with it. */
@@ -724,6 +742,7 @@ export function SettingsPage({
                             onCancel={() => setConfiguring(null)}
                             onFix={() => fixStation(station.name, station.stationId)}
                           />
+                          <OwnSettings title={title} open={stationId === undefined ? null : ownSettingsOf(stationId)} size={pressSize} />
                         </div>
                       ) : null}
                       {saved.has(station.name) ? <Banner>{`Saved. Reload ${title} to apply.`}</Banner> : null}
@@ -818,6 +837,7 @@ export function SettingsPage({
                             onCancel={() => setConfiguring(null)}
                             onFix={() => fixStation(station.name, boardStation.id)}
                           />
+                          <OwnSettings title={title} open={ownSettingsOf(boardStation.id)} size={pressSize} />
                         </div>
                       ) : null}
                       {station === undefined || !saved.has(station.name) ? null : <Banner>{`Saved. Reload ${title} to apply.`}</Banner>}

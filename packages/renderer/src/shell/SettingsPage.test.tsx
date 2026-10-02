@@ -94,6 +94,8 @@ type Calls = {
   readonly customized: string[]
   readonly configured: Array<{ readonly name: string; readonly values: Readonly<Record<string, unknown>> }>
   readonly repaired: string[]
+  /** The stations whose own settings were opened from their Configure sheet. */
+  readonly ownSettings: string[]
   listed: number
 }
 
@@ -120,9 +122,12 @@ const mount = (
     readonly onOpenSession?: (sessionId: string, stationId: string | undefined) => void
     /** Where the page keeps the New station… record; absent, the window's local storage. */
     readonly storage?: Storage
+    /** The stations that declare settings of their own in their view (`presentation.configure`). */
+    readonly ownSettings?: readonly string[]
   } = {},
 ) => {
-  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], repaired: [], listed: 0 }
+  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], repaired: [], ownSettings: [], listed: 0 }
+  const owning = new Set(facts.ownSettings ?? [])
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
     {
@@ -193,6 +198,7 @@ const mount = (
     return (
       <SettingsPage
         client={client}
+        ownSettingsOf={(id) => (owning.has(id) ? () => { calls.ownSettings.push(id) } : null)}
         {...(facts.storage === undefined ? {} : { storage: facts.storage })}
         settings={client.getState().settings}
         {...(facts.initialSources === undefined ? {} : { initialSources: facts.initialSources })}
@@ -234,6 +240,7 @@ describe("saving (ledger 240 #4)", () => {
     const view = render(
       <SettingsPage
         client={client}
+        ownSettingsOf={() => null}
         settings={settings}
         boardStations={[]}
         stations={[]}
@@ -269,6 +276,7 @@ describe("saving (ledger 240 #4)", () => {
     const page = (settings: TendSettings) => (
       <SettingsPage
         client={client}
+        ownSettingsOf={() => null}
         settings={settings}
         boardStations={[]}
         stations={[]}
@@ -302,6 +310,7 @@ describe("the stations directory", () => {
     const view = render(
       <SettingsPage
         client={client}
+        ownSettingsOf={() => null}
         settings={settings}
         boardStations={[]}
         stations={[]}
@@ -327,6 +336,7 @@ describe("the stations directory", () => {
     const view = render(
       <SettingsPage
         client={client}
+        ownSettingsOf={() => null}
         settings={settings}
         boardStations={[]}
         stations={[]}
@@ -1008,6 +1018,21 @@ describe("Configure (S3)", () => {
     expect(within(sheet).getByRole("menuitem", { name: "brian@devbox" })).toBeDefined()
   })
 
+  test("DAY-09: a station with settings of its own in its view offers them under its Configure sheet, opened on its page; one without offers nothing", async () => {
+    const { view, calls } = mount("stations", { stations: [HANDSET], ownSettings: ["alpha"] })
+    await stationLoaded(view)
+    const sheet = await openSheet(view)
+    const more = within(sheet.parentElement as HTMLElement).getByRole("button", { name: "More settings in Alpha" })
+    expect([more.textContent, more.querySelector("svg") !== null]).toEqual(["More in Alpha", true])
+    fireEvent.click(more)
+    expect(calls.ownSettings).toEqual(["alpha"])
+    cleanup()
+    const bare = mount("stations", { stations: [HANDSET] })
+    await stationLoaded(bare.view)
+    await openSheet(bare.view)
+    expect(bare.view.queryByRole("button", { name: "More settings in Alpha" })).toBeNull()
+  })
+
   test("Save sends configureStation the text as typed, the trimmed list lines and the chosen machine, then closes the sheet", async () => {
     const { view, calls } = mount("stations", { stations: [HANDSET], configureStation: async () => {} })
     await stationLoaded(view)
@@ -1121,6 +1146,7 @@ test("Settings › Credentials lists every host's declared credentials, on the p
   const page = (phone: boolean) => (
     <SettingsPage
       client={client}
+      ownSettingsOf={() => null}
       settings={client.getState().settings}
       boardStations={[]}
       stations={[]}
@@ -1171,6 +1197,7 @@ test("Settings › Agents renders the daemon's agent policy view, on the pane an
   const page = (phone: boolean) => (
     <SettingsPage
       client={client}
+      ownSettingsOf={() => null}
       settings={client.getState().settings}
       boardStations={[]}
       stations={[]}

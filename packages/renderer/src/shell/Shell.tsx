@@ -1775,6 +1775,14 @@ export function Shell({
             onReload={(stationId) => onReload([stationId])}
             onRelease={(stationId) => void onRelease(stationId).catch(refuse)}
             onOpenStation={(stationId) => openTab(pageTab(stationId), "replace", path)}
+            ownSettingsOf={(stationId) => {
+              const opens = stationsById.get(stationId)?.presentation?.configure?.opens
+              if (opens === undefined) return null
+              return () => {
+                openTab(pageTab(stationId), "replace", path)
+                requestOpen(stationId, opens)
+              }
+            }}
             onOpenSession={(sessionId, stationId) => {
               openRepairSession(sessionId, stationId, path)
             }}
