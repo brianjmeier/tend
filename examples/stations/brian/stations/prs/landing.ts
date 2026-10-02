@@ -134,7 +134,7 @@ export const mergedRowOf = (member: LandMember, me: string, land: NonNullable<Ro
   isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 0,
   parent: member.parent, stackedOn: member.parent, alsoAsked: [], plate: "landed", laterGroup: null,
   headline: "Merged", headlineTone: "ok", headlineGate: null, press: null, next: null, then: [], gates: [],
-  question: null, draft: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null,
+  question: null, draft: null, held: null, decision: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null,
   whyNot: { fix: ["merged"], review: ["merged"] }, land,
 })
 
