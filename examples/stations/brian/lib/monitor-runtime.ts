@@ -1,6 +1,6 @@
 import { isRecord } from "./decode";
 import { messageOf } from "./errors";
-import { oneLine } from "./text";
+import { clip, oneLine } from "./text";
 
 /**
  * A monitor's code, compiled once and run bounded (docs/worker-monitors.md).
@@ -53,16 +53,16 @@ const NO_MODULES = "A monitor cannot import or require modules; use api.run and 
 const MODULE_USE = /\b(?:import|require)\s*\(|\bimport\s*\./;
 
 /** A summary as the record carries it: one line of at most 240 characters. */
-export const monitorSummary = (value: string): string => oneLine(value, MONITOR_SUMMARY_MAX);
+export const monitorSummary = (value: string): string => clip(oneLine(value), MONITOR_SUMMARY_MAX);
 
 /** The transpiler's own words, one line: its `errors` name the fault where
  *  the thrown message only says "Parse error". */
 const transpilerMessage = (error: unknown): string => {
 	const errors = (error as { errors?: unknown }).errors;
 	if (Array.isArray(errors) && errors.length > 0) {
-		return oneLine(errors.map((item: unknown) => messageOf(item)).join("; "), 400);
+		return clip(oneLine(errors.map((item: unknown) => messageOf(item)).join("; ")), 400);
 	}
-	return oneLine(messageOf(error), 400);
+	return clip(oneLine(messageOf(error)), 400);
 };
 
 /**
@@ -87,7 +87,7 @@ export const compileMonitor = (source: string): MonitorChecker => {
 	try {
 		checker = new Function(javascript)() as unknown;
 	} catch (error) {
-		throw new Error(`The monitor does not build: ${oneLine(messageOf(error), 400)}`);
+		throw new Error(`The monitor does not build: ${clip(oneLine(messageOf(error)), 400)}`);
 	}
 	if (typeof checker !== "function") throw new Error("The monitor does not build: check is not a function.");
 	return checker as MonitorChecker;
@@ -148,7 +148,7 @@ export const runMonitorOnce = async (
 		previous: tools.previous,
 		signal: controller.signal,
 		log: (line) => {
-			log.push(oneLine(String(line), MONITOR_LOG_LINE_MAX));
+			log.push(clip(oneLine(String(line)), MONITOR_LOG_LINE_MAX));
 			if (log.length > MONITOR_LOG_MAX_LINES) log.shift();
 		},
 	};

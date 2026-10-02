@@ -3,7 +3,7 @@
 import type { BoardPatchInput, Tend } from "tend";
 
 import { messageOf } from "./errors";
-import { clockOf, oneLine } from "./text";
+import { clip, clockOf, oneLine } from "./text";
 
 export type WidgetBoard = Pick<Tend["board"], "patch">;
 
@@ -74,7 +74,7 @@ const readOnce = async (widget: Widget<unknown>, lastGoodAt: number | null, now:
 		const reading = await widget.read();
 		return { face: { isLive: true, body: widget.render(reading) }, interval: widget.everyMs(reading), lastGoodAt: now };
 	} catch (error) {
-		return { face: { isLive: false, body: unavailableBody(oneLine(messageOf(error), REASON_CHARS), lastGoodAt) }, interval: widget.everyMs(null), lastGoodAt };
+		return { face: { isLive: false, body: unavailableBody(clip(oneLine(messageOf(error)), REASON_CHARS), lastGoodAt) }, interval: widget.everyMs(null), lastGoodAt };
 	}
 };
 
@@ -140,7 +140,7 @@ export const boardWidgets = (board: WidgetBoard) => {
 			return null;
 		} catch (error) {
 			held.set(key, { ...next, dueAt: now + Math.min(reading.interval, REDRAW_AFTER_REFUSAL_MS), drawn: null, isRefused: true });
-			return standing?.isRefused === true ? null : { place: widget.place, why: oneLine(messageOf(error), REASON_CHARS) };
+			return standing?.isRefused === true ? null : { place: widget.place, why: clip(oneLine(messageOf(error)), REASON_CHARS) };
 		}
 	};
 
