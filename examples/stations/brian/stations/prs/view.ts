@@ -4,7 +4,7 @@ import type { IconName } from "tend/kit"
 
 import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
+import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
@@ -190,7 +190,9 @@ export const landRefusalOf = (pr: PullRequest, me: string): string | null => {
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
 const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
-const hasDraft: Holds       = (pr) => pr.memory.draft !== null
+/** The draft Brian let go — sent to the worker, or posted at a moved head and being reviewed again — waits on him no more. */
+const isDraftReleased: Holds = (pr, me) => pr.memory.draft !== null && isReleasedAt(pr.memory, pr.memory.draft.head, routeOf(pr, me).lane)
+const hasDraft: Holds       = (pr, me) => pr.memory.draft !== null && !isDraftReleased(pr, me)
 /** A held review only GitHub could take — someone else's PR; a self-review's draft is read on the desk, never posted. */
 const hasDraftToPost: Holds = (pr, me) => hasDraft(pr, me) && routeOf(pr, me).isPublic
 const isWorking: Holds      = (pr) => isBusy(pr.memory)
@@ -246,6 +248,10 @@ const landedHeadline = (state: string, pr: PullRequest) => {
   return [state, ...verdictHeadlineOf(landing.verdict), landing.why].join(" · ")
 }
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
+/** Brian pressed Push on the fix held at this head and the fixer was told; it has not reported since. */
+const isFixReleased: Holds = (pr, me) => isMine.holds(pr, me) && isReleasedAt(pr.memory, pr.gh.head, "fix")
+const isReviewRedone: Holds = (pr, me) => isDraftReleased(pr, me) && routeOf(pr, me).isPublic
+const isReviewSent: Holds = (pr, me) => isDraftReleased(pr, me) && !routeOf(pr, me).isPublic && pr.memory.draft?.head === pr.gh.head
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
 /** The self-review landed at this head and marked the PR ready: the row says so until the head moves or the PR can be armed. */
@@ -290,10 +296,13 @@ export const SITUATIONS: Situation[] = [
   { holds: asksYou,      plate: "needsYou",   press: "answer",    says: says((pr) => `asks you · ${pr.memory.question?.text}`, "warn") },
   // A turn told to end — Stop, or a report's last words — says so from the press until the roster shows it ended, never the work it is ending.
   { holds: (pr) => isStopping(pr.memory), plate: "working", press: null, says: says(() => "stopping", "none") },
+  { holds: isFixReleased, plate: "working",  press: null,        says: says(() => "Pushing · the fixer was told", "ok") },
   { holds: isSelfReviewing, plate: "working", press: "stop",      says: says(() => "self-review", "ok") },
   { holds: isFixing,     plate: "working",    press: "stop",      says: says(() => "fixing", "ok") },
   { holds: isWorking,    plate: "working",    press: "stop",      says: says(() => "reviewing", "ok") },
   { holds: isFixHeld,    plate: "needsYou",   press: "push",      says: says((pr) => heldHeadline("Fix ready", pr), "warn") },
+  { holds: isReviewRedone, plate: "working", press: null,        says: says(() => "Reviewing again · the head moved", "ok") },
+  { holds: isReviewSent, plate: "yours",      press: null,        says: says(() => "Review sent to the worker", "none") },
   { holds: hasDraftToPost, plate: "needsYou", press: "post",      says: says(draftHeadline, "warn") },
   { holds: hasDraft,     plate: "needsYou",   press: null,        says: says(draftHeadline, "warn") },
   { holds: gaveUpOnMineRefused, plate: "later",    press: null,   says: says(gaveUpHeadline(fixLane), "bad") },
@@ -330,7 +339,7 @@ const HOUR_MS = 3_600_000
 const conversationOf = (session: Session | undefined): string | null => (session === undefined || session.offBoard === true ? null : session.id)
 const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
   const { draft, landing, sessions } = pr.memory
-  if (draft !== null) return { side: "review", conversation: conversationOf(sessions[lane]), heldFor: draft.heldFor, explains: draft.head }
+  if (draft !== null && hasDraft(pr, me)) return { side: "review", conversation: conversationOf(sessions[lane]), heldFor: draft.heldFor, explains: draft.head }
   if (landing === null || !isFixHeld(pr, me)) return null
   return { side: "fix", conversation: conversationOf(sessions.fix), heldFor: landing.heldFor, explains: landing.stamp }
 }
@@ -448,7 +457,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
-    question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
+    question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
     whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
     land: null,
   }

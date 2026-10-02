@@ -376,11 +376,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     quicken()
   }
 
-  /** Words to the worker a lane holds the subject with — Push it, Open the pull request — whoever owns the session; none standing is the answer. */
+  /** Words to the worker a lane holds the subject with — Push it, Open the pull request — whoever owns the session; none standing is the answer. A told worker has more to say: the stop that follows without a report is a quit. */
   const tell = async (key: K, laneName: L, words: string) => {
     const session = memoryOf(key).sessions[laneName]
     if (session === undefined) throw new Error(`${source.label(key)} has no ${laneName} worker to tell. Refresh and try again.`)
     await io.workers.send(session, words, ["brief"])
+    const { reported: _, ...told } = session
+    const memory = memoryOf(key)
+    await write(key, { ...memory, sessions: { ...memory.sessions, [laneName]: told } })
   }
 
   const actions = {

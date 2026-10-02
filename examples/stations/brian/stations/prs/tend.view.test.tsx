@@ -846,13 +846,18 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 		expect(view.container.querySelector("[data-held-below]")).toBeNull();
 	});
 
-	test("one click starts a five-second countdown with Undo and dispatches nothing; Undo lets it go, and nothing is posted however long the clock runs", async () => {
+	test("one click holds the act five seconds with Undo — its words and a shrinking bar, no number — and dispatches nothing; Undo lets it go, and nothing is posted however long the clock runs", async () => {
 		const { rail, choice, advance, calls } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["reaches-someone"], why: "the approval unblocks a deploy" }), "3676");
 		fireEvent.click(choice(/Post the review/));
-		expect((rail().querySelector("[data-undo]") as HTMLElement).textContent).toContain("Posting the review in 5s");
+		const strip = () => rail().querySelector("[data-undo]") as HTMLElement;
+		expect(strip().textContent).toBe("Posting the reviewUndo");
+		const bar = within(strip()).getByRole("progressbar", { name: "Posting the review" });
+		expect(bar.style.animationDuration).toBe("5000ms");
+		expect(bar.getAttribute("aria-valuetext")).toBe("5 seconds left");
 		expect(choice(/Post the review/).getAttribute("aria-checked")).toBe("true");
 		advance(2_000);
-		expect((rail().querySelector("[data-undo]") as HTMLElement).textContent).toContain("Posting the review in 3s");
+		expect(strip().textContent).toBe("Posting the reviewUndo");
+		expect(within(strip()).getByRole("progressbar")).toBe(bar);
 		expect(calls()).toEqual([]);
 		fireEvent.click(within(rail()).getByRole("button", { name: "Undo" }));
 		expect(rail().querySelector("[data-undo]")).toBeNull();
@@ -1019,7 +1024,7 @@ describe("a held self-review and a held fix take the same rail", () => {
 	});
 
 	test("an act the station refuses says why on the rail once its countdown ends", async () => {
-		const { rail, choice, advance } = heldDeskOf(selfReview, "3470", "send-review");
+		const { rail, choice, advance } = heldDeskOf({ ...selfReview, repository: "acme/held-self-refused" }, "3470", "send-review");
 		fireEvent.click(choice(/Send to the worker/));
 		advance(5_000);
 		await waitFor(() => expect(within(rail()).getByRole("alert").textContent).toContain("#3470 has nothing to send-review"));
@@ -1036,10 +1041,20 @@ describe("a held self-review and a held fix take the same rail", () => {
 		expect(below.querySelector('[data-gate="ci"]')?.getAttribute("data-tone")).toBe("bad");
 		expect(within(below).getByRole("switch", { name: "Auto merge" })).toBeDefined();
 		fireEvent.click(choice(/Push the fix/));
-		expect((rail().querySelector("[data-undo]") as HTMLElement).textContent).toContain("Pushing the fix in 5s");
+		expect((rail().querySelector("[data-undo]") as HTMLElement).textContent).toBe("Pushing the fixUndo");
+		expect(within(rail().querySelector("[data-undo]") as HTMLElement).getByRole("progressbar", { name: "Pushing the fix" })).toBeDefined();
 		expect(calls()).toEqual([]);
 		advance(5_000);
 		await waitFor(() => expect(calls()).toEqual([{ action: "push", input: { pr: 3260 } }]));
+	});
+
+	test("once Push goes out the call leaves the desk: no Push stands on a rail", async () => {
+		const { view, advance, choice, calls } = heldDeskOf(drawOf({ now: NOW, repository: "acme/held-fix-pushed", prs: [mine(3260, { remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } })] }), "3260");
+		fireEvent.click(choice(/Push the fix/));
+		advance(5_000);
+		await waitFor(() => expect(calls()).toEqual([{ action: "push", input: { pr: 3260 } }]));
+		expect(view.container.querySelector("[data-decision]")).toBeNull();
+		expect(view.queryByRole("radio", { name: /Push the fix/ })).toBeNull();
 	});
 
 	test("a worker's question offers its choices on one click — each with what picking it does — and the answer is the choice's label once the countdown ends", async () => {

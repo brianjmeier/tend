@@ -6,7 +6,7 @@ import { fixBrief, reviewForAuthor } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, isHeldAt, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 import { endedWordsOf, endOf, intakeOf, isPr, landsText, mergedRowOf, publishedOf, readLands, selfArmedOf, standingsOf, wordsOf, type Disarm, type LandEnd, type LandIntent, type Standing } from "./landing"
@@ -457,13 +457,21 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     unmute:    core.actions.unmute,
     discard:   core.actions.discard,
-    sendReview: (n: number) => deliverReview(n, true),
+    // The draft sent stops asking Brian; the self-review's next word answers it.
+    sendReview: async (n: number) => {
+      const pr = core.subjectOf(n)
+      await deliverReview(n, true)
+      const draft = core.memoryOf(n).draft
+      if (pr === undefined || draft === null) return
+      await core.write(n, presses.release(core.memoryOf(n), routeOf(pr, io.settings.me).lane, draft.head))
+    },
     stop:      core.actions.stop,
-    // Push tells the fixer that held its work to push; it files `pushed` and the row lands.
+    // Push tells the fixer that held its work to push and stops asking Brian; it files `pushed` and the row lands, or holds again and asks afresh.
     push:      async (n: number, caller: "user" | "agent" = "user") => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
       const pr = core.subjectOf(n)
-      if (pr?.gh.isAdr) {
+      if (pr === undefined || !isHeldAt(pr.memory, pr.gh.head, "fix")) throw new Error(`PR #${n} has no fix held at its head: the fixer already pushed it, or is still working.`)
+      if (pr.gh.isAdr) {
         const held = pr.memory.landing
         const session = pr.memory.sessions.fix
         if (held?.by !== "fix" || held.land !== false || held.stamp !== pr.gh.head || session === undefined || pr.memory.question !== null)
@@ -474,6 +482,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         await changeApproval((approvals) => { approvals.set(n, { heldHead: held.stamp, baseRef: pr.gh.baseRef, sessionId: session.id }) })
       }
       await core.actions.tell(n, "fix", "Push it.")
+      await core.write(n, presses.release(core.memoryOf(n), "fix", pr.gh.head))
     },
     // A draft of a head that moved is never posted: the reviewer looks at the diff since, and the draft waits for its replacement.
     post:      async (n: number) => {
@@ -482,7 +491,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
       const route = routeOf(pr, io.settings.me)
       if (!route.isPublic) throw new Error(`#${n}'s review is a self-review; it stays inside Tend and is never posted`)
-      if (draft.head !== pr.gh.head) return core.write(n, remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings.me), wokenOnItsSide), route.lane))
+      if (draft.head !== pr.gh.head) return core.write(n, presses.release(remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings.me), wokenOnItsSide), route.lane), route.lane, draft.head))
       await route.land(pr, draft, io)
       await core.write(n, presses.postDone(core.memoryOf(n), draft.head, route.lane))
       core.quicken()

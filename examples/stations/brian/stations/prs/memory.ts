@@ -6,7 +6,7 @@ import { emptyMemory, NO_WORD, type Memory as LaneMemory, type Outcome as LaneOu
 
 export type { Landed, Mode, Question, QuestionOption, Session } from "./lib/lanes/memory"
 export type { HeldFor } from "./lib/landing-judgment"
-export { currentSession, hasLandedAt, heldWordOf, isHeldAt, presses, refusalOf, remember, sessionsOf, wordOf } from "./lib/lanes/memory"
+export { currentSession, hasLandedAt, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, remember, sessionsOf, wordOf } from "./lib/lanes/memory"
 export { underMode } from "./lib/lanes/lane"
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES"

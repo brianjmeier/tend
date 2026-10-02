@@ -23,7 +23,10 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   `landing` its work — `{by, stamp, land, why, verdict?}`: whether it landed or held
   for a person's eyes, one specific sentence why, and the verdict where the
   lane's work is a judgment (a review's APPROVE), kept so a row says the
-  reason and the verdict and never a setting (`hasLandedAt` · `isHeldAt`), and a
+  reason and the verdict and never a setting (`hasLandedAt` · `isHeldAt`), a
+  person's release of held work to its worker (`released`: `{by, stamp}`,
+  written by `presses.release`, read by `isReleasedAt`; a released hold is not
+  held, and it ends only when that lane's worker reports, asks or fails), and a
   report the station could not read (`refusal`: `{why}`, written by
   `refused`, taken off by `heard` — the next report read — or a press or
   stop, never by the quit, the wake or the moved stamp that follow it). The rail is

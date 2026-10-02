@@ -35,6 +35,9 @@ export type QuestionOption = { label: string; consequence: string }
 /** A worker's open question, and the choices it offers — none where it is answered in words alone. */
 export type Question = { text: string; options: QuestionOption[] }
 
+/** Held work a person let go — Push, Post at a moved head, Send to the worker — and the worker of lane `by` told to go on with the work it held at `stamp`. The hold asks the person nothing more until that lane's worker speaks again: its next report answers the release, a failure withdraws it, and a new hold asks afresh. */
+export type Released<L extends string = string> = { by: L; stamp: Stamp }
+
 export type Memory<D, L extends string = string, C extends string = string> = {
   /** One session per lane: the lane that started it remembers it, and the lane that wakes it is the one told to go on. */
   sessions: Partial<Record<L, Session>>
@@ -55,6 +58,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   actedAt: number
   /** The agent's last word on landing its work, kept so the row can say the reason and not a setting. */
   landing: Landed<L, C> | null
+  released: Released<L> | null
   /** The worker's last report, where it could not be read; null once one reads. */
   refusal: Refusal | null
   /** The stamp a worker last failed or quit at, how many times in a row it failed there, and the last failure's reason: the first failures wake the worker again, the one at MAX_ATTEMPTS gives the subject back to the person — as does the first one waking cannot fix (`failedRetryable: false`), however many came before it. */
@@ -76,7 +80,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 const NO_FAILURE = { failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
+  ({ sessions: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
 
 /** A subject as the store holds it: its memory, and when the read that produced it began — the store stamps `readAt`, so a rule can tell a read that predates Tend's last act on the subject. */
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
@@ -123,6 +127,9 @@ export const landingOf = <D, L extends string, C extends string>(outcome: Outcom
   return { ...outcome.landing, stamp: outcome.stamp, session: outcome.session }
 }
 
+/** A release stands until its lane's worker speaks again; another lane's word is no answer to it. */
+const releaseAfter = <L extends string>(released: Released<L> | null, lane: L): Released<L> | null => (released !== null && released.by === lane ? null : released)
+
 /** What a retirement keeps of the memory: the stamps, the moments, the mute — everything a worker left goes with it. */
 const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor }: Memory<D, L, C>): Memory<D, L, C> =>
   ({ ...emptyMemory<D, L, C>(), handled, handledSources, acted, actedAt, mutedAt, pressedFor })
@@ -140,7 +147,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
   if (outcome.kind === "retired") return retired(memory)
   const sessions = withSession(memory.sessions, lane, outcome.session)
-  const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions, draft: null, question: null, instruction: null, ...NO_FAILURE }
+  const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions, draft: null, question: null, instruction: null, released: releaseAfter(memory.released, lane), ...NO_FAILURE }
   switch (outcome.kind) {
     case "started":  return { ...memory, mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from) }
     case "failed": {
@@ -186,6 +193,8 @@ export const presses = {
   mute:     <D, L extends string, C extends string>(m: Memory<D, L, C>, at: Stamp | "*"): Memory<D, L, C> => ({ ...m, mutedAt: at }),
   unmute:   <D, L extends string, C extends string>(m: Memory<D, L, C>): Memory<D, L, C> => ({ ...m, mutedAt: null }),
   discard:  <D, L extends string, C extends string>(m: Memory<D, L, C>): Memory<D, L, C> => ({ ...m, draft: null, kept: null }),
+  /** The person let the lane's held work at this stamp go: the worker was told to go on. */
+  release:  <D, L extends string, C extends string>(m: Memory<D, L, C>, by: L, stamp: Stamp): Memory<D, L, C> => ({ ...m, released: { by, stamp } }),
   postDone: <D, L extends string, C extends string>(m: Memory<D, L, C>, stamp: Stamp, by: L): Memory<D, L, C> => ({ ...m, draft: null, handled: { ...m.handled, [by]: stamp } }),
   /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. A store that keeps its conversations (`keeps`) remembers them stopping instead — still running, marked `reported` — until the roster shows the abort landed: that stop is the rest Stop asked for, not a quit. */
   stopped:  <D, L extends string, C extends string>(m: Memory<D, L, C>, lanes: readonly L[], keeps = false): Memory<D, L, C> =>
@@ -216,8 +225,10 @@ export const wordOf = <D, L extends string, C extends string>(memory: Memory<D, 
 export const heldWordOf = (word: string, landing: Pick<Landing, "why">): string => (landing.why === NO_WORD.why ? word : `${word} · held: ${landing.why}`)
 /** The lane's worker landed its work at this stamp: the row says so, with the reason, until the stamp moves. */
 export const hasLandedAt = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L) => memory.landing !== null && memory.landing.land && memory.landing.by === lane && memory.landing.stamp === stamp
+/** The person let the lane's work held at this stamp go, and the lane's worker has not spoken since. */
+export const isReleasedAt = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L) => memory.released !== null && memory.released.by === lane && memory.released.stamp === stamp
 /** The lane's worker holds its work at this stamp for a person's eyes: Push, Post or Open lets it go. */
-export const isHeldAt = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L) => memory.landing !== null && !memory.landing.land && memory.landing.by === lane && memory.landing.stamp === stamp
+export const isHeldAt = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L) => memory.landing !== null && !memory.landing.land && memory.landing.by === lane && memory.landing.stamp === stamp && !isReleasedAt(memory, stamp, lane)
 
 const STALL_MS = 20 * 60_000
 const CEILING_MS = 120 * 60_000

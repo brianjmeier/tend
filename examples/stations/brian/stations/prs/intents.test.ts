@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createIntents } from "tend/kit";
 
 import { asDrawn, projectionOf, rowKey } from "./intents";
-import type { Row } from "./view";
+import { VERB, type Decision, type Row } from "./view";
 
 const row = (overrides: Partial<Row> = {}): Row => ({
 	number: 42,
@@ -123,5 +123,55 @@ describe("optimistic PR work", () => {
 		await refused;
 		expect(intents.project([original])[0]!.isDraft).toBe(false);
 		expect(intents.state("set-draft:42").failure).toBe("GitHub refused the conversion.");
+	});
+
+	describe("a choice on the call", () => {
+		const call: Decision = {
+			eyebrow: "Your call · fix held",
+			question: "Push this fix?",
+			reasons: ["The fixer held it because it is bigger than the ask."],
+			stale: null,
+			choices: [{ id: "push", label: "Push the fix", consequence: "The fixer pushes its commits.", act: { verb: VERB.push(42), doing: "Pushing the fix" } }],
+			conversation: "fix-42",
+			section: "held-why",
+		};
+		const held = row({ isMine: true, plate: "needsYou", press: "push", headline: "Fix ready · held: touches auth", held: { side: "fix", conversation: "fix-42", heldFor: ["bigger-than-ask"], explains: "a".repeat(40) }, decision: call });
+
+		test("Push takes the call off at once and says it is pushing, past the receipt, until the daemon draws no call", async () => {
+			const { intents, press } = pressing([held]);
+			const receipt = Promise.withResolvers<object>();
+			const running = press("push", { pr: 42 }, () => receipt.promise);
+			expect(intents.project([held])[0]).toMatchObject({ plate: "working", decision: null, held: null, press: null, headline: "Pushing the fix" });
+			receipt.resolve({});
+			await running;
+			intents.observe([held]);
+			expect(intents.project([held])[0]).toMatchObject({ decision: null, headline: "Pushing the fix" });
+			const pushing = row({ ...held, plate: "working", press: null, headline: "Pushing · the fixer was told", held: null, decision: null });
+			intents.observe([pushing]);
+			expect(intents.project([pushing])[0]).toEqual(pushing);
+		});
+
+		test("a refused Push brings the call back and says why", async () => {
+			const { intents, press } = pressing([held]);
+			expect(await press("push", { pr: 42 }, () => Promise.reject(new Error("PR #42 has no fix held for your Push.")))).toEqual({ kind: "refused", reason: "PR #42 has no fix held for your Push." });
+			expect(intents.project([held])[0]).toEqual(held);
+			expect(intents.state("push:42").failure).toBe("PR #42 has no fix held for your Push.");
+		});
+
+		test("the fixer holding again puts its new call on the row", async () => {
+			const { intents, press } = pressing([held]);
+			await press("push", { pr: 42 }, async () => ({}));
+			const heldAgain = row({ ...held, headline: "Fix ready · held: the hook refused", decision: { ...call, reasons: ["The fixer held it because it is bigger than the ask.", "In its words: the hook refused"] } });
+			intents.observe([heldAgain]);
+			expect(intents.project([heldAgain])[0]).toEqual(heldAgain);
+		});
+
+		test("an answer in his own words takes the question off at once", () => {
+			const question = { text: "Keep both columns?", options: [] };
+			const asking = row({ isMine: true, press: "answer", question, decision: { ...call, eyebrow: "Your call · the worker asks", question: question.text, reasons: [], choices: [], section: "held-ask" } });
+			const { intents, press } = pressing([asking]);
+			void press("answer", { pr: 42, text: "keep both" }, () => new Promise(() => {}));
+			expect(intents.project([asking])[0]).toMatchObject({ decision: null, question: null, plate: "working", headline: "Answering “keep both”" });
+		});
 	});
 });

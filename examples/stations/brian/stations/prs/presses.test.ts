@@ -135,7 +135,7 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		expect((await tend.remembered(3462)).draft).toBeNull();
 	});
 
-	test("a push after the review: Post posts nothing stale — it wakes the reviewer to look at the diff since; the draft stays until the new report replaces it", async () => {
+	test("a push after the review: Post posts nothing stale — it wakes the reviewer to look at the diff since; the draft stays, asking nothing, until the new report replaces it", async () => {
 		const tend = await standing({ prs: [theirs()] });
 		await tend.press.review(3462);
 		await tend.tick();
@@ -153,11 +153,12 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		expect(words).toContain("review the diff since");
 		expect(words).toContain("file `reviewed` again");
 		expect((await tend.remembered(3462)).draft).toEqual({ head: LAUNCH_HEAD, event: "APPROVE" });
-		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "reviewing" });
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "reviewing", press: "Stop", held: null });
 		await tend.reports.review("sess-1", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", hold: true });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
+		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Post", held: { side: "review" } });
 		await tend.press.post(3462);
 		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
 	});

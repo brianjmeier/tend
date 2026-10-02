@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isHeldAt, isReleasedAt, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
 const LANES: readonly Lane[] = ["fix", "review", "cleanup"]
@@ -213,6 +213,20 @@ describe("how a memory moves", () => {
     expect(memory).toMatchObject({ draft: "the review", handled: { fix: "h2" }, landing: { by: "review", land: false } })
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "review" }, "review")
     expect(memory).toMatchObject({ draft: null })
+  })
+
+  test("held work a person let go asks nothing until its lane's worker speaks again: a wake and another lane's word leave the release, the lane's next report or failure ends it, and a new hold asks afresh", () => {
+    const held = remember(emptyMemory<null, Lane>(), { kind: "handled", session: session("s"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the migration", heldFor: [] } }, "fix")
+    expect(isHeldAt(held, "h1", "fix")).toBe(true)
+    let memory = presses.release(held, "fix", "h1")
+    expect([isHeldAt(memory, "h1", "fix"), isReleasedAt(memory, "h1", "fix")]).toEqual([false, true])
+    memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "handled", session: session("r"), stamp: "h1", by: "review" }, "review")
+    expect(isReleasedAt(memory, "h1", "fix")).toBe(true)
+    const heldAgain = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "fix", landing: { land: false, why: "the hook refused", heldFor: [] } }, "fix")
+    expect([isHeldAt(heldAgain, "h1", "fix"), heldAgain.released]).toEqual([true, null])
+    const quit = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    expect([isHeldAt(quit, "h1", "fix"), quit.released]).toEqual([true, null])
   })
 
   test("Stop forgets only the running sessions of the lanes named; a resting one is kept", () => {

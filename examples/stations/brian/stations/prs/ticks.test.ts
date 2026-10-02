@@ -416,6 +416,9 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([]);
 		await tend.press.push(3260);
 		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it." }]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pushing · the fixer was told", press: null, held: null });
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pushing · the fixer was told", press: null, held: null });
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "pushed on Brian's word" });
 		tend.worker("sess-1", "resting");
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
@@ -424,6 +427,30 @@ describe("a fix worker's report", () => {
 		tend.github(3260, { head: "f".repeat(40), lastCommitBy: ME, ci: "green" });
 		await tend.tick();
 		expect(row(tend, 3260)).toMatchObject({ plate: "yours" });
+	});
+
+	test("after Push the call comes back where the fixer does not push: it holds again and asks afresh, or quits without a word", async () => {
+		const heldAgain = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		await heldAgain.press.push(3260);
+		await heldAgain.reports.fix("sess-1", { pr: 3260, verdict: "ready", why: "the push hook rejected the migration" });
+		heldAgain.worker("sess-1", "resting");
+		await heldAgain.tick();
+		expect(row(heldAgain, 3260)).toMatchObject({ plate: "needsYou", press: "Push", headline: "Fix ready · held: the push hook rejected the migration", held: { side: "fix" } });
+
+		const quit = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		await quit.press.push(3260);
+		quit.worker("sess-1", "running");
+		await quit.tick();
+		expect(row(quit, 3260)).toMatchObject({ headline: "Pushing · the fixer was told", held: null });
+		quit.worker("sess-1", "resting");
+		await quit.tick();
+		expect(row(quit, 3260)).toMatchObject({ plate: "needsYou", press: "Push", held: { side: "fix" } });
+	});
+
+	test("Push with no fix held at the head is refused and tells no one", async () => {
+		const tend = await reported({ pr: 3260, verdict: "already-fixed" });
+		await expect(tend.press.push(3260)).rejects.toThrow("PR #3260 has no fix held at its head");
+		expect(spoken(tend)).toEqual([]);
 	});
 
 	test("nothing to do: the worker rests, and nothing restarts at that head; a new head starts it again", async () => {
@@ -1535,6 +1562,11 @@ describe("a draft handed over for babysitting", () => {
 		await tend.press.sendReview(9);
 		expect(started(tend)).toHaveLength(2);
 		expect(spoken(tend).at(-1)).toMatchObject({ session: started(tend)[1]!.session, words: expect.stringContaining("Self-review of PR #9") });
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "fixing", held: null });
+		await tend.reports.fix(started(tend)[1]!.session, { pr: 9, verdict: "already-fixed" });
+		tend.worker(started(tend)[1]!.session, "resting");
+		await tend.tick();
+		expect(row(tend, 9)).toMatchObject({ plate: "yours", headline: "Review sent to the worker", press: null, held: null });
 		expect(posted(tend)).toEqual([]);
 		expect(commented(tend)).toEqual([]);
 	});
