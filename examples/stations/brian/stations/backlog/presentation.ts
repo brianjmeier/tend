@@ -173,7 +173,7 @@ const costWord = (filter: FilterState): string | null => {
   return filter.cost === "slow" ? `${filter.listed} listed · slow` : `${filter.listed} listed`
 }
 
-/** The filter as the header's readout: chips by clause, folded past four, the standing and the cost. */
+/** The filter as the page's readout under the header: chips by clause, folded past four, the standing and the cost. */
 export const filterChipsOf = (filter: FilterState): FilterReadout => {
   const groups = filter.current.map((clause) => chipsOfClause(clause, filter.choices)).filter((group) => group.length > 0)
   const total = groups.reduce((sum, group) => sum + group.length, 0)

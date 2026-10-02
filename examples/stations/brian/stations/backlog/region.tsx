@@ -80,7 +80,7 @@ function FilterReadout({ draw }: { readonly draw: BacklogDrawLike }) {
 		</Chip>
 	);
 	return (
-		<span aria-label="Applied filters" data-filter-readout="" className="flex min-w-0 max-w-[520px] items-center gap-1 overflow-hidden whitespace-nowrap text-note text-muted tablet:max-w-[300px] phone:max-w-full phone:flex-wrap">
+		<span aria-label="Applied filters" data-filter-readout="" className="flex flex-wrap items-center gap-1 px-[18px] pt-2 text-note text-muted phone:px-4">
 			{readout.groups.map((group, index) => (
 				<span key={index} className="inline-flex items-center gap-1">
 					{index > 0 ? <span className="text-faint">or</span> : null}
@@ -251,12 +251,9 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		<>
 			{draw === null ? null : (
 				<RegionActions>
-					<div className="flex min-w-0 items-center gap-2 phone:flex-wrap">
-						<button type="button" aria-haspopup="dialog" aria-label="Filters" disabled={stage.openCommandCenter === undefined}
-							className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
-							onClick={openCenter}><Icon name="search" size={13} /> Filters</button>
-						<FilterReadout draw={draw} />
-					</div>
+					<button type="button" aria-haspopup="dialog" aria-label="Filters" disabled={stage.openCommandCenter === undefined}
+						className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
+						onClick={openCenter}><Icon name="search" size={13} /> Filters</button>
 					<NewTicket controls={controls} hands={hands} />
 					<IconButton name="map" label="By project" title="The backlog by project — the refinement prep, when one stands" size={14} onClick={() => stage.open(REFINEMENT_DESK)} />
 					<ModeRail draw={draw} name="speccing" controls={controls} />
@@ -272,6 +269,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 					/>
 				</RegionActions>
 			)}
+			{draw === null ? null : <FilterReadout draw={draw} />}
 			{screenOf === null ? (
 				<div aria-busy="true" className="flex flex-col gap-1 px-2 pt-3">
 					{[260, 340, 300].map((width) => (

@@ -273,9 +273,10 @@ describe("the Backlog page", () => {
 		expect(dispatched(happened)).toEqual([{ action: "setSwitch", input: { name: "starting", mode: "on" } }, { action: "setSwitch", input: { name: "speccing", mode: "off" } }]);
 	});
 
-	test("the header reads the filter as chips — Me with the users glyph, Cycle · Current with its number faint — the standing and the cost; Refresh dispatches", () => {
-		const { slot, happened } = mount(drawOf({ ...world, filter: { listed: 947, cost: "slow" } }));
-		const readout = slot.querySelector("[data-filter-readout]") as HTMLElement;
+	test("the page reads the filter as chips under the header — Me with the users glyph, Cycle · Current with its number faint — the standing and the cost, leaving the header's row to the title and the verbs; Refresh dispatches", () => {
+		const { view, slot, happened } = mount(drawOf({ ...world, filter: { listed: 947, cost: "slow" } }));
+		expect(slot.querySelector("[data-filter-readout]")).toBeNull();
+		const readout = view.container.querySelector("[data-filter-readout]") as HTMLElement;
 		expect(readout.textContent).toBe("MeStatus · Not doneorCycle · Current42Status · Not done✓ default947 listed · slow");
 		expect(readout.querySelector("svg")).not.toBeNull();
 		fireEvent.click(within(slot).getByLabelText("Refresh"));
