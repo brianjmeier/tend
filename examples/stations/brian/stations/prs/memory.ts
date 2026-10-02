@@ -35,8 +35,9 @@ export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest
 /** The board every PR conversation holds its drawing and widgets on, and the checks widget's shape on it. */
 export const PR_BOARD = "pr"
 export const CHECKS_SHAPE = "pr-checks"
-/** The ids of a hold's drawing on that board, one per section: each section's group, and its caption's shape. */
+/** The ids of a hold's four sections on that board — each section's group and its caption's shape; on a question, `ask` stands where `why` does. */
 export const HELD_SECTION = { where: "held-where", changed: "held-changed", comparison: "held-comparison", why: "held-why", ask: "held-ask" } as const
+export type HeldSection = (typeof HELD_SECTION)[keyof typeof HELD_SECTION]
 
 export type SwitchName = "fixing" | "reviewing"
 export const SWITCHES: readonly SwitchName[] = ["fixing", "reviewing"]

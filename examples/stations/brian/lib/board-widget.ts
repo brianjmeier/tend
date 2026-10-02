@@ -64,7 +64,7 @@ const unavailableBody = (why: string, lastGoodAt: number | null): string => {
 };
 
 /** A face as the card shows it at a moment: the body, then where it came from and when. */
-const htmlOf = (source: string, { isLive, body }: Face, at: number): string =>
+export const htmlOf = (source: string, { isLive, body }: Face, at: number): string =>
 	card(body, isLive ? `live · ${escapeHtml(source)} · updated ${clockOf(at)}` : `${escapeHtml(source)} · tried ${clockOf(at)}`);
 
 const isSameFace = (one: Face, other: Face): boolean => one.isLive === other.isLive && one.body === other.body;

@@ -1,5 +1,7 @@
 // checks.ts — the PR-checks monitor and its widget: a PR's checks at its head, read off GitHub and drawn on each of its conversations' boards, and the station's tick that refreshes them. Imports facts, memory, store, lib/board-widget, lib/github.
 
+import type { BoardReadBoard } from "tend"
+
 import { boardWidgets, escapeHtml, UNTIL_THE_STAMP_MOVES, type Widget, type WidgetBoard, type WidgetFailure } from "./lib/board-widget"
 import { checksFrom } from "./lib/github"
 import { short, type GitHubFacts } from "./facts"
@@ -9,8 +11,8 @@ import type { Store } from "./store"
 /** The checks at one head: how many passed, failed, are still running, or were skipped. */
 export type Checks = { head: string; passed: number; failed: number; pending: number; skipped: number }
 
-const SIZE = { w: 260, h: 132 }
-const SOURCE = "PR checks"
+export const SIZE = { w: 260, h: 132 }
+export const SOURCE = "PR checks"
 
 const MINUTE_MS = 60_000
 const WHILE_RUNNING_MS = MINUTE_MS
@@ -28,24 +30,22 @@ export const checksOf = (answer: string): Checks => {
 	return { head: parsed.headRefOid, passed: summary.passed, failed: summary.failing.length, pending: summary.pending, skipped: summary.skipped }
 }
 
-const BRICK = "var(--tend-board-brick)"
-const AMBER = "var(--tend-board-amber)"
-const GREEN = "var(--tend-board-green)"
-const MUTED = "var(--tend-board-muted)"
+type BoardColor = NonNullable<Extract<BoardReadBoard, { shapes: unknown }>["shapes"][number]["color"]>
+const board = (name: BoardColor) => `var(--tend-board-${name})`
 
 /** Each kind of check as the card counts it and colours it, in the order the counts and the bar say them. */
 const BUCKETS = [
-	{ count: (checks: Checks) => checks.failed, word: "failed", color: BRICK },
-	{ count: (checks: Checks) => checks.pending, word: "running", color: AMBER },
-	{ count: (checks: Checks) => checks.passed, word: "passed", color: GREEN },
-	{ count: (checks: Checks) => checks.skipped, word: "skipped", color: MUTED },
+	{ count: (checks: Checks) => checks.failed, word: "failed", color: board("brick") },
+	{ count: (checks: Checks) => checks.pending, word: "running", color: board("amber") },
+	{ count: (checks: Checks) => checks.passed, word: "passed", color: board("green") },
+	{ count: (checks: Checks) => checks.skipped, word: "skipped", color: board("muted") },
 ] as const
 
 const verdictOf = (checks: Checks): { word: string; color: string } => {
-	if (checks.failed > 0) return { word: "red", color: BRICK }
-	if (checks.pending > 0) return { word: "running", color: AMBER }
-	if (checks.passed > 0) return { word: "green", color: GREEN }
-	return { word: "no checks", color: MUTED }
+	if (checks.failed > 0) return { word: "red", color: board("brick") }
+	if (checks.pending > 0) return { word: "running", color: board("amber") }
+	if (checks.passed > 0) return { word: "green", color: board("green") }
+	return { word: "no checks", color: board("muted") }
 }
 
 /** The card's body: the state word and its dot, the counts, a bar of them, the head. */
@@ -54,7 +54,7 @@ export const renderChecks = (checks: Checks): string => {
 	const counted = BUCKETS.map((bucket) => ({ ...bucket, count: bucket.count(checks) })).filter(({ count }) => count > 0)
 	const counts = counted.length === 0 ? "nothing reported at this head" : counted.map(({ count, word }) => `${count} ${word}`).join(" · ")
 	const bar = counted.length === 0
-		? `<div style="flex:1;background:${MUTED}"></div>`
+		? `<div style="flex:1;background:${board("muted")}"></div>`
 		: counted.map(({ count, color }) => `<div style="flex:${count};background:${color}"></div>`).join("")
 	return [
 		`<div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:${verdict.color}"></span>${verdict.word}</div>`,

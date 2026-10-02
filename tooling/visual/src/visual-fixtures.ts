@@ -45,7 +45,8 @@ import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED a
 import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import { decisionOf, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
-import { renderChecks } from "../../../examples/stations/brian/stations/prs/checks"
+import { renderChecks, SIZE as CHECKS_SIZE, SOURCE as CHECKS_SOURCE } from "../../../examples/stations/brian/stations/prs/checks"
+import { htmlOf as widgetHtml } from "../../../examples/stations/brian/lib/board-widget"
 import { CHECKS_SHAPE, HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
 import type { StationRender } from "../../../packages/kit/src/station-view"
 import { grepFiles } from "../../../examples/stations/brian/lib/grep-output"
@@ -2729,11 +2730,9 @@ const prsReadyDraw: PrsDrawLike = {
     }),
   ],
 }
-/* The held review's drawing on its reviewer's board `pr`, as the brief asks
-   for it: four stored groups named by HELD_SECTION, each with its caption,
-   a flowchart, a boardTable comparison, and the station's checks widget. */
+/* The held review's drawing on its reviewer's board `pr` (held-PR decision desk). */
 const heldSectionShapes = (group: string, shapes: readonly BoardShape[]): BoardShape[] => shapes.map((shape) => ({ ...shape, group }))
-const heldComparison = boardTable({
+const heldComparison = applyOpsLocally(undefined, boardTable({
   namespace: "cmp",
   header: ["Case", "Cache the role", "Read it once"],
   rows: [
@@ -2745,8 +2744,8 @@ const heldComparison = boardTable({
   destination: { session: "review-5188", board: PR_BOARD },
   board: { revision: 0, shapes: [] },
   origin: { x: 0, y: 380 },
-}).patch.ops.flatMap((op) => (op.op === "add" ? [op.shape as BoardShape] : []))
-const heldChecksHtml = `<div style="box-sizing:border-box;height:100%;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font:12px/1.4 system-ui,sans-serif;color:var(--tend-ink);background:var(--tend-surface)">${renderChecks({ head: "5188a1b2c3d4e5f6", passed: 21, failed: 0, pending: 19, skipped: 2 })}<div style="margin-top:auto;font-size:11px;opacity:.65">live · PR checks · updated 12:04 UTC</div></div>`
+}).patch.ops)!.shapes
+const heldChecksHtml = widgetHtml(CHECKS_SOURCE, { isLive: true, body: renderChecks({ head: "5188a1b2c3d4e5f6", passed: 21, failed: 0, pending: 19, skipped: 2 }) }, Date.parse("2026-10-01T12:04:00Z"))
 const heldReviewBoard: BoardRecord = {
   name: "Pull request #5188",
   revision: 3,
@@ -2775,7 +2774,7 @@ const heldReviewBoard: BoardRecord = {
       { id: "y-fact", kind: "rect", x: 290, y: 590, w: 300, h: 60, text: "caching the role would serve a stale role after a change" },
       { id: "y-a1", kind: "arrow", from: "y-disagree", to: "y-fact" },
     ]),
-    { id: CHECKS_SHAPE, kind: "html", x: 640, y: 0, w: 260, h: 132, html: heldChecksHtml },
+    { id: CHECKS_SHAPE, kind: "html", x: 640, y: 0, ...CHECKS_SIZE, html: heldChecksHtml },
   ],
 }
 const heldReviewer = s2Session("review-5188", "review lane · #5188", "idle", since(26 * 60))

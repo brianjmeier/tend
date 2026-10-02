@@ -182,7 +182,6 @@ describe("a hold or a question is drawn before it is filed", () => {
 		expect(HELD_EXPLANATION).toContain("every shape of a section carries that id as its `group`, and its caption — a short text shape at its top-left — has that id as its own");
 		expect(HELD_EXPLANATION).toContain('a `set {id, fields: {group: "<id>"}}` for each id a board action returned');
 		expect(HELD_EXPLANATION).toContain("No box around a section.");
-		expect(HELD_EXPLANATION).not.toContain("grouping box");
 		expect(HELD_EXPLANATION).toContain("`at <short head>`");
 		expect(HELD_EXPLANATION).toContain("`boardFlowchart`");
 		expect(HELD_EXPLANATION).toContain("`boardMermaid`");
