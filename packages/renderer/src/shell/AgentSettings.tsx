@@ -26,6 +26,7 @@ import {
   refusalOf,
   StateDot,
   useDismiss,
+  Wait,
 } from "../../../kit/src/index"
 import type { AgentAccountRow, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
 import type { TendClientPort } from "../../../protocol/src/client"
@@ -36,6 +37,7 @@ import { catalogAgeFromInfo, modelsFromInfo } from "../sessions/use-chat"
 import { AccountSettings } from "./AccountSettings"
 
 const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
+export const READING_WORDS = "Reading the agent settings…"
 const NO_ACCOUNTS: readonly AgentAccountRow[] = Object.freeze([])
 const NO_OVERRIDE: AgentOverride = Object.freeze({})
 const DEFAULT_EFFORT = ""
@@ -247,7 +249,9 @@ export function AgentSettings({
   const override = (stationId: string, agent: AgentOverride | null) =>
     write(() => client.configureStationDefaults(stationId, { agent }), "Tend could not change the station's agent.")
 
-  const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
+  const isReading = !hasAnswered && readFailure === null
+  const line = phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui"
+  const row = cx("flex items-center gap-3 border-b border-line text-ink", line)
   const inset = phone ? "pl-4" : "pl-[22px]"
   const note = cx("m-0 py-1 text-meta text-muted", phone ? "px-4" : "pl-[22px]")
   const pressSize = phone ? "touch" : "sm"
@@ -415,6 +419,11 @@ export function AgentSettings({
     <div className={phone ? "" : "px-[10px] py-1"} data-agent-settings="">
       {readFailure === null ? null : <Banner tone="lost" onRetry={() => void read()}>{readFailure}</Banner>}
       {writeFailure === null ? null : <Banner tone="lost">{writeFailure}</Banner>}
+      {isReading ? (
+        <div className={cx("flex items-center text-muted", line)} data-agent-reading="">
+          <Wait busy size="sm">{READING_WORDS}</Wait>
+        </div>
+      ) : null}
       {hasAnswered && hosts.length === 0 && listing.unreachable.length === 0 ? <EmptyState icon="leaf">No machine answered</EmptyState> : null}
       {policy === undefined ? null : policySection(policy)}
       {hosts.map((host) => (

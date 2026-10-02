@@ -13,7 +13,9 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 
 import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort, TendStationDefaultsChange } from "../../../protocol/src/client"
-import { AgentSettings } from "./AgentSettings"
+import { WAIT_DELAY_MS } from "../../../kit/src/loader"
+import { renderOnClock } from "../../../kit/test-support/render-on-clock"
+import { AgentSettings, READING_WORDS } from "./AgentSettings"
 
 afterEach(cleanup)
 
@@ -248,6 +250,33 @@ test("a rung's effort shows even when its program lists none", async () => {
   const { client } = daemon({ hosts: [{ ...HERE, fallback: { rungs: [{ program: "pi", effort: "xhigh" }], rules: STAYING } }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   expect(within(await view.findByRole("group", { name: "Fallback 1 effort" })).getByText("xhigh")).toBeDefined()
+})
+
+test("until the policy is read the page says it is reading, the leaf arriving after its delay; the answer replaces it", async () => {
+  const { client } = daemon({ hosts: [HERE], unreachable: [] })
+  let answer: (listing: AgentPolicyListing) => void = () => {}
+  const held = { ...client, agents: { ...client.agents, policy: () => new Promise<AgentPolicyListing>((resolve) => { answer = resolve }) } }
+  const { view, advance, advanceSettled } = renderOnClock(<AgentSettings client={held} />)
+
+  const reading = view.getByRole("status")
+  expect(reading.textContent).toBe(READING_WORDS)
+  expect(reading.getAttribute("data-wait")).toBe("hidden")
+  advance(WAIT_DELAY_MS)
+  expect(view.getByRole("status").getAttribute("data-wait")).toBe("waiting")
+  expect(view.queryByRole("region", { name: "Every machine" })).toBeNull()
+
+  answer({ hosts: [HERE], unreachable: [] })
+  await advanceSettled(0)
+  expect(view.getByRole("region", { name: "Every machine" })).toBeDefined()
+  expect(view.queryByText(READING_WORDS)).toBeNull()
+})
+
+test("a read that fails says why in place of the reading words", async () => {
+  const { client } = daemon({ hosts: [HERE], unreachable: [] })
+  const refused = { ...client, agents: { ...client.agents, policy: async () => { throw new Error("The daemon could not read the agent policy.") } } }
+  const view = render(<AgentSettings client={refused} />)
+  expect(await view.findByText("The daemon could not read the agent policy.")).toBeDefined()
+  expect(view.queryByText(READING_WORDS)).toBeNull()
 })
 
 test("a refused write says the daemon's reason and changes nothing drawn", async () => {
