@@ -13,7 +13,7 @@
 import type { ReactNode } from "react"
 
 import type { TendBoardSession } from "../../../protocol/src/client"
-import { ageOf, Chip, EmptyState, Link, Plate, Press, Refusal, RegionIntake, Row, STATE_WORD, useControls, useDispatch, useRuntime, type RowProps, type RegionStage } from "../../../kit/src/index"
+import { ageOf, Chip, EmptyState, Link, Plate, Press, Refusal, RegionIntake, Row, STATE_WORD, useControls, useDispatch, useRuntime, type InsideRow, type RegionStage, type RowProps } from "../../../kit/src/index"
 import { useNow } from "./clock"
 import { insideChildrenOf, primaryActionOf, sessionState } from "./sidebar-model"
 import { listedSessions } from "../../../protocol/src/listed-sessions"
@@ -212,10 +212,10 @@ export function DefaultStationView({ now: given }: { readonly now?: number }) {
     }
     const folded = new Set([...inside.values()].flatMap((children) => children.map((child) => child.id)))
     const rendered = new Set<string>()
-    const nestedRowOf = (session: TendBoardSession): RowProps => {
+    const nestedRowOf = (session: TendBoardSession): InsideRow => {
       rendered.add(session.id)
       const children = (inside.get(session.id) ?? []).flatMap((child) => rendered.has(child.id) ? [] : [nestedRowOf(child)])
-      return { ...rowOf(session, now, stage), ...(children.length === 0 ? {} : { inside: children }) }
+      return { ...rowOf(session, now, stage), id: session.id, ...(children.length === 0 ? {} : { inside: children }) }
     }
     /* Start at roots, then give any rootless cycle a visible entry. The
        same visited set cuts cycles and prints each session exactly once. */
@@ -246,7 +246,7 @@ export function DefaultStationView({ now: given }: { readonly now?: number }) {
       {startIntake}
       {reading.note === undefined ? null : <p className="m-0 px-[10px] py-2 text-meta text-muted">{reading.note}</p>}
       {reading.sections.map((section, index) => (
-        <div key={section.label ?? index} data-plate={section.label ?? index}>
+        <div key={index} data-plate={section.label ?? index}>
           {section.label === undefined ? null : <Plate label={section.label} count={section.items.length} />}
           {section.items.map((item, itemIndex) => {
             const session = item.sessionId === undefined ? undefined : bySession.get(item.sessionId)

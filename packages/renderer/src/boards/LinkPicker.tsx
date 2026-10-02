@@ -29,6 +29,7 @@ export type LinkChoice = {
 }
 
 export type LinkGroup = {
+  readonly id: string
   readonly label: string
   readonly items: readonly LinkChoice[]
 }
@@ -40,6 +41,7 @@ export const linkChoices = (
 ): LinkGroup[] =>
   stations
     .map((station) => ({
+      id: station.id,
       label: station.title,
       items: listedSessions(station.sessions)
         .filter((session) => session.id !== owner)
@@ -137,7 +139,7 @@ export function LinkPicker({
       <div className="max-h-[320px] overflow-y-auto">
         {shown.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">No sessions</div> : null}
         {shown.map((group) => (
-          <div key={group.label} role="group" aria-label={group.label}>
+          <div key={group.id} role="group" aria-label={group.label}>
             <div className="px-[10px] pb-[2px] pt-2 text-[11px] font-semibold uppercase tracking-[.05em] text-muted">{group.label}</div>
             {group.items.map((item) => (
               <button

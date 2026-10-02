@@ -70,10 +70,10 @@ export function StationView({
   return (
     <>
       {render.note === undefined ? null : <p className="px-3 py-2 text-meta text-muted">{render.note}</p>}
-      {render.plates.map((plate) => {
+      {render.plates.map((plate, index) => {
         const ids = drawnIds(plate, render.rows)
         return (
-          <div key={plate.label}>
+          <div key={index}>
             <Plate label={plate.label} count={ids.length} />
             {ids.map((id) => {
               const row = render.rows[id]!

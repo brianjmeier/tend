@@ -242,6 +242,8 @@ const chipText = (chip: RowChip): string => (typeof chip === "string" ? chip : c
 const chipTitle = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.title ?? chip.text)
 const chipTone = (chip: RowChip): ChipTone => (typeof chip === "string" ? "neutral" : chip.tone ?? "neutral")
 
+export type InsideRow = RowProps & { readonly id: string }
+
 export type RowProps = {
   readonly name: string
   readonly subtitle?: string
@@ -271,8 +273,9 @@ export type RowProps = {
   /** The row's ⋯ menu (or a popover of its own) is open: the row keeps the
    *  hover state and the ⋯ reads pressed (ledger 270). */
   readonly menuOpen?: boolean
-  /** Background workers under this one, folded as indented child rows. */
-  readonly inside?: readonly RowProps[]
+  /** Background workers under this one, folded as indented child rows,
+   *  each told apart by its own id — two may share a name. */
+  readonly inside?: readonly InsideRow[]
   /** Whether the children show; the 'N inside' chip toggles it. */
   readonly open?: boolean
   readonly onToggle?: () => void
@@ -693,7 +696,7 @@ export function Row({
         {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className={cx("min-w-0 truncate text-meta leading-4 text-muted", grip === undefined ? dotlessChild ? "col-[1/-1]" : "col-[2/-1]" : dotlessChild ? "col-[2/-1]" : "col-[3/-1]")}>{subtitle}</span>}
         {twoLines ? handCell() : null}
       </div>
-      {open ? inside?.map((row) => <Row key={row.name} {...row} depth={depth + 1} />) : null}
+      {open ? inside?.map(({ id, ...row }) => <Row key={id} {...row} depth={depth + 1} />) : null}
     </>
   )
 }

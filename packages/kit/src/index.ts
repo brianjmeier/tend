@@ -74,6 +74,7 @@ export {
   SubagentDeck,
   type AgeTone,
   type DeckGlance,
+  type InsideRow,
   type PrFact,
   type RowChip,
   type RowProps,

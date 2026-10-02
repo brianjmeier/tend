@@ -441,7 +441,7 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
               if (isMenuSeparator(item)) return <MenuRule key={index} className="mx-5" />
               if (item.switch !== undefined) {
                 return (
-                  <button key={item.label} type="button" role="menuitemcheckbox" aria-checked={item.switch.on} disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={item.switch.onToggle}>
+                  <button key={index} type="button" role="menuitemcheckbox" aria-checked={item.switch.on} disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={item.switch.onToggle}>
                     <span className="flex-1">{item.label}</span>
                     <SheetSwitch on={item.switch.on} />
                   </button>
@@ -449,7 +449,7 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
               }
               if (item.picks !== undefined) {
                 return (
-                  <button key={item.label} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
+                  <button key={index} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
                     <span className="flex-1">{item.label}</span>
                     <span className="text-faint">
                       <Icon name="chevron_r" size={14} />
@@ -461,7 +461,7 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
               if (choice !== undefined) {
                 const current = choice.options.find((option) => option.value === choice.value)
                 return (
-                  <button key={item.label} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
+                  <button key={index} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
                     <span className="flex-1">{item.label}</span>
                     <span className="font-mono text-[12px] text-faint">{current?.label ?? choice.value}</span>
                     <span className="text-faint">
@@ -471,7 +471,7 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
                 )
               }
               return (
-                <button key={item.label} type="button" role="menuitem" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, item.danger ? "text-red" : "text-ink")} onClick={item.onSelect}>
+                <button key={index} type="button" role="menuitem" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, item.danger ? "text-red" : "text-ink")} onClick={item.onSelect}>
                   <span className="flex-1">{item.label}</span>
                   {item.fact === undefined ? null : <span className="font-mono text-[12px] text-faint">{item.fact}</span>}
                 </button>
@@ -512,7 +512,7 @@ export function Menu({
   readonly className?: string
 }) {
   /* The one open submenu, by its row's label. */
-  const [openChoice, setOpenChoice] = useState<string | null>(null)
+  const [openChoice, setOpenChoice] = useState<number | null>(null)
   /* On the phone every menu is a bottom sheet (h7) — the same rows. */
   const phone = useScreen().kind === "phone"
   /* Wherever the shell hung it, the menu stays in view (ledger 270). */
@@ -542,7 +542,7 @@ export function Menu({
           const { on, onToggle } = item.switch
           return (
             <button
-              key={item.label}
+              key={index}
               type="button"
               role="menuitemcheckbox"
               aria-checked={on}
@@ -559,30 +559,30 @@ export function Menu({
         if (item.picks !== undefined) {
           return (
             <PicksRow
-              key={item.label}
+              key={index}
               item={item}
               picks={item.picks}
               highlighted={index === active}
-              open={openChoice === item.label}
-              onOpen={(open) => setOpenChoice(open ? item.label : null)}
+              open={openChoice === index}
+              onOpen={(open) => setOpenChoice(open ? index : null)}
             />
           )
         }
         if (item.choice !== undefined) {
           return (
             <ChoiceRow
-              key={item.label}
+              key={index}
               item={item}
               choice={item.choice}
               highlighted={index === active}
-              open={openChoice === item.label}
-              onOpen={(open) => setOpenChoice(open ? item.label : null)}
+              open={openChoice === index}
+              onOpen={(open) => setOpenChoice(open ? index : null)}
             />
           )
         }
         return (
           <button
-            key={item.label}
+            key={index}
             type="button"
             role="menuitem"
             disabled={item.disabled}

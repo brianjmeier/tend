@@ -438,7 +438,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 			...(row.children.length === 0
 				? {}
 				: {
-						inside: row.children.map((inner) => rowProps(inner, true)),
+						inside: row.children.map((inner) => ({ ...rowProps(inner, true), id: inner.slot })),
 						open: !closed.has(row.slot),
 						onToggle: () => setClosed((held) => toggled(held, row.slot)),
 					}),

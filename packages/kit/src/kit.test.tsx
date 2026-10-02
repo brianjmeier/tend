@@ -562,14 +562,31 @@ describe("rows and tabs", () => {
         word="working"
         age="2h"
         inside={[
-          { name: "rank worker", state: "working", word: "working", age: "14m" },
-          { name: "deadline worker", state: "needs", word: "needs you", age: "41m" },
+          { id: "s-rank", name: "rank worker", state: "working", word: "working", age: "14m" },
+          { id: "s-deadline", name: "deadline worker", state: "needs", word: "needs you", age: "41m" },
         ]}
       />,
     )
     expect(view.getByText("2 inside")).not.toBeNull()
     expect(view.getByText("deadline worker")).not.toBeNull()
     expect(view.getAllByRole("button", { name: "Open beside" })).toHaveLength(3)
+  })
+
+  test("two workers inside one row may share a name: both stand, told apart by their ids", () => {
+    const logged: unknown[][] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => { logged.push(args) }
+    try {
+      const twin = (id: string, age: string) => ({ id, name: "Create Realtime Identity Boundary Ticket", state: "working" as const, word: "working", age })
+      const view = render(<Row name="Plan" state="working" word="working" age="2h" open inside={[twin("s-1", "3m"), twin("s-2", "8m")]} />)
+      view.rerender(<Row name="Plan" state="working" word="working" age="2h" open inside={[twin("s-2", "9m"), twin("s-1", "4m")]} />)
+      expect(view.getAllByText("Create Realtime Identity Boundary Ticket")).toHaveLength(2)
+      expect(view.getByText("9m")).not.toBeNull()
+      expect(view.getByText("4m")).not.toBeNull()
+    } finally {
+      console.error = original
+    }
+    expect(logged.map((args) => args.map(String).join(" ")).filter((line) => line.includes("same key"))).toEqual([])
   })
 
   /* Brian's ruling 2026-09-11: "being able to close a tab that's not

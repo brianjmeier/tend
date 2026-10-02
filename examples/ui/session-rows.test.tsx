@@ -67,6 +67,20 @@ for (const precomputed of [false, true]) {
       expect(view.getAllByText("1 inside")).toHaveLength(1)
     })
 
+    test("two children sharing a title both stand, keyed by their session ids", () => {
+      const logged: unknown[][] = []
+      const original = console.error
+      console.error = (...args: unknown[]) => { logged.push(args) }
+      try {
+        const twin = (id: string): Session => ({ ...session(id, "Parent"), displayName: "Create Realtime Identity Boundary Ticket" })
+        const { view } = mount([session("Parent"), twin("s-1"), twin("s-2")])
+        expect(view.getAllByText("Create Realtime Identity Boundary Ticket")).toHaveLength(2)
+      } finally {
+        console.error = original
+      }
+      expect(logged.map((args) => args.map(String).join(" ")).filter((line) => line.includes("same key"))).toEqual([])
+    })
+
     test("cycles and self references leave every session reachable once", () => {
       const sessions = [session("First", "Second"), session("Second", "First"), session("Descendant", "Second"), session("Self", "Self")]
       const { view } = mount(sessions)

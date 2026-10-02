@@ -6,7 +6,7 @@
  * 'N inside' counts (ledger 119 a / 280: the LIVE children).
  */
 
-import { ageOf, Row, STATE_WORD, useNow, useRuntime, type LifeState, type RegionProps, type RegionStage, type RelatedSession, type RowProps } from "tend/kit"
+import { ageOf, Row, STATE_WORD, useNow, useRuntime, type LifeState, type RegionProps, type RegionStage, type RelatedSession, type InsideRow } from "tend/kit"
 
 type WireSession = RegionProps["sessions"][number]
 
@@ -98,12 +98,13 @@ export function SessionRows({
   const now = given ?? ticking
   const nested = inside === undefined ? nestLive(sessions, station.presentation?.relatedSessions) : { top: sessions, inside }
   const rendered = new Set<string>()
-  const rowOf = (session: WireSession): RowProps => {
+  const rowOf = (session: WireSession): InsideRow => {
     rendered.add(session.id)
     const children = (nested.inside.get(session.id) ?? []).flatMap((child) => rendered.has(child.id) ? [] : [rowOf(child)])
     const state = stateOf(session)
     const whole = station.sessions.find((candidate) => candidate.id === session.id)
     return {
+      id: session.id,
       ...(children.length === 0 ? {} : { inside: children }),
       name: session.displayName.length > 0 ? session.displayName : session.id,
       ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),

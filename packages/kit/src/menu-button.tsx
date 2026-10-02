@@ -55,7 +55,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.switch !== undefined) {
           return (
             <BaseMenu.CheckboxItem
-              key={item.label}
+              key={index}
               checked={item.switch.on}
               onCheckedChange={item.switch.onToggle}
               closeOnClick={false}
@@ -68,13 +68,13 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
             </BaseMenu.CheckboxItem>
           )
         }
-        if (item.picks !== undefined) return <PicksSubmenu key={item.label} item={item} picks={item.picks} />
+        if (item.picks !== undefined) return <PicksSubmenu key={index} item={item} picks={item.picks} />
         const choice = item.choice
         if (choice !== undefined) {
           const current = choice.options.find((option) => option.value === choice.value)
           const currentLabel = current === undefined ? choice.value : current.label
           return (
-            <BaseMenu.SubmenuRoot key={item.label}>
+            <BaseMenu.SubmenuRoot key={index}>
               <BaseMenu.SubmenuTrigger disabled={item.disabled} title={item.title} className={cx(ITEM, "text-ink")}>
                 <span>{item.label}</span>
                 <span className="font-mono text-fact text-faint">{currentLabel}</span>
@@ -110,7 +110,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         }
         return (
           <BaseMenu.Item
-            key={item.label}
+            key={index}
             disabled={item.disabled}
             title={item.title}
             onClick={item.onSelect}
