@@ -13,6 +13,8 @@ import { Banner, cx, Icon, IconButton, Link, Press, refusalOf, SecretField, Stat
 import type { AgentAccountRow, AgentSignInStarted, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
+import { useTimers } from "../../../kit/src/clock"
+import { useNow } from "./clock"
 
 const SIGN_IN_POLL_MS = 2_000
 
@@ -54,7 +56,6 @@ export function AccountSettings({
   agents,
   onChanged,
   phone,
-  now = () => new Date(),
   pollMs = SIGN_IN_POLL_MS,
 }: {
   readonly machine: string
@@ -64,9 +65,10 @@ export function AccountSettings({
   /** The view model moved: read it again. */
   readonly onChanged: () => void
   readonly phone?: boolean
-  readonly now?: () => Date
   readonly pollMs?: number
 }) {
+  const timers = useTimers()
+  const now = useNow()
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -100,14 +102,19 @@ export function AccountSettings({
   const waitingKey = signIn?.started.userCode === undefined ? null : signIn.started.key
   useEffect(() => {
     if (waitingKey === null) return
-    const timer = setInterval(() => {
-      void agents.signInStatus(machine, waitingKey).then(
-        settleOn,
-        (error: unknown) => settle({ detail: refusalOf(error, "Tend could not read the sign-in.") }),
-      )
-    }, pollMs)
-    return () => clearInterval(timer)
-  }, [waitingKey, machine, pollMs])
+    let timer: unknown
+    const poll = () => {
+      timer = timers.setTimeout(() => {
+        void agents.signInStatus(machine, waitingKey).then(
+          settleOn,
+          (error: unknown) => settle({ detail: refusalOf(error, "Tend could not read the sign-in.") }),
+        )
+        poll()
+      }, pollMs)
+    }
+    poll()
+    return () => timers.clearTimeout(timer)
+  }, [waitingKey, machine, pollMs, timers])
 
   const begin = (row: AgentAccountRow) =>
     run(`sign-in:${accountKeyOf(row)}`, async () => {
@@ -167,7 +174,7 @@ export function AccountSettings({
           <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.name)}</span>
           {account.exhausted === undefined ? null : (
             <span className="truncate font-mono text-fact text-muted">
-              {account.exhausted.window} exhausted until {untilWords(account.exhausted.until, now())}
+              {account.exhausted.window} exhausted until {untilWords(account.exhausted.until, new Date(now))}
             </span>
           )}
           {WORD_OF[account.state] === null ? null : <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>}
