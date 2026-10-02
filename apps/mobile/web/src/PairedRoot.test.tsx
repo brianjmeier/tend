@@ -24,6 +24,7 @@ import {
   type StoredDevice,
 } from "../../../../packages/renderer/src/shell/device-credential"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
+import { manualTimers } from "../../../../packages/renderer/src/shell/manual-timers.test-support"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { PairedRoot, pagePorts } from "./PairedRoot"
@@ -87,7 +88,7 @@ const networkArm = () => {
     if (revoked) {
       return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
     }
-    if (path === "/v1/session") return Response.json({ deviceId: "phone-1", expiresAt: new Date(Date.now() + 3_600_000).toISOString() })
+    if (path === "/v1/session") return Response.json({ deviceId: "phone-1", expiresAt: new Date(3_600_000).toISOString() })
     if (path === "/v1/session/heartbeat") return new Response(null, { status: 204 })
     if (path === "/v1/board/stream") {
       opened = liveStream()
@@ -114,10 +115,11 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   setScreenWidth(390)
   installPairingScanner()
   const arm = networkArm()
+  const clock = manualTimers()
   const store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
   const view = render(
-    <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} />,
+    <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} />,
   )
 
   /* Nothing remembered: the pairing screen; a whole code pairs at once. */
@@ -166,7 +168,11 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   await act(async () => {
     arm.stream().end()
   })
-  await waitFor(() => expect(view.queryByRole("textbox", { name: "Pairing code" })).not.toBeNull(), { timeout: REOPEN_LADDER_MS[0]! + 3_000 })
+  await waitFor(() => expect(clock.pending()).toContain(REOPEN_LADDER_MS[0]))
+  await act(async () => {
+    await clock.fire()
+  })
+  await waitFor(() => expect(view.queryByRole("textbox", { name: "Pairing code" })).not.toBeNull())
   expect(store.held()).toBeNull()
   expect(view.getByText("This device is no longer paired.")).toBeDefined()
   expect(home(view)).toBeNull()
@@ -184,12 +190,13 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
     /* No session: every other route would call the device a stranger. */
     return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
   }
+  const clock = manualTimers()
   const store = memoryStore()
   const device: StoredDevice = { deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } }
   store.write(device)
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
   const view = render(
-    <PairedRoot credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} />,
+    <PairedRoot credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} />,
   )
   await waitFor(() => expect(view.getByText(OUTDATED_SENTENCE)).toBeDefined())
   expect(view.container.querySelector("[data-app-outdated]")).not.toBeNull()

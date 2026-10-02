@@ -43,6 +43,7 @@ import { wireVerbs } from "./shared-verbs"
 import { wirePath } from "../shell/wire-path"
 import { createPageAttachments } from "./page-attachments"
 import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
+import type { Timers } from "../../../protocol/src/timers"
 
 /** The daemon's own view route — the only address the credential rides to. */
 const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
@@ -53,10 +54,12 @@ export interface PageTendClientOptions {
   /** The session the network arm demands, renewed through here; absent on
    *  the socket proxy. */
   readonly session?: SessionPort
-  /** Injected under test; the page's own `fetch` otherwise. */
-  readonly fetch?: FetchLike
-  /** Injected under test; the page's own clock otherwise. */
-  readonly timers?: StreamTimers
+  /** Every route rides it: the page's own `fetch` at the root. */
+  readonly fetch: FetchLike
+  /** The reopen ladder, the heal and the renewal wait on these. */
+  readonly timers: Timers
+  /** What a renewal and a stream's elapsed time are measured against. */
+  readonly now: () => number
   /** Connection metadata only: never credentials, URLs or conversation text. */
   readonly report?: (event: PageConnectionEvent) => void
 }
@@ -67,16 +70,6 @@ export type PageConnectionEvent = {
   readonly elapsedMs: number
   readonly receivedBytes: number
   readonly httpStatus?: number
-}
-
-export type StreamTimers = {
-  readonly setTimeout: (callback: () => void, ms: number) => unknown
-  readonly clearTimeout: (handle: unknown) => void
-}
-
-const windowTimers: StreamTimers = {
-  setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }
 
 /** The arm's 401 bodies, re-exported for existing client consumers. */
@@ -139,10 +132,10 @@ const pump = async (
 }
 
 export const createPageTendClient = (
-  options: PageTendClientOptions = {},
+  options: PageTendClientOptions,
 ): TendClientPort => {
-  const doFetch: FetchLike =
-    options.fetch ?? ((input, init) => fetch(input, init))
+  const doFetch = options.fetch
+  const now = options.now
   const session = options.session
   const report = (event: PageConnectionEvent): void => {
     try { (options.report ?? (event => console.info("[tend connection]", event)))(event) }
@@ -212,14 +205,14 @@ export const createPageTendClient = (
     } = {},
   ): Promise<Response> => doFetch(path, { ...init, credentials: "include" })
 
-  const timers = options.timers ?? windowTimers
+  const timers = options.timers
   /* One renewal at a time: every caller that meets an ended session waits
      on the same proof rather than racing the daemon with several. */
   let renewing: Promise<boolean> | undefined
   let renewTimer: unknown
   const scheduleRenewal = (expiresAt: number): void => {
     timers.clearTimeout(renewTimer)
-    const wait = Math.max(1_000, expiresAt - Date.now() - SESSION_RENEW_AHEAD_MS)
+    const wait = Math.max(1_000, expiresAt - now() - SESSION_RENEW_AHEAD_MS)
     renewTimer = timers.setTimeout(() => {
       renewTimer = undefined
       void renew()
@@ -329,7 +322,7 @@ export const createPageTendClient = (
       let cancelled = false
       let disposed = false
       const abort = new AbortController()
-      const startedAt = Date.now()
+      const startedAt = now()
       let receivedBytes = 0
       let httpStatus: number | undefined
       const diagnostic: { outcome: PageConnectionEvent["outcome"] } = { outcome: "closed" }
@@ -380,7 +373,7 @@ export const createPageTendClient = (
         }
         if (!cancelled) await consumer.closed()
         if (!disposed) {
-          report({ stream: "chat", outcome: diagnostic.outcome, elapsedMs: Date.now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
+          report({ stream: "chat", outcome: diagnostic.outcome, elapsedMs: now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
         }
       })()
       return () => {
@@ -428,7 +421,7 @@ export const createPageTendClient = (
     const abort = new AbortController()
     boardAbort = abort
     let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined
-    const startedAt = Date.now()
+    const startedAt = now()
     let receivedBytes = 0
     let httpStatus: number | undefined
     let finished = false
@@ -442,7 +435,7 @@ export const createPageTendClient = (
     const ended = (publishFailure: () => void, outcome: PageConnectionEvent["outcome"] = "closed"): void => {
       if (!live() || finished) return
       finished = true
-      report({ stream: "board", outcome, elapsedMs: Date.now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
+      report({ stream: "board", outcome, elapsedMs: now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
       abort.abort()
       void activeReader?.cancel().catch(() => {})
       clearReopen()
@@ -468,7 +461,7 @@ export const createPageTendClient = (
         setState({ status: "ready", snapshot, settings })
         if (rung > 0 && reopenHealing === undefined) {
           reopenHealing = timers.setTimeout(() => {
-            report({ stream: "board", outcome: "recovered", elapsedMs: Date.now() - startedAt, receivedBytes })
+            report({ stream: "board", outcome: "recovered", elapsedMs: now() - startedAt, receivedBytes })
             rung = 0
             reportedUnavailable = false
             reopenHealing = undefined
@@ -492,7 +485,7 @@ export const createPageTendClient = (
           clearReopen()
           abort.abort()
           void activeReader?.cancel().catch(() => {})
-          report({ stream: "board", outcome: "protocol-error", elapsedMs: Date.now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
+          report({ stream: "board", outcome: "protocol-error", elapsedMs: now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
           publishFailure()
         }
       },

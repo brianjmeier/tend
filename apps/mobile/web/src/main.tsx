@@ -17,6 +17,7 @@ import {
   createStorageDeviceStore,
 } from "../../../../packages/renderer/src/shell/device-credential"
 import { createPageTendClient } from "../../../../packages/renderer/src/client/page-client"
+import { realTimers } from "../../../../packages/protocol/src/timers"
 import { installNativeEditMenu } from "./native-edit-menu"
 import { nativePairingScanner } from "./native-pairing"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
@@ -41,7 +42,7 @@ function MobileRoot() {
     import.meta.env.DEV &&
     new URLSearchParams(window.location.search).has("unpaired")
   ) {
-    return <TendApp client={createPageTendClient()} />
+    return <TendApp client={createPageTendClient({ fetch: (input, init) => fetch(input, init), timers: realTimers, now: Date.now })} />
   }
   return <PairedRoot credential={deviceCredential} {...pagePorts(window)} />
 }

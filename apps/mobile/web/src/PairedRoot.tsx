@@ -12,7 +12,7 @@
 import { useEffect } from "react"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
-import { createPageTendClient, OUTDATED_SENTENCE, type StreamTimers } from "../../../../packages/renderer/src/client/page-client"
+import { createPageTendClient, OUTDATED_SENTENCE } from "../../../../packages/renderer/src/client/page-client"
 import { installPhoneConnection } from "../../../../packages/renderer/src/client/phone-connection"
 import { usePhoneCredential, type SkewReloadStore } from "../../../../packages/renderer/src/client/use-phone-credential"
 import { createSessionPort, type DeviceCredentialPort } from "../../../../packages/renderer/src/shell/device-credential"
@@ -22,6 +22,7 @@ import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { wirePath } from "../../../../packages/renderer/src/shell/wire-path"
 import { MobilePairingScreen } from "./MobilePairingScreen"
 import type { TendClientPort } from "../../../../packages/protocol/src/client"
+import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
 
 export interface PairedRootPorts {
   /** Set only by the native door's trusted machine shell. */
@@ -38,8 +39,10 @@ export interface PairedRootPorts {
   /** The page reloading itself, once, on a build skew. */
   readonly reload?: () => void
   readonly skewStore?: SkewReloadStore
-  /** The stream's clock (its reopen ladder and renewal); the page's own by default. */
-  readonly timers?: StreamTimers
+  /** The stream's clock: its reopen ladder and renewal wait on `timers`
+   *  and measure against `now`. */
+  readonly timers: Timers
+  readonly now: () => number
 }
 
 /** The page's own ports — what `main.tsx` composes with. */
@@ -53,6 +56,8 @@ export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => 
     page.history.replaceState(null, "", `${page.location.pathname}${page.location.search}`),
   userAgent: page.navigator.userAgent,
   maxTouchPoints: page.navigator.maxTouchPoints,
+  timers: realTimers,
+  now: Date.now,
 })
 
 export function PairedRoot(ports: PairedRootPorts) {
@@ -63,7 +68,8 @@ export function PairedRoot(ports: PairedRootPorts) {
       createPageTendClient({
         fetch: ports.fetch,
         ...(ports.isolateMachineViews ? { isolateMachineViews: true } : {}),
-        ...(ports.timers === undefined ? {} : { timers: ports.timers }),
+        timers: ports.timers,
+        now: ports.now,
         session: createSessionPort({ fetch: ports.fetch, credential: ports.credential, device }),
       }),
     ...(ports.reload === undefined ? {} : { reload: ports.reload }),

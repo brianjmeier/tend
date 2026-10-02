@@ -30,12 +30,11 @@ import {
   type DeviceStore,
   type StoredDevice,
 } from "../../../../packages/renderer/src/shell/device-credential"
-import { manualTimers } from "../../../../packages/renderer/src/shell/manual-timers.test-support"
+import { manualTimers, type ManualTimers } from "../../../../packages/renderer/src/shell/manual-timers.test-support"
 import {
   createPageTendClient,
   DEVICE_UNPAIRED_CODE,
   REOPEN_LADDER_MS,
-  type StreamTimers,
 } from "../../../../packages/renderer/src/client/page-client"
 import { reloadBoardPreferences } from "../../../../packages/renderer/src/boards/board-preferences"
 import { installScreenMark } from "../../../../packages/kit/src/screen"
@@ -206,7 +205,7 @@ const memoryStore = (): DeviceStore => {
   }
 }
 
-const openPairedPhone = async (world: World, timers?: StreamTimers) => {
+const openPairedPhone = async (world: World, clock: ManualTimers) => {
   const { url } = await socketRpc(world, "gateway.configure", { enabled: true })
   const network = pageNetwork(url as string)
 
@@ -229,7 +228,8 @@ const openPairedPhone = async (world: World, timers?: StreamTimers) => {
   const client = createPageTendClient({
     fetch: network.fetch,
     session: createSessionPort({ fetch: network.fetch, credential, device }),
-    ...(timers === undefined ? {} : { timers }),
+    timers: clock.timers,
+    now: clock.now,
   })
   return { client, deviceId: answer.deviceId, network }
 }
@@ -243,7 +243,7 @@ const postsTo = (
 describe("the phone's walking skeleton", () => {
   test("a station on disk renders on a paired phone through the real arm, a verb round-trips, a revoke lands on the pairing sentence", async () => {
     const world = await openWorld()
-    const { client, deviceId } = await openPairedPhone(world)
+    const { client, deviceId } = await openPairedPhone(world, manualTimers())
     /* The phone entry's two marks: the shell, and the screen read stamped
        for the stylesheet. */
     document.documentElement.dataset.shell = "mobile"
@@ -295,7 +295,7 @@ describe("the phone's walking skeleton", () => {
     })
     const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
     const clock = manualTimers(settle)
-    const { client, network } = await openPairedPhone(world, clock.timers)
+    const { client, network } = await openPairedPhone(world, clock)
 
     document.documentElement.dataset.shell = "mobile"
     /* The phone's width (screen.ts: < 700) — the tests' world is a 1440

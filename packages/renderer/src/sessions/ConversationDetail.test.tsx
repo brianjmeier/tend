@@ -4,12 +4,14 @@ import { cleanup, render } from "@testing-library/react"
 
 afterEach(cleanup)
 import { createPageTendClient } from "../client/page-client"
+import { manualTimers } from "../shell/manual-timers.test-support"
 import { createChatController } from "../chat/chat-session"
 import { ConversationDetail } from "./ConversationDetail"
 
 test("replacing and closing the detail dialog cancel response bodies while the conversation stays open", async () => {
   const signals: AbortSignal[] = []; let cancelled = 0
-  const client = createPageTendClient({ fetch: async (_url, init) => {
+  const clock = manualTimers()
+  const client = createPageTendClient({ timers: clock.timers, now: clock.now, fetch: async (_url, init) => {
     signals.push(init!.signal!)
     return new Response(new ReadableStream({ cancel() { cancelled++ } }))
   } })

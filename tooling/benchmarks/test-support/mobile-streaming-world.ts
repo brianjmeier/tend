@@ -10,6 +10,7 @@ import { createConversationPager } from "../../../apps/daemon/src/conversations/
 import { initialConversationState, withItems, type ConversationRow } from "../../../apps/daemon/src/conversations/conversation-state"
 import { startDaemonServer, objectProcedure } from "../../../apps/daemon/src/transport/daemon-server"
 import { createPageTendClient } from "../../../packages/renderer/src/client/page-client"
+import { realTimers } from "../../../packages/protocol/src/timers"
 import type { ConversationRead } from "../../../packages/protocol/src/conversation-pages"
 
 export type MobileLink = { latencyMs: number; bytesPerSecond: number; fragmentBytes: number }
@@ -50,7 +51,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
     const timer = setTimeout(finish, ms)
     signal.addEventListener("abort", finish, { once: true })
   })
-  const client = createPageTendClient({ fetch: async (path, init) => {
+  const client = createPageTendClient({ timers: realTimers, now: Date.now, fetch: async (path, init) => {
     if (closed) throw new Error("Test connection closed")
     const abort = new AbortController()
     const response = await server.arm.wire(new Request(`http://tend.local${path}`, init), path, { deviceId: "synthetic-phone", name: "Synthetic phone" })

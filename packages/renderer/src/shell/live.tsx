@@ -9,6 +9,7 @@ import {
 import { createBrowserDetachedWindowPort } from "../boards/own-window-browser"
 import { DetachedBoardWindow } from "../app/DetachedBoardWindow"
 import { createPageTendClient } from "../client/page-client"
+import { realTimers } from "../../../protocol/src/timers"
 import { installScreenMark } from "../../../kit/src/screen"
 
 installScreenMark()
@@ -23,17 +24,23 @@ installDetachedWindowPort(createBrowserDetachedWindowPort())
 const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("Tend live root is missing")
 
+const client = createPageTendClient({
+  fetch: (input, init) => fetch(input, init),
+  timers: realTimers,
+  now: Date.now,
+})
+
 const detachedSubject = detachedSubjectFromSearch(window.location.search)
 
 createRoot(rootElement).render(
   detachedSubject?.kind === "boards" ? (
     <DetachedBoardWindow
-      client={createPageTendClient()}
+      client={client}
       windowId={detachedSubject.id}
     />
   ) : (
     <TendApp
-      client={createPageTendClient()}
+      client={client}
       {...(detachedSubject === undefined ? {} : { detached: detachedSubject })}
     />
   ),

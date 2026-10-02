@@ -1,7 +1,9 @@
-import type { StreamTimers } from "../client/page-client"
+import type { Timers } from "../../../protocol/src/timers"
 
 export type ManualTimers = {
-  readonly timers: StreamTimers
+  readonly timers: Timers
+  /** The stamp the last fired callback ran at. */
+  readonly now: () => number
   readonly pending: () => number[]
   readonly fire: () => Promise<void>
 }
@@ -28,6 +30,7 @@ export const manualTimers = (
         pending.delete(handle as number)
       },
     },
+    now: () => now,
     pending: () => [...pending.values()].map((entry) => entry.at - now),
     fire: async () => {
       const [handle, entry] = [...pending.entries()].sort(

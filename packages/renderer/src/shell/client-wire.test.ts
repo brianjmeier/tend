@@ -11,6 +11,8 @@ import "../../test-support/test-dom"
 
 import type { TendSessionVerbsPort } from "../../../protocol/src/client"
 import { createPageTendClient } from "../client/page-client"
+import type { FetchLike } from "./pairing"
+import { manualTimers } from "./manual-timers.test-support"
 import { createTauriTendClient } from "../../../../apps/desktop/src/tauri-client"
 
 /* The calls every session procedure must make, with each body's exact keys. */
@@ -76,6 +78,11 @@ const verbCalls: readonly {
   },
 ]
 
+const pageClient = (fetch: FetchLike) => {
+  const clock = manualTimers()
+  return createPageTendClient({ fetch, timers: clock.timers, now: clock.now })
+}
+
 const WIRE_ANSWER = { messages: [], nextRevision: 0, deleted: 0, skipped: 0 }
 
 describe("board.patch rides both clients whole", () => {
@@ -87,16 +94,11 @@ describe("board.patch rides both clients whole", () => {
 
   test("the live harness's client posts the input as given", async () => {
     const requests: { path: string; body: unknown }[] = []
-    const standingFetch = globalThis.fetch
-    globalThis.fetch = (async (target: RequestInfo | URL, init?: RequestInit) => {
+    const fetch: FetchLike = async (target: RequestInfo | URL, init?: RequestInit) => {
       requests.push({ path: String(target), body: JSON.parse(String(init?.body ?? "{}")) as unknown })
       return new Response("{}", { status: 200 })
-    }) as never
-    try {
-      await createPageTendClient().patchBoard(input)
-    } finally {
-      globalThis.fetch = standingFetch
     }
+    await pageClient(fetch).patchBoard(input)
     expect(requests).toEqual([{ path: "/v1/rpc/board.patch", body: input }])
   })
 
@@ -121,18 +123,13 @@ describe("the wire bodies both clients send", () => {
       { sessions: [{ stationId: "work", id: "one", displayName: "One", subtitle: "Second line" }, { stationId: "work", id: "two", displayName: "Two" }], unreachable: [] },
       { sessions: [{ stationId: "work", id: "bad", displayName: "Bad", subtitle: null }], unreachable: [] },
     ]
-    const standingFetch = globalThis.fetch
-    globalThis.fetch = (async () => new Response(JSON.stringify(answers.shift()), { status: 200 })) as never
-    try {
-      const client = createPageTendClient()
-      await expect(client.sessions.archived()).resolves.toEqual([
-        { stationId: "work", id: "one", displayName: "One", subtitle: "Second line" },
-        { stationId: "work", id: "two", displayName: "Two" },
-      ])
-      await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
-    } finally {
-      globalThis.fetch = standingFetch
-    }
+    const fetch: FetchLike = async () => new Response(JSON.stringify(answers.shift()), { status: 200 })
+    const client = pageClient(fetch)
+    await expect(client.sessions.archived()).resolves.toEqual([
+      { stationId: "work", id: "one", displayName: "One", subtitle: "Second line" },
+      { stationId: "work", id: "two", displayName: "Two" },
+    ])
+    await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
   })
 
   test("the client archive decoder keeps a session's refs and refuses a ref it cannot read", async () => {
@@ -141,18 +138,13 @@ describe("the wire bodies both clients send", () => {
       { sessions: [{ stationId: "work", id: "one", displayName: "One", refs: [onPr] }, { stationId: "work", id: "two", displayName: "Two" }], unreachable: [] },
       { sessions: [{ stationId: "work", id: "bad", displayName: "Bad", refs: [{ kind: "pr" }] }], unreachable: [] },
     ]
-    const standingFetch = globalThis.fetch
-    globalThis.fetch = (async () => new Response(JSON.stringify(answers.shift()), { status: 200 })) as never
-    try {
-      const client = createPageTendClient()
-      await expect(client.sessions.archived()).resolves.toEqual([
-        { stationId: "work", id: "one", displayName: "One", refs: [onPr] },
-        { stationId: "work", id: "two", displayName: "Two" },
-      ])
-      await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
-    } finally {
-      globalThis.fetch = standingFetch
-    }
+    const fetch: FetchLike = async () => new Response(JSON.stringify(answers.shift()), { status: 200 })
+    const client = pageClient(fetch)
+    await expect(client.sessions.archived()).resolves.toEqual([
+      { stationId: "work", id: "one", displayName: "One", refs: [onPr] },
+      { stationId: "work", id: "two", displayName: "Two" },
+    ])
+    await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
   })
 
   test("both clients send rename's refs exactly: omitted, a list, and null", async () => {
@@ -163,19 +155,14 @@ describe("the wire bodies both clients send", () => {
       { id: "sess-1", displayName: "Off it", refs: null },
     ]
     const pageBodies: unknown[] = []
-    const standingFetch = globalThis.fetch
-    globalThis.fetch = (async (_target: RequestInfo | URL, init?: RequestInit) => {
+    const fetch: FetchLike = async (_target: RequestInfo | URL, init?: RequestInit) => {
       pageBodies.push(JSON.parse(String(init?.body ?? "{}")))
       return new Response("{}", { status: 200 })
-    }) as never
-    try {
-      const page = createPageTendClient()
-      await page.sessions.rename("sess-1", { displayName: "Keep" })
-      await page.sessions.rename("sess-1", { displayName: "On it", refs: [onPr] })
-      await page.sessions.rename("sess-1", { displayName: "Off it", refs: null })
-    } finally {
-      globalThis.fetch = standingFetch
     }
+    const page = pageClient(fetch)
+    await page.sessions.rename("sess-1", { displayName: "Keep" })
+    await page.sessions.rename("sess-1", { displayName: "On it", refs: [onPr] })
+    await page.sessions.rename("sess-1", { displayName: "Off it", refs: null })
     const nativeBodies: unknown[] = []
     const native = createTauriTendClient(async (_command, args) => {
       const request = (args as { request: { body?: number[] } }).request
@@ -196,19 +183,14 @@ describe("the wire bodies both clients send", () => {
       { id: "sess-1", displayName: "Clear", subtitle: null },
     ]
     const pageBodies: unknown[] = []
-    const standingFetch = globalThis.fetch
-    globalThis.fetch = (async (_target: RequestInfo | URL, init?: RequestInit) => {
+    const fetch: FetchLike = async (_target: RequestInfo | URL, init?: RequestInit) => {
       pageBodies.push(JSON.parse(String(init?.body ?? "{}")))
       return new Response("{}", { status: 200 })
-    }) as never
-    try {
-      const page = createPageTendClient()
-      await page.sessions.rename("sess-1", { displayName: "Preserve" })
-      await page.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line" })
-      await page.sessions.rename("sess-1", { displayName: "Clear", subtitle: null })
-    } finally {
-      globalThis.fetch = standingFetch
     }
+    const page = pageClient(fetch)
+    await page.sessions.rename("sess-1", { displayName: "Preserve" })
+    await page.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line" })
+    await page.sessions.rename("sess-1", { displayName: "Clear", subtitle: null })
     const nativeBodies: unknown[] = []
     const native = createTauriTendClient(async (_command, args) => {
       const request = (args as { request: { body?: number[] } }).request
@@ -224,8 +206,7 @@ describe("the wire bodies both clients send", () => {
 
   test("the live harness's client sends every session procedure's exact body", async () => {
     const requests: { path: string; body: unknown }[] = []
-    const standingFetch = globalThis.fetch
-    globalThis.fetch = (async (
+    const fetch: FetchLike = async (
       input: RequestInfo | URL,
       init?: RequestInit,
     ) => {
@@ -234,20 +215,16 @@ describe("the wire bodies both clients send", () => {
         body: JSON.parse(String(init?.body ?? "{}")) as unknown,
       })
       return new Response(JSON.stringify(WIRE_ANSWER), { status: 200 })
-    }) as never
-    try {
-      const client = createPageTendClient()
-      for (const verb of verbCalls) {
-        requests.length = 0
-        await verb.invoke(client.sessions)
-        const request = requests[0]
-        expect(request?.path).toBe(verb.path)
-        expect(Object.keys(request?.body as object).sort()).toEqual(
-          [...verb.keys].sort(),
-        )
-      }
-    } finally {
-      globalThis.fetch = standingFetch
+    }
+    const client = pageClient(fetch)
+    for (const verb of verbCalls) {
+      requests.length = 0
+      await verb.invoke(client.sessions)
+      const request = requests[0]
+      expect(request?.path).toBe(verb.path)
+      expect(Object.keys(request?.body as object).sort()).toEqual(
+        [...verb.keys].sort(),
+      )
     }
   })
 
