@@ -3,7 +3,7 @@
 import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
 import { lanes, settle, startLane, type Io } from "./lanes"
-import { fresh, pressed } from "./lib/lanes/lane"
+import { fresh, pressed, type Said } from "./lib/lanes/lane"
 import { reasonsOf, stops } from "./lib/lanes/rules"
 import { makeLaneStore, type Acting, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
@@ -114,15 +114,15 @@ export const makeStore = (outer: Io) => {
 
   const actions = {
     // Spec again is a press of Brian's will: the standing spec is undone, and the worker is told to spec afresh.
-    spec:    (id: string, words: string | null = null) => core.actions.press(id, "spec", words, { undoes: true }),
+    spec:    (id: string, said: Said | null = null) => core.actions.press(id, "spec", said, { undoes: true }),
     // A press of Start on a Next or Later ticket moves it into Now first; Start alone only ever picks Now. A refused press writes nothing.
-    start:   async (id: string, words: string | null = null) => {
+    start:   async (id: string, said: Said | null = null) => {
       const subject = core.subjectOf(id)
       if (subject === undefined) throw new Error(`${id} is no longer on the board. Refresh and try again.`)
       const refused = whyNotStart(subject)
       if (refused.length > 0) throw new Error(`Cannot start ${id}: ${reasonsOf(refused)}. Refresh and try again.`)
       if (!isNow(subject.ticket.status)) await update(id, { status: "inProgress" })
-      return core.actions.press(id, "start", words)
+      return core.actions.press(id, "start", said)
     },
     // Open tells the builder that held its branch to open the pull request; it files `done` and the row lands. The builder is Workers' session, spoken to here on Brian's press alone.
     open:    (id: string) => core.actions.tell(id, "start", "Open the pull request."),

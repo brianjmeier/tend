@@ -94,6 +94,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         return { session, isNew: true }
       },
       send: async (session, words) => { spoken.push({ session: session.id, words }) },
+      relay: async (session, said) => { spoken.push({ session: session.id, words: said.text }) },
       stop: async (session) => { roster.delete(session.id) },
       retire: async (session) => { roster.delete(session.id) },
     },

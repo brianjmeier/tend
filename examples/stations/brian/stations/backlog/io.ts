@@ -15,7 +15,7 @@ import { settleAndDeliver } from "./lib/asks-actions"
 import type { AsksRecord } from "./lib/asks-record"
 import { quietly } from "./lib/errors"
 import { findOrCreateSession } from "./lib/find-or-create-session"
-import { continueSession, sessionOfProvided } from "./lib/lane-session"
+import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session"
 import type { Mailbox } from "./lib/lanes/mailbox"
 import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
@@ -147,6 +147,10 @@ export const backlogIo = (world: IoWorld): Io => {
         return sessionOfProvided(provided, remembered, now())
       },
       send: (session, body, tags) => continueSession(current().tend.sessions, session, body, tags),
+      relay: (session, said) => {
+        const { tend, ctx } = current()
+        return relaySaid(tend.sessions, { id: session.id, isAlive: ctx.sessions.some((entry) => entry.id === session.id && entry.alive) }, said)
+      },
       stop: (session) => current().tend.sessions.archive(session.id),
       retire: async (session) => {
         const { tend, ctx } = current()

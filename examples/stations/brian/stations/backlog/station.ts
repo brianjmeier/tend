@@ -22,6 +22,7 @@ import { callerOf } from "./lib/caller"
 import { isRecord, isString } from "./lib/decode"
 import { messageOf, quietly } from "./lib/errors"
 import { activationOf } from "./lib/lane-session"
+import { saidOf } from "./lib/lanes/lane"
 import { mailboxOf } from "./lib/lanes/mailbox"
 import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
@@ -433,8 +434,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     return result
   }
   /** Brian's press over the store. */
-  const press = <I>(run: (standing: Store, input: I) => Promise<unknown>) =>
-    (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(standing, input))
+  const press = <I>(run: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) =>
+    (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(standing, input, ctx))
   /** An agent's verb over the store, the Io and who called. */
   const verb = <I>(run: (world: verbs.World, caller: verbs.Caller, input: I) => Promise<unknown>) =>
     (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(worldOf(standing, ctx.sessions), callerOf(ctx.caller), input))
@@ -500,12 +501,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       spec: {
         description: "Spec this ticket: a spec worker starts on the next tick, or the words reach the one already on it. A specced ticket is specced afresh.",
         input: wordsInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof wordsInput>>((standing, input) => standing.actions.spec(input.id, input.instruction ?? null)),
+        run: press<InferActionInput<typeof wordsInput>>((standing, input, ctx) => standing.actions.spec(input.id, saidOf(input.instruction ?? null, ctx.caller.kind))),
       },
       start: {
         description: "Start this ticket: Workers is asked for a builder on the next tick. A ticket in Next or Later moves to In progress first.",
         input: wordsInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof wordsInput>>((standing, input) => standing.actions.start(input.id, input.instruction ?? null)),
+        run: press<InferActionInput<typeof wordsInput>>((standing, input, ctx) => standing.actions.start(input.id, saidOf(input.instruction ?? null, ctx.caller.kind))),
       },
       open: {
         description: "Open the pull request the builder holds: it is told to open it, and files done.",

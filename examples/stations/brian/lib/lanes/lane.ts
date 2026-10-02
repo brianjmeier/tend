@@ -3,11 +3,19 @@
 import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
 import { doesPass, rule, wait, type Rule } from "./rules"
 
+/** Who pressed, as the invocation's caller says — never its input. */
+export type CallerKind = "user" | "agent"
+/** Words a caller said on its own press. */
+export type Said = { text: string; by: CallerKind }
+export const saidOf = (text: string | null, by: CallerKind): Said | null => (text === null ? null : { text, by })
+
 export type Workers = {
   /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal, wearing `refs` — the subject it is on — so a report from a session no memory holds can still be matched to it. `model`/`thinkingLevel` choose the new session's route; absent means the profile's own. */
   findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[]; model?: string; thinkingLevel?: string }) => Promise<{ session: Session; isNew: boolean }>
   /** Words to a remembered session; one kept `offBoard` is restored from the archive first. Mail to a resting one carries `tags`. */
   send: (session: Session, body: string, tags: string[]) => Promise<void>
+  /** Words a caller said on its press, in the caller's own voice: the person's read to the session as his own prompt, an agent's as its mail. One kept `offBoard` is restored from the archive first. */
+  relay: (session: Session, said: Said) => Promise<void>
   /** Off the board, into the archive: what it said is kept, and nothing is sent to it again. */
   stop: (session: Session) => Promise<void>
   retire: (session: Session) => Promise<void>

@@ -29,7 +29,7 @@ type Given = Partial<Ticket> & { id: string }
 type Happened =
   | { kind: "started"; ticket: string; session: string; goal: string; branch: string }
   | { kind: "delegated"; ticket: string; handle: string; goal: string; refs: { kind: string; id: string; url?: string }[] }
-  | { kind: "spoken"; session: string; words: string }
+  | { kind: "spoken"; session: string; words: string; from: "station" | "user" | "agent" }
   | { kind: "stopped"; session: string }
   | { kind: "retired"; session: string }
   | { kind: "commented"; ticket: string; body: string }
@@ -114,7 +114,12 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
         return { session, isNew: true }
       },
       send: async (session, words) => {
-        happened.push({ kind: "spoken", session: session.id, words })
+        happened.push({ kind: "spoken", session: session.id, words, from: "station" })
+        const live = roster.get(session.id)
+        if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: now })
+      },
+      relay: async (session, said) => {
+        happened.push({ kind: "spoken", session: session.id, words: said.text, from: said.by })
         const live = roster.get(session.id)
         if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: now })
       },
@@ -419,7 +424,7 @@ describe("speccing", () => {
     await tend.tick()
     expect(started(tend)).toHaveLength(1)
     expect(spoken(tend)).toEqual([])
-    await tend.store.actions.spec("THE-1", "cover the API too")
+    await tend.store.actions.spec("THE-1", { text: "cover the API too", by: "user" })
     expect(tend.row("THE-1")).toMatchObject({ isSpecced: false })
     expect(spoken(tend).map((event) => event.session)).toEqual(["sess-1"])
     expect(spoken(tend)[0]!.words).toContain("cover the API too")
@@ -518,7 +523,7 @@ describe("starting", () => {
     await tend.tick()
     expect(delegated(tend)).toHaveLength(1)
     await tend.store.actions.open("THE-1")
-    expect(spoken(tend).at(-1)).toEqual({ kind: "spoken", session: builder, words: "Open the pull request." })
+    expect(spoken(tend).at(-1)).toEqual({ kind: "spoken", session: builder, words: "Open the pull request.", from: "station" })
     tend.report(builder, DONE("#14"))
     await tend.tick()
     expect(tend.row("THE-1")).toMatchObject({ headline: "Built · #14 · one file, tests green", press: null, refs: [{ kind: "pr", id: "#14" }] })

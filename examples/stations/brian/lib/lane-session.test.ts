@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { continueSession, sessionOfProvided } from "./lane-session"
+import { continueSession, relaySaid, sessionOfProvided } from "./lane-session"
 import type { Session } from "./lanes/memory"
 
 const archived: Session = { id: "sess-a", running: false, checkout: "/clones/a", startedAt: 1, lastActiveAt: 2, offBoard: true }
@@ -15,19 +15,19 @@ describe("sessionOfProvided", () => {
 	})
 })
 
-describe("continueSession", () => {
-  const recording = () => {
-    const calls: unknown[] = []
-    return {
-      calls,
-      sessions: {
-        send: async (input: unknown) => { calls.push(["send", input]) },
-        prompt: async (input: unknown) => { calls.push(["prompt", input]) },
-        revive: async (id: string) => { calls.push(["revive", id]) },
-      },
-    }
+const recording = () => {
+  const calls: unknown[] = []
+  return {
+    calls,
+    sessions: {
+      send: async (input: unknown) => { calls.push(["send", input]) },
+      prompt: async (input: unknown) => { calls.push(["prompt", input]) },
+      revive: async (id: string) => { calls.push(["revive", id]) },
+    },
   }
+}
 
+describe("continueSession", () => {
   test("a resting session hears the words as queued mail carrying the lane's tags; a running one as a follow-up prompt", async () => {
     const resting = recording()
     await continueSession(resting.sessions, { id: "s-1", running: false }, "Pick it up.", ["brief"])
@@ -42,5 +42,23 @@ describe("continueSession", () => {
     const resting = recording()
     await continueSession(resting.sessions, { id: "s-1", running: false }, "Still there?", [])
     expect(resting.calls).toEqual([["send", { id: "s-1", body: "Still there?", delivery: "queue" }]])
+  })
+})
+
+describe("relaySaid", () => {
+  test("the person's words are his own prompt, kept in his sent history; a resting session is revived to hear them", async () => {
+    const resting = recording()
+    await relaySaid(resting.sessions, { id: "s-1", isAlive: false }, { text: "keep both", by: "user" })
+    expect(resting.calls).toEqual([["revive", "s-1"], ["prompt", { id: "s-1", message: "keep both", mode: "followUp", recall: "keep both" }]])
+
+    const alive = recording()
+    await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "user" })
+    expect(alive.calls).toEqual([["prompt", { id: "s-1", message: "keep both", mode: "followUp", recall: "keep both" }]])
+  })
+
+  test("an agent's words are mail, never a prompt in the person's voice", async () => {
+    const alive = recording()
+    await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "agent" })
+    expect(alive.calls).toEqual([["send", { id: "s-1", body: "keep both", delivery: "queue" }]])
   })
 })

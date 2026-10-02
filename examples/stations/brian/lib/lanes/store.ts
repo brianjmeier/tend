@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane, roster.
 
-import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { STALLED_WITHOUT_A_WORD, asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStopping, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
+import { STALLED_WITHOUT_A_WORD, asReported, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStopping, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "./rules"
 
@@ -354,18 +354,19 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return lane
   }
 
-  // Words for a subject with a worker of ours on it — the one the lane would wake — reach that worker now, resting or not; otherwise they ride the next brief. A press of a lane whose work stands for good (`undoes`) asks for it afresh. A press is `on` for that one subject: it runs the lane past its switch.
-  const press = async (key: K, laneName: L, words: string | null = null, how: { undoes?: boolean } = {}) => {
+  // Words for a subject with a worker of ours on it — the one the lane would wake — reach that worker now, resting or not, in the voice of whoever pressed; otherwise they ride the next brief. A press of a lane whose work stands for good (`undoes`) asks for it afresh. A press is `on` for that one subject: it runs the lane past its switch.
+  const press = async (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean } = {}) => {
     const memory = memoryOf(key)
     const lane = laneNamed(laneName)
     const subject = subjectOf(key)
     const undoes = how.undoes === true ? laneName : null
     const toWake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff).session
-    if (words !== null && toWake !== null) {
+    if (said !== null && toWake !== null) {
       await write(key, { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null })
-      return io.workers.send(toWake, words, ["brief"])
+      return io.workers.relay(toWake, said)
     }
     if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return
+    const words = said === null ? null : said.text
     const next = presses.press(memory, laneName, words, undoes)
     if (!subject) throw new Error(`${source.label(key)} is no longer on the board. Refresh and try again.`)
     const reasons = stops(lane.rules, withMemory(subject, next), io.settings.me)
@@ -386,10 +387,27 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await write(key, { ...memory, sessions: { ...memory.sessions, [laneName]: told } })
   }
 
+  /** The worker that asked — the conversation the subject's desk lends beside the question — when it is one of ours. */
+  const askingOf = (memory: Memory<D, L, C>): { lane: L; session: Session } | null => {
+    const asking = currentSession(memory)
+    const owned = sessionsOf(memory).find(([lane, session]) => isOwned(lane) && session.id === asking?.id)
+    return owned === undefined ? null : { lane: owned[0], session: owned[1] }
+  }
+
+  /** An answer reaches the worker that asked at once, in its caller's voice, and that worker goes on — a told worker, whose stop without a report is a quit; with none of ours standing, it rides the next brief. */
+  const answer = async (key: K, said: Said) => {
+    const asking = askingOf(memoryOf(key))
+    if (asking === null) return write(key, presses.answer(memoryOf(key), said.text))
+    await io.workers.relay(asking.session, said)
+    const { reported: _, ...told } = asking.session
+    const memory = memoryOf(key)
+    await write(key, { ...memory, question: null, sessions: { ...memory.sessions, [asking.lane]: told } })
+  }
+
   const actions = {
     press,
     tell,
-    answer:  (key: K, text: string) => write(key, presses.answer(memoryOf(key), text)),
+    answer,
     mute:    (key: K, at: Stamp | "*") => write(key, presses.mute(memoryOf(key), at)),
     unmute:  (key: K) => write(key, presses.unmute(memoryOf(key))),
     discard: (key: K) => write(key, presses.discard(memoryOf(key))),
