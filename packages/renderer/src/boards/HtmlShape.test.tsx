@@ -218,6 +218,21 @@ describe("the document", () => {
     expect(root.style.getPropertyValue("--tend-scheme")).toBe("dark")
   })
 
+  test("a rendered page is handed the board palette as --tend-board-*, so a widget wears the board's own state colours", async () => {
+    const palette = { green: "#3f7d4e", amber: "#a8741a", brick: "#a2543f", muted: "#6a6a72", accent: "#5b63c9" }
+    const root = document.documentElement
+    for (const [name, value] of Object.entries(palette)) root.style.setProperty(`--color-board-${name}`, value)
+    try {
+      const view = render(<HtmlShape html={PAGE} title="widget" picking={false} />)
+      const frame = view.container.querySelector("iframe") as HTMLIFrameElement
+      await waitFor(() => expect(frame.contentDocument?.querySelector("#title")).not.toBeNull())
+      const handed = frame.contentDocument!.documentElement.style
+      for (const [name, value] of Object.entries(palette)) expect(handed.getPropertyValue(`--tend-board-${name}`)).toBe(value)
+    } finally {
+      for (const name of Object.keys(palette)) root.style.removeProperty(`--color-board-${name}`)
+    }
+  })
+
   test("an element is named by its id when it has one, by its path otherwise, with the words it showed — never a stylesheet's, and the root's own selector is whole", () => {
     const doc = parse(PAGE)
     const heading = doc.querySelector("h1")!

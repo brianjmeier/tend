@@ -365,6 +365,11 @@ const readTokens = (): HtmlTokens => {
     ink: token("ink"),
     accent: token("accent"),
     "accent-wash": token("accent-wash"),
+    "board-green": token("board-green"),
+    "board-amber": token("board-amber"),
+    "board-brick": token("board-brick"),
+    "board-muted": token("board-muted"),
+    "board-accent": token("board-accent"),
     scheme: root.dataset.appearance === "dark" ? "dark" : "light",
   }
 }
