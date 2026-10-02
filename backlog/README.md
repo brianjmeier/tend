@@ -87,6 +87,7 @@ track feedback from using it in the work app.
 | [DAY-05 — One action seam for the person and every agent, and the assistant's capabilities](day-station/issues/05-one-action-seam.md) | architecture | ready-for-agent |
 | [DAY-06 — Day and its flows improve themselves, with the Retrospective](day-station/issues/06-self-improving-day.md) | feature | ready-for-agent |
 | [DAY-07 — Day's cross-station features work across machines](day-station/issues/07-cross-machine-stations.md) | feature | needs-triage |
+| [DAY-08 — "What the assistant may do" reads as a decision, not a dump of every action](day-station/issues/08-assistant-reach-screen.md) | task | needs-triage |
 
 ## Board
 
