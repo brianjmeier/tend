@@ -23,3 +23,5 @@ Brian, 2026-10-02, on the merge-night mirror decision to keep the setup director
 This is the installed half of the station rename: do it as or with [ST-32](../../stations/issues/32-installed-station-cutover.md) (proved rollback), and leave [ST-34](../../stations/issues/34-retire-context-aliases.md) to retire the aliases after. Brian runs the cutover on his daily driver; never touch `~/.config/tend` from a task.
 
 ## Comments
+
+2026-10-02 — Prepared and dry-run with ST-32: `tooling/maintenance/cutover-stations-directory.ts`. The tend side needed no daemon change; the run steps, the dry-run evidence and the station-load trap are in [ST-32's comments](../../stations/issues/32-installed-station-cutover.md#comments).

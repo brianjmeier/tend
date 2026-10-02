@@ -59,3 +59,34 @@ rename build it never matches and the babysit queue stalls without an error.
 And the boot-time layout migration has no inverse, so the pre-install backup
 of the whole state directory (host and remote) is the only way back to an
 older alpha.
+
+2026-10-02 — The directory half (with [REL-09](../../releases/issues/09-setup-stations-directory.md)) is prepared and dry-run; Brian runs it. Tool: `tooling/maintenance/cutover-stations-directory.ts` (`preflight | cutover | rollback | verify`, every path named, no defaults).
+
+What it changes, and only this:
+
+- ai-sharing: `git mv brian-setup/tend/contexts brian-setup/tend/stations` (ignored files move with it), path references rewritten in ~30 tracked files (setup tests, `bootstrap-machine.sh`, `prs-local-daemon.sh`, `replacements.ts`, `brian-setup/pi/tests/review-pr-tend-mode.test.ts`, docs), one commit, never pushed. Words like "two contexts" and `canvas.contexts` stay.
+- `~/.config/tend`: the `contexts` link goes, a `stations` link to the new setup directory takes its place; `tsconfig.json` includes `stations/**`.
+- App state (`~/Library/Application Support/dev.michiadas.tend`): `settings.json` `contextsDirectory` becomes `stationsDirectory: ~/.config/tend/stations`; every `remote-station-ownership-v1.json` `sourceDirectory` moves to the `stations/` path, keeping station id, machine, fingerprint and `confirmed`, so dev-brian keeps each station's identity and history (the fingerprint is content-only); station-load records that name another stations root move to `station-loads.before-stations-cutover/`.
+- No daemon or shell change was needed: the shell already prefers `stations/`, decodes `contextsDirectory`, and launches `--stations-directory`.
+
+Why the station loads move: a load record whose `destinationRoot` is not the current stations root is a fatal boot failure ("The station load admission authority is invalid", `station-load.ts` `validateAdmission`). The dry run hit it. The live install holds three such records: two `replacement-completed` and one admitted on 2026-09-18 that never progressed. The same failure follows any change of the stations directory in Settings; that wants its own ticket.
+
+Dry run on copies (`cp -R` of `~/.config/tend` and the app state, `git clone` of ai-sharing, absolute paths re-pointed at the copies):
+
+- Cutover then rollback: `diff -r --no-dereference` of config and app state against the pre-cutover copy is empty, modes and file types match on all 748 entries, the setup tree hash after the revert commit equals the pre-cutover one (`c8cc7897`), status clean.
+- Cutover, then an isolated source daemon on the copy (ssh/gcloud/zellij/agent CLIs shimmed off, phone arm off, so it cannot reach dev-brian, the relay or a live session): all eight setup stations on the board, tunnels `ok` locally, the seven dev-brian stations held by `brian_theoai_ai@dev-brian` (reconnecting, as expected offline), the ownership ledger kept all seven entries on the `stations/` paths. `verify` passed. Rollback after that daemon run restored settings, ledger, loads and setup byte for byte.
+- Setup suite (`scripts/test.ts`): 394 pass / 2 fail both before and after; the two failures (`lib-copies`: `workers/lib` drifted from `lib/`; `workers/wait-access`: imports a `recovery-actions` module the setup no longer has) predate the move.
+
+Brian's run (Tend quit for steps 3–4 only):
+
+1. `cd ~/dev/tend && git pull` (the tool is on main). `cd ~/dev/ai-sharing && git checkout main && git pull --rebase --autostash`. Nothing staged; `brian-setup/tend` clean (unrelated edits elsewhere are fine).
+2. Quit Tend (⌘Q). Preflight refuses while a daemon answers on the socket; if it still answers after a few seconds, `launchctl bootout gui/$(id -u)/dev.michiadas.tend.daemon` and wait for it to exit.
+3. Preflight, which changes nothing: `bun tooling/maintenance/cutover-stations-directory.ts preflight --config ~/.config/tend --app-state "$HOME/Library/Application Support/dev.michiadas.tend" --setup ~/dev/ai-sharing`. Expect 8 stations, about 30 rewritten files, 7 ownership moves on dev-brian and 3 archived station loads.
+4. Cutover: the same command with `cutover` and `--backup "$HOME/Library/Application Support/Tend-install-backups/stations-cutover-20261002"` (a new directory). On a stop it prints the rollback command.
+5. Push ai-sharing: `cd ~/dev/ai-sharing && git pull --rebase --autostash && git push origin main`.
+6. Pull the devbox: `ssh dev-brian 'cd ~/dev/ai-sharing && git pull --rebase'`. The remote daemon reads its own transferred trees, not this checkout. The pull only keeps the devbox's scripts and bootstrap in step.
+7. Reopen Tend. Settings › Stations shows `~/.config/tend/stations`.
+8. Reload: once every station's pending version settles, reload any station that still offers one (or `host.reload` over the socket, retrying "reconciliation is busy").
+9. Verify: `bun tooling/maintenance/cutover-stations-directory.ts verify --backup "<the backup>"` prints all eight stations; the dev-brian ones should be running, not reconnecting. Check one Worker revives and the phone reaches a station.
+10. To roll back: quit Tend, `… rollback --backup "<the backup>"`, push the revert commit it made if step 5 ran, pull the devbox, reopen.
+11. After a healthy day, delete the backup and `station-loads.before-stations-cutover/`. `~/.config/tend/contexts.links-20260917-125802` dangles after the move and can go. Setup mirrors stop renaming `stations/` to `contexts/`. ST-34 can then retire the `contextsDirectory` alias, the `contexts/**` tsconfig include and `--contexts-directory`.
