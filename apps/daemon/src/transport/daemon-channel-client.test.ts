@@ -984,7 +984,7 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
     read({ ...summary, boardViewers: { plan: [{ kind: "toaster", name: "x", since: "now" }] } }),
   ).rejects.toThrow(/unreachable/)
   await expect(
-    read({ ...summary, boards: { plan: { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } } }),
+    read({ ...summary, boards: { plan: { ...board, shapes: [{ ...board.shapes[0], stroke: "red" }] } } }),
   ).rejects.toThrow(/unreachable/)
   await expect(read({ ...summary, boards: {} })).rejects.toThrow(/unreachable/)
 })

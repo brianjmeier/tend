@@ -478,15 +478,15 @@ test("boardTable draws the table below an anchor as one grouped patch of square 
 	expect(patches).toHaveLength(1);
 	expect(patches[0]).toMatchObject({ session: "session-1", board: "sheet" });
 	expect(answer).toMatchObject({ basedOnRevision: 7, side: "below", origin: { x: plan.x, y: plan.y + plan.h + 30 } });
-	expect(answer.ids).toEqual(["ledger:head:0", "ledger:head:1", "ledger:cell:0:0", "ledger:cell:0:1", "ledger:mark:0:1"]);
+	expect(answer.ids).toEqual(["ledger:head:0", "ledger:head:1", "ledger:cell:0:0", "ledger:cell:0:1"]);
 	const added = patches[0]!.ops.flatMap((op) => (op.op === "add" ? [op.shape] : []));
-	expect(added.map((shape) => shape.kind)).toEqual(["rect", "rect", "rect", "rect", "rect"]);
-	expect(added.map((shape) => shape.group)).toEqual(Array(5).fill("ledger:table"));
+	expect(added.map((shape) => shape.kind)).toEqual(["rect", "rect", "rect", "rect"]);
+	expect(added.map((shape) => shape.group)).toEqual(Array(4).fill("ledger:table"));
 	expect(added[0]).toMatchObject({ text: "Finding", corners: "square" });
 	expect(added[2]).toMatchObject({ text: "Cache key ignores the tenant", corners: "square" });
 	expect(added[2]).not.toHaveProperty("color");
-	expect(added[3]).not.toHaveProperty("color");
-	expect(added[4]).toMatchObject({ text: "fixed", color: "green" });
+	expect(added[2]).not.toHaveProperty("fill");
+	expect(added[3]).toMatchObject({ text: "fixed", color: "green", fill: "wash", corners: "square" });
 	expect(Math.min(...added.map((shape) => ("y" in shape ? shape.y : Infinity)))).toBeGreaterThanOrEqual(plan.y + plan.h + 30);
 });
 

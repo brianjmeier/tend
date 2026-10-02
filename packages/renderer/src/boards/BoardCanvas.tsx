@@ -278,7 +278,17 @@ const FILL_OF: Record<BoardColor, string> = {
   brick: "fill-board-brick",
   muted: "fill-board-muted",
 }
+const WASH_OF: Record<BoardColor, string> = {
+  ink: "fill-board-ink/12",
+  accent: "fill-board-accent/12",
+  green: "fill-board-green/12",
+  amber: "fill-board-amber/12",
+  brick: "fill-board-brick/12",
+  muted: "fill-board-muted/12",
+}
 const colorOf = (shape: BoardShape): BoardColor => shape.color ?? "ink"
+const isWashed = (shape: BoardShape): boolean => shape.kind === "rect" && shape.fill === "wash"
+const outlineOf = (shape: BoardShape): BoardColor => (isWashed(shape) ? "ink" : colorOf(shape))
 
 /** The wire's colour names against the kit's swatches (brick is the red,
  *  muted the faint). */
@@ -1276,7 +1286,7 @@ const Shape = memo(({
   const { byId } = painted
   const onOpen = onOpenLinked === undefined ? undefined : (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => onOpenLinked(shape, linkOpeningOf(event))
   const color = colorOf(shape)
-  const stroke = STROKE_OF[color]
+  const stroke = STROKE_OF[outlineOf(shape)]
   const fill = FILL_OF[color]
   const common = {
     ...(preview ? { "data-preview": shape.kind } : { "data-shape": shape.id }),
@@ -1306,7 +1316,10 @@ const Shape = memo(({
       return (
         <g {...common}>
           {shape.kind === "rect" ? (
-            <rect className={box} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={rectRadiusOf(shape, glance)} />
+            <>
+              <rect className={box} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={rectRadiusOf(shape, glance)} />
+              {isWashed(shape) ? <rect data-wash="" className={`${WASH_OF[color]} stroke-none`} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={rectRadiusOf(shape, glance)} /> : null}
+            </>
           ) : shape.kind === "ellipse" ? (
             <ellipse className={box} cx={cx} cy={cy} rx={shape.w / 2} ry={shape.h / 2} />
           ) : (
@@ -4088,7 +4101,7 @@ export function BoardCanvas({
             }}
           />
         )}
-        {refusal === undefined ? null : <Toast>{refusal}</Toast>}
+        {refusal === undefined ? null : <Toast standsMs={null}>{refusal}</Toast>}
       </div>
       {/* The Pencil probe (BD-42), under `?probe=pen` alone: a card over the
           sheet's corner that takes no input and prints what the window

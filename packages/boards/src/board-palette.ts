@@ -35,5 +35,9 @@ export const BOARD_ACCENT_WASH: Readonly<Record<BoardAppearance, string>> = {
   dark: "rgb(163 169 242 / 14%)",
 }
 
+/** How strongly a washed box wears its colour behind its words, in both
+ *  appearances; the canvas spells it as its `/12` fill classes. */
+export const BOARD_WASH_OPACITY = 0.12
+
 /** The selection's colour in the agent's image: the light one. */
 export const BOARD_SELECTION = "#0a87b8"

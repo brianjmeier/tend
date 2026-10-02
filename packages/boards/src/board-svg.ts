@@ -12,7 +12,7 @@
 import { boardArrowLabel } from "./board-layout"
 import { boardLineDrawing } from "./board-line-ends"
 import { mermaidLabel } from "./board-mermaid"
-import { BOARD_PALETTE, BOARD_SELECTION } from "./board-palette"
+import { BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-palette"
 import {
   BOARD_PATH_WIDTH_DEFAULT,
   isBoundedShape,
@@ -243,6 +243,8 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
     `stroke="${drawnInk(shape)}" stroke-width="${
       shape.kind === "path" && shape.width !== undefined ? shape.width : BOARD_PATH_WIDTH_DEFAULT
     }" fill="none"`
+  const washedStroke = (shape: BoardShape) =>
+    `stroke="${selected.has(shape.id) ? BOARD_SELECTION : BOARD_PALETTE.light.ink}" stroke-width="${BOARD_PATH_WIDTH_DEFAULT}" fill="${inkOf(shape)}" fill-opacity="${BOARD_WASH_OPACITY}"`
   for (const shape of board.shapes) {
     switch (shape.kind) {
       case "rect":
@@ -254,9 +256,10 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         const cx = box.x + box.w / 2
         const cy = box.y + box.h / 2
         const radius = shape.kind === "rect" && shape.corners === "square" ? 0 : 2
+        const paint = shape.kind === "rect" && shape.fill === "wash" ? washedStroke(shape) : stroke(shape)
         const outline =
           shape.kind === "rect"
-            ? `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="${radius}" ${stroke(shape)}/>`
+            ? `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="${radius}" ${paint}/>`
             : shape.kind === "ellipse"
               ? `<ellipse cx="${round(cx)}" cy="${round(cy)}" rx="${round(box.w / 2)}" ry="${round(box.h / 2)}" ${stroke(shape)}/>`
               : `<polygon points="${round(cx)},${round(box.y)} ${round(box.x + box.w)},${round(cy)} ${round(cx)},${round(box.y + box.h)} ${round(box.x)},${round(cy)}" ${stroke(shape)}/>`

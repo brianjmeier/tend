@@ -263,22 +263,22 @@ column. A cell is `{ text, color }`, where `color` is one of the board's colour
 names or `null` for ink. The action takes `color` as optional and passes its
 absence as `null`. What a colour means is the station's to say, in its brief.
 
-- Every cell is a square-cornered `rect` (`corners: "square"`) in the board's
-  ink, standing edge to edge with its neighbours, so the cells read as one
-  grid. The header is a band of such cells over the rows; a blank label or
-  cell is an empty square.
-- A coloured cell keeps its neutral square and wears its colour on a rounded
-  `rect` mark inside it, 4 units in from the cell's edges, holding the cell's
-  words; a plain cell holds its words itself.
+- Every cell is a square-cornered `rect` (`corners: "square"`) outlined in
+  the board's ink, standing edge to edge with its neighbours, so the cells
+  read as one grid. The header is a band of such cells over the rows; a blank
+  label or cell is an empty square.
+- A coloured cell is the same one square with `fill: "wash"`: its colour
+  washes the cell behind its words and colours the words, while its outline
+  stays in ink with the rest of the grid. A plain cell has no wash.
 - The whole table is one group, `<namespace>:table`, so it moves, duplicates
   and deletes as one. A board already holding that group refuses.
-- A fitted column is as wide as its widest line plus the mark's room, between
-  64 and 240 units; past 240 its words wrap. A given width is kept. Either way a column is never
+- A fitted column is as wide as its widest line, between 64 and 240 units;
+  past 240 its words wrap. A given width is kept. Either way a column is never
   narrower than its longest word, so no word is split.
 - Each row is as tall as its tallest cell, fitted with the boards package's
   `fitBoxToText`, so the daemon's own fit leaves every cell as drawn.
-- Ids are `<namespace>:head:<column>`, `<namespace>:cell:<row>:<column>` and
-  `<namespace>:mark:<row>:<column>`; the same input draws the same table. A taken id refuses.
+- Ids are `<namespace>:head:<column>` and `<namespace>:cell:<row>:<column>`;
+  the same input draws the same table. A taken id refuses.
 - A table whose origin is taken moves down until it keeps the gap from
   everything on the board, and `origin` says where it landed.
 - A ragged row, a width per column that does not match, an oversized cell, or a

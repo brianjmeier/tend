@@ -346,10 +346,10 @@ describe("createBoardStreamConsumer", () => {
 
     const stray = receive({
       ...summary,
-      boards: { plan: { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } },
+      boards: { plan: { ...board, shapes: [{ ...board.shapes[0], stroke: "red" }] } },
     })
     expect(stray.snapshots).toEqual([])
-    expect(stray.failures[0]).toMatch(/conversation\.boards\.plan\.shapes\[0\] carries an unknown key "fill"/)
+    expect(stray.failures[0]).toMatch(/conversation\.boards\.plan\.shapes\[0\] carries an unknown key "stroke"/)
     expect(receive({ ...summary, boards: {} }).failures[0]).toMatch(/at least one board/)
   })
 
@@ -375,10 +375,10 @@ describe("createBoardStreamConsumer", () => {
     expect(Object.hasOwn(receive({}).snapshots[0].stations[0], "boards")).toBe(false)
 
     const stray = receive({
-      boards: { "pr:3075": { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } },
+      boards: { "pr:3075": { ...board, shapes: [{ ...board.shapes[0], stroke: "red" }] } },
     })
     expect(stray.snapshots).toEqual([])
-    expect(stray.failures[0]).toMatch(/stations\[0\]\.boards\.pr:3075\.shapes\[0\] carries an unknown key "fill"/)
+    expect(stray.failures[0]).toMatch(/stations\[0\]\.boards\.pr:3075\.shapes\[0\] carries an unknown key "stroke"/)
   })
 
   test("a conversation glance outside the vocabulary is refused, named", () => {

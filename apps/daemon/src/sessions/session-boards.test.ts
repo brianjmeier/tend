@@ -381,7 +381,7 @@ describe("board.patch", () => {
     await expect(attempt({ kind: "ellipse" })).rejects.toThrow(/cannot change "kind"/)
     await expect(attempt({ id: "b" })).rejects.toThrow(/cannot change "id"/)
     await expect(attempt({ link: { session: "sess-worker" } })).rejects.toThrow(/use link\/unlink/)
-    await expect(attempt({ fill: "red" })).rejects.toThrow(/unknown key "fill"/)
+    await expect(attempt({ stroke: "red" })).rejects.toThrow(/unknown key "stroke"/)
     await expect(attempt({ w: "wide" })).rejects.toThrow(/w must be a finite number/)
     await attempt({ x: 50, text: "moved" })
     expect(boardsOf("sess-plan")?.plan?.shapes).toEqual([

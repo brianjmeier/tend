@@ -4,7 +4,7 @@ import { join } from "node:path"
 
 import { BOARD_COLORS, boardArrowRoute, routeMidpoint, type BoardRecord } from "./board-geometry"
 import { boardArrowLabel } from "./board-layout"
-import { BOARD_PALETTE, BOARD_SELECTION } from "./board-palette"
+import { BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-palette"
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF } from "./board-text"
 import { boardToSvg } from "./board-svg"
 
@@ -335,6 +335,17 @@ test("a square rect draws square corners in the image; any other rect keeps its 
   ]))
   expect(image.svg).toContain('<rect x="0" y="0" width="100" height="40" rx="0"')
   expect(image.svg).toContain('<rect x="100" y="0" width="100" height="40" rx="2"')
+})
+
+test("a washed rect wears its colour as a faint fill and in its words, its outline in ink; an unwashed one stays hollow in its colour", () => {
+  const image = boardToSvg(board([
+    { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "open", color: "amber", fill: "wash" },
+    { id: "b", kind: "rect", x: 100, y: 0, w: 100, h: 40, text: "fixed", color: "green" },
+  ]))
+  const { ink, amber, green } = BOARD_PALETTE.light
+  expect(image.svg).toContain(`<rect x="0" y="0" width="100" height="40" rx="2" stroke="${ink}" stroke-width="1.25" fill="${amber}" fill-opacity="${BOARD_WASH_OPACITY}"/>`)
+  expect(image.svg).toMatch(new RegExp(`fill="${amber}">open</text>`))
+  expect(image.svg).toContain(`<rect x="100" y="0" width="100" height="40" rx="2" stroke="${green}" stroke-width="1.25" fill="none"/>`)
 })
 
 test("the canvas and the image place every edge label at the same rect, over the paper", () => {

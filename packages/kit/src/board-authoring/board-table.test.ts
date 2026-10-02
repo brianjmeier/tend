@@ -31,10 +31,7 @@ const drawnOf = (input: TableInput) => boardTable(input).patch.ops.map(op => {
 const cellsOf = (shapes: BoardShape[]) => shapes.filter((shape): shape is Cell => shape.kind === "rect")
 const byId = (shapes: BoardShape[], id: string) => cellsOf(shapes).find(shape => shape.id === id)!
 const cell = (shapes: BoardShape[], row: number, column: number) => byId(shapes, `ledger:cell:${row}:${column}`)
-const mark = (shapes: BoardShape[], row: number, column: number) => byId(shapes, `ledger:mark:${row}:${column}`)
 const head = (shapes: BoardShape[], column: number) => byId(shapes, `ledger:head:${column}`)
-const isInside = (inner: Cell, outer: Cell): boolean =>
-  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h
 
 test("cells stand edge to edge: every column shares one left edge and width, every row one top edge and height", () => {
   const shapes = drawnOf(ledger())
@@ -64,17 +61,16 @@ test("the header is a band of square cells over the columns, sharing the first r
   expect(shapes.some(shape => shape.kind === "text")).toBe(false)
 })
 
-test("every grid cell is square and in the board's ink; a colour rides a rounded mark inside its cell", () => {
+test("every cell is one square; a coloured cell washes in its colour and holds its words, a plain cell has no colour", () => {
   const shapes = drawnOf(ledger())
-  const grid = cellsOf(shapes).filter(shape => !shape.id.includes(":mark:"))
+  const grid = cellsOf(shapes)
   expect(grid).toHaveLength(9)
-  expect(grid.every(shape => shape.corners === "square" && shape.color === undefined)).toBe(true)
-  const open = mark(shapes, 0, 1)
-  expect([open.color, open.text, open.corners]).toEqual(["amber", "open", undefined])
-  expect(isInside(open, cell(shapes, 0, 1))).toBe(true)
-  expect(cell(shapes, 0, 1).text).toBeUndefined()
-  expect(mark(shapes, 0, 2).color).toBe("green")
-  expect(mark(shapes, 1, 1).color).toBe("muted")
+  expect(grid.every(shape => shape.corners === "square")).toBe(true)
+  expect([cell(shapes, 0, 1).color, cell(shapes, 0, 1).fill, cell(shapes, 0, 1).text]).toEqual(["amber", "wash", "open"])
+  expect([cell(shapes, 0, 2).color, cell(shapes, 0, 2).fill]).toEqual(["green", "wash"])
+  expect([cell(shapes, 1, 1).color, cell(shapes, 1, 1).fill]).toEqual(["muted", "wash"])
+  expect([cell(shapes, 0, 0).color, cell(shapes, 0, 0).fill]).toEqual([undefined, undefined])
+  expect([head(shapes, 1).color, head(shapes, 1).fill]).toEqual([undefined, undefined])
 })
 
 test("the whole table is one group, so it moves and selects as one", () => {
@@ -101,15 +97,12 @@ test("every cell already fits its words, so the daemon's fit leaves the grid as 
   expect(applied.shapes).toEqual(sent as BoardShape[])
 })
 
-test("a blank header label or cell draws an empty square; plain cells hold their words in ink", () => {
-  const shapes = drawnOf(ledger({ header: ["", "Option A"], rows: [[{ text: "Case 1", color: null }, { text: "wins", color: "green" }]] }))
+test("a blank header label or cell draws an empty square, washed when it is coloured", () => {
+  const shapes = drawnOf(ledger({ header: ["", "Option A"], rows: [[{ text: "", color: "brick" }, { text: "wins", color: "green" }]] }))
   expect(head(shapes, 0).text).toBeUndefined()
-  expect(cell(shapes, 0, 0).text).toBe("Case 1")
-  expect(cell(shapes, 0, 0).color).toBeUndefined()
-  expect(mark(shapes, 0, 1).text).toBe("wins")
-  const plain = drawnOf(ledger())
-  expect(cell(plain, 1, 2).text).toBeUndefined()
-  expect(plain.some(shape => shape.id === "ledger:mark:1:2")).toBe(false)
+  expect([cell(shapes, 0, 0).text, cell(shapes, 0, 0).color, cell(shapes, 0, 0).fill]).toEqual([undefined, "brick", "wash"])
+  expect(cell(shapes, 0, 1).text).toBe("wins")
+  expect(cell(drawnOf(ledger()), 1, 2).text).toBeUndefined()
 })
 
 test("given widths are kept, but a column never narrows past its longest word", () => {
@@ -123,8 +116,8 @@ test("the same input draws the same ids and geometry", () => {
   expect(boardTable(ledger())).toEqual(boardTable(ledger()))
   expect(drawnOf(ledger()).map(shape => shape.id)).toEqual([
     "ledger:head:0", "ledger:head:1", "ledger:head:2",
-    "ledger:cell:0:0", "ledger:cell:0:1", "ledger:mark:0:1", "ledger:cell:0:2", "ledger:mark:0:2",
-    "ledger:cell:1:0", "ledger:cell:1:1", "ledger:mark:1:1", "ledger:cell:1:2",
+    "ledger:cell:0:0", "ledger:cell:0:1", "ledger:cell:0:2",
+    "ledger:cell:1:0", "ledger:cell:1:1", "ledger:cell:1:2",
   ])
 })
 

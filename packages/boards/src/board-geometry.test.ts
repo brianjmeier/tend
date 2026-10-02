@@ -87,8 +87,8 @@ describe("decodeBoardShape", () => {
 
   test("a stray key, a wrong kind, and a non-finite number are refused by name", () => {
     expect(() =>
-      decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, fill: "red" }, "s", refuse),
-    ).toThrow(/fill/)
+      decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, stroke: "red" }, "s", refuse),
+    ).toThrow(/stroke/)
     expect(() => decodeBoardShape({ id: "a", kind: "blob", x: 0, y: 0 }, "s", refuse)).toThrow(
       /kind must be one of rect, ellipse, diamond, text, arrow, line, path/,
     )
@@ -211,6 +211,18 @@ describe("decodeBoardShape", () => {
     expect(mergeShapeFields(squared, { corners: "round" })).toEqual({ id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "cell" })
     expect(mergeShapeFields(squared, { kind: "diamond" })).toEqual({ id: "a", kind: "diamond", x: 0, y: 0, w: 120, h: 40, text: "cell" })
     expect(mergeShapeFields({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }, { corners: "square" })).toEqual({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, corners: "square" })
+  })
+
+  test("a rect's fill: wash round-trips and clones, none is accepted, absent is no fill; another value or another kind is refused; a set back to none or to another kind drops it", () => {
+    const washed: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "open", color: "amber", fill: "wash" }
+    expect(decodeBoardShape(JSON.parse(JSON.stringify(washed)), "s", refuse)).toEqual(washed)
+    expect(cloneBoardShape(washed)).toEqual(washed)
+    expect(decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }, "s", refuse)).not.toHaveProperty("fill")
+    expect(() => decodeBoardShape({ ...washed, fill: "solid" }, "s", refuse)).toThrow(/s\.fill must be one of none, wash/)
+    expect(() => decodeBoardShape({ id: "b", kind: "diamond", x: 0, y: 0, w: 1, h: 1, fill: "wash" }, "s", refuse)).toThrow(/unknown key "fill"/)
+    expect(mergeShapeFields(washed, { fill: "none" })).toEqual({ id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "open", color: "amber" })
+    expect(mergeShapeFields(washed, { kind: "ellipse" })).toEqual({ id: "a", kind: "ellipse", x: 0, y: 0, w: 120, h: 40, text: "open", color: "amber" })
+    expect(mergeShapeFields({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }, { fill: "wash" })).toEqual({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, fill: "wash" })
   })
 
   test("text, path and curved-arrow lengths are bounded, not trimmed", () => {

@@ -669,8 +669,8 @@ describe("decodeStateDocument", () => {
     ).toBe(false)
 
     const stray = JSON.parse(JSON.stringify(withBoards))
-    stray.stations[0].sessions[0].run.boards.plan.shapes[0].fill = "red"
-    expect(() => decodeStateDocument(stray)).toThrow(/run\.boards\.plan\.shapes\[0\] carries an unknown key "fill"/)
+    stray.stations[0].sessions[0].run.boards.plan.shapes[0].stroke = "red"
+    expect(() => decodeStateDocument(stray)).toThrow(/run\.boards\.plan\.shapes\[0\] carries an unknown key "stroke"/)
     const empty = JSON.parse(JSON.stringify(withBoards))
     empty.stations[0].sessions[0].run.boards = {}
     expect(() => decodeStateDocument(empty)).toThrow(/at least one board/)

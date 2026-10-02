@@ -196,6 +196,10 @@ you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 - \`rect\` / \`ellipse\` / \`diamond\`: \`{id, kind, x, y, w, h, text?}\`
   — a \`rect\` may carry \`corners: "square"\` (absent is rounded), so boxes
   that share edges read as one grid; a \`set\` back to \`"round"\` removes it
+  — a \`rect\` may carry \`fill: "wash"\` (absent is no fill): its colour
+  washes the box behind its words and colours them while the outline stays
+  in ink, so a coloured cell in a grid of boxes keeps the grid's lines; a
+  \`set\` back to \`"none"\` removes it
 - \`text\`: \`{id, kind, x, y, text, wrapWidth?, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
   \`l\` (12 / 16 / 24 px; absent is \`s\`), \`bold\` is true or false
 - \`arrow\`: \`{id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}\`

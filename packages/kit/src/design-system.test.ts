@@ -15,7 +15,7 @@ import { join } from "node:path"
 import { rulesOf, selectorsOf, specificityOf } from "../../../apps/daemon/src/stations/css-specificity"
 import { AA_CONTRAST, contrastRatio as themeContrastRatio, DIAGRAM_TOKENS, diagramThemeOf, type DiagramTokens } from "./board-diagram-theme"
 import { BOARD_COLORS } from "../../boards/src/board-geometry"
-import { BOARD_ACCENT_WASH, BOARD_PALETTE, BOARD_SELECTION } from "../../boards/src/board-palette"
+import { BOARD_ACCENT_WASH, BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "../../boards/src/board-palette"
 import { stylesheet } from "./stylesheet-reading"
 
 const root = new URL("./", import.meta.url).pathname
@@ -182,6 +182,23 @@ test("every board colour reads on the board's paper in both appearances, and the
   /* The agent's presence label is text in the presence colour on the surface. */
   for (const [appearance, selector] of BOARD_APPEARANCES) {
     expect(contrastRatio(hexIn(selector, "board-presence"), hexIn(selector, "surface")), `${appearance}: the presence label`).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
+const washOver = (colour: string, paper: string): string =>
+  `#${[1, 3, 5].map((offset) => {
+    const [over, under] = [colour, paper].map((hex) => Number.parseInt(hex.slice(offset, offset + 2), 16))
+    return Math.round(over! * BOARD_WASH_OPACITY + under! * (1 - BOARD_WASH_OPACITY)).toString(16).padStart(2, "0")
+  }).join("")}`
+
+test("a washed box's words read on its own wash, and its ink outline on every wash, in both appearances", () => {
+  for (const [appearance, selector] of BOARD_APPEARANCES) {
+    const paper = hexIn(selector, "surface")
+    for (const colour of BOARD_COLORS) {
+      const wash = washOver(hexIn(selector, `board-${colour}`), paper)
+      expect(contrastRatio(hexIn(selector, `board-${colour}`), wash), `${appearance}: ${colour} on its wash`).toBeGreaterThanOrEqual(3.5)
+      expect(contrastRatio(hexIn(selector, "board-ink"), wash), `${appearance}: ink on the ${colour} wash`).toBeGreaterThanOrEqual(4.5)
+    }
   }
 })
 

@@ -18,6 +18,7 @@ import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/
 import { standKit } from "../../../kit/test-support/render-on-clock"
 import { boardFitCamera } from "../../../boards/src/board-fit"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
+import { BOARD_WASH_OPACITY } from "../../../boards/src/board-palette"
 import { DRAWING_SHEETS, scorecardLayout } from "../../../boards/src/drawing-scorecard"
 import type { BoardOp, BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
@@ -425,6 +426,28 @@ describe("the Board", () => {
     const svg = view.getByRole("img", { name: "rollout" })
     expect(svg.querySelector(`[data-shape="cell"] rect`)?.getAttribute("rx")).toBe("0")
     expect(svg.querySelector(`[data-shape="box"] rect`)?.getAttribute("rx")).toBe("6")
+    view.unmount()
+  })
+
+  test("a washed rect lays its colour's wash over the surface and writes in its colour, its outline in ink; a plain rect has no wash", () => {
+    const it = world()
+    const cells: BoardRecord = {
+      ...board,
+      shapes: [
+        { id: "cell", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "open", color: "amber", fill: "wash", corners: "square" },
+        { id: "box", kind: "rect", x: 100, y: 0, w: 100, h: 40, text: "fixed", color: "green" },
+      ],
+      selection: [],
+    }
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: cells })} />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    const washed = svg.querySelector(`[data-shape="cell"]`)!
+    expect(washed.getAttribute("class")).toContain("stroke-board-ink")
+    expect(washed.querySelector("[data-wash]")?.getAttribute("class")).toContain(`fill-board-amber/${BOARD_WASH_OPACITY * 100}`)
+    expect(washed.querySelector("text")?.getAttribute("class")).toContain("fill-board-amber")
+    const plain = svg.querySelector(`[data-shape="box"]`)!
+    expect(plain.getAttribute("class")).toContain("stroke-board-green")
+    expect(plain.querySelector("[data-wash]")).toBeNull()
     view.unmount()
   })
 
