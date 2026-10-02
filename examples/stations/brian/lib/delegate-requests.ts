@@ -60,13 +60,14 @@ const standingOf = (request: StationRequest, entries: readonly RosterEntry[]): S
 /** The asking station's side: open a request by id, and read where each
  *  stands off its own `ctx.asked`. A request opened or forgotten on this
  *  activation counts at once, before the next pass's props carry it. */
-export const delegations = (to: string) => {
+/** `now` stamps a request opened on this activation until the next pass's props carry it. */
+export const delegations = (to: string, now: () => string) => {
 	const opened = new Map<string, StationRequest>();
 	const forgotten = new Set<string>();
 	return {
 		open: async (pass: RequestPass, id: string, delegation: Delegation): Promise<void> => {
 			await pass.tend.requests.open({ to, kind: DELEGATE, input: delegation, id });
-			opened.set(id, { id, from: { kind: "station", stationId: pass.ctx.id }, to, kind: DELEGATE, input: delegation, openedAt: new Date().toISOString(), outcome: { state: "pending" } });
+			opened.set(id, { id, from: { kind: "station", stationId: pass.ctx.id }, to, kind: DELEGATE, input: delegation, openedAt: now(), outcome: { state: "pending" } });
 			forgotten.delete(id);
 		},
 		standing: (pass: RequestPass, entries: readonly RosterEntry[]): Standing[] => {

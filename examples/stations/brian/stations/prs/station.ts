@@ -87,7 +87,7 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep });
-	const { delegation, roster, cloneNamespace } = createProfileWorkers(profile, { namespace: "prs", environment, ...seams });
+	const { delegation, roster, cloneNamespace } = createProfileWorkers(profile, { namespace: "prs", environment, now, ...seams });
 	const databaseWrites: DatabaseWritesReader = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true });
 	const stationId = profile.state.stationId("prs");

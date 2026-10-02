@@ -202,13 +202,13 @@ const legacyFactOf = (fact: DayWorkerLifecycleFact): DayWorkerFact => ({
   children: fact.children.map(legacyFactOf),
 })
 
-export const publishDayWorkers = async (root: string, facts: readonly DayWorkerFact[], at = Date.now()): Promise<void> => {
+export const publishDayWorkers = async (root: string, facts: readonly DayWorkerFact[], at: number): Promise<void> => {
   const directory = await ensurePrivateDirectory(root, ERROR)
   await writePrivateJson(directory, LEGACY_FILE, { version: 1, at, workers: facts })
 }
 
 /** Two atomic files let old and new Day activations read the same Workers tick. */
-export const publishDayWorkerFeed = async (root: string, facts: readonly DayWorkerLifecycleFact[], at = Date.now(), folders?: readonly DayWorkerFolder[]): Promise<void> => {
+export const publishDayWorkerFeed = async (root: string, facts: readonly DayWorkerLifecycleFact[], at: number, folders?: readonly DayWorkerFolder[]): Promise<void> => {
   const directory = await ensurePrivateDirectory(root, ERROR)
   await writePrivateJson(directory, LEGACY_FILE, { version: 1, at, workers: facts.map(legacyFactOf) })
   await writePrivateJson(directory, FEED_FILE, { version: 2, at, workers: facts, ...(folders === undefined ? {} : { folders }) })
@@ -227,7 +227,7 @@ const publishedOf = (value: unknown, version: 1 | 2): Published | undefined => {
   return { at: value.at, workers, ...(folders === undefined ? {} : { folders }) }
 }
 
-export const readDayWorkerFeed = async (root: string, at = Date.now()): Promise<DayWorkerFeed> => {
+export const readDayWorkerFeed = async (root: string, at: number): Promise<DayWorkerFeed> => {
   const directory = await ensurePrivateDirectory(root, ERROR)
   const read = (file: string) => readPrivateJson(join(directory, file), { maxBytes: 1_048_576, stateError: ERROR, shapeError: SHAPE })
   const legacy = publishedOf(await read(LEGACY_FILE), 1)
@@ -238,7 +238,7 @@ export const readDayWorkerFeed = async (root: string, at = Date.now()): Promise<
 }
 
 /** Compatibility reader for the original Day draw contract. */
-export const readDayWorkers = async (root: string, at = Date.now()): Promise<DayWorkerFact[]> => {
+export const readDayWorkers = async (root: string, at: number): Promise<DayWorkerFact[]> => {
   const feed = await readDayWorkerFeed(root, at)
   return feed.status === "fresh" ? feed.workers.map(legacyFactOf) : []
 }

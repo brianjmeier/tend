@@ -104,7 +104,7 @@ test("launch carries the authored goal as the session subtitle", async () => {
 
 test("a new shared checkout is refused before admission", async () => {
 	const { roster, read } = rosterOf([])
-	const delegation = createWorkerDelegation({
+	const delegation = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -136,7 +136,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 		draw: async () => {},
 	} } as unknown as WorkerTend
 	const policy = admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS))
-	const delegation = createWorkerDelegation({
+	const delegation = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({
@@ -155,7 +155,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(entries).toEqual([])
 	expect(prepared).toBe(0)
 	expect(spawned).toEqual([])
-	const refusing = createWorkerDelegation({
+	const refusing = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
@@ -171,7 +171,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(spawned[0].conversation).toMatchObject({ program: "opencode", model: { provider: "opencode-go", modelId: "gpt-5.6-luna" } })
 	expect(entries).toHaveLength(1)
 	expect(entries[0].recipe).toMatchObject({ program: "opencode", model: input.model })
-	const defaulting = createWorkerDelegation({
+	const defaulting = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
@@ -182,7 +182,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(spawned[1].conversation.program).toBe("opencode")
 	expect(spawned[1].conversation).not.toHaveProperty("model")
 	expect(entries[1].recipe).not.toHaveProperty("model")
-	const aliases = createWorkerDelegation({
+	const aliases = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
@@ -423,7 +423,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		supervisor: "supervisor", root: "slot-1", goal: "Build it", workspace: { mode: "conversation" },
 		recipe: { workspace: { mode: "conversation" }, link: { session: "linked", board: "plan", shape: "box" } },
 	}
-	const delegation = createWorkerDelegation({
+	const delegation = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
 		roster: { entries: async () => [entry] } as never,
 		cleanup: {} as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -449,13 +449,13 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.prompt")
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("requests.settle")
 	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger" })).toEqual([])
-	const occupied = createWorkerDelegation({
+	const occupied = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
 		roster: { entries: async () => [{ ...entry, sessionId: "real-worker" }] } as never,
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
 	})
 	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed" })).toEqual([])
-	const backlog = createWorkerDelegation({
+	const backlog = createWorkerDelegation({ now: () => "2026-10-02T12:00:00.000Z",
 		roster: { entries: async () => [{ ...entry, origin: { kind: "station", stationId: "my-backlog", goal: "Spec" } }] } as never,
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),

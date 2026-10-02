@@ -197,7 +197,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const doubleRoot = dayDoubleRoot(environment, profile.state.namespace("day"))
   const sleep = seams.sleep ?? sleepFor
   const evening = { time: settings.wrapUp, isReportWired: report.isWired || sweep !== undefined }
-  const delegated = delegations(workersId)
+  const delegated = delegations(workersId, () => new Date(now()).toISOString())
   const catalog = profile.repositories.catalog
   const seats = seams.seats ?? (() => createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog }).entries())
   const proposalSeats = async (): Promise<WorkerSeat[]> => (await seats()).flatMap((seat) =>

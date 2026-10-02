@@ -153,7 +153,7 @@ export const settleAndDeliver = async (
 	mail: Mail,
 	id: string,
 	answer: { by: Party } & Pick<AskAnswer, "value" | "confirmed">,
-	now: () => string = () => new Date().toISOString(),
+	now: () => string,
 ): Promise<Ask> => {
 	const settled = record.settle(id, answer);
 	if (settled.answer === null || !isUndelivered(settled) || settled.from.kind !== "session") return settled;
@@ -237,7 +237,8 @@ export type AskActionsOptions<Region, Card> = {
 	otherwise?: (tend: Tend<Region, Card>, input: AnswerInput, ctx: ActionProps) => Promise<unknown>;
 	/** The owning station chooses who may answer what. Workers supplies its person and double audiences here. */
 	audienceFor?: (ctx: ActionProps) => AnswerAudience;
-	now?: () => string;
+	/** The instant as an ISO stamp: when an ask was asked and an answer given. */
+	now: () => string;
 };
 
 /** The same Worker interaction has two audiences. Both settle through the
@@ -277,7 +278,7 @@ export const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
 
 /** The `ask` and `answer` sections a station mounts. `ask` is served to every agent; `answer` shares one record and delivery for the person and a granted double. */
 
-export const askActions = <Region, Card>({ record, adapters = {}, otherwise, audienceFor = answerAudienceFor, now = () => new Date().toISOString() }: AskActionsOptions<Region, Card>) => {
+export const askActions = <Region, Card>({ record, adapters = {}, otherwise, audienceFor = answerAudienceFor, now }: AskActionsOptions<Region, Card>) => {
 	const ask: ActionSection<Region, Card> = {
 		description:
 			"Ask a question that needs an answer before you go on, and wait for it: to the person ({kind: \"you\"} — it stands on your row until they answer; use this when only they can decide), on a ticket ({kind: \"ticket\", id} — posted as a comment; the reporter's reply answers it), or a question you already posted in a Slack thread through your own Slack tool ({kind: \"slack\", channel, thread} — record it after posting). The answer reaches you as mail: end your turn after asking. kind is text, select (with options) or confirm.",

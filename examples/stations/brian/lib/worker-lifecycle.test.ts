@@ -58,7 +58,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 		size: async () => 1_503_238_553,
 	} as unknown as ManagedWorkspaces;
 	const asked: string[] = [];
-	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog });
+	const lifecycle = createWorkerLifecycle({ now: () => "2026-10-02T12:00:00.000Z", roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog });
 	const tend = {
 		sessions: {
 			archive: async () => {},

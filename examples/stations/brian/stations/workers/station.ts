@@ -203,6 +203,7 @@ export const createWorkersStation = (
 	const prsId = profile.state.stationId("prs");
 	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace } = createProfileWorkers(profile, {
 		environment,
+		now: io.now,
 		machine,
 		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});

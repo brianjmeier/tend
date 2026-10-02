@@ -37,7 +37,7 @@ const kitOf = (): RequestTestKit => requestTestKit({ stations: ["day", "workers"
 /** One pass of `stationId`: its hand on the verbs and its props as of now. */
 const passOf = (kit: RequestTestKit, stationId: string): RequestPass => ({ tend: { requests: kit.handle(stationId) }, ctx: { id: stationId, ...kit.props(stationId) } })
 /** Where each delegate request Day asked stands, as Day's next pass reads it. */
-const standingsOf = (kit: RequestTestKit) => delegations("workers").standing(passOf(kit, "day"), [])
+const standingsOf = (kit: RequestTestKit) => delegations("workers", () => "2026-10-02T12:00:00.000Z").standing(passOf(kit, "day"), [])
 
 const FRICTION = frictionBriefLineOf("day")
 const PROPOSE = "No Goal is attached to this block. Ask Brian what you need, suggest a ticket if useful, then suggest a Goal through Day's proposeGoal."
@@ -149,7 +149,7 @@ describe("the tick reads Workers' answer back", () => {
     const kit = kitOf()
     const pressed = askStart(dayWith([block("b-1", TICKET)]), "b-1", ITEMS, REPOSITORIES, at("10:12"), "day")
     const request = pressed.requests[0]!
-    await delegations("workers").open(passOf(kit, "day"), request.id, request.delegation)
+    await delegations("workers", () => "2026-10-02T12:00:00.000Z").open(passOf(kit, "day"), request.id, request.delegation)
     return { kit, state: pressed.state, request }
   }
   const rebuild = () => { throw new Error("nothing to rebuild") }

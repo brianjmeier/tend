@@ -82,7 +82,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	isolatedWorkspaces,
 	workspacesAt,
 	catalog,
-	now = () => new Date().toISOString(),
+	now,
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
@@ -94,7 +94,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	workspacesAt(tend: Handle, namespace: string): ManagedWorkspaces;
 	/** The repositories this station's profile manages. */
 	catalog: ManagedRepositories;
-	now?: () => string;
+	/** The instant as an ISO stamp, the station's clock. */
+	now: () => string;
 }) => {
 	const managedRepository = (value: string, slot: string): ManagedRepository => {
 		if (!isManagedRepository(value, catalog)) {

@@ -18,7 +18,7 @@ const statusOf = (publishedAt: number, now: number): PrFeed["status"] =>
 	publishedAt > now + SKEW_MS || now - publishedAt > PR_ITEMS_STALE_MS ? "stale" : "fresh";
 
 /** What PRs last wrote, and whether it is today's picture: nothing written, or a file that does not read as one, is missing; a read older than a quarter hour, or from the future, is stale. */
-export const readPrItems = async (path: string, now: number = Date.now()): Promise<PrFeed> => {
+export const readPrItems = async (path: string, now: number): Promise<PrFeed> => {
 	const loaded = await loadDurableFile(path, { decode: decodePrItems, missing: () => NO_PR_ITEMS });
 	if (!loaded.ok || loaded.value.publishedAt === 0) return { ...NO_PR_ITEMS, status: "missing" };
 	return { ...loaded.value, status: statusOf(loaded.value.publishedAt, now) };

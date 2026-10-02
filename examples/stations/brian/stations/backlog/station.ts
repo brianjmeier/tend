@@ -127,7 +127,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const stationId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
   const dayId = profile.state.stationId("day")
-  const { delegation } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, ...seams.workers })
+  const { delegation } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, now: seams.now, ...seams.workers })
   const { now, environment } = seams
   const stamp = () => new Date(now()).toISOString()
   const asks = seams.asks ?? asksRecord({ path: asksPath(environment), now: stamp })

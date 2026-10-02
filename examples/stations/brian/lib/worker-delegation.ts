@@ -63,7 +63,7 @@ export const createWorkerDelegation = ({
 	cleanup,
 	workspacesFor,
 	createSlot = randomUUID,
-	now = () => new Date().toISOString(),
+	now,
 	depthLimit,
 	thinkingLevel,
 	namerFor,
@@ -85,7 +85,8 @@ export const createWorkerDelegation = ({
 	workersStationId?: string;
 	actionStationIds?: WorkerActionStationIds;
 	createSlot?: () => string;
-	now?: () => string;
+	/** The instant as an ISO stamp, the station's clock. */
+	now: () => string;
 	/** Names settled conversations from their own words (one lane per
 	 *  reconcile, bounded by `NAMING`). Absent, lanes keep the name they were
 	 *  spawned with. */
@@ -106,6 +107,7 @@ export const createWorkerDelegation = ({
 		isolatedWorkspaces: (tend) => workspacesFor(tend, ISOLATED_NAMESPACE),
 		catalog: policy.catalog,
 		workspacesAt,
+		now,
 	});
 	const { mailLaunchFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });

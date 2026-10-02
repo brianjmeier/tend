@@ -55,7 +55,7 @@ const readOf = (standing: Standing, now: number): Read => {
 
 /** The builders as the lane store's Io sees them: `delegate` opens the request, `roster` lists what stands, `take` files a refusal or a failed launch as the builder's report — once, and the request is forgotten with it. */
 export const buildersOf = (world: BuilderWorld) => {
-  const asked = delegations(world.workers)
+  const asked = delegations(world.workers, () => new Date(world.now()).toISOString())
   const failures = new Map<string, string>()
   const builders: Builders = {
     delegate: async ({ ticket, goal, refs }) => {

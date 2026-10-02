@@ -55,6 +55,8 @@ export type ProfileWorkersOptions = {
 	namespace?: Parameters<WorkflowProfile["state"]["stationId"]>[0];
 	/** Where the lanes' rosters and clones stand; the station root binds `process.env`. */
 	environment: Readonly<Record<string, string | undefined>>;
+	/** The instant, in epoch milliseconds: the station's clock, bound at its root. */
+	now: () => number;
 	runnerFor?(tend: WorkerTend): ManagedCommandRunner;
 	/** The station's declared machine, when its program guidance changes the profile's catalog. */
 	machine?: ProfileMachine;
@@ -144,6 +146,7 @@ export const createProfileWorkers = (
 			workspacesFor: (tend, workerNamespace) =>
 				createWorkspaces(tend, workspaceNamespace(workerNamespace)),
 			workspacesAt: createWorkspaces,
+			now: () => new Date(options.now()).toISOString(),
 			settleHandovers: async () => settleHandovers(roster, cloneNamespace, await peersOf()),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
 			policy: admissionPolicyOf(profile, options.machine),

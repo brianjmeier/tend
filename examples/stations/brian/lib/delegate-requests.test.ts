@@ -36,7 +36,7 @@ const entry = (slot: string, sessionId?: string): RosterEntry => ({
 describe("a builder asked of Workers", () => {
 	test("a station can request a conversation-only Worker without a repository or branch", async () => {
 		const kit = requestTestKit({ stations: ["day", "workers"] });
-		const day = delegations("workers");
+		const day = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		const requested: Delegation = { role: "frontline", goal: "Think through the launch", refs: [], workspace: { mode: "conversation" } };
 		await day.open(pass(kit, "day"), "start-no-repo", requested);
 		const seen: Delegation[] = [];
@@ -61,7 +61,7 @@ describe("a builder asked of Workers", () => {
 
 	test("the Backlog opens the request; Workers' pass launches it as its own and answers with the slot; the Backlog finds the session through Workers' roster", async () => {
 		const kit = requestTestKit({ stations: ["backlog", "workers"] });
-		const backlog = delegations("workers");
+		const backlog = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		await backlog.open(pass(kit, "backlog"), "start-the-1-a", delegation("THE-1"));
 		expect(backlog.standing(pass(kit, "backlog"), [])).toEqual([{ state: "pending", id: "start-the-1-a" }]);
 
@@ -80,7 +80,7 @@ describe("a builder asked of Workers", () => {
 
 	test("a request opened on this activation stands at once, before the next pass's props carry it", async () => {
 		const kit = requestTestKit();
-		const backlog = delegations("workers");
+		const backlog = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		const before = pass(kit, "backlog");
 		await backlog.open(before, "start-the-3-a", delegation("THE-3"));
 		expect(backlog.standing(before, [])).toEqual([{ state: "pending", id: "start-the-3-a" }]);
@@ -89,7 +89,7 @@ describe("a builder asked of Workers", () => {
 
 	test("a launch Workers could not accept answers with the reason, and the next pass launches nothing twice", async () => {
 		const kit = requestTestKit();
-		const backlog = delegations("workers");
+		const backlog = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		await backlog.open(pass(kit, "backlog"), "start-the-2-a", delegation("THE-2"));
 		let launches = 0;
 		const launch = async () => { launches += 1; throw new Error("The workflow repository is not managed: nowhere."); };
@@ -110,11 +110,11 @@ describe("a builder asked of Workers", () => {
 		await launchRequested(pass(kit, "workers"), async () => { launches += 1; return { slot: "never" }; });
 		expect(launches).toBe(0);
 		expect(kit.props("prs").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
-		expect(delegations("workers").standing(pass(kit, "backlog"), [])).toEqual([]);
+		expect(delegations("workers", () => "2026-10-02T12:00:00.000Z").standing(pass(kit, "backlog"), [])).toEqual([]);
 	});
 	test("a request the person refuses while its Worker launches keeps the person's refusal; the pass goes on to the next, and one refused before its turn is never launched", async () => {
 		const kit = requestTestKit({ stations: ["backlog", "workers"] });
-		const backlog = delegations("workers");
+		const backlog = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		await backlog.open(pass(kit, "backlog"), "start-the-1-a", delegation("THE-1"));
 		await backlog.open(pass(kit, "backlog"), "start-the-2-a", delegation("THE-2"));
 		await backlog.open(pass(kit, "backlog"), "start-the-3-a", delegation("THE-3"));
@@ -135,7 +135,7 @@ describe("a builder asked of Workers", () => {
 
 	test("a request the person drops while its Worker launches answers that Worker too, with no refusal to quote", async () => {
 		const kit = requestTestKit({ stations: ["backlog", "workers"] });
-		const backlog = delegations("workers");
+		const backlog = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		await backlog.open(pass(kit, "backlog"), "start-the-4-a", delegation("THE-4"));
 		const unwanted = await launchRequested(pass(kit, "workers"), async (request) => {
 			await kit.person().forget({ id: request.id });
@@ -147,7 +147,7 @@ describe("a builder asked of Workers", () => {
 
 	test("two passes that both read a request pending answer it once: the later answer is a no-op, not a refusal, and the rest of the pass goes on (WC-13)", async () => {
 		const kit = requestTestKit({ stations: ["day", "workers"] });
-		const day = delegations("workers");
+		const day = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		await day.open(pass(kit, "day"), "start-b-1-a", delegation("ONE-1"));
 		await day.open(pass(kit, "day"), "start-b-2-a", delegation("ONE-2"));
 		/* Both passes were handed the same props: both requests waiting. */
