@@ -195,6 +195,8 @@ const threadObject = (): Json => ({
   name: null,
   turns: [],
 })
+const heldTurns = (): Json[] =>
+  thread!.turns.map(turn => ({ id: turn.id, items: turn.items, itemsView: "complete", status: turn.status, ...(turn.error === undefined ? {} : { error: turn.error }) }))
 const threadAnswer = (): Json => ({
   thread: threadObject(),
   model: thread!.model,
@@ -491,12 +493,12 @@ const handle = (frame: Json): void => {
       if (path === undefined) return refuse(id, `Thread not found: ${threadId}`)
       thread = { id: threadId, path, createdAt: Math.floor(statSync(path).mtimeMs / 1000), turns: turnsOfRollout(path), model: String(input.model ?? MODELS[0]!.id), effort: "medium", approvalPolicy: String(input.approvalPolicy ?? "on-request"), sandbox: String(input.sandbox ?? "workspace-write"), developerInstructions: instructionsOf(input) }
       notify("thread/started", { thread: threadObject() })
-      return answer(id, threadAnswer())
+      return answer(id, { ...threadAnswer(), thread: { ...threadObject(), turns: heldTurns() } })
     }
     case "thread/read": {
       if (thread === null || input.threadId !== thread.id) return refuse(id, "Thread not found.")
-      const turns = input.includeTurns === true ? thread.turns.map(turn => ({ id: turn.id, items: turn.items, itemsView: "complete", status: turn.status, ...(turn.error === undefined ? {} : { error: turn.error }) })) : []
-      return answer(id, { thread: { ...threadObject(), turns } })
+      if (input.includeTurns === true && thread.turns.length === 0) return refuse(id, "list_turns is not supported yet", -32601)
+      return answer(id, { thread: { ...threadObject(), turns: input.includeTurns === true ? heldTurns() : [] } })
     }
     case "turn/start": {
       if (thread === null || input.threadId !== thread.id) return refuse(id, "Thread not found.")

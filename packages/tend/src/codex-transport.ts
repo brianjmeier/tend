@@ -636,7 +636,7 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
       case "describe":
         return describe(memo, commandId, resume, skills)
       case "history":
-        return [call(idOf(commandId, "history"), "thread/read", { threadId: needThread(memo), includeTurns: true })]
+        return [call(idOf(commandId, "history"), "thread/read", { threadId: needThread(memo), includeTurns: memo.hasTurns })]
       case "probe":
         return request.probe.kind === "describe"
           ? describe(memo, commandId, resume, skills)
@@ -665,6 +665,10 @@ export type CodexMemo = {
   readonly initialized: boolean
   readonly threadId?: string
   readonly turnId?: string
+  /** The thread holds a turn: a thread answer carried one, or one started.
+   *  A build that writes its rollout lazily (0.157) refuses to list the
+   *  turns of a thread that holds none, so its history is read without. */
+  readonly hasTurns: boolean
   readonly status: "idle" | "running"
   readonly busy?: string
   /** A compaction was asked for; the turn that starts next is it. */
@@ -706,6 +710,7 @@ export type CodexMemo = {
 
 export const CODEX_MEMO0: CodexMemo = Object.freeze({
   initialized: false,
+  hasTurns: false,
   status: "idle",
   compacting: false,
   parts: {},
@@ -1100,6 +1105,7 @@ const threadFactsFromAnswer = (memo: CodexMemo, thread: Record<string, unknown>,
   return {
     ...memo,
     ...(threadId === undefined ? {} : { threadId }),
+    hasTurns: memo.hasTurns || (Array.isArray(thread.turns) && thread.turns.length > 0),
     facts: {
       ...memo.facts,
       ...(typeof thread.cwd === "string" ? { cwd: thread.cwd } : {}),
@@ -1338,6 +1344,7 @@ const decodeNotification = (memo: CodexMemo, method: string, params: Record<stri
       const next: CodexMemo = {
         ...memo,
         status: "running",
+        hasTurns: true,
         ...(memo.compacting ? { busy: "compacting" } : {}),
         turnId: stringOf(turn.id),
         parts: {},

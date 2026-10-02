@@ -156,6 +156,40 @@ export const CODEX_HISTORY_ANSWER: Record<string, unknown> = {
   ] } },
 }
 
+/** codex-cli 0.157.1, RECORDED 2026-10-02 against `codex app-server` (ids
+ *  renamed to Tend's, paths to the fixtures' home, the thread's extra
+ *  fields trimmed): a fresh thread is `paginated` and holds no turns until
+ *  its first starts, and until then the build refuses to list them — a
+ *  `thread/read` with `includeTurns` answers `-32601 list_turns is not
+ *  supported yet`. A read without turns answers the thread itself, and a
+ *  resume answers the thread with every turn it holds. */
+const thread157 = (turns: readonly Record<string, unknown>[]): Record<string, unknown> =>
+  ({ ...thread({ type: "idle" }), historyMode: "paginated", cliVersion: "0.157.1", model: "gpt-5.6-luna", reasoningEffort: "high", turns })
+const answer157 = (turns: readonly Record<string, unknown>[]): Record<string, unknown> => ({
+  ...threadAnswer(), thread: thread157(turns), model: "gpt-5.6-luna", serviceTier: "default", approvalsReviewer: "auto_review", reasoningEffort: "high", multiAgentMode: "explicitRequestOnly",
+})
+const TURN_157 = turn("turn_1", "completed", { itemsView: "full", items: [
+  { type: "userMessage", id: "item_1", clientId: null, content: [{ type: "text", text: "Say only: hello", text_elements: [] }] },
+  { type: "agentMessage", id: "item_2", text: "hello", phase: "final_answer", memoryCitation: null, delivery: null, questions: null },
+] })
+const INITIALIZE_157 = { userAgent: "codex_cli_rs/0.157.1 (Mac OS 26.0.0; arm64) tend", codexHome: HOME, platformFamily: "unix", platformOs: "macos" }
+
+export const CODEX_157_START_TAPE: readonly Record<string, unknown>[] = [
+  { id: "tend-cmd-1#initialize", result: INITIALIZE_157 },
+  { id: "tend-cmd-1#config", result: { config: { model: null, developer_instructions: null }, origins: {} } },
+  { id: "tend-cmd-1#thread", result: answer157([]) },
+  { id: "tend-cmd-1#describe", result: { data: CODEX_MODELS, nextCursor: null } },
+]
+export const CODEX_157_EMPTY_HISTORY_ANSWER: Record<string, unknown> = { id: "tend-cmd-2#history", result: { thread: thread157([]) } }
+export const CODEX_157_TURN_STARTED: Record<string, unknown> = { method: "turn/started", params: { threadId: THREAD, turn: turn("turn_1", "inProgress", { itemsView: "full" }) } }
+export const CODEX_157_RESUME_TAPE: readonly Record<string, unknown>[] = [
+  { id: "tend-cmd-1#initialize", result: INITIALIZE_157 },
+  { id: `tend-cmd-1#config#resume=${encodeURIComponent(THREAD)}`, result: { config: { model: null, developer_instructions: null }, origins: {} } },
+  { id: `tend-cmd-1#thread#resume=${encodeURIComponent(THREAD)}`, result: { ...answer157([TURN_157]), collaborationMode: null, initialTurnsPage: null, turnsBackwardsCursor: null, itemsBackwardsCursor: null } },
+  { id: "tend-cmd-1#describe", result: { data: CODEX_MODELS, nextCursor: null } },
+]
+export const CODEX_157_HISTORY_ANSWER: Record<string, unknown> = { id: "tend-cmd-3#history", result: { thread: thread157([TURN_157]) } }
+
 /** The rollout file the session above keeps: `{timestamp, type, payload}`
  *  lines, the payloads in the Responses API's snake_case. Includes the
  *  context lines the program writes for itself (a developer message, a

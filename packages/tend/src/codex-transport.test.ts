@@ -25,6 +25,11 @@ import {
   type CodexMemo,
 } from "./codex-transport"
 import {
+  CODEX_157_EMPTY_HISTORY_ANSWER,
+  CODEX_157_HISTORY_ANSWER,
+  CODEX_157_RESUME_TAPE,
+  CODEX_157_START_TAPE,
+  CODEX_157_TURN_STARTED,
   CODEX_HISTORY_ANSWER,
   CODEX_RATE_LIMITS_WARNING,
   CODEX_RESUME_TAPE,
@@ -822,11 +827,26 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(() => transport.encode({ kind: "prompt", message: "x" }, { commandId: "tend-cmd-2", memo: CODEX_MEMO0 })).toThrow(/has no thread yet/)
   })
 
-  test("abort interrupts the running turn and is nothing to do when none runs; history is the thread read with turns; compact starts one", () => {
+  test("abort interrupts the running turn and is nothing to do when none runs; history is the thread read, with turns once one started; compact starts one", () => {
     expect(transport.encode({ kind: "abort" }, context)).toEqual([])
     expect(transport.encode({ kind: "abort" }, { commandId: "tend-cmd-2", memo: { ...memo, turnId: "turn_9" } })).toEqual([{ id: "tend-cmd-2#abort", method: "turn/interrupt", params: { threadId: CODEX_THREAD_ID, turnId: "turn_9" } }])
-    expect(transport.encode({ kind: "history" }, context)).toEqual([{ id: "tend-cmd-2#history", method: "thread/read", params: { threadId: CODEX_THREAD_ID, includeTurns: true } }])
+    expect(transport.encode({ kind: "history" }, context)).toEqual([{ id: "tend-cmd-2#history", method: "thread/read", params: { threadId: CODEX_THREAD_ID, includeTurns: false } }])
+    const prompted = fold(slice(answers("tend-cmd-2#prompt"), method("item/started")), memo).memo
+    expect(transport.encode({ kind: "history" }, { commandId: "tend-cmd-3", memo: prompted })).toEqual([{ id: "tend-cmd-3#history", method: "thread/read", params: { threadId: CODEX_THREAD_ID, includeTurns: true } }])
     expect(transport.encode({ kind: "configure", setting: "compact", value: null }, context)).toEqual([{ id: "tend-cmd-2#compact", method: "thread/compact/start", params: { threadId: CODEX_THREAD_ID } }])
+  })
+
+  test("Codex 0.157 refuses to list the turns of a fresh thread: its history is read without them, empty, until a turn starts; a resume that answers turns is read with them", () => {
+    const fresh = fold(CODEX_157_START_TAPE).memo
+    expect(transport.encode({ kind: "history" }, { commandId: "tend-cmd-2", memo: fresh })).toEqual([{ id: "tend-cmd-2#history", method: "thread/read", params: { threadId: CODEX_THREAD_ID, includeTurns: false } }])
+    const empty = fold([CODEX_157_EMPTY_HISTORY_ANSWER], fresh).events
+    expect(empty).toEqual([{ kind: "history", items: [], commandId: "tend-cmd-2" }, { kind: "accepted", commandId: "tend-cmd-2" }])
+    const started = fold([CODEX_157_TURN_STARTED], fresh).memo
+    expect(transport.encode({ kind: "history" }, { commandId: "tend-cmd-3", memo: started })[0]).toMatchObject({ params: { includeTurns: true } })
+    const resumed = fold(CODEX_157_RESUME_TAPE).memo
+    expect(transport.encode({ kind: "history" }, { commandId: "tend-cmd-3", memo: resumed })[0]).toMatchObject({ params: { includeTurns: true } })
+    const history = of(fold([CODEX_157_HISTORY_ANSWER], resumed).events, "history")[0]!
+    expect(history.items.map(said)).toEqual(["user:Say only: hello", "agent:hello"])
   })
 
   test("configure: model, effort, serviceTier and permissionMode are proven reads carrying the value; a model the list lacks, an unknown effort, fork and a stranger are refused in words", () => {

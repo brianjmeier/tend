@@ -187,7 +187,9 @@ first message.
   is one XML element still prints — do not print. A standing child is re-read through `thread/read` with its
   turns at every settle (`liveHistory` is the default `history`): every
   turn's items as rows, a call as its two rows, a turn that was interrupted
-  or failed ending on its note.
+  or failed ending on its note. A thread that holds no turn yet is read
+  without them: codex-cli 0.157 refuses to list the turns of a fresh
+  thread (`-32601 list_turns is not supported yet`) until its first starts.
 - **Approvals.** Every approval the server raises is a JSON-RPC request on
   the same pipe and becomes a Tend request on the card:
   `item/commandExecution/requestApproval` (the command and the program's
