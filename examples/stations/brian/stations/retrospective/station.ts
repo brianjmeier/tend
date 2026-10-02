@@ -29,7 +29,7 @@ import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { decodeState, discussing, discussionOf, EMPTY_STATE, encodeState, findingNamed, reportedOf, runOfRequest, runOfSession, STATE, unreportedRun, withRun, type Finding, type Run, type State } from "./memory"
 import { frictionReportInput, frictionReportOf, reportInput, reportOf, type FrictionReportInput, type ReportInput } from "./report"
-import { settingsOf, type Settings } from "./settings"
+import type { Settings } from "./settings"
 import { drawOf, retrospectsOf, type RetrospectiveDraw, type SessionGlance } from "./view"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
@@ -52,7 +52,7 @@ type RetrospectiveTend = Tend<RetrospectiveDraw, WorkerCard> & WorkerTend & Mana
 /** The seams a test stands in for: the worker's workspace and the clock. The ledgers are read as both stations wrote them under the state root. */
 export type RetrospectiveSeams = {
   workers?: Pick<ProfileWorkersOptions, "workspacesFor">
-  now?: () => number
+  now: () => number
 }
 
 const LEDGERS = ["prs", "backlog"] as const
@@ -63,10 +63,10 @@ const isAllowed = (ask: Ask): boolean => ask.answer !== null && ask.answer.confi
 /** The url the ledger gave each subject in the window — a subject the source gave none is left out, never made up. */
 const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> => Object.fromEntries(records.filter((record) => record.subject.url !== NO_URL).map((record) => [record.subject.id, record.subject.url]))
 
-export const createRetrospectiveStation = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: RetrospectiveSeams = {}) => {
+export const createRetrospectiveStation = (profile: WorkflowProfile, settings: Settings, seams: RetrospectiveSeams) => {
   const stationId = profile.state.stationId("retrospective")
   const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", ...seams.workers })
-  const now = seams.now ?? (() => Date.now())
+  const { now } = seams
   const isWorking = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
   /** The board as the activation saw it — and the session a press spawned since, which the activation's list cannot know yet. */
   const glancesOf = (ctx: StationProps, spawned: readonly string[]): SessionGlance[] => [
