@@ -429,7 +429,7 @@ export const topRowsOf = (
 	sessions: readonly ScreenSession[],
 	reveal: Readonly<Record<string, DeskReveal>> = {},
 	monitors: MonitorFacts = {},
-	now: number = Date.now(),
+	now: number,
 	login: string | null = null,
 	asks: readonly Ask[] = [],
 ): WorkerRow[] => {

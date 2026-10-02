@@ -39,7 +39,7 @@ export type StoredHandoff = {
 
 let sequence = 0;
 /** `hd-<ms>-<n>-<random>`: sorts in the order written, even within one millisecond. */
-export const handoffId = (now: () => string = () => new Date().toISOString()): string =>
+export const handoffId = (now: () => string): string =>
 	`hd-${Date.parse(now()).toString(36)}-${(sequence += 1).toString(36).padStart(4, "0")}-${Math.random().toString(36).slice(2, 8)}`;
 
 const decodeStored = (path: string, value: unknown): StoredHandoff => {

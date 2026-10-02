@@ -168,15 +168,16 @@ export const fileWorker = (
 	record: FolderRecord,
 	slot: string,
 	folder: string | null,
+	/** The instant as an ISO stamp: when the page last saw the Workers it files. */
+	seenAt: string,
 	before?: string | null,
-	now: () => string = () => new Date().toISOString(),
 ): FolderRecord => {
 	if (folder === null) return { ...record, filed: omit(record.filed, slot) };
 	folderIn(record, folder);
 	const order = slotsIn(record, folder).filter((held) => held !== slot);
 	const at = placeOf(order, before);
 	const placed = [...order.slice(0, at), slot, ...order.slice(at)];
-	const seen = now();
+	const seen = seenAt;
 	const filed: Record<string, Filing> = { ...record.filed };
 	placed.forEach((held, place) => {
 		filed[held] = { folder, place, lastSeen: filed[held]?.lastSeen ?? seen };
@@ -202,7 +203,7 @@ export const FILING_STAMP_HOURS = 24;
 export const prune = (
 	record: FolderRecord,
 	seen: readonly string[],
-	now: Date = new Date(),
+	now: Date,
 ): FolderRecord => {
 	const here = new Set(seen);
 	const stamp = now.toISOString();

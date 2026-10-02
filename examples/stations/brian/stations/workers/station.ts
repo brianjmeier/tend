@@ -258,7 +258,7 @@ export const createWorkersStation = (
 	/* ————— a Worker changing the station that runs it (ADR 2026-09-16) ————— */
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }) });
 	/* ————— a Worker's workflow: stage boxes on its board, each a station its sub-Workers work in ————— */
-	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster });
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp });
 	/* The controller sees this station's handle narrowly. */
 	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, launched));
 	/* ————— monitors (docs/worker-monitors.md) ————— */
@@ -567,7 +567,7 @@ export const createWorkersStation = (
 	};
 
 	/* ————— folders (the page's fifth grouping) ————— */
-	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing });
+	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now });
 
 	return defineWorkerStation<WorkerRegion, WorkerCard>(workerController, {
 		id,

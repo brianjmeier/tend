@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { refusalOf } from "tend/kit"
+import { refusalOf, useTimers } from "tend/kit"
 
 import { decodeIndexAnswer, decodeStatusAnswer } from "./desk-answers"
 import { nextPollDelay } from "../lib/desk-watch"
@@ -87,24 +87,25 @@ export function useTreeStatus(sessionId: string, root: string | null, dispatchRe
     setStatus(null)
   }, [root])
 
+  const timers = useTimers()
   useEffect(() => {
     if (!wanted || root === null) return
     let stopped = false
     let inFlight = false
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let timer: unknown
     let failures = 0
     let changedAt: number | null = null
     let lastRoundTripMs = 0
     const focused = () => document.visibilityState === "visible" && (typeof document.hasFocus !== "function" || document.hasFocus())
     const schedule = () => {
       if (stopped || document.visibilityState !== "visible") return
-      const delay = nextPollDelay({ focused: focused(), sinceChangeMs: changedAt === null ? null : Date.now() - changedAt, failures, lastRoundTripMs })
-      if (delay !== null) timer = setTimeout(() => void poll(), delay)
+      const delay = nextPollDelay({ focused: focused(), sinceChangeMs: changedAt === null ? null : timers.now() - changedAt, failures, lastRoundTripMs })
+      if (delay !== null) timer = timers.setTimeout(() => void poll(), delay)
     }
     const poll = async () => {
       if (stopped || inFlight) return
       inFlight = true
-      const started = Date.now()
+      const started = timers.now()
       try {
         const answer = decodeStatusAnswer(await dispatchRef.current("filesStatus", { sessionId, root }))
         if (stopped) return
@@ -117,7 +118,7 @@ export function useTreeStatus(sessionId: string, root: string | null, dispatchRe
           /* The first answer describes the tree as first listed: nothing has
              moved yet. Every later difference has. */
           if (last !== null) {
-            changedAt = Date.now()
+            changedAt = timers.now()
             setMoved((held) => held + 1)
           }
         }
@@ -126,7 +127,7 @@ export function useTreeStatus(sessionId: string, root: string | null, dispatchRe
            counted and backed off from; the tree stands as last listed. */
         failures += 1
       } finally {
-        lastRoundTripMs = Date.now() - started
+        lastRoundTripMs = timers.now() - started
         inFlight = false
         schedule()
       }
@@ -136,7 +137,7 @@ export function useTreeStatus(sessionId: string, root: string | null, dispatchRe
     const wake = () => {
       if (document.visibilityState !== "visible") return
       failures = 0
-      clearTimeout(timer)
+      timers.clearTimeout(timer)
       void poll()
     }
     document.addEventListener("visibilitychange", wake)
@@ -145,12 +146,12 @@ export function useTreeStatus(sessionId: string, root: string | null, dispatchRe
     void poll()
     return () => {
       stopped = true
-      clearTimeout(timer)
+      timers.clearTimeout(timer)
       wakeRef.current = () => {}
       document.removeEventListener("visibilitychange", wake)
       window.removeEventListener("focus", wake)
     }
-  }, [sessionId, root, wanted, dispatchRef])
+  }, [sessionId, root, wanted, dispatchRef, timers])
 
   /** Ask now, out of turn — the tree's own refresh press. */
   const ask = useCallback(() => wakeRef.current(), [])

@@ -123,7 +123,8 @@ type WorkflowIo = {
 	readonly offeredPrograms: readonly string[];
 	readonly records: WorkflowRecords;
 	readonly roster: { entries(): Promise<readonly RosterEntry[]> };
-	readonly now?: () => string;
+	/** The instant as an ISO stamp: when a handoff was produced. */
+	readonly now: () => string;
 };
 
 /** What a hop carries along an arrow, checked and not yet stored. */
@@ -186,7 +187,7 @@ const carriageOf = (record: WorkflowRecord, from: WorkflowNode | null, to: Workf
 
 export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 	type Handle = Tend<Region, Card>;
-	const now = io.now ?? (() => new Date().toISOString());
+	const { now } = io;
 	const offered = new Set(io.offeredPrograms);
 	const storeOf = (owner: string) => handoffStore(io.records.handoffs(owner));
 

@@ -45,13 +45,17 @@ export const folderActions = ({
 	steward,
 	redrawn,
 	redrawing,
+	now,
 }: {
 	roster: Pick<WorkerRoster, "entries">;
 	folders: FolderStore;
 	steward: StewardRule;
 	redrawn: (tend: Handle, ctx: StationProps) => Promise<void>;
 	redrawing: (section: Section) => Section;
+	/** The instant, in epoch milliseconds: when the page saw the Workers it files. */
+	now: () => number;
 }) => {
+	const stamp = (): string => new Date(now()).toISOString();
 	/** The Workers the filing rules read: slot, session, and who delegated it.
 	 *  The roster records a supervisor by SESSION (the forest reads it that
 	 *  way too), and the rules speak in slots — so it is resolved here, once. */
@@ -84,11 +88,11 @@ export const folderActions = ({
 	const sweep = async (): Promise<void> => {
 		const seen = (await filingWorkers()).map((worker) => worker.slot);
 		const record = await folders.read();
-		if (JSON.stringify(prune(record, seen).filed) === JSON.stringify(record.filed)) return;
+		if (JSON.stringify(prune(record, seen, new Date(now())).filed) === JSON.stringify(record.filed)) return;
 		/* The read above only decides whether to write; the write itself
 		   prunes the record the store hands it, so a filing that landed in
 		   between is not overwritten. */
-		await folders.update((held) => prune(held, seen));
+		await folders.update((held) => prune(held, seen, new Date(now())));
 	};
 
 	/** A folder change, drawn the moment it lands so the page never waits for
@@ -123,13 +127,13 @@ export const folderActions = ({
 			return;
 		}
 		const slot = slotOf(await filingWorkers(), proposal.workerId);
-		await folders.update((held) => fileWorker(held, slot, folderNamed(held, proposal.folder)));
+		await folders.update((held) => fileWorker(held, slot, folderNamed(held, proposal.folder), stamp()));
 	};
 	/** A Worker started afresh in another's place takes that one's folder. */
 	const carryFiling = async (from: string, to: string): Promise<void> => {
 		await folders.update((held) => {
 			const filing = held.filed[from];
-			return filing === undefined ? held : fileWorker(held, to, filing.folder);
+			return filing === undefined ? held : fileWorker(held, to, filing.folder, stamp());
 		});
 	};
 
@@ -174,7 +178,7 @@ export const folderActions = ({
 				const slot = slotOf(workers, input.workerId);
 				refuse(mayFile({ caller: handOf(ctx.caller, ctx.sessions), slot, workers, steward }));
 				const record = await folders.update((held) =>
-					fileWorker(held, slot, input.folder ?? null, ...(input.before === undefined ? [] : [slotOf(workers, input.before)])),
+					fileWorker(held, slot, input.folder ?? null, stamp(), ...(input.before === undefined ? [] : [slotOf(workers, input.before)])),
 				);
 				return { folder: record.filed[slot]?.folder ?? null, place: record.filed[slot]?.place ?? null };
 			},

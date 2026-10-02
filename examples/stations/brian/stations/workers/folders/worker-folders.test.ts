@@ -30,6 +30,9 @@ const shelf = (): { record: FolderRecord; deep: string; notes: string } => {
 	return { record: second.record, deep: first.folder.id, notes: second.folder.id };
 };
 
+/** The instant the page saw the Workers it files, in every test here. */
+const AT = "2026-10-02T12:00:00.000Z";
+
 describe("the shelf", () => {
 	test("a label is one line, trimmed and bounded", () => {
 		expect(boundedLabel("  Deep   links \n")).toBe("Deep links");
@@ -59,7 +62,7 @@ describe("the shelf", () => {
 
 	test("removing a folder unfiles its Workers and never touches their lives", () => {
 		const { record, deep, notes } = shelf();
-		const filed = fileWorker(fileWorker(record, "w1", deep), "w2", notes);
+		const filed = fileWorker(fileWorker(record, "w1", deep, AT), "w2", notes, AT);
 		const after = removeFolder(filed, deep);
 		expect(after.folders.map((folder) => folder.id)).toEqual([notes]);
 		expect(after.filed.w1).toBeUndefined();
@@ -79,34 +82,34 @@ describe("the shelf", () => {
 describe("filing", () => {
 	test("a Worker lands above the row it was dropped on, and the folder turns Manual", () => {
 		const { record, deep } = shelf();
-		const filed = fileWorker(fileWorker(fileWorker(record, "a", deep), "b", deep), "c", deep, "a");
+		const filed = fileWorker(fileWorker(fileWorker(record, "a", deep, AT), "b", deep, AT), "c", deep, AT, "a");
 		expect(slotsIn(filed, deep)).toEqual(["c", "a", "b"]);
 		expect(folderSort(filed, deep)).toBe("manual");
 	});
 
 	test("a drop at the end lands last; a filing with no place in mind leaves the sort alone", () => {
 		const { record, deep } = shelf();
-		const withPlace = fileWorker(fileWorker(record, "a", deep), "b", deep, null);
+		const withPlace = fileWorker(fileWorker(record, "a", deep, AT), "b", deep, AT, null);
 		expect(slotsIn(withPlace, deep)).toEqual(["a", "b"]);
 		expect(folderSort(withPlace, deep)).toBe("manual");
-		const named = fileWorker(sortFolder(record, deep, "name"), "a", deep);
+		const named = fileWorker(sortFolder(record, deep, "name"), "a", deep, AT);
 		expect(folderSort(named, deep)).toBe("name");
 	});
 
 	test("filing null takes a Worker back to Unfiled", () => {
 		const { record, deep } = shelf();
-		const filed = fileWorker(record, "a", deep);
-		expect(fileWorker(filed, "a", null).filed.a).toBeUndefined();
+		const filed = fileWorker(record, "a", deep, AT);
+		expect(fileWorker(filed, "a", null, AT).filed.a).toBeUndefined();
 	});
 
 	test("a folder that does not exist refuses", () => {
-		expect(() => fileWorker(NO_FOLDERS, "a", "ghost")).toThrow("No such folder.");
+		expect(() => fileWorker(NO_FOLDERS, "a", "ghost", AT)).toThrow("No such folder.");
 		expect(() => sortFolder(NO_FOLDERS, "ghost", "name")).toThrow("No such folder.");
 	});
 
 	test("a filing is kept while the page can see it and forgotten a month after it cannot", () => {
 		const { record, deep } = shelf();
-		const filed = fileWorker(fileWorker(record, "here", deep), "gone", deep);
+		const filed = fileWorker(fileWorker(record, "here", deep, AT), "gone", deep, AT);
 		const later = new Date(Date.parse(filed.filed.here!.lastSeen) + 40 * 24 * 60 * 60 * 1000);
 		const pruned = prune(filed, ["here"], later);
 		expect(pruned.filed.here?.lastSeen).toBe(later.toISOString());
@@ -142,9 +145,9 @@ describe("the record on disk", () => {
 			expect(made.folders).toEqual([{ id: "f1", label: "Deep links" }]);
 			/* Three hands at once — the last one still sees the first two. */
 			await Promise.all([
-				store.update((record) => fileWorker(record, "a", "f1")),
-				store.update((record) => fileWorker(record, "b", "f1")),
-				store.update((record) => fileWorker(record, "c", "f1")),
+				store.update((record) => fileWorker(record, "a", "f1", AT)),
+				store.update((record) => fileWorker(record, "b", "f1", AT)),
+				store.update((record) => fileWorker(record, "c", "f1", AT)),
 			]);
 			expect(slotsIn(await store.read(), "f1")).toEqual(["a", "b", "c"]);
 			const written = JSON.parse(await readFile(join(home, "tend", "workers", "folders.json"), "utf8")) as unknown;
@@ -189,7 +192,7 @@ describe("what the review found", () => {
 
 	test("a sweep restamps at most daily, so the loop rewrites nothing on most ticks", () => {
 		const { record, deep } = shelf();
-		const filed = fileWorker(record, "here", deep);
+		const filed = fileWorker(record, "here", deep, AT);
 		const soon = new Date(Date.parse(filed.filed.here!.lastSeen) + 60 * 60 * 1000);
 		expect(prune(filed, ["here"], soon)).toEqual(filed);
 		const tomorrow = new Date(Date.parse(filed.filed.here!.lastSeen) + 30 * 60 * 60 * 1000);

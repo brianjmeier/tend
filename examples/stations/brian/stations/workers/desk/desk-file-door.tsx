@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
-import { Palette, refusalOf, type FileEditorResource } from "tend/kit"
+import { Palette, refusalOf, useTimers, type FileEditorResource } from "tend/kit"
 
 import { CHANGE_MARK, type useListings } from "./desk-file-tree"
 import { folderOf, labelOnBranch, type Standing, type TreeStatus, type useFileIndex } from "./desk-tree-status"
@@ -100,12 +100,13 @@ function useSearch<A>(query: string, ask: (query: string) => Promise<A>): Asked<
   const [standing, setStanding] = useState<Asked<A> | null>(null)
   const latest = useRef(query)
   latest.current = query
+  const timers = useTimers()
   useEffect(() => {
     if (query === "") {
       setStanding(null)
       return
     }
-    const timer = setTimeout(() => {
+    const timer = timers.setTimeout(() => {
       setStanding({ kind: "loading", query })
       void ask(query).then(
         (answer) => {
@@ -116,8 +117,8 @@ function useSearch<A>(query: string, ask: (query: string) => Promise<A>): Asked<
         },
       )
     }, SEARCH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [query, ask])
+    return () => timers.clearTimeout(timer)
+  }, [query, ask, timers])
   return standing !== null && standing.query === query ? standing : null
 }
 

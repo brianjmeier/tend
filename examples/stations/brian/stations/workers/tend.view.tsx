@@ -22,6 +22,7 @@ import {
 	type CarryZone,
 	useScreen,
 	useSessionAffordances,
+	useNow,
 	useRuntime,
 	type IntakePrefill,
 	refusalOf,
@@ -189,7 +190,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	/* The page's clock, to the minute: the ages print minutes at finest and
 	   the idle rule reads days, so a render inside the same minute keeps the
 	   rows and plates it had (the memos below key on it). */
-	const now = Math.floor(Date.now() / 60_000) * 60_000;
+	const now = Math.floor(useNow() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
 	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? []), leaving), [screen, draw, sessions, now, login, leaving]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);

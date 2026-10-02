@@ -44,8 +44,7 @@ const flatten = (rows: readonly WorkerRow[]): WorkerRow[] => rows.flatMap((row) 
 export function presentProfileWorkers(
 	props: Parameters<StationPresenter<WorkerRegion | null>>[0],
 ): ReturnType<StationPresenter> {
-	const { draw, sessions } = props;
-	const now = Date.now();
+	const { draw, sessions, now } = props;
 	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null, []);
 	const rows = flatten(tops);
 	const seen = new Set<string>();
@@ -55,7 +54,7 @@ export function presentProfileWorkers(
 		return [{ ...row, sessionId: row.sessionId }];
 	});
 	return {
-		...presentWorkers({ draw, sessions, now: props.now }),
+		...presentWorkers({ draw, sessions, now }),
 		subtitle: `Work${draw?.machine === undefined ? "" : ` · ${draw.machine === "local" ? "Local" : draw.machine}`} · ${countWord(sessions.length, "worker")}`,
 		navigation: {
 			label: "Workers",
