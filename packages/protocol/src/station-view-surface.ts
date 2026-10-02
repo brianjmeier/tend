@@ -376,6 +376,7 @@ export const STATION_VIEW_MODULES: Readonly<
        the pure helpers under them — the half a station's controller is
        served too (STATION_CONTROLLER_KIT_SPECIFIER). */
     "boardActions",
+    "boardTable",
     "readDestination",
     "readWholeBoard",
     "relativePlacement",
