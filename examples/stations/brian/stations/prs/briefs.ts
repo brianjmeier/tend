@@ -2,7 +2,7 @@
 
 import { short, threadsAwaitingAuthor } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
-import { CHECKS_SHAPE, PR_BOARD, type PullRequest, type Review } from "./memory"
+import { CHECKS_SHAPE, HELD_SECTION, PR_BOARD, type PullRequest, type Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
@@ -20,12 +20,12 @@ export const SELF_REVIEW_PREPARATION = [
 
 /** A hold or a question is decided beside a drawing of it: the worker draws it on its own conversation's board, in native shapes, one group per section. */
 export const HELD_EXPLANATION = [
-  `When you hold or ask a question, draw it on your own conversation's board \`${PR_BOARD}\` before you file, so the person decides beside it. Four sections, top to bottom, each inside a grouping box (a large rect with no text) with a short text shape as its caption at its top-left:`,
-  "1. Where it sits — the part of the system this PR touches, as a `boardFlowchart`; this caption also names the head you explain: `at <short head>`.",
-  "2. What changed — before and after, as a flowchart or at most three short text shapes.",
-  "3. The comparison — the cases, options or findings side by side, as a flowchart or `boardMermaid`; mark the one that decides it.",
-  "4. Why it did not land — each `heldFor` criterion and the fact behind it; for a question, What you are asking — the choices side by side and what each leads to.",
-  `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\` or \`boardMermaid\`. No HTML shape, no notes beside other shapes. Leave the \`${CHECKS_SHAPE}\` shape alone: it is the live checks widget the station keeps.`,
+  `When you hold or ask a question, draw it on your own conversation's board \`${PR_BOARD}\` before you file, so the person decides beside it. Four sections, top to bottom, each named by the id before it: every shape of a section carries that id as its \`group\`, and its caption — a short text shape at its top-left — has that id as its own. Group in the same patch as the caption, a \`set {id, fields: {group: "<id>"}}\` for each id a board action returned. No box around a section. Drawing again at a later head, remove a section's old shapes before you draw it.`,
+  `1. \`${HELD_SECTION.where}\` Where it sits — the part of the system this PR touches, as a \`boardFlowchart\`; this caption also names the head you explain: \`at <short head>\`.`,
+  `2. \`${HELD_SECTION.changed}\` What changed — before and after, as a flowchart or at most three short text shapes.`,
+  `3. \`${HELD_SECTION.comparison}\` The comparison — the cases, options or findings side by side; mark the one that decides it. Cases against options, or findings against review rounds, is a \`boardTable\`, its cells coloured: \`green\` fixed or passed, \`amber\` open or held, \`brick\` broken or failed, \`muted\` won't fix or outside this PR, \`accent\` changed in this PR. Anything else is a flowchart or \`boardMermaid\`.`,
+  `4. \`${HELD_SECTION.why}\` Why it did not land — each \`heldFor\` criterion and the fact behind it; for a question, \`${HELD_SECTION.ask}\` What you are asking — the choices side by side and what each leads to.`,
+  `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\`, \`boardMermaid\` or \`boardTable\`. No HTML shape, no notes beside other shapes. Leave the \`${CHECKS_SHAPE}\` shape alone: it is the live checks widget the station keeps.`,
 ].join("\n")
 
 const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`ci-pending\` alone tells the person it only waits; anything else asks them to decide.`

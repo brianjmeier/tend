@@ -173,18 +173,26 @@ describe("a hold or a question is drawn before it is filed", () => {
 		expect(fixBrief(stackRebase, DEV)).not.toContain(HELD_EXPLANATION);
 	});
 
-	test("the drawing is four grouped sections in native shapes, stamped with the head it explains, beside the live checks widget it leaves alone", () => {
+	test("the drawing is four sections, each one stored group under its named id with its caption, in native shapes, stamped with the head it explains, beside the live checks widget it leaves alone", () => {
 		expect(HELD_EXPLANATION).toContain("When you hold or ask a question, draw it on your own conversation's board `pr`");
-		expect(HELD_EXPLANATION).toContain("for a question, What you are asking — the choices side by side and what each leads to");
+		expect(HELD_EXPLANATION).toContain("for a question, `held-ask` What you are asking — the choices side by side and what each leads to");
 		expect(HELD_EXPLANATION.match(/^\d\. /gm)).toEqual(["1. ", "2. ", "3. ", "4. "]);
-		for (const section of ["Where it sits", "What changed", "The comparison", "Why it did not land"]) expect(HELD_EXPLANATION).toContain(section);
-		expect(HELD_EXPLANATION).toContain("grouping box");
+		const sections = [["held-where", "Where it sits"], ["held-changed", "What changed"], ["held-comparison", "The comparison"], ["held-why", "Why it did not land"]];
+		for (const [id, section] of sections) expect(HELD_EXPLANATION).toContain(`\`${id}\` ${section}`);
+		expect(HELD_EXPLANATION).toContain("every shape of a section carries that id as its `group`, and its caption — a short text shape at its top-left — has that id as its own");
+		expect(HELD_EXPLANATION).toContain('a `set {id, fields: {group: "<id>"}}` for each id a board action returned');
+		expect(HELD_EXPLANATION).toContain("No box around a section.");
+		expect(HELD_EXPLANATION).not.toContain("grouping box");
 		expect(HELD_EXPLANATION).toContain("`at <short head>`");
 		expect(HELD_EXPLANATION).toContain("`boardFlowchart`");
 		expect(HELD_EXPLANATION).toContain("`boardMermaid`");
 		expect(HELD_EXPLANATION).toContain("No HTML shape, no notes beside other shapes.");
 		expect(HELD_EXPLANATION).toContain("Leave the `pr-checks` shape alone");
-		expect(HELD_EXPLANATION).not.toMatch(/boardTable|"group"|`group`/);
+	});
+
+	test("a cases × options or findings × rounds comparison is a boardTable, and the station's brief — not core — says what each colour means", () => {
+		expect(HELD_EXPLANATION).toContain("Cases against options, or findings against review rounds, is a `boardTable`");
+		expect(HELD_EXPLANATION).toContain("`green` fixed or passed, `amber` open or held, `brick` broken or failed, `muted` won't fix or outside this PR, `accent` changed in this PR");
 	});
 });
 
