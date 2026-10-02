@@ -19,7 +19,7 @@ import { openMenu, setScreenWidth } from "../../testing/test-dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 
-import { sessionKey, TendViewProvider, TimersContext, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { type BoardFocus, sessionKey, TendViewProvider, TimersContext, type RegionStage, type TendViewRuntime } from "tend/kit";
 import { manualClock } from "../../../../../packages/kit/test-support/manual-timers";
 import { renderOnClock } from "../../../../../packages/kit/test-support/render-on-clock";
 
@@ -804,8 +804,8 @@ const heldDeskOf = (drawn: PrsDraw, staged: string, refuse: string | null = null
 		pressed.push({ action, input });
 		return {};
 	};
-	function FakeBoards({ address, boardId }: { readonly address: { readonly session: string } | { readonly station: string }; readonly boardId?: string }) {
-		return <div data-board={"session" in address ? address.session : address.station} data-board-id={boardId} />;
+	function FakeBoards({ address, boardId, focus }: { readonly address: { readonly session: string } | { readonly station: string }; readonly boardId?: string; readonly focus?: BoardFocus }) {
+		return <div data-board={"session" in address ? address.session : address.station} data-board-id={boardId} data-focus={focus === undefined ? undefined : JSON.stringify(focus)} />;
 	}
 	const view = render(
 		<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>
@@ -917,6 +917,20 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 		expect(view.getByText("The board cannot open here")).toBeDefined();
 		expect(rail()).not.toBeNull();
 		expect(view.container.querySelector("[data-conversation]")).not.toBeNull();
+		expect(within(rail()).queryByRole("button", { name: "See it on the board" })).toBeNull();
+	});
+
+	test("See it on the board frames the hold's `held-why` section, and each press asks again with a new nonce", () => {
+		const { view, rail } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["first-time"], why: "first review" }), "3676");
+		const focusOf = () => view.container.querySelector("[data-board]")?.getAttribute("data-focus") ?? null;
+		expect(focusOf()).toBeNull();
+		fireEvent.click(within(rail()).getByRole("button", { name: "See it on the board" }));
+		const first = JSON.parse(focusOf()!) as BoardFocus;
+		expect(first).toMatchObject({ shape: "held-why", element: null });
+		fireEvent.click(within(rail()).getByRole("button", { name: "See it on the board" }));
+		const second = JSON.parse(focusOf()!) as BoardFocus;
+		expect(second).toMatchObject({ shape: "held-why", element: null });
+		expect(second.nonce).not.toBe(first.nonce);
 	});
 });
 
@@ -965,6 +979,12 @@ describe("a held self-review and a held fix take the same rail", () => {
 		fireEvent.click(choice(/Stop on stale/));
 		advance(5_000);
 		await waitFor(() => expect(calls()).toEqual([{ action: "answer", input: { pr: 3261, text: "Stop on stale" } }]));
+	});
+
+	test("on a worker's question, See it on the board frames the `held-ask` section", () => {
+		const { view, rail } = heldDeskOf(drawOf({ now: NOW, repository: "acme/held-question", prs: [mine(3261, { remembered: { session: { id: lane.id, state: "resting" }, fix: { state: "question", question: "Should a stale .env stop a deploy?" } } })] }), "3261");
+		fireEvent.click(within(rail()).getByRole("button", { name: "See it on the board" }));
+		expect(JSON.parse(view.container.querySelector("[data-board]")!.getAttribute("data-focus")!)).toMatchObject({ shape: "held-ask", element: null });
 	});
 });
 

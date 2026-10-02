@@ -91,10 +91,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   `HELD_FOR` (`reaches-someone` · `bigger-than-ask` · `disagree` ·
   `evidence-thin` · `ci-pending` · `first-time` · `question-open`) — and is drawn before it is
   filed (`HELD_EXPLANATION`): four sections on the worker's own board `pr`,
-  each in a grouping box with a caption — where it sits (stamped `at <head>`),
-  what changed, the comparison, why it did not land — in native shapes and
-  `boardFlowchart`/`boardMermaid` diagrams, no HTML shape, no margin notes,
-  the `pr-checks` widget left alone. A question may offer up to three
+  each one stored group named by `HELD_SECTION` with a caption of that id —
+  where it sits (stamped `at <head>`), what changed, the comparison (a
+  coloured `boardTable` where it is cases × options or findings × rounds),
+  why it did not land or what it asks — in native shapes and
+  `boardFlowchart`/`boardMermaid`/`boardTable`, no HTML shape, no margin
+  notes, the `pr-checks` widget left alone. The held desk's "See it on the
+  board" frames the section the call is about. A question may offer up to three
   `options`, each a `label` and its `consequence`.
 - **lanes.ts** — a lane is a name, a switch, rules and one way to work. The
   rail is `off` (nothing starts by itself) · `on` (the lane starts on its

@@ -4,7 +4,7 @@ import type { IconName } from "tend/kit"
 
 import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
+import { currentSession, hasLandedAt, HELD_SECTION, reviewOnDeskOf, heldWordOf, isHeldAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
@@ -49,8 +49,8 @@ export const VERB = {
 
 /** One of the call's choices: its label, what picking it does, and the verb it dispatches once its countdown ends with what the countdown says meanwhile — none for the choice that leaves things as they are. */
 export type Choice = { id: string; label: string; consequence: string; act: { verb: Verb; doing: string } | null }
-/** The call on the desk: the eyebrow, the question, why the work was held, the head the explanation is behind where it moved, the choices, and the conversation whose board explains it. */
-export type Decision = { eyebrow: string; question: string; reasons: string[]; stale: string | null; choices: Choice[]; conversation: string | null }
+/** The call on the desk: the eyebrow, the question, why the work was held, the head the explanation is behind where it moved, the choices, the conversation whose board explains it, and the section of that board the call is about. */
+export type Decision = { eyebrow: string; question: string; reasons: string[]; stale: string | null; choices: Choice[]; conversation: string | null; section: string }
 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
@@ -393,6 +393,7 @@ const questionDecision = (row: Undecided, question: Question): Decision => ({
   stale: null,
   choices: question.options.map((option, index) => ({ id: `option-${index}`, label: option.label, consequence: option.consequence, act: { verb: VERB.answer(row.number, option.label), doing: `Answering “${option.label}”` } })),
   conversation: row.session?.id ?? null,
+  section: HELD_SECTION.ask,
 })
 
 const heldDecision = (row: Undecided, held: Held): Decision => {
@@ -405,6 +406,7 @@ const heldDecision = (row: Undecided, held: Held): Decision => {
     stale: staleOf(row, held),
     choices: held.side === "review" && row.draft !== null ? reviewChoices(row, row.draft, waits) : fixChoices(row, waits),
     conversation: held.conversation,
+    section: HELD_SECTION.why,
   }
 }
 

@@ -1,7 +1,7 @@
 // held.tsx — the desk of work that needs Brian's call: the asking conversation's board beside a rail — the question in plain words with what answering it needs, the choices on one click (a hard-to-reverse one counts down with Undo before it runs), the worker's reason — and the conversation under it. The view decides the call; this file renders it. Imports facts, memory, view, verbs, undo.
 
 import { useState, type ReactNode } from "react";
-import { Chip, controlKey, type Controls, type DeskProps, EmptyState, OptionCard, Press, StateWord } from "tend/kit";
+import { type BoardFocus, Chip, controlKey, type Controls, type DeskProps, EmptyState, OptionCard, Press, StateWord } from "tend/kit";
 
 import { short } from "./facts";
 import { PR_BOARD, type Review } from "./memory";
@@ -62,8 +62,8 @@ function AnswerField({ row, controls }: { readonly row: Row; readonly controls: 
 	);
 }
 
-/** The rail: the eyebrow, the question, what answering needs, the choices — one click each, the hard-to-reverse ones counted down with Undo — then what Post would say, or the field for an answer in words. */
-function DecisionRail({ row, decision, controls }: { readonly row: Row; readonly decision: Decision; readonly controls: Controls }) {
+/** The rail: the eyebrow, the question, what answering needs, the way to the board's section on it, the choices — one click each, the hard-to-reverse ones counted down with Undo — then what Post would say, or the field for an answer in words. */
+function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: Row; readonly decision: Decision; readonly controls: Controls; readonly seeOnBoard: (() => void) | null }) {
 	const { counting, start, undo } = useUndoable();
 	const choose = (choice: Choice) => {
 		const act = choice.act;
@@ -82,6 +82,11 @@ function DecisionRail({ row, decision, controls }: { readonly row: Row; readonly
 			<StateWord state={waits ? "resting" : "needs"}>{decision.eyebrow}</StateWord>
 			<h2 data-decision-question className="m-0 whitespace-pre-wrap text-pane-title font-semibold leading-[1.35] text-ink">{decision.question}</h2>
 			{decision.reasons.map((line) => <p key={line} data-why className="m-0 text-prose leading-[1.5] text-muted">{line}</p>)}
+			{seeOnBoard === null ? null : (
+				<div>
+					<Press kind="quiet" size="comfortable" icon="shapes" onClick={seeOnBoard}>See it on the board</Press>
+				</div>
+			)}
 			{decision.stale === null ? null : <p role="status" data-stale className="m-0 text-note font-medium text-amber">{decision.stale}</p>}
 			{decision.choices.length === 0 ? null : (
 				<div role="radiogroup" aria-label="Choices">
@@ -111,10 +116,10 @@ function DecisionRail({ row, decision, controls }: { readonly row: Row; readonly
 }
 
 /** The board column: the asking conversation's `pr` board, or what stands in its place. */
-function BoardColumn({ conversation, Boards }: { readonly conversation: string | null; readonly Boards: DeskProps["Boards"] }) {
+function BoardColumn({ conversation, Boards, focus }: { readonly conversation: string | null; readonly Boards: DeskProps["Boards"]; readonly focus: BoardFocus | undefined }) {
 	if (Boards === undefined) return <EmptyState icon="shapes">The board cannot open here</EmptyState>;
 	if (conversation === null) return <EmptyState icon="shapes">The worker's conversation is gone, and its board with it</EmptyState>;
-	return <Boards address={{ session: conversation }} boardId={PR_BOARD} />;
+	return <Boards address={{ session: conversation }} boardId={PR_BOARD} {...(focus === undefined ? {} : { focus })} />;
 }
 
 /** The held desk: the board beside the rail, what stands below the call (the gates of a held fix on his own PR), the conversation under the rail. `conversation` is the asking session where it is on the board. */
@@ -128,15 +133,17 @@ export function HeldDesk({ row, decision, controls, conversation, Conversation, 
 	readonly header: ReactNode;
 	readonly below: ReactNode;
 }) {
+	const [focus, setFocus] = useState<BoardFocus>();
+	const seeOnBoard = Boards === undefined || conversation === null ? null : () => setFocus((last) => ({ shape: decision.section, element: null, nonce: (last?.nonce ?? 0) + 1 }));
 	return (
 		<div data-held-desk={row.number} className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] max-[900px]:grid-cols-1">
 			<div data-held-board={conversation ?? ""} className="flex min-h-0 min-w-0 flex-col">
-				<BoardColumn conversation={conversation} Boards={Boards} />
+				<BoardColumn conversation={conversation} Boards={Boards} focus={focus} />
 			</div>
 			<aside aria-label="Decision and conversation" className="flex min-h-0 flex-col border-l border-line bg-surface max-[900px]:order-first max-[900px]:border-l-0">
 				<div className="max-h-[60%] flex-none overflow-y-auto">
 					<div className="px-[18px] pt-4">{header}</div>
-					<DecisionRail key={`${row.number}:${decision.question}`} row={row} decision={decision} controls={controls} />
+					<DecisionRail key={`${row.number}:${decision.question}`} row={row} decision={decision} controls={controls} seeOnBoard={seeOnBoard} />
 					{below === null ? null : <div data-held-below className="px-[18px] pb-4">{below}</div>}
 				</div>
 				{conversation === null ? null : (
