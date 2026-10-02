@@ -17,6 +17,7 @@ import {
   seedLostIntent,
   TEST_TIMEOUT_MS,
   archivedSessions,
+  boardSnapshots,
   cleanupIntents,
   closeWorlds,
   delegateWorker,
@@ -133,6 +134,40 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       /* The peer is a peer: ancestry never sweeps one. */
       expect(sessionById(world, peer.sessionId).alive).toBe(true)
       expect(exists(workspacePath(world, peer.slot, "checkout"))).toBe(true)
+    }, TEST_TIMEOUT_MS)
+
+    /* REL-14: no snapshot a renderer draws from ever holds a sub-Worker
+       whose parent has already left — the children go first, then the
+       parent, and the board never shows the subtree orphaned. */
+    test("a parent with three children archived: every board snapshot holds each child under a parent still standing", async () => {
+      const world = await openWorld()
+      await installStation(world, "workers")
+      const lanes = ["one", "two", "three"].map((tag) => ({ scenario: { tag, kind: "idle" as const }, goal: `Sub-Worker ${tag}` }))
+      const parent = await delegateWorker(world, {
+        role: "frontline",
+        goal: "The parent", scenario: { kind: "coordinator", tag: "parent", lanes, rest: false },
+      })
+      for (const { scenario } of lanes) await waitForAgent(world, scenario.tag, "start")
+      await until("the parent's three children to be tethered on the board", async () =>
+        liveSessions(world).filter((session) => session.parentId === parent.sessionId).length === 3 ? true : undefined,
+      )
+
+      const stream = boardSnapshots(world)
+      const first = await stream.next()
+      expect(first.sessions.filter((session) => session.parentId === parent.sessionId)).toHaveLength(3)
+      expect(await expectOk(world, "sessions.archive", { id: parent.sessionId })).toEqual({})
+      const seen = [first]
+      while (seen.at(-1)!.sessions.length > 0) seen.push(await stream.next())
+      await stream.close()
+
+      for (const snapshot of seen) {
+        const standing = new Set(snapshot.sessions.map((session) => session.id))
+        const orphans = snapshot.sessions.filter((session) => session.parentId !== undefined && !standing.has(session.parentId))
+        expect({ revision: snapshot.revision, orphans }).toEqual({ revision: snapshot.revision, orphans: [] })
+      }
+      /* The children only ever leave; none returns mid-archive. */
+      const childCounts = seen.map((snapshot) => snapshot.sessions.filter((session) => session.parentId === parent.sessionId).length)
+      expect(childCounts).toEqual([...childCounts].sort((left, right) => right - left))
     }, TEST_TIMEOUT_MS)
   })
 

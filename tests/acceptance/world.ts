@@ -428,6 +428,35 @@ export const until = async <T>(
   }
 }
 
+export type BoardSnapshot = { revision: number; sessions: Array<{ id: string; parentId?: string }> }
+
+/** The board as a renderer reads it off the socket: each snapshot frame in
+ *  order, its stations' sessions flattened. */
+export const boardSnapshots = (world: World) => {
+  const reading = fetch("http://tend.local/v1/board/stream", { unix: world.socketPath }).then((response) => {
+    if (!response.ok || response.body === null) throw new Error(`board stream refused with ${response.status}`)
+    return response.body.getReader()
+  })
+  const decoder = new TextDecoder()
+  const frames: string[] = []
+  let buffered = ""
+  const next = async (): Promise<BoardSnapshot> => {
+    const reader = await reading
+    while (frames.length === 0) {
+      const { value, done } = await reader.read()
+      if (done) throw new Error("The board stream ended.")
+      buffered += decoder.decode(value, { stream: true })
+      const lines = buffered.split("\n")
+      buffered = lines.pop()!
+      frames.push(...lines.filter((line) => line.trim().length > 0))
+    }
+    const frame = JSON.parse(frames.shift()!)
+    if (frame.type !== "snapshot") return next()
+    return { revision: frame.snapshot.revision, sessions: frame.snapshot.stations.flatMap((station: { sessions: BoardSnapshot["sessions"] }) => station.sessions) }
+  }
+  return { next, close: async () => { await (await reading).cancel().catch(() => undefined) } }
+}
+
 /** The lines one agent script wrote — its whole observable behaviour. */
 export const agentLog = (world: World, tag?: string): AcceptanceEvent[] =>
   events(world).filter(
