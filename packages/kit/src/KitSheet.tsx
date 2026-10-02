@@ -55,6 +55,7 @@ import {
   Switch,
 } from "./index"
 import { Wait } from "./loader"
+import { useTimers } from "./clock"
 import { Segmented } from "./primitives"
 
 const W = 1240
@@ -98,11 +99,12 @@ function Line({
  *  phase — a browser can watch the join. */
 function WaitDemo() {
   const [busy, setBusy] = useState(false)
+  const timers = useTimers()
   useEffect(() => {
     if (!busy) return
-    const timer = window.setTimeout(() => setBusy(false), 2_400)
-    return () => window.clearTimeout(timer)
-  }, [busy])
+    const timer = timers.setTimeout(() => setBusy(false), 2_400)
+    return () => timers.clearTimeout(timer)
+  }, [busy, timers])
   return (
     <Lab name="wait · press to run">
       <span className="inline-flex h-7 items-center gap-3" data-wait-demo={busy ? "busy" : "idle"}>

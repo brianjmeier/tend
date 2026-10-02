@@ -2,6 +2,7 @@
 import { Component, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react"
 import { ComposerFooter, type ComposerFooterProps } from "./chat"
 import { Loader } from "./loader"
+import { useTimers } from "./clock"
 import { reducedMotionIsRequested } from "./screen"
 import { Press, StateWord } from "./primitives"
 import { readWidgetHeading, readWidgetLine, type WidgetLine } from "./widget-lines"
@@ -202,13 +203,19 @@ export function TailLoader({
   readonly rotateEveryMs?: number
 }) {
   const [phrase, setPhrase] = useState<string>("Tending")
+  const timers = useTimers()
   useEffect(() => {
     if (still || reducedMotionIsRequested()) return
-    const timer = window.setInterval(() => {
-      setPhrase((current) => nextLeafPhrase(current, random))
-    }, rotateEveryMs)
-    return () => window.clearInterval(timer)
-  }, [word, random, rotateEveryMs])
+    let timer: unknown
+    const rotate = () => {
+      timer = timers.setTimeout(() => {
+        setPhrase((current) => nextLeafPhrase(current, random))
+        rotate()
+      }, rotateEveryMs)
+    }
+    rotate()
+    return () => timers.clearTimeout(timer)
+  }, [word, random, rotateEveryMs, timers])
 
   return (
     <div role="status" aria-label={word} className="flex h-6 items-center gap-2" data-tail-loader="">
