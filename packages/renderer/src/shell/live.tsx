@@ -10,6 +10,7 @@ import { createBrowserDetachedWindowPort } from "../boards/own-window-browser"
 import { DetachedBoardWindow } from "../app/DetachedBoardWindow"
 import { createPageTendClient } from "../client/page-client"
 import { realTimers } from "../../../protocol/src/timers"
+import { randomLeaseId } from "../client/page-attachments"
 import { installScreenMark } from "../../../kit/src/screen"
 
 installScreenMark()
@@ -28,6 +29,7 @@ const client = createPageTendClient({
   fetch: (input, init) => fetch(input, init),
   timers: realTimers,
   now: Date.now,
+  leaseId: randomLeaseId,
 })
 
 const detachedSubject = detachedSubjectFromSearch(window.location.search)

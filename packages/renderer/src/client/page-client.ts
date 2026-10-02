@@ -60,6 +60,8 @@ export interface PageTendClientOptions {
   readonly timers: Timers
   /** What a renewal and a stream's elapsed time are measured against. */
   readonly now: () => number
+  /** Each terminal attachment's lease id (`randomLeaseId` at the root). */
+  readonly leaseId: () => string
   /** Connection metadata only: never credentials, URLs or conversation text. */
   readonly report?: (event: PageConnectionEvent) => void
 }
@@ -311,7 +313,7 @@ export const createPageTendClient = (
     }
     return new Response(text, { status: response.status, headers: response.headers })
   }
-  const attachment = createPageAttachments(attachmentRequest)
+  const attachment = createPageAttachments(attachmentRequest, options.leaseId)
 
   /** The conversation surface over the same `/v1` routes the board rides —
    *  which is exactly the phone's proof: a page speaks the whole chat with

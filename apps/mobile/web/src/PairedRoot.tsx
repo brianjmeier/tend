@@ -13,6 +13,7 @@ import { useEffect } from "react"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
 import { createPageTendClient, OUTDATED_SENTENCE } from "../../../../packages/renderer/src/client/page-client"
+import { randomLeaseId } from "../../../../packages/renderer/src/client/page-attachments"
 import { installPhoneConnection } from "../../../../packages/renderer/src/client/phone-connection"
 import { usePhoneCredential, type SkewReloadStore } from "../../../../packages/renderer/src/client/use-phone-credential"
 import { createSessionPort, type DeviceCredentialPort } from "../../../../packages/renderer/src/shell/device-credential"
@@ -43,6 +44,8 @@ export interface PairedRootPorts {
    *  and measure against `now`. */
   readonly timers: Timers
   readonly now: () => number
+  /** Each terminal attachment's lease id. */
+  readonly leaseId: () => string
 }
 
 /** The page's own ports — what `main.tsx` composes with. */
@@ -58,6 +61,7 @@ export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => 
   maxTouchPoints: page.navigator.maxTouchPoints,
   timers: realTimers,
   now: Date.now,
+  leaseId: randomLeaseId,
 })
 
 export function PairedRoot(ports: PairedRootPorts) {
@@ -70,6 +74,7 @@ export function PairedRoot(ports: PairedRootPorts) {
         ...(ports.isolateMachineViews ? { isolateMachineViews: true } : {}),
         timers: ports.timers,
         now: ports.now,
+        leaseId: ports.leaseId,
         session: createSessionPort({ fetch: ports.fetch, credential: ports.credential, device }),
       }),
     ...(ports.reload === undefined ? {} : { reload: ports.reload }),

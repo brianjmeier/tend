@@ -119,7 +119,7 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   const store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
   const view = render(
-    <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} />,
+    <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
 
   /* Nothing remembered: the pairing screen; a whole code pairs at once. */
@@ -196,7 +196,7 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   store.write(device)
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
   const view = render(
-    <PairedRoot credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} />,
+    <PairedRoot credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
   await waitFor(() => expect(view.getByText(OUTDATED_SENTENCE)).toBeDefined())
   expect(view.container.querySelector("[data-app-outdated]")).not.toBeNull()

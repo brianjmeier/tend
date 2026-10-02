@@ -80,7 +80,7 @@ const verbCalls: readonly {
 
 const pageClient = (fetch: FetchLike) => {
   const clock = manualTimers()
-  return createPageTendClient({ fetch, timers: clock.timers, now: clock.now })
+  return createPageTendClient({ fetch, timers: clock.timers, now: clock.now, leaseId: () => "lease" })
 }
 
 const WIRE_ANSWER = { messages: [], nextRevision: 0, deleted: 0, skipped: 0 }

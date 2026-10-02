@@ -230,6 +230,7 @@ const openPairedPhone = async (world: World, clock: ManualTimers) => {
     session: createSessionPort({ fetch: network.fetch, credential, device }),
     timers: clock.timers,
     now: clock.now,
+    leaseId: () => "lease",
   })
   return { client, deviceId: answer.deviceId, network }
 }

@@ -12,10 +12,15 @@ const failure = (): TendAttachmentEvent => ({ kind: "failed", issue: {
   code: "attachment-unavailable", message: "The remote terminal connection ended. Try attaching again.",
 } })
 
+/** A fresh lease id: 32 hex characters. `getRandomValues` is there on the
+ *  plain-HTTP LAN path too, where `randomUUID` is not. */
+export const randomLeaseId = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("")
+
 /** The viewing surface owns a random lease, never another surface's attachment. */
 export const createPageAttachments = (request: (
   path: string, body: object, signal?: AbortSignal,
-) => Promise<Response>): TendAttachmentPort & { stop(): void } => {
+) => Promise<Response>, leaseId: () => string): TendAttachmentPort & { stop(): void } => {
   const leases = new Map<string, Lease>()
   const drop = (sessionId: string, lease: Lease) => {
     if (leases.get(sessionId) === lease) leases.delete(sessionId)
@@ -78,8 +83,7 @@ export const createPageAttachments = (request: (
   return {
     attach: async ({ attachmentId, rows, cols, onEvent }) => {
       if (leases.has(attachmentId)) throw new Error("This surface is already attached to that session.")
-      // getRandomValues is available on the plain-HTTP LAN path too.
-      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("")
+      const id = leaseId()
       const lease: Lease = { id, abort: new AbortController(), tail: Promise.resolve(), pendingBytes: 0 }
       leases.set(attachmentId, lease)
       try {

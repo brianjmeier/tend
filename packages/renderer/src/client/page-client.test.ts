@@ -24,6 +24,7 @@ import {
 import type { FetchLike } from "../shell/pairing"
 import { installPhoneConnection } from "./phone-connection"
 import { manualTimers, type ManualTimers } from "../shell/manual-timers.test-support"
+import { randomLeaseId } from "./page-attachments"
 
 interface Call {
   readonly path: string
@@ -143,7 +144,8 @@ const answerEverything = (call: Call): Response => {
   return new Response("{}", { status: 200 })
 }
 
-const timed = (clock: ManualTimers = manualTimers()) => ({ timers: clock.timers, now: clock.now })
+let leases = 0
+const timed = (clock: ManualTimers = manualTimers()) => ({ timers: clock.timers, now: clock.now, leaseId: () => `lease-${++leases}` })
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
 
@@ -182,20 +184,9 @@ test("a phone terminal streams daemon output and sends input, size and detach un
   expect(transport.calls.every(call => call.credentials === "include")).toBe(true)
 })
 
-test("terminal attachment works on an insecure LAN origin without randomUUID", async () => {
-  const descriptor = Object.getOwnPropertyDescriptor(crypto, "randomUUID")
-  Object.defineProperty(crypto, "randomUUID", { configurable: true, value: undefined })
-  const transport = fakeFetch(() => new Response(ndjson([])))
-  const client = createPageTendClient({ ...timed(), fetch: transport.fetch })
-  try {
-    await client.attachment.attach({ attachmentId: "lan-shell", rows: 24, cols: 80, onEvent() {} })
-    const id = JSON.parse(transport.calls[0]!.body!).id
-    expect(id).toMatch(/^[a-f0-9]{32}$/)
-    await client.attachment.detach("lan-shell")
-  } finally {
-    if (descriptor === undefined) delete (crypto as Partial<Crypto>).randomUUID
-    else Object.defineProperty(crypto, "randomUUID", descriptor)
-  }
+test("a lease id is 32 hex characters, without randomUUID (the plain-HTTP LAN path)", () => {
+  expect(randomLeaseId()).toMatch(/^[a-f0-9]{32}$/)
+  expect(randomLeaseId()).not.toBe(randomLeaseId())
 })
 
 test("terminal sizes reach the daemon in order during keyboard and orientation changes", async () => {
