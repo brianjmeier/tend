@@ -1,9 +1,40 @@
+/** The system bars and display cutout around the page, in CSS pixels. */
+export type SystemBarInsets = {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
+/** Where the bars stand now; null where the shell does not say. */
+export type ReadSystemBars = () => SystemBarInsets | null
+
+const SIDES = ["top", "right", "bottom", "left"] as const
+
+/** Android's WebView reports only the display cutout through
+ *  `env(safe-area-inset-*)`, so a landscape page drawn edge to edge sits
+ *  under the status bar and the gesture handle. The generated activity
+ *  publishes the bars as `TendSystemBars.insets()`; any other host has none. */
+export const androidSystemBars = (view: Window): ReadSystemBars => () => {
+  const bridge: unknown = Reflect.get(view, "TendSystemBars")
+  if (typeof bridge !== "object" || bridge === null) return null
+  const insets: unknown = Reflect.get(bridge, "insets")
+  if (typeof insets !== "function") return null
+  const said: unknown = JSON.parse(String(insets.call(bridge)))
+  if (typeof said !== "object" || said === null) return null
+  const sides = SIDES.map((side) => Reflect.get(said, side))
+  if (!sides.every((value): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0)) return null
+  const [top, right, bottom, left] = sides
+  return { top: top!, right: right!, bottom: bottom!, left: left! }
+}
+
 /** Keep layout width stable while the visual viewport leaves room for the keyboard.
  * Board gestures stay on their own SVG; the surrounding page never magnifies. */
 export const installPhonePageViewport = (
   root: HTMLElement,
-  page: Document = document,
-  viewport: VisualViewport | undefined = window.visualViewport ?? undefined,
+  page: Document,
+  viewport: VisualViewport | undefined,
+  readSystemBars: ReadSystemBars,
 ): (() => void) => {
   const view = page.defaultView
   let frame: number | undefined
@@ -23,8 +54,16 @@ export const installPhonePageViewport = (
     frame = view?.requestAnimationFrame(revealInput)
   }
   const holdScale = (event: Event): void => event.preventDefault()
+  const holdSystemBars = (): void => {
+    const bars = readSystemBars()
+    for (const side of SIDES) {
+      if (bars === null) root.style.removeProperty(`--system-inset-${side}`)
+      else root.style.setProperty(`--system-inset-${side}`, `${bars[side]}px`)
+    }
+  }
   const holdViewport = (): void => {
     root.style.setProperty("--phone-layout-width", `${page.documentElement.clientWidth}px`)
+    holdSystemBars()
     if (viewport !== undefined) {
       root.style.setProperty("--phone-layout-height", `${viewport.height}px`)
       root.style.setProperty("--phone-layout-top", `${viewport.offsetTop}px`)
@@ -58,5 +97,6 @@ export const installPhonePageViewport = (
     root.style.removeProperty("--phone-layout-height")
     root.style.removeProperty("--phone-layout-top")
     root.style.removeProperty("--phone-layout-min-height")
+    for (const side of SIDES) root.style.removeProperty(`--system-inset-${side}`)
   }
 }

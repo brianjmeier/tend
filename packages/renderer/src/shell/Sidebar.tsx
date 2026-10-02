@@ -416,7 +416,7 @@ export function Sidebar({
       data-peek={peeks ? "" : undefined}
       className={cx(
         "flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none",
-        slideOver && "fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] shadow-pop",
+        slideOver && "fixed bottom-0 left-0 top-[max(env(safe-area-inset-top),var(--system-inset-top,0px))] z-[var(--z-menu)] shadow-pop",
         rail && "h-full",
       )}
       style={{ width: standing }}
@@ -472,7 +472,7 @@ export function Sidebar({
           data-peek-shell=""
           aria-hidden={!peeking}
           inert={!peeking}
-          className="fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] overflow-hidden shadow-pop transition-[width,visibility] duration-[160ms] ease-out motion-reduce:transition-none"
+          className="fixed bottom-0 left-0 top-[max(env(safe-area-inset-top),var(--system-inset-top,0px))] z-[var(--z-menu)] overflow-hidden shadow-pop transition-[width,visibility] duration-[160ms] ease-out motion-reduce:transition-none"
           style={{
             width: peeking ? standing : railWidth,
             visibility: peeking ? "visible" : "hidden",

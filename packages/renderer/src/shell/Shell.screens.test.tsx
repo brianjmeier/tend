@@ -377,10 +377,11 @@ describe("the tablet's portrait (820px)", () => {
     const view = mount()
 
     const shell = view.container.querySelector("[data-shell]") as HTMLElement
-    expect(shell.className).toContain("pt-[env(safe-area-inset-top)]")
+    expect(shell.className).toContain("pt-[max(env(safe-area-inset-top),var(--system-inset-top,0px))]")
+    expect(shell.className).toContain("pb-[max(env(safe-area-inset-bottom),var(--system-inset-bottom,0px))]")
     fireEvent.click(view.getByRole("button", { name: "Sidebar" }))
     expect(view.getByRole("complementary", { name: "Sidebar" }).className).toContain(
-      "top-[env(safe-area-inset-top)]",
+      "top-[max(env(safe-area-inset-top),var(--system-inset-top,0px))]",
     )
   })
 

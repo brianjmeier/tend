@@ -14,7 +14,7 @@ const gradle = `android {
 `
 const activity = `package dev.michiadas.tend.mobile
 import androidx.activity.enableEdgeToEdge
-class MainActivity {
+class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 }
@@ -36,11 +36,20 @@ describe("mobile project patches", () => {
     const patched = patchAndroid(gradle, activity)
     expect(patched.gradle).toContain('manifestPlaceholders["usesCleartextTraffic"] = "true"')
     expect(patched.gradle).toContain('signingConfig = signingConfigs.getByName("debug")')
-    expect(patched.activity).toBe(activity)
+    expect(patched.activity).not.toContain("isAppearanceLightStatusBars")
     const forced = activity.replace("    super.onCreate(savedInstanceState)\n",
       "    super.onCreate(savedInstanceState)\n    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false\n")
-    expect(patchAndroid(gradle, forced).activity).toBe(activity)
+    expect(patchAndroid(gradle, forced).activity).toBe(patched.activity)
     expect(patchAndroid(patched.gradle, patched.activity)).toEqual(patched)
+  })
+
+  test("Android publishes the system bars and the cutout to the page, because its WebView's safe area names only the cutout", () => {
+    const patched = patchAndroid(gradle, activity).activity
+    expect(patched).toContain("import android.webkit.JavascriptInterface\n")
+    expect(patched).toContain('class MainActivity : TauriActivity() {\n  override fun onWebViewCreate(webView: WebView) {\n    webView.addJavascriptInterface(TendSystemBars(webView), "TendSystemBars")')
+    expect(patched).toContain("WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()")
+    expect(patched).toContain("val density = view.resources.displayMetrics.density")
+    expect(patched.split("class TendSystemBars").length).toBe(2)
   })
 
   test("release automation can remove only Tend's debug-signing patch", () => {
@@ -57,6 +66,8 @@ describe("mobile project patches", () => {
     expect(() => patchAndroid("", activity)).toThrow("usesCleartextTraffic")
     expect(() => patchAndroid(gradle.replace('getByName("release")', "release"), activity)).toThrow("release")
     expect(() => patchAndroid(gradle, activity.replace("    enableEdgeToEdge()\n", ""))).toThrow("enableEdgeToEdge")
+    expect(() => patchAndroid(gradle, activity.replace("import androidx.activity.enableEdgeToEdge\n", ""))).toThrow("enableEdgeToEdge")
+    expect(() => patchAndroid(gradle, activity.replace(" : TauriActivity()", ""))).toThrow("TauriActivity")
   })
 
   test("Apple patches permissions, incoming URLs, external archives and optional team idempotently", () => {

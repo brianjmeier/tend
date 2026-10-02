@@ -2221,7 +2221,7 @@ export function Shell({
       /* The artboards' body: 13px, 1.4 (lib.py head()). */
       className={cx(
         "relative flex h-full min-h-0 w-full flex-1 overflow-hidden bg-paper text-[13px] leading-[1.4] text-ink",
-        mobileSafeArea && "pt-[env(safe-area-inset-top)]",
+        mobileSafeArea && "pt-[max(env(safe-area-inset-top),var(--system-inset-top,0px))] pr-[max(env(safe-area-inset-right),var(--system-inset-right,0px))] pb-[max(env(safe-area-inset-bottom),var(--system-inset-bottom,0px))] pl-[max(env(safe-area-inset-left),var(--system-inset-left,0px))]",
       )}
       data-shell=""
       data-reloading={reloading.size > 0 ? "" : undefined}

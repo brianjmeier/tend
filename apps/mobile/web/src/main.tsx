@@ -20,7 +20,7 @@ import { createPageTendClient } from "../../../../packages/renderer/src/client/p
 import { installNativeEditMenu } from "./native-edit-menu"
 import { nativePairingScanner } from "./native-pairing"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
-import { installPhonePageViewport } from "../../../../packages/renderer/src/client/phone-page-viewport"
+import { androidSystemBars, installPhonePageViewport } from "../../../../packages/renderer/src/client/phone-page-viewport"
 import { installScreenMark } from "../../../../packages/kit/src/screen"
 import { PairedRoot, pagePorts } from "./PairedRoot"
 
@@ -60,6 +60,6 @@ applyRememberedAppearance()
 
 const rootElement = document.querySelector("#root")
 if (!(rootElement instanceof HTMLElement)) throw new Error("Tend mobile root is missing")
-installPhonePageViewport(rootElement)
+installPhonePageViewport(rootElement, document, window.visualViewport ?? undefined, androidSystemBars(window))
 
 createRoot(rootElement).render(<MobileRoot />)

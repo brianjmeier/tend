@@ -16,6 +16,38 @@ const afterLine = (text: string, anchor: string, block: string) => {
   return text.slice(0, end + 1) + block + text.slice(end + 1)
 }
 
+/* Edge to edge, Android's WebView reports only the display cutout through
+   env(safe-area-inset-*): in landscape the page sat under the status bar and
+   the gesture handle. The activity publishes the bars and the cutout, in CSS
+   pixels, as `TendSystemBars.insets()`; phone-page-viewport.ts reads them. */
+const SYSTEM_BARS_IMPORTS = [
+  "import android.view.View",
+  "import android.webkit.JavascriptInterface",
+  "import android.webkit.WebView",
+  "import androidx.core.view.ViewCompat",
+  "import androidx.core.view.WindowInsetsCompat",
+  "",
+].join("\n")
+const SYSTEM_BARS_HOOK = [
+  "  override fun onWebViewCreate(webView: WebView) {",
+  '    webView.addJavascriptInterface(TendSystemBars(webView), "TendSystemBars")',
+  "  }",
+  "",
+  "",
+].join("\n")
+const SYSTEM_BARS_BRIDGE = [
+  "class TendSystemBars(private val view: View) {",
+  "  @JavascriptInterface",
+  "  fun insets(): String {",
+  '    val insets = ViewCompat.getRootWindowInsets(view) ?: return "null"',
+  "    val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())",
+  "    val density = view.resources.displayMetrics.density",
+  '    return "{\\"top\\":${bars.top / density},\\"right\\":${bars.right / density},\\"bottom\\":${bars.bottom / density},\\"left\\":${bars.left / density}}"',
+  "  }",
+  "}",
+  "",
+].join("\n")
+
 export function patchAndroid(gradle: string, activity: string, signingMode: "debug" | "unsigned" = "debug") {
   if (signingMode !== "debug" && signingMode !== "unsigned") throw new Error("gen-patch: Android signing mode must be debug or unsigned")
   const cleartext = 'manifestPlaceholders["usesCleartextTraffic"]'
@@ -34,6 +66,13 @@ export function patchAndroid(gradle: string, activity: string, signingMode: "deb
      enableEdgeToEdge's status-bar style. A project patched while the
      launcher was dark-only still forces white icons; drop that line. */
   activity = activity.replace("    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false\n", "")
+  if (!activity.includes(SYSTEM_BARS_BRIDGE)) {
+    const edgeToEdge = "import androidx.activity.enableEdgeToEdge\n"
+    activity = insertOnce(activity, edgeToEdge, SYSTEM_BARS_IMPORTS + edgeToEdge)
+    const opening = "class MainActivity : TauriActivity() {\n"
+    activity = insertOnce(activity, opening, opening + SYSTEM_BARS_HOOK)
+    activity = `${activity.trimEnd()}\n\n${SYSTEM_BARS_BRIDGE}`
+  }
   return { gradle, activity }
 }
 
