@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**245 open tickets of 294 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA, WC-21 from alpha.53 feedback, CAL-01 from the read-only Day ruling, and DAY-01–02 from installed alpha.57 feedback; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**246 open tickets of 295 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA, WC-21 from alpha.53 feedback, CAL-01 from the read-only Day ruling, DAY-01–02 from installed alpha.57 feedback, and SDK-15 from the Pi 1.0 release; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -303,6 +303,7 @@ as code, from the 2026-09-10 SDK audit.
 | [SDK-09 — Board-authoring verbs in the kit](sdk-generality/issues/09-board-authoring-verbs.md) | task | done |
 | [SDK-10 — What belongs to Tend's core, not to a user's configuration](sdk-generality/issues/10-core-not-user-config.md) | task | needs-triage |
 | [SDK-14 — Clean up the records a provider keeps after Tend is done with them](sdk-generality/issues/14-provider-record-cleanup.md) | task | needs-triage |
+| [SDK-15 — What Pi 1.0 could give Tend: per-feature proposals and verdicts](sdk-generality/issues/15-pi-1-0-opportunities.md) | research | needs-triage |
 
 ## Chat surface
 
