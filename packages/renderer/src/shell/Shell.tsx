@@ -1024,7 +1024,7 @@ export function Shell({
     openBoardWorkspace(sessionId)
     if (Object.keys(found.session.conversation.boards ?? {}).length > 0 || startingBoardFor === sessionId) return
     setStartingBoardFor(sessionId)
-    startBoard(client, sessionId).done.then(
+    startBoard(client, sessionId, mint).done.then(
       () => setStartingBoardFor((standing) => (standing === sessionId ? undefined : standing)),
       (error: unknown) => {
         setStartingBoardFor((standing) => (standing === sessionId ? undefined : standing))

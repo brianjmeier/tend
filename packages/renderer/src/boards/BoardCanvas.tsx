@@ -135,6 +135,7 @@ import type {
 } from "../../../protocol/src/client"
 import { TAB_DRAG_SLOP_PX } from "./own-window"
 import { nextBoardName, selectorOf, startBoard } from "./board-commands"
+import { useMintId } from "../platform/ids"
 import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 import { boardLineDrawing } from "../../../boards/src/board-line-ends"
 import { EndsControl, endsModelOf, LineHeads, setEndsOps, swapEndsOps, toggleDashOps } from "./line-ends"
@@ -1202,8 +1203,8 @@ const placeable = (at: { x: number; y: number }): boolean => Number.isFinite(at.
 /** The shape a carried card becomes, wherever it lands. One kind either
  *  way: the range and the revision it was read at ride along when the desk
  *  picked up lines rather than a whole file. */
-const shapeOfCard = (card: CarriedCard, at: { x: number; y: number }, box: { w: number; h: number }): BoardShape => ({
-  id: newShapeId(),
+const shapeOfCard = (id: string, card: CarriedCard, at: { x: number; y: number }, box: { w: number; h: number }): BoardShape => ({
+  id,
   kind: "file",
   ...at,
   ...box,
@@ -1866,6 +1867,7 @@ export function BoardCanvas({
   const wanted = initialBoardId !== undefined && boardFrom(boards, initialBoardId) === undefined ? initialBoardId : undefined
   const ids = wanted === undefined ? Object.keys(boards) : [wanted, ...Object.keys(boards)]
   const [chosen, setChosen] = useState<string | undefined>(initialBoardId)
+  const mint = useMintId()
   const activeId = chosen !== undefined && (boardFrom(boards, chosen) !== undefined || chosen === wanted) ? chosen : ids[0]
   /* The comments' chrome: the composer (a new one on its target, or one
      the board holds), the panel's filter, the verb in flight and what the
@@ -2434,7 +2436,7 @@ export function BoardCanvas({
   }
   const addBoard = () => {
     setRefusal(undefined)
-    const started = startBoard(client, address, nextBoardName(ids.map((id) => boardFrom(boards, id)?.name)))
+    const started = startBoard(client, address, mint, nextBoardName(ids.map((id) => boardFrom(boards, id)?.name)))
     started.done
       .then(() => setChosen(started.id))
       .catch((error: unknown) => {
@@ -2451,10 +2453,10 @@ export function BoardCanvas({
       setRefusal("Older Mermaid blocks cannot be duplicated as editable shapes. Edit their source, or convert them before copying.")
       return
     }
-    const made = duplicateOps(shapes, selection)
+    const made = duplicateOps(shapes, selection, () => newShapeId(mint))
     patch([...made.ops, { op: "select", ids: made.ids }])
   }
-  const groupSelection = () => patch(groupOps(shapes, selection, newGroupId))
+  const groupSelection = () => patch(groupOps(shapes, selection, () => newGroupId(mint)))
   const ungroupSelection = () => patch(ungroupOps(shapes, selection))
   /** One `set` per selected shape: the island's swatches and S·M·L·B. */
   const archiveBoard = (id: string) => {
@@ -2513,7 +2515,7 @@ export function BoardCanvas({
     const at = toBoard(event)
     const placed = { x: at.x - box.w / 2, y: at.y - box.h / 2 }
     if (!placeable(placed)) return
-    patch(coloured([{ op: "add", shape: shapeOfCard(card, placed, box) }]))
+    patch(coloured([{ op: "add", shape: shapeOfCard(newShapeId(mint), card, placed, box) }]))
   }
 
   /* A card asked for rather than dragged lands in the middle of what is on
@@ -2530,7 +2532,7 @@ export function BoardCanvas({
       y: (room.height / 2 - camera.y) / camera.scale - box.h / 2,
     }
     if (!placeable(middle)) return
-    patch(coloured([{ op: "add", shape: shapeOfCard(place.card, middle, box) }]))
+    patch(coloured([{ op: "add", shape: shapeOfCard(newShapeId(mint), place.card, middle, box) }]))
     // The request is the host's, applied once by its nonce.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.nonce, activeId])
@@ -3161,7 +3163,7 @@ export function BoardCanvas({
     const finalGesture = standing.kind === "move" || standing.kind === "resize" || standing.kind === "selection-box" || standing.kind === "box"
       ? penMove(standing, reached, at, event.shiftKey, event.metaKey || event.ctrlKey)
       : standing
-    const effect = penUp(held, finalGesture, reached, at)
+    const effect = penUp(held, finalGesture, reached, at, () => newShapeId(mint))
     switch (effect.kind) {
       case "patch": {
         const width = pen ? pathWidthOfSum(pressures.current) : undefined
@@ -3183,7 +3185,7 @@ export function BoardCanvas({
         select(effect.ids)
         return
       case "edit":
-        setEditor({ kind: "place", id: newShapeId(), at: effect.at, value: "" })
+        setEditor({ kind: "place", id: newShapeId(mint), at: effect.at, value: "" })
         return
       case "none":
         return

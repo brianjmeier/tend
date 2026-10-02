@@ -1,13 +1,13 @@
 import type { BoardAddress, TendClientPort } from "../../../protocol/src/client"
 
 /** A fresh client-side id in the boards' one voice: the prefix, a dash and
- *  six base-36 characters — short, unique enough for one session, and
- *  speakable until it is named. */
-export const idWithPrefix = (prefix: string): string =>
-  `${prefix}-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`
+ *  six base-36 characters drawn from the renderer's id source — short,
+ *  unique enough for one session, and speakable until it is named. */
+export const idWithPrefix = (prefix: string, mint: () => string): string =>
+  `${prefix}-${mint().replace(/[^0-9a-z]/gi, "").toLowerCase().slice(0, 6).padEnd(6, "0")}`
 
 /** A fresh board id. */
-export const newBoardId = (): string => idWithPrefix("b")
+export const newBoardId = (mint: () => string): string => idWithPrefix("b", mint)
 
 /** The name a new board takes (h4): 'Board 1' on the first open, 'Board N'
  *  from the + — the first N no board of the session wears. */
@@ -24,9 +24,10 @@ export const nextBoardName = (taken: readonly (string | undefined)[]): string =>
 export const startBoard = (
   client: TendClientPort,
   address: BoardAddress | string,
+  mint: () => string,
   name = "Board 1",
 ): { id: string; done: Promise<void> } => {
-  const id = newBoardId()
+  const id = newBoardId(mint)
   return {
     id,
     done: client.patchBoard({ ...selectorOf(address), board: id, create: true, ops: [{ op: "clear" }, { op: "rename", name }] }),

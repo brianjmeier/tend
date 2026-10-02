@@ -13,6 +13,11 @@ import { applyOpsLocally, boardPainter, type PendingPatch } from "./apply-ops"
 import { penDown, penMove, penUp, type PenWorld } from "./pen"
 import { duplicateOps } from "./pen"
 
+/** The id source for a gesture that mints nothing. */
+const unminted = (): string => {
+  throw new Error("This gesture mints no id.")
+}
+
 const box = (id: string, x: number, y: number, text?: string): BoardShape => ({
   id,
   kind: "rect",
@@ -154,7 +159,7 @@ describe("a re-pointed arrow end", () => {
     }
     const line = arrowOf(board, id)
     const held = penMove(penDown("select", w, { at: centre(board, line.to), shift: false, endpoint: { id, end: "to" } }), w, at)
-    const effect = penUp("select", held, w, at)
+    const effect = penUp("select", held, w, at, unminted)
     return effect.kind === "patch" ? effect.ops : []
   }
 

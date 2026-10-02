@@ -61,9 +61,9 @@ const labelPlain = (value: string): string =>
     String.fromCharCode(Number.parseInt(hex, 16)),
   )
 
-/** A fresh handle for a window of boards. */
-export const newBoardWindowId = (): string =>
-  crypto.randomUUID().replace(/-/g, "").slice(0, 10)
+/** A fresh handle for a window of boards, from the renderer's id source. */
+export const newBoardWindowId = (mint: () => string): string =>
+  mint().replace(/-/g, "").slice(0, 10)
 
 export const detachedWindowLabel = (subject: DetachedSubject): string =>
   subject.kind === "station"

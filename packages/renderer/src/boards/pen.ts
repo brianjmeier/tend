@@ -136,7 +136,7 @@ export const isFramed = isResizable
 export const isLine = (shape: BoardShape): shape is LineShape => isLineKind(shape.kind)
 
 /** A fresh shape id, client-side, in the same voice as a board's. */
-export const newShapeId = (): string => idWithPrefix("s")
+export const newShapeId = (mint: () => string): string => idWithPrefix("s", mint)
 
 /* ————— geometry ————— */
 
@@ -569,7 +569,7 @@ export const nudgeOps = (shapes: readonly BoardShape[], ids: ReadonlySet<string>
 export const duplicateOps = (
   shapes: readonly BoardShape[],
   ids: ReadonlySet<string>,
-  id: () => string = newShapeId,
+  id: () => string,
 ): { ops: BoardOp[]; ids: string[] } => {
   if (shapes.some((shape) => ids.has(shape.id) && shape.kind === "mermaid")) {
     throw new Error("Older Mermaid blocks cannot be duplicated as editable shapes.")
@@ -1277,7 +1277,7 @@ export const penUp = (
   gesture: Gesture,
   world: PenWorld,
   at: BoardPoint,
-  id: () => string = newShapeId,
+  id: () => string,
 ): PenEffect => {
   switch (gesture.kind) {
     case "idle":

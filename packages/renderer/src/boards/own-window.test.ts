@@ -93,8 +93,7 @@ describe("a detached window's subject", () => {
     expect(sameDetachedSubject(one, { ...one, boards: [b1, b2] })).toBe(true)
     expect(sameDetachedSubject(one, { ...one, id: "w2" })).toBe(false)
     expect(sameDetachedSubject(one, { kind: "station", stationId: "w1" })).toBe(false)
-    expect(newBoardWindowId()).toMatch(/^[0-9a-f]{10}$/)
-    expect(newBoardWindowId()).not.toBe(newBoardWindowId())
+    expect(newBoardWindowId(() => "0a1b2c3d-4e5f-6789-abcd-ef0123456789")).toBe("0a1b2c3d4e")
   })
 })
 

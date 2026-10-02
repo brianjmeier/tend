@@ -13,6 +13,11 @@ import { groupOps, ungroupOps } from "./groups"
 import { penDown, penMove, penUp, type PenWorld } from "./pen"
 import { applies, dropRefused, EMPTY_HISTORY, HISTORY_DEPTH, inverseOf, record, takeRedo, takeUndo } from "./history"
 
+/** The id source for a gesture that mints nothing. */
+const unminted = (): string => {
+  throw new Error("This gesture mints no id.")
+}
+
 const a: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "a" }
 const b: BoardShape = { id: "b", kind: "ellipse", x: 200, y: 0, w: 80, h: 40, link: { session: "sess-w" } }
 const c: BoardShape = { id: "c", kind: "text", x: 0, y: 100, text: "c" }
@@ -118,7 +123,7 @@ describe("the history", () => {
       ends: () => ({ from: { x: 100, y: 20 }, to: { x: 200, y: 20 } }),
     }
     const held = penMove(penDown("select", w, { at: { x: 200, y: 20 }, shift: false, endpoint: { id: "ab", end: "to" } }), w, { x: 10, y: 105 })
-    const effect = penUp("select", held, w, { x: 10, y: 105 })
+    const effect = penUp("select", held, w, { x: 10, y: 105 }, unminted)
     expect(effect).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: "c" } }] })
     const forward = effect.kind === "patch" ? effect.ops : []
     const history = record(EMPTY_HISTORY, drawn, forward)

@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from "react"
+import { useMintId } from "../platform/ids"
 
 import {
   closeBoardWorkspace,
@@ -81,6 +82,7 @@ export const useOwnWindows = ({
 }): OwnWindows => {
   /* Where each board window stands, as it reports (label → display name). */
   const [monitors, setMonitors] = useState<ReadonlyMap<string, string | undefined>>(new Map())
+  const mint = useMintId()
   const windowOf = (sessionId: string): BoardWindowSubject | undefined =>
     (readBoardPreferences().detached ?? [])
       .flatMap((memory) => (memory.subject.kind === "boards" ? [memory.subject] : []))
@@ -130,7 +132,7 @@ export const useOwnWindows = ({
       void port.tellBoards(detachedWindowLabel(holder), [ref])
       return
     }
-    const subject: BoardWindowSubject = { kind: "boards", id: newBoardWindowId(), boards: [ref] }
+    const subject: BoardWindowSubject = { kind: "boards", id: newBoardWindowId(mint), boards: [ref] }
     const frame = frameForDrop(screen, DETACHED_BOARD_SIZE)
     rememberDetachedWindow({ subject, frame })
     void port.open(subject, frame).then(

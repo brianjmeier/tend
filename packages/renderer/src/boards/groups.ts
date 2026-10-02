@@ -9,7 +9,7 @@ import type { BoardOp } from "../../../tend/src/index"
 import { idWithPrefix } from "./board-commands"
 
 /** A fresh group id, in the same voice as a shape's. */
-export const newGroupId = (): string => idWithPrefix("g")
+export const newGroupId = (mint: () => string): string => idWithPrefix("g", mint)
 
 /** The ids widened to every member of each group they touch, in board order. */
 export const withGroups = (shapes: readonly BoardShape[], ids: Iterable<string>): string[] => {
