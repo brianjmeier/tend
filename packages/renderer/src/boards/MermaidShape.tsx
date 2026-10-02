@@ -186,7 +186,7 @@ export function MermaidFace({
   return (
     <>
       <rect
-        className={failed ? "fill-surface stroke-brick" : "fill-surface"}
+        className={failed ? "fill-surface stroke-board-brick" : "fill-surface"}
         x={shape.x}
         y={shape.y}
         width={shape.w}

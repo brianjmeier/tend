@@ -1,10 +1,9 @@
 /**
  * The board's own colours (BD-40), per appearance. design-system.css
  * declares them as `--color-board-<name>`, the canvas paints from those,
- * and the agent's image draws the light ones, so the drawing a model reads
- * wears the colours the person sees. Every pair stays apart in both
- * appearances, and the selection and the agent's presence each wear a
- * colour no shape can.
+ * a Mermaid diagram falls back to them, and the agent's image draws the
+ * light ones, so the drawing a model reads wears the colours the person
+ * sees.
  */
 
 import type { BoardColor } from "./board-geometry"
@@ -30,14 +29,5 @@ export const BOARD_PALETTE: Readonly<Record<BoardAppearance, Readonly<Record<Boa
   },
 }
 
-/** The selection's halo, handles and marquee. */
-export const BOARD_SELECTION: Readonly<Record<BoardAppearance, string>> = {
-  light: "#0a87b8",
-  dark: "#3fc4e6",
-}
-
-/** The agent's selection: its dashed ring, told from the person's and from every board colour. */
-export const BOARD_PRESENCE: Readonly<Record<BoardAppearance, string>> = {
-  light: "#b0388e",
-  dark: "#e57fc8",
-}
+/** The selection's colour in the agent's image: the light one. */
+export const BOARD_SELECTION = "#0a87b8"

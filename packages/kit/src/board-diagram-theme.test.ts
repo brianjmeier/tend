@@ -1,5 +1,5 @@
 /**
- * The Mermaid theme is the sheet's own tokens (BD-53): every variable
+ * The Mermaid theme is the sheet's surfaces and the board's colours (BD-53): every variable
  * an opaque colour composited over the board's paper, the scales cycling
  * the five hues with a label that reads on each, dark following the
  * appearance, and a token the screen could not resolve falling back to
@@ -17,6 +17,7 @@ import {
   diagramThemeOf,
   parseCssColor,
 } from "./board-diagram-theme"
+import { BOARD_PALETTE } from "../../boards/src/board-palette"
 import { S2_DARK, S2_LIGHT } from "./tokens"
 
 describe("reading a colour as a browser writes it back", () => {
@@ -77,7 +78,7 @@ describe("the diagram theme", () => {
 
   test("the tokens the screen resolved win over the reference, alpha and all", () => {
     const theme = diagramThemeOf(
-      { ink: "rgb(10, 20, 30)", surface: "#101010", "board-paper": "#000000", "accent-wash": "rgb(255 255 255 / 50%)", "font-sans": "Test Sans" },
+      { "board-ink": "rgb(10, 20, 30)", surface: "#101010", "board-paper": "#000000", "accent-wash": "rgb(255 255 255 / 50%)", "font-sans": "Test Sans" },
       "light",
     )
     expect(theme.themeVariables.primaryTextColor).toBe("#0a141e")
@@ -90,14 +91,14 @@ describe("the diagram theme", () => {
   test("pie, cScale and git cycle accent, green, amber, brick and muted, each with a label that reads on it", () => {
     for (const appearance of ["light", "dark"] as const) {
       const { themeVariables } = diagramThemeOf({}, appearance)
-      const reference = appearance === "light" ? S2_LIGHT : S2_DARK
-      expect(DIAGRAM_SCALE).toEqual(["accent", "green", "amber", "brick", "muted"])
+      const palette = BOARD_PALETTE[appearance]
+      expect(DIAGRAM_SCALE).toEqual(["board-accent", "board-green", "board-amber", "board-brick", "board-muted"])
       expect([0, 1, 2, 3, 4].map((index) => themeVariables[`cScale${index}`])).toEqual([
-        reference.accent,
-        reference.green,
-        reference.amber,
-        appearance === "light" ? "#a2543f" : "#d99a7c",
-        reference.muted,
+        palette.accent,
+        palette.green,
+        palette.amber,
+        palette.brick,
+        palette.muted,
       ])
       for (let index = 0; index < 12; index += 1) {
         expect(themeVariables[`pie${index + 1}`], `pie${index + 1}`).toBe(themeVariables[`cScale${index % 5}`]!)

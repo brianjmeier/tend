@@ -342,7 +342,7 @@ describe("a Mermaid diagram on the Board", () => {
     const view = open(it, draws.renderer)
     await settle()
     const shape = view.container.querySelector('[data-shape="flow"]')!
-    expect(shape.querySelector("rect")?.getAttribute("class")).toContain("stroke-brick")
+    expect(shape.querySelector("rect")?.getAttribute("class")).toContain("stroke-board-brick")
     expect(shape.querySelector("rect")?.getAttribute("width")).toBe("400")
     const lines = [...shape.querySelectorAll("[data-diagram-face] tspan")].map((line) => line.textContent)
     expect(lines[0]).toBe(DIAGRAM_BROKEN_TITLE)
@@ -359,7 +359,7 @@ describe("a Mermaid diagram on the Board", () => {
     const view = open(it, mermaidRenderer, { revision: 2, shapes: [{ ...diagram, source: "zenuml\n  A->B: hi\n" }] })
     await settle()
     const shape = view.container.querySelector('[data-shape="flow"]')!
-    expect(shape.querySelector("rect")?.getAttribute("class")).toContain("stroke-brick")
+    expect(shape.querySelector("rect")?.getAttribute("class")).toContain("stroke-board-brick")
     expect([...shape.querySelectorAll("[data-diagram-face] tspan")].map((line) => line.textContent)).toEqual([DIAGRAM_BROKEN_TITLE, ZENUML_REFUSAL])
   })
 

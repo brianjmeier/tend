@@ -20,9 +20,10 @@ A board draws from its own tokens, not the app's roles: `--color-board-ink`,
 may wear, and `--color-board-selection` for the selection's halo, handles,
 marquee and bind-target outline, and `--color-board-presence` for the agent's
 dashed selection ring and its label; no shape can wear either. A selected shape keeps
-its own colour and gains the halo. The values live in
-`packages/boards/src/board-palette.ts` too, and the agent's board image draws the
-light ones. `design-system.test.ts` pins the stylesheet to that palette, keeps
+its own colour and gains the halo. A Mermaid diagram on a board draws from the
+same tokens. Board ink, green and amber are the app's tokens; the rest are the
+board's own. The values live in `packages/boards/src/board-palette.ts` too, and
+the agent's board image draws the light ones. `design-system.test.ts` pins the stylesheet to that palette, keeps
 every colour at 3:1 on the board's paper, and keeps every pair, the selection
 and the presence included, at least ΔE 20 (CIE76) apart in both appearances. The app accent is
 untouched: in dark it is champagne, which a board cannot tell from amber, so

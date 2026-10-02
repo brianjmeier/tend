@@ -3,7 +3,7 @@
  *
  * Mermaid paints a diagram from `themeVariables`. This file is the one
  * mapping from the tokens a screen resolves to those variables, so a
- * diagram wears the sheet's own ink, surface and accent in both
+ * diagram wears the board's own colours on the sheet's surfaces in both
  * appearances and never a colour of Mermaid's choosing. It is pure: the
  * caller hands in the tokens' resolved values (the renderer reads them
  * with `getComputedStyle`), and a token it does not hand in falls back to
@@ -21,6 +21,7 @@
  * a rule aimed at one diagram type would be Tend reading the drawing.
  */
 
+import { BOARD_PALETTE } from "../../boards/src/board-palette"
 import { S2_DARK, S2_LIGHT } from "./tokens"
 
 export type DiagramAppearance = "light" | "dark"
@@ -29,14 +30,14 @@ export type DiagramAppearance = "light" | "dark"
 export const DIAGRAM_TOKENS = [
   "board-paper",
   "surface",
-  "ink",
   "paper-deep",
   "accent-wash",
-  "accent",
-  "green",
-  "amber",
-  "brick",
-  "muted",
+  "board-ink",
+  "board-accent",
+  "board-green",
+  "board-amber",
+  "board-brick",
+  "board-muted",
 ] as const
 export type DiagramToken = (typeof DIAGRAM_TOKENS)[number]
 
@@ -49,32 +50,31 @@ export type DiagramTheme = {
   readonly themeVariables: Readonly<Record<string, string>>
 }
 
-/** The design reference's values for what the stylesheet holds and
- *  `tokens.ts` does not name: brick, and the board's paper (the surface). */
+/** The design reference's values: the sheet's surfaces and the board's colours. */
 const REFERENCE: Record<DiagramAppearance, Record<DiagramToken, string>> = {
   light: {
     "board-paper": S2_LIGHT.surface,
     surface: S2_LIGHT.surface,
-    ink: S2_LIGHT.ink,
     "paper-deep": S2_LIGHT.paper_deep,
     "accent-wash": S2_LIGHT.accent_wash,
-    accent: S2_LIGHT.accent,
-    green: S2_LIGHT.green,
-    amber: S2_LIGHT.amber,
-    brick: "#a2543f",
-    muted: S2_LIGHT.muted,
+    "board-ink": BOARD_PALETTE.light.ink,
+    "board-accent": BOARD_PALETTE.light.accent,
+    "board-green": BOARD_PALETTE.light.green,
+    "board-amber": BOARD_PALETTE.light.amber,
+    "board-brick": BOARD_PALETTE.light.brick,
+    "board-muted": BOARD_PALETTE.light.muted,
   },
   dark: {
     "board-paper": S2_DARK.surface,
     surface: S2_DARK.surface,
-    ink: S2_DARK.ink,
     "paper-deep": S2_DARK.paper_deep,
     "accent-wash": S2_DARK.accent_wash,
-    accent: S2_DARK.accent,
-    green: S2_DARK.green,
-    amber: S2_DARK.amber,
-    brick: "#d99a7c",
-    muted: S2_DARK.muted,
+    "board-ink": BOARD_PALETTE.dark.ink,
+    "board-accent": BOARD_PALETTE.dark.accent,
+    "board-green": BOARD_PALETTE.dark.green,
+    "board-amber": BOARD_PALETTE.dark.amber,
+    "board-brick": BOARD_PALETTE.dark.brick,
+    "board-muted": BOARD_PALETTE.dark.muted,
   },
 }
 
@@ -155,7 +155,7 @@ export const AA_CONTRAST = 4.5
 
 /** The scales Mermaid cycles through — pie slices, colour scales, git
  *  branches — in the sheet's own hues, before they repeat. */
-export const DIAGRAM_SCALE: readonly DiagramToken[] = ["accent", "green", "amber", "brick", "muted"]
+export const DIAGRAM_SCALE: readonly DiagramToken[] = ["board-accent", "board-green", "board-amber", "board-brick", "board-muted"]
 
 /** How many of each numbered variable Mermaid reads. */
 const PIE_SLICES = 12
@@ -175,10 +175,10 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
     return compositeOver(parsed, paper)
   }
   const surface = opaque("surface")
-  const ink = opaque("ink")
+  const ink = opaque("board-ink")
   const deep = opaque("paper-deep")
   const wash = opaque("accent-wash")
-  const muted = opaque("muted")
+  const muted = opaque("board-muted")
   /* A scale's label is ink or surface, whichever reads on that fill. */
   const labelOn = (fill: string): string => {
     const onInk = contrastRatio(ink, fill)
@@ -258,10 +258,10 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
       activeTaskBorderColor: ink,
       doneTaskBkgColor: deep,
       doneTaskBorderColor: muted,
-      critBkgColor: opaque("brick"),
+      critBkgColor: opaque("board-brick"),
       critBorderColor: ink,
       gridColor: muted,
-      todayLineColor: opaque("brick"),
+      todayLineColor: opaque("board-brick"),
       fillType0: surface,
       fillType1: deep,
       /* Class, state, ER, requirement. */
@@ -306,7 +306,7 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
       quadrant4Fill: deep,
       quadrantXAxisTextFill: ink,
       quadrantYAxisTextFill: ink,
-      quadrantPointFill: opaque("accent"),
+      quadrantPointFill: opaque("board-accent"),
       quadrantPointTextFill: ink,
       quadrantInternalBorderStrokeFill: muted,
       quadrantExternalBorderStrokeFill: ink,

@@ -15,7 +15,7 @@ import { join } from "node:path"
 import { rulesOf, selectorsOf, specificityOf } from "../../../apps/daemon/src/stations/css-specificity"
 import { AA_CONTRAST, contrastRatio as themeContrastRatio, DIAGRAM_TOKENS, diagramThemeOf, type DiagramTokens } from "./board-diagram-theme"
 import { BOARD_COLORS } from "../../boards/src/board-geometry"
-import { BOARD_PALETTE, BOARD_PRESENCE, BOARD_SELECTION } from "../../boards/src/board-palette"
+import { BOARD_PALETTE, BOARD_SELECTION } from "../../boards/src/board-palette"
 import { stylesheet } from "./stylesheet-reading"
 
 const root = new URL("./", import.meta.url).pathname
@@ -156,9 +156,17 @@ const boardBlockOf = (selector: string): string => {
   return stylesheet.slice(start, stylesheet.indexOf("\n}", start))
 }
 const BOARD_APPEARANCES = [["light", "@theme"], ["dark", ':root[data-appearance="dark"]']] as const
+/* A token as the selector's element resolves it: its own declaration or the
+   theme's, following an alias to another token. */
+const valueIn = (selector: string, name: string): string | undefined => {
+  const declared = (block: string) => boardBlockOf(block).match(new RegExp(`--color-${name}: ([^;\\n]+);`))?.[1]
+  const value = declared(selector) ?? declared("@theme")
+  const alias = value?.match(/^var\(--color-([a-z-]+)\)$/)?.[1]
+  return alias === undefined ? value : valueIn(selector, alias)
+}
 const hexIn = (selector: string, name: string): string => {
-  const value = boardBlockOf(selector).match(new RegExp(`--color-${name}: (#[0-9a-f]{6});`))?.[1]
-  if (value === undefined) throw new Error(`Missing ${selector} ${name}`)
+  const value = valueIn(selector, name)
+  if (value === undefined || !/^#[0-9a-f]{6}$/.test(value)) throw new Error(`Missing ${selector} ${name}`)
   return value
 }
 
@@ -216,9 +224,8 @@ test("the stylesheet's board colours are the board palette the agent's image dra
     for (const colour of BOARD_COLORS) {
       expect(hexIn(selector, `board-${colour}`), `${appearance} ${colour}`).toBe(BOARD_PALETTE[appearance][colour])
     }
-    expect(hexIn(selector, "board-selection"), `${appearance} selection`).toBe(BOARD_SELECTION[appearance])
-    expect(hexIn(selector, "board-presence"), `${appearance} presence`).toBe(BOARD_PRESENCE[appearance])
   }
+  expect(hexIn("@theme", "board-selection")).toBe(BOARD_SELECTION)
 })
 
 /* BD-53: a Mermaid diagram wears the sheet's tokens. Ink must read on every
@@ -229,20 +236,16 @@ test("the stylesheet's board colours are the board palette the agent's image dra
    none of them (see `board-diagram-theme.ts`), so nothing here speaks for
    its colours. */
 test("the diagram theme keeps AA contrast on every fill and every scale in both appearances", () => {
-  const blockOf = (selector: string): string => {
-    const start = stylesheet.indexOf(`${selector} {`)
-    return stylesheet.slice(start, stylesheet.indexOf("\n}", start))
-  }
-  const tokensOf = (block: string): DiagramTokens => {
+  const tokensOf = (selector: string): DiagramTokens => {
     const tokens: Record<string, string> = {}
     for (const name of DIAGRAM_TOKENS) {
-      const value = block.match(new RegExp(`--color-${name}: ([^;\\n]+);`))?.[1]
+      const value = valueIn(selector, name)
       if (value !== undefined && !value.includes("var(")) tokens[name] = value
     }
     return tokens
   }
-  for (const [appearance, selector] of [["light", "@theme"], ["dark", ':root[data-appearance="dark"]']] as const) {
-    const fromSheet = diagramThemeOf(tokensOf(blockOf(selector)), appearance)
+  for (const [appearance, selector] of BOARD_APPEARANCES) {
+    const fromSheet = diagramThemeOf(tokensOf(selector), appearance)
     const fromReference = diagramThemeOf({}, appearance)
     /* The reference the theme falls back to is the stylesheet's, so a token
        edit that leaves the fallback behind fails here. */

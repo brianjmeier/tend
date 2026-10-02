@@ -1341,7 +1341,7 @@ const Shape = memo(({
             />
           )}
           <LineHeads id={shape.id} drawing={drawing} fill={fill} />
-          {!shape.text || label.leader === undefined ? null : <line x1={label.leader.from.x} y1={label.leader.from.y} x2={label.leader.to.x} y2={label.leader.to.y} className="stroke-muted stroke-[0.75]" strokeDasharray="2 3" />}
+          {!shape.text || label.leader === undefined ? null : <line x1={label.leader.from.x} y1={label.leader.from.y} x2={label.leader.to.x} y2={label.leader.to.y} className="stroke-board-muted stroke-[0.75]" strokeDasharray="2 3" />}
           <Label x={label.x} y={label.y} lines={!editing && shape.text ? label.lines : []} fill={fill} halo />
           {glance === undefined ? null : (
             <GlanceMark

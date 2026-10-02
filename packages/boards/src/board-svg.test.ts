@@ -184,7 +184,7 @@ describe("boardToSvg", () => {
     for (const [index, color] of BOARD_COLORS.entries()) {
       expect(image.svg).toMatch(new RegExp(`<rect x="${index * 60}" y="0"[^>]*stroke="${BOARD_PALETTE.light[color]}"`))
     }
-    expect(image.svg).toMatch(new RegExp(`<rect x="0" y="60"[^>]*stroke="${BOARD_SELECTION.light}"`))
+    expect(image.svg).toMatch(new RegExp(`<rect x="0" y="60"[^>]*stroke="${BOARD_SELECTION}"`))
   })
 
   test("wraps a box's prose at word boundaries in the image form too", () => {

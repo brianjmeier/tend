@@ -30,35 +30,38 @@ const paintedStrokes = (proof: Proof, accent: string) =>
     return { box: stroke(`[data-shape="${id}"]`), halo: stroke(`[data-shape="${id}"] [data-ring]`), ...tokens }
   }, accent)
 
+const checkFixture = async (proof: Proof, theme: "light" | "dark", fixture: (typeof FIXTURES)[number]): Promise<void> => {
+  const { page, mouse, keys, settle, shot, check, fact } = proof
+  await page.evaluate(async (shapes) => {
+    const hand = (window as unknown as { tendVisual?: { agentHand?: { patch?: (input: unknown) => Promise<void> } } }).tendVisual?.agentHand
+    if (hand?.patch === undefined) throw new Error("the harness has no agent patch")
+    await hand.patch({ session: "sess-plan", board: "plan", ops: [{ op: "clear" }, ...shapes.map((shape) => ({ op: "add", shape }))] })
+  }, fixtureOf(fixture.name))
+  await settle(400)
+  await keys.press("Escape")
+  await keys.press("Shift+Digit1")
+  await settle(400)
+  const box = await page.locator(`[data-shape="${fixture.accent}"]`).boundingBox()
+  check(box !== null, `${fixture.name}: the accent box is drawn`)
+  if (box === null) return
+  await mouse.click(centreOf(box))
+  await settle(300)
+  const painted = await paintedStrokes(proof, fixture.accent)
+  fact(`${theme} ${fixture.name}`, painted)
+  check(painted.box === painted.accent, `${theme} ${fixture.name}: the selected accent box keeps its accent stroke`)
+  check(painted.halo === painted.selection, `${theme} ${fixture.name}: the halo wears the selection's colour`)
+  check(painted.accent !== painted.amber && painted.accent !== painted.selection && painted.amber !== painted.selection, `${theme}: accent, amber and the selection differ`)
+  await shot(`${fixture.name}-${theme}`)
+}
+
 const play = async (proof: Proof, theme: "light" | "dark"): Promise<void> => {
-  const { page, board, mouse, keys, settle, shot, check, fact } = proof
+  const { page, board } = proof
   const url = new URL(page.url())
   url.search = `?state=whiteboard${theme === "dark" ? "-dark" : ""}`
   await page.goto(url.toString(), { waitUntil: "networkidle" })
   await page.evaluate(() => document.fonts.ready)
   await board.open()
-  for (const fixture of FIXTURES) {
-    await page.evaluate(async (shapes) => {
-      const hand = (window as unknown as { tendVisual?: { agentHand?: { patch?: (input: unknown) => Promise<void> } } }).tendVisual?.agentHand
-      if (hand?.patch === undefined) throw new Error("the harness has no agent patch")
-      await hand.patch({ session: "sess-plan", board: "plan", ops: [{ op: "clear" }, ...shapes.map((shape) => ({ op: "add", shape }))] })
-    }, fixtureOf(fixture.name))
-    await settle(400)
-    await keys.press("Escape")
-    await keys.press("Shift+Digit1")
-    await settle(400)
-    const box = await page.locator(`[data-shape="${fixture.accent}"]`).boundingBox()
-    check(box !== null, `${fixture.name}: the accent box is drawn`)
-    if (box === null) continue
-    await mouse.click(centreOf(box))
-    await settle(300)
-    const painted = await paintedStrokes(proof, fixture.accent)
-    fact(`${theme} ${fixture.name}`, painted)
-    check(painted.box === painted.accent, `${theme} ${fixture.name}: the selected accent box keeps its accent stroke`)
-    check(painted.halo === painted.selection, `${theme} ${fixture.name}: the halo wears the selection's colour`)
-    check(painted.accent !== painted.amber && painted.accent !== painted.selection && painted.amber !== painted.selection, `${theme}: accent, amber and the selection differ`)
-    await shot(`${fixture.name}-${theme}`)
-  }
+  for (const fixture of FIXTURES) await checkFixture(proof, theme, fixture)
 }
 
 const scenario: Scenario = {

@@ -104,16 +104,15 @@
   --color-red-wash: rgb(185 66 55 / 8%);
   --color-hover: rgb(26 26 28 / 4%);
   --color-selected: rgb(26 26 28 / 6%);
-  /* The sheet's brick — a board colour beside ink · accent · green · amber. */
-  --color-brick: #a2543f;
   /* The board's own colours (BD-40), apart from each other in both
      appearances, and the selection's and the agent's presence's, which
-     no board colour wears.
+     no board colour wears. Ink, green and amber are the app's in both
+     appearances; the rest are the board's.
      packages/boards/src/board-palette.ts holds the same values. */
-  --color-board-ink: #1a1a1c;
+  --color-board-ink: var(--color-ink);
   --color-board-accent: #5b63c9;
-  --color-board-green: #387f4b;
-  --color-board-amber: #a06b0d;
+  --color-board-green: var(--color-green);
+  --color-board-amber: var(--color-amber);
   --color-board-brick: #a2543f;
   --color-board-muted: #6a6a72;
   --color-board-selection: #0a87b8;
@@ -335,11 +334,7 @@
   --color-red-wash: rgb(240 138 126 / 12%);
   --color-hover: rgb(255 255 255 / 7%);
   --color-selected: rgb(255 255 255 / 11%);
-  --color-brick: #d99a7c;
-  --color-board-ink: #f2f2f4;
   --color-board-accent: #a3a9f2;
-  --color-board-green: #7fca8f;
-  --color-board-amber: #e0bb66;
   --color-board-brick: #d99a7c;
   --color-board-muted: #909099;
   --color-board-selection: #3fc4e6;
