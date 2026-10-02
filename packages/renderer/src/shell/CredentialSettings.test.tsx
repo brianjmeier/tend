@@ -12,7 +12,9 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import type { CredentialListing } from "../../../protocol/src/credentials-wire"
-import { CredentialSettings } from "./CredentialSettings"
+import { WAIT_DELAY_MS } from "../../../kit/src/loader"
+import { renderOnClock } from "../../../kit/test-support/render-on-clock"
+import { CredentialSettings, READING_WORDS } from "./CredentialSettings"
 
 afterEach(cleanup)
 
@@ -125,4 +127,31 @@ test("no declared credential anywhere says so", async () => {
   const view = render(<CredentialSettings client={client} />)
 
   expect(await view.findByText("No station declares a credential")).toBeDefined()
+})
+
+test("until the credentials are read the page says it is reading, the leaf arriving after its delay; the answer replaces it", async () => {
+  const { client } = daemon({ hosts: [HERE], unreachable: [] })
+  let answer: (listing: CredentialListing) => void = () => {}
+  const held = { ...client, listCredentials: () => new Promise<CredentialListing>((resolve) => { answer = resolve }) }
+  const { view, advance, advanceSettled } = renderOnClock(<CredentialSettings client={held} />)
+
+  const reading = view.getByRole("status")
+  expect(reading.textContent).toBe(READING_WORDS)
+  expect(reading.getAttribute("data-wait")).toBe("hidden")
+  advance(WAIT_DELAY_MS)
+  expect(view.getByRole("status").getAttribute("data-wait")).toBe("waiting")
+  expect(view.queryByRole("region", { name: "local" })).toBeNull()
+
+  answer({ hosts: [HERE], unreachable: [] })
+  await advanceSettled(0)
+  expect(view.getByRole("region", { name: "local" })).toBeDefined()
+  expect(view.queryByText(READING_WORDS)).toBeNull()
+})
+
+test("a read that fails says why in place of the reading words", async () => {
+  const { client } = daemon({ hosts: [HERE], unreachable: [] })
+  const refused = { ...client, listCredentials: async () => { throw new Error("The daemon could not read the credentials.") } }
+  const view = render(<CredentialSettings client={refused} />)
+  expect(await view.findByText("The daemon could not read the credentials.")).toBeDefined()
+  expect(view.queryByText(READING_WORDS)).toBeNull()
 })

@@ -8,12 +8,13 @@
 
 import { useEffect, useState } from "react"
 
-import { Banner, cx, EmptyState, Icon, IconButton, SecretField, StateDot } from "../../../kit/src/index"
+import { Banner, cx, EmptyState, Icon, IconButton, SecretField, StateDot, Wait } from "../../../kit/src/index"
 import type { CredentialHost, CredentialListing, CredentialStatus } from "../../../protocol/src/credentials-wire"
 import type { TendClientPort } from "../../../protocol/src/client"
 import { shortMachine } from "../sessions/names"
 
 const NOTHING_LISTED: CredentialListing = { hosts: [], unreachable: [] }
+export const READING_WORDS = "Reading the credentials…"
 
 const refusalOf = (error: unknown, fallback: string): string => (error instanceof Error ? error.message : fallback)
 
@@ -71,7 +72,9 @@ export function CredentialSettings({
     }
   }
 
-  const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
+  const isReading = !hasAnswered && readFailure === null
+  const line = phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui"
+  const row = cx("flex items-center gap-3 border-b border-line text-ink", line)
   const note = cx("m-0 py-1 text-meta text-muted", phone ? "px-4" : "pl-[22px]")
   const isEmpty = listing.hosts.every((host) => host.credentials.length === 0) && listing.unreachable.length === 0
 
@@ -109,6 +112,11 @@ export function CredentialSettings({
   return (
     <div className={phone ? "" : "px-[10px] py-1"} data-credentials="">
       {readFailure === null ? null : <Banner tone="lost" onRetry={() => void read()}>{readFailure}</Banner>}
+      {isReading ? (
+        <div className={cx("flex items-center text-muted", line)} data-credentials-reading="">
+          <Wait busy size="sm">{READING_WORDS}</Wait>
+        </div>
+      ) : null}
       {hasAnswered && isEmpty ? <EmptyState icon="leaf">No station declares a credential</EmptyState> : null}
       {listing.hosts.filter((host) => host.credentials.length > 0).map((host) => (
         <section key={host.machine} aria-label={host.machine} data-credential-host={host.machine}>
