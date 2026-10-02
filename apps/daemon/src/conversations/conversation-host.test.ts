@@ -678,7 +678,7 @@ describe("the conversation host", () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Retooled", program: fakeProgram, prompt: "hello" })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "first turn")
-    await host.prompt(id, { message: "retool and go" })
+    await host.prompt(id, { recall: null, message: "retool and go" })
     const notes = await until(() => {
       const transcript = host.transcript(id)
       if (transcript?.status !== "idle" || !said(host, id).includes("You said: retool and go")) return undefined
