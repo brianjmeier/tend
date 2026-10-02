@@ -6,7 +6,7 @@ import {
   detachedSubjectFromSearch,
   installDetachedWindowPort,
 } from "../boards/own-window"
-import { createBrowserDetachedWindowPort } from "../boards/own-window-browser"
+import { browserWindowDependencies, createBrowserDetachedWindowPort } from "../boards/own-window-browser"
 import { DetachedBoardWindow } from "../app/DetachedBoardWindow"
 import { createPageTendClient } from "../client/page-client"
 import { realTimers } from "../../../protocol/src/timers"
@@ -20,7 +20,7 @@ installScreenMark()
 // Windows of their own are browser popups on this same page, told what to
 // be by their URL, exactly as the shell's windows are.
 applyRememberedAppearance()
-installDetachedWindowPort(createBrowserDetachedWindowPort())
+installDetachedWindowPort(createBrowserDetachedWindowPort(browserWindowDependencies()))
 
 const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("Tend live root is missing")

@@ -7,7 +7,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 afterEach(cleanup)
 
 import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences } from "./board-preferences"
-import { createBrowserDetachedWindowPort } from "./own-window-browser"
+import { browserWindowDependencies, createBrowserDetachedWindowPort } from "./own-window-browser"
 import { createTauriDetachedWindowPort } from "../../../../apps/desktop/src/adapters/own-window-shell"
 import {
   DETACHED_BOARDS_EVENT,
@@ -443,6 +443,7 @@ describe("the browser stand-in", () => {
           tick = undefined
         }
       },
+      self: null,
     })
     const subject: BoardWindowSubject = { kind: "boards", id: "w1", boards: [b1] }
     await port.open(subject, { x: 10, y: 20, width: 900, height: 640 })
@@ -480,6 +481,7 @@ describe("the browser stand-in", () => {
       open: () => null,
       entry: "live.html",
       closeCurrent: () => {},
+      every: () => () => {},
       self: {
         name: "detached-boards-w1",
         opener: { closed: false, focus() {}, postMessage: (message) => sent.push(message) },
@@ -530,7 +532,7 @@ describe("the browser stand-in", () => {
   })
 
   test("the default message listener ignores another origin", async () => {
-    const port = createBrowserDetachedWindowPort()
+    const port = createBrowserDetachedWindowPort(browserWindowDependencies())
     const heard: unknown[] = []
     const stop = await port.onBoards((boards) => heard.push(boards))
     window.dispatchEvent(

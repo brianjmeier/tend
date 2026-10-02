@@ -34,45 +34,49 @@ type Popup = {
  * between windows travel as messages: the opener tells a popup its boards,
  * a popup asks its opener to carry a tab out.
  */
-export const createBrowserDetachedWindowPort = (
-  dependencies: {
-    readonly open: (url: string, name: string, features: string) => Popup | null
-    readonly entry: string
-    readonly closeCurrent: () => void
-    readonly every?: (tick: () => void) => () => void
-    readonly self?: {
-      readonly name: string
-      readonly opener: Popup | null
-      readonly onMessage: (listener: (data: unknown) => void) => () => void
-    }
-  } = {
-    open: (url, name, features) => window.open(url, name, features),
-    entry: window.location.pathname.split("/").pop() ?? "live.html",
-    closeCurrent: () => window.close(),
-    self: {
-      name: window.name,
-      opener: window.opener as Popup | null,
-      onMessage: (listener) => {
-        const handler = (event: MessageEvent) => {
-          if (event.origin === window.location.origin) listener(event.data)
-        }
-        window.addEventListener("message", handler)
-        return () => window.removeEventListener("message", handler)
-      },
+export type BrowserWindowDependencies = {
+  readonly open: (url: string, name: string, features: string) => Popup | null
+  readonly entry: string
+  readonly closeCurrent: () => void
+  /** Polls the popups' `closed` flags; answers how to stop. */
+  readonly every: (tick: () => void) => () => void
+  /** This window, when it can hear its opener; null where nothing listens. */
+  readonly self: {
+    readonly name: string
+    readonly opener: Popup | null
+    readonly onMessage: (listener: (data: unknown) => void) => () => void
+  } | null
+}
+
+/** The page's own window: the live harness's root binds these. */
+export const browserWindowDependencies = (): BrowserWindowDependencies => ({
+  open: (url, name, features) => window.open(url, name, features),
+  entry: window.location.pathname.split("/").pop() ?? "live.html",
+  closeCurrent: () => window.close(),
+  every: (tick) => {
+    const timer = setInterval(tick, 500)
+    return () => clearInterval(timer)
+  },
+  self: {
+    name: window.name,
+    opener: window.opener as Popup | null,
+    onMessage: (listener) => {
+      const handler = (event: MessageEvent) => {
+        if (event.origin === window.location.origin) listener(event.data)
+      }
+      window.addEventListener("message", handler)
+      return () => window.removeEventListener("message", handler)
     },
   },
-): DetachedWindowPort => {
+})
+
+export const createBrowserDetachedWindowPort = (dependencies: BrowserWindowDependencies): DetachedWindowPort => {
   const setTitle = async (title: string) => {
     document.title = title
   }
   const windows = new Map<string, Popup>()
   const closedListeners = new Set<(label: string) => void>()
-  const every =
-    dependencies.every ??
-    ((tick) => {
-      const timer = setInterval(tick, 500)
-      return () => clearInterval(timer)
-    })
+  const every = dependencies.every
   let stopPolling: (() => void) | undefined
   const poll = () => {
     for (const [label, popup] of windows) {
