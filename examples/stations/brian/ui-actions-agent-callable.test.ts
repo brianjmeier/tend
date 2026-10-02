@@ -18,10 +18,7 @@ type Reasons = Readonly<Record<string, string>>
 /** A name the view's source spells that is not a dispatch of that action. */
 const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	backlog: {},
-	prs: {
-		boardFlowchart: "named in the held-PR worker's brief; it is the worker's own board tool",
-		boardMermaid: "named in the held-PR worker's brief; it is the worker's own board tool",
-	},
+	prs: {},
 	workers: {
 		done: "a plate's work state on the page; done is a Worker's own report",
 		filesMoved: "named in the desk's notes; it is a Worker's own cue about its tree",
