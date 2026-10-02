@@ -26,6 +26,8 @@
  */
 
 import { useEffect, useRef, useState } from "react"
+import { useTimers } from "../../../kit/src/clock"
+import { useMintId } from "../platform/ids"
 
 import { Banner, Chip, cx, EmptyState, FOCUS_RING, Icon, Kbd, Link, PageHeader, Plate, Press, Segmented, StateDot, StationRefusal, StationSettings, type LifeState, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources, TendStation } from "../../../protocol/src/client"
@@ -513,6 +515,8 @@ export function SettingsPage({
   const [loadFailure, setLoadFailure] = useState<unknown | null>(null)
   /* The attempt the last send carried, so the banner's Retry sends it again. */
   const [lastSent, setLastSent] = useState<NewStationAttempt | null>(null)
+  const mint = useMintId()
+  const timers = useTimers()
   /** On disk first; a record the storage refused is not the page's to act on. */
   const persist = (next: ReturnType<typeof readNewStationRecord>): boolean => {
     if (!writeNewStationRecord(next, storage ?? (typeof window === "undefined" ? undefined : window.localStorage))) return false
@@ -541,7 +545,7 @@ export function SettingsPage({
       setLoadFailure(NEW_STATION_ABSOLUTE)
       return
     }
-    const attempt: NewStationAttempt = { requestId: newStationRequestId(), directory, at: new Date().toISOString() }
+    const attempt: NewStationAttempt = { requestId: newStationRequestId(mint), directory, at: new Date(timers.now()).toISOString() }
     const admission = beginNewStation(record, attempt)
     if (admission.kind === "at-capacity") {
       setLoadFailure(NEW_STATION_AT_CAPACITY(admission.unresolved))

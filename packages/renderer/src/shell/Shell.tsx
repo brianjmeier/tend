@@ -78,6 +78,7 @@ import {
 } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 import { useTimers } from "../../../kit/src/clock"
+import { useMintId } from "../platform/ids"
 import { Opening } from "./Opening"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
@@ -256,7 +257,6 @@ const withoutRequest = <R extends { readonly id: number }>(
   return rest
 }
 
-const nonce = (): string =>Math.random().toString(36).slice(2, 8)
 
 /** A link that leaves Tend: the shell's door out when one is installed,
  *  the browser's own window otherwise (the harness). */
@@ -505,8 +505,9 @@ export function Shell({
   /* The phone mirrors every step into the browser's history, so the
      hardware back lands where ‹ would: a visit pushes, a pop walks back. */
   const pushed = useRef(0)
+  const mint = useMintId()
   /* This shell's own entries: one from before its life reads as index 0. */
-  const stamp = useRef(nonce())
+  const [stamp] = useState(mint)
   const leaveHome = useCallback(() => {
     setAtHome(false)
     setSidebarOpen(false)
@@ -536,7 +537,7 @@ export function Shell({
       leaveHome()
       if (phone && typeof window !== "undefined") {
         pushed.current += 1
-        window.history.pushState({ tend: pushed.current, shell: stamp.current }, "")
+        window.history.pushState({ tend: pushed.current, shell: stamp }, "")
       }
     },
     [writeTree, focusTab, leaveHome, phone, atHome],
@@ -764,7 +765,7 @@ export function Shell({
         toast("One pane on this screen")
         return
       }
-      const fresh = emptyTab(nonce())
+      const fresh = emptyTab(mint())
       const next = splitTileWith(standing, path, edge, fresh, paneSize(path))
       if (next === null) {
         toast("Too narrow to split")
@@ -980,7 +981,7 @@ export function Shell({
     const onPop = (event: PopStateEvent) => {
       /* The entry's index says which way the browser went (codex #7). */
       const state = event.state as { readonly tend?: unknown; readonly shell?: unknown } | null
-      const to = state?.shell === stamp.current && typeof state.tend === "number" ? state.tend : 0
+      const to = state?.shell === stamp && typeof state.tend === "number" ? state.tend : 0
       const delta = to - pushed.current
       pushed.current = to
       for (let step = 0; step < Math.abs(delta); step += 1) walkRef.current(delta < 0 ? -1 : 1)
@@ -993,7 +994,7 @@ export function Shell({
   const homeSaved = preferences.workspace?.home !== undefined
   const goHome = () => {
     const saved = preferences.workspace?.home
-    const next: WorkspaceTree = saved === undefined ? { kind: "tile", tabs: [emptyTab(nonce())], active: emptyTab(nonce()) } : saved
+    const next: WorkspaceTree = saved === undefined ? { kind: "tile", tabs: [emptyTab(mint())], active: emptyTab(mint()) } : saved
     const tree = next.kind === "tile" && next.tabs.length === 1 && next.tabs[0] !== next.active ? { ...next, active: next.tabs[0]! } : next
     writeTree(tree)
     focusTab(firstActive(tree))

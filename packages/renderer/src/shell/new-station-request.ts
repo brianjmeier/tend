@@ -96,5 +96,6 @@ export const beginNewStation = (
 /** The daemon answered: the destination stands, so every attempt is over. */
 export const settleNewStation = (): NewStationRecord => EMPTY_NEW_STATION_RECORD
 
-/** One `stations.load` request id (the daemon's `^[A-Za-z0-9_-]+$`). */
-export const newStationRequestId = (): string => `new-station-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+/** One `stations.load` request id (the daemon's `^[A-Za-z0-9_-]+$`),
+ *  from the renderer's id source. */
+export const newStationRequestId = (mint: () => string): string => `new-station-${mint()}`
