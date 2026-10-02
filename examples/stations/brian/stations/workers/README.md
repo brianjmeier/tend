@@ -585,5 +585,7 @@ page's Delete and Clear all delete it with the record, local work included.
 
 Workers keep at most one spare clone total in the isolated workspace root,
 shared across all repository and branch requests. It is replenished after a
-worker claims it. Shared workspaces do not maintain a second spare pool.
+worker claims it. A claim takes the spare as it stands; the claimed checkout
+fetches its branch in the background and fast-forwards only while the Worker
+has changed nothing. Shared workspaces do not maintain a second spare pool.
 The PR station disables spare cloning entirely.

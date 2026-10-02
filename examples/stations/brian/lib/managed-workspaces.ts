@@ -183,7 +183,7 @@ export const createManagedWorkspaces = ({
 
 		const claimed = await claimSpare(owned, expected, destination, spareBranch);
 		const prepared =
-			claimed ??
+			claimed?.prepared ??
 			(await withTemporary(owned, slot, async (temporary) => {
 				await cloneInto(owned, temporary, repository.origin, branch);
 				return publishCheckout(owned, temporary, destination, expected);
@@ -191,7 +191,7 @@ export const createManagedWorkspaces = ({
 		/* Whoever paid — the spare or this clone — the next prepare should not
 		   have to. The spare branch is what stands back up, so a one-off branch
 		   never leaves an orphaned spare behind. */
-		if (input.warmSpare !== false) warmSpare(owned, input.repository, repository.origin, spareBranch);
+		if (input.warmSpare !== false) void warmSpare(owned, input.repository, repository.origin, spareBranch);
 		return prepared;
 	};
 
@@ -252,7 +252,7 @@ export const createManagedWorkspaces = ({
 		warm: async (name) => {
 			const repository = repositories[name];
 			if (repository === undefined) throw new Error("The managed workspace repository is invalid.");
-			warmSpare(await ownedRoot(), name, repository.origin, repository.defaultBranch);
+			void warmSpare(await ownedRoot(), name, repository.origin, repository.defaultBranch);
 		},
 		list: async () => {
 			const owned = await ownedRoot();
