@@ -237,7 +237,7 @@ export const heldReplyLane: Lane = {
 export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, nudgeLane, heldReplyLane, cleanupLane]
 
 const NOT_REVIEWED_HEAD = ""
-const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, ...(report.land ? {} : { heldFor: report.heldFor }) })
+const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, heldFor: report.heldFor })
 
 // The review's own landing judgment decides, on either route: a hold stands as a draft, a land goes where its route hears it.
 const settleReview = async (route: ReviewRoute, pr: PullRequest, report: Review, session: Session, io: Io): Promise<Outcome> => {
@@ -255,7 +255,7 @@ export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneN
   const session = { ...filed.session, running: false }
   const keepDraft = pr.memory.draft !== null
   switch (report.kind) {
-    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", acted: true, landing: { land: true, why: report.why }, keepDraft }
+    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", acted: true, landing: { land: true, why: report.why, heldFor: [] }, keepDraft }
     case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
     case "question": return { kind: "question", session, question: report.question, options: report.options }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, keepDraft: filed.lane === "fix" && keepDraft }

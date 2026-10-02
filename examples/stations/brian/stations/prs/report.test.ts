@@ -74,7 +74,7 @@ describe("a worker's report", () => {
 		expect(() => reportOf({ ...held, heldFor: [] })).toThrow("needs `heldFor`");
 		expect(reportOf({ ...held, heldFor: ["evidence-thin", "evidence-thin"] })).toMatchObject({ land: false, heldFor: ["evidence-thin"] });
 		expect(reportOf({ ...held, land: true, heldFor: ["first-time"] })).toMatchObject({ land: true, heldFor: [] });
-		expect(reportInput.heldFor.items.enum).toEqual(["reaches-someone", "bigger-than-ask", "disagree", "evidence-thin", "first-time", "question-open"]);
+		expect(reportInput.heldFor.items.enum).toEqual(["reaches-someone", "bigger-than-ask", "disagree", "evidence-thin", "ci-pending", "first-time", "question-open"]);
 	});
 
 	test("a question carries up to three choices, each a label and what picking it does; a fourth, or a choice without its label, is refused", () => {

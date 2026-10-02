@@ -7,19 +7,21 @@ export const LANDING_JUDGMENT = [
   "- It reaches someone. It posts where a person is notified or blocked, or it cannot be undone.",
   "- It is bigger than the ask. The change touches ground the ticket or the request did not name — a migration, auth, money, shared config — or grew past what was asked.",
   "- You disagree. You are acting on a reviewer's comment, a spec or a ticket you think is wrong, or you had to choose between two readings.",
-  "- The evidence is thin. Tests do not cover what you changed, CI has not spoken, or you could not verify it.",
+  "- The evidence is thin. Tests do not cover what you changed, or you could not verify it.",
+  "- CI has not finished. Checks are still running at the head you worked on, so their verdict is not in yet.",
   "- It is the first time. You have not seen this kind of change land on this repo or ticket before.",
   "- A question is open. Anything you would otherwise file as `unclear` or `question`.",
   "",
   "Either way, file the report with `land` and a one-sentence `why`. The reason is read a week later by the loop that tunes these criteria, so make it the specific fact, not the category: not \"risky\" but \"touches the deadline migration\"; not \"small\" but \"one-line version bump, tests green\".",
 ].join("\n")
 
-/** The six reasons to hold above, by the name a report files them under, each as a person reads it on the desk. */
+/** The seven reasons to hold above, by the name a report files them under, each as a person reads it on the desk. */
 export const HELD_FOR = {
   "reaches-someone": "it reaches someone",
   "bigger-than-ask": "it is bigger than the ask",
   "disagree": "it disagrees with the ask",
   "evidence-thin": "the evidence is thin",
+  "ci-pending": "CI has not finished at this head",
   "first-time": "it is the first time",
   "question-open": "a question is open",
 } as const

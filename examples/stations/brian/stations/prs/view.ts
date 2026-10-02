@@ -17,7 +17,7 @@ export type Gate = { id: GateId; tone: Tone; facts: string[] }
 /** The gates' names as the row, the desk and ⌘K print them: the fourth is Merge — GitHub's word for the queue and auto merge (PR lane density, 2026-09-14). */
 export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: "Review", rebase: "Rebase", land: "Merge" }
 
-/** Work a worker held for Brian, as the desk lays it out: the side that held it, the conversation whose board explains it, the worker's reason and the criteria it named, the head the explanation is stamped with, and whether the hold only waits — `evidence-thin` alone, CI not yet spoken. */
+/** Work a worker held for Brian, as the desk lays it out: the side that held it, the conversation whose board explains it, the worker's reason and the criteria it named, the head the explanation is stamped with, and whether the hold only waits — `ci-pending` alone. */
 export type Held = { side: "review" | "fix"; conversation: string | null; why: string; heldFor: HeldFor[]; explains: Head; isOnlyWaiting: boolean }
 
 export type Row = {
@@ -295,13 +295,13 @@ const LATER: Later[] = [
 
 const HOUR_MS = 3_600_000
 
-const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "evidence-thin")
+const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "ci-pending")
 const conversationOf = (session: Session | undefined): string | null => (session === undefined || session.offBoard === true ? null : session.id)
 const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
   const { draft, landing, sessions } = pr.memory
   if (draft !== null) return { side: "review", conversation: conversationOf(sessions[lane]), why: draft.why, heldFor: draft.heldFor, explains: draft.head, isOnlyWaiting: isOnlyWaiting(draft.heldFor) }
   if (landing === null || !isFixHeld(pr, me)) return null
-  const heldFor = (landing.heldFor ?? []) as HeldFor[]
+  const heldFor = landing.heldFor as HeldFor[]
   return { side: "fix", conversation: conversationOf(sessions.fix), why: landing.why, heldFor, explains: landing.stamp, isOnlyWaiting: isOnlyWaiting(heldFor) }
 }
 

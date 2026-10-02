@@ -106,8 +106,9 @@ still different questions asked at different moments.
   request.`); a Backlog write (`comment` · `create` · `split` · `update`)
   carries `hold: <why>` and waits as the ticket's one proposal. The row says
   `<state> · held: <why>` — the worker's reason, in its words. The judgment
-  names six holds: it reaches someone · bigger than the ask · you disagree ·
-  the evidence is thin · the first time · a question is open.
+  names seven holds: it reaches someone · bigger than the ask · you disagree ·
+  the evidence is thin · CI has not finished · the first time · a question is
+  open.
 - **Ledger** — the append-only record of every landing and hold
   (`lib/ledger.ts`): `{at, station, lane, subject: {id, url, title}, stamp,
   land, why, session}`, one JSON line per record in

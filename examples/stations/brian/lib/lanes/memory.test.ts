@@ -74,7 +74,7 @@ describe("today's file", () => {
   test("reads back as written — sessions and stamps per lane, the worker's word on landing, the rest", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "started", session: session("fixer", true), stamp: "h1" }, "fix")
-    memory = remember(memory, { kind: "handled", session: session("fixer"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration" } }, "fix")
+    memory = remember(memory, { kind: "handled", session: session("fixer"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] } }, "fix")
     memory = presses.mute(memory, "h1")
     const text = encodeState(4, new Map([[7, memory]]), { fixing: "on", reviewing: "off" })
     const { memories, switches } = decodeState<null, "fixing" | "reviewing", number, Lane>(text, SPEC)
@@ -162,14 +162,14 @@ describe("how a memory moves", () => {
     expect(memory).toMatchObject({ question: "keep both columns?", failedAt: "h1", sessions: { fix: { id: "s", running: false } } })
   })
 
-  test("a question's choices stand with it through a quit, go with it when it is answered, and a file from before choices were kept reads as none", () => {
+  test("a question's choices stand with it through a quit, go with it when it is answered, and a file from before choices or criteria were kept reads as none of either", () => {
     const options = [{ label: "Keep both", consequence: "Two columns until the backfill." }]
     let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: "keep both columns?", options }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ question: "keep both columns?", options })
     expect(presses.answer(memory, "Keep both")).toMatchObject({ question: null, options: [] })
-    const text = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: "keep both columns?" } } })
-    expect(decodeState<null, "fixing", number, Lane>(text, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)).toMatchObject({ question: "keep both columns?", options: [] })
+    const text = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: "keep both columns?", landing: { by: "fix", stamp: "h1", land: false, why: "touches the migration" } } } })
+    expect(decodeState<null, "fixing", number, Lane>(text, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)).toMatchObject({ question: "keep both columns?", options: [], landing: { land: false, why: "touches the migration", heldFor: [] } })
   })
 
   test("a report's outcome marks its session as having had its say, a start clears the mark, and a retirement carries no session to mark", () => {
@@ -188,12 +188,12 @@ describe("how a memory moves", () => {
 
   test("the worker's word on landing stands under its lane and stamp — a landing at the next stamp replaces it, another lane's report that says nothing leaves it, the same lane's newer word at that stamp supersedes it, a handing back and a retirement forget it", () => {
     let memory: Memory<null, Lane> = emptyMemory()
-    memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration" } }, "fix")
-    expect(memory.landing).toEqual({ by: "fix", stamp: "h1", land: false, why: "touches the deadline migration" })
+    memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] } }, "fix")
+    expect(memory.landing).toEqual({ by: "fix", stamp: "h1", land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] })
     memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
     expect(memory.landing).toMatchObject({ land: false })
-    memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix", acted: true, landing: { land: true, why: "one-line version bump, tests green" } }, "fix")
-    expect(memory.landing).toEqual({ by: "fix", stamp: "h2", land: true, why: "one-line version bump, tests green" })
+    memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix", acted: true, landing: { land: true, why: "one-line version bump, tests green", heldFor: [] } }, "fix")
+    expect(memory.landing).toEqual({ by: "fix", stamp: "h2", land: true, why: "one-line version bump, tests green", heldFor: [] })
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "review" }, "review")
     expect(memory.landing).toMatchObject({ by: "fix", stamp: "h2" })
     expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix" }, "fix").landing).toBeNull()
@@ -203,13 +203,13 @@ describe("how a memory moves", () => {
   })
 
   test("a held draft carries the worker's reason beside it", () => {
-    const memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", landing: { land: false, why: "it requests changes from a reviewer I have not seen land before" } }, "review")
+    const memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", landing: { land: false, why: "it requests changes from a reviewer I have not seen land before", heldFor: ["first-time"] } }, "review")
     expect(memory).toMatchObject({ draft: "the review", landing: { by: "review", stamp: "h1", land: false } })
   })
 
   test("a handling that says keepDraft leaves the draft standing — another lane's push is no answer to the held review, and its word stands too; one without takes both with it", () => {
-    let memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", landing: { land: false, why: "why" } }, "review")
-    memory = remember(memory, { kind: "handled", session: session("a"), stamp: "h2", by: "fix", acted: true, landing: { land: true, why: "pushed" }, keepDraft: true }, "fix")
+    let memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", landing: { land: false, why: "why", heldFor: ["first-time"] } }, "review")
+    memory = remember(memory, { kind: "handled", session: session("a"), stamp: "h2", by: "fix", acted: true, landing: { land: true, why: "pushed", heldFor: [] }, keepDraft: true }, "fix")
     expect(memory).toMatchObject({ draft: "the review", handled: { fix: "h2" }, landing: { by: "review", land: false } })
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "review" }, "review")
     expect(memory).toMatchObject({ draft: null })

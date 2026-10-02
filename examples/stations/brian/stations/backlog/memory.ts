@@ -1,6 +1,6 @@
 // memory.ts — what only Tend knows about a ticket: a session per lane, whether it is specced, a proposal waiting for Post, the worker's word on landing, a mute, a press. Imports sources/contract, lib/lanes.
 
-import { emptyMemory, NO_WORD, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
+import { emptyMemory, NO_WORD, type Landing, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import type { Stacked } from "./stacks"
 
@@ -47,7 +47,8 @@ export type Switches = LaneSwitches<SwitchName>
 export type Ref = { kind: "ticket"; id: string; url?: string }
 
 /** A proposal as an older file spelled it, before the worker said why it held: held, with no reason kept. */
-const proposalOf = (draft: unknown): Proposal => ({ ...NO_WORD, ...(draft as Proposal) })
+const UNSAID: Pick<Landing, "land" | "why"> = { land: NO_WORD.land, why: NO_WORD.why }
+const proposalOf = (draft: unknown): Proposal => ({ ...UNSAID, ...(draft as Proposal) })
 
 /** Version 3 is the two-stop rail: a version 2 file's `ask` and `auto` switches read as `on`, its `wants` is dropped with Go, and a proposal of its reads as held with no reason. Version 2 remembers the refs a builder left on a ticket (its pull request); a version 1 file's tickets read back with none. */
 export const STATE = { name: "backlog.json", version: 3, keyOf: String, draftOf: proposalOf }

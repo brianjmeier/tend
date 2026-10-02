@@ -92,7 +92,7 @@ export type Thread = {
 };
 
 /** The landing criteria a hold names, as the judgment spells them. */
-export type HeldFor = "reaches-someone" | "bigger-than-ask" | "disagree" | "evidence-thin" | "first-time" | "question-open";
+export type HeldFor = "reaches-someone" | "bigger-than-ask" | "disagree" | "evidence-thin" | "ci-pending" | "first-time" | "question-open";
 
 export type FixState = "running" | "queued" | "failed" | "question" | "stopped" | "unanswered";
 

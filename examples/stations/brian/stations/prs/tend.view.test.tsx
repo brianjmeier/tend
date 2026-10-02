@@ -823,6 +823,8 @@ const heldDeskOf = (drawn: PrsDraw, staged: string, refuse: string | null = null
 };
 
 const reviewer = { id: lane.id, state: "resting", role: "review" } as const;
+/** The rail's lines on why the work was held: the criteria once, then the worker's words. */
+const whyOf = (rail: HTMLElement): string[] => [...rail.querySelectorAll("[data-why]")].map((line) => line.textContent ?? "");
 const heldReview = (draft: NonNullable<WorldPull["remembered"]>["draft"], over: Partial<WorldPull> = {}): PrsDraw =>
 	drawOf({ now: NOW, repository: "acme/held", prs: [{ number: 3676, author: "reviewer-alpha", ...over, remembered: { session: reviewer, draft } }] });
 
@@ -831,7 +833,7 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 		const { view, rail, choice } = heldDeskOf(heldReview({ event: "REQUEST_CHANGES", findings: 2, heldFor: ["disagree", "first-time"], why: "the finding contradicts the approved plan" }), "3676");
 		expect(within(rail()).getByText("Your call · review held")).toBeDefined();
 		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Post this review, or discard it?");
-		expect(rail().querySelector("[data-why]")?.textContent).toBe("The reviewer held it because it disagrees with the ask and it is the first time: the finding contradicts the approved plan");
+		expect(whyOf(rail())).toEqual(["The reviewer held it because it disagrees with the ask and it is the first time.", "In its words: the finding contradicts the approved plan"]);
 		expect(choice(/Post the review/).textContent).toContain("Posts request changes at 3676dea on GitHub, as drafted.");
 		expect(choice(/Discard the draft/).textContent).toContain("Nothing is posted; the draft is gone.");
 		expect(within(rail()).queryByRole("radio", { name: /Leave it held/ })).toBeNull();
@@ -842,6 +844,7 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 		expect(view.container.querySelector("[data-board]")?.getAttribute("data-board")).toBe(lane.id);
 		expect(view.container.querySelector("[data-board]")?.getAttribute("data-board-id")).toBe("pr");
 		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
+		expect(view.container.querySelector("[data-held-below]")).toBeNull();
 	});
 
 	test("one click starts a five-second countdown with Undo and dispatches nothing; Undo lets it go, and nothing is posted however long the clock runs", async () => {
@@ -872,8 +875,8 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 		expect(calls()).toEqual([{ action: "discard", input: { pr: 3676 } }]);
 	});
 
-	test("a hold that only waits on the evidence reads `Nothing needed · you can step in`, with leaving it held chosen and nothing dispatched", async () => {
-		const { rail, choice, calls } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["evidence-thin"], why: "19 checks still running at filing" }), "3676");
+	test("a hold that only waits on CI reads `Nothing needed · you can step in`, with leaving it held chosen and nothing dispatched", async () => {
+		const { rail, choice, calls } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["ci-pending"], why: "19 checks still running at filing" }), "3676");
 		expect(within(rail()).getByText("Nothing needed · you can step in")).toBeDefined();
 		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Leave the review held, or post it now?");
 		expect(choice(/Leave it held/).getAttribute("aria-checked")).toBe("true");
@@ -882,6 +885,23 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 		fireEvent.click(choice(/Leave it held/));
 		await Promise.resolve();
 		expect(rail().querySelector("[data-undo]")).toBeNull();
+		expect(calls()).toEqual([]);
+	});
+
+	test("a hold on thin evidence alone is a call, not a wait: no Leave it held, nothing chosen", () => {
+		const { rail } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["evidence-thin"], why: "no test covers the retry path" }), "3676");
+		expect(within(rail()).getByText("Your call · review held")).toBeDefined();
+		expect(within(rail()).queryByRole("radio", { name: /Leave it held/ })).toBeNull();
+		expect(within(rail()).getAllByRole("radio").map((radio) => radio.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+	});
+
+	test("leaving the desk mid-countdown lets the act go unrun", async () => {
+		const { view, choice, advance, calls } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["reaches-someone"], why: "the approval unblocks a deploy" }), "3676");
+		fireEvent.click(choice(/Post the review/));
+		advance(2_000);
+		view.unmount();
+		advance(60_000);
+		await Promise.resolve();
 		expect(calls()).toEqual([]);
 	});
 
@@ -908,7 +928,7 @@ describe("a held self-review and a held fix take the same rail", () => {
 		const { rail, choice, advance, calls } = heldDeskOf(selfReview, "3470");
 		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Send this review to the worker, or discard it?");
 		expect(within(rail()).queryByRole("radio", { name: /Post/ })).toBeNull();
-		expect(rail().querySelector("[data-why]")?.textContent).toBe("The self-reviewer held it because a question is open: unclear whether the cache is meant to be shared");
+		expect(whyOf(rail())).toEqual(["The self-reviewer held it because a question is open.", "In its words: unclear whether the cache is meant to be shared"]);
 		fireEvent.click(choice(/Send to the worker/));
 		advance(5_000);
 		await waitFor(() => expect(calls()).toEqual([{ action: "send-review", input: { pr: 3470 } }]));
@@ -926,8 +946,11 @@ describe("a held self-review and a held fix take the same rail", () => {
 		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("needs you");
 		expect(within(rail()).getByText("Your call · fix held")).toBeDefined();
 		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Push this fix?");
-		expect(rail().querySelector("[data-why]")?.textContent).toBe("The fixer held it because it is bigger than the ask: touches the deadline migration");
+		expect(whyOf(rail())).toEqual(["The fixer held it because it is bigger than the ask.", "In its words: touches the deadline migration"]);
 		expect(choice(/Push the fix/).textContent).toContain("The fixer pushes its commits to brian/the-3260.");
+		const below = view.container.querySelector("[data-held-below]") as HTMLElement;
+		expect(below.querySelector('[data-gate="ci"]')?.getAttribute("data-tone")).toBe("bad");
+		expect(within(below).getByRole("switch", { name: "Auto merge" })).toBeDefined();
 		fireEvent.click(choice(/Push the fix/));
 		expect((rail().querySelector("[data-undo]") as HTMLElement).textContent).toContain("Pushing the fix in 5s");
 		expect(calls()).toEqual([]);

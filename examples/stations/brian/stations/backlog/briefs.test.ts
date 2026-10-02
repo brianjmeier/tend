@@ -24,10 +24,10 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
 })
 const subject = (given: Partial<Ticket> & { id: string }, mode: Mode, instruction: string | null = null): Subject => ({ ticket: ticket(given), memory: { ...EMPTY_MEMORY, mode, instruction } })
 
-const HOLDS = ["It reaches someone.", "It is bigger than the ask.", "You disagree.", "The evidence is thin.", "It is the first time.", "A question is open."]
+const HOLDS = ["It reaches someone.", "It is bigger than the ask.", "You disagree.", "The evidence is thin.", "CI has not finished.", "It is the first time.", "A question is open."]
 
 describe("the landing judgment", () => {
-  test("lands by default, names the six holds, asks for shared memory first, and wants the specific fact as the why", () => {
+  test("lands by default, names the seven holds, asks for shared memory first, and wants the specific fact as the why", () => {
     expect(LANDING_JUDGMENT).toContain("Land by default. Hold when any of these is true, and name which:")
     for (const hold of HOLDS) expect(LANDING_JUDGMENT).toContain(`- ${hold}`)
     expect(LANDING_JUDGMENT).toContain("recall shared memory for this repo, this ticket and — on a review — this reviewer, if shared memory is available")

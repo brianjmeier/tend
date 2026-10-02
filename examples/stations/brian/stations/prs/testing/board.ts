@@ -92,7 +92,7 @@ const FIRST_TIME: HeldFor[] = ["first-time"]
 
 /** The worker's word as the world remembers it: given outright at this head, else the draft's own hold, else none. */
 const landingOf = (remembered: Remembered, head: string): Memory["landing"] => {
-  if (remembered.landing !== undefined) return { ...remembered.landing, stamp: head }
+  if (remembered.landing !== undefined) return { ...remembered.landing, heldFor: remembered.landing.heldFor ?? [], stamp: head }
   if (remembered.draft === undefined) return null
   return { by: "review", stamp: remembered.draft.head ?? head, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES, heldFor: remembered.draft.heldFor ?? FIRST_TIME }
 }

@@ -63,9 +63,9 @@ const HELD_FOR_YOUR_EYES = "held for your eyes"
 
 /** The worker's word as the world remembers it: given outright at this stamp, else the draft's own hold, else none. */
 const landingOf = (remembered: Remembered, stamp: string): Memory["landing"] => {
-  if (remembered.landing !== undefined) return { ...remembered.landing, stamp }
+  if (remembered.landing !== undefined) return { heldFor: [], ...remembered.landing, stamp }
   if (remembered.draft === undefined) return null
-  return { by: "spec", stamp, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES }
+  return { by: "spec", stamp, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES, heldFor: [] }
 }
 
 /** The stamp the spec lane handled the ticket at: through the posted spec's comment where one is on the ticket, else today's text — or a stale one, for a ticket changed since a spec it does not show. */

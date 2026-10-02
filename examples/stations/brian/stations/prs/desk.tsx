@@ -219,6 +219,7 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards }: 
 					Conversation={Conversation}
 					Boards={Boards}
 					header={<HeldHeader row={row} />}
+					below={row.isMine && row.held?.side === "fix" ? <Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /> : null}
 				/>
 			) : (
 			<div className="min-h-0 flex-1 overflow-y-auto">

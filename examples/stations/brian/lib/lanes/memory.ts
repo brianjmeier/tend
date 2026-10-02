@@ -16,8 +16,8 @@ export type Ref = { kind: string; id: string; url?: string }
 /** The rail: nothing starts by itself · the lane starts on its own, and its worker decides whether the work lands or holds. A press is `on` for that one subject. */
 export type Mode = "off" | "on"
 
-/** The agent's word on its finished work: whether it landed or held for a person's eyes, and the one specific sentence why. `verdict`: the judgment the work carries where the lane's work is one — a review's APPROVE or REQUEST_CHANGES — so the row says what landed, not only that it did. `heldFor`: the landing criteria a hold named, where the lane's report names them. */
-export type Landing = { land: boolean; why: string; verdict?: string; heldFor?: readonly string[] }
+/** The agent's word on its finished work: whether it landed or held for a person's eyes, and the one specific sentence why. `verdict`: the judgment the work carries where the lane's work is one — a review's APPROVE or REQUEST_CHANGES — so the row says what landed, not only that it did. `heldFor`: the landing criteria a hold named — empty when it landed, or where the lane's report names none. */
+export type Landing = { land: boolean; why: string; verdict?: string; heldFor: readonly string[] }
 /** A landing as the memory keeps it: which lane's worker said it and at which stamp. A landed word stays on the row until the next stamp; a held one until Push, Post or Open. */
 export type Landed<L extends string = string> = Landing & { by: L; stamp: Stamp }
 
@@ -208,7 +208,7 @@ export const isHandledBy = <D, L extends string>(memory: Memory<D, L>, stamp: St
 /** The lane's work stands, whatever the stamp: specced is specced until undone. */
 export const isHandledFor = <D, L extends string>(memory: Memory<D, L>, lane: L) => memory.handled[lane] !== undefined
 /** The worker's word as the row reads it; a memory from before words were kept says nothing. */
-export const NO_WORD: Landing = { land: false, why: "" }
+export const NO_WORD: Landing = { land: false, why: "", heldFor: [] }
 export const wordOf = <D, L extends string>(memory: Memory<D, L>): Landing => memory.landing ?? NO_WORD
 /** The row's held clause: the state word, and the reason after it where the worker gave one — `Fix ready · held: touches the deadline migration`; a word from before reasons were kept is the state word alone. */
 export const heldWordOf = (word: string, landing: Pick<Landing, "why">): string => (landing.why === NO_WORD.why ? word : `${word} · held: ${landing.why}`)
@@ -255,10 +255,14 @@ const refusalIn = (raw: unknown): Refusal | null => {
 }
 
 /** Only the fields a memory has today: what an older file kept beside them — a watch, a waiting proposal, the moment a report was read (`reportedAt`, which only the Inbox row read) — is gone with the feature. */
+/** A landing as an older file kept it, before holds named their criteria: none named. */
+const landingIn = (raw: unknown): Landed<string> | null =>
+  typeof raw === "object" && raw !== null ? { heldFor: [], ...(raw as Omit<Landed<string>, "heldFor">) } : null
+
 const known = <D, L extends string>(raw: Record<string, unknown>): Memory<D, L> => {
   const empty = emptyMemory<D, L>()
   const failedCount = typeof raw.failedCount === "number" ? raw.failedCount : failuresOfOneRetryFile(raw)
-  return { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)), failedCount, refusal: refusalIn(raw.refusal) }
+  return { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)), failedCount, refusal: refusalIn(raw.refusal), landing: landingIn(raw.landing) as Landed<L> | null }
 }
 
 // A session no lane claims was the lane that handled or was pressed for it, else the first legacy lane's; a stamp no lane claims was every lane's — a handler no memory names was every lane's.

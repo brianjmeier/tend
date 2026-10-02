@@ -87,9 +87,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   moved head), and a second hold's comment says it read the new commits;
   no brief carries a name — it says "a person", and Brian's
   words ride at the end as `@<settings.me> says:`. A hold also names
-  `heldFor` — which of the judgment's six reasons it is for, by the names in
+  `heldFor` — which of the judgment's seven reasons it is for, by the names in
   `HELD_FOR` (`reaches-someone` · `bigger-than-ask` · `disagree` ·
-  `evidence-thin` · `first-time` · `question-open`) — and is drawn before it is
+  `evidence-thin` · `ci-pending` · `first-time` · `question-open`) — and is drawn before it is
   filed (`HELD_EXPLANATION`): four sections on the worker's own board `pr`,
   each in a grouping box with a caption — where it sits (stamped `at <head>`),
   what changed, the comparison, why it did not land — in native shapes and
@@ -336,7 +336,7 @@ and — where the head moved past the head the explanation is stamped with —
 `Explains <old>, head is now <new>`. Each choice acts on one click; one that
 is hard to reverse (Post, Discard, Send to the worker, Push, a question's
 option) counts five seconds down with Undo before its action is dispatched
-(`undo.ts`, on injected timers). A hold for `evidence-thin` alone only waits:
+(`undo.ts`, on injected timers). A hold for `ci-pending` alone only waits:
 `Nothing needed · you can step in`, with Leave it held chosen — nothing
 posts by itself, the landing rules are unchanged.
 

@@ -142,8 +142,9 @@ describe("the brief spells the report action's exact shape", () => {
 	test("a held review's `heldFor` and a question's `options` are spelled where the kind is, with every criterion's name", () => {
 		expect(() => reportOf({ kind: "reviewed", ...FILLED, land: false, heldFor: undefined } as Parameters<typeof reportOf>[0])).toThrow("needs `heldFor`");
 		for (const brief of [fix, review]) {
-			expect(brief).toContain("`heldFor` names which reasons to hold apply, one or more of: `reaches-someone`, `bigger-than-ask`, `disagree`, `evidence-thin`, `first-time`, `question-open`");
+			expect(brief).toContain("`heldFor` names which reasons to hold apply, one or more of: `reaches-someone`, `bigger-than-ask`, `disagree`, `evidence-thin`, `ci-pending`, `first-time`, `question-open`");
 			expect(brief).toContain("`options`: at most 3, each a short `label` and its `consequence`");
+			expect(brief).toContain("- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question.");
 		}
 		expect(lineFor(review, "reviewed")).toContain("with `land: false`, `heldFor` too");
 	});
@@ -156,8 +157,8 @@ describe("the brief spells the report action's exact shape", () => {
 	});
 });
 
-describe("a hold is drawn before it is filed", () => {
-	const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "APPROVE", findings: [], land: false, heldFor: ["evidence-thin"], why: "CI running" };
+describe("a hold or a question is drawn before it is filed", () => {
+	const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "APPROVE", findings: [], land: false, heldFor: ["ci-pending"], why: "CI running" };
 
 	test("every lane that can hold tells its worker to draw why on its own conversation's board `pr` — and a stack rebase, which only pushes, does not", () => {
 		const briefs = [
@@ -173,7 +174,8 @@ describe("a hold is drawn before it is filed", () => {
 	});
 
 	test("the drawing is four grouped sections in native shapes, stamped with the head it explains, beside the live checks widget it leaves alone", () => {
-		expect(HELD_EXPLANATION).toContain("board `pr`");
+		expect(HELD_EXPLANATION).toContain("When you hold or ask a question, draw it on your own conversation's board `pr`");
+		expect(HELD_EXPLANATION).toContain("for a question, What you are asking — the choices side by side and what each leads to");
 		expect(HELD_EXPLANATION.match(/^\d\. /gm)).toEqual(["1. ", "2. ", "3. ", "4. "]);
 		for (const section of ["Where it sits", "What changed", "The comparison", "Why it did not land"]) expect(HELD_EXPLANATION).toContain(section);
 		expect(HELD_EXPLANATION).toContain("grouping box");

@@ -31,11 +31,11 @@ export type Decision = {
 
 const listed = (words: readonly string[]): string => (words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
 
-/** `The reviewer held it because the evidence is thin: 19 checks still running at filing` — the criteria in words, then the worker's own fact. */
-const heldSentence = (who: string, held: Held): string => {
+/** `The reviewer held it because CI has not finished at this head.` then `In its words: 19 checks still running at filing` — the criteria said once, the worker's own fact on its own line. */
+const heldLines = (who: string, held: Held): string[] => {
 	const reasons = listed(held.heldFor.map((criterion: HeldFor) => HELD_FOR[criterion]));
-	const clause = reasons === "" ? `${who} held it` : `${who} held it because ${reasons}`;
-	return held.why === "" ? `${clause}.` : `${clause}: ${held.why}`;
+	const criteria = reasons === "" ? `${who} held it.` : `${who} held it because ${reasons}.`;
+	return held.why === "" ? [criteria] : [criteria, `In its words: ${held.why}`];
 };
 
 const workerOf = (row: Row, held: Held): string => {
@@ -94,7 +94,7 @@ export const decisionOf = (row: Row): Decision | null => {
 		isOnlyWaiting: held.isOnlyWaiting,
 		eyebrow: held.isOnlyWaiting ? WAITING : `Your call · ${held.side} held`,
 		question: QUESTION_OF[held.side](row, held.isOnlyWaiting),
-		context: [heldSentence(workerOf(row, held), held)],
+		context: heldLines(workerOf(row, held), held),
 		stale: staleOf(row, held),
 		choices: held.side === "review" && draft !== null ? reviewChoices(row, draft, held.isOnlyWaiting) : fixChoices(row, held.isOnlyWaiting),
 		conversation: held.conversation,
@@ -206,8 +206,8 @@ function BoardColumn({ conversation, Boards }: { readonly conversation: string |
 	return <Boards address={{ session: conversation }} boardId={PR_BOARD} />;
 }
 
-/** The held desk: the board beside the rail, the conversation under the rail. `conversation` is the asking session where it is on the board. */
-export function HeldDesk({ row, decision, controls, conversation, Conversation, Boards, header }: {
+/** The held desk: the board beside the rail, what stands below the call (the gates of a held fix on his own PR), the conversation under the rail. `conversation` is the asking session where it is on the board. */
+export function HeldDesk({ row, decision, controls, conversation, Conversation, Boards, header, below }: {
 	readonly row: Row;
 	readonly decision: Decision;
 	readonly controls: Controls;
@@ -215,6 +215,7 @@ export function HeldDesk({ row, decision, controls, conversation, Conversation, 
 	readonly Conversation: DeskProps["Conversation"];
 	readonly Boards: DeskProps["Boards"];
 	readonly header: ReactNode;
+	readonly below: ReactNode;
 }) {
 	return (
 		<div data-held-desk={row.number} className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] max-[900px]:grid-cols-1">
@@ -225,6 +226,7 @@ export function HeldDesk({ row, decision, controls, conversation, Conversation, 
 				<div className="max-h-[60%] flex-none overflow-y-auto">
 					<div className="px-[18px] pt-4">{header}</div>
 					<DecisionRail key={`${row.number}:${decision.question}`} row={row} decision={decision} controls={controls} />
+					{below === null ? null : <div data-held-below className="px-[18px] pb-4">{below}</div>}
 				</div>
 				{conversation === null ? null : (
 					<div className="flex min-h-0 flex-1 flex-col border-t border-line">

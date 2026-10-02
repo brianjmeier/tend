@@ -101,8 +101,8 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
   const session = { ...filed.session, running: false }
   const stamp = stampOf(subject)
   switch (report.kind) {
-    case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report), landing: { land: true, why: report.why } }
-    case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why } }
+    case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report), landing: { land: true, why: report.why, heldFor: [] } }
+    case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why, heldFor: [] } }
     case "nothing": return { kind: "handled", session, stamp, by: filed.lane }
     case "failed":  return { kind: "failed", session, stamp }
     case "unclear": return { kind: "cleared", session, clears: "spec", instruction: questionsText(report.questions) }
@@ -112,9 +112,9 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
         await io.workers.send(session, proposalWaitsText(subject.ticket.id, standing), ["brief"])
         return { kind: "acted" }
       }
-      if (!report.land) return { kind: "drafted", session, stamp, draft: { ...report, by: filed.lane }, landing: { land: false, why: report.why } }
+      if (!report.land) return { kind: "drafted", session, stamp, draft: { ...report, by: filed.lane }, landing: { land: false, why: report.why, heldFor: [] } }
       await io.tickets.comment(subject.ticket.id, report.body)
-      return { kind: "handled", session, stamp: stampWithComment(subject, report.body), by: "spec", landing: { land: true, why: report.why } }
+      return { kind: "handled", session, stamp: stampWithComment(subject, report.body), by: "spec", landing: { land: true, why: report.why, heldFor: [] } }
     }
   }
 }

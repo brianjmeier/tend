@@ -22,17 +22,18 @@ export const SELF_REVIEW_PREPARATION = [
 export const PR_BOARD = "pr"
 export const CHECKS_SHAPE = "pr-checks"
 
-/** A hold is decided beside a drawing of it: the worker draws why on its own conversation's board, in native shapes, one group per section. */
+/** A hold or a question is decided beside a drawing of it: the worker draws it on its own conversation's board, in native shapes, one group per section. */
 export const HELD_EXPLANATION = [
-  `When you hold, draw why on your own conversation's board \`${PR_BOARD}\` before you file, so the person decides beside it. Four sections, top to bottom, each inside a grouping box (a large rect with no text) with a short text shape as its caption at its top-left:`,
+  `When you hold or ask a question, draw it on your own conversation's board \`${PR_BOARD}\` before you file, so the person decides beside it. Four sections, top to bottom, each inside a grouping box (a large rect with no text) with a short text shape as its caption at its top-left:`,
   "1. Where it sits — the part of the system this PR touches, as a `boardFlowchart`; this caption also names the head you explain: `at <short head>`.",
   "2. What changed — before and after, as a flowchart or at most three short text shapes.",
   "3. The comparison — the cases, options or findings side by side, as a flowchart or `boardMermaid`; mark the one that decides it.",
-  "4. Why it did not land — each `heldFor` criterion and the fact behind it.",
+  "4. Why it did not land — each `heldFor` criterion and the fact behind it; for a question, What you are asking — the choices side by side and what each leads to.",
   `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\` or \`boardMermaid\`. No HTML shape, no notes beside other shapes. Leave the \`${CHECKS_SHAPE}\` shape alone: it is the live checks widget the station keeps.`,
 ].join("\n")
 
-const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`evidence-thin\` alone tells the person it only waits (CI has not spoken); anything else asks them to decide.`
+const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`ci-pending\` alone tells the person it only waits; anything else asks them to decide.`
+const QUESTION_CONTEXT_LINE = "- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question."
 const OPTIONS_LINE = "- A question whose answer is a pick also carries `options`: at most 3, each a short `label` and its `consequence`; the person picks one with one click, or answers in words."
 
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
@@ -44,6 +45,7 @@ const FIX_REPORT = [
   "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
   "- kind `ready` with `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;",
   "- kind `question` with `question` when only a person can decide — one concrete question;",
+  QUESTION_CONTEXT_LINE,
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
@@ -54,6 +56,7 @@ const REVIEW_REPORT = [
   FILE_THE_REPORT,
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`; with `land: false`, `heldFor` too;",
   "- kind `question` with `question` when a material clarification prevents a verdict;",
+  QUESTION_CONTEXT_LINE,
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
   OPTIONS_LINE,
