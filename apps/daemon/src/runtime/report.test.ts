@@ -10,7 +10,7 @@ import { report, reportFailure, reporterOf } from "./report"
    back to its stderr default afterwards, with the file removed. */
 const roots: string[] = []
 afterEach(async () => {
-  daemonLog.bind(createDaemonLog({}))
+  daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
 })
 const logToFile = async () => {

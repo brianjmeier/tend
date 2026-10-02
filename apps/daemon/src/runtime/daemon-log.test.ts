@@ -187,7 +187,7 @@ test("the process-wide handle forwards to whatever bootstrap bound, and closes w
   initial.error("late")
   expect(await readFile(first, "utf8")).toBe("2026-09-10T08:00:00.000Z error to the first\n")
   expect(await readFile(second, "utf8")).toBe("2026-09-10T08:00:00.000Z info  to the second\n")
-  daemonLog.bind(createDaemonLog({ stderrFd: null }))
+  daemonLog.bind(createDaemonLog({ stderrFd: null, now: () => at }))
 })
 
 test("the shared constants are the documented defaults", () => {

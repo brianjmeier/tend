@@ -150,13 +150,14 @@ export const createDaemonLog = (options: {
   readonly stderrFd?: number | null
   readonly rotateBytes?: number
   readonly generations?: number
-  readonly now?: () => Date
+  /** The instant each line is stamped with. */
+  readonly now: () => Date
 }): DaemonLog => {
   const path = options.path
   const stderrFd = options.stderrFd === undefined ? 2 : options.stderrFd
   const rotateBytes = Math.max(1, Math.floor(options.rotateBytes ?? DAEMON_LOG_ROTATE_BYTES))
   const generations = Math.max(1, Math.floor(options.generations ?? DAEMON_LOG_GENERATIONS))
-  const now = options.now ?? (() => new Date())
+  const { now } = options
 
   let fileFd: number | undefined
   /** Once the file is refused for a reason other than "not yet there", the
@@ -227,7 +228,7 @@ export const createDaemonLog = (options: {
     try {
       text = formatDaemonLogLine(now(), level, message, detail)
     } catch {
-      text = `${new Date().toISOString()} ${level.padEnd(5)} ${message}\n`
+      text = `${now().toISOString()} ${level.padEnd(5)} ${message}\n`
     }
     openFile()
     if (fileFd !== undefined) {
@@ -259,7 +260,7 @@ export const createDaemonLog = (options: {
   }
 }
 
-let bound: DaemonLog = createDaemonLog({})
+let bound: DaemonLog = createDaemonLog({ now: () => new Date() })
 
 /** The process-wide sink. Bootstrap binds it to the state directory once the
  *  arguments are parsed; before that it speaks to stderr. Any module may call

@@ -248,7 +248,7 @@ const stationsRoot = stationsRootAfterRename(launchedStationsRoot, stateDirector
 /* The diagnostic sink, bound to the state directory now that it is known.
    The shell already points stderr at this file; a direct launch gets the
    file and its terminal both. */
-daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory) }))
+daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory), now: () => new Date() }))
 daemonLog.info(
   `Tend daemon ${TEND_BUILD_ID} starting: pid ${process.pid}, machine ${machineId}, socket ${socketPath}${
     supervisingPid === undefined ? "" : `, supervised by pid ${supervisingPid}`

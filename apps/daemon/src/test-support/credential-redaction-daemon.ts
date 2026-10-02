@@ -15,7 +15,7 @@ import { testClock } from "../../../../packages/protocol/src/test-clock"
 const root = process.argv[2]
 if (!root) throw new Error("An isolated proof root is required.")
 const stateDirectory = join(root, "state")
-daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory) }))
+daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory), now: () => new Date(0) }))
 const runtime = createDaemonRuntime()
 try {
   const socketPath = join(root, "tend.sock")
