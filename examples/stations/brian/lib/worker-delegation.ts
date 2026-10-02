@@ -55,6 +55,9 @@ const report = (label: string, failures: readonly MailFailure[]): string[] =>
 		? []
 		: [`${label}: ${failures.map((failure) => `${failure.slot}: ${failure.message}`).join("; ")}`];
 
+/** Whether a reconcile also names one settled lane: the loop's does; an arrival's or a verb's does not. */
+type Pass = "naming" | "settling";
+
 export const createWorkerDelegation = ({
 	roster,
 	cleanup,
@@ -116,7 +119,7 @@ export const createWorkerDelegation = ({
 		workspacesFor,
 		depthLimit,
 		thinkingLevel,
-		reconcile: (tend, ctx) => reconcile(tend, ctx),
+		reconcile: (tend, ctx) => settle(tend, ctx),
 	});
 	const { resumeLaunches } = launches;
 	/** The station's one declarative provider calls this for the authenticated
@@ -147,6 +150,7 @@ export const createWorkerDelegation = ({
 	const reconcileOnce = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
+		pass: Pass,
 	): Promise<WorkersProjection> => {
 		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
 		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
@@ -163,7 +167,7 @@ export const createWorkerDelegation = ({
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
 		const entries = await roster.entries();
 		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
-		const namingFailure = await nameOneLane(tend, sessions, entries);
+		const namingFailure = pass === "naming" ? await nameOneLane(tend, sessions, entries) : undefined;
 		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
 		const failures = [
 			...(namingFailure === undefined ? [] : [namingFailure]),
@@ -175,10 +179,10 @@ export const createWorkerDelegation = ({
 	};
 
 	let reconcileQueue: Promise<void> = Promise.resolve();
-	const reconcile = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
+	const queued = (tend: WorkerTend, ctx: WorkerStation, pass: Pass): Promise<WorkersProjection> => {
 		const operation = reconcileQueue.then(
-			() => reconcileOnce(tend, ctx),
-			() => reconcileOnce(tend, ctx),
+			() => reconcileOnce(tend, ctx, pass),
+			() => reconcileOnce(tend, ctx, pass),
 		);
 		reconcileQueue = operation.then(
 			() => undefined,
@@ -186,6 +190,12 @@ export const createWorkerDelegation = ({
 		);
 		return operation;
 	};
+	/** The loop's pass: the roster repaired, and one settled lane named. */
+	const reconcile = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => queued(tend, ctx, "naming");
+	/** An arrival's or a verb's pass: the roster repaired, no lane named — it
+	 *  never waits on the naming model, and a lane that left between the
+	 *  activation's sessions and the transcript read is never its failure. */
+	const settle = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => queued(tend, ctx, "settling");
 
 	/** The projection a verb works from: the one the caller already holds
 	 *  from this tick, else a fresh reconcile. */
@@ -194,7 +204,7 @@ export const createWorkerDelegation = ({
 		ctx: WorkerStation,
 		standing: WorkersProjection | undefined,
 	): Promise<WorkersProjection> =>
-		standing === undefined ? reconcile(tend, ctx) : Promise.resolve(standing);
+		standing === undefined ? settle(tend, ctx) : Promise.resolve(standing);
 
 	const recovery = createWorkerRecovery({ roster, now, projectionFor, launches });
 	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => lifecycle.discardPending(tend as unknown as WorkerTend, slot) });
@@ -214,6 +224,7 @@ export const createWorkerDelegation = ({
 		wait: recovery.wait,
 		retry: recovery.retry,
 		reconcile,
+		settle,
 		capabilitiesFor,
 		archive: retirement.archive,
 		done: retirement.done,

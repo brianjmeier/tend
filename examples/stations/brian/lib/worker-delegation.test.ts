@@ -45,6 +45,38 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 	expect(renamed).toEqual([{ id: "sess-1", identity: { displayName: "A literal name" } }])
 })
 
+test("an arrival's or a verb's settle never names a lane: a lane gone between the activation's sessions and the transcript read fails nothing, and the loop's reconcile still names", async () => {
+	let entries: any[] = [{
+		slot: "slot-1", sessionId: "sess-gone", role: "background", origin: { kind: "user" },
+		supervisor: null, root: "slot-1", depth: 1, goal: "Report and return", state: "running",
+	}]
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => {
+			const next = change(entries); entries = next.entries; return next.result
+		},
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const read: string[] = []
+	const sessions = new Proxy({
+		transcript: async ({ id }: { id: string }) => { read.push(id); throw new Error(`The session "${id}" does not exist.`) },
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		namerFor: () => ({ name: async () => "Never asked" }),
+		now: () => "2026-10-02T18:01:53.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const ctx = { sessions: [{ id: "sess-gone", displayName: "worker:slot-1 · Report and return", alive: false, conversation: { status: "idle", revision: 12, epoch: 1, pendingRequests: 0 } } as never] }
+	await delegation.settle(tend, ctx)
+	expect(read).toEqual([])
+	await expect(delegation.reconcile(tend, ctx)).rejects.toThrow('Worker naming failed for slot-1: The session "sess-gone" does not exist.')
+	expect(read).toEqual(["sess-gone"])
+})
+
 test("launch carries the authored goal as the session subtitle", async () => {
 	let entries: any[] = []
 	const roster = {

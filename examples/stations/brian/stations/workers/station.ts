@@ -416,9 +416,9 @@ export const createWorkersStation = (
 		return accepted;
 	};
 	/** The page again from the projection this activation last drew; reconciled afresh only before the first tick. */
-	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, standing ?? (await workerController.settle(tend, ctx)));
 	/** The page from a fresh reconcile: the verb changed what the roster holds. */
-	const reconciled = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, await workerController.reconcile(tend, ctx));
+	const reconciled = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, await workerController.settle(tend, ctx));
 	const republishing = (section: ActionSection<WorkerRegion, WorkerCard>, republish: typeof redrawn): ActionSection<WorkerRegion, WorkerCard> => ({
 		...section,
 		run: async (tend, input, ctx) => {
@@ -624,7 +624,7 @@ export const createWorkersStation = (
 			   becomes a frontline Worker of the user's; a Worker returning to its
 			   own roster is simply re-adopted by reconcile. */
 				await workerController.adopt(session);
-				const projection = await workerController.reconcile(tend, ctx);
+				const projection = await workerController.settle(tend, ctx);
 				const worker = projection.workers.find((candidate) => candidate.sessionId === session.id);
 				await tend.sessions.draw(session.id, workerCard(worker));
 				/* A plain card again: the next tick wears its monitors afresh. */
