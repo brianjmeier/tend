@@ -25,6 +25,7 @@ import {
   MAIL_MAX_TIMEOUT_MS,
 } from "../sessions/session-mail"
 import type { InstallationView } from "../bootstrap/installation-view"
+import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { messageOf } from "../../../../packages/protocol/src/errors"
@@ -340,6 +341,9 @@ export const createRemoteProcedureRouter = (options: {
   readonly localFacts: (
     stationId: string,
   ) => { machine: string; terminal: string } | undefined
+  /** An agent here calling a remote station's action is admitted here, where
+   *  its grants live, before the call crosses (DAY-07). */
+  readonly admitAgentAction: AdmitRemoteAgentAction
 }): {
   procedures: Record<string, Procedure>
   resolveProcedure(name: string): Procedure | undefined
@@ -1119,10 +1123,15 @@ export const createRemoteProcedureRouter = (options: {
           throw new MachineUnavailable({ machineId: owner.machineId })
         }
       }
-      return (input, execution) =>
-        callRemote({ machineId: owner.machineId, client }, name, input, execution, {
+      return (input, execution) => {
+        const forward = () => callRemote({ machineId: owner.machineId, client }, name, input, execution, {
           deadlineMs: ACTION_FORWARD_DEADLINE_MS,
         })
+        const caller = execution?.caller
+        return caller?.kind === "agent" && !("forwarded" in caller)
+          ? options.admitAgentAction({ sessionId: caller.sessionId, stationId: caller.stationId, station: stationId, action: segments[2]!, input }, forward)
+          : forward()
+      }
     },
   }
 }

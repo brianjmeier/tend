@@ -21,6 +21,7 @@ import {
   createRemoteStationCoordinator,
   type RemoteMachineGateway,
 } from "./remote-stations"
+import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
 import { createRemoteProcedureRouter } from "./remote-routing"
 import { createInstallationView } from "../bootstrap/installation-view"
 import type { SnapshotSource } from "../state/snapshot-merge"
@@ -76,6 +77,7 @@ const world = (options?: {
     name: string,
     input: Record<string, unknown>,
   ) => Promise<unknown>
+  readonly admitAgentAction?: AdmitRemoteAgentAction
 }) => {
   const merger = createInstallationView({ local: localSource })
   const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
@@ -249,6 +251,7 @@ const world = (options?: {
       name === "actions.local.run" ? local["draw"] : undefined,
     view: merger,
     remote,
+    admitAgentAction: options?.admitAgentAction ?? ((_call, forward) => forward()),
     localFacts: (stationId) =>
       stationId === "local" ? { machine: "local", terminal: "fake" } : undefined,
   })
@@ -317,6 +320,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
       machineIds: () => ["brian@dev.internal"],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: (stationId) =>
       stationId === "workers" ? { machine: "local", terminal: "fake" } : undefined,
   })
@@ -466,6 +470,7 @@ const expectLostResponseReplay = async (options: {
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
   const readingServer = await startDaemonServer({
@@ -687,6 +692,24 @@ test("a session started through a station's action on a picked program, and the 
   expect(localCalls.map((call) => call.name)).toEqual(["stations.start", "stations.programs", "stations.models"])
 })
 
+test("DAY-07: an agent's call to a remote station's action is admitted at this daemon before it crosses; the person's and a forwarded identity's are not admitted here", async () => {
+  const admitted: unknown[] = []
+  const { remoteCalls, routed } = world({ admitAgentAction: async (call, forward) => {
+    admitted.push(call)
+    return call.action === "refused" ? Promise.reject(new Error("The Tend session credential has no current grant for that procedure.")) : forward()
+  } })
+  const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "day", token: "t" } }
+  await routed.resolveProcedure("actions.workers.run")!({ value: 1 }, agent)
+  await expect(routed.resolveProcedure("actions.workers.refused")!({}, agent)).rejects.toThrow("no current grant")
+  await routed.resolveProcedure("actions.workers.run")!({ value: 2 }, { caller: { kind: "user" as const } })
+  await routed.resolveProcedure("actions.workers.run")!({ value: 3 }, { caller: { kind: "agent" as const, sessionId: "s-far", stationId: "day", forwarded: true as const } })
+  expect(admitted).toEqual([
+    { sessionId: "s-1", stationId: "day", station: "workers", action: "run", input: { value: 1 } },
+    { sessionId: "s-1", stationId: "day", station: "workers", action: "refused", input: {} },
+  ])
+  expect(remoteCalls.filter((call) => call.name.startsWith("actions.")).map((call) => call.input)).toEqual([{ value: 1 }, { value: 2 }, { value: 3 }])
+})
+
 test("remote verbs and actions cross the tunnel with the retained invocation id", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const execution = {
@@ -794,6 +817,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
   const token = "a".repeat(32)
@@ -972,6 +996,7 @@ test("an unreachable declared remote station never falls through to local execut
       machineIds: () => [],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
 
@@ -1034,6 +1059,7 @@ test("an unreachable retained remote session never falls through to local execut
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
 
@@ -1071,6 +1097,7 @@ test("a live local session routes local while an archive-owning machine is unrea
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
 
@@ -1145,6 +1172,7 @@ test("a session live only on an unreachable machine still refuses, never falling
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
 
@@ -1277,6 +1305,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     localAction: () => undefined,
     view: merger,
     remote,
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
   const server = await startDaemonServer({
@@ -1714,6 +1743,7 @@ test("archive refresh starts every remote read together and collects in stable m
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
 
@@ -1788,6 +1818,7 @@ test("tool discovery starts every remote read together and preserves machine ord
       machineIds: () => machineIds,
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
 
@@ -1863,6 +1894,7 @@ test("archive refresh drains every started machine read before reporting the fir
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
 
@@ -2098,6 +2130,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,
     },
+    admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
 

@@ -166,7 +166,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     })
     const localAction = makeActionProcedureResolver(host.invokeAction)
     const routed = remoteStations === undefined || merger === undefined ? undefined
-      : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts })
+      : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts, admitAgentAction: host.admitRemoteAgentAction })
     const server = await world.dependencies.startServer({
       clock: testClock(),
       scope: runtime.scope("services"),

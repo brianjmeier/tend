@@ -4295,6 +4295,7 @@ describe("the walking skeleton", () => {
         }),
       },
       localAction: (name) => localProcedure(name, { local: name }),
+      admitAgentAction: (_call, forward) => forward(),
       view: merger,
       remote: {
         activate: async (_stationId, fingerprint) => ({
@@ -5163,6 +5164,78 @@ describe("the walking skeleton", () => {
     const here = { station: "prs", stationTitle: "PRs", action: "fix", operation: "actions.prs.fix", description: "Fix here.", access: "all", delegable: false, runsOn: "here" }
     expect(await host.invokeAction("day", "pick", {})).toEqual([here, remote("workers")])
     expect(host.localStationActions()).toEqual([here as StationActionListing])
+  })
+
+  test("DAY-07 (Brian, 2026-10-02): an agent's call to a reached machine's action is admitted here — its grant, its issuer's review, its journal — before it crosses; an ungranted, unconfirmed or unlisted one never crosses", async () => {
+    const remote = (action: string, extra: Partial<StationActionListing> = {}): StationActionListing =>
+      ({ station: "workers", stationTitle: "Workers", action, operation: `actions.workers.${action}`, description: "On the devbox.", access: "user", delegable: true, runsOn: { host: "dev-brian" }, ...extra })
+    const { stationsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true, remoteStations: {
+      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
+      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+      actionListings: async () => [remote("mute"), remote("close", { confirm: "confirmed" }), remote("reply", { grantResource: "workerId" }), remote("fix", { access: "all", delegable: false })],
+    } })
+    await writeStationDirectory(stationsRoot, "day", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineStation({ id: "day", title: "Day", machine: local({ terminal }),
+        grantReview: { review: (_tend, { call }) => call.input.why === "no" ? { allow: false, reason: "Not that." } : { allow: true } } })
+    `)
+    await host.tick()
+    const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
+    const crossed: string[] = []
+    const forward = (operation: string) => async () => { crossed.push(operation); return { ok: operation } }
+    const call = (action: string, input: Record<string, unknown>) =>
+      host.admitRemoteAgentAction({ sessionId: assistant.id, stationId: "day", station: "workers", action, input }, forward(`actions.workers.${action}`))
+
+    await expect(call("mute", {})).rejects.toThrow("The Tend session credential has no current grant for that procedure.")
+    await sessions.verbsFor("day").mintGrant!({ sessionId: assistant.id, for: "user", resources: ["@action"], operations: ["actions.workers.mute", "actions.workers.close"], epoch: "reach", review: "issuer" })
+    await sessions.verbsFor("day").mintGrant!({ sessionId: assistant.id, for: "session", resources: ["@action"], operations: ["actions.workers.fix"], epoch: "fix" })
+    expect(await call("mute", {})).toEqual({ ok: "actions.workers.mute" })
+    expect(await call("fix", {})).toEqual({ ok: "actions.workers.fix" })
+    await expect(call("mute", { why: "no" })).rejects.toThrow("Not that.")
+    await expect(call("close", {})).rejects.toThrow('The action "close" asks for confirmation: a call sets confirmed: true.')
+    expect(await call("close", { confirmed: true })).toEqual({ ok: "actions.workers.close" })
+    await expect(call("reply", { workerId: "w-1" })).rejects.toThrow("no current grant")
+    await expect(call("reply", {})).rejects.toThrow('no current grant for action "reply"')
+    await expect(call("gone", {})).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+    expect(crossed).toEqual(["actions.workers.mute", "actions.workers.fix", "actions.workers.close"])
+    expect((await grantJournal!.list()).map((each) => [each.operation, each.outcome])).toEqual([
+      ["actions.workers.mute", "succeeded"], ["actions.workers.fix", "succeeded"], ["actions.workers.mute", "refused"], ["actions.workers.close", "succeeded"],
+    ])
+    expect(writer.current().stations.some((station) => station.id === "workers")).toBe(false)
+  })
+
+  test("DAY-07: a hosting daemon runs an identity forwarded over the daemon channel without a grant of its own, judging access and confirmation itself; a session credential of its own still needs its grant", async () => {
+    const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
+    await writeStationDirectory(stationsRoot, "workers", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal }), actions: {
+        mute: { description: "Mute.", input: {}, access: "user", delegable: true, run(_tend, _input, ctx) { return { caller: ctx.caller } } },
+        close: { description: "Close.", input: { confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed", run() { return {} } },
+        own: { description: "Its own agents only.", input: {}, run() { return {} } },
+        mine: { description: "The person's alone.", input: {}, access: "user", run() { return {} } },
+      } })
+    `)
+    await host.tick()
+    const far = { sessionId: "s-far", stationId: "day" }
+    expect(await host.invokeAction("workers", "mute", {}, far)).toEqual({ caller: { kind: "agent", sessionId: "s-far" } })
+    await expect(host.invokeAction("workers", "close", {}, far)).rejects.toThrow("asks for confirmation")
+    await expect(host.invokeAction("workers", "own", {}, far)).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+    await expect(host.invokeAction("workers", "mine", {}, far)).rejects.toThrow("cannot reach")
+    await writeStationDirectory(stationsRoot, "planner", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineStation({ id: "planner", title: "Planner", machine: local({ terminal }) })
+    `)
+    await host.tick()
+    const planned = await sessions.userVerbs().spawnInto("planner", { displayName: "Planner", launch: { executable: "sh" } })
+    const token = writer.current().stations.find((station) => station.id === "planner")!.sessions.find((session) => session.id === planned.id)!.token
+    await expect(host.invokeAction("workers", "mute", {}, token)).rejects.toThrow("no current grant")
   })
 
   test("one seam: the person, a granted agent and a double meet the same confirmation, review and record on Close", async () => {

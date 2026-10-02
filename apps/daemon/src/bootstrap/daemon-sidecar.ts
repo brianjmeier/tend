@@ -634,6 +634,7 @@ const boot = bootDaemonWithRollback({
             view: mergedSnapshots,
             remote: remoteStations,
             localFacts: hosting.declaredFacts,
+            admitAgentAction: hosting.admitRemoteAgentAction,
           })
         : undefined
 

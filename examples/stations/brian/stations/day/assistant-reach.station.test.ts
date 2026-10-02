@@ -136,20 +136,18 @@ describe("what the assistant may do", () => {
     expect(await station.actions!.allowAssistant!.run(tend, { operations: outside.operations, isAllowed: false } as never, props())).toEqual({ allowed: [] })
   })
 
-  test("DAY-07: an action on another machine stands in its group saying where it runs, proposals only — never a switch, never callable, still the assistant's to propose", async () => {
+  test("DAY-07: an action on another machine switches like any other — Day's grant reaches it there — and the assistant may call it once on", async () => {
     const station = dayWith()
-    const { tend, draws } = harness()
+    const { tend, draws, minted } = harness()
     const remote = listing("shells", "openShell", { title: "Open a shell", stationTitle: "Shells", runsOn: { host: "dev-brian" } })
     LISTINGS.push(remote)
     try {
       await station.loop!.run(tend, loopProps())
       const group = draws.at(-1)!.assistant!.reach!.groups.find((each) => each.title === "Act in other stations")!
-      expect(group.actions.find((action) => action.operation === "actions.shells.openShell")).toMatchObject({ isAllowed: false, held: "Runs on dev-brian — proposals only for now" })
-      expect(group.operations).not.toContain("actions.shells.openShell")
-      await expect(station.actions!.allowAssistant!.run(tend, { operations: ["actions.shells.openShell"], isAllowed: true } as never, props()))
-        .rejects.toThrow("Open a shell: runs on dev-brian — proposals only for now.")
-      await station.actions!.proposeAction!.run(tend, { station: "shells", action: "openShell", reason: "Brian asked for a shell there." } as never, props({ kind: "agent", sessionId: "s-1" }))
-      expect(draws.at(-1)!.needsYou!.groups.flatMap((each) => each.rows).find((row) => row.title === "Open a shell")).toMatchObject({ word: "Action proposed", lead: { label: "Take", elsewhere: { station: "shells" } } })
+      expect(group.actions.find((action) => action.operation === "actions.shells.openShell")).toMatchObject({ isAllowed: false, held: "", station: "Shells" })
+      expect(await station.actions!.allowAssistant!.run(tend, { operations: ["actions.shells.openShell"], isAllowed: true } as never, props())).toEqual({ allowed: ["actions.shells.openShell"] })
+      expect(reachGrants(minted).at(-1)!.operations).toContain("actions.shells.openShell")
+      expect(await review(station, tend, reachGrants(minted).at(-1)!.epoch, "actions.shells.openShell")).toEqual({ allow: true })
     } finally {
       LISTINGS.pop()
     }

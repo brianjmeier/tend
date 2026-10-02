@@ -153,3 +153,10 @@ journal is absent (test daemons have none).
 
 Follow-up, not this ADR: replacement drafts and asks across machines, and
 remote stations in `tend.stations.actions()` (Day runs on the devbox for now).
+
+Amended 2026-10-02 (DAY-07, Brian): `tend.stations.actions()` lists the
+stations of every machine the reading daemon reaches, and a grant reaches
+across the link — the reading daemon, where the agent's session, grants and
+issuer review live, admits and journals the call, then forwards it; the
+hosting daemon re-checks access and confirmation. Replacement drafts and asks
+stay per machine: Day runs where Workers runs.

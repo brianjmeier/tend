@@ -994,7 +994,15 @@ Hosting behavior — Tend's, never authored:
   one-way replay epoch through the authenticated daemon channel — never the
   raw session token and never action input. The hosting daemon admits that
   assertion only to an action route and re-applies the action's access rule
-  before `run` receives the agent caller.
+  and confirmation before `run` receives the agent caller. The grant is the
+  reading daemon's to admit (Brian, 2026-10-02, DAY-07): the agent's session,
+  its grants and the issuing station's review live there, so it admits the
+  call against the action as the hosting machine lists it — refusing an
+  ungranted, unconfirmed or unlisted one before anything crosses — journals
+  it, and only then forwards; the hosting daemon runs a forwarded identity
+  without a grant of its own. `tend.stations.actions()` on a reading daemon
+  lists each reached machine's stations, read across the link, `runsOn`
+  naming the host.
 - **The `input` schema language** is a JSON Schema subset. Each field is
   a `"string"` / `"number"` / `"boolean"` shorthand or an object node —
   `{ type, optional?, enum?, description? }` for scalars,

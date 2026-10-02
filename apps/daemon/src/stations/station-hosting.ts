@@ -161,7 +161,7 @@ import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
-import { TEND_BUILD_ID, isStationId, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 import { stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
 
@@ -444,6 +444,12 @@ type DirectoryState = {
 
 type ShippedSource = { destinationName: string; sourceDigest: string; manifest: CapturedStationSource["manifest"] }
 
+/** An agent here calling an action a reached machine hosts: who calls, the action, its input, and the hop across the link once admitted. */
+export type AdmitRemoteAgentAction = (
+  call: { readonly sessionId: string; readonly stationId: string; readonly station: string; readonly action: string; readonly input: unknown },
+  forward: () => Promise<unknown>,
+) => Promise<unknown>
+
 export type RemoteStationDelegate = {
   ready(): Promise<void>
   ownershipForSource(directoryName: string):
@@ -631,6 +637,8 @@ export type StationHost = {
   actionTools(audience: ActionToolAudience): ActionTool[]
   /** Every agent-callable action the stations this daemon hosts declare — what it answers a reading daemon's `stations.actions`. */
   localStationActions(): StationActionListing[]
+  /** Admit an agent's call to an action a reached machine hosts, then `forward` it there (DAY-07). */
+  admitRemoteAgentAction: AdmitRemoteAgentAction
   /** The owning station's declarative session capability provider. */
   sessionCapabilityGeneration(stationId: string): string | undefined
   runSessionCapabilities(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<readonly import("../../../../packages/tend/src/station-config").SessionCapabilityScope[]>
@@ -1301,6 +1309,7 @@ export const startStationHosting = (options: {
        identity it already verified over the authenticated daemon channel. */
     let caller: ActionCaller = { kind: "user" }
     let agentStationId: string | undefined
+    const isForwarded = agent !== undefined && typeof agent !== "string"
     if (agent !== undefined) {
       const identity =
         typeof agent === "string"
@@ -1378,6 +1387,11 @@ export const startStationHosting = (options: {
     if (action.access === "user" && action.delegable !== true) {
       throw new Error(`The action "${actionName}" is the user's; the Tend session credential cannot reach it.`)
     }
+    /* DAY-07 (Brian, 2026-10-02): an agent identity forwarded over the daemon
+       channel was admitted by the reading daemon, where its session, its
+       grants and the issuer's review live; access and confirmation are
+       judged here again above, and the call journal is the reading daemon's. */
+    if (isForwarded) return runAction()
     const resource = action.grantResource === undefined ? "@action" : decoded[action.grantResource]
     if (typeof resource !== "string" || agentStationId === undefined || activationOf(agentStationId) === undefined) {
       throw new Error(`The Tend session credential has no current grant for action "${actionName}".`)
@@ -1390,6 +1404,29 @@ export const startStationHosting = (options: {
     return admit({ sessionId: caller.sessionId, issuer: agentStationId,
       for: isInPersonsPlace ? "user" : "session",
       operation, resource, input: decoded }, runAction)
+  }
+
+  /** DAY-07: an agent of a station here calls an action a reached machine
+   *  hosts. This daemon holds its session, its grants and its issuer's
+   *  review, so it admits the call as `invokeAction` would — against the
+   *  action as that machine lists it — and journals it; `forward` carries
+   *  it across the link, where access and confirmation are judged again. */
+  const admitRemoteAgentAction: AdmitRemoteAgentAction = async (call, forward) => {
+    const operation = `actions.${call.station}.${call.action}`
+    const listing = (await options.remoteStations?.actionListings?.() ?? []).find((each) => each.operation === operation)
+    if (listing === undefined) throw new Error("The Tend session credential cannot reach that procedure.")
+    const input = isRecord(call.input) ? call.input : {}
+    if (listing.confirm !== undefined && input[listing.confirm] !== true) {
+      throw new Error(`The action "${call.action}" asks for confirmation: a call sets ${listing.confirm}: true.`)
+    }
+    const resource = listing.grantResource === undefined ? "@action" : input[listing.grantResource]
+    if (typeof resource !== "string" || activationOf(call.stationId) === undefined) {
+      throw new Error(`The Tend session credential has no current grant for action "${call.action}".`)
+    }
+    const admit = options.sessions?.admitGrantedCall
+    if (admit === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
+    return admit({ sessionId: call.sessionId, issuer: call.stationId, for: listing.access === "all" ? "session" : "user",
+      operation, resource, input: call.input }, forward)
   }
 
   /** What this daemon hosts — the answer it gives a reading daemon too. */
@@ -4301,6 +4338,7 @@ export const startStationHosting = (options: {
     views,
     invokeAction,
     localStationActions,
+    admitRemoteAgentAction,
     drawStation: (stationId, view) => {
       const activation = activationOf(stationId)
       return makeTendHandle({
