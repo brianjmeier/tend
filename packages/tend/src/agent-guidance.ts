@@ -142,9 +142,9 @@ tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
   through \`board.read\`; read or revise a converted namespace with
   \`actions.<station>.boardMermaidSource\` and
   \`actions.<station>.boardMermaidRevise\`. The flowchart-named actions remain aliases.
-- **\`actions.<station>.boardTable\`** — every comparison (findings by round,
-  cases by option) is this call: a header and rows of cells, each cell coloured
-  for its state. Never draw a grid of boxes or an \`html\` table yourself.
+- **\`actions.<station>.boardTable\`** — a header and rows of cells, each cell
+  optionally in one of the board's colour names. Use the table action for any
+  comparison instead of drawing a grid or an \`html\` table.
 
 Where your catalogue has none of these, \`board.patch\` draws everything.
 Read your tool catalogue and pick what suits the drawing in front of you.

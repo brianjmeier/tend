@@ -4,13 +4,13 @@ import {
 } from "../../../boards/src/board-geometry"
 import { MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
-import { BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, boardTextColumns, fitBoxToText } from "../../../boards/src/board-text"
+import { BOARD_BOX_TEXT_INSET_PX, boardTextWidth, fitBoxToText } from "../../../boards/src/board-text"
 import { occupiedBy } from "./occupied-space"
 import {
-  checkDestination, COMPONENT_GAP, identifier, isVertical, NODE_GAP, RANK_GAP,
-  reserverOver, selfLoopPoints, vacantExtent,
+  COMPONENT_GAP, identifier, NODE_GAP, RANK_GAP, selfLoopPoints,
   type Box, type Extent, type FlowchartInput, type Point, type Shape,
 } from "./mermaid-flowchart"
+import { checkDestination, isVertical, reserverOver, vacantExtent } from "./drawing-guards"
 import { statementsOf, type Direction, type Graph } from "./mermaid-reader"
 import { layeredLayout, rankNodes } from "./layered-layout"
 
@@ -24,14 +24,6 @@ export type ErRead = { graph: ErGraph; unsaid: string[] }
 export type ErInput = FlowchartInput
 
 const refuse = (detail: string): never => { throw new Error(`ER diagram: ${detail}`) }
-/** Shared geometry helpers speak Flowchart; an ER refusal should name ER. */
-const reuse = <T>(work: () => T): T => {
-  try { return work() }
-  catch (error) {
-    if (error instanceof Error && error.message.startsWith("Flowchart: ")) refuse(error.message.slice("Flowchart: ".length))
-    throw error
-  }
-}
 const CONTROL = /[\x00-\x1f\x7f]/
 const MARKDOWN = /[`*<>]|__|_[^_]+_/
 const NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_-]*$/u
@@ -272,8 +264,7 @@ export const erPairKey = (from: string, to: string): string => {
 function layoutErBoxes(graph: Graph, origin: Point, nodeId: (id: string) => string, reserve: (id: string) => string): Map<string, Box> {
   const ids = graph.nodes.map(node => node.id)
   const sizes = new Map(graph.nodes.map(node => {
-    const columns = Math.max(...node.text.split("\n").map(boardTextColumns))
-    const w = Math.max(96, columns * BOARD_LABEL_CHAR_PX + 2 * BOARD_BOX_TEXT_INSET_PX)
+    const w = Math.max(96, boardTextWidth(node.text) + 2 * BOARD_BOX_TEXT_INSET_PX)
     const fitted = fitBoxToText({ id: node.id, kind: "rect", x: 0, y: 0, w, h: 44, text: node.text })
     return [node.id, { w: fitted.w, h: fitted.h }] as [string, { w: number; h: number }]
   }))
@@ -309,15 +300,14 @@ export function mermaidEr(source: string, input: ErInput): {
   const board = input.board
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(board.revision) || board.revision < 0) return refuse("invalid board revision.")
-  reuse(() => checkDestination(input.destination))
+  checkDestination(input.destination, refuse)
   if (!identifier.test(input.namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
   if (!finite(input.origin.x, input.origin.y)) refuse("origin must be finite.")
   const { graph, unsaid } = readEr(source)
   const drawn = graph.entities.length + graph.relationships.length
   if (drawn > BOARD_MAX_OPS_PER_PATCH) refuse(`at most ${BOARD_MAX_OPS_PER_PATCH} native operations can be inserted at once.`)
   if (board.shapes.length + drawn > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)
-  const sharedReserve = reserverOver(board.shapes.map(shape => shape.id))
-  const reserve = (id: string) => reuse(() => sharedReserve(id))
+  const reserve = reserverOver(board.shapes.map(shape => shape.id), refuse)
   const prefix = `${input.namespace}:0:er`
   const nodeId = (id: string) => `${prefix}:node:${encoded(id)}`
   const flow: Graph = {
@@ -350,7 +340,7 @@ export function mermaidEr(source: string, input: ErInput): {
   })
   const boxShapes = [...boxes.values()]
   const extent = extentOf(boxShapes, bends)
-  const clear = reuse(() => vacantExtent(extent, occupiedBy(board.shapes), graph.direction))
+  const clear = vacantExtent(extent, occupiedBy(board.shapes), graph.direction, refuse)
   const dx = clear.x - extent.x, dy = clear.y - extent.y
   const shifted: Shape[] = [
     ...boxShapes.map(box => ({ ...box, x: box.x + dx, y: box.y + dy })),

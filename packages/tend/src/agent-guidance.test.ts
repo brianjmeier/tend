@@ -52,6 +52,12 @@ test("the board guidance names the placement call in the catalogue's form, and s
   expect(entry).toContain("When your catalogue does not list it, place the box with\n  `board.patch`: read the board first")
   /* The practice points at the call too, on the same condition. */
   expect(TEND_BOARD_SKILL).toMatch(/Place beside, never on top\.\*\*[\s\S]*?`boardPlace`, where your station offers it/)
+  /* The table call names no workflow: what a colour means is a station's brief. */
+  const table = TEND_BOARD_SKILL.slice(TEND_BOARD_SKILL.indexOf("**`actions.<station>.boardTable`**"))
+  const tableEntry = table.slice(0, table.indexOf("\n\n"))
+  expect(tableEntry).toContain("one of the board's colour names")
+  expect(tableEntry).toContain("Use the table action for any\n  comparison instead of drawing a grid or an `html` table")
+  expect(tableEntry).not.toMatch(/finding|round|fixed|open|broken|won't fix/)
 })
 
 test("the catalogue's board.patch points at the placement call and at create", () => {

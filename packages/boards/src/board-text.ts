@@ -48,6 +48,10 @@ export const boardTextColumns = (text: string): number => segmentsOf(text).reduc
   (columns, part) => columns + (part === "\t" ? 4 - columns % 4 : 1), 0,
 )
 
+/** How wide a label's longest line runs at the label's size. */
+export const boardTextWidth = (text: string): number =>
+  Math.max(...text.split("\n").map(line => boardTextColumns(line))) * BOARD_LABEL_CHAR_PX
+
 /** Source-preserving visual slices. Explicit newlines separate paragraphs;
  * whitespace stays in its original order, and no grapheme is cut in half.
  * Width remains an estimate; native soft wrapping can differ at thresholds. */

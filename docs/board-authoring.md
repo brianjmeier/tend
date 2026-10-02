@@ -51,9 +51,8 @@ export default defineStation({ /* id, title, machine… */ actions: { ...boardAc
 - `boardFlowchartSource` / `boardFlowchartRevise` — a flowchart read back as
   source, and the whole source as it should now read patched as the difference;
   these names remain aliases for existing callers.
-- `boardTable` — a comparison (a finding ledger, a case-by-option matrix) drawn
-  as native shapes on one grid, at an origin or against an anchor (see
-  [Tables](#tables)).
+- `boardTable` — any comparison drawn as native shapes on one grid, at an
+  origin or against an anchor (see [Tables](#tables)).
 
 Each draws where `readDestination` allows: an agent on its own conversation's
 board, the person on a session of the station that they name. They draw on a
@@ -260,9 +259,9 @@ notes, links, selections and other content are not targeted by the helper.
 `input` carries the `destination`, the full `board` read, a `namespace` (the
 table's id), an `origin`, the `header` (one label per column), the `rows`
 (exactly one cell per column each) and `widths`: `"fit"`, or one width per
-column. A cell is its text, or `{ text, color }` with one of the board's colour
-names — `green` fixed, `amber` open, `muted` won't fix, `brick`, `accent`,
-`ink`.
+column. A cell is `{ text, color }`, where `color` is one of the board's colour
+names or `null` for ink. The action takes `color` as optional and passes its
+absence as `null`. What a colour means is the station's to say, in its brief.
 
 - The header is a bold free-text label over each column, 10 units above the
   first row, so the daemon's text layout leaves it where it was drawn. A blank

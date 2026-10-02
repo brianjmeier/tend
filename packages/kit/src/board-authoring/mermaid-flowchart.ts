@@ -1,10 +1,11 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
+import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import {
-  BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, boardTextColumns, fitBoxToText,
+  BOARD_BOX_TEXT_INSET_PX, boardTextWidth, fitBoxToText,
 } from "../../../boards/src/board-text"
-import { blocking, occupiedBy, type Obstacle } from "./occupied-space"
+import { occupiedBy, type Obstacle } from "./occupied-space"
+import { checkDestination, isVertical, reserverOver, vacantExtent } from "./drawing-guards"
 import { readFlowchart, type Direction, type Graph } from "./mermaid-reader"
 import { layeredLayout, rankNodes } from "./layered-layout"
 
@@ -55,33 +56,13 @@ const LOOP_REACH = Math.min(RANK_GAP, NODE_GAP) / 2
  *  ellipse's middle row is narrower than the box around it. */
 const ROOM: Record<Box["kind"], number> = { rect: 1, ellipse: 1.2, diamond: 1.5 }
 
-/** Whether ranks run down the page (TD, BT) rather than across it (LR, RL). */
-export const isVertical = (direction: Direction): boolean => direction === "TD" || direction === "BT"
-
-/** Move only new geometry forward until it clears everything on the board:
- *  boxes, notes, file cards, ink and arrow routes (BD-31), and the blocks
- *  already placed. */
-export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Obstacle[], direction: Direction): T {
-  const placed = { ...desired }
-  for (let attempt = 0; attempt <= occupied.length; attempt++) {
-    if (!isFinitePlace(placed.x, placed.y, placed.x + placed.w, placed.y + placed.h)) refuse("layout coordinates overflow.")
-    const collisions = blocking(placed, occupied)
-    if (collisions.length === 0) return placed
-    // Each step passes at least one obstacle; later steps cannot hit it again.
-    // It stops on a whole unit, so ink's half stroke leaves no fractions.
-    if (isVertical(direction)) placed.y = Math.ceil(Math.max(...collisions.map(other => other.y + other.h + BOX_GAP)))
-    else placed.x = Math.ceil(Math.max(...collisions.map(other => other.x + other.w + BOX_GAP)))
-  }
-  return refuse("no finite collision-free placement.")
-}
-
 
 /** A node's own box (BD-25): as wide as its label on one line up to the
  *  flowchart cap, with the room its outline needs; at least the minimum.
  *  `fitBoxToText` then wraps and grows it, including for one unbreakable word,
  *  so the daemon's re-fit leaves it as drawn. */
 function sizeOf(node: Graph["nodes"][number]): { w: number; h: number } {
-  const line = Math.max(...node.text.split("\n").map(part => boardTextColumns(part))) * BOARD_LABEL_CHAR_PX
+  const line = boardTextWidth(node.text)
   const label = Math.min(line, BOX_MAX_WIDTH - 2 * BOARD_BOX_TEXT_INSET_PX)
   const w = Math.max(BOX_MIN.w, Math.ceil(label * ROOM[node.kind]) + 2 * BOARD_BOX_TEXT_INSET_PX)
   const fitted = fitBoxToText({ id: node.id, kind: node.kind, x: 0, y: 0, w, h: BOX_MIN.h, text: node.text })
@@ -193,16 +174,6 @@ const cover = (bounds: Extent, extent: Extent): Extent => {
   }
 }
 
-export const reserverOver = (taken: readonly string[]): ((id: string) => string) => {
-  const ids = new Set(taken)
-  return (id: string) => {
-    if (id.length > BOARD_MAX_ID_CHARS) refuse(`the shape ID ${id} runs past ${BOARD_MAX_ID_CHARS} characters; use a shorter namespace or node ID.`)
-    if (ids.has(id)) refuse(`shape ID collision: ${id}. Choose another namespace.`)
-    ids.add(id)
-    return id
-  }
-}
-
 /** Every diagram laid out from one origin, each block following the one before it. */
 function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserve: (id: string) => string, occupied: Obstacle[]): {
   shapes: Shape[]; extent: Extent; origin: Point
@@ -213,7 +184,7 @@ function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserv
   let bounds: Extent = { x: origin.x, y: origin.y, w: 0, h: 0 }
   for (const [index, graph] of graphs.entries()) {
     const placed = layoutDiagram(graph, at, `${namespace}:${index}`, reserve)
-    const clear = vacantExtent(placed.extent, occupied, graph.direction)
+    const clear = vacantExtent(placed.extent, occupied, graph.direction, refuse)
     const dx = clear.x - placed.extent.x
     const dy = clear.y - placed.extent.y
     for (const shape of placed.shapes) {
@@ -234,15 +205,6 @@ function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserv
   return { shapes, extent: bounds, origin: firstOrigin }
 }
 
-export function checkDestination(destination: Destination): void {
-  const owner = "station" in destination ? destination.station : destination.session
-  if ((destination.station !== undefined) === (destination.session !== undefined) ||
-    typeof owner !== "string" || owner.length === 0 ||
-    typeof destination.board !== "string" || destination.board.length === 0 || destination.board.length > BOARD_MAX_ID_CHARS) {
-    refuse(`select exactly one station or session and a board ID of 1–${BOARD_MAX_ID_CHARS} characters.`)
-  }
-}
-
 /** Convert the whole source before returning any add operations, with what
  *  the source said that the drawing does not show. */
 export function mermaidFlowchart(source: string, input: FlowchartInput): {
@@ -251,7 +213,7 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
   if (!("shapes" in input.board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(input.board.revision) || input.board.revision < 0) refuse("invalid board revision.")
   const { destination, namespace, origin } = input
-  checkDestination(destination)
+  checkDestination(destination, refuse)
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
   if (!isFinitePlace(origin.x, origin.y)) refuse("origin must be finite.")
 
@@ -259,7 +221,7 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
   const drawn = graphs.reduce((sum, graph) => sum + graph.nodes.length + graph.edges.length, 0)
   if (drawn > BOARD_MAX_OPS_PER_PATCH) refuse(`insertion would exceed ${BOARD_MAX_OPS_PER_PATCH} operations in one patch.`)
   if (input.board.shapes.length + drawn > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)
-  const reserve = reserverOver(input.board.shapes.map(shape => shape.id))
+  const reserve = reserverOver(input.board.shapes.map(shape => shape.id), refuse)
   const stacked = stackDiagrams(graphs, namespace, origin, reserve, occupiedBy(input.board.shapes))
   return {
     basedOnRevision: input.board.revision,

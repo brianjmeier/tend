@@ -1,7 +1,8 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
-import { vacantExtent, identifier, selfLoopPoints, type Destination, type Point } from "./mermaid-flowchart"
+import { identifier, selfLoopPoints, type Destination, type Point } from "./mermaid-flowchart"
+import { vacantExtent } from "./drawing-guards"
 import { erPairKey, mermaidEr, readEr } from "./mermaid-er"
 import { occupiedBy } from "./occupied-space"
 
@@ -199,7 +200,7 @@ export function reviseEr(source: string, input: ErRevisionInput): {
       else { replacements.push({ op: "replace", shape: { ...old, text: box.text } }); summary.changed++ }
     } else {
       const desired = { ...box, x: box.x + shift.x, y: box.y + shift.y }
-      const clear = vacantExtent(desired, obstacles, parsed.graph.direction)
+      const clear = vacantExtent(desired, obstacles, parsed.graph.direction, refuse)
       obstacles.push(clear)
       placed.set(id, clear)
       additions.push({ op: "add", shape: clear })

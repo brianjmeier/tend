@@ -11,7 +11,8 @@ import {
   BOARD_TEXT_SIZE_PX, boardTextColumns, fitBoxToText, textShapeLines,
 } from "../../../boards/src/board-text"
 import { layeredLayout } from "./layered-layout"
-import { identifier, vacantExtent, type Destination, type Extent, type Point } from "./mermaid-flowchart"
+import { identifier, type Destination, type Extent, type Point } from "./mermaid-flowchart"
+import { vacantExtent } from "./drawing-guards"
 import { occupiedBy } from "./occupied-space"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
@@ -185,7 +186,7 @@ export function mermaidMindmap(source: string, input: MindmapInput): {
   const x0 = Math.min(...bounds.map(bound => bound.x0)), y0 = Math.min(...bounds.map(bound => bound.y0))
   const x1 = Math.max(...bounds.map(bound => bound.x1)), y1 = Math.max(...bounds.map(bound => bound.y1))
   const desired = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
-  const clear = vacantExtent(desired, occupiedBy(board.shapes), "LR")
+  const clear = vacantExtent(desired, occupiedBy(board.shapes), "LR", refuse)
   const dx = clear.x - desired.x, dy = clear.y - desired.y
   const placed: NodeShape[] = nodeShapes.map(shape => ({ ...shape, x: shape.x + dx, y: shape.y + dy }))
   const lines: Shape[] = edges.map(edge => {

@@ -4,10 +4,11 @@ import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src
 import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, BOARD_MAX_TEXT_CHARS } from "../../../boards/src/board-geometry"
 import { MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
-import { BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, boardTextColumns, fitBoxToText } from "../../../boards/src/board-text"
+import { BOARD_BOX_TEXT_INSET_PX, boardTextWidth, fitBoxToText } from "../../../boards/src/board-text"
 import { layeredLayout } from "./layered-layout"
 import { occupiedBy } from "./occupied-space"
-import { isVertical, selfLoopPoints, vacantExtent, type Destination, type Extent, type Point, type Shape } from "./mermaid-flowchart"
+import { selfLoopPoints, type Destination, type Extent, type Point, type Shape } from "./mermaid-flowchart"
+import { isVertical, vacantExtent } from "./drawing-guards"
 import type { Direction } from "./mermaid-reader"
 
 export type StateKind = "state" | "start" | "end" | "choice" | "fork" | "join"
@@ -249,7 +250,7 @@ function sizeOf(node: StateNode, direction: Direction): { w: number; h: number }
   if (node.kind === "choice") return { w: 44, h: 44 }
   if (node.kind === "fork" || node.kind === "join") return isVertical(direction) ? { w: 80, h: 12 } : { w: 12, h: 80 }
   const text = node.text!
-  const line = Math.max(...text.split("\n").map(part => boardTextColumns(part))) * BOARD_LABEL_CHAR_PX
+  const line = boardTextWidth(text)
   const w = Math.max(BOX_MIN.w, Math.ceil(Math.min(line, 200 - 2 * BOARD_BOX_TEXT_INSET_PX)) + 2 * BOARD_BOX_TEXT_INSET_PX)
   const fitted = fitBoxToText({ id: node.id, kind: "rect", x: 0, y: 0, w, h: BOX_MIN.h, text })
   return { w: fitted.w, h: fitted.h }
@@ -333,7 +334,7 @@ export function mermaidState(source: string, input: StateInput): {
   let extent: Extent | undefined
   for (const [index, graph] of graphs.entries()) {
     const laid = layoutDiagram(graph, at, stateDiagramPrefix(namespace, index, graph.direction), reserve)
-    const clear = vacantExtent(laid.extent, occupied, graph.direction)
+    const clear = vacantExtent(laid.extent, occupied, graph.direction, refuse)
     const dx = clear.x - laid.extent.x, dy = clear.y - laid.extent.y
     for (const shape of laid.shapes) {
       if (shape.kind === "arrow") shapes.push({ ...shape, ...(shape.points ? { points: shape.points.map(point => ({ x: point.x + dx, y: point.y + dy })) } : {}) })

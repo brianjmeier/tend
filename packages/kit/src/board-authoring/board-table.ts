@@ -3,38 +3,37 @@ import {
   BOARD_COLORS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, BOARD_MAX_TEXT_CHARS, type BoardColor,
 } from "../../../boards/src/board-geometry"
 import {
-  BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX,
-  boardTextColumns, fitBoxToText, textShapeLines,
+  BOARD_BOX_TEXT_INSET_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX,
+  boardTextWidth, fitBoxToText, textShapeLines,
 } from "../../../boards/src/board-text"
 import { occupiedBy } from "./occupied-space"
+import { checkDestination, reserverOver, vacantExtent } from "./drawing-guards"
 import {
-  checkDestination, identifier, reserverOver, vacantExtent,
-  type Box, type Destination, type Extent, type Point, type Shape,
+  identifier, type Box, type Destination, type Extent, type Point, type Shape,
 } from "./mermaid-flowchart"
 
-/** A cell's words, or its words in a board colour. */
-export type TableCell = string | { text: string; color: BoardColor }
+export type TableCell = { text: string; color: BoardColor | null }
 
-export type TableInput = {
-  destination: Destination
-  /** Full current destination read; use revision 0 and [] only for a new board. */
-  board: BoardReadBoard
+/** The table itself, wherever it lands. */
+export type TableGrid = {
   /** The table's id: every shape id derives from it. Collisions refuse, never overwrite. */
   namespace: string
-  origin: Point
   header: readonly string[]
   rows: readonly (readonly TableCell[])[]
   /** Each column as wide as its widest words up to a cap, or the widths given. */
   widths: "fit" | readonly number[]
 }
 
+export type TableInput = TableGrid & {
+  destination: Destination
+  /** Full current destination read; use revision 0 and [] only for a new board. */
+  board: BoardReadBoard
+  origin: Point
+}
+
 type Label = Extract<Shape, { kind: "text" }>
 
 const refuse = (detail: string): never => { throw new Error(`Table: ${detail}`) }
-const reuse = <T>(work: () => T): T => {
-  try { return work() }
-  catch (error) { throw new Error((error instanceof Error ? error.message : String(error)).replace(/^Flowchart:/, "Table:")) }
-}
 const isFinitePlace = (...values: number[]): boolean => values.every(Number.isFinite)
 
 const INSET = 2 * BOARD_BOX_TEXT_INSET_PX
@@ -48,14 +47,15 @@ export const TABLE_CELL_GAP = 4
  *  text gap, so the daemon leaves the labels where they were drawn. */
 export const TABLE_HEADER_GAP = 10
 
-const textOf = (cell: TableCell): string => typeof cell === "string" ? cell : cell.text
-const colorOf = (cell: TableCell): { color?: BoardColor } => typeof cell === "string" ? {} : { color: cell.color }
-const longestLine = (text: string): number => Math.max(...text.split("\n").map(line => boardTextColumns(line))) * BOARD_LABEL_CHAR_PX + INSET
+const longestLine = (text: string): number => boardTextWidth(text) + INSET
 const longestWord = (text: string): number =>
-  Math.max(0, ...text.split(/\s+/u).filter(word => word.length > 0).map(word => boardTextColumns(word))) * BOARD_LABEL_CHAR_PX + INSET
+  Math.max(0, ...text.split(/\s+/u).filter(word => word.length > 0).map(boardTextWidth)) + INSET
 const isBlank = (text: string): boolean => text.trim() === ""
+/** Where each of `sizes` starts when they stand in a line from `from`, a gap apart. */
+const startsOf = (sizes: readonly number[], from: number): number[] =>
+  sizes.map((_, index) => sizes.slice(0, index).reduce((at, size) => at + size + TABLE_CELL_GAP, from))
 
-function checkTable(input: TableInput): void {
+function checkTable(input: TableGrid): void {
   const { header, rows, widths } = input
   if (header.length === 0) refuse("the header names at least one column.")
   if (rows.length === 0) refuse("a table holds at least one row.")
@@ -72,8 +72,8 @@ function checkTable(input: TableInput): void {
     if (label.length > BOARD_MAX_TEXT_CHARS) refuse(`header ${column + 1} runs past ${BOARD_MAX_TEXT_CHARS} characters.`)
   })
   rows.forEach((row, index) => row.forEach((cell, column) => {
-    if (textOf(cell).length > BOARD_MAX_TEXT_CHARS) refuse(`row ${index + 1}, column ${column + 1} runs past ${BOARD_MAX_TEXT_CHARS} characters.`)
-    if (typeof cell !== "string" && !BOARD_COLORS.includes(cell.color)) {
+    if (cell.text.length > BOARD_MAX_TEXT_CHARS) refuse(`row ${index + 1}, column ${column + 1} runs past ${BOARD_MAX_TEXT_CHARS} characters.`)
+    if (cell.color !== null && !BOARD_COLORS.includes(cell.color)) {
       refuse(`row ${index + 1}, column ${column + 1}'s colour must be one of ${BOARD_COLORS.join(", ")}.`)
     }
   }))
@@ -82,9 +82,9 @@ function checkTable(input: TableInput): void {
 /** A column's width: fitted to its widest line up to the cap, or as given,
  *  and never narrower than its longest word, so no word is split and the
  *  daemon's re-fit leaves every cell as drawn. */
-function widthsOf(input: TableInput): number[] {
+function widthsOf(input: TableGrid): number[] {
   return input.header.map((label, column) => {
-    const texts = [label, ...input.rows.map(row => textOf(row[column]!))]
+    const texts = [label, ...input.rows.map(row => row[column]!.text)]
     const word = Math.max(...texts.map(longestWord))
     const asked = input.widths === "fit"
       ? Math.min(TABLE_FIT_MAX_WIDTH, Math.max(...texts.map(longestLine)))
@@ -96,18 +96,51 @@ function widthsOf(input: TableInput): number[] {
 const cellHeight = (text: string, w: number): number =>
   isBlank(text) ? TABLE_CELL_MIN.h : fitBoxToText({ id: "measure", kind: "rect", x: 0, y: 0, w, h: TABLE_CELL_MIN.h, text }).h
 
-/** A table as native shapes on one grid (comparisons: a finding ledger, a
- *  case-by-option matrix): the header as bold labels over its columns, each
- *  cell a box sized so every cell of a row shares its height and every cell
- *  of a column its width. Ids are `<namespace>:head:<column>` and
- *  `<namespace>:cell:<row>:<column>`, so the same input draws the same table. */
+/** The table laid out from (0,0): the header's labels, then each row's cells. */
+function layoutTable(input: TableGrid): { shapes: (Label | Box)[]; w: number; h: number } {
+  const widths = widthsOf(input)
+  const lefts = startsOf(widths, 0)
+  const line = BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)
+
+  const heads = input.header.flatMap((text, column) => {
+    if (isBlank(text)) return []
+    const label: Label = { id: `${input.namespace}:head:${column}`, kind: "text", x: lefts[column]! + BOARD_BOX_TEXT_INSET_PX, y: 0, text, wrapWidth: widths[column]! - INSET, bold: true }
+    const h = textShapeLines(label).length * line
+    return [{ label: { ...label, y: h / 2 }, h }]
+  })
+  const band = Math.max(0, ...heads.map(head => head.h))
+  const heights = input.rows.map(row => Math.max(...row.map((cell, column) => cellHeight(cell.text, widths[column]!))))
+  const tops = startsOf(heights, band === 0 ? 0 : band + TABLE_HEADER_GAP)
+
+  const cells = input.rows.flatMap((row, index) => row.map((cell, column): Box => ({
+    id: `${input.namespace}:cell:${index}:${column}`, kind: "rect", x: lefts[column]!, y: tops[index]!, w: widths[column]!, h: heights[index]!,
+    ...(isBlank(cell.text) ? {} : { text: cell.text }), ...(cell.color === null ? {} : { color: cell.color }),
+  })))
+  return {
+    shapes: [...heads.map(head => head.label), ...cells],
+    w: lefts.at(-1)! + widths.at(-1)!,
+    h: tops.at(-1)! + heights.at(-1)!,
+  }
+}
+
+/** How much room a table takes, before it is placed anywhere. */
+export function tableSize(input: TableGrid): { w: number; h: number } {
+  checkTable(input)
+  const { w, h } = layoutTable(input)
+  return { w, h }
+}
+
+/** A table as native shapes on one grid: the header as bold labels over its
+ *  columns, each cell a box sized so every cell of a row shares its height
+ *  and every cell of a column its width. Ids are `<namespace>:head:<column>`
+ *  and `<namespace>:cell:<row>:<column>`, so the same input draws the same table. */
 export function boardTable(input: TableInput): {
   basedOnRevision: number; patch: BoardPatchInput; extent: Extent; origin: Point
 } {
   const board = input.board
   if (!("shapes" in board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(board.revision) || board.revision < 0) refuse("invalid board revision.")
-  reuse(() => checkDestination(input.destination))
+  checkDestination(input.destination, refuse)
   if (!identifier.test(input.namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
   if (!isFinitePlace(input.origin.x, input.origin.y)) refuse("origin must be finite.")
   checkTable(input)
@@ -116,41 +149,13 @@ export function boardTable(input: TableInput): {
   const drawn = labelled + input.rows.length * input.header.length
   if (drawn > BOARD_MAX_OPS_PER_PATCH) refuse(`${drawn} shapes would exceed ${BOARD_MAX_OPS_PER_PATCH} operations in one patch; split the table.`)
   if (board.shapes.length + drawn > BOARD_MAX_SHAPES) refuse(`${drawn} more shapes would exceed the board's ${BOARD_MAX_SHAPES}.`)
-  const sharedReserve = reserverOver(board.shapes.map(shape => shape.id))
-  const reserve = (id: string) => reuse(() => sharedReserve(id))
+  const reserve = reserverOver(board.shapes.map(shape => shape.id), refuse)
 
-  const widths = widthsOf(input)
-  const lefts = widths.map((_, column) => widths.slice(0, column).reduce((sum, w) => sum + w + TABLE_CELL_GAP, 0))
-  const width = lefts[lefts.length - 1]! + widths[widths.length - 1]!
-  const line = BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)
-
-  const labels: Label[] = input.header.flatMap((text, column): Label[] => {
-    if (isBlank(text)) return []
-    const label: Label = { id: `${input.namespace}:head:${column}`, kind: "text", x: lefts[column]! + BOARD_BOX_TEXT_INSET_PX, y: 0, text, wrapWidth: widths[column]! - INSET, bold: true }
-    return [{ ...label, y: (textShapeLines(label).length * line) / 2 }]
-  })
-  const band = Math.max(0, ...labels.map(label => label.y * 2))
-  const top = band === 0 ? 0 : band + TABLE_HEADER_GAP
-
-  const cells: Box[] = []
-  let y = top
-  input.rows.forEach((row, index) => {
-    const h = Math.max(...row.map((cell, column) => cellHeight(textOf(cell), widths[column]!)))
-    row.forEach((cell, column) => {
-      const text = textOf(cell)
-      cells.push({
-        id: `${input.namespace}:cell:${index}:${column}`, kind: "rect", x: lefts[column]!, y, w: widths[column]!, h,
-        ...(isBlank(text) ? {} : { text }), ...colorOf(cell),
-      })
-    })
-    y += h + TABLE_CELL_GAP
-  })
-  const height = y - TABLE_CELL_GAP
-
-  const extent = { x: input.origin.x, y: input.origin.y, w: width, h: height }
-  const clear = reuse(() => vacantExtent(extent, occupiedBy(board.shapes), "TD"))
-  if (!isFinitePlace(clear.x + width, clear.y + height)) refuse("layout coordinates overflow.")
-  const shapes: Shape[] = [...labels, ...cells].map(shape => ({ ...shape, id: reserve(shape.id), x: shape.x + clear.x, y: shape.y + clear.y }))
+  const laid = layoutTable(input)
+  const extent = { x: input.origin.x, y: input.origin.y, w: laid.w, h: laid.h }
+  const clear = vacantExtent(extent, occupiedBy(board.shapes), "TD", refuse)
+  if (!isFinitePlace(clear.x + laid.w, clear.y + laid.h)) refuse("layout coordinates overflow.")
+  const shapes: Shape[] = laid.shapes.map(shape => ({ ...shape, id: reserve(shape.id), x: shape.x + clear.x, y: shape.y + clear.y }))
   return {
     basedOnRevision: board.revision,
     patch: { ...input.destination, ops: shapes.map(shape => ({ op: "add", shape })) },

@@ -2,9 +2,9 @@ import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
 import {
-  vacantExtent, BLOCK_GAP, checkDestination, identifier, layoutBoxes,
-  reserverOver, selfLoopPoints,
+  BLOCK_GAP, identifier, layoutBoxes, selfLoopPoints,
 } from "./mermaid-flowchart"
+import { checkDestination, reserverOver, vacantExtent } from "./drawing-guards"
 import type { Box, Destination, Point, Shape } from "./mermaid-flowchart"
 import { nodeIdentifier, readFlowchart, spellEdge, spellLabel, type Direction, type Graph } from "./mermaid-reader"
 import { occupiedBy, type Obstacle } from "./occupied-space"
@@ -206,7 +206,7 @@ function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummar
   for (const [id, box] of fresh) {
     const standing = old.nodes.get(id)
     if (standing === undefined) {
-      const shape = vacantExtent({ ...box, x: box.x + shift.x, y: box.y + shift.y }, place.occupied, graph.direction)
+      const shape = vacantExtent({ ...box, x: box.x + shift.x, y: box.y + shift.y }, place.occupied, graph.direction, refuse)
       place.occupied.push(shape)
       placed.set(id, shape)
       ops.nodes.push({ op: "add", shape })
@@ -254,7 +254,7 @@ export function reviseFlowchart(source: string, input: RevisionInput): {
   if (!("shapes" in input.board)) return refuse("a full board read is required.")
   if (!Number.isSafeInteger(input.board.revision) || input.board.revision < 0) refuse("invalid board revision.")
   const { destination, namespace, board } = input
-  checkDestination(destination)
+  checkDestination(destination, refuse)
   if (!identifier.test(namespace)) refuse("namespace must be a letter followed by up to 23 letters, digits or underscores.")
   const { graphs, unsaid } = readFlowchart(source)
   const drawing = drawingOf(board, namespace)
@@ -280,7 +280,7 @@ export function reviseFlowchart(source: string, input: RevisionInput): {
   for (const [position, graph] of graphs.entries()) {
     const index = indices[position]!
     const below = { x: reach.x, y: floor + BLOCK_GAP }
-    const placed = diffDiagram(graph, drawing.get(index) ?? NOTHING_DRAWN, ops, summary, { namespace, index, reserve: reserverOver(foreign), below, occupied })
+    const placed = diffDiagram(graph, drawing.get(index) ?? NOTHING_DRAWN, ops, summary, { namespace, index, reserve: reserverOver(foreign, refuse), below, occupied })
     floor = Math.max(floor, placed.bottom)
   }
   for (const index of existing.slice(graphs.length)) {

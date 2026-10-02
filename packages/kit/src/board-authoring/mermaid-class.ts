@@ -1,13 +1,14 @@
 import type { BoardOp, BoardPatchInput } from "../../../tend/src/handle"
 import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
-import { BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, boardTextColumns, fitBoxToText } from "../../../boards/src/board-text"
+import { BOARD_BOX_TEXT_INSET_PX, boardTextWidth, fitBoxToText } from "../../../boards/src/board-text"
 import { occupiedBy } from "./occupied-space"
 import { layeredLayout, rankNodes } from "./layered-layout"
 import {
-  BLOCK_GAP, identifier, isVertical, selfLoopPoints, vacantExtent,
+  BLOCK_GAP, identifier, selfLoopPoints,
   type Extent, type FlowchartInput, type Point,
 } from "./mermaid-flowchart"
+import { isVertical, vacantExtent } from "./drawing-guards"
 import { readClassDiagram, type ClassGraph } from "./mermaid-class-reader"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
@@ -49,8 +50,7 @@ const reserveOver = (taken: readonly string[]): ((id: string) => string) => {
 /** Members are records rather than prose: size each class for its longest
  * authored line, then let the board's own fit helper determine its height. */
 const sizeOf = (node: ClassGraph["nodes"][number]): { w: number; h: number } => {
-  const longest = Math.max(...node.text.split("\n").map(boardTextColumns))
-  const w = Math.max(MIN_W, Math.ceil(longest * BOARD_LABEL_CHAR_PX + BOARD_BOX_TEXT_INSET_PX * 2))
+  const w = Math.max(MIN_W, Math.ceil(boardTextWidth(node.text) + BOARD_BOX_TEXT_INSET_PX * 2))
   const fitted = fitBoxToText({ id: node.id, kind: "rect", x: 0, y: 0, w, h: MIN_H, text: node.text })
   return { w: fitted.w, h: fitted.h }
 }
@@ -140,7 +140,7 @@ export function mermaidClass(source: string, input: FlowchartInput): {
   let extent: Extent | undefined
   for (const [index, graph] of graphs.entries()) {
     const laid = diagram(graph, `${namespace}:${index}`, at, reserve)
-    const clear = vacantExtent(laid.extent, occupied, graph.direction)
+    const clear = vacantExtent(laid.extent, occupied, graph.direction, refuse)
     const dx = clear.x - laid.extent.x, dy = clear.y - laid.extent.y
     for (const shape of laid.shapes) {
       if (shape.kind === "rect") shapes.push({ ...shape, x: shape.x + dx, y: shape.y + dy })

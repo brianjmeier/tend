@@ -28,7 +28,7 @@ import { stateSource, reviseState } from "./mermaid-state-revision";
 import { mermaidMindmap, readMindmap } from "./mermaid-mindmap";
 import { mindmapSource, reviseMindmap } from "./mermaid-mindmap-revision";
 import { planLegacyConversion } from "./legacy-conversion";
-import { boardTable } from "./board-table";
+import { boardTable, tableSize } from "./board-table";
 
 const NATIVE_TYPES = "flowchart, graph, erDiagram, classDiagram, stateDiagram-v2, stateDiagram and mindmap";
 
@@ -87,7 +87,7 @@ const tableInput = {
 				type: "object",
 				properties: {
 					text: "string",
-					color: { type: "string", enum: BOARD_COLORS, optional: true, description: "The cell's state: green fixed or shipped, amber open, brick broken, muted won't fix or aside; absent is ink." },
+					color: { type: "string", enum: BOARD_COLORS, optional: true, description: "One of the board's colour names; absent is ink." },
 				},
 			},
 		},
@@ -95,10 +95,10 @@ const tableInput = {
 	widths: { type: "array", items: "number", optional: true, description: "One width per column in board px; absent fits each column to its words. A column never narrows past its longest word." },
 	x: flowchartInput.x,
 	y: flowchartInput.y,
-	anchor: { type: "string", optional: true, description: "Place the table against this existing rectangle, ellipse, diamond or Mermaid diagram instead of absolute coordinates. It keeps the gap from every shape on the board; the answer's side says where it landed." },
-	relation: { type: "string", enum: ["below", "rightOf"], optional: true, description: "Where the table goes relative to the anchor." },
-	gap: { type: "number", optional: true, description: "Space between the anchor and the table." },
-	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the table lines up with the anchor; start by default." },
+	anchor: flowchartInput.anchor,
+	relation: flowchartInput.relation,
+	gap: flowchartInput.gap,
+	alignment: flowchartInput.alignment,
 } as const;
 
 const namespaceInput = {
@@ -416,17 +416,17 @@ export const boardActions = {
 	},
 	boardTable: {
 		access: "station",
-		description: "Draw a table — a finding ledger, a case-by-option matrix, any comparison — as native shapes on one aligned grid: bold header labels over boxed cells, each column as wide as its words, each row as tall as its tallest cell. Colour a cell for its state. Use this for comparisons instead of drawing a grid with board.patch or an html shape. Additions only; pick a fresh namespace. Refuses past the board's shape and patch bounds rather than cutting rows.",
+		description: "Draw a table as native shapes on one aligned grid: bold header labels over boxed cells, each column as wide as its words, each row as tall as its tallest cell; a cell may carry one of the board's colour names. Use this for any comparison instead of drawing a grid with board.patch or an html table. Additions only; pick a fresh namespace. Refuses past the board's shape and patch bounds rather than cutting rows.",
 		input: tableInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof tableInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			const table = {
-				destination: target, board, namespace: input.namespace, header: input.header,
-				rows: input.rows.map(row => row.map(cell => cell.color === undefined ? cell.text : { text: cell.text, color: cell.color })),
+				namespace: input.namespace, header: input.header,
+				rows: input.rows.map(row => row.map(cell => ({ text: cell.text, color: cell.color ?? null }))),
 				widths: input.widths ?? "fit" as const,
 			};
-			const { side, ...origin } = originOf(input, board, () => boardTable({ ...table, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
-			const plan = boardTable({ ...table, origin });
+			const { side, ...origin } = originOf(input, board, () => ({ x: 0, y: 0, ...tableSize(table) }));
+			const plan = boardTable({ ...table, destination: target, board, origin });
 			const result = await tend.board.patch(plan.patch);
 			return { basedOnRevision: plan.basedOnRevision, ids: plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []), origin: plan.origin, ...(side === undefined ? {} : { side }), result };
 		},

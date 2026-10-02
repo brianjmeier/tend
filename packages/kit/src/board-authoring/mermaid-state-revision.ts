@@ -1,7 +1,8 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
-import { identifier, selfLoopPoints, vacantExtent, type Destination } from "./mermaid-flowchart"
+import { identifier, selfLoopPoints, type Destination } from "./mermaid-flowchart"
+import { vacantExtent } from "./drawing-guards"
 import { checkStateLine, mermaidState, readStateDiagram, stateTransitionId, type StateKind } from "./mermaid-state"
 import { occupiedBy } from "./occupied-space"
 
@@ -270,7 +271,7 @@ export function reviseState(source: string, input: StateRevisionInput): {
       const index = Number(id.split(":")[1])
       const direction = parsed.graphs[index]?.direction ?? "TD"
       const desired = { ...box, x: box.x + shift.x, y: box.y + shift.y }
-      const clear = vacantExtent(desired, obstacles, direction)
+      const clear = vacantExtent(desired, obstacles, direction, refuse)
       obstacles.push(clear)
       placed.set(id, clear)
       nodeAdditions.push({ op: "add", shape: clear })

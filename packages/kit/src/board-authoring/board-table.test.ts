@@ -4,10 +4,12 @@ import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, BOARD_MAX_TEXT_CHARS, decode
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { boxTextLines } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
-import { boardTable, TABLE_FIT_MAX_WIDTH, type TableInput } from "./board-table"
+import { boardTable, TABLE_FIT_MAX_WIDTH, type TableCell, type TableInput } from "./board-table"
 
 type Cell = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
 type Label = Extract<BoardShape, { kind: "text" }>
+
+const plain = (...texts: string[]): TableCell[] => texts.map(text => ({ text, color: null }))
 
 const ledger = (overrides: Partial<TableInput> = {}): TableInput => ({
   destination: { station: "review", board: "pr" },
@@ -16,8 +18,8 @@ const ledger = (overrides: Partial<TableInput> = {}): TableInput => ({
   origin: { x: 100, y: 200 },
   header: ["Finding", "Round 1", "Round 2"],
   rows: [
-    ["Cache key ignores the tenant, so two workspaces share one entry", { text: "open", color: "amber" }, { text: "fixed", color: "green" }],
-    ["Typo in the log line", { text: "won't fix", color: "muted" }, ""],
+    [{ text: "Cache key ignores the tenant, so two workspaces share one entry", color: null }, { text: "open", color: "amber" }, { text: "fixed", color: "green" }],
+    [{ text: "Typo in the log line", color: null }, { text: "won't fix", color: "muted" }, { text: "", color: null }],
   ],
   widths: "fit",
   ...overrides,
@@ -59,7 +61,7 @@ test("a long finding wraps at the fitted cap and its row grows; short columns st
 })
 
 test("every cell already fits its words, so the daemon's fit leaves the grid as drawn", () => {
-  const plan = boardTable(ledger({ rows: [["supercalifragilisticexpialidocious-and-more", "a\nb\nc", ""]] }))
+  const plan = boardTable(ledger({ rows: [plain("supercalifragilisticexpialidocious-and-more", "a\nb\nc", "")] }))
   const applied = applyBoardPatch(undefined, "pr", plan.patch.ops, () => false, { create: true })!.pr!
   const sent = plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : [])
   expect(applied.shapes).toEqual(sent as BoardShape[])
@@ -85,7 +87,7 @@ test("the header is bold labels over their columns, clear of the first row", () 
 })
 
 test("a blank header label or cell draws no words; colours land on their cells and plain cells stay ink", () => {
-  const shapes = drawnOf(ledger({ header: ["", "Option A"], rows: [["Case 1", { text: "wins", color: "green" }]] }))
+  const shapes = drawnOf(ledger({ header: ["", "Option A"], rows: [[{ text: "Case 1", color: null }, { text: "wins", color: "green" }]] }))
   expect(labelsOf(shapes).map(label => label.id)).toEqual(["ledger:head:1"])
   expect(cell(shapes, 0, 0).color).toBeUndefined()
   expect(cell(shapes, 0, 1).color).toBe("green")
@@ -119,17 +121,17 @@ test("a table moves down past what is already drawn where it would land, and say
 })
 
 test("past the patch or board bounds it refuses, naming the bound, and never cuts rows", () => {
-  const many = Array.from({ length: BOARD_MAX_OPS_PER_PATCH }, (_, index) => [`row ${index}`, "x", "y"])
+  const many = Array.from({ length: BOARD_MAX_OPS_PER_PATCH }, (_, index) => plain(`row ${index}`, "x", "y"))
   expect(() => boardTable(ledger({ rows: many }))).toThrow(`would exceed ${BOARD_MAX_OPS_PER_PATCH} operations in one patch; split the table`)
   const crowded: BoardReadBoard = { revision: 1, shapes: Array.from({ length: BOARD_MAX_SHAPES - 5 }, (_, index) => ({ id: `s${index}`, kind: "rect" as const, x: index * 10, y: -1000, w: 5, h: 5 })) }
   expect(() => boardTable(ledger({ board: crowded }))).toThrow(`would exceed the board's ${BOARD_MAX_SHAPES}`)
 })
 
 test("a ragged row, mismatched widths, an oversized cell or a taken id refuses before any shape", () => {
-  expect(() => boardTable(ledger({ rows: [["only one"]] }))).toThrow("row 1 holds 1 cells; the header names 3 columns")
+  expect(() => boardTable(ledger({ rows: [plain("only one")] }))).toThrow("row 1 holds 1 cells; the header names 3 columns")
   expect(() => boardTable(ledger({ widths: [100] }))).toThrow("1 widths were given for 3 columns")
   expect(() => boardTable(ledger({ widths: [100, 0, 100] }))).toThrow("column 2's width must be a positive number")
-  expect(() => boardTable(ledger({ rows: [["a", "b", "c".repeat(BOARD_MAX_TEXT_CHARS + 1)]] }))).toThrow("row 1, column 3 runs past")
+  expect(() => boardTable(ledger({ rows: [plain("a", "b", "c".repeat(BOARD_MAX_TEXT_CHARS + 1))] }))).toThrow("row 1, column 3 runs past")
   expect(() => boardTable(ledger({ header: [] }))).toThrow("the header names at least one column")
   expect(() => boardTable(ledger({ rows: [] }))).toThrow("a table holds at least one row")
   expect(() => boardTable(ledger({ namespace: "9bad" }))).toThrow("Table: namespace")

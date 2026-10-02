@@ -2,7 +2,8 @@ import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src
 import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
-import { identifier, vacantExtent, type Destination } from "./mermaid-flowchart"
+import { identifier, type Destination } from "./mermaid-flowchart"
+import { vacantExtent } from "./drawing-guards"
 import { mermaidMindmap, mindmapShapeId, readMindmap } from "./mermaid-mindmap"
 import { occupiedBy } from "./occupied-space"
 
@@ -160,7 +161,7 @@ export function reviseMindmap(source: string, input: MindmapRevisionInput): {
       const desired = { ...shape, x: shape.x + shift.x, y: shape.y + shift.y }
       const bounds = boardShapeBounds(desired)!
       const extent = { x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 }
-      const clear = vacantExtent(extent, obstacles, "TD")
+      const clear = vacantExtent(extent, obstacles, "TD", refuse)
       const placed = { ...desired, x: desired.x + clear.x - extent.x, y: desired.y + clear.y - extent.y }
       if (!finite(placed.x, placed.y)) refuse("layout coordinates overflow.")
       obstacles.push(clear)

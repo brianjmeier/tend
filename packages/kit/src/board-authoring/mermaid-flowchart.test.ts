@@ -4,7 +4,8 @@ import { BOARD_MAX_SHAPES, decodeBoardShape } from "../../../boards/src/board-ge
 import { boardArrowRoute, boardDrawingBounds } from "../../../boards/src/board-fit"
 import { boxTextLines, fitBoxToText } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
-import { isVertical, mermaidFlowchart } from "./mermaid-flowchart"
+import { isVertical } from "./drawing-guards"
+import { mermaidFlowchart } from "./mermaid-flowchart"
 import { readFlowchart } from "./mermaid-reader"
 import { scoreDrawing } from "../../../boards/src/drawing-scorecard"
 
