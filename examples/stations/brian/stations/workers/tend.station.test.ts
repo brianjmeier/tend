@@ -695,7 +695,7 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
 })
 
-/** A Worker's workflow with one node its sub-Worker stands in, and a daemon that — as it stands — moves through the owner door but archives only a session its own station holds, running the hook before it commits. */
+/** A Worker's workflow with one node its sub-Worker stands in, and a daemon that moves and archives through the owner door — Workers reaches the stations it hosts, no other — running the hook before it commits. */
 const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
   const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
   await f.roster.mutate((entries) => ({
@@ -714,7 +714,8 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
   handle.stations = { release: async () => {} }
   handle.sessions!.move = async (id: string, stationId: string) => { held.set(id, stationId) }
   handle.sessions!.archive = async (id: string) => {
-    if ((held.get(id) ?? "workers") !== "workers") throw new Error(`Session "${id}" is held by station "${held.get(id)}".`)
+    const where = held.get(id) ?? "workers"
+    if (where !== "workers" && !where.startsWith("wf-")) throw new Error(`Session "${id}" is held by station "${where}".`)
     const lane = f.kit.get(id)
     const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null }
     await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
@@ -723,7 +724,7 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
   return { sub, held, archived }
 }
 
-test("archiving a Worker whose sub-Worker stands in one of its workflow's nodes: the sub-Worker comes home first — the daemon archives only a session this station holds — so the hook's cascade takes it too, and the workflow record goes", async () => {
+test("archiving a Worker whose sub-Worker stands in one of its workflow's nodes: the sub-Worker comes home before its node is released, the hook's cascade takes it too, and the workflow record goes", async () => {
   const f = await fixture()
   const { sub, held, archived } = await standingInANode(f)
   const outcome = await f.invoke("archive", { by: "sessionId", id: f.isolated.id }) as { slot: string }
@@ -743,14 +744,14 @@ test("the removal hook brings the sub-Workers standing in a Worker's workflow ho
   expect(await workflowRecords().read(f.isolated.id)).toBeNull()
 })
 
-test("archiving a sub-Worker that stands in a workflow node brings it home and archives it directly; its stay closes", async () => {
+test("archiving a sub-Worker that stands in a workflow node archives it where it stands — Workers reaches the stations it hosts — and Workers' hook closes its stay", async () => {
   const f = await fixture()
   const { sub, held, archived } = await standingInANode(f)
   const outcome = await f.invoke("archive", { by: "sessionId", id: sub.id }) as { slot: string }
   expect(outcome.slot).toBe("sub")
-  expect(held.get(sub.id)).toBe("workers")
+  expect(held.get(sub.id)).toBe(nodeStationId(f.isolated.id, "review"))
   expect(archived).toEqual([sub.id])
-  expect((await workflowRecords().read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "came home to be archived" })
+  expect((await workflowRecords().read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "archived" })
 })
 
 /* ————— message: retired; words between sessions are sessions.send ————— */

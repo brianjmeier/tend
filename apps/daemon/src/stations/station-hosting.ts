@@ -813,11 +813,17 @@ export const startStationHosting = (options: {
   const stationProps = (config: StationConfig) => (): StationProps => {
     const document = writer.current()
     const record = document.stations.find((station) => station.id === config.id)
+    const own = record?.sessions ?? []
+    const ownIds = new Set(own.map((session) => session.id))
+    /* A station reaches the sessions standing in a station one of its own
+       sessions owns, so it sees them as its own. */
+    const hosted = document.stations.flatMap((station) =>
+      station.ownerSessionId !== undefined && ownIds.has(station.ownerSessionId) ? station.sessions : [])
     return {
       id: config.id,
       title: config.title,
       machine: machineId,
-      sessions: (record?.sessions ?? []).map((session) => ({
+      sessions: [...own, ...hosted].map((session) => ({
         id: session.id,
         inputRevision: session.inputRevision ?? 0,
         machine: session.machine,

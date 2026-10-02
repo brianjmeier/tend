@@ -51,7 +51,7 @@ import { replacementActions } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
-import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
+import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, takingOver } from "./lib/clone-transfer";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
@@ -333,10 +333,6 @@ export const createWorkersStation = (
 			candidate.archived !== true && candidate.sessionId !== undefined && NAMED_BY[input.by](candidate, input.id);
 		return (await roster.entries()).find(isNamedBy) ?? null;
 	};
-	const archiveDirectly = async (tend: Tend<WorkerRegion, WorkerCard>, entry: RosterEntry & { sessionId: string }): Promise<{ slot: string; sessionId: string; role: WorkerRole }> => {
-		await tend.sessions.archive(entry.sessionId);
-		return { slot: entry.slot, sessionId: entry.sessionId, role: entry.role };
-	};
 	/* The last projection this activation drew: a cue redraws from it, so
 	   the region never loses a cleanup failure between reconciles. */
 	let standing: WorkersProjection | undefined;
@@ -483,17 +479,8 @@ export const createWorkersStation = (
 	};
 
 	type Handle = Tend<WorkerRegion, WorkerCard>;
-	/* The sub-Workers standing in its workflow's nodes, and the Worker
-	   itself if it stands in one, come home first: the daemon archives only
-	   a session this station holds, and the hook's cascade finds them here.
-	   One that came home is not among this tick's sessions yet, so its
-	   archive is direct — the same one path, this station's hook and all. */
-	const archiveWorker = async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => {
-		const named = await workerNamed(input);
-		if (named === null) return workerController.archive(tend, ctx, archiveNameOf(input), originOf(handOf(ctx.caller, ctx.sessions)));
-		for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, sessionId);
-		return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, archiveNameOf(input), originOf(handOf(ctx.caller, ctx.sessions)));
-	};
+	const archiveWorker = (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) =>
+		workerController.archive(tend, ctx, archiveNameOf(input), originOf(handOf(ctx.caller, ctx.sessions)));
 	/* Tend's Delete, reachable as an action: a Worker's record goes, live
 	   or archived, and the removal hook takes its clone with it, local work
 	   included. */

@@ -799,7 +799,9 @@ sessions need in `sessionCapabilities`; nothing in core names a Worker role.
 **The station's reach.** A station closure acts within its own walls:
 its region, spawning into itself, and its own sessions — revive,
 archive, restore, rename, card-draw the station slot, move away to
-another station. Mail widens like the agent's: a station closure may
+another station. Its own sessions include those standing in a station
+one of its sessions owns: a Worker in a workflow node is still its
+station's, in `ctx.sessions` and within reach of every verb. Mail widens like the agent's: a station closure may
 send to any session on its hosting daemon (author stamped
 `{ kind: "station" }`) and, holding the user's trust (§11), read or
 await any session's mailbox there. A send made inside an action is

@@ -129,3 +129,15 @@ changes 4 and 5.
   prints the program face (mark, model, effort) on its state row. There is
   still no link to a station.
 - **Decision 6 (promotion) is not rebuilt yet.**
+
+## Amendment 2026-10-02: the host reaches the sessions standing in its nodes
+
+A Worker moved into a node left Workers' `ctx.sessions`, so its roster read a
+running Worker as gone, and Workers brought a node's sessions home before it
+could archive them. Brian's ruling: a Worker's state is its state wherever it
+stands. A station now reaches the sessions standing in a station one of its
+own sessions owns — the owner door `move` already had, widened to every
+ownership check (`requireOwnership`), and those sessions are part of its
+`ctx.sessions`. The node never reaches its owner. Archive runs the session's
+lifecycle owner's hook as before, so Workers' cleanup still runs for a Worker
+archived in a node.

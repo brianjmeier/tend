@@ -6844,6 +6844,12 @@ export default defineStation({
         return {}
       },
     },
+    sessions: {
+      description: "Name the sessions this station reaches.",
+      input: {},
+      access: "user",
+      run(_tend, _input, ctx) { return ctx.sessions.map((session) => session.id) },
+    },
   },
 })
 `
@@ -7039,6 +7045,14 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(await world.host.invokeAction("wf-build", "ping", {})).toEqual({ mark: "two" })
     expect(world.stationOf("wf-build")?.conditions).toMatchObject([{ kind: "reload-failing" }])
     expect(world.stationOf("wf-build")?.ownerSessionId).toBe(world.session)
+  })
+
+  test("a station's sessions include those standing in a station one of its sessions owns; the node's own list is only its own", async () => {
+    const world = await openOwnerWorld()
+    await world.activate(await writeTree("wf-node", "x"), "wf-node")
+    const { id: inside } = await world.sessions.userVerbs().spawnInto("wf-node", { displayName: "Inside", launch: { executable: "sh" } })
+    expect(((await world.host.invokeAction("owner", "sessions", {})) as string[]).sort()).toEqual([world.session, inside].sort())
+    expect(world.stationOf("wf-node")?.sessions.map(({ id }) => id)).toEqual([inside])
   })
 
   test("refusals: a loop, a tree under the root, a symlink inside, another id, a wrong owner, a stranger's session, a missing directory", async () => {

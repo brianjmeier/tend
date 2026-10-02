@@ -1146,6 +1146,8 @@ export type StationProps = {
   machine: string
   id: string
   title: string
+  /** This station's sessions, and those standing in a station one of them
+   *  owns: a station reaches both alike. */
   sessions: Array<{
     id: string
     inputRevision?: number

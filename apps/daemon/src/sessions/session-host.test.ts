@@ -1750,18 +1750,16 @@ describe("move", () => {
     return { ...world, owner, inside }
   }
 
-  test("a station moves the sessions of a station one of its sessions owns — and only move widens", async () => {
+  test("a station reaches the sessions of a station one of its sessions owns — move and archive alike — and the node never reaches its owner", async () => {
     const { writer, host, owner, inside } = await ownedWorld()
     await host.verbsFor("workers").move(inside, "workers")
     expect(sessionsOf(writer, "workers").map(({ id }) => id).sort()).toEqual([inside, owner].sort())
-    /* Back into the node from the owner's station, then the other verbs
-       still stop at the wall. */
     await host.verbsFor("workers").move(inside, "planner")
     expect(sessionsOf(writer, "planner").map(({ id }) => id)).toEqual([inside])
-    await expect(host.verbsFor("workers").archive(inside)).rejects.toThrow(/planner/)
-    /* An unrelated station is refused as ever; the node itself may not
-       reach into its owner. */
+    await host.verbsFor("workers").archive(inside)
+    expect(sessionsOf(writer, "planner")).toEqual([])
     await expect(host.verbsFor("planner").move(owner, "planner")).rejects.toThrow(/workers/)
+    await expect(host.verbsFor("planner").archive(owner)).rejects.toThrow(/workers/)
     await runtime.dispose(); await writer.close()
   })
 

@@ -826,15 +826,16 @@ export const createSessionHost = (options: {
     return speakably(`The session "${id}" does not exist.`)
   }
 
-  /** §5's wall: a station reaches only its own sessions; the user (no
-   *  withinStationId) reaches every one. The clause is the verb's own law. */
+  /** §5's wall: a station reaches its own sessions and those standing in a
+   *  station one of its own sessions owns; the user (no withinStationId)
+   *  reaches every one. The clause is the verb's own law. */
   const requireOwnership = (
     id: string,
     ownerStationId: string,
     withinStationId: string | undefined,
     clause: string,
   ): void => {
-    if (withinStationId !== undefined && ownerStationId !== withinStationId) {
+    if (withinStationId !== undefined && ownerStationId !== withinStationId && !governsThroughOwner(writer.current(), ownerStationId, withinStationId)) {
       speakably(`The session "${id}" belongs to "${ownerStationId}" — ${clause}.`)
     }
   }
@@ -1053,7 +1054,7 @@ export const createSessionHost = (options: {
     return { calls: page.calls.map(stationCallSummaryOf), next: page.next }
   }
 
-  /** Move's one wider door: a station also moves the sessions of a station
+  /** The one wider door: a station also reaches the sessions of a station
    *  one of its own sessions owns (`ownerSessionId`). Judged against the
    *  document handed in — the precheck's current one, then the exact
    *  document the commit accepts — so a stale owner cannot win. */
@@ -2666,7 +2667,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           }
           if (
             withinStationId !== undefined &&
-            current.stationId !== withinStationId
+            current.stationId !== withinStationId &&
+            !governsThroughOwner(document, current.stationId, withinStationId)
           ) {
             speakably(
               `The session "${id}" changed owners mid-${reason}; it now belongs to "${current.stationId}".`,
