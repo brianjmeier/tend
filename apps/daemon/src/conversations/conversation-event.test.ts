@@ -40,6 +40,7 @@ describe("the seam's decoder", () => {
       { kind: "history", commandId: "tend-cmd-2", next: "3", items: [{ item: { role: "user", parts: [] }, cursor: "2" }] },
       { kind: "resume", resume: { session: "/anything/at/all", nested: [1, { deep: true }] } },
       { kind: "accepted", commandId: "tend-cmd-3" },
+      { kind: "accepted", commandId: "tend-cmd-5", disposition: "queued" },
       { kind: "refused", commandId: "tend-cmd-4", message: "no" },
       { kind: "exited", code: null, reason: "gone" },
       { kind: "limit", limit: { window: "five_hour", resetsAt: "2026-09-16T16:20:00.000Z", utilization: 0.87, exhausted: false, detail: "87% used." } },
@@ -88,6 +89,7 @@ describe("the seam's decoder", () => {
     expect(() => decode({ kind: "request", ask: { requestId: "q1", kind: "text", questions: [{ id: "a", kind: "text" }] } })).toThrow("event.ask.questions rides a questions ask alone")
     expect(() => decode({ kind: "refused", commandId: "c" })).toThrow('event is missing "message"')
     expect(() => decode({ kind: "exited", code: 1.5 })).toThrow("event.code")
+    expect(() => decode({ kind: "accepted", commandId: "c", disposition: "later" })).toThrow("event.disposition is unknown")
     expect(() => decode("status")).toThrow("event must be an object")
     const limit = (fields: object) => decode({ kind: "limit", limit: { window: "five_hour", exhausted: true, detail: "spent", ...fields } })
     expect(() => limit({ window: "" })).toThrow("event.limit.window")

@@ -3160,8 +3160,8 @@ export const createConversationHost = (options: {
     if (entry?.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
     return withGate(id, async () => {
       const live = await untilNotBusy(id)
-      await promptLive(live, input, true)
-      live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
+      const outcome = await promptLive(live, input, true)
+      if (hasStartedTurn(outcome)) live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
     })
   }
 
@@ -3198,7 +3198,7 @@ export const createConversationHost = (options: {
     live: Running,
     input: { readonly message: string; readonly attachments?: readonly UploadedFile[]; readonly mode?: string; readonly recall: string | null },
     doesCarry: boolean,
-  ): Promise<void> => {
+  ): Promise<CommandOutcome> => {
     const id = live.sessionId
     if (live.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
     const attachments = input.attachments === undefined || input.attachments.length === 0
@@ -3235,7 +3235,7 @@ export const createConversationHost = (options: {
       const sent: ConversationHandoffRecord = { ...sending, lifecycle: "sent" }
       await writeHandoff(live, sent)
       live.handoff = sent
-      return
+      return outcome
     }
     const outcome = await sendPrompt(live, {
       kind: "prompt",
@@ -3244,6 +3244,7 @@ export const createConversationHost = (options: {
       ...(input.mode === undefined ? {} : { mode: input.mode }),
     })
     if (outcome.kind === "refused") speakably(outcome.message)
+    return outcome
   }
 
   /** A prompt's typed words join the record's sent list and every
@@ -3323,6 +3324,13 @@ export const createConversationHost = (options: {
     return outcome
   }
 
+  /** Whether an accepted prompt started a turn: the program's own answer
+   *  when it gives one — not when it queued the words behind the running
+   *  turn or something of its own consumed them — else every prompt is
+   *  taken to have started one. */
+  const hasStartedTurn = (outcome: CommandOutcome): boolean =>
+    outcome.kind === "accepted" && (!("disposition" in outcome) || outcome.disposition === "started")
+
   /** Mail delivery (§5). Committed mail is spoken into the lane by the
    *  daemon itself, never by whoever sent it: a settled agent takes it as
    *  its next turn, and one mid-turn takes it through the program's queued
@@ -3354,7 +3362,7 @@ export const createConversationHost = (options: {
     if (entry.state.status !== "running") {
       const outcome = await sendPrompt(entry, { kind: "prompt", message })
       if (outcome.kind === "accepted") {
-        entry.lastPrompt = { message }
+        if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
         return
       }
       refusal = outcome.message
@@ -3362,7 +3370,7 @@ export const createConversationHost = (options: {
     if (midTurn === undefined) speakably(refusal ?? "The conversation is mid-turn and its program declares no queued delivery mode.")
     const outcome = await sendPrompt(entry, { kind: "prompt", message, mode: midTurn.id })
     if (outcome.kind === "refused") speakably(outcome.message)
-    entry.lastPrompt = { message }
+    if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
     })
 
   const transportOf = (id: string): ConversationTransport | undefined => {
@@ -4072,7 +4080,7 @@ export const createConversationHost = (options: {
   /** One prompt as a handoff speaks it, answered with the agent's reply once
    *  the turn settles. */
   const replyTo = async (id: string, prompt: HandoffPrompt, doesCarry: boolean): Promise<string> => {
-    await untilSettled(id, () => withGate(id, () => promptLive(requireRunning(id), { ...prompt, recall: null }, doesCarry)))
+    await untilSettled(id, () => withGate(id, async () => { await promptLive(requireRunning(id), { ...prompt, recall: null }, doesCarry) }))
     return lastReplyOf(requireRunning(id).state.items)
   }
 

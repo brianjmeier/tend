@@ -18,7 +18,7 @@
  */
 
 import { Effect } from "effect"
-import type { ChildTransport, ConversationEvent, ConversationRequest, ProbeRequest } from "../../../../packages/tend/src/index"
+import type { ChildTransport, ConversationEvent, ConversationRequest, ProbeRequest, PromptDisposition } from "../../../../packages/tend/src/index"
 import { reporterOf } from "../runtime/report"
 import { realTimers } from "../runtime/timers"
 import { clockOf, DRAIN_BOUND_MS, drainedExit, ProgramRefusal, spawnChild, type ChildExit, type ChildOptions, type ChildSpawn } from "./child"
@@ -56,10 +56,19 @@ export const MALFORMED_EVENT_REPORTS = 20
  *  declined it for a reason of its own. The daemon never mints it. */
 export type CommandOutcome =
   | { readonly kind: "accepted" }
+  | { readonly kind: "accepted"; readonly disposition: PromptDisposition }
   | { readonly kind: "refused"; readonly message: string; readonly untaken?: true; readonly understood?: true }
 
 /** A refusal the program provably never took. */
 const untaken = (message: string): CommandOutcome => ({ kind: "refused", message, untaken: true })
+
+/** The program's answer to one request, as its waiter hears it: how it took
+ *  a prompt when it said, its own no as understood once it described itself. */
+const outcomeOf = (event: Extract<ConversationEvent, { kind: "accepted" | "refused" }>, isDescribed: boolean): CommandOutcome => {
+  if (event.kind === "accepted") return "disposition" in event ? { kind: "accepted", disposition: event.disposition } : { kind: "accepted" }
+  if (isDescribed) return { kind: "refused", message: event.message, untaken: true, understood: true }
+  return untaken(event.message)
+}
 
 /** One frame the child wrote, with what the transport made of it — the
  *  events in order, after the driver took the outcomes it was waiting on.
@@ -359,9 +368,7 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
               events.push(event)
             } else {
               waiters.delete(event.commandId)
-              waiter.resolve(event.kind === "accepted" ? { kind: "accepted" }
-                : waiter.described ? { kind: "refused", message: event.message, untaken: true, understood: true }
-                : untaken(event.message))
+              waiter.resolve(outcomeOf(event, waiter.described))
             }
           } else if (event.kind === "exited") {
             /* The daemon mints the exit from what it observed; the adapter may

@@ -678,6 +678,17 @@ describe("decode correlates pi's responses with the command that earned them", (
     return { type: "response", id, command: type, success: true, data: answers[type] }
   })
 
+  test("a prompt's acceptance carries how pi took it; an older pi's bare success is a plain acceptance", () => {
+    const answered = (data: unknown) => fold([{ type: "response", id: "tend-cmd-1", command: "prompt", success: true, ...(data === undefined ? {} : { data }) }]).events
+    expect(answered({ disposition: "started" })).toEqual([{ kind: "accepted", commandId: "tend-cmd-1", disposition: "started" }])
+    expect(answered({ disposition: "queued" })).toEqual([{ kind: "accepted", commandId: "tend-cmd-1", disposition: "queued" }])
+    expect(answered({ disposition: "handled" })).toEqual([{ kind: "accepted", commandId: "tend-cmd-1", disposition: "handled" }])
+    expect(answered(undefined)).toEqual([{ kind: "accepted", commandId: "tend-cmd-1" }])
+    expect(answered({ disposition: "someday" })).toEqual([{ kind: "accepted", commandId: "tend-cmd-1" }])
+    expect(fold([{ type: "response", id: "tend-cmd-1", command: "abort", success: true, data: { disposition: "queued" } }]).events)
+      .toEqual([{ kind: "accepted", commandId: "tend-cmd-1" }])
+  })
+
   test("describe: five reads fold into one description, restated whole on every answer, accepted once at the last", () => {
     const { events, memo } = fold(describeAnswers)
     expect(kinds(events)).toEqual(["resume", "described", "chips", "described", "chips", "described", "described", "described", "accepted"])
@@ -851,6 +862,8 @@ describe("fake-pi at truth", () => {
     expect(events.filter(event => event.kind === "request")).toHaveLength(1)
     expect(events.filter(event => event.kind === "answered")).toEqual([{ kind: "answered", requestId: "fake-confirm-1" }])
     expect(events.filter(event => event.kind === "refused")).toEqual([])
+    /* Each prompt is answered with how pi took it: two turns started, the follow-up queued behind the held one. */
+    expect(events.flatMap(event => event.kind === "accepted" && "disposition" in event ? [event.disposition] : [])).toEqual(["started", "started", "queued"])
     const items = events.filter((event): event is Extract<ConversationEvent, { kind: "item" }> => event.kind === "item")
     expect(items.map(event => event.item.role)).toEqual(["agent", "agent", "agent"])
     expect(items[0]!.item.parts[1]).toMatchObject({ kind: "tool", callId: "call_fake_1", state: "done" })

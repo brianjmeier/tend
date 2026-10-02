@@ -54,6 +54,7 @@ import type {
   ProgramDescription,
   ProgramSetting,
 } from "./index"
+import { PROMPT_DISPOSITIONS, type PromptDisposition } from "./machines"
 import { secretAskOf } from "../../protocol/src/wire-vocabulary"
 
 /** pi-ask-user's freeform option, verbatim — pi's own word, spoken only
@@ -891,6 +892,14 @@ const queuedOf = (value: unknown, mode: "steer" | "followUp"): { mode: string; m
     return message === undefined ? [] : [{ mode, message }]
   })
 
+const PROMPTING_COMMANDS: readonly string[] = ["prompt", "steer", "follow_up"]
+
+/** How pi 0.99+ took a prompt, steer or follow-up; an older pi says nothing. */
+const dispositionOf = (command: string, data: unknown): PromptDisposition | undefined => {
+  if (!PROMPTING_COMMANDS.includes(command) || !isRecord(data)) return undefined
+  return PROMPT_DISPOSITIONS.find(disposition => disposition === data.disposition)
+}
+
 const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   const id = stringOf(frame.id)
   if (id === undefined) return { events: [], memo }
@@ -935,7 +944,8 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   if (!success && !standing.refused) {
     events.push({ kind: "refused", commandId, message: vetoed ? "An extension cancelled the fork." : stringOf(frame.error) ?? `pi refused the ${command || "command"}` })
   } else if (answered >= total && !refused) {
-    events.push({ kind: "accepted", commandId })
+    const disposition = dispositionOf(command, frame.data)
+    events.push(disposition === undefined ? { kind: "accepted", commandId } : { kind: "accepted", commandId, disposition })
   }
   const commands = answered >= total ? withoutKey(next.commands, commandId) : { ...next.commands, [commandId]: { answered, refused } }
   return { events, memo: { ...next, commands } }

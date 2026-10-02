@@ -7754,6 +7754,30 @@ describe("a usage limit", () => {
     await host.rest(id)
   }, 20_000)
 
+  test("mail a running pi answered as queued is not the turn its limit refused: the failed prompt is the one that started it", async () => {
+    const pi = piProgram("fake-pi-limited")
+    const decode: ChildTransport["decode"] = (frame, memo) => {
+      const fold = pi.transport.decode(frame, memo)
+      const isAsking = fold.events.some(event => event.kind === "request")
+      const refusal: ConversationEvent[] = [{ kind: "chips", chips: [{ id: "context", label: "context", value: "40%" }] }, { kind: "limit", limit: SPENT, isTurnRefused: true }]
+      return isAsking ? { ...fold, events: [...fold.events, ...refusal] } : fold
+    }
+    const source: AgentProgram = { ...plainAgent(pi.id), command: pi.command, transport: { ...pi.transport, decode } }
+    const { policy } = policyOf([source, plainAgent("fake-b")])
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    await governedBy(writer, [{ program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Queued mail", program: source }, "first attempt")
+    await host.prompt(id, { message: "ask me first" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "the held turn")
+    await host.deliverMail(id, "mail that waits", "queue")
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    const replayed = await until(() => host.transcript(id)?.pendingRequests.find(ask => ask.requestId !== request.requestId), "the failed prompt asking again on fake-b")
+    await host.respond(id, replayed.requestId, { kind: "choice", value: "permit" })
+    const lines = await sessionLinesOf(writer, id, "fake-b", 4)
+    expect(lines.filter(line => line.who === "user").map(line => line.text)[1]).toBe("ask me first")
+    await host.rest(id)
+  }, 20_000)
+
   test("a snapshot that crosses the limit after a turn completed moves the conversation without running that turn again", async () => {
     const source = limitedAgent("fake-a", SPENT, false)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])

@@ -497,8 +497,10 @@ export type ConversationEvent =
    *  launch. Bounded, never read. */
   | { readonly kind: "resume"; readonly resume: unknown }
   /** The outcome of one request Tend sent. A refusal is the program's own
-   *  sentence and is spoken to the user verbatim. */
+   *  sentence and is spoken to the user verbatim. A program that says how
+   *  it took a prompt answers with its `disposition`. */
   | { readonly kind: "accepted"; readonly commandId: string }
+  | { readonly kind: "accepted"; readonly commandId: string; readonly disposition: PromptDisposition }
   | { readonly kind: "refused"; readonly commandId: string; readonly message: string }
   /** A usage limit the program reported, replace-whole. Decoded from
    *  structured frames only; `exhausted` is the program refusing turns, and
@@ -508,6 +510,11 @@ export type ConversationEvent =
   /** Minted by the daemon from the observed exit; an adapter may also decode
    *  one to supply `reason` before the pipe closes. */
   | { readonly kind: "exited"; readonly code: number | null; readonly reason?: string }
+
+/** How a program took a prompt it accepted: something of its own consumed
+ *  it, it waits behind the running turn, or it started a turn. */
+export type PromptDisposition = "handled" | "queued" | "started"
+export const PROMPT_DISPOSITIONS = Object.freeze(["handled", "queued", "started"] as const satisfies readonly PromptDisposition[])
 
 /** A discriminated union on day one, so a program that is a service rather
  *  than a child (one long-lived process serving many sessions over HTTP)

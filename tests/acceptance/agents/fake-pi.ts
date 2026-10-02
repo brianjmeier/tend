@@ -26,6 +26,10 @@
  *     and a prompt section before the person's words, as pi 1.0 records
  *     a loadout change; the session's first request declares the whole
  *     prompt as its own system message, as pi 1.0 always does.
+ *
+ * A taken prompt, steer or follow-up answers how it was taken, as pi 0.99+
+ * does: `started`, `queued` behind the running turn, or `handled` by an
+ * extension. `--old` answers a bare success.
  */
 
 import { appendFileSync, existsSync, writeFileSync } from "node:fs"
@@ -166,10 +170,12 @@ const queueUpdate = () => emit({ type: "queue_update",
 const imagesOf = (command: Json): Json[] => (Array.isArray(command.images) ? command.images : [])
 const userContent = (message: string, images: Json[]): string | Json[] =>
   images.length === 0 ? message : [{ type: "text", text: message }, ...images]
+const taken = (command: Json, disposition: "handled" | "queued" | "started"): void =>
+  respond(command, { success: true, ...(oldPi ? {} : { data: { disposition } }) })
 const enqueue = (command: Json, mode: "steer" | "followUp"): void => {
   queued.push({ message: String(command.message ?? ""), mode, images: imagesOf(command) })
   queueUpdate()
-  respond(command, { success: true })
+  taken(command, "queued")
 }
 
 const LEADING_SYSTEM: Json = {
@@ -336,7 +342,7 @@ const handle = (command: Json): void => {
     case "prompt": {
       // An extension can compact while handling input, outside the compact RPC.
       if (String(command.message).startsWith("extension compact:")) {
-        respond(command, { success: true })
+        taken(command, "handled")
         emit({ type: "compaction_start", reason: "manual" })
         setTimeout(() => {
           const failed = command.message === "extension compact:fail"
@@ -358,7 +364,7 @@ const handle = (command: Json): void => {
       const message = String(command.message ?? "")
       declarePrompt(message)
       appendMessage({ role: "user", content: userContent(message, imagesOf(command)) })
-      respond(command, { success: true })
+      taken(command, "started")
       playTurn(message)
       return
     }

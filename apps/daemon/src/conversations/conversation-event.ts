@@ -30,7 +30,7 @@ import {
   optionalString,
   spread,
 } from "../../../../packages/protocol/src/conversation-wire"
-import type { ConversationEvent, ProgramDescription, ProgramSetting } from "../../../../packages/tend/src/index"
+import { PROMPT_DISPOSITIONS, type ConversationEvent, type ProgramDescription, type ProgramSetting } from "../../../../packages/tend/src/index"
 
 export const CONVERSATION_EVENT_KINDS = Object.freeze([
   "status", "settled", "item", "delta", "request", "answered", "statusLine", "chips", "widget", "draft", "queue",
@@ -163,9 +163,13 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
     case "resume":
       expectKeys(record, ["kind", "resume"], [], where, refuse)
       return { kind, resume: record.resume }
-    case "accepted":
-      expectKeys(record, ["kind", "commandId"], [], where, refuse)
-      return { kind, commandId: expectString(record.commandId, `${where}.commandId`, refuse) }
+    case "accepted": {
+      expectKeys(record, ["kind", "commandId"], ["disposition"], where, refuse)
+      const commandId = expectString(record.commandId, `${where}.commandId`, refuse)
+      return Object.hasOwn(record, "disposition")
+        ? { kind, commandId, disposition: expectOneOf(record.disposition, PROMPT_DISPOSITIONS, `${where}.disposition`, refuse) }
+        : { kind, commandId }
+    }
     case "refused":
       expectKeys(record, ["kind", "commandId", "message"], [], where, refuse)
       return { kind, commandId: expectString(record.commandId, `${where}.commandId`, refuse), message: expectString(record.message, `${where}.message`, refuse) }
