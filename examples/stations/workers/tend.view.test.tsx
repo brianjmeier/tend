@@ -37,6 +37,7 @@ const viewOf = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoard
     runtime={{
       station: { ...boardStation(sessions), ...(presentation === undefined ? {} : { presentation }) },
       titleId: "workers-title",
+      now: 0,
       ...(now === undefined ? {} : { now }),
     }}
   >
@@ -122,6 +123,7 @@ function Harness({
       runtime={{
         station: boardStation([]),
         titleId: "workers-title",
+        now: 0,
         titleActions: host,
         addsSessions: true,
         ...(intakeRequest === undefined ? {} : { intakeRequest }),

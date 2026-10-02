@@ -397,6 +397,7 @@ export function TendApp({
   shellInitial,
 }: TendAppProps) {
   const timers = useTimers()
+  const now = useNow()
   const state = useSyncExternalStore(
     client.subscribe,
     client.getState,
@@ -1467,6 +1468,7 @@ export function TendApp({
     dispatch: (action, input) => client.dispatchAction(station.id, action, input),
     reloadStations,
     applyStationConfiguration,
+    now,
   })
 
   return (

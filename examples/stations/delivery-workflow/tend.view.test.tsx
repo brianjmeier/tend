@@ -209,6 +209,7 @@ function Harness({
       runtime={{
         station: aStation(props, actions),
         titleId: "station-title-0",
+        now: 0,
         titleActions: host,
         addsSessions: true,
         stage: props.stage,
@@ -1207,7 +1208,7 @@ describe("the desk", () => {
     const stage = aStage({ key: sessionKey(board.child.id), openSession: (id, how) => opened.push({ id, how }) })
     const props = propsOf({ draw: aDraw({ children: board.children }), sessions: board.sessions, stage })
     const view = render(
-      <TendViewProvider runtime={{ station: aStation(props), titleId: "t" }}>
+      <TendViewProvider runtime={{ station: aStation(props), titleId: "t", now: 0 }}>
         <Desk {...props} staged={sessionKey(board.child.id)} Conversation={Conversation} Boards={Boards} />
       </TendViewProvider>,
     )
@@ -1230,7 +1231,7 @@ describe("the desk", () => {
   test("a staged id that is not on this board renders no conversation and says where it opens", () => {
     const props = propsOf({ draw: aDraw({ children: [aClaim("b", { sessionId: "sess-gone-4444" })] }), sessions: [] })
     const view = render(
-      <TendViewProvider runtime={{ station: aStation(props), titleId: "t" }}>
+      <TendViewProvider runtime={{ station: aStation(props), titleId: "t", now: 0 }}>
         <Desk {...props} staged={sessionKey("sess-gone-4444")} Conversation={Conversation} Boards={Boards} />
       </TendViewProvider>,
     )

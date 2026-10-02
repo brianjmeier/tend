@@ -25,6 +25,7 @@ import { openExternalHref } from "../platform/external-links"
 import { fileLinkHostOf } from "../platform/machine-file-links"
 import { Banner, cx, Icon, IconButton, Press, StateDot } from "../../../kit/src/index"
 import { Opening } from "../shell/Opening"
+import { useNow } from "../shell/clock"
 import { detachedWindowPort, type BoardRef } from "../boards/own-window"
 import { shortMachine } from "../sessions/names"
 import { SessionSurface } from "../sessions/SessionSurface"
@@ -58,6 +59,7 @@ export function DetachedBoardWindow({
   readonly windowId: string
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState, client.getState)
+  const now = useNow()
   useEffect(() => {
     void client.start()
   }, [client])
@@ -190,6 +192,7 @@ export function DetachedBoardWindow({
             titleId: "window-title",
             openExternal: openExternalHref,
             dispatch: (action, input) => client.dispatchAction(home.id, action, input),
+            now,
           }}
         >
           <SheetSplit

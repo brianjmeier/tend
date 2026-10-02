@@ -47,7 +47,7 @@ const station = (sessions: readonly TendBoardSession[], draw: unknown = null): T
 
 const mount = (station: TendBoardStation, now?: number, stage?: RegionStage) =>
   render(
-    <TendViewProvider runtime={{ station, titleId: "workers-title", ...(stage === undefined ? {} : { stage }) }}>
+    <TendViewProvider runtime={{ station, titleId: "workers-title", now: 0, ...(stage === undefined ? {} : { stage }) }}>
       <DefaultStationView {...(now === undefined ? {} : { now })} />
     </TendViewProvider>,
   )
@@ -127,7 +127,7 @@ describe("the default interior's rows", () => {
     const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
     const view = render(
       <ClockContext.Provider value={clock}>
-        <TendViewProvider runtime={{ station: station([session("p", "Extract", { createdAt: new Date(START - 2 * MINUTE_MS).toISOString() })]), titleId: "workers-title" }}>
+        <TendViewProvider runtime={{ station: station([session("p", "Extract", { createdAt: new Date(START - 2 * MINUTE_MS).toISOString() })]), titleId: "workers-title", now: START }}>
           <DefaultStationView />
         </TendViewProvider>
       </ClockContext.Provider>,

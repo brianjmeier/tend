@@ -31,7 +31,7 @@ for (const precomputed of [false, true]) {
       }
       const nested = nestLive(sessions)
       const view = render(
-        <TendViewProvider runtime={{ station, titleId: "demo-title" }}>
+        <TendViewProvider runtime={{ station, titleId: "demo-title", now: 0 }}>
           <SessionRows
             sessions={precomputed ? nested.top : sessions}
             {...(precomputed ? { inside: nested.inside } : {})}

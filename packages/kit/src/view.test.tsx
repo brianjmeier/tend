@@ -47,7 +47,7 @@ const aSession = (id: string): TendBoardStation["sessions"][number] => ({
 function WithSlot({ children, addsSessions = true }: { readonly children: ReactNode; readonly addsSessions?: boolean }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
-    <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0", titleActions: slot, addsSessions }}>
+    <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0", now: 0, titleActions: slot, addsSessions }}>
       <span data-title-actions-for="workers" ref={setSlot} />
       {children}
     </TendViewProvider>
@@ -85,7 +85,7 @@ describe("the region's intake (h5, the page-3 card)", () => {
       const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
       const [slot, setSlot] = useState<HTMLElement | null>(null)
       return (
-        <TendViewProvider runtime={{ station: aStation({ sessions }), titleId: "station-title-0", titleActions: slot, addsSessions: true }}>
+        <TendViewProvider runtime={{ station: aStation({ sessions }), titleId: "station-title-0", now: 0, titleActions: slot, addsSessions: true }}>
           <span data-title-actions-for="workers" ref={setSlot} />
           <button type="button" onClick={() => setSessions([aSession("w-1")])}>
             Land
@@ -113,7 +113,7 @@ describe("the region's intake (h5, the page-3 card)", () => {
       const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
       const [slot, setSlot] = useState<HTMLElement | null>(null)
       return (
-        <TendViewProvider runtime={{ station: aStation({ sessions }), titleId: "station-title-0", titleActions: slot, addsSessions: true }}>
+        <TendViewProvider runtime={{ station: aStation({ sessions }), titleId: "station-title-0", now: 0, titleActions: slot, addsSessions: true }}>
           <span data-title-actions-for="workers" ref={setSlot} />
           <button type="button" onClick={() => setSessions([aSession("w-1")])}>
             Land
@@ -142,7 +142,7 @@ describe("the region's intake (h5, the page-3 card)", () => {
 
   test("renders nothing where the shell lends no slot, or where the region adds nothing", () => {
     const bare = render(
-      <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0" }}>
+      <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0", now: 0 }}>
         <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => Promise.resolve()}>
           <input aria-label="Goal" />
         </RegionIntake>
@@ -182,7 +182,7 @@ describe("the region's actions", () => {
 
   test("render nothing without a slot", () => {
     const view = render(
-      <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0" }}>
+      <TendViewProvider runtime={{ station: aStation(), titleId: "station-title-0", now: 0 }}>
         <RegionActions>
           <button type="button">Refresh</button>
         </RegionActions>
@@ -384,6 +384,7 @@ function WithStart({
       runtime={{
         station: aStation({ agent: agent.program, ...(agent.label === undefined ? {} : { agentLabel: agent.label }), ...(agent.icon === undefined ? {} : { agentIcon: agent.icon }) }),
         titleId: "station-title-0",
+        now: 0,
         titleActions: slot,
         addsSessions: true,
         start,
@@ -486,7 +487,7 @@ describe("the intake's provider picker (AG-03)", () => {
       land = () => setSessions([aSession("w-1")])
       return (
         <TendViewProvider runtime={{
-          station: aStation({ agent: "pi", agentLabel: "Pi", sessions }), titleId: "station-title-0",
+          station: aStation({ agent: "pi", agentLabel: "Pi", sessions }), titleId: "station-title-0", now: 0,
           titleActions: slot, addsSessions: true,
           start: {
             agent: { program: "pi", label: "Pi" },

@@ -34,7 +34,7 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
 const stage = { key: null, open: () => {}, close: () => {} }
 const mount = (draw: BabysitterRegion | null, dispatch: (action: string, input: object) => Promise<object> = async () => ({})) =>
   render(
-    <TendViewProvider runtime={{ station: station(), titleId: "prs-title" }}>
+    <TendViewProvider runtime={{ station: station(), titleId: "prs-title", now: 0 }}>
       <PrBabysittersView draw={draw} sessions={[]} frame={null} stage={stage} dispatch={dispatch} />
     </TendViewProvider>,
   )

@@ -73,7 +73,7 @@ describe("the desk before its view (UX-10, Loaders row 15)", () => {
     const fetched: string[] = []
     const localClient = { ...client, fetchViewBundle: async (href: string) => { fetched.push(href); return `export default function Region(){return null}; export const conversation={Footer:()=>"Owner footer"}` } }
     const Conversation = conversationFor(localClient, () => [desk, owner], () => noStage, () => undefined, () => undefined, () => true)
-    const tree = (custom: boolean) => <TendViewProvider runtime={{ station: desk, titleId: "foreign-title" }}><Conversation sessionId="sess-hand" {...(custom ? { presentation: { Footer: () => <span>Local footer</span> } } : {})} /></TendViewProvider>
+    const tree = (custom: boolean) => <TendViewProvider runtime={{ station: desk, titleId: "foreign-title", now: 0 }}><Conversation sessionId="sess-hand" {...(custom ? { presentation: { Footer: () => <span>Local footer</span> } } : {})} /></TendViewProvider>
     const view = render(tree(false))
     await waitFor(() => expect(view.queryByText("Owner footer") !== null).toBe(true))
     const editor = view.getByRole("textbox")
@@ -284,7 +284,7 @@ describe("the desk's conversation surface", () => {
     const opened: string[] = []
     let current = { ...prs, view: { href: "/v1/views/prs/late-child-navigation", fingerprint: "late-child-navigation" } }
     let stage = { ...noStage, openSession: (id: string, how: string) => { opened.push(`old:${id}:${how}`) } }
-    const tree = () => <TendViewProvider runtime={{ station: current, titleId: "prs-title" }}><DeskStage client={client} station={current} stations={[current]} staged="session:sess-hand" stage={stage} active /></TendViewProvider>
+    const tree = () => <TendViewProvider runtime={{ station: current, titleId: "prs-title", now: 0 }}><DeskStage client={client} station={current} stations={[current]} staged="session:sess-hand" stage={stage} active /></TendViewProvider>
     const view = render(tree())
     const composer = await view.findByRole("textbox", { name: "Message" })
     fireEvent.input(composer, { target: { textContent: "Keep this draft" } })
@@ -307,7 +307,7 @@ describe("the desk's conversation surface", () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const Conversation = conversationFor(client, () => [prs], () => noStage, () => undefined, () => undefined, () => true)
     const view = render(
-      <TendViewProvider runtime={{ station: prs, titleId: "prs-title" }}>
+      <TendViewProvider runtime={{ station: prs, titleId: "prs-title", now: 0 }}>
         <Conversation sessionId="sess-hand" head={<div data-strip="">2 checks · one alert</div>} composerLead={<div data-lead="">focus.ts · lines 1–2</div>} />
       </TendViewProvider>,
     )
@@ -324,7 +324,7 @@ describe("the desk's conversation surface", () => {
     view.unmount()
     /* Lent neither, the surface draws neither place. */
     const bare = render(
-      <TendViewProvider runtime={{ station: prs, titleId: "prs-title" }}>
+      <TendViewProvider runtime={{ station: prs, titleId: "prs-title", now: 0 }}>
         <Conversation sessionId="sess-hand" />
       </TendViewProvider>,
     )

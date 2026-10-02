@@ -91,6 +91,7 @@ const stageOf = (
 const runtime: TendViewRuntime = {
   station: { id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"],
   titleId: "workers-title",
+  now: 0,
 }
 
 function FakeConversation({ sessionId }: { readonly sessionId: string; readonly attach?: () => string | null }) {

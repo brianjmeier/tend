@@ -24,7 +24,7 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
 function Page({ children, sessions = [] }: { readonly children: ReactNode; readonly sessions?: TendBoardStation["sessions"] }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
-    <TendViewProvider runtime={{ station: station(sessions), titleId: "shells-title", titleActions: slot }}>
+    <TendViewProvider runtime={{ station: station(sessions), titleId: "shells-title", now: 0, titleActions: slot }}>
       <span data-title-actions-for="shells" ref={setSlot} />
       {children}
     </TendViewProvider>

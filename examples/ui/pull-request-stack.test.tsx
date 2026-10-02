@@ -31,7 +31,7 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
 
 const mount = (pullRequests: PullRequest[], sessions: TendBoardStation["sessions"] = []) =>
   render(
-    <TendViewProvider runtime={{ station: station(sessions), titleId: "prs-title" }}>
+    <TendViewProvider runtime={{ station: station(sessions), titleId: "prs-title", now: 0 }}>
       <PullRequestStack pullRequests={pullRequests} act="babysit" cta="Babysit" empty="Nothing" dispatch={async () => ({})} />
     </TendViewProvider>,
   )

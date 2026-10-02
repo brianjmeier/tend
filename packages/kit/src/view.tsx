@@ -494,9 +494,8 @@ export interface TendViewRuntime {
   readonly stage?: RegionStage
   /** The stamp every printed age is read against, moved by the shell's one
    *  minute clock (ledger 210 #11) — so a view's rows say '3m' on an idle
-   *  board without a timer of their own. Absent outside the shell (a
-   *  harness, a test), where `useNow` falls back to the host's clock. */
-  readonly now?: number
+   *  board without a timer of their own. */
+  readonly now: number
 }
 
 const RuntimeContext = createContext<TendViewRuntime | undefined>(undefined)
@@ -519,9 +518,8 @@ export const useStationView = (): TendBoardStation => useRuntime().station
 /** @deprecated alias, dies in the alpha after this one ships */
 export const useContextView = useStationView
 
-/** The stamp a view prints its ages against: the shell's ticking clock
- *  where there is one, this machine's otherwise. */
-export const useNow = (): number => useRuntime().now ?? Date.now()
+/** The stamp a view prints its ages against: the shell's ticking clock. */
+export const useNow = (): number => useRuntime().now
 
 export const useSessionAffordances = (): SessionAffordances | undefined => useRuntime().affordances
 

@@ -34,7 +34,7 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
 const stage = { key: null, open: () => {}, close: () => {} }
 const mount = (draw: ReviewerRegion | null, sessions: TendBoardStation["sessions"] = [], dispatch: (action: string, input: object) => Promise<object> = async () => ({})) =>
   render(
-    <TendViewProvider runtime={{ station: station(sessions), titleId: "prs-title" }}>
+    <TendViewProvider runtime={{ station: station(sessions), titleId: "prs-title", now: 0 }}>
       <PrReviewersView draw={draw} sessions={[...sessions] as RegionProps<ReviewerRegion, ReviewerCard>["sessions"]} frame={null} stage={stage} dispatch={dispatch} />
     </TendViewProvider>,
   )

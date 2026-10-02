@@ -42,7 +42,7 @@ const paint = () => {
     key: activeHref,
     report: error => port?.postMessage({ kind: "error", message: error.message.slice(0, 1000) }),
     children: createElement(TendViewProvider, { runtime: {
-      station, titleId: "isolated-view-title", dispatch, stage, addsSessions: false,
+      station, titleId: "isolated-view-title", dispatch, stage, addsSessions: false, now: Date.now(),
     }, children: createElement(Fragment, null,
       createElement(View, { ...region, dispatch, stage }),
       createElement(Painted, { report: () => port?.postMessage({ kind: "rendered" }) }),
