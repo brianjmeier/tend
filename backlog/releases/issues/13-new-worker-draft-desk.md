@@ -27,6 +27,6 @@ The caption is the self-explaining-surfaces smell: if the choice needs a sentenc
 ## Ref
 
 - `examples/stations/brian/stations/workers/intake.tsx` (the caption and Discard draft)
-- [New worker drafts (PR #445)](../../stations/README.md) and `backlog/design-system` rules: no text-only buttons, named text voices.
+- PR #445 (New worker drafts) and `docs/design-system.md`: no text-only buttons, named text voices.
 
 ## Comments
