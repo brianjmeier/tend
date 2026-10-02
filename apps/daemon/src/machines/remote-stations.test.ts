@@ -57,7 +57,7 @@ import {
   openRemoteOwnershipLedger,
   type RemoteStationOwnership,
 } from "./remote-ownership"
-import { MachineUnavailable } from "./machine-failures"
+import { MachineUnavailable, PublicationAuthorityBusy } from "./machine-failures"
 import { createSnapshotMerger, type SnapshotSource } from "../state/snapshot-merge"
 import type { WireStation, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -192,7 +192,7 @@ test("publication authority gate holds coordinator admission and is joined by sh
   })
   await entered.promise
   await expect(coordinator.syncStation({ directoryName: "held", directory: "/held", stationId: "held", title: "Held",
-    host: "dev", terminalId: "fake", fingerprint: "a".repeat(64) })).rejects.toThrow("Publication authority reconciliation is busy")
+    host: "dev", terminalId: "fake", fingerprint: "a".repeat(64) })).rejects.toBeInstanceOf(PublicationAuthorityBusy)
   let stopped = false
   const closing = coordinator.stop().then(() => { stopped = true })
   await Promise.resolve(); expect(stopped).toBe(false)

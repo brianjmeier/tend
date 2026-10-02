@@ -29,7 +29,7 @@ import {
   createSshConnectionPool,
   type SshProcessRunner,
 } from "./machine-ssh"
-import { MachineUnavailable, isMachineUnavailable } from "./machine-failures"
+import { MachineUnavailable, PublicationAuthorityBusy, isMachineUnavailable } from "./machine-failures"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "../state/snapshot-merge"
 import {
   openRemoteOwnershipLedger,
@@ -563,7 +563,7 @@ export const createRemoteStationCoordinator = (options: {
     authorityOperation = false,
   ): Promise<T> => {
     if (!scope.accepting) return afterStop()
-    if (publicationAuthorityGated && !authorityOperation) return Promise.reject(new Error("Publication authority reconciliation is busy; retry."))
+    if (publicationAuthorityGated && !authorityOperation) return Promise.reject(new PublicationAuthorityBusy())
     admittedOperations += 1
     const controller = new AbortController()
     const reply = Promise.withResolvers<T>()

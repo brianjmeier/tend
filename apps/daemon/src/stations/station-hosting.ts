@@ -49,7 +49,7 @@ import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } fro
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Effect, Either } from "effect"
-import { MachineUnavailable } from "../machines/machine-failures"
+import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
 
 import {
   discoverStationDirectories,
@@ -2698,6 +2698,10 @@ export const startStationHosting = (options: {
             assertHostingOpen()
           })
         } catch (error) {
+          if (error instanceof PublicationAuthorityBusy) {
+            state.ready = undefined
+            continue
+          }
           if (!stopped) {
             options.remoteStations.setReloadFailure(
               state.delegatedStationId ?? evaluatedConfig.id,

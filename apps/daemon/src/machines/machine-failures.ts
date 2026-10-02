@@ -42,6 +42,13 @@ export const isMachineUnavailable = (
 ): boolean =>
   error instanceof MachineUnavailable && error.machineId === machineId
 
+/** Publication authority reconciliation holds the coordinator for a beat.
+ *  Nothing failed: the same request goes through on a later pass, so a
+ *  caller reads it as pending, never as a station that does not build. */
+export class PublicationAuthorityBusy extends Data.TaggedError("PublicationAuthorityBusy") {
+  readonly message = "Publication authority reconciliation is busy; retry."
+}
+
 /** A provisioning lifetime was stopped on purpose — retirement, not
  *  failure. Callers translate it into unavailability for the user; the
  *  tag is how it is recognized through wrapped failure aggregates. */

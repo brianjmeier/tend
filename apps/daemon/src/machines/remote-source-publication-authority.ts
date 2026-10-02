@@ -4,6 +4,7 @@ import { constants } from "node:fs"
 import { join } from "node:path"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
+import { PublicationAuthorityBusy } from "./machine-failures"
 import { openStationSourceFilesystem } from "../stations/station-source-filesystem"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
@@ -751,7 +752,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       const grant = decodePublicationGrant({ ...binding, grantId: publicationHash({ ...binding, issuanceOrdinal }) })
       const provision = decodePublicationProvision({ version: 2, issuanceOrdinal, grant, credential: record.credential })
       const existingPeer = peerFor(record.ownerId, peerMachineId, record.credential)
-      if (!existingPeer && record.transaction) throw new Error("Publication authority reconciliation is busy; retry.")
+      if (!existingPeer && record.transaction) throw new PublicationAuthorityBusy()
       if (!existingPeer && record.peers.length >= maximumPeers) throw new Error("Publication authority peer capacity exhausted.")
       const peers = existingPeer ? record.peers : [...record.peers, { machineId: peerMachineId, ownerId: record.ownerId, credential: record.credential,
         retirementFloor: 0, retained: [], revision: 0 }]
@@ -776,7 +777,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         peer ? undefined : { operation: "accept", peer: peers[peers.length - 1]!, provision })
     }),
     prepare: (machineId: string, protectedGrantIds: readonly string[]) => serialize(async () => {
-      if (options.machineId !== "local" || record.transaction) throw new Error("Publication authority reconciliation is busy; retry.")
+      if (options.machineId !== "local" || record.transaction) throw new PublicationAuthorityBusy()
       const peer = record.peers.find(item => item.machineId === machineId && item.ownerId === record.ownerId && item.credential === record.credential)
       if (!peer) return refused(`${machineId} is not a registered peer`)
       const provisions = record.issued.filter(item => item.grant.peerMachineId === machineId), issued = provisions.map(publicationProvisionDescriptor), peerRevision = peer.revision + 1

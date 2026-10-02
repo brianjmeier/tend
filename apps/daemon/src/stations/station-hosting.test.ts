@@ -63,7 +63,7 @@ import {
   type StateWriter,
 } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { MachineUnavailable } from "../machines/machine-failures"
+import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { Timers } from "../runtime/timers"
 import {
@@ -635,6 +635,33 @@ test("a failed first remote preparation remains identifiable and retries without
   await world.host.tick()
   expect(syncs).toBe(2)
   expect(failures.at(-1)).toBeNull()
+})
+
+test("a remote sync held by publication authority reconciliation stays pending, never a failed build, and goes through on the next pass", async () => {
+  let isAuthorityBusy = true
+  let syncs = 0
+  const failures: Array<string | null> = []
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    syncStation: async () => {
+      if (isAuthorityBusy) throw new PublicationAuthorityBusy()
+      syncs++
+    },
+    releaseStation: async () => {}, removeStation: async () => true,
+    setReloadFailure: (_id, detail) => { failures.push(detail) },
+    setCollision: () => {}, reconcileSources: async () => {},
+  })
+  await writeStationDirectory(world.stationsRoot, "healthy", staticStationSource("healthy", "Healthy"))
+  await writeStationDirectory(world.stationsRoot, "shells-dir", sshStationSource("shells", "Shells", "isolated"))
+  await world.host.tick()
+  expect(syncs).toBe(0)
+  expect(failures).toEqual([])
+  expect(stationsOf(world.writer).flatMap(c => c.conditions).filter(condition => condition.kind === "reload-failing")).toEqual([])
+  expect(world.host.declaredFacts("healthy")).toBeDefined()
+  isAuthorityBusy = false
+  await world.host.tick()
+  expect(syncs).toBe(1)
+  expect(failures).toEqual([null])
 })
 
 test("boot restores the last-good controller, view and session when current source cannot be fingerprinted", async () => {
