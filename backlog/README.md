@@ -337,6 +337,10 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | [REL-06 — A station whose running build the new daemon refuses reloads itself](releases/issues/06-reload-refused-running-station.md) | task | needs-triage |
 | [REL-07 — The live Pi verification scripts work again](releases/issues/07-live-pi-verification.md) | task | ready-for-agent |
 | [REL-08 — The board-proof pointer test does not flake under load](releases/issues/08-board-proof-pointer-flake.md) | task | ready-for-agent |
+| [REL-09 — The setup and the installed app read stations/, not contexts/](releases/issues/09-setup-stations-directory.md) | task | ready-for-agent |
+| [REL-10 — Settings › Agents says what the "own" account is](releases/issues/10-own-account-label.md) | task | needs-triage |
+| [REL-11 — Settings › Agents lists Claude Code's models without a conversation](releases/issues/11-claude-code-model-catalog.md) | task | ready-for-agent |
+| [REL-12 — Decide whether Workers use Pantry, and turn it on](releases/issues/12-pantry-switch-for-workers.md) | task | needs-triage |
 
 ## Workflow visualization
 
