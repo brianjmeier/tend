@@ -1819,7 +1819,7 @@ describe("the Board", () => {
     expect(intake.getAttribute("data-selected")).toBe("agent")
     expect(intake.getAttribute("class")).toContain("stroke-board-ink")
     expect(intake.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBe("4 4")
-    expect(intake.querySelector("[data-ring]")?.getAttribute("class")).toContain("stroke-amber")
+    expect(intake.querySelector("[data-ring]")?.getAttribute("class")).toContain("stroke-board-presence")
     /* The signature is the program that runs the session (h4 'pi · <what>'),
        by its mark; the name is the mark's accessible name and the pill's
        tooltip, never text (Brian, 2026-09-23). */

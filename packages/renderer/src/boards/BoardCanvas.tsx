@@ -1119,11 +1119,11 @@ const FileCard = ({
 
 /** The halo a selected shape wears over its own colour: its extent,
  *  4 screen px out, rounded, in the selection's colour; the agent's is
- *  dashed amber (h4 presence). */
+ *  dashed, in the presence's (h4 presence). */
 const SelectionRing = ({ box, pad, presence }: { readonly box: Box; readonly pad: number; readonly presence: boolean }) => (
   <rect
     data-ring=""
-    className={presence ? "fill-none stroke-amber stroke-[1.5]" : "fill-none stroke-board-selection stroke-[1.5]"}
+    className={presence ? "fill-none stroke-board-presence stroke-[1.5]" : "fill-none stroke-board-selection stroke-[1.5]"}
     x={box.x - pad}
     y={box.y - pad}
     width={box.w + pad * 2}
@@ -3280,7 +3280,7 @@ export function BoardCanvas({
     }
   }
 
-  /* The presence label (h4): the agent's dashed amber outline wears its
+  /* The presence label (h4): the agent's dashed presence outline wears its
      hand — 'pi · <what>' — at the outline's top-right corner. */
   const presenceBox = agentSelection === undefined || selectedShapes.length === 0 ? undefined : boundsOf(selectedShapes, shapes)
   const presencePlace =
@@ -3910,7 +3910,7 @@ export function BoardCanvas({
           </div>
         )}
 
-        {/* The agent's presence: its dashed amber outline wears its hand. */}
+        {/* The agent's presence: its dashed presence outline wears its hand. */}
         {presencePlace === undefined || agentName === undefined ? null : (
           <div className="pointer-events-none absolute z-[3]" style={presencePlace} data-presence={agentSelection}>
             <Presence>

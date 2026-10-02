@@ -18,12 +18,13 @@ backgrounds in both appearances. Secondary and faint text must remain legible.
 A board draws from its own tokens, not the app's roles: `--color-board-ink`,
 `-accent`, `-green`, `-amber`, `-brick` and `-muted` for the six colours a shape
 may wear, and `--color-board-selection` for the selection's halo, handles,
-marquee and bind-target outline, which no shape can wear. A selected shape keeps
+marquee and bind-target outline, and `--color-board-presence` for the agent's
+dashed selection ring; no shape can wear either. A selected shape keeps
 its own colour and gains the halo. The values live in
 `packages/boards/src/board-palette.ts` too, and the agent's board image draws the
 light ones. `design-system.test.ts` pins the stylesheet to that palette, keeps
 every colour at 3:1 on the board's paper, and keeps every pair, the selection
-included, at least ΔE 20 (CIE76) apart in both appearances. The app accent is
+and the presence included, at least ΔE 20 (CIE76) apart in both appearances. The app accent is
 untouched: in dark it is champagne, which a board cannot tell from amber, so
 the board accent stays indigo in both appearances.
 

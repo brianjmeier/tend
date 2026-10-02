@@ -15,7 +15,7 @@ import { join } from "node:path"
 import { rulesOf, selectorsOf, specificityOf } from "../../../apps/daemon/src/stations/css-specificity"
 import { AA_CONTRAST, contrastRatio as themeContrastRatio, DIAGRAM_TOKENS, diagramThemeOf, type DiagramTokens } from "./board-diagram-theme"
 import { BOARD_COLORS } from "../../boards/src/board-geometry"
-import { BOARD_PALETTE, BOARD_SELECTION } from "../../boards/src/board-palette"
+import { BOARD_PALETTE, BOARD_PRESENCE, BOARD_SELECTION } from "../../boards/src/board-palette"
 import { stylesheet } from "./stylesheet-reading"
 
 const root = new URL("./", import.meta.url).pathname
@@ -165,7 +165,7 @@ const hexIn = (selector: string, name: string): string => {
 test("every board colour reads on the board's paper in both appearances, and the paper is the surface", () => {
   for (const [appearance, selector] of BOARD_APPEARANCES) {
     const paper = hexIn(selector, "surface")
-    for (const colour of [...BOARD_COLORS, "selection"]) {
+    for (const colour of [...BOARD_COLORS, "selection", "presence"]) {
       expect(contrastRatio(hexIn(selector, `board-${colour}`), paper), `${appearance}: ${colour} on the paper`).toBeGreaterThanOrEqual(3)
     }
   }
@@ -174,7 +174,8 @@ test("every board colour reads on the board's paper in both appearances, and the
 })
 
 /* BD-40: a board colour carries a meaning, so no two may be mistaken for
-   each other, and the selection is told from every one of them. Distance is
+   each other, and the selection and the agent's presence are told from
+   every one of them and from each other. Distance is
    CIE76 ΔE*ab in CIELAB (D65). */
 const labOf = (hex: string): readonly [number, number, number] => {
   const [r, g, b] = [1, 3, 5].map((offset) => {
@@ -194,9 +195,9 @@ const deltaE = (first: string, second: string): number => {
 }
 const BOARD_DISTANCE = 20
 
-test("every pair of board colours, and the selection against each, stays apart in both appearances", () => {
+test("every pair of board colours, the selection and the agent's presence included, stays apart in both appearances", () => {
   for (const [appearance, selector] of BOARD_APPEARANCES) {
-    const names = [...BOARD_COLORS, "selection"]
+    const names = [...BOARD_COLORS, "selection", "presence"]
     for (const [index, first] of names.entries()) {
       for (const second of names.slice(index + 1)) {
         const distance = deltaE(hexIn(selector, `board-${first}`), hexIn(selector, `board-${second}`))
@@ -212,6 +213,7 @@ test("the stylesheet's board colours are the board palette the agent's image dra
       expect(hexIn(selector, `board-${colour}`), `${appearance} ${colour}`).toBe(BOARD_PALETTE[appearance][colour])
     }
     expect(hexIn(selector, "board-selection"), `${appearance} selection`).toBe(BOARD_SELECTION[appearance])
+    expect(hexIn(selector, "board-presence"), `${appearance} presence`).toBe(BOARD_PRESENCE[appearance])
   }
 })
 
