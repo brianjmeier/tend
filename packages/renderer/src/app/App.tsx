@@ -22,6 +22,7 @@ import { outstandingStationConfiguration } from "./station-configuration"
 
 import { cx, Toast } from "../../../kit/src/index"
 import { TOAST_MS } from "../../../kit/src/overlays"
+import { useTimers } from "../../../kit/src/clock"
 import { AppWindow, Leaf } from "lucide-react"
 import {
   useCallback,
@@ -395,6 +396,7 @@ export function TendApp({
   detached,
   shellInitial,
 }: TendAppProps) {
+  const timers = useTimers()
   const state = useSyncExternalStore(
     client.subscribe,
     client.getState,
@@ -532,9 +534,9 @@ export function TendApp({
      same sentence twice is spoken twice. */
   useEffect(() => {
     if (reloadFailure === null) return
-    const timer = window.setTimeout(() => setReloadFailure(null), TOAST_MS)
-    return () => window.clearTimeout(timer)
-  }, [reloadFailure])
+    const timer = timers.setTimeout(() => setReloadFailure(null), TOAST_MS)
+    return () => timers.clearTimeout(timer)
+  }, [reloadFailure, timers])
   const reloadRequesting = useRef(false)
   const configurationRequesting = useRef(false)
   const reloadCancels = useRef(new Set<() => void>())
@@ -814,12 +816,12 @@ export function TendApp({
     return new Promise<void>((resolve, reject) => {
       let done = false
       let unsubscribe: (() => void) | undefined
-      let timeout: ReturnType<typeof setTimeout> | undefined
+      let timeout: unknown
       const finish = (error?: unknown) => {
         if (done) return
         done = true
         unsubscribe?.()
-        clearTimeout(timeout)
+        timers.clearTimeout(timeout)
         reloadCancels.current.delete(cancel)
         reloadRequesting.current = false
         if (error === undefined) resolve(); else reject(error)
@@ -852,17 +854,17 @@ export function TendApp({
            target per id, stop it before scheduling the existing batch; a
            later snapshot must not enqueue a competing batch. */
         unsubscribe?.()
-        clearTimeout(timeout)
+        timers.clearTimeout(timeout)
         setReloadFailure(null)
         const accepted = targets as ReloadBatch["targets"]
         reloadRetries.current.set(requestKey, accepted)
         setReloadBatch({ targets: accepted, settled: finish, requestKey })
       }
-      timeout = setTimeout(() => finish(new Error("Timed out waiting for stations to be ready to reload.")), 30_000)
+      timeout = timers.setTimeout(() => finish(new Error("Timed out waiting for stations to be ready to reload.")), 30_000)
       unsubscribe = client.subscribe(collect)
       collect()
     })
-  }, [client])
+  }, [client, timers])
 
   const reloadStations = useCallback((stationIds: readonly string[]): Promise<void> => {
     if (configurationRequesting.current) {
@@ -892,13 +894,13 @@ export function TendApp({
       let done = false
       let reloading = false
       let unsubscribeClient: (() => void) | undefined
-      let timeout: ReturnType<typeof setTimeout> | undefined
+      let timeout: unknown
       const finish = (error?: unknown) => {
         if (done) return
         done = true
         unsubscribeClient?.()
         presentationSubscribers.current.delete(advance)
-        clearTimeout(timeout)
+        timers.clearTimeout(timeout)
         reloadCancels.current.delete(cancel)
         configurationRequesting.current = false
         if (error === undefined) resolve()
@@ -949,12 +951,12 @@ export function TendApp({
         )
       }
       reloadCancels.current.add(cancel)
-      timeout = setTimeout(() => finish(new Error("Timed out waiting for the requested station configuration to become active.")), 30_000)
+      timeout = timers.setTimeout(() => finish(new Error("Timed out waiting for the requested station configuration to become active.")), 30_000)
       presentationSubscribers.current.add(advance)
       unsubscribeClient = client.subscribe(advance)
       advance()
     })
-  }, [client, requestReload])
+  }, [client, requestReload, timers])
 
   useEffect(() => () => {
     for (const cancel of reloadCancels.current) cancel()
