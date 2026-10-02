@@ -6,6 +6,19 @@ import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/cli
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
 import type { ConversationAskRequest, ConversationItem, ConversationPart, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
+import { testClock, type TestClock } from "../../../protocol/src/test-clock"
+
+/** Walk the clock until `work` settles: every ladder rung, debounce and
+ *  reconnect it waits on fires from here, never from the wall clock. */
+const until = async <T>(clock: TestClock, work: Promise<T>): Promise<T> => {
+  let done = false
+  const watched = work.finally(() => { done = true })
+  watched.catch(() => {})
+  while (!done) {
+    if (!(await clock.next())) await new Promise(resolve => setImmediate(resolve))
+  }
+  return watched
+}
 
 /** Flip to make the next prompt on the wire refuse. */
 let refuseNext = false
@@ -53,6 +66,7 @@ const world = (options?: {
   const drafts: string[] = []
   const promptInputs: Parameters<TendChatPort["prompt"]>[1][] = []
   const scheduled: (() => void)[] = []
+  const clock = testClock()
   const port: TendChatPort = {
     subscribe: (_sessionId, handlers) => {
       subscribes += 1
@@ -99,6 +113,7 @@ const world = (options?: {
     programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const controller: ChatController = createChatController(port, "sess-1", {
+    timers: clock.timers,
     schedule: (run) => scheduled.push(run),
     ...(options?.productionReconnect === true ? {} : { reconnectDelayMs: 5 }),
     draftDebounceMs: options?.draftDebounceMs ?? 5,
@@ -113,6 +128,13 @@ const world = (options?: {
   }
   return {
     controller,
+    clock,
+    until: <T>(work: Promise<T>) => until(clock, work),
+    /** Move the clock, then let the promise chains it started settle. */
+    pass: async (ms: number) => {
+      await clock.advance(ms)
+      await new Promise(resolve => setImmediate(resolve))
+    },
     calls,
     prompts,
     drafts,
@@ -226,7 +248,7 @@ test("words held for a conversation that is lost before it ever syncs stand as n
   expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
   for (let attempt = 0; attempt < 20 && w.controller.getModel().connection !== "lost"; attempt += 1) {
     w.close()
-    await new Promise(resolve => setTimeout(resolve, 10))
+    await w.pass(10)
   }
   expect(w.controller.getModel().connection).toBe("lost")
   w.flush()
@@ -302,7 +324,7 @@ describe("the chat controller", () => {
     expect(userRows(w)).toHaveLength(2)
     expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "sending" })
     delivery.resolve()
-    await sending
+    await w.until(sending)
     /* The daemon took the words while the child restarted: whether pi
        still has them is unknown, so only the person's Retry sends again. */
     expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "failed", deliveryError: "The session restarted before delivery was confirmed." })
@@ -361,7 +383,7 @@ describe("the chat controller", () => {
     const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: 'The machine "dev-brian" is unreachable.' })
-    await sending
+    await w.until(sending)
     expect(userRows(w)[0]).toMatchObject({ delivery: "accepted", text: "keep my words" })
     expect(userRows(w)[0]!.deliveryError).toBeUndefined()
     expect(w.promptInputs).toHaveLength(3)
@@ -383,7 +405,7 @@ describe("the chat controller", () => {
     expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: "lost response" })
     w.emit({ kind: "progress", revision: 2, event: { kind: "item", item: user("keep my words") } })
     w.flush()
-    await sending
+    await w.until(sending)
     expect(userRows(w)).toMatchObject([{ text: "keep my words", local: false }])
     expect(w.prompts).toHaveLength(1)
     w.controller.stop()
@@ -399,7 +421,7 @@ describe("the chat controller", () => {
     const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
     w.controller.stop()
-    await sending
+    await w.until(sending)
     expect(w.prompts).toHaveLength(1)
   })
 
@@ -410,23 +432,23 @@ describe("the chat controller", () => {
     })
     w.emit(snapshotAt(1, []))
     w.flush()
-    await expect(w.controller.prompt("keep my words", null)).rejects.toThrow("unreachable")
+    await expect(w.until(w.controller.prompt("keep my words", null))).rejects.toThrow("unreachable")
     expect(w.prompts).toHaveLength(6)
     const row = userRows(w)[0]!
     expect(row).toMatchObject({ delivery: "failed", deliveryError: 'The machine "dev-brian" is unreachable.' })
     w.controller.draft("a new thought")
     /* Retry while still unreachable spends the ladder again. */
-    await expect(w.controller.retryDelivery(row.key)).rejects.toThrow("unreachable")
+    await expect(w.until(w.controller.retryDelivery(row.key))).rejects.toThrow("unreachable")
     expect(w.prompts).toHaveLength(12)
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "failed" })
     reachable = true
-    await w.controller.retryDelivery(row.key)
+    await w.until(w.controller.retryDelivery(row.key))
     expect(w.prompts).toHaveLength(13)
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "accepted" })
     expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
     expect(w.controller.getModel().draft).toBe("a new thought")
     /* Retry answers nothing for a row that is not failed. */
-    await w.controller.retryDelivery(row.key)
+    await w.until(w.controller.retryDelivery(row.key))
     expect(w.prompts).toHaveLength(13)
     w.controller.stop()
   })
@@ -446,7 +468,7 @@ describe("the chat controller", () => {
     w.flush()
     expect(userRows(w)[1]).toMatchObject({ delivery: "sending", local: true })
     reachable = true
-    await sending
+    await w.until(sending)
     expect(userRows(w)[1]).toMatchObject({ delivery: "accepted", local: true })
     w.emit({ kind: "progress", revision: 2, event: { kind: "item", item: user("keep my words") } })
     w.flush()
@@ -465,7 +487,7 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, [], 2))
     w.flush()
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "failed", deliveryError: "The session restarted before delivery was confirmed." })
-    await w.controller.retryDelivery(row.key)
+    await w.until(w.controller.retryDelivery(row.key))
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "accepted" })
     expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
     w.controller.stop()
@@ -515,7 +537,7 @@ describe("the chat controller", () => {
     w.flush()
     expect(userRows(w).map(row => row.text)).toEqual(["keep this visible"])
     delivery.resolve()
-    await sending
+    await w.until(sending)
     w.emit(snapshotAt(3, []))
     w.flush()
     expect(userRows(w).map(row => row.text)).toEqual(["keep this visible"])
@@ -549,14 +571,14 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, []))
     w.flush()
     w.controller.draft("old words")
-    await new Promise(resolve => setTimeout(resolve, 5))
+    await w.pass(5)
     w.controller.draft("")
     w.emit(snapshotOf(2, [], 1, { draft: "old words" }))
     w.flush()
     expect(w.controller.getModel().draft).toBe("")
     w.controller.draft("next thought")
     saving.resolve()
-    await new Promise(resolve => setTimeout(resolve, 5))
+    await w.pass(5)
     w.emit(snapshotOf(3, [], 1, { draft: "" }))
     w.flush()
     expect(w.controller.getModel().draft).toBe("next thought")
@@ -576,18 +598,18 @@ describe("the chat controller", () => {
     }
     echo(1, "")
     w.controller.draft("part")
-    await Bun.sleep(5)
+    await w.pass(5)
     echo(2, "part")
     offline = true
     w.close()
     w.controller.draft("part written while offline")
-    await Bun.sleep(10)
+    await w.pass(10)
     expect(w.drafts).toEqual(["part"])
     offline = false
     w.emit({ kind: "hello", epoch: 1 })
     echo(3, "part")
     expect(w.controller.getModel().draft).toBe("part written while offline")
-    await Bun.sleep(5)
+    await w.pass(5)
     expect(w.drafts.filter(text => text === "part written while offline")).toHaveLength(1)
     expect(persisted).toBe("part written while offline")
     echo(4, "part written while offline")
@@ -603,16 +625,16 @@ describe("the chat controller", () => {
     const w = world({ draftDebounceMs: 1, draft: () => ++writes === 1 ? saving.promise : Promise.resolve() })
     w.emit(snapshotAt(1, []))
     w.controller.draft("local words")
-    await Bun.sleep(5)
+    await w.pass(5)
     w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, draft: "local words" } })
     w.close()
     saving.resolve()
-    await Bun.sleep(10)
+    await w.pass(10)
     w.emit({ kind: "hello", epoch: 2 })
     w.emit({ kind: "snapshot", state: { epoch: 2, revision: 1, draft: "older persisted words" } })
     w.flush()
     expect(w.controller.getModel().draft).toBe("local words")
-    await Bun.sleep(5)
+    await w.pass(5)
     expect(w.drafts).toEqual(["local words", "local words"])
     w.controller.stop()
   })
@@ -623,17 +645,17 @@ describe("the chat controller", () => {
     const w = world({ draftDebounceMs: 1, draft: () => ++writes === 1 ? saving.promise : Promise.resolve() })
     w.emit(snapshotAt(1, []))
     w.controller.draft("partial message")
-    await Bun.sleep(5)
+    await w.pass(5)
     w.close()
     w.controller.draft(latest)
-    await Bun.sleep(10)
+    await w.pass(10)
     w.emit({ kind: "hello", epoch: 1 })
     w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, draft: "partial message" } })
     w.flush()
     expect(w.controller.getModel().draft).toBe(latest)
     expect(w.drafts).toEqual(["partial message"])
     saving.resolve()
-    await Bun.sleep(5)
+    await w.pass(5)
     expect(w.drafts).toEqual(["partial message", latest])
     w.emit({ kind: "snapshot", state: { epoch: 1, revision: 3, draft: latest } })
     w.flush()
@@ -657,11 +679,11 @@ describe("the chat controller", () => {
 
     w.controller.draft("o")
     w.controller.draft("one")
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await w.pass(5)
     expect(w.drafts).toEqual(["one"])
 
     w.controller.draft("two")
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await w.pass(5)
     w.controller.draft("three")
     w.controller.stop()
     expect(w.drafts).toEqual(["one"])
@@ -674,7 +696,7 @@ describe("the chat controller", () => {
   test("clearing an accepted draft writes immediately", async () => {
     const w = world({ draftDebounceMs: 1 })
     w.controller.draft("saved words")
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await w.pass(5)
     expect(w.drafts).toEqual(["saved words"])
 
     w.controller.draft("")
@@ -1162,7 +1184,7 @@ describe("the chat controller", () => {
     w.close()
     w.flush()
     expect(w.controller.getModel().connection).toBe("live")
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    await w.pass(25)
     expect(w.subscribes()).toBe(2)
     /* The new daemon greets; the panel is live again without a remount. */
     w.emit({ kind: "hello", epoch: 1 })
@@ -1171,50 +1193,28 @@ describe("the chat controller", () => {
     expect(w.controller.getModel().connection).toBe("live")
   })
 
-  test("transient losses retry silently with exponential backoff before the banner appears", () => {
-    const realSetTimeout = globalThis.setTimeout
-    const realClearTimeout = globalThis.clearTimeout
+  test("transient losses retry silently with exponential backoff before the banner appears", async () => {
+    const w = world({ productionReconnect: true })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [user("still here")]))
+    w.flush()
+
     const waits: number[] = []
-    const pending: Array<{ run: () => void; cancelled: boolean }> = []
-    globalThis.setTimeout = ((run: () => void, delay?: number) => {
-      waits.push(delay ?? 0)
-      const task = { run, cancelled: false }
-      pending.push(task)
-      return task as unknown as ReturnType<typeof setTimeout>
-    }) as typeof setTimeout
-    globalThis.clearTimeout = ((handle: ReturnType<typeof setTimeout>) => {
-      ;(handle as unknown as { cancelled: boolean }).cancelled = true
-    }) as typeof clearTimeout
-
-    let w: ReturnType<typeof world> | undefined
-    try {
-      w = world({ productionReconnect: true })
-      w.emit({ kind: "hello", epoch: 1 })
-      w.emit(snapshotAt(1, [user("still here")]))
+    for (let failure = 1; failure <= 7; failure += 1) {
+      w.close()
       w.flush()
-
-      for (let failure = 1; failure <= 7; failure += 1) {
-        w.close()
-        w.flush()
-        expect(w.controller.getModel().connection).toBe(
-          failure < 7 ? "live" : "lost",
-        )
-        if (failure < 7) {
-          const retry = pending.shift()
-          expect(retry?.cancelled).toBe(false)
-          retry?.run()
-        }
-      }
-
-      expect(waits.slice(0, 7)).toEqual([
-        250, 500, 1_000, 2_000, 4_000, 8_000, 15_000,
-      ])
-      expect(w.controller.getModel().entries).toHaveLength(1)
-    } finally {
-      w?.controller.stop()
-      globalThis.setTimeout = realSetTimeout
-      globalThis.clearTimeout = realClearTimeout
+      expect(w.controller.getModel().connection).toBe(
+        failure < 7 ? "live" : "lost",
+      )
+      waits.push(...w.clock.pending())
+      if (failure < 7) expect(await w.clock.next()).toBe(true)
     }
+
+    expect(waits).toEqual([
+      250, 500, 1_000, 2_000, 4_000, 8_000, 15_000,
+    ])
+    expect(w.controller.getModel().entries).toHaveLength(1)
+    w.controller.stop()
   })
 
   test("a mid-run snapshot retires one optimistic copy per NEWLY confirmed one", async () => {
@@ -1408,7 +1408,7 @@ describe("the chat controller", () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(w.controller.getModel().pendingRequests.map((ask) => ask.requestId)).toEqual(["req-1"])
     ack.resolve()
-    await sending
+    await w.until(sending)
     expect(w.controller.getModel().pendingRequests).toEqual([])
     w.controller.stop()
   })
@@ -1435,7 +1435,7 @@ describe("the chat controller", () => {
     w.emit(snapshotOf(1, [], 2, { status: "running", pendingRequests: [{ requestId: "req-2", kind: "permission", title: "Push again?", options: yesNo }] }))
     w.flush()
     ack.resolve()
-    await sending
+    await w.until(sending)
     expect(w.controller.getModel().epoch).toBe(2)
     expect(w.controller.getModel().pendingRequests.map((ask) => ask.requestId)).toEqual(["req-2"])
     w.controller.stop()
@@ -1530,7 +1530,7 @@ describe("the chat controller", () => {
     /* A plain error cannot prove non-delivery: the row stays, its ladder
        spent, with its Retry. */
     refuseNext = true
-    await expect(refusing.controller.followUp("never lands", null)).rejects.toThrow()
+    await expect(refusing.until(refusing.controller.followUp("never lands", null))).rejects.toThrow()
     refuseNext = false
     refusing.flush()
     expect(refusing.controller.getModel().queued).toMatchObject([{ text: "never lands", delivery: "failed" }])

@@ -2,6 +2,7 @@ import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import { createChatController } from "../chat/chat-session"
+import { testClock } from "../../../protocol/src/test-clock"
 import { paletteOf } from "./use-chat"
 
 /** A port whose stream the test cranks by hand. */
@@ -23,7 +24,7 @@ const described = (commands: unknown[]) => ({
 
 test("a revived process does not claim its predecessor's registered guidance", () => {
   const w = port()
-  const controller = createChatController(w.chat, "sess-1", { schedule: run => run() })
+  const controller = createChatController(w.chat, "sess-1", { schedule: run => run(), timers: testClock().timers })
   try {
     w.emit({ kind: "hello", epoch: 1 })
     w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", items: [], program: described([
@@ -41,8 +42,8 @@ test("a revived process does not claim its predecessor's registered guidance", (
 
 test("a replacement controller carries only what its own stream described", () => {
   const first = port()
-  const one = createChatController(first.chat, "sess-1", { schedule: run => run() })
-  const replacement = createChatController(port().chat, "sess-2", { schedule: run => run() })
+  const one = createChatController(first.chat, "sess-1", { schedule: run => run(), timers: testClock().timers })
+  const replacement = createChatController(port().chat, "sess-2", { schedule: run => run(), timers: testClock().timers })
   try {
     first.emit({ kind: "hello", epoch: 1 })
     first.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", items: [], program: described([]) } })

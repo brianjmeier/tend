@@ -15,7 +15,7 @@ test("replacing and closing the detail dialog cancel response bodies while the c
     signals.push(init!.signal!)
     return new Response(new ReadableStream({ cancel() { cancelled++ } }))
   } })
-  const controller = createChatController({ ...client.chat, subscribe: () => () => {} }, "s")
+  const controller = createChatController({ ...client.chat, subscribe: () => () => {} }, "s", { timers: clock.timers })
   const view = render(<ConversationDetail controller={controller} content={{ id: "one", byteLength: 1 }} onClose={() => {}} />)
   await Promise.resolve(); await Promise.resolve()
   view.rerender(<ConversationDetail controller={controller} content={{ id: "two", byteLength: 1 }} onClose={() => {}} />)

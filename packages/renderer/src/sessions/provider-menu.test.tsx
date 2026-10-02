@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, renderHook, waitFor, within } from "@t
 import type { ConversationProgram, ConversationProgramsAnswer } from "../../../tend/src/index"
 import type { TendChatPort } from "../../../protocol/src/client"
 import { createChatController } from "../chat/chat-session"
+import { testClock } from "../../../protocol/src/test-clock"
 import { manualTimers } from "../shell/manual-timers.test-support"
 import { useProgramAvailability } from "../../../kit/src/index"
 import { ProviderMenu } from "./provider-menu"
@@ -188,7 +189,7 @@ const controllerFor = (options: {
       await options.configure?.(change)
     },
   }
-  return createChatController(port, "sess-1", { schedule: (run) => run() })
+  return createChatController(port, "sess-1", { schedule: (run) => run(), timers: testClock().timers })
 }
 
 const peers = answer("pi", [

@@ -5,6 +5,8 @@ import { act, cleanup, render, waitFor } from "@testing-library/react"
 
 import type { TendChatPort } from "../../../protocol/src/client"
 import { modelsFromInfo, paletteOf, useChatController } from "./use-chat"
+import { testClock } from "../../../protocol/src/test-clock"
+import { TimersContext } from "../../../kit/src/clock"
 
 const portWithSubscriptions = () => {
   let subscriptions = 0
@@ -29,43 +31,29 @@ const portWithSubscriptions = () => {
 
 test("a fresh background chat stays warm briefly, then releases and reconnects on return", async () => {
   const chat = portWithSubscriptions()
-  let pending:
-    | {
-        readonly run: () => void
-        readonly delay: number
-        cancelled: boolean
-      }
-    | undefined
-  const timers = {
-    setTimeout: (run: () => void, delay: number) => {
-      pending = { run, delay, cancelled: false }
-      return pending as unknown as ReturnType<typeof setTimeout>
-    },
-    clearTimeout: (handle: ReturnType<typeof setTimeout>) => {
-      const timer = handle as unknown as NonNullable<typeof pending>
-      timer.cancelled = true
-    },
-  }
+  const clock = testClock()
   const Harness = ({ active }: { readonly active: boolean }) => {
-    const controller = useChatController(chat.port, "sess-1", active, {
-      retentionMs: 300,
-      timers,
-    })
+    const controller = useChatController(chat.port, "sess-1", active, 300)
     return <span>{controller === null ? "cold" : "warm"}</span>
   }
+  const onClock = (active: boolean) => (
+    <TimersContext.Provider value={{ ...clock.timers, now: clock.now }}>
+      <Harness active={active} />
+    </TimersContext.Provider>
+  )
 
-  const view = render(<Harness active />)
+  const view = render(onClock(true))
   await waitFor(() => expect(chat.subscriptions()).toBe(1))
 
-  view.rerender(<Harness active={false} />)
+  view.rerender(onClock(false))
   expect(chat.subscriptions()).toBe(1)
-  expect(pending?.delay).toBe(300)
+  expect(clock.pending()).toEqual([300])
 
-  act(() => pending?.run())
+  await act(() => clock.advance(300))
   await waitFor(() => expect(chat.subscriptions()).toBe(0))
   expect(view.getByText("cold")).toBeDefined()
 
-  view.rerender(<Harness active />)
+  view.rerender(onClock(true))
   await waitFor(() => expect(chat.subscriptions()).toBe(1))
   expect(view.getByText("warm")).toBeDefined()
 

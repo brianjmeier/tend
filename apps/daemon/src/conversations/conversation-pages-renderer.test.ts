@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { createConversationPager } from "./conversation-pages"
 import { initialConversationState, withItems, type ConversationRow } from "./conversation-state"
 import { createChatController } from "../../../../packages/renderer/src/chat/chat-session"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { TendChatPort } from "../../../../packages/protocol/src/client"
 import type { ConversationItem } from "../../../../packages/tend/src/index"
 
@@ -27,7 +28,7 @@ const world = (items: ConversationItem[]) => {
     abort: async () => {}, respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
-  const controller = createChatController(port, "s", { schedule: run => run() })
+  const controller = createChatController(port, "s", { schedule: run => run(), timers: testClock().timers })
   return { controller, close: () => { controller.stop(); pager.close() } }
 }
 
@@ -90,7 +91,7 @@ const live = () => {
     abort: async () => {}, respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
-  const controller = createChatController(port, "s", { schedule: run => run() })
+  const controller = createChatController(port, "s", { schedule: run => run(), timers: testClock().timers })
   const publish = (items: ConversationItem[], revision: number, status: string) => {
     state.items = items.map(item => ({ item }))
     state.revision = revision

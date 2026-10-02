@@ -111,6 +111,7 @@ test("opening part of a huge result fits a mobile interaction budget without dow
 
 test("retiring mobile history and content reads stops their download", async () => {
   const { createChatController } = await import("../../packages/renderer/src/chat/chat-session")
+  const { realTimers } = await import("../../packages/protocol/src/timers")
   const world = await createMobileStreamingWorld(200, { ...cellular, fragmentBytes: 32 }, 4 * 1024 * 1024)
   try {
     const recent = await world.client.chat.transcript("chat") as ConversationTranscriptAnswer
@@ -118,7 +119,7 @@ test("retiring mobile history and content reads stops their download", async () 
     for (const kind of ["older", "content", "older", "content"] as const) {
       const controller = createChatController({ ...world.client.chat, subscribe: (_id, handlers) => {
         handlers.onLine({ kind: "snapshot", state: { ...recent, messages: recent.items } }); return () => {}
-      } }, "chat")
+      } }, "chat", { timers: realTimers })
       try {
         const index = world.traffic.length
         const result = (kind === "older" ? controller.loadHistory("older") : controller.readContent(reference)).catch(error => error)

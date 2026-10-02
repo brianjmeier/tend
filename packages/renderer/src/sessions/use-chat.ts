@@ -12,6 +12,7 @@ import type { TendChatPort } from "../../../protocol/src/client"
 import { splitModelValue, type ModelRoute } from "../../../protocol/src/conversation-wire"
 import type { ProgramDescription } from "../../../tend/src/index"
 import { guidanceFactOf, type GuidanceFact } from "./guidance-facts"
+import { useTimers } from "../../../kit/src/clock"
 
 export type ModelChoice = ModelRoute & {
   readonly name: string
@@ -43,26 +44,15 @@ export type AgentPalette = {
  *  quick tab switch does not tear down and rebuild the stream. */
 export const CHAT_BACKGROUND_RETENTION_MS = 5 * 60_000
 
-type ChatRetentionTimers = {
-  readonly setTimeout: (run: () => void, delay: number) => ReturnType<typeof setTimeout>
-  readonly clearTimeout: (handle: ReturnType<typeof setTimeout>) => void
-}
-
-type ChatRetentionOptions = {
-  readonly retentionMs?: number
-  readonly timers?: ChatRetentionTimers
-}
-
 export const useChatController = (
   port: TendChatPort,
   sessionId: string,
   active = true,
-  options: ChatRetentionOptions = {},
+  retentionMs = CHAT_BACKGROUND_RETENTION_MS,
 ): ChatController | null => {
   const [retained, setRetained] = useState(active)
   const [controller, setController] = useState<ChatController | null>(null)
-  const retentionMs = options.retentionMs ?? CHAT_BACKGROUND_RETENTION_MS
-  const timers = options.timers
+  const timers = useTimers()
 
   useEffect(() => {
     if (active) {
@@ -70,12 +60,8 @@ export const useChatController = (
       return
     }
     if (!retained) return
-    if (timers !== undefined) {
-      const timer = timers.setTimeout(() => setRetained(false), retentionMs)
-      return () => timers.clearTimeout(timer)
-    }
-    const timer = setTimeout(() => setRetained(false), retentionMs)
-    return () => clearTimeout(timer)
+    const timer = timers.setTimeout(() => setRetained(false), retentionMs)
+    return () => timers.clearTimeout(timer)
   }, [active, retained, retentionMs, timers])
 
   useEffect(() => {
@@ -83,10 +69,10 @@ export const useChatController = (
       setController(null)
       return
     }
-    const created = createChatController(port, sessionId)
+    const created = createChatController(port, sessionId, { timers })
     setController(created)
     return () => created.stop()
-  }, [port, sessionId, retained])
+  }, [port, sessionId, retained, timers])
   return controller
 }
 

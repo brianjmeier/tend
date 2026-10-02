@@ -39,6 +39,7 @@ import { createConversationHistory, type HistoryNavigation, type HistoryRow } fr
 import { createChatDraft } from "./chat-draft"
 import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
 import { ladderDelay } from "../../../protocol/src/backoff"
+import type { Timers } from "../../../protocol/src/timers"
 import { outputRateOf, providerReplyOf } from "../../../protocol/src/provider-output-rate"
 
 /* ————— the render model ————— */
@@ -527,6 +528,9 @@ export type ChatController = {
 }
 
 export type ChatControllerOptions = {
+  /** The reconnect ladder, the delivery retries and the draft's quiet
+   *  window wait on these. */
+  timers: Timers
   /** Render-coalescing seam: production uses requestAnimationFrame; tests
    *  pass their own so a 10k-delta storm is measurably one publish. */
   schedule?: (run: () => void) => void
@@ -559,13 +563,14 @@ type LivePart = { kind: "text" | "thinking"; text: string; open: boolean } | { k
 export const createChatController = (
   port: TendChatPort,
   sessionId: string,
-  options?: ChatControllerOptions,
+  options: ChatControllerOptions,
 ): ChatController => {
+  const timers = options.timers
   const schedule =
-    options?.schedule ??
+    options.schedule ??
     (typeof requestAnimationFrame === "function"
       ? (run: () => void) => requestAnimationFrame(() => run())
-      : (run: () => void) => setTimeout(run, 16))
+      : (run: () => void) => timers.setTimeout(run, 16))
 
   let model: ChatModel = {
     connection: "connecting",
@@ -661,8 +666,8 @@ export const createChatController = (
   const sleepers = new Set<{ readonly isOver: () => boolean; readonly wake: () => void }>()
   const sleep = (ms: number, isOver: () => boolean): Promise<void> =>
     new Promise(resolve => {
-      const sleeper = { isOver, wake: () => { clearTimeout(timer); sleepers.delete(sleeper); resolve() } }
-      const timer = setTimeout(sleeper.wake, ms)
+      const sleeper = { isOver, wake: () => { timers.clearTimeout(timer); sleepers.delete(sleeper); resolve() } }
+      const timer = timers.setTimeout(sleeper.wake, ms)
       sleepers.add(sleeper)
     })
   const wakeSettledLadders = (): void => {
@@ -1139,7 +1144,8 @@ export const createChatController = (
   const draft = createChatDraft(
     value => port.draft(sessionId, value),
     error => notice("error", error instanceof Error ? error.message : "The draft could not be saved."),
-    options?.draftDebounceMs,
+    timers,
+    options.draftDebounceMs,
   )
   const holdDraft = (value: string): void => {
     if (model.details?.some(detail => detail.field === "draft")) { notice("error", "The full draft must be available before editing"); return }
@@ -1160,7 +1166,7 @@ export const createChatController = (
   }
 
   const rungDelay = (rung: number): number =>
-    options?.deliveryRetryDelayMs ?? ladderDelay(CHAT_DELIVERY_RETRY_DELAYS_MS, rung)
+    options.deliveryRetryDelayMs ?? ladderDelay(CHAT_DELIVERY_RETRY_DELAYS_MS, rung)
 
   /* Stream confirmation wins over a lost or failed RPC answer: a message the
      transcript has echoed is delivered whatever the wire said, so the ladder
@@ -1444,11 +1450,11 @@ export const createChatController = (
   }
 
   let unsubscribe: () => void = () => {}
-  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let retryTimer: unknown = null
   let consecutiveFailures = 0
   let awaitingStreamBaseline = false
   const reconnectDelay = (): number =>
-    options?.reconnectDelayMs ??
+    options.reconnectDelayMs ??
     ladderDelay(CHAT_RECONNECT_DELAYS_MS, consecutiveFailures - 1)
   const handlers = {
     onLine: (line: TendChatStreamLine) => {
@@ -1501,7 +1507,7 @@ export const createChatController = (
       if (protocolFailed || stopped) return
       protocolFailed = true
       invalidateReads()
-      if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null }
+      if (retryTimer !== null) { timers.clearTimeout(retryTimer); retryTimer = null }
       unsubscribe()
       model = { ...model, connection: "lost" }
       failUnsyncedHolds()
@@ -1519,7 +1525,7 @@ export const createChatController = (
       /* A brief network or daemon hand-off is ordinary: retry immediately,
          then back off. The transcript remains usable, and only a sustained
          outage earns the visible lost state. */
-      retryTimer = setTimeout(() => {
+      retryTimer = timers.setTimeout(() => {
         retryTimer = null
         if (!stopped && model.connection !== "over") connect()
       }, reconnectDelay())
@@ -1784,7 +1790,7 @@ export const createChatController = (
       finishPublication()
       invalidateReads()
       forgetHistory()
-      if (retryTimer !== null) clearTimeout(retryTimer)
+      if (retryTimer !== null) timers.clearTimeout(retryTimer)
       unsubscribe()
     },
   }

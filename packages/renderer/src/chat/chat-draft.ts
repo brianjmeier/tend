@@ -1,9 +1,12 @@
+import type { Timers } from "../../../protocol/src/timers"
+
 /** One owner for the visible draft and its serialized, debounced persistence.
  * A write acknowledgement is not a stream acknowledgement: local edits stay
  * protected until the matching snapshot has also arrived. */
 export function createChatDraft(
   save: (text: string) => Promise<void>,
   failed: (error: unknown) => void,
+  timers: Timers,
   debounceMs = 350,
 ) {
   let value = ""
@@ -11,7 +14,7 @@ export function createChatDraft(
   let dirty = false
   let observed = ""
   let saved: string | undefined = ""
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let timer: unknown
   let queued: { value: string; version: number } | undefined
   let writing = false
   let connected = true
@@ -43,7 +46,7 @@ export function createChatDraft(
   }
 
   const flush = (): void => {
-    if (timer !== undefined) clearTimeout(timer)
+    if (timer !== undefined) timers.clearTimeout(timer)
     timer = undefined
     if (!dirty || !connected) return
     queued = { value, version }
@@ -57,10 +60,10 @@ export function createChatDraft(
       value = next
       version += 1
       dirty = true
-      if (timer !== undefined) clearTimeout(timer)
+      if (timer !== undefined) timers.clearTimeout(timer)
       timer = undefined
       if (next === "") flush()
-      else timer = setTimeout(flush, debounceMs)
+      else timer = timers.setTimeout(flush, debounceMs)
     },
     observe(next: string) {
       observed = next
@@ -80,7 +83,7 @@ export function createChatDraft(
       // The old channel's acknowledgement cannot establish the new daemon's
       // saved state. Keep unsynchronized local words until a fresh write/echo.
       saved = undefined
-      if (timer !== undefined) clearTimeout(timer)
+      if (timer !== undefined) timers.clearTimeout(timer)
       timer = undefined
       queued = undefined
     },

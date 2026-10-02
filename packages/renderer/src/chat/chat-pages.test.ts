@@ -4,6 +4,7 @@ import type { ConversationProgressEvent } from "../../../protocol/src/conversati
 import { ConversationReadFailure, type ConversationPage } from "../../../protocol/src/conversation-pages"
 import type { ConversationItem } from "../../../tend/src/index"
 import { createChatController, type ToolCallView } from "./chat-session"
+import { testClock } from "../../../protocol/src/test-clock"
 
 const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
 const agent = (text: string): ConversationItem => ({ role: "agent", parts: [{ kind: "text", text }] })
@@ -11,8 +12,9 @@ const snapshot = (start: number, end: number, revision: number, mode: Conversati
 const harness = (read: TendChatPort["transcript"], schedule: (run: () => void) => void = run => run()) => {
   let emit!: (line: TendChatStreamLine) => void; let failure!: (message: string) => void; let close!: () => void; let subscribes = 0
   const port = { transcript: read, subscribe: (_id, handlers) => { emit = handlers.onLine; failure = handlers.onProtocolFailure!; close = handlers.onClosed; subscribes++; return () => {} }, draft: async () => {}, prompt: async () => {}, fork: async () => ({ cancelled: true, text: "" }), abort: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }) } satisfies TendChatPort
-  const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1 })
-  return { controller, progress: (revision: number, event: ConversationProgressEvent) => emit({ kind: "progress", revision, event }), emit: (state: unknown) => emit({ kind: "snapshot", state }), failure: (message: string) => failure(message), close: () => close(), subscribes: () => subscribes }
+  const clock = testClock()
+  const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1, timers: clock.timers })
+  return { controller, clock, progress: (revision: number, event: ConversationProgressEvent) => emit({ kind: "progress", revision, event }), emit: (state: unknown) => emit({ kind: "snapshot", state }), failure: (message: string) => failure(message), close: () => close(), subscribes: () => subscribes }
 }
 const append = (text: string) => ({ kind: "delta" as const, delta: { part: 0, op: "append" as const, text } })
 test("older page resolving after live snapshot preserves controls and stable rows", async () => {
@@ -28,7 +30,7 @@ test("generation change fences a pending older page", async () => {
   expect(w.controller.getModel().entries).toHaveLength(10); w.controller.stop()
 })
 test("protocol failure stays visible without automatic retries", async () => {
-  const w = harness(async () => ({})); w.failure("resource-limit: too large"); w.close(); await new Promise(r => setTimeout(r, 5)); expect(w.subscribes()).toBe(1); expect(w.controller.getModel().notices.at(-1)?.message).toContain("resource-limit"); w.controller.stop()
+  const w = harness(async () => ({})); w.failure("resource-limit: too large"); w.close(); await w.clock.advance(5); expect(w.subscribes()).toBe(1); expect(w.controller.getModel().notices.at(-1)?.message).toContain("resource-limit"); w.controller.stop()
 })
 
 test("detail viewer pages recover exact multibyte JSON without retaining full bodies", async () => {
