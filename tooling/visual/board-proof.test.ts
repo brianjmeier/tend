@@ -347,10 +347,10 @@ describe("the pointer marker in the page", () => {
   const WindowEvent = (window as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
   const marks = () => Array.from(document.querySelectorAll("[data-board-proof-mark]")) as HTMLElement[]
 
-  /* The hiding flag is watched by a MutationObserver, which runs after the flip. */
-  const observed = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  /* What the screen shows of each mark: nothing while hidden, else its opacity. */
+  const shown = () => marks().map((mark) => (getComputedStyle(mark).visibility === "hidden" ? "hidden" : mark.style.opacity))
 
-  test("a dot follows each pointer, hides for a screenshot and comes back, and a lifted finger's disc goes", async () => {
+  test("a dot follows each pointer, hides for a screenshot and comes back, and a lifted finger's disc goes", () => {
     const uninstall = installPointerMarkerInPage()
     try {
       window.dispatchEvent(new WindowEvent("pointerdown", { pointerId: 7, pointerType: "touch", clientX: 100, clientY: 200, width: 40, height: 40, buttons: 1 }))
@@ -359,14 +359,13 @@ describe("the pointer marker in the page", () => {
         ["100px", "200px", "40px", "1"],
         ["10px", "20px", "12px", "0.55"],
       ])
+      expect(shown()).toEqual(["1", "0.55"])
       document.documentElement.dataset.boardProofMarker = "hidden"
-      await observed()
-      expect(marks().map((mark) => mark.style.opacity)).toEqual(["0", "0"])
+      expect(shown()).toEqual(["hidden", "hidden"])
       window.dispatchEvent(new WindowEvent("pointermove", { pointerId: 1, pointerType: "mouse", clientX: 11, clientY: 21, buttons: 0 }))
-      expect(marks().map((mark) => mark.style.opacity)).toEqual(["0", "0"])
+      expect(shown()).toEqual(["hidden", "hidden"])
       delete document.documentElement.dataset.boardProofMarker
-      await observed()
-      expect(marks().map((mark) => mark.style.opacity)).toEqual(["1", "0.55"])
+      expect(shown()).toEqual(["1", "0.55"])
       window.dispatchEvent(new WindowEvent("pointerup", { pointerId: 7, pointerType: "touch", clientX: 100, clientY: 200 }))
       expect(marks().map((mark) => [mark.style.left, mark.style.opacity])).toEqual([["11px", "0.55"]])
     } finally {

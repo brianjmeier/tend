@@ -92,16 +92,15 @@ export const summarizePointers = (seen: readonly PointerEventSeen[]): PointerSum
 export const installPointerMarkerInPage = (): (() => void) => {
   const marks = new Map<number, HTMLElement>()
   const colours: Record<string, string> = { mouse: "rgba(30, 90, 220, 0.85)", touch: "rgba(220, 90, 30, 0.45)", pen: "rgba(120, 30, 200, 0.85)" }
-  const hidden = () => document.documentElement.dataset.boardProofMarker === "hidden"
-  /* Watches the hiding flag; started with the first mark, since an init
-     script runs before the document has an element to watch. */
-  const observer = new MutationObserver(() => {
-    for (const mark of marks.values()) mark.style.opacity = hidden() ? "0" : (mark.dataset.shown ?? "0")
-  })
+  /* The hiding is a rule the flag matches, so it holds the moment the flag
+     is set, with nothing to run. Added with the first mark, since an init
+     script runs before the document has an element to add it to. */
+  const hiding = document.createElement("style")
+  hiding.textContent = 'html[data-board-proof-marker="hidden"] [data-board-proof-mark] { visibility: hidden !important; }'
   const markOf = (id: number): HTMLElement => {
     const held = marks.get(id)
     if (held !== undefined) return held
-    if (marks.size === 0) observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-board-proof-marker"] })
+    if (!hiding.isConnected) document.documentElement.appendChild(hiding)
     const mark = document.createElement("div")
     mark.setAttribute("data-board-proof-mark", String(id))
     mark.style.cssText =
@@ -120,11 +119,8 @@ export const installPointerMarkerInPage = (): (() => void) => {
     mark.style.background = colours[kind] ?? colours.mouse!
     mark.style.left = `${pointer.clientX}px`
     mark.style.top = `${pointer.clientY}px`
-    const down = pointer.type === "pointerdown" || (pointer.type === "pointermove" && pointer.buttons > 0)
-    /* The opacity it shows at when not hidden, kept so a screenshot's
-       hiding can be undone without waiting for the next event. */
-    mark.dataset.shown = down ? "1" : kind === "touch" ? "0" : "0.55"
-    mark.style.opacity = hidden() ? "0" : mark.dataset.shown
+    const isDown = pointer.type === "pointerdown" || (pointer.type === "pointermove" && pointer.buttons > 0)
+    mark.style.opacity = isDown ? "1" : kind === "touch" ? "0" : "0.55"
     if ((pointer.type === "pointerup" || pointer.type === "pointercancel") && kind === "touch") {
       mark.remove()
       marks.delete(pointer.pointerId)
@@ -134,7 +130,7 @@ export const installPointerMarkerInPage = (): (() => void) => {
   for (const type of types) window.addEventListener(type, onPointer, { capture: true, passive: true })
   return () => {
     for (const type of types) window.removeEventListener(type, onPointer, { capture: true })
-    observer.disconnect()
+    hiding.remove()
     for (const mark of marks.values()) mark.remove()
     marks.clear()
   }
