@@ -9,9 +9,9 @@
 
 import { expect, test } from "bun:test";
 
-import { projectWorkers } from "../../lib/worker-projection";
-import type { RosterEntry } from "../../lib/worker-roster";
-import type { WorkerSession } from "../../lib/worker-tend";
+import { projectWorkers } from "./lib/worker-projection";
+import type { RosterEntry } from "./lib/worker-roster";
+import type { WorkerSession } from "./lib/worker-tend";
 import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
 
