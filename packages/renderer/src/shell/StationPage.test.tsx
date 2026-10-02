@@ -38,7 +38,7 @@ const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveR
 
 const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, onFix?: () => void) =>
   render(
-    <StationPage
+    <StationPage now={0}
       station={station(extra)}
       pin={pin}
       client={createFakeTendClient({ status: "connecting" })}
@@ -159,7 +159,7 @@ describe("the station page's frame in the header state slot", () => {
     expect(document.activeElement).toBe(reload)
 
     view.rerender(
-      <StationPage
+      <StationPage now={0}
         station={station({})}
         pin={pin}
         client={createFakeTendClient({ status: "connecting" })}
@@ -189,7 +189,7 @@ describe("the station ⋯'s History (WC-08)", () => {
     ]
     const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async (stationId) => { asked.push(stationId); return changes } })
     const view = render(
-      <StationPage station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
+      <StationPage now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
     )
     fireEvent.click(view.getByRole("button", { name: "Context menu" }))
     fireEvent.click(view.getByRole("menuitem", { name: "History" }))
@@ -218,7 +218,7 @@ describe("the station ⋯'s History (WC-08)", () => {
       const asked: string[] = []
       const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async (stationId) => { asked.push(stationId); return [] } })
       const view = render(
-        <StationPage station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} phone />,
+        <StationPage now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} phone />,
       )
       fireEvent.click(view.getByRole("button", { name: "Context menu" }))
       const sheet = document.querySelector("[data-menu-sheet]") as HTMLElement
@@ -252,7 +252,7 @@ describe("the requests a station holds (SDK-08)", () => {
         client={client}
         verbs={verbs}
         onRefuse={() => {}}
-        now={() => NOW}
+        now={NOW}
         names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
         renderBody={() => <p>the body</p>}
       />,
@@ -293,7 +293,7 @@ describe("the requests a station holds (SDK-08)", () => {
         client={client}
         verbs={verbs}
         onRefuse={refuse}
-        now={() => NOW}
+        now={NOW}
         names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
         renderBody={() => <p>the body</p>}
       />
@@ -342,7 +342,7 @@ describe("the requests a station holds (SDK-08)", () => {
         client={client}
         verbs={verbs}
         onRefuse={() => {}}
-        now={() => NOW}
+        now={NOW}
         names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
         renderBody={() => <p>the body</p>}
       />,
@@ -377,7 +377,7 @@ describe("the requests a station holds (SDK-08)", () => {
         client={client}
         verbs={verbs}
         onRefuse={(error) => shellRefusals.push(error)}
-        now={() => NOW}
+        now={NOW}
         renderBody={() => <p>the body</p>}
       />,
     )
@@ -401,7 +401,7 @@ describe("the requests a station holds (SDK-08)", () => {
         client={client}
         verbs={verbs}
         onRefuse={() => {}}
-        now={() => NOW}
+        now={NOW}
         renderBody={() => <p>the body</p>}
       />,
     )
@@ -430,7 +430,7 @@ describe("the requests a station holds (SDK-08)", () => {
         client={client}
         verbs={verbs}
         onRefuse={() => {}}
-        now={() => NOW}
+        now={NOW}
         renderBody={() => <p>the body</p>}
       />,
     )
@@ -449,7 +449,7 @@ describe("an authored ⋯ entry that opens something the view owns", () => {
     const dispatched: string[] = []
     const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} } }
     render(
-      <StationPage
+      <StationPage now={0}
         station={station({ presentation: { menu: [{ id: "now", label: "Do it now", action: "now", group: "acts" }, { id: "sheet", label: "Open the sheet", opens: "any-opaque-key", group: "reads" }] } })}
         pin={pin}
         client={client}
@@ -476,7 +476,7 @@ describe("an authored ⋯ entry disabled with a reason", () => {
     const dispatched: string[] = []
     const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} } }
     render(
-      <StationPage
+      <StationPage now={0}
         station={station({ presentation: { menu: [
           { id: "wrap", label: "Wrap up now", action: "wrap", disabled: { reason: "AFK is on" } },
           { id: "sheet", label: "Calendars", opens: "calendars", disabled: { reason: "No calendars yet" } },

@@ -30,6 +30,7 @@ const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveR
 
 const page = (id: string, rows: number) => (
   <StationPage
+    now={0}
     station={station(id)}
     pin={undefined}
     client={createFakeTendClient({ status: "connecting" })}

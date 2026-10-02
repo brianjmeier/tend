@@ -14,6 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { cx, FOCUS_RING, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
+import { useTimers } from "../../../kit/src/clock"
 import { StationHistoryMenu } from "./station-history-menu"
 import { modelValueOf } from "../../../tend/src/agent-model"
 import { ModelMenu, stationDefaultChange } from "../sessions/model-menu"
@@ -115,7 +116,7 @@ export function StationPage({
   nav,
   phone,
   inset,
-  now = Date.now,
+  now,
   names = UNNAMED,
   onFix,
   onOpen = OPENS_NOTHING,
@@ -139,8 +140,8 @@ export function StationPage({
   readonly onFix?: () => void
   /** The body, handed the header's action slot for the view's + and verbs. */
   readonly renderBody: (host: HTMLElement | null) => ReactNode
-  /** The clock a request row's age is read from. */
-  readonly now?: () => number
+  /** The stamp a request row's age is read against. */
+  readonly now: number
   /** How a request's other party is named: the board's stations and
    *  sessions, which this page does not hold. */
   readonly names?: RequestNames
@@ -150,6 +151,7 @@ export function StationPage({
   const [host, setHost] = useState<HTMLElement | null>(null)
   const scroll = usePageScrollMemory(station.id)
   const [menu, setMenu] = useState<"closed" | "open" | "model" | "history">("closed")
+  const timers = useTimers()
   const menuRef = useRef<HTMLDivElement | null>(null)
   const inside = useCallback(
     (target: EventTarget | null) => target instanceof Node && (menuRef.current?.contains(target) ?? false),
@@ -189,12 +191,16 @@ export function StationPage({
       ).finally(() => { pending = false })
     }
     refresh()
-    const timer = client.chat.agentInfo === undefined ? null : setInterval(refresh, 30_000)
+    let timer: unknown
+    const again = () => {
+      timer = timers.setTimeout(() => { refresh(); again() }, 30_000)
+    }
+    if (client.chat.agentInfo !== undefined) again()
     return () => {
       cancelled = true
-      if (timer !== null) clearInterval(timer)
+      timers.clearTimeout(timer)
     }
-  }, [menu, liveSessionId, client, onRefuse])
+  }, [menu, liveSessionId, client, onRefuse, timers])
 
   /* The requests (SDK-08) are read as their list opens — bodies never ride
      the snapshot, only the count the header prints — and read again while
@@ -373,7 +379,7 @@ export function StationPage({
                 )}
               >
                 <RequestList
-                  rows={requests === null ? [] : requestRowsFor(requests, station.id, names, now())}
+                  rows={requests === null ? [] : requestRowsFor(requests, station.id, names, now)}
                   emptyReason={requests === null ? "Reading the requests…" : "No request stands here."}
                   onRefuse={refuseRequest}
                 />

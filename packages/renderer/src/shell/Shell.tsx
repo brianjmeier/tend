@@ -1706,6 +1706,7 @@ export function Shell({
         const fix = stationFixFor(station.id)
         return (
           <StationPage
+            now={now}
             station={station}
             pin={machinePins.get(station.id)}
             client={client}
