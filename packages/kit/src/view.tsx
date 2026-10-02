@@ -260,10 +260,10 @@ export type RegionStage = {
 }
 
 /** A shape on a board to frame, and the element inside it when the shape
- *  is an HTML page (a selector, as a comment names one). */
+ *  is an HTML page — named by selector, as a comment names one. */
 export type BoardFocus = {
   readonly shape: string
-  readonly element?: string
+  readonly element: { readonly selector: string } | null
   readonly nonce: number
 }
 

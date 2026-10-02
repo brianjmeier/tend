@@ -83,7 +83,7 @@ const world = (refuse?: string) => {
 const open = (it: ReturnType<typeof world>, board = drawing(), extra: Partial<Parameters<typeof BoardCanvas>[0]> = {}) => {
   const session = planner(board)
   const view = render(
-    <BoardCanvas client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={(id) => (id === "sess-plan" ? session : undefined)} {...extra} />,
+    <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={(id) => (id === "sess-plan" ? session : undefined)} {...extra} />,
   )
   return { view, svg: view.getByRole("img", { name: "review" }), session }
 }
@@ -101,7 +101,7 @@ test("removed cards and HTML pages release their retained canvas resources on bo
     ] : [],
   })
   const canvas = (board: BoardRecord) => (
-    <BoardCanvas client={it.client} session={planner(board)} onRetainedShapeCaches={observe} />
+    <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={planner(board)} onRetainedShapeCaches={observe} />
   )
   const view = render(canvas(revised(1, 0, true)))
   expect(sizes.at(-1)).toEqual({ glances: 1, htmlHooks: 1 })
@@ -384,7 +384,7 @@ describe("sending the batch", () => {
       sessions: [hosted("s1", "Planner"), hosted("s2", "Builder")],
       boards: { plan: drawing([draft]) },
     }]
-    const view = render(<BoardCanvas client={it.client} address={{ station: "planner" }} stations={stations} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
+    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "planner" }} stations={stations} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
     fireEvent.keyDown(window, { key: "n" })
     const send = view.getByRole("button", { name: "Send comments (1)" }) as HTMLButtonElement
     expect(send.disabled).toBe(true)
@@ -411,7 +411,7 @@ describe("a sent comment's thread", () => {
        unless open, its composer offering to reopen. */
     const answered = drawing([draft, { ...sent, state: "resolved", resolvedAt: ago(0), resolvedBy: { session: "sess-plan" } }, resolved])
     const session = planner(answered)
-    view.rerender(<BoardCanvas client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} />)
+    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} />)
     await waitFor(() => expect(view.getByRole("dialog", { name: "Comment 2" }).textContent).toContain("resolved by Planner"))
     fireEvent.click(view.getByRole("button", { name: "Reopen" }))
     expect(it.calls.resolves[1]).toEqual({ session: "sess-plan", board: "plan", comment: "bc-2", resolved: false })

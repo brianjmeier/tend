@@ -177,7 +177,7 @@ describe("the desk's board surface", () => {
     /* The unmeasured sheet is 800 wide: 720 of room over a 1440-wide drawing,
        opened at its top. */
     expect(svg.getAttribute("viewBox")).toBe("-80 -80 1600 1200")
-    view.rerender(<Boards address={{ station: "prs" }} boardId="pr:3075" focus={{ shape: "below", nonce: 1 }} />)
+    view.rerender(<Boards address={{ station: "prs" }} boardId="pr:3075" focus={{ shape: "below", element: null, nonce: 1 }} />)
     await waitFor(() => expect(view.container.querySelector("[data-board-focus]")).not.toBeNull())
   })
 

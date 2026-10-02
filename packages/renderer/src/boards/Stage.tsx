@@ -35,7 +35,7 @@ import {
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { DESKTOP_HAND, handFor } from "./hand"
-import { companionOf, useScreen, type BoardCompanion } from "../../../kit/src/screen"
+import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
 import { SheetSplit } from "../sheet/SheetSplit"
 import { Banner, EmptyState, Press, type SessionOpening } from "../../../kit/src/index"
@@ -180,6 +180,8 @@ export function Stage({
           client={client}
           session={session}
           viewer={viewer}
+          fitting="whole"
+          prefersReducedMotion={reducedMotionIsRequested}
           {...(preferences.sheetShare === 1 ? { toolStripBottom: 12 } : {})}
           {...(companion === undefined ? {} : { companion })}
           {...(initialCamera === undefined ? {} : { initialCamera })}

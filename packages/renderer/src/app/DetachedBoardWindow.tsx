@@ -33,6 +33,7 @@ import { SheetSplit } from "../sheet/SheetSplit"
 import { sessionState, stateWord } from "../shell/sidebar-model"
 import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { TendViewProvider } from "../../../kit/src/index"
+import { reducedMotionIsRequested } from "../../../kit/src/screen"
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
   for (const memory of readBoardPreferences().detached ?? []) {
@@ -205,6 +206,8 @@ export function DetachedBoardWindow({
                 initialBoardId={shownId}
                 {...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera })}
                 viewer={DESKTOP_HAND}
+                fitting="whole"
+                prefersReducedMotion={reducedMotionIsRequested}
                 chips={false}
                 {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
                 /* A linked card's click opens in the MAIN window (h4); no

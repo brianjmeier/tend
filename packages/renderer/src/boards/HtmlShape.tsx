@@ -86,6 +86,22 @@ export type HtmlFrame = {
 /** The room a revealed element keeps above it, in the document's px. */
 const REVEAL_MARGIN_PX = 16
 
+/** An element's box on the sheet, kept inside its page's box — nothing
+ *  when the page is not loaded or holds no such element. */
+export const elementBoxIn = (shapeBox: HtmlElementBox, frame: HtmlFrame | undefined, selector: string): HtmlElementBox | undefined => {
+  const found = frame?.locate(selector)
+  if (found === undefined) return undefined
+  const inside = (value: number, size: number) => Math.min(Math.max(value, 0), size)
+  const left = inside(found.x, shapeBox.w)
+  const top = inside(found.y, shapeBox.h)
+  return {
+    x: shapeBox.x + left,
+    y: shapeBox.y + top,
+    w: inside(found.x + found.w, shapeBox.w) - left,
+    h: inside(found.y + found.h, shapeBox.h) - top,
+  }
+}
+
 export type HtmlHandlers = {
   /** The Comment tool is on: presses pick elements instead of reaching the sheet. */
   picking: boolean

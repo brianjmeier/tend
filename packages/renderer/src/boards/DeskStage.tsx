@@ -25,6 +25,7 @@ import { startBoard } from "./board-commands"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
 import { Toast, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
+import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { sessionOfKey } from "../../../kit/src/session-key"
 import { loadView, regionPropsOf, type ViewModule } from "../stations/RegionView"
 import { fileLinkHostOf } from "../platform/machine-file-links"
@@ -169,7 +170,8 @@ export const boardsFor = (
           address={address}
           stations={all}
           viewer={DESKTOP_HAND}
-          opening="width"
+          fitting="width"
+          prefersReducedMotion={reducedMotionIsRequested}
           resolveSession={resolveSession}
           {...(session === undefined ? {} : { session })}
           {...(boardId === undefined ? {} : { initialBoardId: boardId })}

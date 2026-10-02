@@ -25,7 +25,7 @@ import type { BoardRecord, BoardShape } from "../../../packages/boards/src/board
 import type { BoardOp } from "../../../packages/tend/src/handle"
 import { mermaidEr } from "../../../packages/kit/src/board-authoring/mermaid-er"
 import { mermaidClass } from "../../../packages/kit/src/board-authoring/mermaid-class"
-import { installScreenMark } from "../../../packages/kit/src/screen"
+import { installScreenMark, reducedMotionIsRequested } from "../../../packages/kit/src/screen"
 import { BoardCanvas } from "../../../packages/renderer/src/boards/BoardCanvas"
 import { loadMermaid, mermaidRenderer, SECURED_KEYS } from "../../../packages/renderer/src/boards/mermaid-render"
 import type { TendBoardSession } from "../../../packages/protocol/src/client"
@@ -123,6 +123,8 @@ const render = () => mount.render(
   <BoardCanvas
     client={client}
     session={session(board)}
+    fitting="whole"
+    prefersReducedMotion={reducedMotionIsRequested}
     initialCamera={{ x: 0, y: 0, scale: Number(params.get("scale") ?? 1) }}
     {...(companion === "phone" || companion === "tablet" ? { companion, viewer: { kind: companion, name: companion } } : {})}
   />,
