@@ -171,14 +171,12 @@ import {
   endpointLineOf,
   erasingOf,
   extentOf,
-  groupOps,
   IDLE,
   isBox,
   isLine,
   isLiveEdit,
   isResizable,
   isFramed,
-  newGroupId,
   newShapeId,
   normalizeBox,
   nudgeOps,
@@ -194,7 +192,6 @@ import {
   screenToBoard,
   slopAt,
   stillPressedShape,
-  ungroupOps,
   waypointArrowOf,
   type Corner,
   type End,
@@ -204,6 +201,7 @@ import {
   type Press,
   type Tool,
 } from "./pen"
+import { groupOps, newGroupId, ungroupOps } from "./groups"
 import { snapTargets } from "./snap"
 
 /** Zoom bounds, Excalidraw's. */
@@ -2365,14 +2363,8 @@ export function BoardCanvas({
     const made = duplicateOps(shapes, selection)
     patch([...made.ops, { op: "select", ids: made.ids }])
   }
-  const groupSelection = () => {
-    const ops = groupOps(shapes, selection, newGroupId)
-    if (ops.length > 0) patch(ops)
-  }
-  const ungroupSelection = () => {
-    const ops = ungroupOps(shapes, selection)
-    if (ops.length > 0) patch(ops)
-  }
+  const groupSelection = () => patch(groupOps(shapes, selection, newGroupId))
+  const ungroupSelection = () => patch(ungroupOps(shapes, selection))
   /** One `set` per selected shape: the island's swatches and S·M·L·B. */
   const archiveBoard = (id: string) => {
     if (boardFrom(boards, id) === undefined) return
@@ -3074,7 +3066,7 @@ export function BoardCanvas({
       })
       return
     }
-    const finalGesture = standing.kind === "move" || standing.kind === "resize" || standing.kind === "group" || standing.kind === "box"
+    const finalGesture = standing.kind === "move" || standing.kind === "resize" || standing.kind === "selection-box" || standing.kind === "box"
       ? penMove(standing, reached, at, event.shiftKey, event.metaKey || event.ctrlKey)
       : standing
     const effect = penUp(held, finalGesture, reached, at)
@@ -3117,8 +3109,7 @@ export function BoardCanvas({
     const reached = worldFor(lastPressType.current)
     const shape = targeted === null || targeted === undefined ? hitIn(reached, toBoard(event)) : byId.get(targeted)
     if (shape === undefined) return
-    const press = doublePressOf(reached, shape)
-    if (press.kind === "select") select(press.ids)
+    if (doublePressOf(reached, shape) === "select") select([shape.id])
     else openEditorOn(shape)
   }
 

@@ -9,7 +9,8 @@ import { describe, expect, test } from "bun:test"
 
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { applyOpsLocally } from "./apply-ops"
-import { groupOps, penDown, penMove, penUp, ungroupOps, type PenWorld } from "./pen"
+import { groupOps, ungroupOps } from "./groups"
+import { penDown, penMove, penUp, type PenWorld } from "./pen"
 import { applies, dropRefused, EMPTY_HISTORY, HISTORY_DEPTH, inverseOf, record, takeRedo, takeUndo } from "./history"
 
 const a: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "a" }

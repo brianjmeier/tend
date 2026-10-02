@@ -18,7 +18,6 @@ import {
   endpointLineOf,
   duplicateOps,
   extentOf,
-  groupOps,
   hitShape,
   IDLE,
   moveOp,
@@ -40,10 +39,10 @@ import {
   stillPressedShape,
   TOOL_KEYS,
   TOOLS,
-  ungroupOps,
   type Pointer,
   type PenWorld,
 } from "./pen"
+import { groupOps, ungroupOps } from "./groups"
 import { snapTargets } from "./snap"
 
 const shapes: BoardShape[] = [
@@ -526,10 +525,10 @@ describe("the pen", () => {
 
     test("a double press picks only the member; once it is the selection, the next double press edits", () => {
       const a = grouped[0]!
-      expect(doublePressOf(inGroup(["a", "b", "ab"]), a)).toEqual({ kind: "select", ids: ["a"] })
-      expect(doublePressOf(inGroup(), a)).toEqual({ kind: "select", ids: ["a"] })
-      expect(doublePressOf(inGroup(["a"]), a)).toEqual({ kind: "edit" })
-      expect(doublePressOf(inGroup(), grouped[2]!)).toEqual({ kind: "edit" })
+      expect(doublePressOf(inGroup(["a", "b", "ab"]), a)).toBe("select")
+      expect(doublePressOf(inGroup(), a)).toBe("select")
+      expect(doublePressOf(inGroup(["a"]), a)).toBe("edit")
+      expect(doublePressOf(inGroup(), grouped[2]!)).toBe("edit")
       /* The member picked alone is pressed without leaving the group's inside. */
       expect(press(inGroup(["a"]), [{ x: 10, y: 10 }])).toEqual({ kind: "none" })
     })
@@ -546,6 +545,19 @@ describe("the pen", () => {
         kind: "patch",
         ops: [{ op: "set", id: "b", fields: { x: 210, y: 10 } }],
       })
+    })
+
+    test("erasing any member erases the whole group; a shape in no group goes alone", () => {
+      const erase = (points: { x: number; y: number }[]) => {
+        const [first, ...rest] = points
+        let held = penDown("eraser", inGroup(), { at: first!, shift: false })
+        for (const point of rest) held = penMove(held, inGroup(), point)
+        return penUp("eraser", held, inGroup(), points[points.length - 1]!, id)
+      }
+      const removes = (ids: string[]) => ({ kind: "patch" as const, ops: ids.map((removed) => ({ op: "remove" as const, id: removed })) })
+      expect(erase([{ x: 10, y: 10 }])).toEqual(removes(["a", "b", "ab"]))
+      expect(erase([{ x: 5, y: 105 }])).toEqual(removes(["t"]))
+      expect(erase([{ x: 5, y: 105 }, { x: 210, y: 10 }])).toEqual(removes(["t", "a", "b", "ab"]))
     })
 
     test("grouping sets one fresh id on each selected shape; ungrouping clears every member the selection touches", () => {
@@ -964,7 +976,7 @@ describe("the pen", () => {
     /* a (0..100 × 0..40) and b (200..280 × 0..40): bounds 280×40. */
     const w = world(["a", "b"])
     let held = penDown("select", w, { at: { x: 280, y: 40 }, shift: true, group: "se" })
-    expect(held.kind).toBe("group")
+    expect(held.kind).toBe("selection-box")
     /* +140 on 280 wide outweighs +10 on 40 tall: both scale by 1.5. */
     held = penMove(held, w, { x: 420, y: 50 }, true)
     expect(penUp("select", held, w, { x: 420, y: 50 })).toEqual({

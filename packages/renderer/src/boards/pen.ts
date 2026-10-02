@@ -39,6 +39,8 @@ import {
 } from "../../../boards/src/board-geometry"
 import { boardArrowLabel, boardShapeBounds, type BoardBounds } from "../../../boards/src/board-layout"
 import type { BoardOp } from "../../../tend/src/index"
+import { idWithPrefix } from "./board-commands"
+import { withGroups } from "./groups"
 import { screenToBoard } from "./screen-pixels"
 import { snapBounds, snapPoint, type SnapGuide, type SnapTarget } from "./snap"
 export { screenToBoard } from "./screen-pixels"
@@ -134,44 +136,7 @@ export const isFramed = isResizable
 export const isLine = (shape: BoardShape): shape is LineShape => isLineKind(shape.kind)
 
 /** A fresh shape id, client-side, in the same voice as a board's. */
-export const newShapeId = (): string =>
-  `s-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`
-
-/** A fresh group id, in the same voice. */
-export const newGroupId = (): string =>
-  `g-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`
-
-/* ————— groups (BD-22) ————— */
-
-/** The ids widened to every member of each group they touch, in board order. */
-export const withGroups = (shapes: readonly BoardShape[], ids: Iterable<string>): string[] => {
-  const picked = new Set(ids)
-  const groups = new Set(shapes.flatMap((shape) => (picked.has(shape.id) && shape.group !== undefined ? [shape.group] : [])))
-  return shapes
-    .filter((shape) => picked.has(shape.id) || (shape.group !== undefined && groups.has(shape.group)))
-    .map((shape) => shape.id)
-}
-
-/** Whether these shapes already share one group. */
-export const isOneGroup = (shapes: readonly BoardShape[]): boolean =>
-  shapes.length > 0 && shapes[0]!.group !== undefined && shapes.every((shape) => shape.group === shapes[0]!.group)
-
-/** ⌘G: the selection under one fresh group id, one `set` per shape. Nothing
- *  for fewer than two shapes, or for shapes that already share a group. */
-export const groupOps = (shapes: readonly BoardShape[], ids: ReadonlySet<string>, id: () => string): BoardOp[] => {
-  const members = shapes.filter((shape) => ids.has(shape.id))
-  if (members.length < 2 || isOneGroup(members)) return []
-  const group = id()
-  return members.map((shape) => ({ op: "set", id: shape.id, fields: { group } }))
-}
-
-/** ⌘⇧G: every group the selection touches, ungrouped — one `set` per member. */
-export const ungroupOps = (shapes: readonly BoardShape[], ids: ReadonlySet<string>): BoardOp[] => {
-  const members = new Set(withGroups(shapes, ids))
-  return shapes
-    .filter((shape) => members.has(shape.id) && shape.group !== undefined)
-    .map((shape) => ({ op: "set", id: shape.id, fields: { group: null } }))
-}
+export const newShapeId = (): string => idWithPrefix("s")
 
 /* ————— geometry ————— */
 
@@ -824,8 +789,8 @@ export type Gesture = (
   | { kind: "waypoint"; id: string; index: number; points: readonly BoardPoint[]; from: BoardPoint; to: BoardPoint; grab: BoardPoint }
   /** A drag on empty space with the select tool: the rubber band. */
   | { kind: "marquee"; from: BoardPoint; to: BoardPoint }
-  /** A corner of a multi-selection's box dragged: the group scales. */
-  | { kind: "group"; ids: readonly string[]; corner: Corner; box: Box; from: BoardPoint; to: BoardPoint; grab: BoardPoint; shift: boolean }
+  /** A corner of a multi-selection's box dragged: the selection scales. */
+  | { kind: "selection-box"; ids: readonly string[]; corner: Corner; box: Box; from: BoardPoint; to: BoardPoint; grab: BoardPoint; shift: boolean }
   /** One end of the selected arrow or line dragged (BD-08). It stays bound
    *  until the pointer has travelled `slop` board units from the press (the
    *  pointer's END_SLOP_PX on screen); from then on the end stands at `to`,
@@ -923,6 +888,31 @@ const constrainedSnap = (
 /** The shape under a point, as far as the world's pointer reaches. */
 export const hitIn = (world: PenWorld, at: BoardPoint): BoardShape | undefined => hitShape(world.shapes, at, world.ends, world.reach)
 
+/** What a press reaches (BD-22): the shape, and the unit it stands for —
+ *  the shape alone, or every member of its group. Every pick, move and
+ *  erase reaches shapes as units; only a double press asks `hitIn` for the
+ *  bare member. */
+type PickedUnit = { readonly shape: BoardShape; readonly ids: readonly string[] }
+
+/** The units the ids reach, as one list of ids in board order. */
+const unitsOf = (world: PenWorld, ids: Iterable<string>): string[] => withGroups(world.shapes, ids)
+const unitOf = (world: PenWorld, shape: BoardShape): PickedUnit => ({ shape, ids: unitsOf(world, [shape.id]) })
+const unitAt = (world: PenWorld, at: BoardPoint): PickedUnit | undefined => {
+  const shape = hitIn(world, at)
+  return shape === undefined ? undefined : unitOf(world, shape)
+}
+const unitById = (world: PenWorld, id: string): PickedUnit | undefined => {
+  const shape = world.shapes.find((candidate) => candidate.id === id)
+  return shape === undefined ? undefined : unitOf(world, shape)
+}
+
+/** An erase's ids with the unit under `at` taken too: a grouped shape
+ *  takes its whole group. */
+const erasedAt = (ids: readonly string[], world: PenWorld, at: BoardPoint): string[] => {
+  const unit = unitAt(world, at)
+  return unit === undefined ? [...ids] : [...new Set([...ids, ...unit.ids])]
+}
+
 export type Press = {
   readonly at: BoardPoint
   readonly shift: boolean
@@ -1007,7 +997,7 @@ const movedWaypoints = (
 const grabbed = (gesture: { readonly grab: BoardPoint }, at: BoardPoint): BoardPoint => ({ x: at.x + gesture.grab.x, y: at.y + gesture.grab.y })
 const offset = (handle: BoardPoint, at: BoardPoint): BoardPoint => ({ x: handle.x - at.x, y: handle.y - at.y })
 
-type HandleGesture = Extract<Gesture, { kind: "resize" | "waypoint" | "group" }>
+type HandleGesture = Extract<Gesture, { kind: "resize" | "waypoint" | "selection-box" }>
 type EndGesture = Extract<Gesture, { kind: "endpoint" }>
 
 /** The endpoint gesture with the pointer at `at`: still bound until it has
@@ -1041,7 +1031,7 @@ const endRepointed = (line: LineShape, gesture: EndGesture): LineShape => {
 }
 /** The box a dragged corner makes with that corner at `to`, keeping the
  *  aspect under shift. */
-const cornerDragged = (gesture: Extract<Gesture, { kind: "resize" | "group" }>, to: BoardPoint): Box =>
+const cornerDragged = (gesture: Extract<Gesture, { kind: "resize" | "selection-box" }>, to: BoardPoint): Box =>
   gesture.shift ? keepAspect(gesture.box, gesture.corner, to) : resizeBox(gesture.box, gesture.corner, to)
 /** Whether a handle's press, with the pointer at `at`, has stayed within the
  *  slop on SCREEN (BD-10): a tap sends nothing, but any drag the eye can see
@@ -1093,10 +1083,8 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
     case "path":
     case "smart":
       return { kind: "stroke", points: [at], pen: press.pointerType === "pen" }
-    case "eraser": {
-      const under = hitIn(world, at)
-      return { kind: "erase", ids: under === undefined ? [] : [under.id] }
-    }
+    case "eraser":
+      return { kind: "erase", ids: erasedAt([], world, at) }
     case "text":
       return { kind: "text", from: at }
     case "select": {
@@ -1104,7 +1092,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
         const box = extentOf(world, world.selection)
         if (box !== undefined) {
           const corner = cornersOf(box)[press.group]
-          return { kind: "group", ids: [...world.selection], corner: press.group, box, from: at, to: corner, grab: offset(corner, at), shift: press.shift }
+          return { kind: "selection-box", ids: [...world.selection], corner: press.group, box, from: at, to: corner, grab: offset(corner, at), shift: press.shift }
         }
       }
       if (press.endpoint !== undefined) {
@@ -1143,14 +1131,14 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
           }
         }
       }
-      const under = hitIn(world, at)
+      const unit = unitAt(world, at)
       /* Empty space under the select tool is the rubber band; the hand,
          the space bar and the middle button pan. */
-      if (under === undefined) return { kind: "marquee", from: at, to: at }
+      if (unit === undefined) return { kind: "marquee", from: at, to: at }
       /* A press on a selected shape moves the whole selection; on another,
-         just it. Shift keeps the press a toggle, never a move. */
-      const ids = world.selection.has(under.id) && !press.shift ? [...world.selection] : withGroups(world.shapes, [under.id])
-      return { kind: "move", ids, pressed: under.id, from: at, to: at, additive: press.shift }
+         just its unit. Shift keeps the press a toggle, never a move. */
+      const ids = world.selection.has(unit.shape.id) && !press.shift ? [...world.selection] : unit.ids
+      return { kind: "move", ids, pressed: unit.shape.id, from: at, to: at, additive: press.shift }
     }
   }
 }
@@ -1194,10 +1182,8 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
     case "stroke":
       return { ...gesture, points: [...gesture.points, at] }
     case "erase": {
-      const under = hitIn(world, at)
-      return under === undefined || gesture.ids.includes(under.id)
-        ? gesture
-        : { ...gesture, ids: [...gesture.ids, under.id] }
+      const ids = erasedAt(gesture.ids, world, at)
+      return ids.length === gesture.ids.length ? gesture : { ...gesture, ids }
     }
     case "move": {
       const origin = world.snap === undefined ? undefined : snapExtent(world.snap.targets, gesture.ids)
@@ -1210,7 +1196,7 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
     case "waypoint":
       return { ...gesture, to: grabbed(gesture, at) }
     case "resize":
-    case "group": {
+    case "selection-box": {
       const point = grabbed(gesture, at)
       const held = { ...gesture, to: point, ...(shift === undefined ? {} : { shift }) }
       const box = cornerDragged(held, point)
@@ -1237,7 +1223,7 @@ export const penResnap = (gesture: Gesture, world: PenWorld, bypass: boolean): G
     case "move":
       return penMove(gesture, world, gesture.to, undefined, bypass)
     case "resize":
-    case "group":
+    case "selection-box":
       return penMove(gesture, world, { x: gesture.to.x - gesture.grab.x, y: gesture.to.y - gesture.grab.y }, gesture.shift, bypass)
     default:
       return gesture
@@ -1249,21 +1235,18 @@ export const penResnap = (gesture: Gesture, world: PenWorld, bypass: boolean): G
  *  the whole group, or the one member a double press picked — has nothing
  *  to say; a drawing tool holds no selection of its own (picking the tool
  *  clears it), so its pick is always said. */
-const pickOf = (tool: Tool, world: PenWorld, id: string): PenEffect => {
-  const ids = withGroups(world.shapes, [id])
+const pickOf = (tool: Tool, world: PenWorld, unit: PickedUnit): PenEffect => {
   const isPicked =
-    (world.selection.size === 1 && world.selection.has(id)) ||
-    (world.selection.size === ids.length && ids.every((member) => world.selection.has(member)))
-  return tool === "select" && isPicked ? { kind: "none" } : { kind: "select", ids }
+    (world.selection.size === 1 && world.selection.has(unit.shape.id)) ||
+    (world.selection.size === unit.ids.length && unit.ids.every((member) => world.selection.has(member)))
+  return tool === "select" && isPicked ? { kind: "none" } : { kind: "select", ids: [...unit.ids] }
 }
 
 /** A double press on a shape (BD-22): inside a group, until that member is
  *  the selection alone, it picks the member; after that, and on a shape in
  *  no group, it opens the editor. */
-export const doublePressOf = (world: PenWorld, shape: BoardShape): { kind: "select"; ids: string[] } | { kind: "edit" } =>
-  shape.group !== undefined && !(world.selection.size === 1 && world.selection.has(shape.id))
-    ? { kind: "select", ids: [shape.id] }
-    : { kind: "edit" }
+export const doublePressOf = (world: PenWorld, shape: BoardShape): "select" | "edit" =>
+  shape.group !== undefined && !(world.selection.size === 1 && world.selection.has(shape.id)) ? "select" : "edit"
 
 /** Whether a stroke stayed within the click slop of where it landed: a
  *  finger's tap reports a move or two, and is still a tap. */
@@ -1304,15 +1287,15 @@ export const penUp = (
       /* A still press on a shape picks it (BD-04). Elsewhere the text tool
          places with a click: the add happens when the editor commits, so
          an abandoned editor costs the board nothing. */
-      const under = traveled(gesture.from, at) ? undefined : hitIn(world, gesture.from)
-      return under === undefined ? { kind: "edit", at } : pickOf(tool, world, under.id)
+      const unit = traveled(gesture.from, at) ? undefined : unitAt(world, gesture.from)
+      return unit === undefined ? { kind: "edit", at } : pickOf(tool, world, unit)
     }
     case "box": {
       /* A still press on a shape picks it (BD-04); on empty sheet it places
          the default box. */
       const still = !traveled(gesture.from, at)
-      const under = still ? hitIn(world, gesture.from) : undefined
-      if (under !== undefined) return pickOf(tool, world, under.id)
+      const unit = still ? unitAt(world, gesture.from) : undefined
+      if (unit !== undefined) return pickOf(tool, world, unit)
       const raw = still ? { x: gesture.from.x, y: gesture.from.y, ...DEFAULT_BOX } : boxOf(gesture, gesture.snap?.to ?? at)
       const match = still && world.snap !== undefined ? snapBounds(raw, world.snap.targets, world.snap.scale, new Set(), gesture.snap?.bypass ?? false) : undefined
       const box = match === undefined ? raw : { ...raw, x: raw.x + match.delta.x, y: raw.y + match.delta.y }
@@ -1320,7 +1303,10 @@ export const penUp = (
       return { kind: "patch", ops: [{ op: "add", shape: { id: made, kind: gesture.tool, ...box } }], select: [made] }
     }
     case "line": {
-      if (!traveled(gesture.from, at)) return gesture.fromShape === undefined ? { kind: "none" } : pickOf(tool, world, gesture.fromShape)
+      if (!traveled(gesture.from, at)) {
+        const unit = gesture.fromShape === undefined ? undefined : unitById(world, gesture.fromShape)
+        return unit === undefined ? { kind: "none" } : pickOf(tool, world, unit)
+      }
       const under = hitIn(world, at)
       const from: BoardAnchor = gesture.fromShape ?? gesture.from
       const to: BoardAnchor = under?.id ?? lineEnd(gesture, at)
@@ -1337,7 +1323,7 @@ export const penUp = (
            on empty sheet is nothing. */
         if (gesture.pen) return { kind: "patch", ops: [{ op: "add", shape: { id: id(), kind: "path", points: [first, at] } }] }
         const under = stillPressedShape(gesture, world, at)
-        return under === undefined ? { kind: "none" } : pickOf(tool, world, under.id)
+        return under === undefined ? { kind: "none" } : pickOf(tool, world, unitOf(world, under))
       }
       const points = simplifyPath([...gesture.points, at])
       if (points.length < 2) return { kind: "none" }
@@ -1348,25 +1334,20 @@ export const penUp = (
       }
     }
     case "erase": {
-      const under = hitIn(world, at)
-      const ids = under === undefined || gesture.ids.includes(under.id) ? gesture.ids : [...gesture.ids, under.id]
+      const ids = erasedAt(gesture.ids, world, at)
       return ids.length === 0 ? { kind: "none" } : { kind: "patch", ops: ids.map((erased) => ({ op: "remove", id: erased })) }
     }
     case "move": {
       if (!traveled(gesture.from, at)) {
-        /* A still press is a pick: shift toggles the shape in the selection,
-           plain makes it the selection. */
-        if (gesture.additive) {
-          const ids = new Set(world.selection)
-          const members = withGroups(world.shapes, [gesture.pressed])
-          const isPicked = ids.has(gesture.pressed)
-          for (const member of members) {
-            if (isPicked) ids.delete(member)
-            else ids.add(member)
-          }
-          return { kind: "select", ids: [...ids] }
-        }
-        return pickOf(tool, world, gesture.pressed)
+        /* A still press is a pick: shift toggles the shape's unit in the
+           selection, plain makes it the selection. */
+        const unit = unitById(world, gesture.pressed)
+        if (unit === undefined) return { kind: "none" }
+        if (!gesture.additive) return pickOf(tool, world, unit)
+        const ids = world.selection.has(unit.shape.id)
+          ? [...world.selection].filter((id) => !unit.ids.includes(id))
+          : [...new Set([...world.selection, ...unit.ids])]
+        return { kind: "select", ids }
       }
       const end = gesture.snap?.to ?? at
       const dx = end.x - gesture.from.x
@@ -1409,9 +1390,9 @@ export const penUp = (
       /* A still press on empty space clears the selection; a band takes
          what it touches. */
       if (!traveled(gesture.from, at)) return world.selection.size === 0 ? { kind: "none" } : { kind: "select", ids: [] }
-      return { kind: "select", ids: withGroups(world.shapes, marqueeHits(world, normalizeBox(gesture.from, at))) }
+      return { kind: "select", ids: unitsOf(world, marqueeHits(world, normalizeBox(gesture.from, at))) }
     }
-    case "group": {
+    case "selection-box": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
       const to = cornerDragged(gesture, gesture.snap?.to ?? grabbed(gesture, at))
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
@@ -1424,8 +1405,8 @@ export const penUp = (
  *  preview IS those shapes, under their own ids, at the live geometry
  *  (BD-06) — drawn solid, with their lines following. Every other preview
  *  is a shape still to be made, drawn dashed. */
-export const isLiveEdit = (gesture: Gesture): gesture is Extract<Gesture, { kind: "move" | "resize" | "group" | "waypoint" | "endpoint" }> =>
-  gesture.kind === "move" || gesture.kind === "resize" || gesture.kind === "group" || gesture.kind === "waypoint" || gesture.kind === "endpoint"
+export const isLiveEdit = (gesture: Gesture): gesture is Extract<Gesture, { kind: "move" | "resize" | "selection-box" | "waypoint" | "endpoint" }> =>
+  gesture.kind === "move" || gesture.kind === "resize" || gesture.kind === "selection-box" || gesture.kind === "waypoint" || gesture.kind === "endpoint"
 
 /** A diagram's box always has room inside it: a drag that closes it
  *  leaves one board unit, so the decoder never refuses the drag (BD-53). */
@@ -1499,7 +1480,7 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
       const box = cornerDragged(gesture, previewHandle(gesture, world))
       return [{ ...shape, ...(shape.kind === "mermaid" ? roomed(box) : box) }]
     }
-    case "group": {
+    case "selection-box": {
       const to = cornerDragged(gesture, previewHandle(gesture, world))
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
       return ops.flatMap((op) => {

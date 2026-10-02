@@ -64,32 +64,37 @@ const ends = (shape: BoardLineShape): string => {
 /** One shape as one line, its link and its group last. */
 export const shapeLine = (shape: BoardShape): string => {
   const link = shape.link === undefined ? "" : ` link ${shape.link.session}`
-  const tail = shape.group === undefined ? link : `${link} group ${shape.group}`
+  const group = shape.group === undefined ? "" : ` group ${shape.group}`
+  return `${shapeBody(shape)}${link}${group}`
+}
+
+/** What a shape's line says of its own kind. */
+const shapeBody = (shape: BoardShape): string => {
   switch (shape.kind) {
     case "rect":
     case "ellipse":
     case "diamond":
-      return `${shape.id} ${shape.kind} ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${tail}`
+      return `${shape.id} ${shape.kind} ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}`
     case "text":
-      return `${shape.id} text ${num(shape.x)},${num(shape.y)} ${quote(shape.text)}${tail}`
+      return `${shape.id} text ${num(shape.x)},${num(shape.y)} ${quote(shape.text)}`
     case "arrow": {
       const via = shape.points === undefined || shape.points.length === 0
         ? ""
         : ` via ${shape.points.length} point${shape.points.length === 1 ? "" : "s"}`
-      return `${shape.id} arrow ${anchor(shape.from)} → ${anchor(shape.to)}${via}${ends(shape)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${tail}`
+      return `${shape.id} arrow ${anchor(shape.from)} → ${anchor(shape.to)}${via}${ends(shape)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}`
     }
     case "line":
-      return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${ends(shape)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${tail}`
+      return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${ends(shape)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}`
     /* One card, one line: the file it names, and the lines it points at
        when it points at some. */
     case "html":
-      return `${shape.id} html ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}${tail}`
+      return `${shape.id} html ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}`
     case "file":
-      return `${shape.id} file ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(shape.range === undefined ? shape.source.path : `${shape.source.path}:${shape.range.from}–${shape.range.to}`)}${tail}`
+      return `${shape.id} file ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(shape.range === undefined ? shape.source.path : `${shape.source.path}:${shape.range.from}–${shape.range.to}`)}`
     /* A diagram is its type and title, never its source: the agent reads
        the source with board.read when it wants it. */
     case "mermaid": {
-      return `${shape.id} mermaid ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(mermaidLabelLine(mermaidLabel(shape.source)))}${tail}`
+      return `${shape.id} mermaid ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(mermaidLabelLine(mermaidLabel(shape.source)))}`
     }
     case "path": {
       const xs = shape.points.map((p) => p.x)
@@ -98,7 +103,7 @@ export const shapeLine = (shape: BoardShape): string => {
         shape.points.length === 0
           ? ""
           : ` (bbox ${num(Math.min(...xs))},${num(Math.min(...ys))} ${num(Math.max(...xs) - Math.min(...xs))}×${num(Math.max(...ys) - Math.min(...ys))})`
-      return `${shape.id} path ${shape.points.length} points${bbox}${tail}`
+      return `${shape.id} path ${shape.points.length} points${bbox}`
     }
   }
 }

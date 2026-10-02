@@ -1,9 +1,13 @@
 import type { BoardAddress, TendClientPort } from "../../../protocol/src/client"
 
-/** A fresh board id, client-side: short, unique enough for one session's
- *  handful of boards, and speakable in the strip until it is named. */
-export const newBoardId = (): string =>
-  `b-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`
+/** A fresh client-side id in the boards' one voice: the prefix, a dash and
+ *  six base-36 characters — short, unique enough for one session, and
+ *  speakable until it is named. */
+export const idWithPrefix = (prefix: string): string =>
+  `${prefix}-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`
+
+/** A fresh board id. */
+export const newBoardId = (): string => idWithPrefix("b")
 
 /** The name a new board takes (h4): 'Board 1' on the first open, 'Board N'
  *  from the + — the first N no board of the session wears. */

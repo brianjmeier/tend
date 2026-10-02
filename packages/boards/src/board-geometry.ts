@@ -694,6 +694,8 @@ const decodeFileRange = (
 }
 
 const LINE_END_KEYS = ["fromHead", "toHead", "dash", "labelBeside"] as const
+/** The optional keys every ShapeBase carries. */
+const BASE_OPTIONAL_KEYS = ["link", "color", "group"] as const
 
 /** A `set`'s fields merged onto the standing shape, ready for the decoder —
  *  with an end set back to its default REMOVED rather than stored (BD-58):
@@ -778,7 +780,7 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h"],
-        ["text", "link", "color", "group"],
+        ["text", ...BASE_OPTIONAL_KEYS],
         where,
         refuse,
       )
@@ -796,7 +798,7 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "text"],
-        ["link", "color", "group", "size", "bold", "wrapWidth"],
+        [...BASE_OPTIONAL_KEYS, "size", "bold", "wrapWidth"],
         where,
         refuse,
       )
@@ -820,7 +822,7 @@ export const decodeBoardShape = (
       }
     }
     case "arrow": {
-      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "group", "points", "route", ...LINE_END_KEYS], where, refuse)
+      expectKeys(value, ["id", "kind", "from", "to"], ["text", ...BASE_OPTIONAL_KEYS, "points", "route", ...LINE_END_KEYS], where, refuse)
       if (Object.hasOwn(value, "points") && !Array.isArray(value.points)) {
         refuse(`${where}.points must be an array`)
       }
@@ -844,7 +846,7 @@ export const decodeBoardShape = (
       }
     }
     case "line": {
-      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "group", ...LINE_END_KEYS], where, refuse)
+      expectKeys(value, ["id", "kind", "from", "to"], ["text", ...BASE_OPTIONAL_KEYS, ...LINE_END_KEYS], where, refuse)
       return {
         ...base(),
         kind: "line",
@@ -855,7 +857,7 @@ export const decodeBoardShape = (
       }
     }
     case "path": {
-      expectKeys(value, ["id", "kind", "points"], ["link", "color", "group", "width"], where, refuse)
+      expectKeys(value, ["id", "kind", "points"], [...BASE_OPTIONAL_KEYS, "width"], where, refuse)
       if (!Array.isArray(value.points)) refuse(`${where}.points must be an array`)
       const width = Object.hasOwn(value, "width")
         ? expectFinite(value.width, `${where}.width`, refuse)
@@ -876,7 +878,7 @@ export const decodeBoardShape = (
       }
     }
     case "html": {
-      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "html"], ["link", "color", "group"], where, refuse)
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "html"], BASE_OPTIONAL_KEYS, where, refuse)
       const w = expectFinite(value.w, `${where}.w`, refuse)
       const h = expectFinite(value.h, `${where}.h`, refuse)
       if (w <= 0 || h <= 0) refuse(`${where} HTML dimensions must be positive`)
@@ -896,10 +898,9 @@ export const decodeBoardShape = (
       }
       const source = expectText(value.source, `${where}.source`, BOARD_MAX_MERMAID_CHARS, refuse)
       if (source.length === 0) refuse(`${where}.source must not be empty`)
+      const { color: _refused, ...colourless } = base()
       return {
-        id: expectId(value.id, `${where}.id`, refuse),
-        ...(Object.hasOwn(value, "link") ? { link: decodeLink(value.link, `${where}.link`, refuse) } : {}),
-        ...(Object.hasOwn(value, "group") ? { group: expectId(value.group, `${where}.group`, refuse) } : {}),
+        ...colourless,
         kind: "mermaid",
         x: expectFinite(value.x, `${where}.x`, refuse),
         y: expectFinite(value.y, `${where}.y`, refuse),

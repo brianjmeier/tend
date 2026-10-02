@@ -2,17 +2,16 @@
  * What the selection island offers (h4): the base group for any selection
  * — 'N selected' · swatches · S M L · B · Group · Ungroup · Duplicate ·
  * Delete, Group for shapes not yet one group and Ungroup when any is in
- * one — and, for one
- * box, the link verbs by its state: unlinked → Link… (and Delegate… when it
- * has words); linked and standing → Open beside · Relink · Unlink; linked
- * to a session that left → Unlink only, its click a plain select. Arrows,
- * lines, text and paths never link. Pure: shapes and a 'gone' oracle in,
- * a verb list out — the island only prints it.
+ * one — and, for one box, the link verbs by its state: unlinked → Link…
+ * (and Delegate… when it has words); linked and standing → Open beside ·
+ * Relink · Unlink; linked to a session that left → Unlink only, its click
+ * a plain select. Arrows, lines, text and paths never link. Pure: shapes
+ * and a 'gone' oracle in, a verb list out — the island only prints it.
  */
 
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { isBoxKind } from "../../../boards/src/board-geometry"
-import { isOneGroup } from "../boards/pen"
+import { isOneGroup } from "../boards/groups"
 
 export type IslandVerb =
   | "delegate"
