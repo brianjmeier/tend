@@ -64,6 +64,8 @@ afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
+const THIS_BOOT = 1_000_000
+
 describe("retireProcessGroup", () => {
   test("a group that leaves on SIGTERM is gone without a SIGKILL", async () => {
     const group = fakeGroup("SIGTERM")
@@ -111,30 +113,35 @@ describe("retireProcessGroup", () => {
 })
 
 describe("the process group ledger", () => {
+  test("a boot is the instant minus the uptime, to the second", () => {
+    expect(bootIdentity(1_000_400_000, 400)).toBe(1_000_000)
+    expect(bootIdentity(1_000_400_000, 399.6)).toBe(1_000_000)
+  })
+
   test("record writes a private note naming the group and this boot; forget removes it", async () => {
     const root = scratch()
-    const ledger = processGroupLedger(root, "sess-one")
+    const ledger = processGroupLedger(root, "sess-one", THIS_BOOT)
     await ledger.record(4321)
     const path = join(root, "sess-one.process-group")
     expect((await stat(path)).mode & 0o777).toBe(0o600)
     const note = JSON.parse(await readFile(path, "utf8"))
     expect(note.pgid).toBe(4321)
-    expect(Math.abs(note.boot - bootIdentity())).toBeLessThanOrEqual(1)
+    expect(note.boot).toBe(THIS_BOOT)
     await ledger.forget()
     await ledger.forget()
     expect(await readdir(root)).toEqual([])
   })
 
   test("the ledger refuses a session identity it cannot name a file by", () => {
-    expect(() => processGroupLedger(scratch(), "../escape")).toThrow(/session identity/)
+    expect(() => processGroupLedger(scratch(), "../escape", THIS_BOOT)).toThrow(/session identity/)
   })
 
   test("reaping ends noted groups this daemon does not hold and drops their notes", async () => {
     const root = scratch()
     const { leader, loop } = await detachedGroup()
-    await processGroupLedger(root, "sess-orphan").record(leader)
+    await processGroupLedger(root, "sess-orphan", THIS_BOOT).record(leader)
     const reports: string[] = []
-    const result = await Effect.runPromise(reapProcessGroups(root, new Set(), { budget, report: message => reports.push(message) }))
+    const result = await Effect.runPromise(reapProcessGroups(root, new Set(), { budget, boot: THIS_BOOT, report: message => reports.push(message) }))
     expect(result).toEqual({ reaped: [leader], survived: [] })
     expect(alive(leader)).toBe(false)
     expect(alive(loop)).toBe(false)
@@ -145,11 +152,11 @@ describe("the process group ledger", () => {
   test("a retained session's note is left alone; another boot's note is dropped unsignalled; a stray file is ignored", async () => {
     const root = scratch()
     const group = fakeGroup("SIGTERM")
-    await processGroupLedger(root, "sess-held").record(77)
-    await writeFile(join(root, "sess-rebooted.process-group"), JSON.stringify({ pgid: 88, boot: bootIdentity() - 10_000 }))
+    await processGroupLedger(root, "sess-held", THIS_BOOT).record(77)
+    await writeFile(join(root, "sess-rebooted.process-group"), JSON.stringify({ pgid: 88, boot: THIS_BOOT - 10_000 }))
     await writeFile(join(root, "sess-garbage.process-group"), "not json")
     await writeFile(join(root, "unrelated.txt"), "keep")
-    const result = await onTestClock(reapProcessGroups(root, new Set(["sess-held"]), { signals: group.signals, budget: clockBudget }))
+    const result = await onTestClock(reapProcessGroups(root, new Set(["sess-held"]), { signals: group.signals, budget: clockBudget, boot: THIS_BOOT }))
     expect(result).toEqual({ reaped: [], survived: [] })
     expect(group.sent()).toEqual([])
     expect((await readdir(root)).sort()).toEqual(["sess-held.process-group", "unrelated.txt"])
@@ -158,9 +165,9 @@ describe("the process group ledger", () => {
   test("a survivor is reported and its note kept for the next boot", async () => {
     const root = scratch()
     const group = fakeGroup("never")
-    await processGroupLedger(root, "sess-stuck").record(99)
+    await processGroupLedger(root, "sess-stuck", THIS_BOOT).record(99)
     const reports: string[] = []
-    const result = await onTestClock(reapProcessGroups(root, new Set(), { signals: group.signals, budget: clockBudget, report: message => reports.push(message) }))
+    const result = await onTestClock(reapProcessGroups(root, new Set(), { signals: group.signals, budget: clockBudget, boot: THIS_BOOT, report: message => reports.push(message) }))
     expect(result).toEqual({ reaped: [], survived: [99] })
     expect(reports).toHaveLength(1)
     expect(reports[0]).toContain("99")
@@ -169,6 +176,6 @@ describe("the process group ledger", () => {
   })
 
   test("a missing conversations directory reaps nothing", async () => {
-    expect(await Effect.runPromise(reapProcessGroups(join(scratch(), "absent"), new Set(), { budget }))).toEqual({ reaped: [], survived: [] })
+    expect(await Effect.runPromise(reapProcessGroups(join(scratch(), "absent"), new Set(), { budget, boot: THIS_BOOT }))).toEqual({ reaped: [], survived: [] })
   })
 })

@@ -54,6 +54,7 @@ const world = async (): Promise<{ host: ConversationHost; directory: string }> =
     writer,
     timers: realTimers,
     clock: realClock,
+    boot: 1_000_000,
     socketPath: join(directory, "state", "daemon.sock"),
     conversationsDirectory: join(directory, "state", "conversations"),
     files,

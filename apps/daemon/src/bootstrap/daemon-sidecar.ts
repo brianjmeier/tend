@@ -20,6 +20,8 @@ import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
+import { uptime } from "node:os"
+import { bootIdentity } from "../conversations/process-groups"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startStationHosting } from "../stations/station-hosting"
@@ -382,6 +384,7 @@ const boot = bootDaemonWithRollback({
       writer,
       timers: realTimers,
       clock: realClock,
+      boot: bootIdentity(Date.now(), uptime()),
       socketPath,
       machineId,
       conversationsDirectory: join(stateDirectory, "conversations"),

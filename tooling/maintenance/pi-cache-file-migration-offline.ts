@@ -10,6 +10,7 @@ import { piSessionFileOf } from "../../packages/tend/src/pi-transport"
 import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { verifyLaunchFiles } from "../../apps/daemon/src/conversations/launch-files"
 import { bootIdentity } from "../../apps/daemon/src/conversations/process-groups"
+import { uptime } from "node:os"
 import { saveStateDocumentFile } from "../../apps/daemon/src/state/state-document-store"
 import { syncOwnerDirectory, writeOwnerFile } from "../../apps/daemon/src/state/owner-file"
 import { encodeStateDocumentFile, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
@@ -102,7 +103,7 @@ const proveNoChildWriter = async (conversations: string): Promise<void> => {
     await privateStatus(path, "file", [0o600], 256)
     const note = JSON.parse(await readFile(path, "utf8")) as { pgid?: unknown; boot?: unknown }
     if (!Number.isSafeInteger(note.pgid) || Number(note.pgid) <= 1 || !Number.isSafeInteger(note.boot)) throw new Error("A process-group note is invalid.")
-    if (Math.abs(Number(note.boot) - bootIdentity()) > 5) continue
+    if (Math.abs(Number(note.boot) - bootIdentity(Date.now(), uptime())) > 5) continue
     try { process.kill(-Number(note.pgid), 0); throw new Error(`A Pi process group ${note.pgid} survived daemon stop.`) }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error }
   }

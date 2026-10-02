@@ -390,6 +390,7 @@ const world = async (fileOptions: {
     ...(fileOptions.policy === undefined ? {} : { policy: fileOptions.policy }),
     timers: fileOptions.hostTimers ?? realTimers,
     clock: fileOptions.hostClock ?? realClock,
+    boot: HOST_BOOT,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
     ...(fileOptions.adapterBin === true ? { programAdapterBinDirectory: join(directory, "adapter-bin") } : {}),
@@ -401,6 +402,9 @@ const world = async (fileOptions: {
   worlds.push({ host, writer, runtime })
   return { host, writer, runtime, owner, directory, files, faults }
 }
+
+/** The boot every host in this suite runs under. */
+const HOST_BOOT = 1_000_000
 
 /** Reopen the same state directory as a fresh daemon would. */
 const rebootedWorld = async (
@@ -419,6 +423,7 @@ const rebootedWorld = async (
     writer,
     timers: realTimers,
     clock: realClock,
+    boot: HOST_BOOT,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
     files,
@@ -712,7 +717,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ scope: runtime.scope("services"), writer: uncertainWriter, timers: realTimers, clock: realClock, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ scope: runtime.scope("services"), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",
@@ -786,7 +791,7 @@ describe("the conversation host", () => {
        loop, and the note it wrote for it before dying. */
     const group = await spawnDetachedGroup()
     detachedGroups.push(group)
-    await processGroupLedger(conversations, "sess-dead-daemon").record(group.leader)
+    await processGroupLedger(conversations, "sess-dead-daemon", HOST_BOOT).record(group.leader)
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     expect(alive(group.leader)).toBe(false)

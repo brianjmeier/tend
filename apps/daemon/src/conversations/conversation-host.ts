@@ -1400,6 +1400,9 @@ export const createConversationHost = (options: {
    *  it by hand. */
   timers: Timers
   clock: Clock
+  /** The boot this machine runs under (`bootIdentity`), read at the root;
+   *  process-group notes carry it so a later boot knows a note is stale. */
+  boot: number
   /** Runs a candidate program's status command (C8); production runs it
    *  through the bounded probe runner (2 s, 64 KiB, stop ladder). */
   statusRun?: ProgramStatusRun
@@ -2239,7 +2242,7 @@ export const createConversationHost = (options: {
         report: diagnose,
         /* The child's process group is noted beside its launch files, so a
            boot after a crash can end what this daemon no longer holds. */
-        processGroup: { ledger: processGroupLedger(conversationsDirectory, ledgerId) },
+        processGroup: { ledger: processGroupLedger(conversationsDirectory, ledgerId, options.boot) },
         ...(options.replayBudget === undefined ? {} : { replayBudget: options.replayBudget }),
       })
     } catch (error) {
@@ -4684,6 +4687,7 @@ export const createConversationHost = (options: {
     await new Promise<void>(resolve => {
       scope.runFork(reapProcessGroups(conversationsDirectory, new Set([...running.values()].map(entry => entry.ledgerId)), {
         budget: { termGraceMs: 2_000, killGraceMs: 3_000 },
+        boot: options.boot,
         report: diagnose,
       }).pipe(Effect.catchAll(error => Effect.sync(() => {
         diagnose("[tend] process group reaping failed; the notes are retained for retry:", error)

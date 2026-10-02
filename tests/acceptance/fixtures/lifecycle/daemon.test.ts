@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 import { serveTestDaemon, startTestHosting, testProcedures } from "../../../../apps/daemon/src/test-support/test-daemon"
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { tmpdir, uptime } from "node:os"
+import { bootIdentity } from "../../../../apps/daemon/src/conversations/process-groups"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../../../../apps/daemon/src/runtime/daemon-runtime"
 import { realClock, realTimers } from "../../../../apps/daemon/src/runtime/timers"
@@ -74,7 +75,7 @@ export default lifecycleStation({
     const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({ clock: { now: realClock.now, timers: realTimers }, scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
-    const conversations = createConversationHost({ timers: realTimers, clock: realClock, scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
+    const conversations = createConversationHost({ timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
     const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
     const hosting = { writer, sessions, host }

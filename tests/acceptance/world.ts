@@ -4,7 +4,8 @@ import { realClock, realTimers } from "../../apps/daemon/src/runtime/timers"
 import { testClock } from "../../packages/protocol/src/test-clock"
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { tmpdir, uptime } from "node:os"
+import { bootIdentity } from "../../apps/daemon/src/conversations/process-groups"
 import { dirname, join } from "node:path"
 
 import type { StationHost } from "../../apps/daemon/src/stations/station-hosting"
@@ -104,7 +105,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       machineId: "local",
       directory: join(world.stateDirectory, "files"),
     })
-    const conversations = createConversationHost({ timers: realTimers, clock: realClock, scope: runtime.scope("services"),
+    const conversations = createConversationHost({ timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),

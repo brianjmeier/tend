@@ -82,6 +82,7 @@ const hostingWorld = async (): Promise<{
     writer,
     timers: realTimers,
     clock: realClock,
+    boot: 1_000_000,
     socketPath,
     conversationsDirectory: join(directory, "conversations"),
     files: createMachineFileStore({

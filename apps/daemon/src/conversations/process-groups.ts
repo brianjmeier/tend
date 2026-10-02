@@ -15,7 +15,6 @@
 
 import { Duration, Effect, Option, Schedule } from "effect"
 import { readdir, readFile, rm } from "node:fs/promises"
-import { uptime } from "node:os"
 import { join } from "node:path"
 import { writeOwnerFile } from "../state/owner-file"
 import { foreignPromise } from "../runtime/foreign-work"
@@ -84,9 +83,10 @@ export const retireProcessGroup = (
 // The ledger
 // ---------------------------------------------------------------------------
 
-/** The boot this process runs under, to the second: the clock minus the
- *  uptime. Two readings on one boot agree within the jitter below. */
-export const bootIdentity = (): number => Math.round(Date.now() / 1000 - uptime())
+/** The boot a machine runs under, to the second: the instant minus the
+ *  machine's uptime, both read at the composition root. Two readings on one
+ *  boot agree within the jitter below. */
+export const bootIdentity = (at: number, uptimeSeconds: number): number => Math.round(at / 1000 - uptimeSeconds)
 const BOOT_JITTER_S = 5
 
 export type ProcessGroupNote = { pgid: number; boot: number }
@@ -103,10 +103,10 @@ export type ProcessGroupLedger = {
   forget(): Promise<void>
 }
 
-export const processGroupLedger = (root: string, id: string): ProcessGroupLedger => {
+export const processGroupLedger = (root: string, id: string, boot: number): ProcessGroupLedger => {
   const path = fileFor(root, id)
   return {
-    record: pgid => writeOwnerFile(path, JSON.stringify({ pgid, boot: bootIdentity() } satisfies ProcessGroupNote), 0o600),
+    record: pgid => writeOwnerFile(path, JSON.stringify({ pgid, boot } satisfies ProcessGroupNote), 0o600),
     forget: () => rm(path, { force: true }),
   }
 }
@@ -133,12 +133,13 @@ export const reapProcessGroups = (
     signals?: ProcessGroupSignals
     budget: ProcessGroupBudget
     report?: Report
-    boot?: number
+    /** The boot this daemon runs under (`bootIdentity`). */
+    boot: number
   },
 ): Effect.Effect<{ reaped: number[]; survived: number[] }, unknown> => Effect.gen(function* () {
   const signals = options.signals ?? hostProcessGroupSignals
   const report = reporterOf(options.report)
-  const boot = options.boot ?? bootIdentity()
+  const { boot } = options
   /* Filesystem calls settle on their own; the join retains custody. */
   const files = <A>(work: () => Promise<A>) => foreignPromise(work, "settled")
   const names = yield* files(() => readdir(root).catch((error: NodeJS.ErrnoException) => {
