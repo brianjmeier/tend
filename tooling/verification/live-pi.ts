@@ -1,27 +1,47 @@
 import assert from "node:assert/strict"
 import { mkdir, writeFile } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
-import { piSessionFileOf, piTransport } from "../../packages/tend/src/agents"
+import { pi as piProgram } from "../../packages/tend/src/agents"
+import { RESERVED_SETTINGS } from "../../apps/daemon/src/conversations/conversation-state"
 import { closeWorlds, expectOk, openWorld } from "../../tests/acceptance/world"
 
+/** The value a program setting wears in a transcript: the program's own word. */
+const worn = (transcript: { program: { settings: readonly { id: string; value?: unknown }[] } }, setting: string): unknown =>
+  transcript.program.settings.find(entry => entry.id === setting)?.value
+
+const programOptions = (executable: string) => ({
+  executable,
+  guidance: false as const,
+  args: [
+    "--offline", "--no-context-files", "--no-extensions", "--no-skills",
+    "--no-prompt-templates", "--no-themes", "--no-tools",
+    "--system-prompt", "Isolated configuration verification; no prompt will be sent.",
+    "--provider", "openai", "--model", "gpt-5.5", "--thinking", "medium",
+  ],
+})
+
 /** No prompt or provider call: exercise the installed program through Tend. */
-export const verifyLivePi = async (pi: string) => {
-  if (!isAbsolute(pi) || !await Bun.file(pi).exists()) {
+export const verifyLivePi = async (executable: string) => {
+  if (!isAbsolute(executable) || !await Bun.file(executable).exists()) {
     throw new Error("Pass an absolute path to an already installed Pi executable.")
   }
   const world = await openWorld()
   let primaryFailure: unknown
   try {
+    /* The station declares the probe's program: a revive derives the launch
+       again from the station's program, never from the spawn's. */
     const directory = join(world.stationsRoot, "live-pi")
     await mkdir(directory)
     await writeFile(join(directory, "tend.station.ts"), `
 import { defineStation, local, type Terminal } from 'tend'
+import { pi } from 'tend/agents'
 const terminal: Terminal = {
   id: 'unused',
   spawn: () => ({ result: Promise.resolve('unused'), retire: async () => {} }),
   alive: async () => false, kill: async () => {}, attach: () => ({ argv: ['unused'] }),
 }
-export default defineStation({ id: 'live-pi', title: 'Live Pi verification', machine: local({ terminal }) })
+const agent = pi(${JSON.stringify(programOptions(executable))})
+export default defineStation({ id: 'live-pi', title: 'Live Pi verification', machine: local({ terminal, agent }) })
 `)
     await world.host.tick()
     const agentDirectory = join(world.root, "pi-agent")
@@ -32,31 +52,17 @@ export default defineStation({ id: 'live-pi', title: 'Live Pi verification', mac
       displayName: "Real Pi configuration probe",
       cwd: workDirectory,
       env: { PI_CODING_AGENT_DIR: agentDirectory, PI_OFFLINE: "1", PI_TELEMETRY: "0" },
-      program: {
-        id: "pi",
-        transport: piTransport(),
-        command: ({ stateDir, resume }) => ({
-          executable: pi,
-          args: [
-            "--offline", "--no-context-files", "--no-extensions", "--no-skills",
-            "--no-prompt-templates", "--no-themes", "--no-tools",
-            "--system-prompt", "Isolated configuration verification; no prompt will be sent.",
-            "--provider", "openai", "--model", "gpt-5.5", "--thinking", "medium",
-            "--mode", "rpc", "--session", piSessionFileOf(stateDir, resume),
-          ],
-        }),
-      },
+      program: piProgram(programOptions(executable)),
     })
     const before = await expectOk(world, "sessions.transcript", { id })
     const info = await expectOk(world, "sessions.agentInfo", { id })
     assert.equal(before.held, true)
-    assert.equal(before.model?.id, "gpt-5.5", "Pi must provide the openai/gpt-5.5 model metadata")
-    assert.equal(before.model?.provider, "openai")
-    assert.equal(before.thinkingLevel, "medium", "Pi must support medium/low thinking for this model")
+    assert.equal(worn(before, RESERVED_SETTINGS.model), "openai/gpt-5.5", "Pi must provide the openai/gpt-5.5 model metadata")
+    assert.equal(worn(before, RESERVED_SETTINGS.effort), "medium", "Pi must support medium/low thinking for this model")
     const thinkingLevel = "low"
-    await expectOk(world, "sessions.configure", { id, thinkingLevel })
+    await expectOk(world, "sessions.configure", { id, setting: RESERVED_SETTINGS.effort, value: thinkingLevel })
     const configured = await expectOk(world, "sessions.transcript", { id })
-    assert.equal(configured.thinkingLevel, thinkingLevel)
+    assert.equal(worn(configured, RESERVED_SETTINGS.effort), thinkingLevel)
     assert.equal(configured.held, true)
     await world.restart()
     const resting = await expectOk(world, "sessions.transcript", { id })
@@ -65,14 +71,14 @@ export default defineStation({ id: 'live-pi', title: 'Live Pi verification', mac
     await expectOk(world, "sessions.revive", { id })
     const revived = await expectOk(world, "sessions.transcript", { id })
     assert.equal(revived.held, true)
-    assert.equal(revived.thinkingLevel, thinkingLevel)
-    assert.deepEqual(revived.model, configured.model)
+    assert.equal(worn(revived, RESERVED_SETTINGS.effort), thinkingLevel)
+    assert.equal(worn(revived, RESERVED_SETTINGS.model), worn(configured, RESERVED_SETTINGS.model))
     assert.equal(revived.epoch, configured.epoch + 1)
     await expectOk(world, "sessions.archive", { id })
     return {
-      bunVersion: Bun.version, executable: pi,
-      model: { provider: revived.model.provider, id: revived.model.id },
-      beforeThinking: before.thinkingLevel, configuredThinking: thinkingLevel,
+      bunVersion: Bun.version, executable,
+      model: worn(revived, RESERVED_SETTINGS.model),
+      beforeThinking: worn(before, RESERVED_SETTINGS.effort), configuredThinking: thinkingLevel,
       agentInfoFields: Object.keys(info).sort(),
       restedOnRestart: true, sameSessionRevived: true, revivedEpoch: revived.epoch,
       modelPromptSent: false, terminalFixture: true,

@@ -113,6 +113,7 @@ export const verifyLivePiScope = async (pi: string, cli: string) => {
   try {
     const adapter = join(world.root, "pi-adapter.ts")
     await cp(join(import.meta.dir, "../../apps/daemon/src/agents/pi-extension.ts"), adapter)
+    await mkdir(join(world.root, "bin"))
     await symlink(cli, join(world.root, "bin", "tend"))
     probe = await launchProbe(pi, join(world.root, "plain"))
     const plain = await probe.surface()
@@ -129,7 +130,7 @@ export const verifyLivePiScope = async (pi: string, cli: string) => {
       await writeFile(join(directory, "tend.station.ts"), `
 import { defineStation, local, type Terminal } from 'tend'
 const terminal: Terminal = { id: 'fixture', spawn: () => ({result: Promise.resolve('fixture-terminal'), retire: async () => {}}), alive: async () => true, kill: async () => {}, attach: () => ({argv: ['fixture']}) }
-export default defineStation({id: '${id}', title: '${id}', machine: local({terminal}), actions: {${id}: {description: 'Fixture ${id} action.', input: {}, async run() {return {source: '${id}'}}}}})
+export default defineStation({id: '${id}', title: '${id}', machine: local({terminal}), sessionCapabilities: {forSession: () => [{resources: ['@action'], operations: ['actions.${id}.${id}']}]}, actions: {${id}: {description: 'Fixture ${id} action.', input: {}, async run() {return {source: '${id}'}}}}})
 `)
     }
     await world.host.tick()

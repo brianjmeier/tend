@@ -39,15 +39,16 @@ export default defineStation({id:'guidance',title:'Guidance',machine:local({term
     for (const [name, guidance] of [["default", undefined], ["custom", { source: custom }], ["disabled", false]] as const) {
       const root = join(world.root, name)
       await mkdir(root, { mode: 0o700 })
+      const program = piProgram({ executable, args: isolatedArgs, ...(guidance === undefined ? {} : { guidance }) })
       const { id } = await world.conversations.spawnInto("guidance", {
         displayName: name, cwd: root,
         env: { PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" },
-        program: piProgram({ executable, args: isolatedArgs, ...(guidance === undefined ? {} : { guidance }) }),
+        program,
       })
       const before = skills((await world.conversations.agentInfo(id)).commands)
       assert.deepEqual(before.map(entry => entry.name).sort(), name === "default" ? ["skill:tend-board", "skill:tend-pairing"] : name === "custom" ? ["skill:authored-pairing", "skill:tend-board"] : ["skill:tend-board"])
       await world.restart()
-      await world.conversations.revive(id)
+      await world.conversations.revive(id, { program })
       assert.deepEqual(skills((await world.conversations.agentInfo(id)).commands), before)
       summaries[name] = before
       await world.conversations.rest(id)

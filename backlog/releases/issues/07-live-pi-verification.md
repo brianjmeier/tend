@@ -1,7 +1,7 @@
 # REL-07 — The live Pi verification scripts work again
 
 ID: REL-07
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-02
 Project: releases
@@ -20,3 +20,5 @@ Both scripts pass against the installed Pi (1.0 on the custom core). Find what d
 Reproduce with the real binary; compare with `packages/tend/src/pi-transport.ts` and `apps/daemon/src/conversations/program-availability.ts`.
 
 ## Comments
+
+- 2026-10-02 (agent): Pi was never the cause; the scripts drifted from Tend. `live-pi.ts` read `transcript.model`/`thinkingLevel` and configured with `{thinkingLevel}`; both now live in `program.settings` (`model`, `effort`) and `sessions.configure {setting, value}`. Its inline program also never reached the revive, which derives the launch from the station's catalog, so the revive ran stock `pi` (model `unknown/unknown`); the station now declares the probe's `pi(...)`. `live-pi-guidance.ts` called `ConversationHost.revive(id)` without the program a configured-agent record requires ("configured program unavailable"); it passes it now. `live-pi-scope.ts` needed `world.root/bin` (the acceptance world stopped making it) and `sessionCapabilities` grants for its fixture actions. All three pass against Pi 1.0.0. None needs the LiteLLM key: all run `--offline` and send no prompt.

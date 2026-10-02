@@ -14,6 +14,17 @@ stations. Pass an already built Tend CLI matching the checkout and host:
 bun run tooling/verification/live-pi-scope.ts --pi /usr/local/bin/pi --cli /absolute/path/to/tend
 ```
 
+An unbuilt checkout can pass a two-line shell script that `exec`s
+`bun apps/cli/src/cli-entry.ts "$@"` as the CLI. Each fixture station grants its
+own action through `sessionCapabilities`; an agent sees only granted actions.
+
+A third command proves skill registration (default, custom and disabled
+guidance) survives a daemon restart and revive:
+
+```sh
+bun run tooling/verification/live-pi-guidance.ts --pi /usr/local/bin/pi
+```
+
 It compares plain Pi with unbound Tend, observes Alpha → Beta in Pi's actual
 registry, and verifies the moved credential accepts Beta's action and refuses
 Alpha's. A fixture terminal supplies session custody; real Pi is launched
@@ -25,6 +36,9 @@ session identity through RPC. Both child output streams are drained, bounded to
 This opt-in command runs real Pi under Tend's conversation owner, changes its
 thinking level, restarts the disposable daemon, and revives the same session.
 It asserts the model and thinking level survive and the execution epoch advances.
+The probe's `pi(...)` program is declared on its station, because a revive
+derives the launch again from the station's program, and the model and
+thinking level are read from the transcript's `program.settings`.
 It prints a small JSON summary only after the daemon and child have drained.
 The executable path is explicit; nothing is downloaded or installed.
 
@@ -45,5 +59,6 @@ The probe explicitly selects `openai/gpt-5.5` metadata and medium → low thinki
 so Pi must include that model and support those levels. It does not infer which
 provider happens to have credentials. No model request is made. Missing model
 metadata or unsupported thinking is an incompatible setup, not proof of a Tend
-regression. Pi 0.84.2 is the initial tested version; an incompatible RPC contract
+regression. Pi 0.84.2 is the initial tested version; all three commands passed
+against Pi 1.0.0 on 2026-10-02. An incompatible RPC contract
 should fail the assertions rather than silently count as verified.
