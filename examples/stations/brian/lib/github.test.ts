@@ -13,12 +13,14 @@ import { checksFrom, rollupSummary } from "./github";
 const run = (name: string, conclusion: string | null, status = "COMPLETED") => ({ __typename: "CheckRun", name, status, conclusion });
 
 describe("checksFrom", () => {
-	test("names the failing checks and counts every name, passed among them", () => {
+	test("names the failing checks and counts every name, passed and skipped among them", () => {
 		expect(checksFrom([run("lint", "SUCCESS"), run("unit", "SUCCESS"), run("ADR Approval Gate", "FAILURE"), run("e2e", "SKIPPED")])).toEqual({
 			state: "failing",
 			failing: ["ADR Approval Gate"],
 			total: 4,
-			passed: 3,
+			passed: 2,
+			pending: 0,
+			skipped: 1,
 		});
 	});
 
@@ -28,9 +30,16 @@ describe("checksFrom", () => {
 			failing: ["unit"],
 			total: 2,
 			passed: 0,
+			pending: 1,
+			skipped: 0,
 		});
-		expect(checksFrom([run("lint", "SUCCESS"), run("unit", null, "QUEUED")])).toEqual({ state: "running", failing: [], total: 2, passed: 1 });
-		expect(checksFrom([run("lint", "SUCCESS")])).toEqual({ state: "passing", failing: [], total: 1, passed: 1 });
+		expect(checksFrom([run("lint", "SUCCESS"), run("unit", null, "QUEUED")])).toEqual({ state: "running", failing: [], total: 2, passed: 1, pending: 1, skipped: 0 });
+		expect(checksFrom([run("lint", "SUCCESS")])).toEqual({ state: "passing", failing: [], total: 1, passed: 1, pending: 0, skipped: 0 });
+		expect(checksFrom([run("lint", "SUCCESS"), run("e2e", "SKIPPED")])).toEqual({ state: "passing", failing: [], total: 2, passed: 1, pending: 0, skipped: 1 });
+	});
+
+	test("a running check as `gh --json` spells it, its conclusion empty, is pending", () => {
+		expect(checksFrom([run("unit", "", "IN_PROGRESS")])).toEqual({ state: "running", failing: [], total: 1, passed: 0, pending: 1, skipped: 0 });
 	});
 
 	test("the rollup's verdict carries no counts", () => {

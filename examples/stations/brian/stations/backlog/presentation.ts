@@ -3,7 +3,7 @@
 import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSearchSection, StationSearchVerb, IconName } from "tend/kit"
 
 import type { Refinement } from "./lib/refinement-items"
-import { DAYS_FROM_HOURS } from "./lib/text"
+import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
 import { OPEN_STATUSES, type Priority, type Status } from "./sources/contract"
@@ -230,16 +230,11 @@ export const readAgeWord = (ms: number): string => {
   return minutes < 1 ? "just now" : `${minutes}m ago`
 }
 
-const clockWord = (moment: number): string => {
-  const when = new Date(moment)
-  return `${String(when.getUTCHours()).padStart(2, "0")}:${String(when.getUTCMinutes()).padStart(2, "0")} UTC`
-}
-
 /** The read's standing, as the subtitle's last clause. */
 const readWord = (drawn: Pick<BacklogDrawLike, "readAge" | "restingUntil">, now: number): string[] => {
   const resting = drawn.restingUntil ?? null
   const age = drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`]
-  return resting === null || resting <= now ? age : [...age, `resting · next read ${clockWord(resting)}`]
+  return resting === null || resting <= now ? age : [...age, `resting · next read ${clockOf(resting)}`]
 }
 
 const isUnspecced = (row: Row) => !row.isSpecced && row.plate !== "notNow"

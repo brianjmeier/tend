@@ -1,6 +1,6 @@
 import { isRecord } from "./decode";
 import { messageOf } from "./errors";
-import { clip } from "./text";
+import { oneLine } from "./text";
 
 /**
  * A monitor's code, compiled once and run bounded (docs/worker-monitors.md).
@@ -51,9 +51,6 @@ export const MONITOR_LOG_LINE_MAX = 200;
 
 const NO_MODULES = "A monitor cannot import or require modules; use api.run and api.fetch.";
 const MODULE_USE = /\b(?:import|require)\s*\(|\bimport\s*\./;
-
-/** One line of at most `maximum` characters, whatever came in. */
-const oneLine = (value: string, maximum: number): string => clip(value.replace(/\s+/g, " ").trim(), maximum);
 
 /** A summary as the record carries it: one line of at most 240 characters. */
 export const monitorSummary = (value: string): string => oneLine(value, MONITOR_SUMMARY_MAX);

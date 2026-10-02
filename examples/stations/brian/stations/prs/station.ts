@@ -25,7 +25,7 @@ import { settingsOf } from "./lib/prs-settings";
 import { activationOf } from "./lib/lane-session";
 import { githubRunnerOf, tendIoOf, type Activation, type PrsTend } from "./io";
 import { runChecked } from "./lib/managed-command";
-import { CHECKS_FIELDS, prChecksWidgets } from "./checks";
+import { CHECKS_FIELDS, prChecksWidgets, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
 import type { Mode, Report } from "./memory";
@@ -83,7 +83,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	   one it was built with, or every session would soon read as departed. */
 	const { current, set } = activationOf<Activation>("PRs");
 	const checks = prChecksWidgets(
-		{ read: (input) => current().tend.board.read(input), patch: (input) => current().tend.board.patch(input) },
+		{ patch: (input) => current().tend.board.patch(input) },
 		(pr) => runChecked(githubRunnerOf(current().tend), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
 	);
 
@@ -184,11 +184,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				await quietly(settleLands(standing, { tend, ctx }));
 				/* What no protocol here reads is refused, not left to hold PRs' room. */
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND, CLEAR_LAND], "Pull Requests"));
-				await standing.tick();
+				const { widgets } = await tickStation(standing, checks, Date.now());
 				await quietly(publish(standing));
-				for (const failure of await checks.tick(Date.now(), standing.listed())) {
-					console.warn(`[prs] the checks widget on session ${failure.place.session} could not be drawn: ${failure.why}`);
-				}
+				void widgets.then((failures) => {
+					for (const failure of failures) console.warn(`[prs] the checks widget on session ${failure.place.session} could not be drawn: ${failure.why}`);
+				});
 				await tend.draw(drawOf(standing));
 			},
 		},

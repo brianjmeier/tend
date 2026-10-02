@@ -15,8 +15,8 @@ import { GitHubRateLimited, makeStore } from "../store"
 import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
-import { memoryBoard } from "../lib/memory-board"
-import { PR_BOARD, prChecksWidgets } from "../checks"
+import { memoryBoard } from "./memory-board"
+import { PR_BOARD, prChecksWidgets, tickStation } from "../checks"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
@@ -392,9 +392,9 @@ export const tendOf = async (world: World) => {
     checksReads += 1
     return checksAnswerOf(pull(number))
   })
-  const tickStation = async () => {
-    await store.tick()
-    await checks.tick(nowMs, store.listed())
+  const stationTick = async () => {
+    const { widgets } = await tickStation(store, checks, nowMs)
+    await widgets
   }
 
   const file = (session: string, report: Report) => { mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }]) }
@@ -412,12 +412,12 @@ export const tendOf = async (world: World) => {
     now: () => nowMs,
     tick: async () => {
       nowMs += 4 * MINUTE_MS
-      await tickStation()
+      await stationTick()
     },
     /** The next tick, half a minute on: sooner than GitHub is read again, so the snapshot is the one the last tick acted on. */
     tickSoon: async () => {
       nowMs += MINUTE_MS / 2
-      await tickStation()
+      await stationTick()
     },
     /** The HTML shapes on a conversation's PR board, as the person sees them there. */
     widgetsOn: (session: string) => boards.shapesOn(session, PR_BOARD).flatMap((shape) => (shape.kind === "html" ? [{ id: shape.id, html: shape.html }] : [])),

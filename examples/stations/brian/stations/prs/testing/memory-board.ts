@@ -1,8 +1,8 @@
-// memory-board.ts — conversations' boards held in memory, answering `board.read` and `board.patch` the way the daemon does for the ops a widget sends: a test's board. Imports tend.
+// memory-board.ts — conversations' boards held in memory, answering `board.patch` the way the daemon does for the ops a widget sends: a test's board. Imports tend, lib/board-widget.
 
-import type { BoardOp, BoardPatchInput, BoardReadInput, BoardReadAnswer, BoardReadBoard } from "tend";
+import type { BoardOp, BoardPatchInput, BoardReadBoard } from "tend";
 
-import type { WidgetBoard } from "./board-widget";
+import type { WidgetBoard } from "../lib/board-widget";
 
 type Board = Extract<BoardReadBoard, { shapes: unknown }>;
 type Shape = Board["shapes"][number];
@@ -12,7 +12,7 @@ export const memoryBoard = () => {
 	const patches: BoardPatchInput[] = [];
 
 	const boardsOf = (session: string) => sessions.get(session) ?? sessions.set(session, new Map()).get(session)!;
-	const sessionOf = (input: { session?: string }) => {
+	const sessionOf = (input: BoardPatchInput) => {
 		if (input.session === undefined) throw new Error("A station names the session whose board it draws on.");
 		return input.session;
 	};
@@ -31,32 +31,21 @@ export const memoryBoard = () => {
 	};
 
 	const board: WidgetBoard = {
-		read: async (input: BoardReadInput = {}): Promise<BoardReadAnswer> => {
-			const session = sessionOf(input);
-			const held = boardsOf(session);
-			const pageOf = (page: Board): BoardReadBoard => (input.since !== undefined && page.revision <= input.since ? { revision: page.revision, unchanged: true } : page);
-			if (input.board !== undefined) {
-				const page = held.get(input.board);
-				if (page === undefined) throw new Error(`The session "${session}" holds no board "${input.board}".`);
-				return { boards: { [input.board]: pageOf(page) }, owner: { session } };
-			}
-			return { boards: Object.fromEntries([...held].map(([id, page]) => [id, pageOf(page)])), owner: { session } };
-		},
 		patch: async (input) => {
-			patches.push(input);
 			const held = boardsOf(sessionOf(input));
 			const standing = held.get(input.board);
 			if (input.create === true && standing !== undefined) throw new Error(`This conversation already holds a board "${input.board}".`);
 			if (input.create !== true && standing === undefined) throw new Error(`This conversation holds no board "${input.board}".`);
 			const drawn = input.ops.reduce(apply, standing ?? { revision: 0, shapes: [] });
 			held.set(input.board, { ...drawn, revision: drawn.revision + 1 });
+			patches.push(input);
 			return {};
 		},
 	};
 
 	return {
 		board,
-		/** Every patch sent, in order. */
+		/** Every patch the board took, in order; a refused one changes nothing and is not among them. */
 		patches,
 		shapesOn: (session: string, id: string): Shape[] => sessions.get(session)?.get(id)?.shapes ?? [],
 		nameOf: (session: string, id: string): string | undefined => sessions.get(session)?.get(id)?.name,

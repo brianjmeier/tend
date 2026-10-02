@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { boardWidgets, type Widget } from "./board-widget";
-import { memoryBoard } from "./memory-board";
+import { boardWidgets, UNTIL_THE_STAMP_MOVES, type Widget } from "./lib/board-widget";
+import { memoryBoard } from "./testing/memory-board";
 
 const MINUTE = 60_000;
 const START = Date.parse("2026-10-01T21:32:00Z");
@@ -128,17 +128,47 @@ describe("a board widget", () => {
 		expect(htmlOf(boards.shapesOn("sess-1", "pr"), "counter")).toContain("never read");
 	});
 
-	test("a widget removed by a hand comes back at its corner on the next due tick, and the failed write is said", async () => {
+	test("a widget removed by a hand comes back at its corner when it is next drawn", async () => {
+		const boards = memoryBoard();
+		const source = { value: 3 as number | Error };
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget(source)]);
+		boards.draw("sess-1", "pr", []);
+
+		source.value = 4;
+		expect(await widgets.tick(START + MINUTE, [counterWidget(source)])).toEqual([]);
+
+		expect(boards.shapesOn("sess-1", "pr")).toEqual([expect.objectContaining({ id: "counter", x: 0, y: 0 })]);
+		expect(boards.patches.at(-1)).toEqual({ session: "sess-1", board: "pr", ops: [{ op: "add", shape: expect.objectContaining({ id: "counter" }) }] });
+	});
+
+	test("an unchanged card is not drawn again until its freshness would lie by more than five minutes", async () => {
 		const boards = memoryBoard();
 		const widgets = boardWidgets(boards.board);
 		await widgets.tick(START, [counterWidget({ value: 3 })]);
-		boards.draw("sess-1", "pr", []);
 
-		const failures = await widgets.tick(START + MINUTE, [counterWidget({ value: 3 })]);
-		expect(failures).toEqual([{ place: { session: "sess-1", board: "pr", shape: "counter" }, why: 'the board holds no shape "counter".' }]);
+		await widgets.tick(START + MINUTE, [counterWidget({ value: 3 })]);
+		await widgets.tick(START + 4 * MINUTE, [counterWidget({ value: 3 })]);
+		expect(boards.patches).toHaveLength(1);
 
-		await widgets.tick(START + 2 * MINUTE, [counterWidget({ value: 3 })]);
-		expect(boards.shapesOn("sess-1", "pr").map((shape) => shape.id)).toEqual(["counter"]);
+		await widgets.tick(START + 5 * MINUTE, [counterWidget({ value: 3 })]);
+		expect(boards.patches).toHaveLength(2);
+		expect(htmlOf(boards.shapesOn("sess-1", "pr"), "counter")).toContain("updated 21:37 UTC");
+	});
+
+	test("a reading that stands until the stamp moves is not read again, but its card stays fresh", async () => {
+		const boards = memoryBoard();
+		let reads = 0;
+		const widget = (stamp: string) => counterWidget({ value: 3 }, { stamp, everyMs: () => UNTIL_THE_STAMP_MOVES, read: async () => { reads += 1; return { value: 3 }; } });
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [widget("a")]);
+
+		await widgets.tick(START + 60 * MINUTE, [widget("a")]);
+		expect(reads).toBe(1);
+		expect(htmlOf(boards.shapesOn("sess-1", "pr"), "counter")).toContain("updated 22:32 UTC");
+
+		await widgets.tick(START + 61 * MINUTE, [widget("b")]);
+		expect(reads).toBe(2);
 	});
 
 	test("one board refusing does not keep the other widgets from drawing", async () => {

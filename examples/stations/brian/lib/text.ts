@@ -1,6 +1,7 @@
 /**
- * The words every station says the same way: a clipped line, a goal's title,
- * a counted noun and the boundary at which an age turns from hours into days.
+ * The words every station says the same way: a clipped line, a clock face, a
+ * goal's title, a counted noun and the boundary at which an age turns from
+ * hours into days.
  */
 
 /** Text cut to fit, ending in an ellipsis when it had to be cut. */
@@ -9,6 +10,11 @@ export const clip = (text: string, limit: number): string =>
 
 /** Text on one line: every run of whitespace one space, none at the ends. */
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/** A moment as a clock face in UTC, saying so: the daemon that writes it
+ *  keeps UTC while the person reads it on a laptop hours behind, and an
+ *  unlabelled face would read there as a wait of hours. */
+export const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)} UTC`;
 
 /** A goal's first line: what a display name wears and what a row clips,
  *  never the brief that may follow it. */

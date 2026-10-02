@@ -10,11 +10,14 @@ import { boundedLine, isRecord } from "./decode";
 export type CheckSummary = {
 	state: "passing" | "running" | "failing";
 	failing: string[];
-	/** How many checks were named and how many of them passed — "12 of 13
-	 *  green" beside the failing one. Present only when the read listed every
-	 *  check (`checksFrom`); a rolled-up state carries no counts. */
+	/** How many checks were named and how many of them passed, are still
+	 *  running or were skipped — "12 of 13 green" beside the failing one.
+	 *  Present only when the read listed every check (`checksFrom`); a
+	 *  rolled-up state carries no counts. */
 	total?: number;
 	passed?: number;
+	pending?: number;
+	skipped?: number;
 };
 
 /**
@@ -22,12 +25,13 @@ export type CheckSummary = {
  * all under the same name, so a name is only as good as its worst run: a green
  * re-run never clears the failure beside it.
  */
-export type CheckState = "passing" | "pending" | "failing";
+export type CheckState = "skipped" | "passing" | "pending" | "failing";
 
 const CHECK_SEVERITY: Record<CheckState, number> = {
-	passing: 0,
-	pending: 1,
-	failing: 2,
+	skipped: 0,
+	passing: 1,
+	pending: 2,
+	failing: 3,
 };
 
 const CHECK_RUN_STATUSES = new Set([
@@ -48,7 +52,7 @@ const CONCLUSION_STATE_OF: Readonly<Record<string, CheckState>> = {
 	STALE: "failing",
 	TIMED_OUT: "failing",
 	NEUTRAL: "passing",
-	SKIPPED: "passing",
+	SKIPPED: "skipped",
 	SUCCESS: "passing",
 };
 /* A status context's state, as our state reads it. */
@@ -73,7 +77,7 @@ const checkRunStateOf = (check: Record<string, unknown>): { name: string; state:
 		const state = typeof check.conclusion === "string" ? CONCLUSION_STATE_OF[check.conclusion] : undefined;
 		return state === undefined ? undefined : { name: check.name, state };
 	}
-	if (check.conclusion !== null) return undefined;
+	if (check.conclusion !== null && check.conclusion !== "") return undefined;
 	return { name: check.name, state: "pending" };
 };
 
@@ -109,14 +113,14 @@ export const worstByName = (
 	return worst;
 };
 
-/** The summary's state over every name's worst: failing if any fails, running while any is pending, else passing. */
+/** The summary's state over every name's worst: failing if any fails, running while any is pending, else passing — a skipped check among them. */
 const stateOf = (worst: ReadonlyMap<string, CheckState>): CheckSummary["state"] => {
 	const states = [...worst.values()];
 	if (states.includes("failing")) return "failing";
 	return states.includes("pending") ? "running" : "passing";
 };
 
-export const checksFrom = (value: unknown): CheckSummary | undefined => {
+export const checksFrom = (value: unknown): Required<CheckSummary> | undefined => {
 	if (!Array.isArray(value)) return undefined;
 	const read = value.map(checkStateOf);
 	const states = read.flatMap((check) => (check === undefined ? [] : [check]));
@@ -127,8 +131,8 @@ export const checksFrom = (value: unknown): CheckSummary | undefined => {
 		.map(([name]) => name);
 	/* One name, one check: the counts are over the worst state per name, the
 	   same reading the failing list is. */
-	const passed = [...worst.values()].filter((state) => state === "passing").length;
-	return { state: stateOf(worst), failing, total: worst.size, passed };
+	const countOf = (counted: CheckState) => [...worst.values()].filter((state) => state === counted).length;
+	return { state: stateOf(worst), failing, total: worst.size, passed: countOf("passing"), pending: countOf("pending"), skipped: countOf("skipped") };
 };
 
 /* GitHub's own verdict over all of a pull request's checks, the one field the

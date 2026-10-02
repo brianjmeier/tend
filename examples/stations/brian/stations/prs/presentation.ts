@@ -2,7 +2,7 @@
 
 import type { StationPresenter, StationSearchVerb, LifeState } from "tend/kit"
 
-import { DAYS_FROM_HOURS } from "./lib/text"
+import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import { flatten, pageOf, PLATES } from "./page"
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
 import type { Mode, SwitchName } from "./memory"
@@ -110,17 +110,11 @@ export const readAgeWord = (ms: number): string => {
   return minutes < 1 ? "just now" : `${minutes}m ago`
 }
 
-// The clock is UTC and says so: the daemon that reads GitHub keeps UTC while Brian's laptop is hours behind it.
-const clockWord = (moment: number): string => {
-  const when = new Date(moment)
-  return `${String(when.getUTCHours()).padStart(2, "0")}:${String(when.getUTCMinutes()).padStart(2, "0")} UTC`
-}
-
 /** The read's standing, as the subtitle's last clause: its age, and while GitHub's hourly budget is spent, when the next read comes. */
 export const readWord = (drawn: Pick<PrsDrawLike, "readAge" | "restingUntil">, now: number): string[] => {
   const resting = drawn.restingUntil ?? null
   const age = drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`]
-  return resting === null || resting <= now ? age : [...age, `GitHub budget spent · next read ${clockWord(resting)}`]
+  return resting === null || resting <= now ? age : [...age, `GitHub budget spent · next read ${clockOf(resting)}`]
 }
 
 export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]

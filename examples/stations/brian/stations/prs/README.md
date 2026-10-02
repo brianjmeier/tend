@@ -284,17 +284,23 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   headRefOid,statusCheckRollup` per PR per due tick, under the shared budget,
   serves every conversation of that PR: the state word and dot (`running` ·
   `green` · `red` · `no checks`), the counts, a bar, the head and `live · PR
-  checks · updated HH:MM UTC`. A read is due every minute while checks run,
-  every two while none are reported, every ten once settled, and at once
-  when the head moves; a failed read says `unavailable`, the reason and the
-  last good time, never the old counts. The widget lands at the board's
-  top-left once and is only ever rewritten in place after (`set` of its
-  `html`), so a moved widget stays moved; one a hand removed comes back on
-  the next due tick (a deletion can be an instruction to the agent, so it is
-  not remembered as "never show"), and a hand-edit of its HTML lasts until
-  then (Brian, 2026-10-01). A PR that leaves the open list — merged or
-  closed — is no longer refreshed: the cleanup lane archives its
-  conversations on that same tick, and their boards with them.
+  checks · updated HH:MM UTC`. The counts read checks the way
+  [`lib/github`](../../lib/github.ts) does: one name is one check at its
+  worst run. A read is due every minute while checks run, every two while
+  none are reported, and at once when the head or its CI state in the
+  store's read moves; settled checks are not read again until then. A
+  failed read says `unavailable`, the reason and the last good time, never
+  the old counts. The widgets refresh a few at once, after the store's tick
+  and without holding up the page's draw. A card is drawn only when it
+  changed or its `updated` time is five minutes old. The widget lands at the
+  board's top-left once and is only ever rewritten in place after (`set` of
+  its `html`, an `add` or a new board only when that is refused), so a moved
+  widget stays moved; one a hand removed comes back when it is next drawn
+  (a deletion can be an instruction to the agent, so it is not remembered as
+  "never show"), and a hand-edit of its HTML lasts until then (Brian,
+  2026-10-01). A PR that leaves the open list — merged or closed — is no
+  longer refreshed: the cleanup lane archives its conversations on that same
+  tick, and their boards with them.
 - **station.ts** — the station: the store's one activation, the loop, the
   actions (`pressing` acts on the store and draws again), and the reports'
   way in. A report is accepted only for a session some PR remembers, or one

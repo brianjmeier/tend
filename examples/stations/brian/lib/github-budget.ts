@@ -1,5 +1,6 @@
 import { isRecord } from "./decode";
 import { isGitHubRead } from "./github-service";
+import { clockOf } from "./text";
 import {
 	DEFAULT_TIMEOUT_MS,
 	type ManagedCommandResult,
@@ -172,24 +173,12 @@ const resetFromGitHub = async (
 	return resets.length === 0 ? undefined : Math.max(...resets) * 1_000;
 };
 
-/* The clock face is written in UTC and says so. These stations are hosted on
-   the daemon their machine runs — that machine keeps UTC — while the person
-   reads the frame on a laptop three hours behind it. An unlabelled face rendered in the
-   writer's zone reads on the reader's as a rest of hours: the seventeen-minute
-   wait for the GraphQL hour arrived as "resting until 14:34" on an 11:17
-   clock. So the note leads with the wait itself, which every zone agrees on. */
-const clockFace = (moment: number): string => {
-	const when = new Date(moment);
-	const hours = String(when.getUTCHours()).padStart(2, "0");
-	return `${hours}:${String(when.getUTCMinutes()).padStart(2, "0")} UTC`;
-};
-
 /** What the frame says while the budget is resting: how long the wait still
  *  has to run, and the moment it ends, not a status code the person can do nothing
- *  with. */
+ *  with. The wait leads, since every zone agrees on it. */
 const restingNote = (until: number, now: number = Date.now()): string => {
 	const minutes = Math.max(1, Math.ceil((until - now) / 60_000));
-	return `GitHub rate limit hit — resting ${minutes}m, until ${clockFace(until)}.`;
+	return `GitHub rate limit hit — resting ${minutes}m, until ${clockOf(until)}.`;
 };
 
 /**
