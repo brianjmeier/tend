@@ -19,7 +19,7 @@ A board draws from its own tokens, not the app's roles: `--color-board-ink`,
 `-accent`, `-green`, `-amber`, `-brick` and `-muted` for the six colours a shape
 may wear, and `--color-board-selection` for the selection's halo, handles,
 marquee and bind-target outline, and `--color-board-presence` for the agent's
-dashed selection ring; no shape can wear either. A selected shape keeps
+dashed selection ring and its label; no shape can wear either. A selected shape keeps
 its own colour and gains the halo. The values live in
 `packages/boards/src/board-palette.ts` too, and the agent's board image draws the
 light ones. `design-system.test.ts` pins the stylesheet to that palette, keeps

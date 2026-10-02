@@ -1824,6 +1824,9 @@ describe("the Board", () => {
        by its mark; the name is the mark's accessible name and the pill's
        tooltip, never text (Brian, 2026-09-23). */
     const presence = view.container.querySelector('[data-presence="sess-w1"]')!
+    /* Ring and label read as one: the label wears the ring's colour, never a state's (BD-40). */
+    expect(presence.querySelector(".text-board-presence")).not.toBeNull()
+    expect(presence.querySelector(".text-amber, [data-state]")).toBeNull()
     expect(presence.querySelector("svg[data-program-mark='pi']")?.getAttribute("aria-label")).toBe("pi")
     expect(presence.querySelector("[title='pi']")).not.toBeNull()
     expect(presence.textContent).toBe("here")

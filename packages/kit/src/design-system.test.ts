@@ -171,6 +171,10 @@ test("every board colour reads on the board's paper in both appearances, and the
   }
   /* The one paper token the board names is the surface. */
   expect(stylesheet).toContain("--color-board-paper: var(--color-surface);")
+  /* The agent's presence label is text in the presence colour on the surface. */
+  for (const [appearance, selector] of BOARD_APPEARANCES) {
+    expect(contrastRatio(hexIn(selector, "board-presence"), hexIn(selector, "surface")), `${appearance}: the presence label`).toBeGreaterThanOrEqual(4.5)
+  }
 })
 
 /* BD-40: a board colour carries a meaning, so no two may be mistaken for

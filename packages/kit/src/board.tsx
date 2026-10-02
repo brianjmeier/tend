@@ -11,7 +11,7 @@ import { cx } from "./cx"
 import { useTimers } from "./clock"
 import { Icon, ToolGlyph, type ToolName } from "./icons"
 import { Menu, type MenuItem } from "./overlays"
-import { FOCUS_RING, IconButton, StateDot } from "./primitives"
+import { FOCUS_RING, IconButton } from "./primitives"
 import { nothingBesidesTheSheet, useDismiss } from "./use-dismiss"
 
 /* ——— the selection island and its parts ——— */
@@ -640,7 +640,7 @@ export function BoardTabs({
   )
 }
 
-/* ——— the agent's hand label on the shape it is editing ——— */
+/* ——— the agent's hand label on the shape it is editing, in its ring's colour ——— */
 
 export function Presence({
   children,
@@ -654,12 +654,12 @@ export function Presence({
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-[6px] rounded-press bg-surface px-2 py-[2px] text-amber shadow-card",
+        "inline-flex items-center gap-[6px] rounded-press bg-surface px-2 py-[2px] text-board-presence shadow-card",
         size === 15 ? "text-ui" : "text-meta",
         className,
       )}
     >
-      <StateDot state="needs" size={6} />
+      <span aria-hidden="true" className="inline-block size-[6px] flex-none rounded-full bg-board-presence" />
       {children}
     </span>
   )
