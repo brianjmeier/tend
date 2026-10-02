@@ -96,7 +96,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   coloured `boardTable` where it is cases × options or findings × rounds),
   why it did not land or what it asks — in native shapes and
   `boardFlowchart`/`boardMermaid`/`boardTable`, no HTML shape, no margin
-  notes, the `pr-checks` widget left alone. The held desk's "See it on the
+  notes, the `pr-checks` widget left alone and drawn clear of. The held desk's "See it on the
   board" frames the section the call is about. A question may offer up to three
   `options`, each a `label` and its `consequence`.
 - **lanes.ts** — a lane is a name, a switch, rules and one way to work. The
@@ -289,7 +289,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   worker delegation and the sessions API, the mailbox and the ledger. The
   store is built once, but every activation brings a fresh `ctx`, so the Io
   reads the latest through `current`, never the one it was built with.
-- **checks.ts** — the PR-checks monitor and its widget, built on
+- **checks.ts** — the PR monitor and its widget, built on
   [`lib/board-widget`](../../lib/board-widget.ts) (Brian, 2026-10-01: a
   stateful board widget is a prebuilt monitor and widget pair, no agent in
   the loop). Every tick, each open PR's conversations on the board (the
@@ -299,7 +299,19 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   headRefOid,statusCheckRollup` per PR per due tick, under the shared budget,
   serves every conversation of that PR: the state word and dot (`running` ·
   `green` · `red` · `no checks`), the counts, a bar, the head and `live · PR
-  checks · updated HH:MM UTC`. The counts read checks the way
+  checks · updated HH:MM UTC`. A PR whose desk holds a call (`row.decision` —
+  held work or a worker's question) gets the PR-state card in the same shape
+  instead, 720 × 228: `#<n> · head <sha>` and the call's eyebrow; the four
+  gates as chips (CI from this read, Review · Rebase · Merge from the row's
+  `gates`), the holding ones bold; `held for · …` in `HELD_FOR`'s words; the
+  checks with the failing ones named; the merge (conflicts with the base,
+  the review decision); and the merge queue (`not queued` · `queued ·
+  position N` · `removed · <reason>`, the facts' `queue`). Everything past the
+  checks comes from the store's own read, so it costs no extra call, and it
+  is in the card's stamp: a move in the gates, the merge or the queue redraws
+  it though its checks have settled. The runner sets a card's size with its
+  first draw in a process and whenever the size moves, so a PR that becomes
+  held grows its card in place and one that stops shrinks it back. The counts read checks the way
   [`lib/github`](../../lib/github.ts) does: one name is one check at its
   worst run. A read is due every minute while checks run, every two while
   none are reported, and at once when the head or its CI state in the
@@ -337,8 +349,12 @@ Where a call waits on Brian — the worker's question, a held review, a held
 fix — the row carries the call (`decision`, built in `view.ts` from the
 verbs it dispatches) and the desk is `held.tsx` (held-PR decision desk,
 2026-10-01), which only renders it: the asking
-conversation's board `pr` (through the desk's `Boards`, with the live checks
-widget on it) beside a rail, the conversation under the rail. The rail says
+conversation's board `pr` (through the desk's `Boards`, with the live PR-state
+widget on it) and the call — the rail with the conversation under it — as the
+two regions of the desk's own `RegionRow`, the same resizable row the Workers
+desk stands on (`lib/desk-standing.ts`, `lib/desk-arrangement.ts`): drag the
+divider to trade board for call, and the arrangement is remembered beside the
+asking conversation's session. The rail says
 the question in plain words, the worker's `why` with its `heldFor` in words,
 and — where the head moved past the head the explanation is stamped with —
 `Explains <old>, head is now <new>`. Each choice acts on one click; one that

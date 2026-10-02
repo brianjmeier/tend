@@ -5,7 +5,7 @@
  * keep the tests.
  */
 
-import type { GitHubFacts, Thread as Fact } from "../facts"
+import type { GitHubFacts, Queue, Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
@@ -63,6 +63,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     isAutoMergeOn: pull.isAutoMergeOn ?? false,
     isQueued: pull.isQueued ?? false,
     dequeuedReason: pull.dequeuedReason ?? null,
+    queue: queueOf(pull),
     headAgeMs: (pull.headAgeMinutes ?? 60) * 60_000,
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
@@ -70,6 +71,12 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     isRereviewAsked: pull.rereviewAsk !== undefined && !pull.rereviewAsk.beforeMyReview,
     isRereviewAskedSinceHeld: false,
   }
+}
+
+const queueOf = (pull: WorldPull): Queue => {
+  if (pull.isQueued === true) return { kind: "queued", position: pull.queuePosition ?? 1 }
+  if (pull.dequeuedReason !== undefined) return { kind: "removed", reason: pull.dequeuedReason }
+  return { kind: "none" }
 }
 
 const claimOf = (pull: WorldPull, dev: string, now: number): GitHubFacts["reviewClaim"] => {

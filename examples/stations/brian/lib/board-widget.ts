@@ -17,7 +17,8 @@ export type Widget<R> = {
 	place: WidgetPlace;
 	/** The name a board this widget starts is given: "Pull request #42". A board that already stands keeps its own. */
 	boardName: string;
-	size: { w: number; h: number };
+	/** The card's size, kept as drawn while it stays the same: a new size is set on the card with its next draw. */
+	size: Size;
 	/** What the card is about, said in its footer: "PR checks". */
 	source: string;
 	stamp: string;
@@ -45,7 +46,8 @@ const REASON_CHARS = 160;
 
 /** What a card shows apart from its moment: a reading's body, or why the read failed. */
 type Face = { isLive: boolean; body: string };
-type Drawn = { face: Face; at: number };
+type Size = { w: number; h: number };
+type Drawn = { face: Face; at: number; size: Size };
 type Held = { stamp: string; dueAt: number; lastGoodAt: number | null; face: Face; drawn: Drawn | null; isRefused: boolean };
 type Reading = { face: Face; interval: number; lastGoodAt: number | null };
 
@@ -68,6 +70,7 @@ export const htmlOf = (source: string, { isLive, body }: Face, at: number): stri
 	card(body, isLive ? `live · ${escapeHtml(source)} · updated ${clockOf(at)}` : `${escapeHtml(source)} · tried ${clockOf(at)}`);
 
 const isSameFace = (one: Face, other: Face): boolean => one.isLive === other.isLive && one.body === other.body;
+const isSameSize = (one: Size, other: Size): boolean => one.w === other.w && one.h === other.h;
 
 const readOnce = async (widget: Widget<unknown>, lastGoodAt: number | null, now: number): Promise<Reading> => {
 	try {
@@ -93,7 +96,7 @@ const atMostAtOnce = async <T, R>(items: readonly T[], limit: number, work: (ite
 };
 
 /**
- * The runner a station drives from its loop: `tick(now, widgets)` with the widgets that should stand now, a few at once. A widget is read when due — its interval ran out, or its stamp moved — and drawn when its card changed or its freshness grew `FRESHNESS_MS` old: a `set` of its own shape's `html`, else an `add` at its corner, else the board started under `boardName` with the shape in it. It never reads, moves or writes another shape. A refused draw waits until the widget is next due — its interval, at most `REDRAW_AFTER_REFUSAL_MS`, or its stamp moving — and is said once, when the refusals start. A widget the station stops naming is forgotten here; its shape stays as last drawn. A tick while the last is still running does nothing.
+ * The runner a station drives from its loop: `tick(now, widgets)` with the widgets that should stand now, a few at once. A widget is read when due — its interval ran out, or its stamp moved — and drawn when its card or its size changed or its freshness grew `FRESHNESS_MS` old: a `set` of its own shape's `html` (and its size, the first time this runner draws it or when the size moved), else an `add` at its corner, else the board started under `boardName` with the shape in it. It never reads, moves or writes another shape. A refused draw waits until the widget is next due — its interval, at most `REDRAW_AFTER_REFUSAL_MS`, or its stamp moving — and is said once, when the refusals start. A widget the station stops naming is forgotten here; its shape stays as last drawn. A tick while the last is still running does nothing.
  */
 export const boardWidgets = (board: WidgetBoard) => {
 	const held = new Map<string, Held>();
@@ -109,11 +112,12 @@ export const boardWidgets = (board: WidgetBoard) => {
 		}
 	};
 
-	const draw = (widget: Widget<unknown>, html: string): Promise<void> => {
+	const draw = (widget: Widget<unknown>, html: string, isSized: boolean): Promise<void> => {
 		const { session, board: id, shape } = widget.place;
 		const add = { op: "add", shape: { id: shape, kind: "html", ...WIDGET_ORIGIN, ...widget.size, html } } as const;
+		const fields = isSized ? { html } : { html, ...widget.size };
 		return firstThatLands([
-			{ session, board: id, ops: [{ op: "set", id: shape, fields: { html } }] },
+			{ session, board: id, ops: [{ op: "set", id: shape, fields }] },
 			{ session, board: id, ops: [add] },
 			{ session, board: id, create: true, ops: [{ op: "rename", name: widget.boardName }, add] },
 		]);
@@ -128,15 +132,16 @@ export const boardWidgets = (board: WidgetBoard) => {
 			? await readOnce(widget, standing?.lastGoodAt ?? null, now)
 			: { face: standing.face, interval: standing.dueAt - now, lastGoodAt: standing.lastGoodAt };
 		const drawn = standing?.drawn ?? null;
-		const isDrawn = drawn !== null && isSameFace(drawn.face, reading.face) && now - drawn.at < FRESHNESS_MS;
+		const isSized = drawn !== null && isSameSize(drawn.size, widget.size);
+		const isDrawn = isSized && isSameFace(drawn.face, reading.face) && now - drawn.at < FRESHNESS_MS;
 		const next = { stamp: widget.stamp, dueAt: now + reading.interval, lastGoodAt: reading.lastGoodAt, face: reading.face };
 		if (isDrawn) {
 			held.set(key, { ...next, drawn, isRefused: false });
 			return null;
 		}
 		try {
-			await draw(widget, htmlOf(widget.source, reading.face, now));
-			held.set(key, { ...next, drawn: { face: reading.face, at: now }, isRefused: false });
+			await draw(widget, htmlOf(widget.source, reading.face, now), isSized);
+			held.set(key, { ...next, drawn: { face: reading.face, at: now, size: widget.size }, isRefused: false });
 			return null;
 		} catch (error) {
 			held.set(key, { ...next, dueAt: now + Math.min(reading.interval, REDRAW_AFTER_REFUSAL_MS), drawn: null, isRefused: true });

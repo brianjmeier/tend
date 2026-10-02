@@ -99,3 +99,93 @@ describe("the checks widget", () => {
 		expect(tend.checksReads()).toBe(0);
 	});
 });
+
+const heldReview = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({
+	number,
+	ci: "running",
+	remembered: { session: { id: `reviewer-${number}`, state: "resting", role: "review" }, draft: { event: "APPROVE", why: "19 checks still running at filing", heldFor: ["ci-pending"] } },
+	...over,
+});
+
+describe("the PR-state widget on a held PR", () => {
+	test("a held PR's conversation gets the PR-state card as wide as a board section: its number and head, the call, the gates, the checks, the merge and the queue", async () => {
+		const tend = await standing({ prs: [heldReview(7)] });
+
+		await tend.tick();
+
+		const [widget, ...others] = tend.widgetsOn("reviewer-7");
+		expect(others).toEqual([]);
+		expect(widget).toMatchObject({ id: "pr-checks", w: 720, h: 228 });
+		const { html } = widget!;
+		expect(html).toContain(`#7 · head ${headOf(7).slice(0, 7)}`);
+		expect(html).toContain("Nothing needed · you can step in");
+		expect(html).toContain("CI · running");
+		expect(html).toContain("Rebase · ");
+		expect(html).toContain("Merge · auto merge off");
+		expect(html).toContain("held for · CI has not finished at this head");
+		expect(html).toContain("1 running · 1 passed");
+		expect(html).toContain("no conflicts with main");
+		expect(html).toContain("not queued");
+		expect(html).toContain("live · PR state · updated 12:04 UTC");
+		expect(html).not.toMatch(/(?:background|color|fill|stroke|border)[^;"]*#[0-9a-f]{3,8}/i);
+	});
+
+	test("a PR with no call on its desk keeps the small checks card", async () => {
+		const tend = await standing({ prs: [withConversation(8), heldReview(7)] });
+
+		await tend.tick();
+
+		const [widget] = tend.widgetsOn("author-8");
+		expect(widget).toMatchObject({ id: "pr-checks", w: 260, h: 132 });
+		expect(widget!.html).toContain("live · PR checks");
+		expect(widget!.html).not.toContain("Merge queue");
+	});
+
+	test("red CI names the failing check and marks the CI gate as the one holding", async () => {
+		const tend = await standing({ prs: [heldReview(7, { ci: "failing", failingChecks: ["unit"] })] });
+
+		await tend.tick();
+
+		const { html } = tend.widgetsOn("reviewer-7")[0]!;
+		expect(html).toContain("unit failed");
+		expect(html).toContain("CI · ✕ failing");
+		expect(html).toContain("border:1px solid var(--tend-board-brick);font-weight:600");
+	});
+
+	test("the merge queue's position, the reason it dropped the PR, and a conflict are said", async () => {
+		const tend = await standing({ prs: [
+			heldReview(7, { ci: "green", isQueued: true, queuePosition: 2 }),
+			heldReview(8, { ci: "green", dequeuedReason: "CI failed in the queue" }),
+			heldReview(9, { ci: "green", hasConflicts: true }),
+		] });
+
+		await tend.tick();
+
+		expect(tend.widgetsOn("reviewer-7")[0]!.html).toContain("queued · position 2");
+		expect(tend.widgetsOn("reviewer-8")[0]!.html).toContain("removed · CI failed in the queue");
+		expect(tend.widgetsOn("reviewer-9")[0]!.html).toContain("conflicts with main");
+	});
+
+	test("a move in the merge or the queue redraws the card though its checks have settled", async () => {
+		const tend = await standing({ prs: [heldReview(7, { ci: "green" })] });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.checksReads()).toBe(1);
+		expect(tend.widgetsOn("reviewer-7")[0]!.html).toContain("not queued");
+
+		tend.github(7, { isQueued: true, queuePosition: 3 });
+		await tend.tick();
+		expect(tend.widgetsOn("reviewer-7")[0]!.html).toContain("queued · position 3");
+
+		tend.github(7, { isQueued: false, dequeuedReason: "CI failed in the queue" });
+		await tend.tick();
+		expect(tend.widgetsOn("reviewer-7")[0]!.html).toContain("removed · CI failed in the queue");
+
+		tend.github(7, { dequeuedReason: undefined, hasConflicts: true });
+		await tend.tick();
+		const { html } = tend.widgetsOn("reviewer-7")[0]!;
+		expect(html).toContain("conflicts with main");
+		expect(html).toContain("updated 12:20 UTC");
+	});
+});
+

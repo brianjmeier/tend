@@ -32,6 +32,7 @@ export type GitHubFacts = {
   isAutoMergeOn: boolean
   isQueued: boolean
   dequeuedReason: string | null
+  queue: Queue
   headAgeMs: number
   reviewBotReviewedAt: Head | null
   hasNudgedThisHead: boolean
@@ -41,6 +42,9 @@ export type GitHubFacts = {
   /** The author asked again after our last held notice: a review waits on Brian, and the ask is not answered yet. */
   isRereviewAskedSinceHeld: boolean
 }
+
+/** Where the merge queue has this head: not in it, in it at a position, or dropped after this head was committed, and why. */
+export type Queue = { kind: "none" } | { kind: "queued"; position: number } | { kind: "removed"; reason: string }
 
 export type Who = { me: string; reviewBot: string; now: number }
 
@@ -130,6 +134,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const changeRequests = node.latestReviews.nodes.filter((review) => review.state === "CHANGES_REQUESTED")
   const isAtHead = (review: LatestReview) => review.commit?.oid === node.headRefOid
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
+  const queue = queueOf(node, commit?.committedDate)
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
     headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRef?.target.oid ?? node.baseRefOid,
@@ -152,8 +157,9 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     myLastVerdict: myVerdictOf(node.myVerdicts.nodes[0]),
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,
-    isQueued: node.mergeQueueEntry !== null,
-    dequeuedReason: dequeuedReasonOf(node, commit?.committedDate),
+    isQueued: queue.kind === "queued",
+    dequeuedReason: queue.kind === "removed" ? queue.reason : null,
+    queue,
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
     hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
@@ -231,10 +237,17 @@ const dequeuedReasonOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry"
   return droppedAfterThisHead ? event.reason ?? "merge queue dropped it" : null
 }
 
+const NOT_QUEUED: Queue = { kind: "none" }
+const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, committedAt: string | undefined): Queue => {
+  if (node.mergeQueueEntry !== null) return { kind: "queued", position: node.mergeQueueEntry.position }
+  const reason = dequeuedReasonOf(node, committedAt)
+  return reason === null ? NOT_QUEUED : { kind: "removed", reason }
+}
+
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

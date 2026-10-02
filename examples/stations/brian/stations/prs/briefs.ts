@@ -25,7 +25,7 @@ export const HELD_EXPLANATION = [
   `2. \`${HELD_SECTION.changed}\` What changed — before and after, as a flowchart or at most three short text shapes.`,
   `3. \`${HELD_SECTION.comparison}\` The comparison — the cases, options or findings side by side; mark the one that decides it. Cases against options, or findings against review rounds, is a \`boardTable\`, its cells coloured: \`green\` fixed or passed, \`amber\` open or held, \`brick\` broken or failed, \`muted\` won't fix or outside this PR, \`accent\` changed in this PR. Anything else is a flowchart or \`boardMermaid\`.`,
   `4. \`${HELD_SECTION.why}\` Why it did not land — each \`heldFor\` criterion and the fact behind it; for a question, \`${HELD_SECTION.ask}\` What you are asking — the choices side by side and what each leads to.`,
-  `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\`, \`boardMermaid\` or \`boardTable\`. No HTML shape, no notes beside other shapes. Leave the \`${CHECKS_SHAPE}\` shape alone: it is the live checks widget the station keeps.`,
+  `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\`, \`boardMermaid\` or \`boardTable\`. No HTML shape, no notes beside other shapes. Leave the \`${CHECKS_SHAPE}\` shape alone and draw clear of it: it is the live widget the station keeps — the PR's checks, gates, merge and merge queue while your call waits.`,
 ].join("\n")
 
 const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`ci-pending\` alone tells the person it only waits; anything else asks them to decide.`

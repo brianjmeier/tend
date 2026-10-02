@@ -73,6 +73,22 @@ describe("a board widget", () => {
 		expect(htmlOf([widget!], "counter")).toContain("updated 21:33 UTC");
 	});
 
+	test("a widget whose size moves is set to its new size where it stands, and only then", async () => {
+		const boards = memoryBoard();
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget({ value: 3 })]);
+		boards.draw("sess-1", "pr", boards.shapesOn("sess-1", "pr").map((shape) => ({ ...shape, x: 500, y: 300 })));
+
+		await widgets.tick(START + MINUTE, [counterWidget({ value: 3 }, { size: { w: 720, h: 228 } })]);
+		await widgets.tick(START + 2 * MINUTE, [counterWidget({ value: 4 }, { size: { w: 720, h: 228 } })]);
+
+		expect(boards.patches.slice(1)).toEqual([
+			{ session: "sess-1", board: "pr", ops: [{ op: "set", id: "counter", fields: { html: expect.stringContaining("count 3"), w: 720, h: 228 } }] },
+			{ session: "sess-1", board: "pr", ops: [{ op: "set", id: "counter", fields: { html: expect.stringContaining("count 4") } }] },
+		]);
+		expect(boards.shapesOn("sess-1", "pr")[0]).toMatchObject({ x: 500, y: 300, w: 720, h: 228 });
+	});
+
 	test("a tick before the interval runs out reads nothing and draws nothing", async () => {
 		const boards = memoryBoard();
 		let reads = 0;

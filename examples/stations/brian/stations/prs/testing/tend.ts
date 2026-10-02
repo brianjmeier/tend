@@ -201,7 +201,7 @@ export const tendOf = async (world: World) => {
       /* Written as the version 3 file the installed app left behind — one `session`, a `watch` — so every test reads it through the migration. */
       const memory = {
         session: session === undefined ? null : { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs },
-        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: remembered.draft.why ?? "held for your eyes" },
+        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: remembered.draft.why ?? "held for your eyes", ...(remembered.draft.heldFor === undefined ? {} : { heldFor: remembered.draft.heldFor }) },
         landing: remembered.landing === undefined ? null : { ...remembered.landing, stamp: head },
         handledAt: remembered.landing === undefined ? null : head,
         handledBy: remembered.landing?.by ?? (session?.role === "review" ? "review" : null),
@@ -421,7 +421,7 @@ export const tendOf = async (world: World) => {
       await stationTick()
     },
     /** The HTML shapes on a conversation's PR board, as the person sees them there. */
-    widgetsOn: (session: string) => boards.shapesOn(session, PR_BOARD).flatMap((shape) => (shape.kind === "html" ? [{ id: shape.id, html: shape.html }] : [])),
+    widgetsOn: (session: string) => boards.shapesOn(session, PR_BOARD).flatMap((shape) => (shape.kind === "html" ? [{ id: shape.id, html: shape.html, w: shape.w, h: shape.h }] : [])),
     /** The name a conversation's PR board carries. */
     prBoardNameOf: (session: string) => boards.nameOf(session, PR_BOARD),
     /** How many times the checks were read off GitHub. */
