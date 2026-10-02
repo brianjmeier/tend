@@ -260,13 +260,13 @@ export const subtitleOf = (drawn: BacklogDrawLike, now: number): string => {
   return [...drawn.sources, `${listed} listed`, `${noSpec} no spec`, `spec ${drawn.switches.speccing}`, `start ${drawn.switches.starting}`, ...readWord(drawn, now)].join(" · ")
 }
 
-export const presentBacklog: StationPresenter = ({ draw }) => {
+export const presentBacklog: StationPresenter = ({ draw, now }) => {
   const drawn = backlogDrawOf(draw)
   if (drawn === null) return {}
   return {
     search: backlogSearchCatalog(backlogSearchRecords(drawn.rows)),
     navigation: { label: "Backlog", rows: backlogRowsOf(drawn.rows) },
-    subtitle: subtitleOf(drawn, Date.now()),
+    subtitle: subtitleOf(drawn, now),
     menu: backlogMenu(drawn),
   }
 }
