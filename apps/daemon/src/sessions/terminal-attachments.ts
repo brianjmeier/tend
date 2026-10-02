@@ -1,6 +1,6 @@
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { Timers } from "../runtime/timers"
 import { stopByLadder } from "../runtime/disposable-subprocess"
 import type { TendAttachmentEvent } from "../../../../packages/protocol/src/client"
 import { ATTACHMENT_INPUT_BOUND, ATTACHMENT_OUTPUT_BOUND } from "../../../../packages/protocol/src/attachment-wire"
@@ -26,9 +26,8 @@ export type AttachmentBackend = (options: {
 
 /** The process runs on the daemon. Its trusted attach command may itself
  * attach through SSH; the phone never supplies or executes a command.
- * `sleep` is the clock the TERM grace is waited on; the wall clock unless
- * a test hands in its own. */
-export const createAttachmentPty = (clock: { readonly sleep?: (milliseconds: number) => Promise<void> } = {}): AttachmentBackend => ({ command, rows, cols, data, end }) => {
+ * `sleep` is the clock the TERM grace is waited on. */
+export const createAttachmentPty = (clock: { readonly sleep: (milliseconds: number) => Promise<void> }): AttachmentBackend => ({ command, rows, cols, data, end }) => {
   if (typeof Bun.Terminal !== "function") {
     throw new Error("Remote terminal attachment requires Bun 1.3.5 or newer on the daemon.")
   }
@@ -53,13 +52,16 @@ export const createAttachmentPty = (clock: { readonly sleep?: (milliseconds: num
       /* TERM, a grace, then KILL — and the exit is awaited either way. */
       await stopByLadder((signal) => process.kill(signal), process.exited, {
         ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
-        ...(clock.sleep === undefined ? {} : { sleep: clock.sleep }),
+        sleep: clock.sleep,
       })
     })(),
   }
 }
 
-export const spawnAttachmentPty: AttachmentBackend = createAttachmentPty()
+/** How often an attached stream says it is still there. */
+export const ATTACHMENT_HEARTBEAT_MS = 20_000
+
+export const spawnAttachmentPty: AttachmentBackend = createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds) })
 
 const commandOf = (value: unknown): AttachmentCommand => {
   if (typeof value !== "object" || value === null) throw failure()
@@ -85,7 +87,7 @@ type Lease = {
   ended: boolean
   process?: AttachmentProcess
   stream?: ReadableStreamDefaultController<Uint8Array>
-  heartbeat?: ReturnType<typeof setInterval>
+  heartbeat?: unknown
   scope: DaemonScope
   cancelLookup(): void
   unlisten(): void
@@ -98,9 +100,10 @@ export const createTerminalAttachments = (options: {
   command(sessionId: string): Promise<unknown>
   spawn?: AttachmentBackend
   onCleanupError?: (error: unknown) => void
-  /** The clock the command lookup's deadline runs on; the wall clock by default. */
-  timers?: Timers
+  /** The clock the command lookup's deadline and the output heartbeat run on. */
+  timers: Timers
 }) => {
+  const { timers } = options
   const leases = new Map<string, Lease>()
   const scope = options.scope.child()
   const key = (owner: string, id: string) => JSON.stringify([owner, id])
@@ -110,7 +113,7 @@ export const createTerminalAttachments = (options: {
     lease.ended = true
     lease.cancelLookup()
     lease.unlisten()
-    clearInterval(lease.heartbeat)
+    timers.clearTimeout(lease.heartbeat)
     try {
       if (event !== undefined) lease.stream?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
       lease.stream?.close()
@@ -169,7 +172,7 @@ export const createTerminalAttachments = (options: {
       try {
         const command = commandOf(await withDeadline(
           Promise.race([options.command(sessionId), cancelled.promise]),
-          { ms: DEADLINE_MS, timers: options.timers ?? realTimers, expired: () => { throw failure() } },
+          { ms: DEADLINE_MS, timers, expired: () => { throw failure() } },
         ))
         if (lease.ended || !scope.accepting || signal.aborted) throw failure()
         const stream = new ReadableStream<Uint8Array>({
@@ -191,7 +194,13 @@ export const createTerminalAttachments = (options: {
         if (lease.ended) await retire(lease)
         else {
           send(lease, encoder.encode("\n"))
-          lease.heartbeat = setInterval(() => send(lease, encoder.encode("\n")), 20_000)
+          const beat = () => {
+            lease.heartbeat = timers.setTimeout(() => {
+              send(lease, encoder.encode("\n"))
+              if (!lease.ended) beat()
+            }, ATTACHMENT_HEARTBEAT_MS)
+          }
+          beat()
         }
         return stream
       } catch (error) {

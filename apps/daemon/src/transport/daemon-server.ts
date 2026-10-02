@@ -409,6 +409,7 @@ export const startDaemonServer = async (options: {
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
   const attachmentRoutes = createAttachmentRoutes({
     scope,
+    timers: options.clock.timers,
     command: async id => {
       const attach = procedures["sessions.attach"]
       if (attach === undefined) throw new Error("Terminal attachments are unavailable on this daemon.")

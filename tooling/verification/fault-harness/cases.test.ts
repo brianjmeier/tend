@@ -231,16 +231,19 @@ const readLine = async (stream: ReadableStream<Uint8Array>, expected: string): P
 
 test("a child that ignores TERM is killed at the ladder's next rung, and its exit is observed", async () => {
   const child = await idleChild(true)
+  const clock = testClock()
   const signals: string[] = []
-  const started = Date.now()
-  const stopped = await stopByLadder(
+  const stopping = stopByLadder(
     (signal) => { signals.push(signal); child.kill(signal) },
     child.exited,
-    { ladder: [{ signal: "SIGTERM", graceMs: 300 }, { signal: "SIGKILL", graceMs: 2_000 }] },
+    { ladder: [{ signal: "SIGTERM", graceMs: 300 }, { signal: "SIGKILL", graceMs: 2_000 }], sleep: clock.wait },
   )
-  expect(stopped).toBe(true)
+  while (clock.armed() === 0) await new Promise(resolve => setImmediate(resolve))
+  expect(signals).toEqual(["SIGTERM"])
+  expect(clock.pending()).toEqual([300])
+  await clock.advance(300)
+  expect(await stopping).toBe(true)
   expect(signals).toEqual(["SIGTERM", "SIGKILL"])
-  expect(Date.now() - started).toBeGreaterThanOrEqual(280)
   expect(child.signalCode).toBe("SIGKILL")
   expect(alive(child.pid)).toBe(false)
 })
@@ -249,7 +252,7 @@ test("a polite child leaves on TERM and the ladder never climbs", async () => {
   const child = await idleChild(false)
   const signals: string[] = []
   expect(await stopByLadder((signal) => { signals.push(signal); child.kill(signal) }, child.exited, {
-    ladder: [{ signal: "SIGTERM", graceMs: 2_000 }, { signal: "SIGKILL", graceMs: 500 }],
+    ladder: [{ signal: "SIGTERM", graceMs: 2_000 }, { signal: "SIGKILL", graceMs: 500 }], sleep: testClock().wait,
   })).toBe(true)
   expect(signals).toEqual(["SIGTERM"])
   expect(child.signalCode).toBe("SIGTERM")

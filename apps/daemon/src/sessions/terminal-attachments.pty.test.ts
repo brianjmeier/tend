@@ -102,7 +102,7 @@ test("the shipped runtime carries real PTY input, output and resize; older Bun r
     return
   }
   const runtime = createDaemonRuntime()
-  const host = createTerminalAttachments({ scope: runtime.scope("services"), command: async () => ({ argv: ["/bin/sh", "-c",
+  const host = createTerminalAttachments({ scope: runtime.scope("services"), timers: testClock().timers, command: async () => ({ argv: ["/bin/sh", "-c",
     "stty size; printf 'READY\\n'; read value; stty size; printf 'VALUE:%s\\n' \"$value\"; read finish",
   ] }) })
   const caller = new AbortController()

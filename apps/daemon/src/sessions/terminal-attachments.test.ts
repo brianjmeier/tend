@@ -12,6 +12,7 @@ const opened = { id: "lease-one", sessionId: "recorded-session", rows: 24, cols:
 const recorded = async (_id: string): Promise<unknown> => ({ argv: ["ssh", "devbox", "zellij attach recorded"] })
 /** A host owned by the ambient test runtime; `spawn` replaces the recording backend. */
 const harness = (options: { command?: (id: string) => Promise<unknown>; spawn?: AttachmentBackend; runtime?: DaemonRuntime; timers?: Timers } = {}) => {
+  const timers = options.timers ?? testClock().timers
   const owner = (options.runtime ?? runtime).scope("services")
   const processes: Array<{
     options: Parameters<AttachmentBackend>[0]
@@ -19,7 +20,7 @@ const harness = (options: { command?: (id: string) => Promise<unknown>; spawn?: 
     sizes: number[][]
     stopped: number
   }> = []
-  const host = createTerminalAttachments({ scope: owner, command: options.command ?? recorded, ...(options.timers === undefined ? {} : { timers: options.timers }), spawn: options.spawn ?? (spawned => {
+  const host = createTerminalAttachments({ scope: owner, command: options.command ?? recorded, timers, spawn: options.spawn ?? (spawned => {
     const process = { options: spawned, writes: [] as number[][], sizes: [] as number[][], stopped: 0 }
     processes.push(process)
     return {
@@ -268,7 +269,7 @@ for (const trigger of ["abort", "backpressure", "end", "abort with throwing diag
     let process: Parameters<AttachmentBackend>[0] | undefined
     let stops = 0
     const host = createTerminalAttachments({
-      scope: failing.scope("services"), command: recorded,
+      scope: failing.scope("services"), command: recorded, timers: testClock().timers,
       onCleanupError: error => {
         diagnostics.push(error)
         if (trigger === "abort with throwing diagnostic") throw new Error("diagnostic sink failed")

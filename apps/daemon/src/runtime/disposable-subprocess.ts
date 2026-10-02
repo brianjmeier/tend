@@ -87,11 +87,11 @@ export const stopByLadder = async (
   exited: Promise<unknown>,
   options: {
     readonly ladder?: readonly StopRung[]
-    readonly sleep?: (milliseconds: number) => Promise<void>
-  } = {},
+    readonly sleep: (milliseconds: number) => Promise<void>
+  },
 ): Promise<boolean> => {
   const ladder = options.ladder ?? TERM_THEN_KILL
-  const sleep = options.sleep ?? ((milliseconds: number) => Bun.sleep(milliseconds))
+  const { sleep } = options
   let settled = false
   const observed = exited.then(() => { settled = true }, () => undefined)
   await Promise.resolve()
