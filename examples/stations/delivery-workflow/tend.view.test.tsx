@@ -180,6 +180,7 @@ const affordancesWith = (rename: SessionAffordances["rename"]): SessionAffordanc
   revive: () => {},
   move: () => {},
   archive: () => {},
+  archiving: () => {},
   rename,
   messages: () => Promise.resolve({} as never),
   send: () => Promise.resolve(),

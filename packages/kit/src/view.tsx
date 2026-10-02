@@ -457,6 +457,10 @@ export interface SessionAffordances {
   readonly revive: (session: TendBoardSession) => void
   readonly move: (session: TendBoardSession, stationId: string) => void
   readonly archive: (session: TendBoardSession) => void
+  /** A press archiving sessions through the station's own verb: they and
+   *  everything under them leave every surface now, and come back if
+   *  `answer` refuses. */
+  readonly archiving: (sessionIds: readonly string[], answer: Promise<unknown>) => void
   readonly rename: (session: TendBoardSession, displayName: string) => Promise<void>
   readonly messages: (session: TendBoardSession, afterRevision: number) => Promise<TendMailboxPage>
   readonly send: (session: TendBoardSession, body: string, delivery: TendMessageDelivery) => Promise<void>

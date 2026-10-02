@@ -122,6 +122,7 @@ import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } fro
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
+import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
@@ -172,6 +173,8 @@ export type ShellProps = {
   readonly releasing: ReadonlySet<string>
   /** Rejects with the daemon's refusal, which the shell toasts. */
   readonly onRelease: (stationId: string) => Promise<void>
+  /** Takes the sessions an archive press names off every surface until the board lets them go. */
+  readonly archiving: Archiving
   /** Today's station view, handed the header's action slot and its stage. */
   readonly renderPage: (stationId: string, host: HTMLElement | null, stage: RegionStage) => ReactNode
   /** Today's desk for a station's key.
@@ -340,6 +343,7 @@ export function Shell({
   onReload,
   releasing,
   onRelease,
+  archiving,
   renderPage,
   renderDesk,
   renderSession,
@@ -1024,15 +1028,16 @@ export function Shell({
     )
   }
   const archiveSession = (session: TendBoardSession) => {
-    void client.sessions.archive(session.id).then(() => {
-      /* Whichever tab held it goes: its desk (DK-09), or the session tab a
-         tree saved before this still holds. */
-      const standing = treeRef.current
-      const open = new Set(standing === null ? [] : treeTabs(standing))
-      const place = sessionPlace(session.id)
-      const held = place !== null && open.has(place) ? place : open.has(sessionTab(session.id)) ? sessionTab(session.id) : null
-      if (held !== null) closeTab(held)
-    }, refuse)
+    /* Whichever tab held it goes at the press, with the session: its desk
+       (DK-09), or the session tab a tree saved before this still holds. */
+    const standing = treeRef.current
+    const open = new Set(standing === null ? [] : treeTabs(standing))
+    const place = sessionPlace(session.id)
+    const held = place !== null && open.has(place) ? place : open.has(sessionTab(session.id)) ? sessionTab(session.id) : null
+    if (held !== null) closeTab(held)
+    const answer = client.sessions.archive(session.id)
+    archiving([session.id], answer)
+    void answer.catch(refuse)
   }
   const copyId = (id: string) => {
     void navigator.clipboard?.writeText(id).catch(() => toast("The clipboard refused"))
@@ -1048,7 +1053,11 @@ export function Shell({
       title: `Archive ${resting.length} resting in ${station.title}?`,
       verb: "Archive",
       run: () => {
-        for (const session of resting) void client.sessions.archive(session.id).catch(refuse)
+        for (const session of resting) {
+          const answer = client.sessions.archive(session.id)
+          archiving([session.id], answer)
+          void answer.catch(refuse)
+        }
       },
     })
   }

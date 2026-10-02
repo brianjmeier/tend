@@ -1065,6 +1065,14 @@ describe("the sidebar and the panes", () => {
   /* WK-03: the shell knows which board row the keyboard is on. */
   test("⌘E and ⌫ archive the focused board row, not the focused pane's session; a blurred row is forgotten", async () => {
     const archived: string[] = []
+    /* Every archive here is refused, so the row comes back for the next key. */
+    const refusing: TendSessionVerbsPort = {
+      ...archivingSessions(archived),
+      archive: async (id) => {
+        archived.push(id)
+        throw new Error("The clone holds unpushed work.")
+      },
+    }
     leftAs({
       active: "s:w2",
       tree: {
@@ -1078,28 +1086,32 @@ describe("the sidebar and the panes", () => {
     })
     const view = render(
       <TendApp
-        client={createFakeTendClient(world(), { sessions: archivingSessions(archived) })}
+        client={createFakeTendClient(world(), { sessions: refusing })}
       />,
     )
     /* The session pane is the focused one; the row lives in the page beside it. */
     fireEvent.keyDown(window, { key: "2", metaKey: true })
     expect(focusedPane(view)).toBe("1")
     const page = view.container.querySelector("[data-default-view]") as HTMLElement
-    const row = within(page).getByText("Extract Sprint").closest("[role='button']") as HTMLElement
+    const row = () => within(page).getByText("Extract Sprint").closest("[role='button']") as HTMLElement
 
     /* A bare ⌫ with no row focused is nobody's key. */
     fireEvent.keyDown(window, { key: "Backspace" })
     expect(archived).toEqual([])
 
-    row.focus()
-    expect(document.activeElement).toBe(row)
-    fireEvent.keyDown(row, { key: "e", metaKey: true })
+    row().focus()
+    expect(document.activeElement).toBe(row())
+    fireEvent.keyDown(row(), { key: "e", metaKey: true })
+    expect(within(page).queryByText("Extract Sprint")).toBeNull()
     await waitFor(() => expect(archived).toEqual(["w1"]))
-    fireEvent.keyDown(row, { key: "Backspace" })
+    await waitFor(() => expect(within(page).queryByText("Extract Sprint")).not.toBeNull())
+    row().focus()
+    fireEvent.keyDown(row(), { key: "Backspace" })
     await waitFor(() => expect(archived).toEqual(["w1", "w1"]))
+    await waitFor(() => expect(within(page).queryByText("Extract Sprint")).not.toBeNull())
 
     /* Focus moves on: ⌘E is the pane's session again, ⌫ is inert. */
-    row.blur()
+    row().blur()
     fireEvent.keyDown(window, { key: "Backspace" })
     expect(archived).toEqual(["w1", "w1"])
     fireEvent.keyDown(window, { key: "e", metaKey: true })

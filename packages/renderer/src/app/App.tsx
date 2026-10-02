@@ -91,6 +91,7 @@ import { useNow } from "../shell/clock"
 import { DeskStage } from "../boards/DeskStage"
 import { RegionView, useRegionStart } from "../stations/RegionView"
 import { SessionSurface } from "../sessions/SessionSurface"
+import { useLeaving } from "../sessions/leaving"
 import { Stage } from "../boards/Stage"
 import {
   TendViewProvider,
@@ -408,7 +409,8 @@ export function TendApp({
     readBoardPreferences,
   )
   const presentedStations = usePresentedStations(state.snapshot?.stations, client.fetchViewBundle)
-  const snapshot = useMemo(() => state.snapshot === undefined ? undefined : { ...state.snapshot, stations: presentedStations }, [state.snapshot, presentedStations])
+  const { stations: shownStations, archiving } = useLeaving(presentedStations)
+  const snapshot = useMemo(() => state.snapshot === undefined ? undefined : { ...state.snapshot, stations: shownStations }, [state.snapshot, shownStations])
   /* View presenters load independently of the client stream. Configuration
      application therefore observes this committed presentation reading, not
      only daemon publications. */
@@ -1388,10 +1390,11 @@ export function TendApp({
     },
     archive: (session) => {
       clearFailure(session.id)
-      void client.sessions
-        .archive(session.id)
-        .catch((error) => noteFailure(session.id, error))
+      const answer = client.sessions.archive(session.id)
+      archiving([session.id], answer)
+      void answer.catch((error) => noteFailure(session.id, error))
     },
+    archiving,
     /* The rename form prints the refusal inline, so the promise passes
        through untouched rather than landing on the card's failure line. */
     rename: (session, displayName) =>
@@ -1514,6 +1517,7 @@ export function TendApp({
           }}
           releasing={releasingStationIds}
           onRelease={releaseStation}
+          archiving={archiving}
           renderPage={renderWorkspaceStation}
           renderDesk={(stationId, key, stage, active, furniture) => {
             const station = stationsInCardOrder.get(stationId)

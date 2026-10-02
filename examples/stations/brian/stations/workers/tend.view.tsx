@@ -122,6 +122,18 @@ const hasLogin = (values: Readonly<Record<string, unknown>>): boolean =>
 const ROW_THAT_LEFT: Pick<WorkerRow, "life" | "name"> = { life: "working", name: "" };
 
 
+/** Each press started once the one before it has answered, its answer kept by item. */
+const inTurn = <T,>(items: readonly T[], press: (item: T) => Promise<unknown>): ReadonlyMap<T, Promise<unknown>> => {
+	const answers = new Map<T, Promise<unknown>>();
+	let previous: Promise<unknown> = Promise.resolve();
+	for (const item of items) {
+		const answer = previous.then(() => press(item));
+		answers.set(item, answer);
+		previous = answer.catch(() => undefined);
+	}
+	return answers;
+};
+
 const withoutSlots = (rows: readonly WorkerRow[], leaving: ReadonlySet<string>): WorkerRow[] =>
 	rows.filter((row) => !leaving.has(row.slot)).map((row) => ({ ...row, children: withoutSlots(row.children, leaving) }));
 
@@ -135,16 +147,25 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const needsSetup = settings !== undefined && repositoriesOf(settings.values).length > 0 && !hasLogin(settings.values);
 	const [configuring, setConfiguring] = useState(false);
 	const [clearError, setClearError] = useState<string | null>(null);
-	/* Optimistic by default: an archived slot leaves the page at the press
-	   and comes back with the refusal if the station says no. */
+	/* Optimistic by default: an archived slot leaves the page at the press,
+	   its session and sub-Workers leave every other surface with it, and both
+	   come back with the refusal if the station says no. The station takes
+	   the archives one at a time. */
 	const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
 	const clearSlots = async (slots: readonly string[]) => {
 		setLeaving((held) => new Set([...held, ...slots]));
 		setClearError(null);
-		const refused = await refusalsOf(slots, (slot) => dispatch("archive", { by: "slot", id: slot }));
+		const answers = inTurn(slots, (slot) => dispatch("archive", { by: "slot", id: slot }));
+		/* A shell from before `archiving` lends no such hand; the page still leaves at the press. */
+		for (const [slot, answer] of answers) affordances?.archiving?.(sessionsOfSlot(slot), answer);
+		const refused = await refusalsOf(slots, (slot) => answers.get(slot)!);
 		const back = new Set(refused.map((refusal) => refusal.item));
 		setLeaving((held) => new Set([...held].filter((slot) => !back.has(slot))));
 		setClearError(bannerOf(refused.map((refusal) => refusal.reason)));
+	};
+	const sessionsOfSlot = (slot: string): string[] => {
+		const sessionId = draw?.workers?.find((worker) => worker.slot === slot)?.sessionId;
+		return sessionId === undefined || sessionId === null ? [] : [sessionId];
 	};
 	useEffect(() => {
 		const drawn = new Set((draw?.workers ?? []).map((worker) => worker.slot));

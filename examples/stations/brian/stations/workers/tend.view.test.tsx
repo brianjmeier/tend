@@ -501,6 +501,41 @@ describe("the Workers page", () => {
     expect(view.getByText("The clone is still in use.")).toBeDefined()
   })
 
+  /* REL-14: a Worker with sub-Workers leaves with all of them at the
+     press — off this page and, through the shell, off every other surface —
+     while the station archives the subtree; a refusal brings it all back. */
+  test("archiving a Worker takes it and its sub-Workers off every surface at the press, and a refusal brings them back with the reason", async () => {
+    const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
+    const lead: Session = { ...session("w-lead", "Ship the importer"), lastActiveAt: hours(13) }
+    const subs = ["w-sub-a", "w-sub-b", "w-sub-c"].map((id) => ({ ...session(id, `Sub ${id}`), lastActiveAt: hours(12) }))
+    const head = worker("s-lead", lead.id, lead.displayName, { mode: "conversation" })
+    const inside = subs.map((each): WorkerSummary => ({ ...worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" }), role: "background", supervisor: lead.id, root: "s-lead", depth: 1, state: "returned" }))
+    const region = draw({
+      groups: [{ head: { kind: "frontline", sessionId: lead.id, slot: "s-lead", goal: lead.displayName }, members: [head, ...inside].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })) }],
+      workers: [{ ...head, state: "resting" }, ...inside],
+      files: {},
+      reveal: {},
+    })
+    const leaving: Array<{ sessionIds: readonly string[]; answer: Promise<unknown> }> = []
+    const affordances = { archiving: (sessionIds: readonly string[], answer: Promise<unknown>) => { leaving.push({ sessionIds, answer }) } } as unknown as NonNullable<TendViewRuntime["affordances"]>
+    const answer = Promise.withResolvers<object>()
+    const view = render(
+      <TendViewProvider runtime={{ ...runtime, affordances }}>
+        <WorkersView draw={region} sessions={[lead, ...subs]} frame={null} dispatch={(action, input) => (action === "archive" ? answer.promise : daemon().dispatch(action, input))} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    expect(view.getByText("Ship the importer")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Archive all 1" }))
+    expect(view.queryByText("Ship the importer")).toBeNull()
+    for (const each of subs) expect(view.queryByText(each.displayName)).toBeNull()
+    expect(leaving.map((each) => each.sessionIds)).toEqual([[lead.id]])
+
+    await act(async () => answer.reject(new Error("The clone holds unpushed work.")))
+    await expect(leaving[0]!.answer).rejects.toThrow("The clone holds unpushed work.")
+    expect(view.getByText("Ship the importer")).toBeDefined()
+    expect(view.getByText("The clone holds unpushed work.")).toBeDefined()
+  })
+
   /* WK-03: a set of rows, built from the focused row by shift-click or
      ⇧↓, archived once from the strip over the plates. */
   test("shift-click selects a range from the focused row, the strip's Archive archives each slot, ⇧↓ extends, Esc clears", async () => {
