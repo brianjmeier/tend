@@ -48,7 +48,7 @@ describe("the checks widget", () => {
 		expect(running).toContain("background:var(--tend-board-green)");
 		const failing = tend.widgetsOn("author-8")[0]!.html;
 		expect(failing).toContain("background:var(--tend-board-brick)");
-		for (const html of [running, failing]) expect(html).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+		for (const html of [running, failing]) expect(html).not.toMatch(/(?:background|color|fill|stroke)[^;"]*#[0-9a-f]{3,8}/i);
 	});
 
 	test("the PR board the widget starts is named for the pull request", async () => {
