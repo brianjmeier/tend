@@ -639,10 +639,12 @@ export const runTendCli = async (
       case "prompt": {
         const [id, ...words] = need(parsed, 2, "tend prompt <session> <message…> [--mode steer|followUp]")
         const mode = parsed.flags.get("mode")
+        const message = words.join(" ")
         print(
           await invoke("sessions.prompt", {
             id,
-            message: words.join(" "),
+            message,
+            recall: message,
             ...(mode === undefined ? {} : { mode }),
           }),
         )
