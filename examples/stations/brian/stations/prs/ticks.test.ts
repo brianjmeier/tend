@@ -54,6 +54,21 @@ test("reciprocal cross-author bases leave one root and let the review tick finis
 	expect(started(tend).map((event) => event.pr)).toEqual([11, 10]);
 });
 
+test("a conflict that main's move brings to a pushed head wakes the fixer once per base tip", async () => {
+	const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3662, { baseHead: "c".repeat(40), hasConflicts: true })] });
+	await tend.tick();
+	expect(started(tend)).toMatchObject([{ pr: 3662, session: "sess-1" }]);
+	await tend.reports.fix("sess-1", { pr: 3662, verdict: "fixed", pushed: PUSHED, head: PUSHED });
+	tend.github(3662, { head: PUSHED, lastCommitBy: ME, hasConflicts: false });
+	tend.worker("sess-1", "resting");
+	await tend.tick();
+	tend.github(3662, { baseHead: "d".repeat(40), hasConflicts: true });
+	await tend.tick();
+	await tend.tick();
+	expect(started(tend)).toHaveLength(1);
+	expect(spoken(tend)).toHaveLength(1);
+});
+
 describe("while GitHub refuses", () => {
 	test("a worker archived in the meantime is restored and woken: the PR's conversation goes on, and the rest is on the page", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075, { reviewBot: "reviewedHead" })] });

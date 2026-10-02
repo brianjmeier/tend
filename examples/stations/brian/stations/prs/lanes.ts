@@ -255,10 +255,10 @@ export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneN
   const session = { ...filed.session, running: false }
   const keepDraft = pr.memory.draft !== null
   switch (report.kind) {
-    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", acted: true, landing: { land: true, why: report.why, heldFor: [] }, keepDraft }
-    case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
+    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", sourceVersion: pr.gh.baseHead, acted: true, landing: { land: true, why: report.why, heldFor: [] }, keepDraft }
+    case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
     case "question": return { kind: "question", session, question: { text: report.question, options: report.options } }
-    case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, keepDraft: filed.lane === "fix" && keepDraft }
+    case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: pr.gh.baseHead } : {}), keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io)
   }

@@ -34,6 +34,8 @@ const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 export const hasMyChangeRequest = (pr: PullRequest) => pr.gh.myLastVerdict !== null && pr.gh.myLastVerdict.state === "CHANGES_REQUESTED"
 /** CI turned red at the head the fixer pushed: a fix is owed there once more, until the fixer's next word at that head. */
 const isRedAtPushedHead = (pr: PullRequest) => pr.gh.isCiFailing && hasLandedAt(pr.memory, pr.gh.head, "fix")
+/** A conflict can appear at an unchanged head when its base branch moves: a fix is owed once more for each base tip. */
+const hasConflictAtNewBase = (pr: PullRequest) => pr.gh.hasConflicts && pr.memory.handledSources.fix !== pr.gh.baseHead
 
 export const { isCaughtUp, isNotMuted, isNotStopping, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
 
@@ -50,7 +52,7 @@ export const doesOweFix          = rule("doesOweFix",          "nothing owed",  
 export const isNotAdr            = rule("isNotAdr",            "ADR gated",             (pr) => pr.memory.pressed || !pr.gh.isAdr)
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          (pr) => pr.gh.isCiGreen || pr.gh.isAdr)
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
-export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr))
+export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr) || hasConflictAtNewBase(pr))
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
 /** The self-review's own stamp, and a review of ours posted at this head (a held self-review was once posted by Post, marking `review`): the author's push — fix's stamp — is what a new head is re-reviewed at, never a reason to skip it. */
 export const isNotSelfReviewedAtHead = rule("isNotSelfReviewedAtHead", "self-reviewed at this head", (pr) =>

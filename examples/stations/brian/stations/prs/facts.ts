@@ -10,7 +10,7 @@ export type Claim = { agent: string; by: string; createdAt: number; ageMs: numbe
 
 export type GitHubFacts = {
   number: number; title: string; url: string; author: string; head: Head; headRef: string; baseRef: string
-  /** The base branch's tip as GitHub read it: the commit a rebase lands on. */
+  /** The base branch's tip, not `baseRefOid` — GitHub moves that only when the PR is pushed: the commit a rebase lands on. */
   baseHead: Head
   openedAt: number
   isDraft: boolean; isMerged: boolean; isAdr: boolean; isCrossRepository: boolean
@@ -65,7 +65,7 @@ export const PULLS_QUERY = `
       pullRequests(states: OPEN, first: 25, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid isDraft isCrossRepository mergeable reviewDecision
+          number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid baseRef { target { oid } } isDraft isCrossRepository mergeable reviewDecision
           autoMergeRequest { enabledAt }
           mergeQueueEntry { position }
           queueEvents: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
@@ -97,6 +97,7 @@ export const closedFactsOf = (node: ClosedNode): ClosedFacts =>
 
 export type PullNode = {
   number: number; title: string; url: string; createdAt: string; author: { login: string }; headRefOid: string; headRefName: string; baseRefName: string; baseRefOid: string
+  baseRef: { target: { oid: string } } | null
   isDraft: boolean; isCrossRepository: boolean; mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
   reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
   autoMergeRequest: { enabledAt: string } | null
@@ -131,7 +132,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
-    headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRefOid,
+    headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRef?.target.oid ?? node.baseRefOid,
     openedAt: Date.parse(node.createdAt),
     isDraft: node.isDraft, isMerged: false, isCrossRepository: node.isCrossRepository,
     // An incomplete label page might hide `adr`; hold conservatively until a
