@@ -342,6 +342,7 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | [REL-11 — Settings › Agents lists Claude Code's models without a conversation](releases/issues/11-claude-code-model-catalog.md) | task | ready-for-agent |
 | [REL-12 — Decide whether Workers use Pantry, and turn it on](releases/issues/12-pantry-switch-for-workers.md) | task | needs-triage |
 | [REL-13 — The New worker draft reads as a designed start, not a form with captions](releases/issues/13-new-worker-draft-desk.md) | task | needs-triage |
+| [REL-14 — Archiving a Worker leaves at the press, with its sub-workers](releases/issues/14-archive-worker-optimistic.md) | task | needs-triage |
 
 ## Workflow visualization
 
