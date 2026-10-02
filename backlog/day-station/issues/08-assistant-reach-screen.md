@@ -1,7 +1,7 @@
 # DAY-08 — "What the assistant may do" reads as a decision, not a dump of every action
 
 ID: DAY-08
-Status: needs-triage
+Status: done
 Type: task
 Priority: soon
 Created: 2026-10-02
@@ -34,3 +34,11 @@ What the screen is today (`examples/stations/brian/stations/day/assistant-reach.
 - [Everything the UI can do, agents can do]: Brian picks per agent from the full list, so the full list must still be reachable
 
 ## Comments
+
+- 2026-10-02 — done in 2cfc44640 (fix(day): one calm plan of the day, a reach screen that decides, calendars in settings) on main.
+  - The screen opens with what the assistant does today, five plain lines (read the day and every worker, message a worker checked first, propose changes for your Take, stage a station change behind your Allow, propose or call the rest).
+  - Four groups, each with one switch over its switchable actions: Change your day (Day's own actions), Act in other stations (inside Tend, no effect declared), Reach outside Tend or delete (any action declaring `effect`; still judged by the checker, DAY-05 answer 3), Change a station's code (Workers' replacement verbs: "Always"). A group that is partly on says "N of M on". The groups are an `if` on the listing's facts, not a hand-kept list.
+  - The full list stays reachable: each group's "N actions" fold lists every action with its own switch (Brian picks per agent from a full list). An action granted per item says "Granted by <station>" in the switch's place; no key names, no repeated sentence. Switches show the asked state at once and roll back with the reason on a refusal (optimistic by default).
+  - `allowAssistant` now takes `operations: string[]` so a group flips in one call; its refusal for a per-item action reads "<title>: granted by <station>, not here."
+  - Evidence: ../evidence/2026-10-02-day-cleanup/before-day-reach-1440.png, after-reach-1440.png, after-reach-open-1440.png, after-reach-phone.png, after-reach-phone-2.png.
+
