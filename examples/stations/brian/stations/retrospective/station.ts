@@ -10,7 +10,7 @@ import { type ActionProps, type StationRequest, type StationProps, type InferAct
 import { dayWordOf, discussionBrief, frictionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
 import { settleAndDeliver } from "./lib/asks-actions"
-import { asksRecord } from "./lib/asks-record"
+import { asksPath, asksRecord } from "./lib/asks-record"
 import { isOpen, responseOf, type Ask } from "./lib/asks"
 import { isReplacementAsk, replacementOperationsOf } from "./lib/replacement-verbs"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
@@ -53,6 +53,8 @@ type RetrospectiveTend = Tend<RetrospectiveDraw, WorkerCard> & WorkerTend & Mana
 export type RetrospectiveSeams = {
   workers?: Pick<ProfileWorkersOptions, "workspacesFor">
   now: () => number
+  /** Where the state roots and the ledgers are read from; the station root binds `process.env`. */
+  environment: Readonly<Record<string, string | undefined>>
 }
 
 const LEDGERS = ["prs", "backlog"] as const
@@ -65,8 +67,9 @@ const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> =>
 
 export const createRetrospectiveStation = (profile: WorkflowProfile, settings: Settings, seams: RetrospectiveSeams) => {
   const stationId = profile.state.stationId("retrospective")
-  const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", ...seams.workers })
-  const { now } = seams
+  const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", environment: seams.environment, ...seams.workers })
+  const { now, environment } = seams
+  const stamp = (): string => new Date(now()).toISOString()
   const isWorking = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
   /** The board as the activation saw it — and the session a press spawned since, which the activation's list cannot know yet. */
   const glancesOf = (ctx: StationProps, spawned: readonly string[]): SessionGlance[] => [
@@ -143,7 +146,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
   const run = async (tend: RetrospectiveTend, ctx: StationProps) => {
     const standing = await load()
     const window = windowOf(now())
-    const records = withinWindow(await readLedger(LEDGERS, window.from), window)
+    const records = withinWindow(await readLedger(LEDGERS, window.from, environment), window)
     const brief = retrospectiveBrief(records, window, settings)
     const pending = unreportedRun(standing)
     const provided = await findOrCreateSession(tend.sessions, pending?.session ?? null, () => spawn(tend, ctx, brief, window))
@@ -177,10 +180,10 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
 
   /** Brian's ruling 2026-10-01: the changes a stopped run's worker staged and that still wait on his Allow are withdrawn as his own refusal, through the asks record Workers' answer settles; one he already allowed stays. */
   const withdrawStaged = async (tend: RetrospectiveTend, session: string): Promise<{ withdrawn: string[]; allowed: string[] }> => {
-    const asks = asksRecord()
+    const asks = asksRecord({ path: asksPath(environment), now: stamp })
     const staged = asks.asksOn(session).filter(isReplacementAsk)
     const waiting = staged.filter(isOpen)
-    for (const ask of waiting) await quietly(settleAndDeliver(asks, tend.sessions, ask.id, { by: { kind: "you" }, ...responseOf(ask, { confirmed: false }) }))
+    for (const ask of waiting) await quietly(settleAndDeliver(asks, tend.sessions, ask.id, { by: { kind: "you" }, ...responseOf(ask, { confirmed: false }) }, stamp))
     return { withdrawn: waiting.map((ask) => ask.id), allowed: staged.filter(isAllowed).map((ask) => ask.id) }
   }
 

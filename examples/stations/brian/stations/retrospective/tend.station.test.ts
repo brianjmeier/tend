@@ -13,7 +13,7 @@
  * station.
  */
 
-import { afterEach, beforeEach, expect, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -21,7 +21,7 @@ import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit } from "tend/testing"
 
 import { createRetrospectiveStation, type RetrospectiveDraw } from "./station"
-import { asksRecord } from "./lib/asks-record"
+import { asksPath, asksRecord } from "./lib/asks-record"
 import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -31,11 +31,7 @@ import type { Settings } from "./settings"
 import { fixtureLedger, NOW, recordOf } from "./testing/ledger"
 
 const garbage: string[] = []
-let previousState: string | undefined
-beforeEach(() => { previousState = process.env.XDG_STATE_HOME })
 afterEach(() => {
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
   for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 const temp = (prefix: string): string => {
@@ -55,13 +51,13 @@ const settingsOf = (state: string): Settings => ({ repo: "acme/repo", workspaceR
 
 const fixture = async () => {
   const state = temp("tend-retrospective-state-")
-  process.env.XDG_STATE_HOME = state
+  const environment = { XDG_STATE_HOME: state }
   /* Both ledgers on the state root, as the prs and Backlog stores leave them. */
-  for (const record of fixtureLedger(now)) await appendLedger(ledgerPath(process.env, record.station), recordOf(record))
+  for (const record of fixtureLedger(now)) await appendLedger(ledgerPath(environment, record.station), recordOf(record))
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   /* The worker's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
-  const make = () => createRetrospectiveStation(profile, settingsOf(state), { now: () => now, workers: { workspacesFor: () => workspaces } })
+  const make = () => createRetrospectiveStation(profile, settingsOf(state), { now: () => now, environment, workers: { workspacesFor: () => workspaces } })
   const station = make()
   const kit = conversationTestKit()
   const draws: RetrospectiveDraw[] = []
@@ -340,7 +336,7 @@ test("Brian's ruling 2026-10-01: stopping a run withdraws the changes its worker
   await f.loop()
   const first = frictionWorker(f)
   const second = f.kit.props().find((session) => session.displayName === "Retrospective · Workers friction")!
-  const asks = asksRecord()
+  const asks = asksRecord({ path: asksPath({ XDG_STATE_HOME: f.state }), now: () => new Date(now).toISOString() })
   const stage = (id: string, from: string, station: string) => asks.open({ id, from: { kind: "session", id: from }, about: { kind: "station", id: station }, to: { kind: "you" }, question: `Replace station ${station}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
   stage("ask:waiting", first.id, "day")
   stage("ask:allowed", first.id, "day")
