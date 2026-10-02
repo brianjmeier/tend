@@ -21,7 +21,7 @@ export type AskFollowThrough = {
   addressToFollow(sessionId: string, ask: Pick<ConversationAsk, "requestId" | "open"> | null | undefined): string | undefined
 }
 
-export const createAskFollowThrough = (now: () => number = Date.now): AskFollowThrough => {
+export const createAskFollowThrough = (now: () => number): AskFollowThrough => {
   const answeredAt = new Map<string, number>()
   const followed = new Set<string>()
   return {
@@ -39,6 +39,6 @@ export const createAskFollowThrough = (now: () => number = Date.now): AskFollowT
   }
 }
 
-/** The renderer's one instance: every surface that answers notes here,
+/** The renderer's one instance, on the wall clock: every surface that answers notes here,
  *  every surface that shows an ask follows from here. */
-export const askFollowThrough: AskFollowThrough = createAskFollowThrough()
+export const askFollowThrough: AskFollowThrough = createAskFollowThrough(Date.now)
