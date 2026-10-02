@@ -230,7 +230,7 @@ export const materializeProgramAdapters = async (options: {
 export const assertEmbeddedProgramAdapterSources = () => {
   if (
     !pi.source.includes("TEND_PI_PROGRAM_ADAPTER_V1") ||
-    !pi.source.includes("export default createTendPiExtension()")
+    !pi.source.includes("export default createTendPiExtension({")
   ) {
     throw new Error("The embedded Pi program adapter source is unavailable.")
   }

@@ -110,16 +110,20 @@ export interface TendPiWire {
   watch(changed: () => void): () => void
 }
 
+/** The shape of the daemon's `Timers` seam. This file is copied alone into
+ *  the Pi host and imports nothing from the repository, so it spells it. */
+export type PiExtensionTimers = {
+  setTimeout(run: () => void, delayMs: number): unknown
+  clearTimeout(handle: unknown): void
+}
+
 export interface CreateTendPiExtensionOptions {
-  readonly environment?: Readonly<Record<string, string | undefined>>
+  readonly environment: Readonly<Record<string, string | undefined>>
   readonly connect?: (credential: TendCredential) => TendPiWire
   /** The `tend` command to wrap; default: the launcher beside this file. */
   readonly tendExecutable?: string
-  readonly timers?: {
-    setTimeout(run: () => void, delayMs: number): unknown
-    clearTimeout(handle: unknown): void
-  }
-  readonly now?: () => number
+  readonly timers: PiExtensionTimers
+  readonly now: () => number
 }
 
 class TendPiAdapterError extends Error {
@@ -390,7 +394,7 @@ const runTend = (
     )
   })
 
-const waitForReplay = (
+const waitForReplayOn = (timers: PiExtensionTimers) => (
   delayMs: number,
   signal: AbortSignal | undefined,
 ): Promise<void> =>
@@ -399,13 +403,13 @@ const waitForReplay = (
       reject(unavailable())
       return
     }
-    const timer = setTimeout(done, delayMs)
+    const timer = timers.setTimeout(done, delayMs)
     function done(): void {
       signal?.removeEventListener("abort", aborted)
       resolve()
     }
     function aborted(): void {
-      clearTimeout(timer)
+      timers.clearTimeout(timer)
       reject(unavailable())
     }
     signal?.addEventListener("abort", aborted, { once: true })
@@ -420,12 +424,12 @@ export const replayActionInvocation = async <T>(
   attempt: () => Promise<T>,
   options: {
     retryable?(error: unknown): boolean
-    wait?(delayMs: number, signal: AbortSignal | undefined): Promise<void>
-  } = {},
+    wait(delayMs: number, signal: AbortSignal | undefined): Promise<void>
+  },
 ): Promise<T> => {
   const retryable =
     options.retryable ?? ((error: unknown) => error instanceof TendPiReplayableUnavailable)
-  const wait = options.wait ?? waitForReplay
+  const wait = options.wait
   let delayMs = ACTION_REPLAY_DELAY_MS
   for (;;) {
     try {
@@ -440,6 +444,7 @@ export const replayActionInvocation = async <T>(
 
 const createDefaultWire = (
   credential: TendCredential,
+  timers: PiExtensionTimers,
   tendExecutable: string = defaultTendExecutable(),
 ): TendPiWire => ({
   /* The catalogue and every call go through the CLI — the wrapper is the
@@ -458,11 +463,12 @@ const createDefaultWire = (
     ] as const
     return replayActionInvocation(name, signal, () =>
       runTend(tendExecutable, credential, name, args, signal),
+      { wait: waitForReplayOn(timers) },
     )
   },
   watch: (changed) => {
     let stopped = false
-    let retry: ReturnType<typeof setTimeout> | undefined
+    let retry: unknown
     let request: ReturnType<typeof httpRequest> | undefined
     let reconnectDelay = RECONNECT_DELAY_MS
 
@@ -470,7 +476,7 @@ const createDefaultWire = (
       if (stopped || retry !== undefined) return
       const delay = reconnectDelay
       reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY_MS)
-      retry = setTimeout(() => {
+      retry = timers.setTimeout(() => {
         retry = undefined
         open()
       }, delay)
@@ -541,27 +547,20 @@ const createDefaultWire = (
     open()
     return () => {
       stopped = true
-      if (retry !== undefined) clearTimeout(retry)
+      if (retry !== undefined) timers.clearTimeout(retry)
       request?.destroy()
     }
   },
 })
 
 export const createTendPiExtension = (
-  options: CreateTendPiExtensionOptions = {},
+  options: CreateTendPiExtensionOptions,
 ) => {
-  const environment = options.environment ?? process.env
+  const { environment, timers, now } = options
   const connect =
     options.connect ??
     ((credential: TendCredential) =>
-      createDefaultWire(credential, options.tendExecutable))
-  const timers = options.timers ?? {
-    setTimeout: (run: () => void, delayMs: number) =>
-      setTimeout(run, delayMs),
-    clearTimeout: (handle: unknown) =>
-      clearTimeout(handle as ReturnType<typeof setTimeout>),
-  }
-  const now = options.now ?? Date.now
+      createDefaultWire(credential, timers, options.tendExecutable))
 
   return (pi: PiExtensionApi): void => {
     let responseStartedAt: number | null = null
@@ -845,4 +844,11 @@ export const createTendPiExtension = (
   }
 }
 
-export default createTendPiExtension()
+export default createTendPiExtension({
+  environment: process.env,
+  timers: {
+    setTimeout: (run, delayMs) => setTimeout(run, delayMs),
+    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  },
+  now: () => Date.now(),
+})

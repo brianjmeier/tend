@@ -6,6 +6,7 @@ import { resolve } from "node:path"
 
 import { LAST_REPLY_STATUS_KEY as PROTOCOL_LAST_REPLY_STATUS_KEY } from "../../../../packages/protocol/src/provider-output-rate"
 import { REFUSAL_SENTENCE_MAX_CHARS as PROTOCOL_REFUSAL_SENTENCE_MAX_CHARS } from "../../../../packages/protocol/src/refusal-sentence"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { STILL_RUNNING_OPENING as CLI_STILL_RUNNING_OPENING } from "../../../cli/src/cli"
 import {
   createTendPiExtension,
@@ -184,6 +185,7 @@ const withDefaultWireTool = async (
   const handlers: PiHandlers = {}
   const registrations: PiToolDefinition[] = []
   createTendPiExtension({
+    timers: testClock().timers, now: () => 0,
     environment: {
       TEND_SOCKET: socketPath,
       TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -220,11 +222,29 @@ const withDefaultWireTool = async (
   }
 }
 
+/** The test's clock, plus the delay of the next timer the adapter arms on it. */
+const replayClock = () => {
+  const clock = testClock()
+  const armed: Array<ReturnType<typeof Promise.withResolvers<number>>> = [Promise.withResolvers<number>()]
+  return {
+    clock: { ...clock, timers: {
+      setTimeout: (run: () => void, delayMs: number) => {
+        armed[armed.length - 1]!.resolve(delayMs)
+        armed.push(Promise.withResolvers<number>())
+        return clock.timers.setTimeout(run, delayMs)
+      },
+      clearTimeout: (handle: unknown) => clock.timers.clearTimeout(handle),
+    } },
+    nextArmed: (): Promise<number> => armed.at(-1)!.promise,
+  }
+}
+
 describe("the shipped Pi program adapter", () => {
   test("registers /reload as an in-place Pi resource reload", async () => {
     const handlers: PiHandlers = {}
     const commands: PiCommandRegistration[] = []
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -290,6 +310,7 @@ describe("the shipped Pi program adapter", () => {
     const registrations: PiToolDefinition[] = []
     const active = [["read", "bash"]]
     const extension = createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: token,
@@ -355,6 +376,7 @@ describe("the shipped Pi program adapter", () => {
     const image = { board: "plan", revision: 3, ...await boardToImage({ revision: 3, shapes: [] }) }
     let reply: unknown = image
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "0123456789abcdef0123456789abcdef" },
       connect: () => ({
         listTools: async () => ({ tools: [{ name: "board.read", description: "Read a board", input: { type: "object" } }] }),
@@ -418,6 +440,7 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -494,7 +517,7 @@ describe("the shipped Pi program adapter", () => {
      working: the fake answers `tools`, says "still running" to the first
      `call` of an action and to every `call` of a read, and answers the
      action's replay. */
-  const withStillRunningTend = async (run: (tool: PiToolDefinition) => Promise<void>) => {
+  const withStillRunningTend = async (run: (tool: PiToolDefinition, replay: ReturnType<typeof replayClock>) => Promise<void>) => {
     const directory = await mkdtemp("/tmp/tend-pi-still-running-")
     const executable = join(directory, "tend")
     const asked = join(directory, "asked")
@@ -516,14 +539,16 @@ describe("the shipped Pi program adapter", () => {
     await chmod(executable, 0o755)
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
+    const replay = replayClock()
     createTendPiExtension({
+      timers: replay.clock.timers, now: replay.clock.now,
       environment: { TEND_SOCKET: join(directory, "tend.sock"), TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210" },
       tendExecutable: executable,
     })(fakePi(handlers, registrations, [["read"]]))
     try {
       await handlers.session_start?.()
       expect(registrations).toHaveLength(1)
-      await run(registrations[0]!)
+      await run(registrations[0]!, replay)
     } finally {
       await handlers.session_shutdown?.()
       await rm(directory, { recursive: true, force: true })
@@ -531,8 +556,12 @@ describe("the shipped Pi program adapter", () => {
   }
 
   test("an action the daemon is still working on replays under its invocation id until the answer arrives (CS-11)", async () => {
-    await withStillRunningTend(async (tool) => {
-      const result = await tool.execute("pi-lock-1", { command: "actions.workers.lock", input: {} }, undefined)
+    await withStillRunningTend(async (tool, replay) => {
+      const replayArmed = replay.nextArmed()
+      const executing = tool.execute("pi-lock-1", { command: "actions.workers.lock", input: {} }, undefined)
+      expect(await replayArmed).toBe(250)
+      await replay.clock.advance(250)
+      const result = await executing
       expect(result.details).toEqual({ activated: ["perf-gate"], running: ["perf-gate"] })
     })
     expect(STILL_RUNNING_OPENING).toBe(CLI_STILL_RUNNING_OPENING)
@@ -582,6 +611,7 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: { TEND_SOCKET: join(directory, "tend.sock"), TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210" },
       tendExecutable: executable,
     })(fakePi(handlers, registrations, [["read"]]))
@@ -692,6 +722,7 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -762,7 +793,9 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
     const active = [["read"]]
+    const clock = testClock()
     createTendPiExtension({
+      timers: clock.timers, now: clock.now,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -828,6 +861,7 @@ describe("the shipped Pi program adapter", () => {
     const registrations: PiToolDefinition[] = []
     const active = [["read"]]
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -882,6 +916,7 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -945,7 +980,9 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
     const active = [["read"]]
+    const clock = testClock()
     createTendPiExtension({
+      timers: clock.timers, now: clock.now,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -972,7 +1009,8 @@ describe("the shipped Pi program adapter", () => {
       "sessions.kill",
       "actions.workers.work",
     ])
-    while (listCalls < 3) await Bun.sleep(10)
+    expect(await clock.next()).toBe(true)
+    await flush()
     expect(listCalls).toBe(3)
     await flush()
     expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
@@ -1017,6 +1055,7 @@ describe("the shipped Pi program adapter", () => {
     const registrations: PiToolDefinition[] = []
     const active = [["read"]]
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -1089,6 +1128,7 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const active = [["read", "bash"]]
     createTendPiExtension({
+      now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -1184,6 +1224,7 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const active = [["read"]]
     createTendPiExtension({
+      now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -1231,6 +1272,7 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -1288,6 +1330,7 @@ describe("the shipped Pi program adapter", () => {
     const registrations: PiToolDefinition[] = []
     const active = [["read"]]
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -1327,6 +1370,7 @@ describe("the shipped Pi program adapter", () => {
     }
     const handlers: PiHandlers = {}
     createTendPiExtension({
+      now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -1395,6 +1439,7 @@ describe("the shipped Pi program adapter", () => {
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
@@ -1422,6 +1467,7 @@ describe("the shipped Pi program adapter", () => {
     const secret = "not-a-valid-secret"
     const handlers: PiHandlers = {}
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: "relative.sock",
         TEND_SESSION_TOKEN: secret,
@@ -1451,6 +1497,7 @@ describe("the Pi adapter's clock on the provider", () => {
     let clock = 0
     const reports: Array<{ key: string; text: string | undefined }> = []
     createTendPiExtension({
+      timers: testClock().timers,
       environment: {},
       now: () => clock,
     })(fakePi(handlers, [], [["read"]]))

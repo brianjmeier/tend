@@ -1423,6 +1423,7 @@ describe("an action over the wire — §7's complete integration", () => {
         return match === null ? [] : [match[1]!]
       })
     createTendPiExtension({
+      timers: testClock().timers, now: () => 0,
       environment: {
         TEND_SOCKET: world.socketPath,
         TEND_SESSION_TOKEN: token,
