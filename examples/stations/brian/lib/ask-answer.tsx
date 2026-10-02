@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { askFollowThrough, cx, IconButton, Press, SecretField, sendsOnEnter, useRuntime, type ConversationAnswer, type ConversationAsk, type ConversationQuestion, type ConversationQuestionAnswer } from "tend/kit";
+import { askFollowThrough, cx, IconButton, Press, SecretField, sendsOnEnter, useRuntime, useTimers, type ConversationAnswer, type ConversationAsk, type ConversationQuestion, type ConversationQuestionAnswer } from "tend/kit";
 
 import { messageOf } from "./errors";
 import { clip } from "./text";
@@ -62,8 +62,7 @@ const MAX_REMEMBERED_ANSWERS = 256;
 const settlementKeyOf = (sessionId: string, epoch: number | undefined, requestId: string): string =>
 	`${sessionId}\u0000${epoch === undefined ? "" : String(epoch)}\u0000${requestId}`;
 const fresh = (): SettlementEntry => ({ state: "open", listeners: new Set(), answeredAt: null, forgotten: false });
-const pruneDormant = (): void => {
-	const now = Date.now();
+const pruneDormant = (now: number): void => {
 	for (const [key, held] of settlements) {
 		if (held.state === "answered" && held.listeners.size === 0 && held.answeredAt !== null && now - held.answeredAt > ANSWER_MEMORY_MS) settlements.delete(key);
 	}
@@ -78,6 +77,7 @@ export function useAskSettlementDraw(
 	draw: { readonly asks?: readonly { readonly id: string; readonly from: { readonly kind: string; readonly id?: string }; readonly answer: unknown }[] } | null,
 	sessions: readonly { readonly id: string; readonly conversation?: { readonly epoch?: number; readonly ask?: { readonly requestId: string } } }[],
 ): void {
+	const timers = useTimers();
 	useEffect(() => {
 		if (draw === null) return;
 		const byId = new Map(sessions.map((session) => [session.id, session]));
@@ -94,12 +94,12 @@ export function useAskSettlementDraw(
 			held.forgotten = !active.has(key);
 			if (held.forgotten && held.state === "answered" && held.listeners.size === 0) settlements.delete(key);
 		}
-		pruneDormant();
-	}, [draw, sessions]);
+		pruneDormant(timers.now());
+	}, [draw, sessions, timers]);
 }
 const stateOf = (key: string): Settlement => settlements.get(key)?.state ?? "open";
-const subscribe = (key: string, listener: () => void): (() => void) => {
-	pruneDormant();
+const subscribe = (key: string, listener: () => void, now: number): (() => void) => {
+	pruneDormant(now);
 	const held = settlements.get(key) ?? fresh();
 	settlements.set(key, held);
 	held.listeners.add(listener);
@@ -108,8 +108,8 @@ const subscribe = (key: string, listener: () => void): (() => void) => {
 		if (held.listeners.size === 0 && (held.state === "open" || held.forgotten)) settlements.delete(key);
 	};
 };
-const begin = (key: string): boolean => {
-	pruneDormant();
+const begin = (key: string, now: number): boolean => {
+	pruneDormant(now);
 	const held = settlements.get(key) ?? fresh();
 	if (held.state !== "open") return false;
 	settlements.set(key, held);
@@ -117,14 +117,14 @@ const begin = (key: string): boolean => {
 	for (const listener of held.listeners) listener();
 	return true;
 };
-const finish = (key: string, state: Settlement): void => {
+const finish = (key: string, state: Settlement, now: number): void => {
 	const held = settlements.get(key);
 	if (held === undefined) return;
 	held.state = state;
-	held.answeredAt = state === "answered" ? Date.now() : null;
+	held.answeredAt = state === "answered" ? now : null;
 	for (const listener of held.listeners) listener();
 	if (held.listeners.size === 0 && (state === "open" || held.forgotten)) settlements.delete(key);
-	pruneDormant();
+	pruneDormant(now);
 };
 
 export function AskAnswer({
@@ -173,7 +173,8 @@ function AskAnswerBody({
 	readonly full: boolean;
 	readonly settlementKey: string;
 }) {
-	const subscribeToSettlement = useCallback((listener: () => void) => subscribe(settlementKey, listener), [settlementKey]);
+	const timers = useTimers();
+	const subscribeToSettlement = useCallback((listener: () => void) => subscribe(settlementKey, listener, timers.now()), [settlementKey, timers]);
 	const settlement = useSyncExternalStore(subscribeToSettlement, () => stateOf(settlementKey));
 	const busy = settlement === "sending";
 	/* A successful answer stays disabled until the draw removes the ask. */
@@ -194,7 +195,7 @@ function AskAnswerBody({
 		if (href !== undefined) openExternal?.(href);
 	}, [sessionId, ask.requestId]);
 	const answer = async (response: ConversationAnswer): Promise<boolean> => {
-		if (!begin(settlementKey)) return false;
+		if (!begin(settlementKey, timers.now())) return false;
 		let accepted = false;
 		try {
 			await dispatch("answer", { sessionId, requestId: ask.requestId, answer: response });
@@ -209,7 +210,7 @@ function AskAnswerBody({
 			if (isLive.current) onRefusal(messageOf(error));
 			return false;
 		} finally {
-			finish(settlementKey, accepted ? "answered" : "open");
+			finish(settlementKey, accepted ? "answered" : "open", timers.now());
 		}
 	};
 	const shape = (): ReactNode => {
