@@ -386,8 +386,11 @@ export const projectWorkers = (
 };
 
 /** The lifecycle state one roster entry is in, read against the session it names. */
+/*  Archived once its session has left the board: the removal hook settles
+ *  the roster before the daemon commits, and in between the Worker keeps
+ *  its place under its supervisor. */
 const stateOf = (entry: RosterEntry, session: WorkerSession | undefined): WorkerState => {
-	if (entry.archived === true) return "archived";
+	if (entry.archived === true && session === undefined) return "archived";
 	if (entry.launchFailure !== undefined) return "failed";
 	if (entry.sessionId === undefined) return "pending";
 	if (entry.departed === true || session === undefined) return "departed";

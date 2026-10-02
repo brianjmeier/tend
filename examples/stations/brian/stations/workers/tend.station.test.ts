@@ -1090,6 +1090,7 @@ test("a proposal goes when its Worker no longer stands for the act — from the 
   await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [{ id: "t-1", kind: "archive", workerId: "shr", reason: "Answered." }] } })
   expect((await tidyPass(f, requests)).draw.tidy?.map((row) => row.id)).toEqual(["t-1"])
   await f.roster.mutate((entries) => ({ entries: entries.map((entry) => (entry.slot === "shr" ? { ...entry, archived: true } : entry)), result: undefined }))
+  await f.kit.sessions.archive(f.shared.id)
   expect((await tidyPass(f, requests)).draw.tidy).toEqual([])
   const feed = await readDayWorkerFeed(dayWorkerFeedRoot(process.env, work().state.namespace("workers")))
   expect(feed.workers.find((worker) => worker.slot === "shr")?.tidy).toBeUndefined()
