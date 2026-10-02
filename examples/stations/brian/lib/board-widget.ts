@@ -37,13 +37,16 @@ export const WIDGET_ORIGIN = { x: 0, y: 0 } as const;
 /** The longest an unchanged card goes undrawn: its freshness is never older than this. */
 export const FRESHNESS_MS = 5 * 60_000;
 
+/** The longest a refused draw waits before it is tried again, when the reading itself would stand longer. */
+export const REDRAW_AFTER_REFUSAL_MS = 10 * 60_000;
+
 const WIDGETS_AT_ONCE = 4;
 const REASON_CHARS = 160;
 
 /** What a card shows apart from its moment: a reading's body, or why the read failed. */
 type Face = { isLive: boolean; body: string };
 type Drawn = { face: Face; at: number };
-type Held = { stamp: string; dueAt: number; lastGoodAt: number | null; face: Face; drawn: Drawn | null };
+type Held = { stamp: string; dueAt: number; lastGoodAt: number | null; face: Face; drawn: Drawn | null; isRefused: boolean };
 type Reading = { face: Face; interval: number; lastGoodAt: number | null };
 
 const keyOf = ({ session, board, shape }: WidgetPlace) => `${session}\u0000${board}\u0000${shape}`;
@@ -90,7 +93,7 @@ const atMostAtOnce = async <T, R>(items: readonly T[], limit: number, work: (ite
 };
 
 /**
- * The runner a station drives from its loop: `tick(now, widgets)` with the widgets that should stand now, a few at once. A widget is read when due — its interval ran out, or its stamp moved — and drawn when its card changed or its freshness grew `FRESHNESS_MS` old: a `set` of its own shape's `html`, else an `add` at its corner, else the board started under `boardName` with the shape in it. It never reads, moves or writes another shape. A widget the station stops naming is forgotten here; its shape stays as last drawn. A tick while the last is still running does nothing.
+ * The runner a station drives from its loop: `tick(now, widgets)` with the widgets that should stand now, a few at once. A widget is read when due — its interval ran out, or its stamp moved — and drawn when its card changed or its freshness grew `FRESHNESS_MS` old: a `set` of its own shape's `html`, else an `add` at its corner, else the board started under `boardName` with the shape in it. It never reads, moves or writes another shape. A refused draw waits until the widget is next due — its interval, at most `REDRAW_AFTER_REFUSAL_MS`, or its stamp moving — and is said once, when the refusals start. A widget the station stops naming is forgotten here; its shape stays as last drawn. A tick while the last is still running does nothing.
  */
 export const boardWidgets = (board: WidgetBoard) => {
 	const held = new Map<string, Held>();
@@ -120,6 +123,7 @@ export const boardWidgets = (board: WidgetBoard) => {
 		const key = keyOf(widget.place);
 		const standing = held.get(key);
 		const isDue = standing === undefined || standing.stamp !== widget.stamp || now >= standing.dueAt;
+		if (!isDue && standing.isRefused) return null;
 		const reading: Reading = isDue
 			? await readOnce(widget, standing?.lastGoodAt ?? null, now)
 			: { face: standing.face, interval: standing.dueAt - now, lastGoodAt: standing.lastGoodAt };
@@ -127,16 +131,16 @@ export const boardWidgets = (board: WidgetBoard) => {
 		const isDrawn = drawn !== null && isSameFace(drawn.face, reading.face) && now - drawn.at < FRESHNESS_MS;
 		const next = { stamp: widget.stamp, dueAt: now + reading.interval, lastGoodAt: reading.lastGoodAt, face: reading.face };
 		if (isDrawn) {
-			held.set(key, { ...next, drawn });
+			held.set(key, { ...next, drawn, isRefused: false });
 			return null;
 		}
 		try {
 			await draw(widget, htmlOf(widget.source, reading.face, now));
-			held.set(key, { ...next, drawn: { face: reading.face, at: now } });
+			held.set(key, { ...next, drawn: { face: reading.face, at: now }, isRefused: false });
 			return null;
 		} catch (error) {
-			held.set(key, { ...next, drawn: null });
-			return { place: widget.place, why: oneLine(messageOf(error), REASON_CHARS) };
+			held.set(key, { ...next, dueAt: now + Math.min(reading.interval, REDRAW_AFTER_REFUSAL_MS), drawn: null, isRefused: true });
+			return standing?.isRefused === true ? null : { place: widget.place, why: oneLine(messageOf(error), REASON_CHARS) };
 		}
 	};
 

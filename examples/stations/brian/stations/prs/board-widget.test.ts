@@ -171,6 +171,25 @@ describe("a board widget", () => {
 		expect(reads).toBe(2);
 	});
 
+	test("a board that refuses the widget is tried again only when the widget is next due, and the refusal is said once", async () => {
+		let attempts = 0;
+		const widgets = boardWidgets({ patch: async () => {
+			attempts += 1;
+			throw new Error("This conversation already holds 8 boards; drop one before drawing a new one.");
+		} });
+		const widget = counterWidget({ value: 1 }, { everyMs: () => 2 * MINUTE });
+
+		const first = await widgets.tick(START, [widget]);
+		const attemptsAtFirst = attempts;
+		const meanwhile = await widgets.tick(START + MINUTE, [widget]);
+		expect(attempts).toBe(attemptsAtFirst);
+		const again = await widgets.tick(START + 2 * MINUTE, [widget]);
+
+		expect(attempts).toBe(2 * attemptsAtFirst);
+		expect(first.map((failure) => failure.why)).toEqual(["This conversation already holds 8 boards; drop one before drawing a new one."]);
+		expect([...meanwhile, ...again]).toEqual([]);
+	});
+
 	test("one board refusing does not keep the other widgets from drawing", async () => {
 		const boards = memoryBoard();
 		const widgets = boardWidgets({ ...boards.board, patch: async (input) => {

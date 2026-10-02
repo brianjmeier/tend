@@ -292,7 +292,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   failed read says `unavailable`, the reason and the last good time, never
   the old counts. The widgets refresh a few at once, after the store's tick
   and without holding up the page's draw. A card is drawn only when it
-  changed or its `updated` time is five minutes old. The widget lands at the
+  changed or its `updated` time is five minutes old. A board that refuses
+  the widget is tried again only when the widget is next due (at most ten
+  minutes on), and the refusal is logged once, when it starts. The widget lands at the
   board's top-left once and is only ever rewritten in place after (`set` of
   its `html`, an `add` or a new board only when that is refused), so a moved
   widget stays moved; one a hand removed comes back when it is next drawn
