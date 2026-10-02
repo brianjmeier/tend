@@ -254,6 +254,27 @@ describe("buildStationBundle", () => {
     expect(config.actions?.boardPlace?.run).toBe(boardActions.boardPlace.run)
   })
 
+  test("a station's presenter code reads the notice bounds from tend/kit in its controller too", async () => {
+    const options = await writeStation(`
+      import { defineStation, local, type Terminal } from "tend"
+      import { NOTICE_HEADLINE_MAX, NOTICES_MAX } from "tend/kit"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "sample",
+        title: \`\${NOTICES_MAX}/\${NOTICE_HEADLINE_MAX}\`,
+        machine: local({ terminal }),
+      })
+    `)
+    const config = (await buildStationBundle({ ...options, runtime })).config
+    expect(config.title).toBe("50/120")
+  })
+
   test("a station's code importing a view piece from tend/kit fails the build, naming it", async () => {
     const options = await writeStation(`
       import { Chip } from "tend/kit"
