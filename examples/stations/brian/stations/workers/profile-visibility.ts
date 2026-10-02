@@ -55,7 +55,7 @@ export function presentProfileWorkers(
 		return [{ ...row, sessionId: row.sessionId }];
 	});
 	return {
-		...presentWorkers({ draw, sessions }),
+		...presentWorkers({ draw, sessions, now: props.now }),
 		subtitle: `Work${draw?.machine === undefined ? "" : ` · ${draw.machine === "local" ? "Local" : draw.machine}`} · ${countWord(sessions.length, "worker")}`,
 		navigation: {
 			label: "Workers",

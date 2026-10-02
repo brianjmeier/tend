@@ -21,6 +21,9 @@ export type LifeState =
 export type StationPresenter<Draw = unknown> = (props: {
   readonly draw: Draw
   readonly sessions: readonly TendBoardSession[]
+  /** The stamp an age in the presentation is read against, in epoch
+   *  milliseconds; it moves once a minute. */
+  readonly now: number
 }) => StationPresentation
 
 export type StationNavigationRow = {

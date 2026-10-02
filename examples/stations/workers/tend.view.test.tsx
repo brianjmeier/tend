@@ -145,7 +145,7 @@ describe("the Workers intake", () => {
   test("Delegate… from a shape opens the intake on the box's words and dispatches goal and link exactly", async () => {
     const { calls, dispatch } = recorder()
     let consumed = 0
-    const boardIntake = present({ draw: null, sessions: [] }).boardIntake!
+    const boardIntake = present({ draw: null, sessions: [], now: 0 }).boardIntake!
     const prefill = boardIntake({ session: link.session, board: link.board, shape: { id: link.shape, kind: "rect", x: 0, y: 0, w: 120, h: 80, text: "  Deliver the diff  " } }) as NonNullable<IntakeRequest["prefill"]>
     expect(prefill).toEqual({ prompt: "Deliver the diff", link })
     expect(boardIntake({ session: link.session, board: link.board, shape: { id: "empty", kind: "rect", x: 0, y: 0, w: 120, h: 80, text: "  " } })).toEqual({ link: { ...link, shape: "empty" } })

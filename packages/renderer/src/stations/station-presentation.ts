@@ -3,12 +3,13 @@ import type { TendBoardStation, TendClientPort } from "../../../protocol/src/cli
 import type { StationPresenter } from "../../../protocol/src/presentation"
 import { loadView } from "./RegionView"
 import { validPresentation } from "./presentation-validation"
+import { useNow } from "../shell/clock"
 
 /** A presentation failure cannot take down the station's view or session list. */
-export const presentStation = (station: TendBoardStation, present?: StationPresenter): TendBoardStation => {
+export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
   if (present === undefined) return station
   try {
-    const presentation = present({ draw: station.draw, sessions: station.sessions })
+    const presentation = present({ draw: station.draw, sessions: station.sessions, now })
     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
     return { ...station, presentation }
   } catch (error) {
@@ -33,5 +34,6 @@ export function usePresentedStations(stations: readonly TendBoardStation[] = EMP
     }
     return () => { disposed = true }
   }, [key, fetch])
-  return useMemo(() => stations.map((station) => presentStation(station, station.view === null ? undefined : presenters.get(station.view.href))), [stations, presenters])
+  const now = useNow()
+  return useMemo(() => stations.map((station) => presentStation(station, now, station.view === null ? undefined : presenters.get(station.view.href))), [stations, presenters, now])
 }

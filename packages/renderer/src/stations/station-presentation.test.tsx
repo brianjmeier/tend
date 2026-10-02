@@ -17,15 +17,15 @@ const rows = (station: TendBoardStation) => sidebarSections({ stations: [station
 test("workflow-shaped draws stay opaque until an author explicitly presents them", () => {
   const value = station({ draw: { yourCall: [{ pr: 123, title: "Review" }], reviewing: [], fixing: [], yours: [] } })
   expect(rows(value).map((row) => row.name)).toEqual(["A session"])
-  const presented = presentStation(value, presentPullRequests)
+  const presented = presentStation(value, 0, presentPullRequests)
   expect(presented.draw).toBe(value.draw)
   expect(rows(presented).map((row) => [row.name, row.tab])).toEqual([["#123 Review", "d:arbitrary/123"]])
 })
 
 test("missing and throwing presenters retain generic sessions", () => {
   const value = station()
-  expect(presentStation(value)).toBe(value)
-  expect(presentStation(value, () => { throw new Error("authored failure") })).toBe(value)
+  expect(presentStation(value, 0)).toBe(value)
+  expect(presentStation(value, 0, () => { throw new Error("authored failure") })).toBe(value)
   expect(rows(value)).toHaveLength(1)
 })
 
@@ -92,14 +92,14 @@ test.each([
 ])("malformed authored presentation falls back without breaking navigation: %j", (answer) => {
   const value = station()
   const present = (() => answer) as unknown as import("../../../protocol/src/presentation").StationPresenter
-  const result = presentStation(value, present)
+  const result = presentStation(value, 0, present)
   expect(result).toBe(value)
   expect(rows(result).map((row) => row.name)).toEqual(["A session"])
 })
 
 test("a nonempty configuration key remains an opaque presentation fact", () => {
   const value = station()
-  const presented = presentStation(value, () => ({ configurationKey: "opaque-key" }))
+  const presented = presentStation(value, 0, () => ({ configurationKey: "opaque-key" }))
   expect(presented.presentation?.configurationKey).toBe("opaque-key")
   expect(presented.sessions).toBe(value.sessions)
 })
@@ -107,14 +107,14 @@ test("a nonempty configuration key remains an opaque presentation fact", () => {
 test("an authored icon stands over the declared one while the presentation says it", () => {
   const value = station({ icon: "clock" })
   expect(stationIcon(value)).toBe("clock")
-  expect(stationIcon(presentStation(value, () => ({ icon: "sun" })))).toBe("sun")
-  expect(sidebarSections({ stations: [presentStation(value, () => ({ icon: "moon" }))], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.icon).toBe("moon")
+  expect(stationIcon(presentStation(value, 0, () => ({ icon: "sun" })))).toBe("sun")
+  expect(sidebarSections({ stations: [presentStation(value, 0, () => ({ icon: "moon" }))], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.icon).toBe("moon")
 })
 
 test("a menu entry may ask the view to open something by an opaque key, grouped by the author", () => {
   const value = station()
   const menu = [{ id: "a", label: "Settings", opens: "anything-at-all", group: "reads" }, { id: "b", label: "Run", action: "run", group: "acts" }]
-  expect(presentStation(value, () => ({ menu })).presentation?.menu).toEqual(menu)
+  expect(presentStation(value, 0, () => ({ menu })).presentation?.menu).toEqual(menu)
 })
 
 test("a menu entry, action or opening, may stand disabled with a one-line reason", () => {
@@ -123,7 +123,7 @@ test("a menu entry, action or opening, may stand disabled with a one-line reason
     { id: "a", label: "Wrap up now", action: "wrap", disabled: { reason: "Nothing to wrap up yet" } },
     { id: "b", label: "Settings", opens: "settings", disabled: { reason: "x".repeat(120) } },
   ]
-  expect(presentStation(value, () => ({ menu })).presentation?.menu).toEqual(menu)
+  expect(presentStation(value, 0, () => ({ menu })).presentation?.menu).toEqual(menu)
 })
 
 test("a count and bounded notices stand as the author gave them", () => {
@@ -132,16 +132,16 @@ test("a count and bounded notices stand as the author gave them", () => {
     { id: "held:THE-1", headline: "A worker is blocked on you", severity: "needs", opens: { sessionId: "s1" } },
     ...Array.from({ length: 49 }, (_, index) => ({ id: `n${index}`, headline: "x".repeat(120), severity: "info" })),
   ]
-  const presented = presentStation(value, () => ({ count: 0, notices }) as never).presentation
+  const presented = presentStation(value, 0, () => ({ count: 0, notices }) as never).presentation
   expect(presented?.count).toBe(0)
   expect(presented?.notices).toEqual(notices as never)
 })
 
 test("navigation accepts an optional literal subtitle", () => {
   const value = station()
-  const absent = presentStation(value, () => ({ navigation: { label: "Items", rows: [{ id: "a", title: "A", target: { session: "s1" } }] } }))
+  const absent = presentStation(value, 0, () => ({ navigation: { label: "Items", rows: [{ id: "a", title: "A", target: { session: "s1" } }] } }))
   expect(absent.presentation?.navigation?.rows[0]?.subtitle).toBeUndefined()
-  const literal = presentStation(value, () => ({ navigation: { label: "Items", rows: [{ id: "a", title: "A", subtitle: "Authored detail", target: { session: "s1" } }] } }))
+  const literal = presentStation(value, 0, () => ({ navigation: { label: "Items", rows: [{ id: "a", title: "A", subtitle: "Authored detail", target: { session: "s1" } }] } }))
   expect(literal.presentation?.navigation?.rows[0]?.subtitle).toBe("Authored detail")
 })
 

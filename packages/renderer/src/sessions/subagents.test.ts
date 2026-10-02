@@ -39,7 +39,7 @@ const roster = {
 describe("a session's background workers off the roster", () => {
   test("carries the verified child's subtitle separately from its hand", () => {
     const child = { ...session("c1", "literal name", "running", "agent hand"), subtitle: "Authored objective" }
-    const rows = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", new Map([["c1", child]]), NOW)
+    const rows = childrenOf(presentWorkers({ draw: roster, sessions: [], now: NOW }), "p", new Map([["c1", child]]), NOW)
     expect(rows[0]).toMatchObject({ subtitle: "Authored objective", hand: "agent hand" })
   })
   test("children are the roster's workers whose supervisor is the session, in the drawn state words", () => {
@@ -47,7 +47,7 @@ describe("a session's background workers off the roster", () => {
       ["c1", session("c1", "worker:s-rank · rank the boxes", "running", "ranking by project now")],
       ["c2", session("c2", "deadline worker", "waiting")],
     ])
-    const rows = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", sessions, NOW)
+    const rows = childrenOf(presentWorkers({ draw: roster, sessions: [], now: NOW }), "p", sessions, NOW)
     expect(rows.map((row) => [row.name, row.state, row.word, row.age, row.hand ?? null, row.returned ?? null])).toEqual([
       ["worker:s-rank · rank the boxes", "working", "working", "14m", "ranking by project now", null],
       ["deadline worker", "needs", "needs you", "41m", null, null],
@@ -62,7 +62,7 @@ describe("a session's background workers off the roster", () => {
         { slot: "s-spike", sessionId: "c3", supervisor: "p", goal: "the SIGTERM spike", state: "returned", createdAt: "2026-09-03T08:00:00Z", outcome: { at: "2026-09-03T09:00:00Z", summary: "went green" } },
       ],
     }
-    const rows = childrenOf(presentWorkers({ draw: left, sessions: [] }), "p", new Map(), NOW)
+    const rows = childrenOf(presentWorkers({ draw: left, sessions: [], now: NOW }), "p", new Map(), NOW)
     expect(rows.map((row) => [row.name, row.state, row.word, row.sessionId])).toEqual([
       ["first reviewer", "gone", "gone", "c9"],
       ["the SIGTERM spike", "returned", "returned", "c3"],
@@ -87,7 +87,7 @@ describe("a session's background workers off the roster", () => {
         },
       ],
     ])
-    const rows = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", sessions, NOW)
+    const rows = childrenOf(presentWorkers({ draw: roster, sessions: [], now: NOW }), "p", sessions, NOW)
     expect(rows.map((row) => [row.effort ?? null, row.question ?? null])).toEqual([
       [null, null],
       ["xhigh", "two scopes for THE-4335 — which one?"],
@@ -111,12 +111,12 @@ describe("a session's background workers off the roster", () => {
 describe("where a delegation happened", () => {
 
   test("children come off the roster in its order — the deck draws them whole (ledger 56 c → 304)", () => {
-    const children = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", new Map(), NOW)
+    const children = childrenOf(presentWorkers({ draw: roster, sessions: [], now: NOW }), "p", new Map(), NOW)
     expect(children.map((child) => child.slot)).toEqual(["s-rank", "s-deadline", "s-spike"])
   })
 
   test("the roster names every child's parent and whether it is still at work", () => {
-    expect([...relatedChildrenOf(presentWorkers({ draw: roster, sessions: [] }))]).toEqual([
+    expect([...relatedChildrenOf(presentWorkers({ draw: roster, sessions: [], now: NOW }))]).toEqual([
       ["c1", { parent: "p", live: true }],
       ["c2", { parent: "p", live: true }],
       ["c3", { parent: "p", live: false }],
@@ -128,7 +128,7 @@ describe("where a delegation happened", () => {
 
 test("wire parentId takes precedence over an outdated authored relationship", () => {
   const child = { ...session("c1", "Child", "running"), parentId: "new-parent" }
-  const presentation = presentWorkers({ draw: roster, sessions: [child] })
+  const presentation = presentWorkers({ draw: roster, sessions: [child], now: NOW })
   const sessions = new Map([[child.id, child]])
   expect(childrenOf(presentation, "p", sessions, NOW).some((row) => row.sessionId === child.id)).toBe(false)
   expect(childrenOf(presentation, "new-parent", sessions, NOW).map((row) => row.sessionId)).toEqual([child.id])
@@ -137,7 +137,7 @@ test("wire parentId takes precedence over an outdated authored relationship", ()
 test("a dead wire-only child is resting while an authored returned child keeps its declared state", () => {
   const wireChild = { ...session("wire", "Wire child", "idle"), parentId: "p", alive: false }
   const authoredChild = { ...session("c3", "Authored child", "idle"), parentId: "p", alive: false }
-  const presentation = presentWorkers({ draw: roster, sessions: [authoredChild] })
+  const presentation = presentWorkers({ draw: roster, sessions: [authoredChild], now: NOW })
   const rows = childrenOf(presentation, "p", new Map([
     [wireChild.id, wireChild],
     [authoredChild.id, authoredChild],

@@ -617,7 +617,7 @@ describe("the Workers page", () => {
 
 describe("the presentation", () => {
   test("titles each Worker's desk with the Worker's own name and targets that desk, so a desk tab never prints the session id and the sidebar lands on the desk", () => {
-    const presented = present({ draw: draw(), sessions: [fix, bare] })
+    const presented = present({ draw: draw(), sessions: [fix, bare], now: 0 })
     expect(presented.navigation?.label).toBe("Workers")
     const rows = presented.navigation?.rows ?? []
     expect(rows.map((row) => [row.id, row.title, row.target])).toEqual([
@@ -1651,8 +1651,8 @@ describe("the grouping the sidebar follows", () => {
 
 describe("what the sidebar is told", () => {
   test("only a foldered page publishes groups, and they carry sessions in the folder's order", () => {
-    expect(present({ draw: draw({ folders }), sessions: [] }).grouping).toBeUndefined()
-    const grouped = present({ draw: draw({ folders: { ...folders, grouping: "folder" } }), sessions: [] }).grouping
+    expect(present({ draw: draw({ folders }), sessions: [], now: 0 }).grouping).toBeUndefined()
+    const grouped = present({ draw: draw({ folders: { ...folders, grouping: "folder" } }), sessions: [], now: 0 }).grouping
     expect(grouped).toEqual([
       { id: "f-deep", label: "Deep links", sessions: [fix.id] },
       { id: "f-empty", label: "Notifications", sessions: [] },

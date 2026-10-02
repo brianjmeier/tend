@@ -1,8 +1,9 @@
 # Authored application presentation
 
 A station's `tend.view.tsx` may export a pure `present` function typed as
-`StationPresenter` from `tend/kit`. It receives `{ draw, sessions }` and returns
-`StationPresentation`. The renderer calls it again when those facts change.
+`StationPresenter` from `tend/kit`. It receives `{ draw, sessions, now }` and returns
+`StationPresentation`. `now` is the shell's minute stamp (epoch ms) for any age it
+prints. The renderer calls it again when those facts change.
 It never reads workflow fields inside `draw` itself.
 
 Optional fields:

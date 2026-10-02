@@ -1248,11 +1248,11 @@ describe("present", () => {
   test("hands the shell child rows only for a child whose recorded session AND caller are both here; nothing without a draw", () => {
     const board = aBoard()
     const draw = aDraw({ children: [...board.children, aClaim("e", { originSessionId: board.resting.id, sessionId: "sess-away-5555" })] })
-    const presentation = present({ draw, sessions: boardSessions(board.sessions) })
+    const presentation = present({ draw, sessions: boardSessions(board.sessions), now: 0 })
     expect(presentation.relatedSessions).toEqual([
       { id: board.child.id, parent: board.worker.id, sessionId: board.child.id, title: "Chunk a", state: "settled", live: true, at: board.child.createdAt },
     ])
-    expect(present({ draw: null, sessions: boardSessions(board.sessions) })).toEqual({})
-    expect(present({ draw: aDraw(), sessions: boardSessions(board.sessions) })).toEqual({})
+    expect(present({ draw: null, sessions: boardSessions(board.sessions), now: 0 })).toEqual({})
+    expect(present({ draw: aDraw(), sessions: boardSessions(board.sessions), now: 0 })).toEqual({})
   })
 })

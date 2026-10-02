@@ -132,8 +132,8 @@ describe("what the shell reads", () => {
   })
 
   test("a draw that is not the Backlog's presents nothing", () => {
-    expect(presentBacklog({ draw: { rows: "no" }, sessions: [] })).toEqual({})
-    expect(presentBacklog({ draw, sessions: [] }).navigation?.label).toBe("Backlog")
+    expect(presentBacklog({ draw: { rows: "no" }, sessions: [], now: 0 })).toEqual({})
+    expect(presentBacklog({ draw, sessions: [], now: 0 }).navigation?.label).toBe("Backlog")
   })
 })
 

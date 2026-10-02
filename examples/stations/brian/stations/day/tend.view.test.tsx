@@ -355,7 +355,7 @@ describe("the header", () => {
 
   test("the shell reads the crumb, the sun and Day's entries in its one ⋯; Day draws no ⋯ of its own (q41)", () => {
     expect(present).toBe(presentDay)
-    const presented = present({ draw, sessions: [] })
+    const presented = present({ draw, sessions: [], now: 0 })
     expect(presented.subtitle).toBe("Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers")
     expect(presented.icon).toBe("sun")
     expect(presented.menu?.map((entry) => entry.label)).toEqual(["Wrap up now", "Settings"])
@@ -1788,7 +1788,7 @@ describe("Back-burner and Bring back (A8)", () => {
     const rows = footRows(view)
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Speed up the board decoder"), expect.stringContaining("Review #3268")])
     expect(rows[0]!.querySelector('[data-state="needs"]')).not.toBeNull()
-    expect(presentDay({ draw: asks, sessions: [] }).count).toBe(2)
+    expect(presentDay({ draw: asks, sessions: [], now: 0 }).count).toBe(2)
   })
 })
 
@@ -1982,7 +1982,7 @@ describe("Day's assistant (Q1, Q4)", () => {
   }
 
   test("DAY-09: Talk to Day is the station's ⋯ entry alone — no second press in the header, no Plan with Day; it opens the assistant beside, its composer holding the planning words Day offers", async () => {
-    expect(present({ draw: { ...draw, assistant }, sessions: [] }).menu?.map((entry) => entry.label)).toEqual(["Talk to Day", "Wrap up now", "Settings"])
+    expect(present({ draw: { ...draw, assistant }, sessions: [], now: 0 }).menu?.map((entry) => entry.label)).toEqual(["Talk to Day", "Wrap up now", "Settings"])
     const calls: { id: string; how: string; compose?: string }[] = []
     const staged = { ...stage, openSession: (id: string, how: string, options?: { compose: string }) => { calls.push({ id, how, ...(options === undefined ? {} : { compose: options.compose }) }) } } as RegionStage
     const { slot, dispatched, openThroughMenu } = mount({ ...draw, assistant }, "", staged)
@@ -2014,7 +2014,7 @@ describe("Day's assistant (Q1, Q4)", () => {
   })
 
   test("a Day without an assistant offers no Talk to Day", () => {
-    expect(present({ draw, sessions: [] }).menu?.map((entry) => entry.label)).not.toContain("Talk to Day")
+    expect(present({ draw, sessions: [], now: 0 }).menu?.map((entry) => entry.label)).not.toContain("Talk to Day")
   })
 
   test("a refused opening says why on the page", async () => {
@@ -2112,8 +2112,8 @@ describe("Night (slice 8)", () => {
   test("an empty list draws no plate, and the shell wears the moon and Night's subtitle only while it is on", () => {
     const { view } = mount({ ...draw, night: { ...tonight, rows: [] } })
     expect(view.container.querySelector("[data-tonight]")).toBeNull()
-    expect(present({ draw: { ...draw, night: tonight }, sessions: [] })).toMatchObject({ icon: "sun" })
-    expect(present({ draw: { ...draw, night: on }, sessions: [] })).toMatchObject({ icon: "moon", subtitle: "Night until 07:00 · 1 running" })
-    expect(present({ draw, sessions: [] })).toMatchObject({ icon: "sun" })
+    expect(present({ draw: { ...draw, night: tonight }, sessions: [], now: 0 })).toMatchObject({ icon: "sun" })
+    expect(present({ draw: { ...draw, night: on }, sessions: [], now: 0 })).toMatchObject({ icon: "moon", subtitle: "Night until 07:00 · 1 running" })
+    expect(present({ draw, sessions: [], now: 0 })).toMatchObject({ icon: "sun" })
   })
 })

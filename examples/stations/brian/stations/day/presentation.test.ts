@@ -96,7 +96,7 @@ describe("the header's crumb line", () => {
 
   test("a Held land in my lane counts in needs you (ruling 3)", () => {
     const held = { ...(draw.workers[0] as unknown as DrawnBlock), id: "b-land", needsYou: true }
-    expect(presentDay({ draw: { ...draw, blocks: [held] }, sessions: [] }).count).toBe(2)
+    expect(presentDay({ draw: { ...draw, blocks: [held] }, sessions: [], now: 0 }).count).toBe(2)
   })
 
   test("with nothing to say about workers the crumb stops at the sources", () => {
@@ -114,12 +114,12 @@ describe("what the shell reads", () => {
   })
 
   test("the shell reads Day's crumb as the subtitle, the sun as its icon, and Day's entries in the station's one ⋯ (q41)", () => {
-    const presented = presentDay({ draw, sessions: [] })
+    const presented = presentDay({ draw, sessions: [], now: 0 })
     expect(presented.subtitle).toBe("Mon 21 Sep · 10:12 · 5 workers")
     expect(presented.configure).toEqual({ opens: "calendars" })
     expect(presented.icon).toBe("sun")
     expect(presented.menu).toEqual(dayMenuOf(draw.wrapUp.press))
-    expect(presentDay({ draw: { rows: [] }, sessions: [] })).toEqual({})
+    expect(presentDay({ draw: { rows: [] }, sessions: [], now: 0 })).toEqual({})
   })
 
   test("Day's entries: Wrap up now acts; Calendars and Settings open in place; Re-cut and last night's report stand nowhere (q42, q43)", () => {
