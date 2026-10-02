@@ -531,6 +531,9 @@ export type ChatControllerOptions = {
   /** The reconnect ladder, the delivery retries and the draft's quiet
    *  window wait on these. */
   timers: Timers
+  /** Each sent message's invocation id, drawn once and carried by every
+   *  attempt. */
+  mintId: () => string
   /** Render-coalescing seam: production uses requestAnimationFrame; tests
    *  pass their own so a 10k-delta storm is measurably one publish. */
   schedule?: (run: () => void) => void
@@ -627,7 +630,7 @@ export const createChatController = (
   let protocolFailed = false
   let confirmed: ChatEntry[] = []
   let folded: ChatEntry[] = []
-  const outgoing = new OutgoingMessages()
+  const outgoing = new OutgoingMessages(options.mintId)
   /** Snapshot confirmations whose `item` events have not arrived yet. */
   const confirmedAhead = new Map<string, number>()
   /* A busy program is a client-side admission boundary: words remain

@@ -1,6 +1,5 @@
 import type { TendUploadedFile } from "../../../protocol/src/client"
 import { ATTACHMENT_MANIFEST_HEADER, textFingerprint } from "../../../protocol/src/conversation-pages"
-import { mintId } from "../platform/ids"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 
 /** A page may carry a long turn head-first, so the words the transcript
@@ -55,8 +54,11 @@ export class OutgoingMessages {
   private epoch = 0
   private remoteQueue: QueuedMessage[] = []
 
+  /** `mint` names each message's one invocation id. */
+  constructor(private readonly mint: () => string) {}
+
   add(key: string, text: string, recall: string | null, attachments: readonly TendUploadedFile[] = [], mode?: string, held = false): OutgoingMessage {
-    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, recall, invocationId: mintId(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
+    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, recall, invocationId: this.mint(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
     this.pending.set(key, message)
     return message
   }

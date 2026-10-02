@@ -13,7 +13,7 @@ const harness = (read: TendChatPort["transcript"], schedule: (run: () => void) =
   let emit!: (line: TendChatStreamLine) => void; let failure!: (message: string) => void; let close!: () => void; let subscribes = 0
   const port = { transcript: read, subscribe: (_id, handlers) => { emit = handlers.onLine; failure = handlers.onProtocolFailure!; close = handlers.onClosed; subscribes++; return () => {} }, draft: async () => {}, prompt: async () => {}, fork: async () => ({ cancelled: true, text: "" }), abort: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }) } satisfies TendChatPort
   const clock = testClock()
-  const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1, timers: clock.timers })
+  const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1, timers: clock.timers, mintId: () => "invocation" })
   return { controller, clock, progress: (revision: number, event: ConversationProgressEvent) => emit({ kind: "progress", revision, event }), emit: (state: unknown) => emit({ kind: "snapshot", state }), failure: (message: string) => failure(message), close: () => close(), subscribes: () => subscribes }
 }
 const append = (text: string) => ({ kind: "delta" as const, delta: { part: 0, op: "append" as const, text } })

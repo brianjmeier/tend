@@ -119,7 +119,7 @@ test("retiring mobile history and content reads stops their download", async () 
     for (const kind of ["older", "content", "older", "content"] as const) {
       const controller = createChatController({ ...world.client.chat, subscribe: (_id, handlers) => {
         handlers.onLine({ kind: "snapshot", state: { ...recent, messages: recent.items } }); return () => {}
-      } }, "chat", { timers: realTimers })
+      } }, "chat", { timers: realTimers, mintId: () => crypto.randomUUID() })
       try {
         const index = world.traffic.length
         const result = (kind === "older" ? controller.loadHistory("older") : controller.readContent(reference)).catch(error => error)

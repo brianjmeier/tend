@@ -13,6 +13,7 @@ import { splitModelValue, type ModelRoute } from "../../../protocol/src/conversa
 import type { ProgramDescription } from "../../../tend/src/index"
 import { guidanceFactOf, type GuidanceFact } from "./guidance-facts"
 import { useTimers } from "../../../kit/src/clock"
+import { useMintId } from "../platform/ids"
 
 export type ModelChoice = ModelRoute & {
   readonly name: string
@@ -53,6 +54,7 @@ export const useChatController = (
   const [retained, setRetained] = useState(active)
   const [controller, setController] = useState<ChatController | null>(null)
   const timers = useTimers()
+  const mintId = useMintId()
 
   useEffect(() => {
     if (active) {
@@ -69,10 +71,10 @@ export const useChatController = (
       setController(null)
       return
     }
-    const created = createChatController(port, sessionId, { timers })
+    const created = createChatController(port, sessionId, { timers, mintId })
     setController(created)
     return () => created.stop()
-  }, [port, sessionId, retained, timers])
+  }, [port, sessionId, retained, timers, mintId])
   return controller
 }
 

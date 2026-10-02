@@ -67,6 +67,7 @@ const world = (options?: {
   const promptInputs: Parameters<TendChatPort["prompt"]>[1][] = []
   const scheduled: (() => void)[] = []
   const clock = testClock()
+  let invocations = 0
   const port: TendChatPort = {
     subscribe: (_sessionId, handlers) => {
       subscribes += 1
@@ -114,6 +115,7 @@ const world = (options?: {
   }
   const controller: ChatController = createChatController(port, "sess-1", {
     timers: clock.timers,
+    mintId: () => `invocation-${++invocations}`,
     schedule: (run) => scheduled.push(run),
     ...(options?.productionReconnect === true ? {} : { reconnectDelayMs: 5 }),
     draftDebounceMs: options?.draftDebounceMs ?? 5,
@@ -389,7 +391,7 @@ describe("the chat controller", () => {
     expect(w.promptInputs).toHaveLength(3)
     const ids = new Set(w.promptInputs.map(input => input.invocationId))
     expect(ids.size).toBe(1)
-    expect([...ids][0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect([...ids]).toEqual(["invocation-1"])
     w.controller.stop()
   })
 
