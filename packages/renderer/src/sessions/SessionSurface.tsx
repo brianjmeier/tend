@@ -61,6 +61,7 @@ import {
   type MenuItem,
 } from "../../../kit/src/index"
 import { TOAST_MS } from "../../../kit/src/overlays"
+import { useTimers } from "../../../kit/src/clock"
 import { useScreen } from "../../../kit/src/screen"
 import { askFollowThrough } from "../../../kit/src/ask-follow-through"
 import { openExternalHref } from "../platform/external-links"
@@ -140,12 +141,14 @@ function useToasts(notices: readonly { readonly key: string; readonly message: s
   readonly toasts: readonly ToastFacts[]
   readonly toast: (text: string) => void
 } {
+  const timers = useTimers()
   const [toasts, setToasts] = useState<readonly ToastFacts[]>([])
+  const lastToast = useRef(0)
   const toast = useCallback((text: string, tone: ToastFacts["tone"] = "error") => {
-    const id = Date.now() + Math.random()
+    const id = ++lastToast.current
     setToasts((held) => [...held, { id, text, tone }])
-    window.setTimeout(() => setToasts((held) => held.filter((entry) => entry.id !== id)), TOAST_MS)
-  }, [])
+    timers.setTimeout(() => setToasts((held) => held.filter((entry) => entry.id !== id)), TOAST_MS)
+  }, [timers])
   /* The controller keeps only the last few notices: what is new is what
      follows the last key seen, not what lies past a length. */
   const noticed = useRef<string | null>(null)
@@ -399,6 +402,7 @@ function Connected({
   const [popover, setPopover] = useState<"model" | "level" | null>(null)
   const [freshModels, setFreshModels] = useState<{ readonly sessionId: string; readonly epoch: typeof model.epoch; readonly rows: readonly ModelChoice[]; readonly catalog: ModelCatalogAge | null } | null>(null)
   const [failedModelRead, setFailedModelRead] = useState<string | null>(null)
+  const timers = useTimers()
   useEffect(() => {
     if (popover !== "model" || client.chat.agentInfo === undefined) return
     let cancelled = false
@@ -416,10 +420,14 @@ function Connected({
         () => { if (!cancelled) setFailedModelRead(sessionId) },
       ).finally(() => { pending = false })
     }
+    let timer: unknown
+    const again = () => {
+      timer = timers.setTimeout(() => { refresh(); again() }, alive ? 30_000 : 5_000)
+    }
     refresh()
-    const timer = setInterval(refresh, alive ? 30_000 : 5_000)
-    return () => { cancelled = true; clearInterval(timer) }
-  }, [popover, alive, client.chat.agentInfo, sessionId, model.epoch])
+    again()
+    return () => { cancelled = true; timers.clearTimeout(timer) }
+  }, [popover, alive, client.chat.agentInfo, sessionId, model.epoch, timers])
   /* Answered asks keep their cards on the page — the chosen ring, the rest
      faded — after the daemon drops them from the pending list (h3). A null
      letter is the composer's words answering (an input / editor, or a

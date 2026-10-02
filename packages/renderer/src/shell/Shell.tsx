@@ -543,12 +543,16 @@ export function Shell({
   )
 
   /* ————— toasts, confirms, menus ————— */
+  /* The toasts' stays, the peek's dwell and its grace run on the kit's
+     timers (clock.ts). */
+  const timers = useTimers()
   const [toasts, setToasts] = useState<readonly { readonly id: number; readonly text: string }[]>([])
+  const lastToast = useRef(0)
   const toast = useCallback((text: string) => {
-    const id = Date.now() + Math.random()
+    const id = ++lastToast.current
     setToasts((current) => [...current, { id, text }])
-    window.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== id)), TOAST_MS)
-  }, [])
+    timers.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== id)), TOAST_MS)
+  }, [timers])
   const refuse = useCallback((error: unknown) => toast(speakable(error)), [toast])
   const [confirm, setConfirm] = useState<{
     readonly title: string
@@ -1420,8 +1424,6 @@ export function Shell({
      so the bookkeeping never scatters: the dwell before the column comes
      out, and the grace after it goes back. */
   const peekTimers = useRef<PeekRests>({ open: null, close: null })
-  /* The dwell and the grace run on the kit's timers (clock.ts). */
-  const timers = useTimers()
   useEffect(() => {
     /* A finger has no hover: the tablet's slide-over and its edge swipe
        already stand, so the peek arms for a pointer only. */
