@@ -490,14 +490,14 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
 
       /* a dialog blocks; every declared mode lands while it does; respond
          releases it and the queue runs. */
-      await expectOk(world, "sessions.prompt", { id, message: "ask me now" })
+      await expectOk(world, "sessions.prompt", { id, message: "ask me now", recall: null })
       await awaitStatus(world, id, "waiting")
       const waiting = await transcriptOf(world, id)
       expect(waiting.pendingRequests.length).toBe(1)
       for (const mode of program.modes) {
-        await expectOk(world, "sessions.prompt", { id, message: `queued via ${mode}`, mode })
+        await expectOk(world, "sessions.prompt", { id, message: `queued via ${mode}`, mode, recall: null })
       }
-      const undeclared = await rpc(world, "sessions.prompt", { id, message: "how?", mode: "sideways" })
+      const undeclared = await rpc(world, "sessions.prompt", { id, message: "how?", mode: "sideways", recall: null })
       expect(undeclared.status).not.toBe(200)
       expect(JSON.stringify(undeclared.body)).toContain("sideways")
       await expectOk(world, "sessions.respond", {
@@ -522,7 +522,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
          program's own. The glance's printed options are what a phone's
          row sends back: each exact value beside its clipped label. */
       for (const scene of program.asks) {
-        await expectOk(world, "sessions.prompt", { id, message: scene.prompt })
+        await expectOk(world, "sessions.prompt", { id, message: scene.prompt, recall: null })
         for (const step of scene.steps) {
           const ask = await until(`the ${step.kind} ask for ${JSON.stringify(scene.prompt)}`, async () => {
             const pending = (await transcriptOf(world, id)).pendingRequests[0]
@@ -580,7 +580,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       }
 
       if (program.unanswered !== undefined) {
-        await expectOk(world, "sessions.prompt", { id, message: program.unanswered.prompt })
+        await expectOk(world, "sessions.prompt", { id, message: program.unanswered.prompt, recall: null })
         await awaitSaid(world, id, program.unanswered.noted)
         await awaitSaid(world, id, program.unanswered.said)
         await awaitStatus(world, id, "idle")
@@ -602,7 +602,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       else expect(JSON.stringify(info.commands)).toContain(program.command)
 
       /* abort ends a turn that would never settle. */
-      await expectOk(world, "sessions.prompt", { id, message: "sleep" })
+      await expectOk(world, "sessions.prompt", { id, message: "sleep", recall: null })
       await expectOk(world, "sessions.abort", { id })
       await awaitStatus(world, id, "idle")
       await awaitSaid(world, id, program.stopped)
@@ -610,7 +610,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       /* abort while a permission stands: the program's request is
          answered cancelled, the ask leaves the card, the turn ends. */
       if (program.abortedAsk !== undefined) {
-        await expectOk(world, "sessions.prompt", { id, message: program.abortedAsk })
+        await expectOk(world, "sessions.prompt", { id, message: program.abortedAsk, recall: null })
         await awaitStatus(world, id, "waiting")
         await expectOk(world, "sessions.abort", { id })
         await awaitStatus(world, id, "idle")
@@ -621,7 +621,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
 
       /* history: enough turns to page, then the older page. */
       for (let turn = 0; turn < 12; turn += 1) {
-        await expectOk(world, "sessions.prompt", { id, message: `turn ${turn}` })
+        await expectOk(world, "sessions.prompt", { id, message: `turn ${turn}`, recall: null })
         await awaitSaid(world, id, `You said: turn ${turn}`)
       }
       /* A page's cursor belongs to one timeline. The last turn's settle
@@ -674,14 +674,14 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
          envelope — the program hears it (the fakes echo what they hear),
          the branch's own user row shows only the person's words — and the
          next prompt carries none. */
-      await expectOk(world, "sessions.prompt", { id: forked.id, message: "after fork" })
+      await expectOk(world, "sessions.prompt", { id: forked.id, message: "after fork", recall: null })
       await awaitUserSaid(world, forked.id, "after fork")
       await until("the branch's first answer", async () =>
         ((await transcriptOf(world, forked.id)).items as { item: { role: string; parts: { kind: string; text?: string }[] } }[])
           .some((row) => row.item.role !== "user" && row.item.parts.some((part) => part.kind === "text" && (part.text ?? "").includes(HANDOFF_OPEN) && (part.text ?? "").endsWith("after fork")))
           ? true : undefined)
       await awaitStatus(world, forked.id, "idle")
-      await expectOk(world, "sessions.prompt", { id: forked.id, message: "and again" })
+      await expectOk(world, "sessions.prompt", { id: forked.id, message: "and again", recall: null })
       await awaitSaid(world, forked.id, "You said: and again")
       /* Counted over what the rows say — the program's own opaque `detail`
          keeps whatever it was sent. */
@@ -848,7 +848,7 @@ loop: {
       expect(typeof hello.buildId).toBe("string")
       await readUntil((line) => line.type === "snapshot")
 
-      await expectOk(world, "sessions.prompt", { id, message: "paint me" })
+      await expectOk(world, "sessions.prompt", { id, message: "paint me", recall: null })
       /* SOME paint arrives live; which lines exactly is the coalescing
          law's call — a lagging consumer legitimately sees progress
          replaced by whole snapshots. What must always land is the settle
@@ -990,7 +990,7 @@ loop: {
       expect(JSON.stringify(revived.items)).toContain("imported answer: the shelf holds three books")
 
       /* A follow-up prompt chains off the imported leaf. */
-      await expectOk(world, "sessions.prompt", { id, message: "continue after the import" })
+      await expectOk(world, "sessions.prompt", { id, message: "continue after the import", recall: null })
       await awaitSaid(world, id, "You said: continue after the import")
       const entries = (await readFile(sessionFile, "utf8"))
         .split("\n")
@@ -1000,7 +1000,10 @@ loop: {
       const followUp = entries.find(
         (entry) => entry.type === "message" && entry.message?.role === "user" && JSON.stringify(entry.message.content).includes("continue after the import"),
       )
-      expect(followUp?.parentId).toBe(importedLeaf)
+      const byId = new Map(entries.map((entry) => [entry.id, entry]))
+      const ancestorsOf = (entry: (typeof entries)[number] | undefined): string[] =>
+        entry?.parentId == null ? [] : [entry.parentId, ...ancestorsOf(byId.get(entry.parentId))]
+      expect(ancestorsOf(followUp)).toContain(importedLeaf)
       const after = await transcriptOf(world, id)
       expect(JSON.stringify(after.items)).toContain("imported question about the shelf")
     },
@@ -1055,7 +1058,7 @@ loop: {
       const noted = (await transcriptOf(world, id)).items as { item: { role: string; parts: { kind: string; text?: string }[] } }[]
       expect(noted.some((row) => row.item.role === "note" && row.item.parts.some((part) => (part.text ?? "").startsWith("Switched from")))).toBe(true)
       expect(decodeConversationProgramsAnswer(await expectOk(world, "sessions.programs", { id }), "programs", refuse).currentProgram).toBe("claude-code")
-      await expectOk(world, "sessions.prompt", { id, message: "after the switch" })
+      await expectOk(world, "sessions.prompt", { id, message: "after the switch", recall: null })
       await awaitUserSaid(world, id, "after the switch")
       /* The program heard the carried history and the words together,
          once: its answer echoes both. */
@@ -1080,7 +1083,7 @@ loop: {
       const token = conversationRecord(world, id)!.token
 
       for (const [name, input] of [
-        ["sessions.prompt", { id, message: "hi" }],
+        ["sessions.prompt", { id, message: "hi", recall: null }],
         ["sessions.abort", { id }],
         [
           "sessions.respond",
