@@ -11,6 +11,7 @@
  */
 
 import "../../test-support/test-dom"
+import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
@@ -120,7 +121,7 @@ const settle = () => act(async () => {})
 
 /** The sheet with the select tool in hand. */
 const open = (it: ReturnType<typeof world>, renderer: DiagramRenderer, board: BoardRecord = { revision: 2, shapes: [diagram] }, extra: Record<string, unknown> = {}) => {
-  const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session(board)} initialCamera={flat} diagrams={renderer} {...extra} />)
+  const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session(board)} initialCamera={flat} diagrams={renderer} {...extra} />)
   fireEvent.click(view.getByRole("button", { name: "Select" }))
   return view
 }
@@ -171,7 +172,7 @@ describe("a Mermaid diagram on the Board", () => {
       },
     })
     try {
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={client} session={session({ revision: 2, shapes: [diagram], selection: ["flow"] })} initialCamera={flat} diagrams={recording().renderer} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session({ revision: 2, shapes: [diagram], selection: ["flow"] })} initialCamera={flat} diagrams={recording().renderer} />)
       fireEvent.click(view.getByRole("button", { name: "Select" }))
       const svg = view.getByRole("img", { name: "plan" })
       fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
@@ -206,7 +207,7 @@ describe("a Mermaid diagram on the Board", () => {
       },
     })
     try {
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={client} session={session({ revision: 2, shapes: [diagram], selection: ["flow"] })} initialCamera={flat} diagrams={recording().renderer} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session({ revision: 2, shapes: [diagram], selection: ["flow"] })} initialCamera={flat} diagrams={recording().renderer} />)
       fireEvent.click(view.getByRole("button", { name: "Select" }))
       const svg = view.getByRole("img", { name: "plan" })
       fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
@@ -659,7 +660,7 @@ describe("the source editor", () => {
     const it = world()
     const draws = recording()
     const far: BoardShape = { ...diagram, x: 2000, y: 2000 }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ revision: 2, shapes: [far] })} initialCamera={flat} diagrams={draws.renderer} companion="phone" viewer={{ kind: "phone", name: "iPhone" }} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ revision: 2, shapes: [far] })} initialCamera={flat} diagrams={draws.renderer} companion="phone" viewer={{ kind: "phone", name: "iPhone" }} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     await settle()
     fireEvent.dblClick(view.container.querySelector('[data-shape="flow"] rect')!)
@@ -710,7 +711,7 @@ describe("the source editor", () => {
     try {
       const it = world()
       const draws = recording()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ revision: 2, shapes: [diagram] })} initialCamera={flat} diagrams={draws.renderer} companion="phone" viewer={{ kind: "phone", name: "iPhone" }} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ revision: 2, shapes: [diagram] })} initialCamera={flat} diagrams={draws.renderer} companion="phone" viewer={{ kind: "phone", name: "iPhone" }} />)
       const sheet = view.container.querySelector('[data-sheet] > div')!
       Object.defineProperty(sheet, "getBoundingClientRect", { value: () => ({ x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 600, width: 800, height: 600 }) })
       fireEvent.click(view.getByRole("button", { name: "Select" }))

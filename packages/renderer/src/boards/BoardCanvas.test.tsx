@@ -6,6 +6,7 @@
  */
 
 import "../../test-support/test-dom"
+import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -110,7 +111,7 @@ describe("the Board", () => {
       const node = shapes.find((shape) => shape.id === "native:0:node:A")!
       if (node.kind !== "rect") throw new Error("expected native rectangle")
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { name: "plan", revision: 1, shapes } })} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { name: "plan", revision: 1, shapes } })} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
       fireEvent.click(view.getByRole("button", { name: "Select" }))
       const rect = view.container.querySelector('[data-shape="native:0:node:A"] rect')!
       const svg = view.getByRole("img", { name: "plan" })
@@ -154,7 +155,7 @@ describe("the Board", () => {
       ],
       selection: [],
     }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: drawing })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawing })} />)
     const svg = view.container.querySelector("svg[data-board]")!
     const camera = fitCamera(drawing.shapes, { width: 800, height: 600 })
     const from = { x: 50 * camera.scale + camera.x, y: 20 * camera.scale + camera.y }
@@ -183,7 +184,7 @@ describe("the Board", () => {
       ],
       selection: kind === "resize" ? ["intake"] : [],
     }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: drawing })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawing })} />)
     const svg = view.container.querySelector("svg[data-board]")!
     const camera = fitCamera(drawing.shapes, { width: 800, height: 600 })
     const screen = (x: number, y: number) => ({ x: x * camera.scale + camera.x, y: y * camera.scale + camera.y })
@@ -228,13 +229,13 @@ describe("the Board", () => {
       { id: "roomy", kind: "rect", x: 0, y: 0, w: 260, h: 150, text: "Build", link: { session: worker.id } },
       { id: "tight", kind: "rect", x: 300, y: 0, w: 72, h: 96, text: "Build", link: { session: worker.id } },
     ]
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => claude} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => claude} />)
     const face = view.container.querySelector('[data-glance="roomy"] [data-card="state"] [data-card="program"] [data-program-face]')!
     expect(face.getAttribute("data-program-face")).toBe("claude-code")
     expect(face.getAttribute("title")).toBe("Claude Code")
     expect(face.textContent).toBe("claude-opus-5high")
     expect(view.container.querySelector('[data-glance="tight"] [data-card="program"]')).toBeNull()
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, shapes: [{ id: "roomy", kind: "rect", x: 0, y: 0, w: 190, h: 150, text: "Build", link: { session: worker.id } }], selection: [] } })} resolveSession={() => claude} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, shapes: [{ id: "roomy", kind: "rect", x: 0, y: 0, w: 190, h: 150, text: "Build", link: { session: worker.id } }], selection: [] } })} resolveSession={() => claude} />)
     expect(view.container.querySelector('[data-glance="roomy"] [data-program-face]')?.textContent).toBe("claude-opus-5")
     view.unmount()
   })
@@ -246,7 +247,7 @@ describe("the Board", () => {
       { id: "normal", kind: "rect", x: 0, y: 0, w: 260, h: 150, text: "Authored title", link: { session: worker.id } },
       { id: "small", kind: "rect", x: 300, y: 0, w: 100, h: 40, text: "Small", link: { session: worker.id } },
     ]
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => linked} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => linked} />)
     const normal = view.container.querySelector('[data-glance="normal"]')!
     expect(normal.querySelector('[data-card="subtitle"]')?.textContent).toBe(linked.subtitle)
     expect(normal.querySelector('[data-card="hand"]')?.textContent).toBe("Independent agent status")
@@ -255,15 +256,15 @@ describe("the Board", () => {
     expect(small.getAttribute("aria-label")).toContain(linked.subtitle)
     expect(small.querySelector("title")?.textContent).toContain(linked.subtitle)
     expect(it.patches).toEqual([])
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => undefined} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => undefined} />)
     expect(view.container.querySelector('[data-glance="small"] title')?.textContent).toContain(linked.subtitle)
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => ({ ...linked, subtitle: undefined })} />)
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => undefined} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => ({ ...linked, subtitle: undefined })} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => undefined} />)
     expect(view.container.querySelector('[data-glance="small"] title')?.textContent).not.toContain(linked.subtitle)
   })
   test("draft text grows on its shape without a patch or duplicate old label, and Escape restores it", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
     fireEvent.keyDown(document.body, { key: "Enter" })
     const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
     const before = Number.parseFloat(editor.style.height)
@@ -279,7 +280,7 @@ describe("the Board", () => {
   })
   test("draft box geometry is the committed geometry and whitespace survives saving", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
     fireEvent.keyDown(document.body, { key: "Enter" })
     const editor = view.getByRole("textbox", { name: "Shape text" })
     const text = "  one  two\n\nthree\tfour\nfive"
@@ -301,7 +302,7 @@ describe("the Board", () => {
 
   test("linked title grows and keeps every authored line on save", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["w"] } })} resolveSession={it.resolveSession} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["w"] } })} resolveSession={it.resolveSession} />)
     fireEvent.keyDown(document.body, { key: "Enter" })
     const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
     const text = "  first  title\nsecond\nthird\nfourth"
@@ -329,7 +330,7 @@ describe("the Board", () => {
     expect(cases.filter(({ key }) => /^[1-9]$/.test(key))).toHaveLength(9)
     for (const { key, pressed, colours } of cases) {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
       const label = () => view.container.querySelector('[data-shape="intake"] [data-label]')?.textContent
       const toolOn = () => view.container.querySelector("[data-sheet]")?.getAttribute("data-tool")
       const before = toolOn()
@@ -347,7 +348,7 @@ describe("the Board", () => {
 
   test("Enter on one selected box opens the editor holding its text; composition does not save", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
     fireEvent.keyDown(document.body, { key: "Enter" })
     const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
     expect(editor.value).toBe("model: sol")
@@ -363,7 +364,7 @@ describe("the Board", () => {
 
   test("arrow Enter edits its label and click-away commits once", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["a1"] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["a1"] } })} />)
     fireEvent.keyDown(document.body, { key: "Enter" })
     const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
     expect(editor.value).toBe("then")
@@ -376,7 +377,7 @@ describe("the Board", () => {
 
   test("selected labels preserve fit shortcuts and ignore composition entry", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
     fireEvent.keyDown(document.body, { key: "!", code: "Digit1", shiftKey: true })
     expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
     fireEvent.keyDown(document.body, { key: "r", isComposing: true })
@@ -387,7 +388,7 @@ describe("the Board", () => {
 
   test("composition Escape stays in the editor and Enter saves once after composition", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
     fireEvent.keyDown(document.body, { key: "Enter" })
     const editor = view.getByRole("textbox", { name: "Shape text" })
     fireEvent.input(editor, { target: { value: "new label" } })
@@ -402,7 +403,7 @@ describe("the Board", () => {
   test("Enter does not edit paths or multiple selected shapes", () => {
     for (const selection of [["scribble"], ["intake", "note"]]) {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection } })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection } })} />)
       fireEvent.keyDown(document.body, { key: "Enter" })
       expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
       expect(it.patches).toHaveLength(0)
@@ -420,7 +421,7 @@ describe("the Board", () => {
       ],
     }
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: illustrated })} resolveSession={it.resolveSession} />,
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: illustrated })} resolveSession={it.resolveSession} />,
     )
     const svg = view.getByRole("img", { name: "rollout" })
     const shape = (id: string) => svg.querySelector(`[data-shape="${id}"]`)
@@ -457,7 +458,7 @@ describe("the Board", () => {
       shapes: [{ id: "why", kind: "rect", x: 0, y: 0, w: 100, h: 80, text: prose }],
     }
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: proseBoard })} />,
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: proseBoard })} />,
     )
 
     const lines = Array.from(
@@ -470,7 +471,7 @@ describe("the Board", () => {
 
   test("an arrow at a shape the board no longer holds draws nothing", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     expect(view.container.querySelector('[data-shape="dangling"]')).toBeNull()
     const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
     expect(arrowEnds(board.shapes[5] as never, byId)).toBeUndefined()
@@ -528,7 +529,7 @@ describe("the Board", () => {
       conversation: { ...conversation(undefined, "running"), statusLine: "ranking 212 items by project, two duplicates folded" },
     }
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: board })}
         resolveSession={(id) => (id === "sess-w1" ? busy : undefined)}
@@ -548,7 +549,7 @@ describe("the Board", () => {
     /* A 200×100 box carries the whole card: the hand line cut to the box. */
     const roomy: BoardRecord = { ...board, shapes: board.shapes.map((shape) => (shape.id === "w" && shape.kind === "rect" ? { ...shape, w: 200, h: 100 } : shape)) }
     view.rerender(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: roomy })}
         resolveSession={(id) => (id === "sess-w1" ? busy : undefined)}
@@ -589,13 +590,13 @@ describe("the Board", () => {
       { id: "review", title: "Review", ownerSessionId: "w-extract", sessions: [busy] },
     ] as unknown as readonly TendBoardStation[]
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} stations={owned} />,
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} stations={owned} />,
     )
     const state = () => view.container.querySelector('[data-glance="w"] [data-card="state"] text')?.textContent
     expect(state()).toBe("working · Review")
     /* The same session in a station nobody owns: the word alone. */
     const plain = [{ id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }, busy] }] as unknown as readonly TendBoardStation[]
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} stations={plain} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: roomy })} resolveSession={(id) => (id === "sess-w1" ? busy : undefined)} stations={plain} />)
     expect(state()).toBe("working")
   })
 
@@ -607,11 +608,11 @@ describe("the Board", () => {
       { id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }] },
       { id: "review", title: "Review", ownerSessionId: "w-extract", sessions: [codex] },
     ] as unknown as readonly TendBoardStation[]
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: sized(200) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} stations={owned} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: sized(200) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} stations={owned} />)
     const state = () => view.container.querySelector('[data-glance="w"] [data-card="state"] text')?.textContent
     const face = () => view.container.querySelector('[data-glance="w"] [data-card="state"] [data-program-face]')?.textContent
     expect([state(), face()]).toEqual(["working", "gpt-6-sol"])
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: sized(320) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} stations={owned} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: sized(320) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} stations={owned} />)
     expect([state(), face()]).toEqual(["working · Review", "gpt-6-sol"])
   })
 
@@ -621,7 +622,7 @@ describe("the Board", () => {
     const with_ = (sessions: readonly TendBoardSession[]) =>
       [{ id: "workers", title: "Workers", sessions }] as unknown as readonly TendBoardStation[]
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: board })}
         resolveSession={(id) => (id === "sess-gone" ? reviewer : it.resolveSession(id))}
@@ -633,7 +634,7 @@ describe("the Board", () => {
     expect(lost().querySelector("circle")).not.toBeNull()
     /* The snapshot moves on without the reviewer: the canvas remembers its name. */
     view.rerender(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: board })}
         resolveSession={it.resolveSession}
@@ -658,7 +659,7 @@ describe("the Board", () => {
     view.unmount()
     /* A canvas that never saw the session prints no name line — never the
        join key; the word `gone` stands under the box's own text. */
-    const fresh = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} />)
+    const fresh = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} />)
     const unseen = fresh.container.querySelector('[data-glance="lost"]')!
     expect(unseen.querySelector('[data-card="name"]')).toBeNull()
     expect(unseen.querySelector('[data-card="state"]')?.textContent).toBe("gone")
@@ -673,16 +674,16 @@ describe("the Board", () => {
       { id: "workers", title: "Workers", sessions: [worker, idle] },
     ] as unknown as readonly TendBoardStation[]
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} onDelegate={() => {}} />,
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} onDelegate={() => {}} />,
     )
     const island = () => view.getByRole("toolbar", { name: "Selection" })
     const verbs = () => [...island().querySelectorAll("button")].map((button) => button.textContent).filter((word) => /[A-Z]/.test(word?.[0] ?? "") && word !== "S" && word !== "M" && word !== "L" && word !== "B")
     /* `deliver` is the one selected box, unlinked and wordy: Delegate… · Link… · Duplicate · Delete —
        Delegate… only where a hand can take it (a window of its own offers none). */
     expect(verbs()).toEqual(["Delegate…", "Link…", "Duplicate", "Delete"])
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} />)
     expect(verbs()).toEqual(["Link…", "Duplicate", "Delete"])
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} onDelegate={() => {}} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} stations={stations} onDelegate={() => {}} />)
     fireEvent.click(view.getByRole("button", { name: "Link…" }))
     const menu = view.getByRole("menu", { name: "Link a session" })
     expect(within(menu).queryByRole("group", { name: "Planner" })).toBeNull()
@@ -729,7 +730,7 @@ describe("the Board", () => {
     const opened: string[] = []
     const delegated: string[] = []
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: board })}
         resolveSession={it.resolveSession}
@@ -740,7 +741,7 @@ describe("the Board", () => {
     fireEvent.click(view.getByRole("button", { name: "Delegate…" }))
     expect(delegated).toEqual(["deliver@plan"])
     view.rerender(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: { ...board, selection: ["w"] } })}
         resolveSession={it.resolveSession}
@@ -750,7 +751,7 @@ describe("the Board", () => {
     fireEvent.click(view.getByRole("button", { name: "Open beside" }))
     expect(opened).toEqual(["sess-w1 beside"])
     view.rerender(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: { ...board, selection: ["lost"] } })}
         resolveSession={it.resolveSession}
@@ -767,7 +768,7 @@ describe("the Board", () => {
     const opened: string[] = []
     const it = world()
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: { ...board, selection: ["w"] } })}
         resolveSession={it.resolveSession}
@@ -784,7 +785,7 @@ describe("the Board", () => {
 
   test("a press on a shape selects it; a press on empty space clears; both through board.patch", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
     /* The fitted camera (scale 520/540, offset 265.19/40) puts intake's
@@ -801,7 +802,7 @@ describe("the Board", () => {
   test("the strip switches between the session's boards; an unnamed board is its id", () => {
     const it = world()
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: board, scratch: { revision: 1, shapes: [] } })}
       />,
@@ -855,7 +856,7 @@ describe("the Board", () => {
 
     const it = world()
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: board, scratch: { revision: 1, shapes: [] } })}
       />,
@@ -879,7 +880,7 @@ describe("the Board", () => {
 
   test("the camera moves the SVG viewport rather than a retained descendant layer", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     const canvas = view.getByRole("img", { name: "rollout" })
 
     expect(canvas.getAttribute("viewBox")).not.toBeNull()
@@ -888,7 +889,7 @@ describe("the Board", () => {
 
   test("the strip's + starts a board through board.patch and switches to it", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "New board" }))
     await Promise.resolve()
     expect(it.patches).toHaveLength(1)
@@ -916,7 +917,7 @@ describe("the Board", () => {
 
   test("a station address draws the station's board and patches with the station as owner", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[prs]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[prs]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "rollout" })
     expect(svg.querySelector('[data-shape="intake"]')?.textContent).toBe("intake")
     fireEvent.click(view.getByRole("button", { name: "New board" }))
@@ -928,7 +929,7 @@ describe("the Board", () => {
   test("a board asked for by id before it exists stands empty until the first stroke creates it", async () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     /* The strip shows the wanted board, the sheet stands under its id. */
     expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")
     const svg = view.getByRole("img", { name: "pr:3075" })
@@ -947,7 +948,7 @@ describe("the Board", () => {
   test("a wanted board named like an inherited object property can start", () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="__proto__" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="__proto__" />)
     const svg = view.getByRole("img", { name: "__proto__" })
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
     fireEvent.pointerDown(svg, { clientX: 120, clientY: 80, button: 0, pointerId: 1 })
@@ -976,7 +977,7 @@ describe("the Board", () => {
       return Promise.resolve()
     })
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
     drawRect(view, svg)
@@ -989,7 +990,7 @@ describe("the Board", () => {
     /* The board was created, then dropped by another hand before this
        client saw it: its next snapshot still has no board under this id. */
     dropped = true
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
     const beforeRetry = it.patches.length
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     await settleBoardRequests()
@@ -1002,10 +1003,10 @@ describe("the Board", () => {
   test("an unrelated absent snapshot after a start answer does not start the board twice", async () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     await settleBoardRequests()
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
     expect(view.getByRole("img", { name: "pr:3075" }).querySelector("[data-shape]")).not.toBeNull()
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     await settleBoardRequests()
@@ -1029,7 +1030,7 @@ describe("the Board", () => {
       },
     })
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
     drawRect(view, svg)
@@ -1043,7 +1044,7 @@ describe("the Board", () => {
   test("a wanted board dropped while the sheet stays up is started again by the next stroke, and its old strokes do not haunt the empty sheet", async () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
     /* A second stroke before the snapshot answers draws on the board the
@@ -1062,7 +1063,7 @@ describe("the Board", () => {
     const drawn = it.patches.flatMap((sent) => sent.ops).find((op) => op.op === "add")
     const rect = (drawn as Extract<BoardOp, { op: "add" }>).shape
     view.rerender(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[{ ...prs, boards: { "pr:3075": { revision: 3, shapes: [rect] } } }]} initialBoardId="pr:3075" />,
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[{ ...prs, boards: { "pr:3075": { revision: 3, shapes: [rect] } } }]} initialBoardId="pr:3075" />,
     )
     expect(it.patches).toHaveLength(3)
     fireEvent.contextMenu(view.getByRole("tab", { name: "pr:3075" }))
@@ -1072,7 +1073,7 @@ describe("the Board", () => {
     expect(it.patches[3]).not.toHaveProperty("create")
     /* The snapshot lets the board go: the wanted sheet stands empty again,
        and nothing the hand sent before the drop is painted on it. */
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")
     expect(view.getByRole("img", { name: "pr:3075" }).querySelector("[data-shape]")).toBeNull()
     /* The next stroke starts the board again. */
@@ -1097,7 +1098,7 @@ describe("the Board", () => {
       },
     })
     const empty: TendBoardStation = { ...prs, boards: {} }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={racedClient} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={racedClient} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "pr:3075" })
     drawRect(view, svg)
     await Promise.resolve()
@@ -1126,7 +1127,7 @@ describe("the Board", () => {
         )
       },
     })
-    const again = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={fullClient} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
+    const again = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={fullClient} address={{ station: "prs" }} stations={[empty]} initialBoardId="pr:3075" />)
     const sheet = again.getByRole("img", { name: "pr:3075" })
     drawRect(again, sheet)
     expect((await again.findByRole("status")).textContent).toBe('The station "prs" already holds 8 boards; drop one before drawing a new one.')
@@ -1143,7 +1144,7 @@ describe("the Board", () => {
         return Promise.reject(new Error("socket unavailable"))
       },
     })
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={client} address={{ station: "prs" }} stations={[{ ...prs, boards: {} }]} initialBoardId="pr:3075" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} address={{ station: "prs" }} stations={[{ ...prs, boards: {} }]} initialBoardId="pr:3075" />)
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
     expect((await view.findByRole("status")).textContent).toBe("socket unavailable")
     expect(sent).toHaveLength(1)
@@ -1152,7 +1153,7 @@ describe("the Board", () => {
 
   test("the board opens in Select, V pressed (BD-04); a rectangle is one add and Escape returns to select", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
     const tools = view.getByRole("toolbar", { name: "Tools" })
     /* Twelve tools (Comment last), the colour, then the undo/redo pair. */
     expect(tools.querySelectorAll("button")).toHaveLength(15)
@@ -1190,7 +1191,7 @@ describe("the Board", () => {
 
   test("smart draw maps a sketched line and stays in hand for the next stroke", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
     fireEvent.click(view.getByRole("button", { name: "Smart draw" }))
     const svg = view.getByRole("img", { name: "scratch" })
     fireEvent.pointerDown(svg, { clientX: 100, clientY: 100, button: 0, pointerId: 1 })
@@ -1211,7 +1212,7 @@ describe("the Board", () => {
        moves. */
     const it = world()
     const empty = session({ scratch: { revision: 1, shapes: [] } })
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={empty} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={empty} />)
     const viewBox = () => view.getByRole("img").getAttribute("viewBox")
     expect(viewBox()).toBe("0 0 800 600")
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
@@ -1227,7 +1228,7 @@ describe("the Board", () => {
     expect(viewBox()).toBe("0 0 800 600")
     /* The snapshot answers with the shape: the camera does not move. */
     view.rerender(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ scratch: { revision: 2, shapes: [made], selection: [made.id] } })} />,
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ scratch: { revision: 2, shapes: [made], selection: [made.id] } })} />,
     )
     expect(viewBox()).toBe("0 0 800 600")
     expect(svg.querySelectorAll(`[data-shape="${made.id}"]`)).toHaveLength(1)
@@ -1235,7 +1236,7 @@ describe("the Board", () => {
 
   test("a dragged shape has one painted position while the drag stands: its own, moved (BD-06)", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
 
@@ -1261,7 +1262,7 @@ describe("the Board", () => {
           refuse = reject
         }),
     )
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
     /* A move: intake's center is (313, 59) on screen under the fitted camera. */
@@ -1283,7 +1284,7 @@ describe("the Board", () => {
 
   test("the selection's island speaks in words — Delete and Duplicate; the keys do the same", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     const island = view.getByRole("toolbar", { name: "Selection" })
     expect(within(island).getByRole("button", { name: "Delete" }).className).toContain("text-red")
     /* Duplicate: one patch adding the copy and selecting it — the copy is
@@ -1312,7 +1313,7 @@ describe("the Board", () => {
   test("⌘G groups the selection in one patch and ⌘Z takes it back in one; the island offers Group and Ungroup; a double-click in a group picks the member (BD-22)", async () => {
     const it = world()
     const two: BoardRecord = { ...board, selection: ["intake", "deliver"] }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: two })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: two })} />)
     expect(within(view.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Group" })).toBeDefined()
     fireEvent.keyDown(window, { key: "g", metaKey: true })
     const grouping = it.patches[0]?.ops ?? []
@@ -1327,7 +1328,7 @@ describe("the Board", () => {
       selection: ["intake", "deliver"],
     }
     const again = world()
-    const view2 = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={again.client} session={session({ plan: grouped })} />)
+    const view2 = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={again.client} session={session({ plan: grouped })} />)
     fireEvent.dblClick(view2.container.querySelector('[data-shape="intake"] rect')!)
     expect(again.patches[0]?.ops).toEqual([{ op: "select", ids: ["intake"] }])
     expect(view2.queryByRole("textbox", { name: "Shape text" })).toBeNull()
@@ -1343,7 +1344,7 @@ describe("the Board", () => {
   test("board tabs do not carry a second close system", () => {
     const it = world()
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: board, scratch: { revision: 1, shapes: [] } })}
       />,
@@ -1358,7 +1359,7 @@ describe("the Board", () => {
     const it = world()
     const dropped: string[] = []
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: board, scratch: { revision: 1, shapes: [] } })}
         onDropped={(id) => dropped.push(id)}
@@ -1380,7 +1381,7 @@ describe("the Board", () => {
     const it = world()
     /* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
        and its default is proven once, in tip.test.tsx. */
-    const view = render(standKit(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />, { tipDelay: 0 }))
+    const view = render(standKit(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />, { tipDelay: 0 }))
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const undo = view.getByRole("button", { name: "Undo" }) as HTMLButtonElement
     expect(undo.disabled).toBe(true)
@@ -1430,7 +1431,7 @@ describe("the Board", () => {
 
   test("Delete removes the selection in one patch; double-click edits a shape's text as one set", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     fireEvent.keyDown(window, { key: "Delete" })
     await Promise.resolve()
@@ -1463,7 +1464,7 @@ describe("the Board", () => {
       ["Pencil", "path"],
     ] as const) {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: [] } })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: [] } })} />)
       const toolOn = () => view.container.querySelector("[data-sheet]")?.getAttribute("data-tool")
       fireEvent.click(view.getByRole("button", { name: toolName }))
       const svg = view.getByRole("img", { name: "rollout" })
@@ -1537,7 +1538,7 @@ describe("the Board", () => {
   test("double-clicking a tab renames the board as one rename op", async () => {
     const it = world()
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board, scratch: { revision: 1, shapes: [] } })} />,
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board, scratch: { revision: 1, shapes: [] } })} />,
     )
     fireEvent.dblClick(view.getAllByRole("tab")[1]!)
     const field = view.getByRole("textbox", { name: "Board name" })
@@ -1551,7 +1552,7 @@ describe("the Board", () => {
     const client = createFakeTendClient({ status: "ready" } as never, {
       patchBoard: () => Promise.reject(new Error("The session \"sess-plan\" does not exist.")),
     })
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     press(view.getByRole("img", { name: "rollout" }), { x: 313, y: 59 })
     expect((await view.findByRole("status")).textContent).toBe('The session "sess-plan" does not exist.')
@@ -1559,7 +1560,7 @@ describe("the Board", () => {
 
   test("the rubber band: a drag on empty space with the select tool selects what it touches; a middle button pans", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
     /* From the empty corner across intake (0,0 → 100,40 on the board; the
@@ -1584,7 +1585,7 @@ describe("the Board", () => {
 
   test("the island's swatches recolour the selection; a text selection wears S·M·L and B; the palette's colour rides the next shape", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
     const island = view.getByRole("toolbar", { name: "Selection" })
     expect(island.textContent).toContain("1 selected")
     fireEvent.click(within(island).getByRole("button", { name: "green" }))
@@ -1599,7 +1600,7 @@ describe("the Board", () => {
     expect(it.patches[2]?.ops).toEqual([{ op: "set", id: "note", fields: { bold: true } }])
     expect(view.container.querySelector('[data-shape="note"] text')?.getAttribute("class")).toContain("font-semibold")
     /* S·M·L·B act on the selection's text shapes; a box alone sends nothing. */
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Bold" }))
     expect(it.patches).toHaveLength(3)
     /* The well: C opens the six swatches; the pick is what the next rect
@@ -1630,7 +1631,7 @@ describe("the Board", () => {
 
     test("every head draws from the one drawer: a hollow head wears the paper, a filled one the shape's colour, the shaft stops at a closed head's base, the dash dashes the shaft alone", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: dressed })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: dressed })} />)
       /* An arrow without fields draws as it always has: one open head at `to`, the whole shaft. */
       expect(query(view, '[data-shape="free"] [data-arrowhead]')?.getAttribute("data-head")).toBe("arrow")
       expect(query(view, '[data-shape="free"] [data-arrowtail]')).toBeNull()
@@ -1677,7 +1678,7 @@ describe("the Board", () => {
     test("a bound arrow selected alone, its boxes not, has the island and the Ends control, and a choice patches it alone", () => {
       /* How an agent's diagram joins its boxes: `a1` runs intake → deliver. */
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...dressed, selection: ["a1"] } })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...dressed, selection: ["a1"] } })} />)
       const island = view.getByRole("toolbar", { name: "Selection" })
       const ends = within(island).getByRole("group", { name: "Ends" })
       expect((within(ends).getByRole("combobox", { name: "To end" }) as HTMLSelectElement).value).toBe("arrow")
@@ -1693,7 +1694,7 @@ describe("the Board", () => {
 
     test("selecting an arrow shows the Ends control; a head, a swap and the dash are each one patch of the whole selection and one undo step; a mixed selection shows mixed and lands together", async () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...dressed, selection: ["free"] } })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...dressed, selection: ["free"] } })} />)
       const island = () => view.getByRole("toolbar", { name: "Selection" })
       const ends = () => within(island()).getByRole("group", { name: "Ends" })
       const from = () => within(ends()).getByRole("combobox", { name: "From end" }) as HTMLSelectElement
@@ -1755,7 +1756,7 @@ describe("the Board", () => {
       expect(from().value).toBe("filled-diamond")
       from().blur()
       /* A selection of several: the differing ends read as mixed, and one choice sets all of them in one patch. */
-      view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...dressed, selection: ["free", "l", "fd", "intake"] } })} />)
+      view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...dressed, selection: ["free", "l", "fd", "intake"] } })} />)
       expect(island().textContent).toContain("4 selected")
       expect(from().value).toBe("")
       expect(from().options[0]?.textContent).toBe("Mixed")
@@ -1782,7 +1783,7 @@ describe("the Board", () => {
         { op: "set", id: "fd", fields: { fromHead: "diamond", toHead: "none" } },
       ])
       /* A box alone shows no Ends control. */
-      view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...dressed, selection: ["intake"] } })} />)
+      view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...dressed, selection: ["intake"] } })} />)
       expect(within(island()).queryByRole("group", { name: "Ends" })).toBeNull()
       await Promise.resolve()
     })
@@ -1790,7 +1791,7 @@ describe("the Board", () => {
 
   test("the zoom pill reads the camera and offers fit and 1:1; ⇧1 and ⇧0 do the same", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     const percent = view.getByRole("button", { name: "Zoom to 100%" })
     const fitted = Number(percent.getAttribute("data-zoom"))
     expect(fitted).toBeGreaterThan(0)
@@ -1809,7 +1810,7 @@ describe("the Board", () => {
   test("the agent's selection is its own: a dashed outline and its hand-voice signature, never the selection's colour, and no handles", () => {
     const it = world()
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: { ...board, selection: ["intake"], selectedBy: { session: "sess-w1" } } })}
         resolveSession={it.resolveSession}
@@ -1832,7 +1833,7 @@ describe("the Board", () => {
     expect(presence.textContent).toBe("here")
     expect(view.container.querySelector("[data-handle]")).toBeNull()
     /* The person's own selection wears the selection's halo and its handles. */
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["intake"], selectedBy: "user" } })} resolveSession={it.resolveSession} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["intake"], selectedBy: "user" } })} resolveSession={it.resolveSession} />)
     expect(view.container.querySelector('[data-shape="intake"] [data-ring]')?.getAttribute("class")).toContain("stroke-board-selection")
     expect(view.container.querySelector("[data-presence]")).toBeNull()
     expect(view.container.querySelectorAll("[data-handle]:not([data-hit])")).toHaveLength(4)
@@ -1840,7 +1841,7 @@ describe("the Board", () => {
 
   test("every selected kind wears the selection's halo over its own colour; a multi-selection a dashed box with handles, all in the selection's colour", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...board, selection: ["intake", "note", "free", "scribble"] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...board, selection: ["intake", "note", "free", "scribble"] } })} />)
     expect(view.container.querySelector('[data-shape="intake"]')?.getAttribute("class")).toContain("stroke-board-ink")
     expect(view.container.querySelector('[data-shape="intake"] rect')?.getAttribute("class")).toContain("fill-surface")
     for (const id of ["intake", "note", "free", "scribble"]) {
@@ -1855,7 +1856,7 @@ describe("the Board", () => {
   test("a selected accent box keeps its accent stroke and gains the selection's halo (BD-40)", () => {
     const it = world()
     const accented = { ...board, shapes: [{ id: "intake", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "intake", color: "accent" as const }, ...board.shapes.slice(1)], selection: ["intake"] }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: accented })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: accented })} />)
     const intake = view.container.querySelector('[data-shape="intake"]')!
     expect(intake.getAttribute("data-selected")).toBe("true")
     expect(intake.getAttribute("class")).toContain("stroke-board-accent")
@@ -1868,7 +1869,7 @@ describe("the Board", () => {
     const it = world()
     const carried: { x: number; y: number; board: string }[] = []
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} onCarryOut={(screen, boardId) => carried.push({ ...screen, board: boardId })} />,
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} onCarryOut={(screen, boardId) => carried.push({ ...screen, board: boardId })} />,
     )
     const island = view.container.querySelector("[data-boards-island]")!
     /* A press that stays under the slop is a press: no zone, no window. */
@@ -1895,7 +1896,7 @@ describe("the Board", () => {
 
   test("the zoom menu offers Fit · 100% · 50% · 200%", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Zoom menu" }))
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Fit⇧1", "100%⇧0", "50%", "200%"])
     fireEvent.click(view.getByRole("menuitem", { name: /^200%/ }))
@@ -1905,7 +1906,7 @@ describe("the Board", () => {
 
   test("Esc clears the selection and never leaves the pane; an inactive sheet hears no keys", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     /* fireEvent answers false when the key was taken (defaultPrevented). */
     expect(fireEvent.keyDown(window, { key: "Escape" })).toBe(false)
@@ -1916,7 +1917,7 @@ describe("the Board", () => {
     fireEvent.keyDown(field, { key: "r" })
     expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("aria-pressed")).toBe("false")
     field.remove()
-    view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} active={false} />)
+    view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} active={false} />)
     fireEvent.keyDown(window, { key: "r" })
     expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("aria-pressed")).toBe("false")
   })
@@ -1928,7 +1929,7 @@ describe("the Board", () => {
       expect(source).not.toMatch(/whiteboard__|boards\.css|stage--whiteboard|stage__separator|stage__whiteboard/)
     }
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
     expect(view.queryByRole("button", { name: /^Hide board/ })).toBeNull()
     expect(view.getByLabelText("Board")).toBeTruthy()
   })
@@ -1957,7 +1958,7 @@ describe("the Board", () => {
 
     test("is drawn as the route every renderer draws, with one handle per waypoint", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: routedBoard })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: routedBoard })} />)
       const svg = view.getByRole("img", { name: "routed" })
 
       const ends = arrowEnds(arrow, new Map(routedBoard.shapes.map((shape) => [shape.id, shape])))!
@@ -1975,7 +1976,7 @@ describe("the Board", () => {
 
     test("hands its route to the person when a waypoint is dragged, and wears no handles mid-gesture", async () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: routedBoard })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: routedBoard })} />)
       fireEvent.click(view.getByRole("button", { name: "Select" }))
       const svg = view.getByRole("img", { name: "routed" })
       const handle = svg.querySelector('[data-waypoint="0"]')!
@@ -2020,7 +2021,7 @@ describe("the Board", () => {
     test("wears no waypoint handles when it is not the only shape selected", () => {
       const it = world()
       const view = render(
-        <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...routedBoard, selection: ["a1", "mid"] } })} />,
+        <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...routedBoard, selection: ["a1", "mid"] } })} />,
       )
       expect(view.container.querySelector("[data-waypoint]")).toBeNull()
       /* The group's own four corners still stand. */
@@ -2049,7 +2050,7 @@ describe("the Board", () => {
 
     test("is drawn as a card standing on its own — four rounded corners, the file's own name, no range and no revision", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: drawn([card]) })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn([card]) })} />)
       const svg = view.getByRole("img", { name: "files" })
       const shape = svg.querySelector('[data-shape="fc"]')!
       expect(shape.getAttribute("data-kind")).toBe("file")
@@ -2066,7 +2067,7 @@ describe("the Board", () => {
       expect(svg.textContent).not.toContain("127")
 
       /* Given room, it says where it came from. */
-      const taller = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ other: drawn([{ ...card, h: 72 }]) })} />)
+      const taller = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ other: drawn([{ ...card, h: 72 }]) })} />)
       expect(taller.container.querySelector('[data-shape="fc"] [data-file-card-where]')!.textContent).toContain("devbox")
     })
 
@@ -2076,7 +2077,7 @@ describe("the Board", () => {
          pair of worktrees, and both valid sources. */
       const a = { ...card, id: "a", h: 72, source: { machine: "local", root: "checkout-a", path: "src/index.ts" } }
       const b = { ...card, id: "b", h: 72, x: 300, source: { machine: "local", root: "checkout-b", path: "src/index.ts" } }
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: drawn([a, b]) })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn([a, b]) })} />)
       const where = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-where]`)?.textContent ?? null
       expect(view.container.querySelector('[data-shape="a"] [data-file-card-name]')!.textContent).toBe("index.ts")
       /* Where it came from is what tells them apart, and the card says it as
@@ -2086,7 +2087,7 @@ describe("the Board", () => {
 
       /* A card with no room for that line still names itself whole on
          hover: two cards of one name always differ somewhere in the title. */
-      const small = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ other: drawn([{ ...a, h: 40 }, { ...b, h: 40 }]) })} />)
+      const small = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ other: drawn([{ ...a, h: 40 }, { ...b, h: 40 }]) })} />)
       expect(small.container.querySelector('[data-shape="a"] [data-file-card-where]')).toBeNull()
       const titleOf = (id: string) => small.container.querySelector(`[data-shape="${id}"] title`)?.textContent ?? null
       expect(titleOf("a")).toBe("local · checkout-a/src/index.ts")
@@ -2101,7 +2102,7 @@ describe("the Board", () => {
       const deep = "packages/renderer/src/boards/index.ts"
       const a = { ...card, id: "a", h: 72, w: 210, source: { machine: "local", root: "checkout-a", path: deep } }
       const b = { ...card, id: "b", h: 72, w: 210, x: 300, source: { machine: "local", root: "checkout-b", path: deep } }
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: drawn([a, b]) })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn([a, b]) })} />)
       const where = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-where]`)!.textContent!
       /* Cut from the tail, so the machine and the root — which is where two
          checkouts differ — survive. */
@@ -2121,7 +2122,7 @@ describe("the Board", () => {
         { ...card, x: 300, y: 0 },
         { id: "a-fc", kind: "arrow", from: "intake", to: "fc" },
       ])
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: linked })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: linked })} />)
       const line = view.container.querySelector('[data-shape="a-fc"] line')
       expect(line).not.toBeNull()
       /* It stops before the card's left edge (300), not at its centre. */
@@ -2155,7 +2156,7 @@ describe("the Board", () => {
 
     test("the footprint shows where it would land BEFORE the release, from the drag's type alone", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: empty })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} />)
       const svg = view.getByRole("img", { name: "files" })
       expect(view.container.querySelector("[data-board-drop-footprint]")).toBeNull()
 
@@ -2171,7 +2172,7 @@ describe("the Board", () => {
 
     test("a drop writes the card the desk carried; anything else dropped on a board is not a card", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: empty })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} />)
       const svg = view.getByRole("img", { name: "files" })
 
       /* A file from the desktop, a link, a selection from another app. */
@@ -2190,7 +2191,7 @@ describe("the Board", () => {
 
     test("a malformed card is refused rather than guessed at", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: empty })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} />)
       const svg = view.getByRole("img", { name: "files" })
       const bads = [
         "not json",
@@ -2227,7 +2228,7 @@ describe("the Board", () => {
           },
         ],
       }
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: drawn })} onOpenCard={(card) => opened.push(card)} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn })} onOpenCard={(card) => opened.push(card)} />)
       /* The open is read at a still release, through the sheet's own
          pointer path — the sheet takes the pointer at the press, so a click
          on the face would never reach the card in a browser. The fitted
@@ -2276,18 +2277,18 @@ describe("the Board", () => {
       expect(it.patches.flatMap((patch) => patch.ops).filter((op) => op.op === "add")).toEqual([])
 
       /* Without a host to open into, a card is an ordinary shape. */
-      const inert = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ other: drawn })} />)
+      const inert = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ other: drawn })} />)
       expect(inert.container.querySelector('[data-shape="fc"]')!.getAttribute("role")).toBeNull()
     })
 
     test("a card asked for by a verb lands where the eye is, once per nonce", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 1 }} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 1 }} />)
       expect(it.patches).toHaveLength(1)
       /* The same nonce again asks for nothing more. */
-      view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 1 }} />)
+      view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 1 }} />)
       expect(it.patches).toHaveLength(1)
-      view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 2 }} />)
+      view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 2 }} />)
       expect(it.patches).toHaveLength(2)
     })
 
@@ -2303,7 +2304,7 @@ describe("the Board", () => {
         shapes: [{ id: "ev", kind: "file", x: 0, y: 0, w: 250, h: 72, source: fileCard.source, range: { from: 12, to: 40 } }],
       }
       const view = render(
-        <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: drawn })} onOpenCard={() => {}} reachOf={() => "gone"} />,
+        <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn })} onOpenCard={() => {}} reachOf={() => "gone"} />,
       )
       const card = view.container.querySelector('[data-file-card="ev"]')
       expect(card?.getAttribute("data-file-card-reach")).toBe("gone")
@@ -2321,7 +2322,7 @@ describe("the Board", () => {
         revision: 1,
         shapes: [{ id: "ev", kind: "file", x: 0, y: 0, w: 250, h: 72, source: fileCard.source }],
       }
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: drawn })} onOpenCard={() => {}} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn })} onOpenCard={() => {}} />)
       expect(view.container.querySelector('[data-file-card="ev"]')?.getAttribute("data-file-card-reach")).toBeNull()
       expect(view.container.querySelector('[aria-label^="Open "]')).not.toBeNull()
     })
@@ -2353,7 +2354,7 @@ describe("the Board", () => {
 
     test("leads with the file's NAME and the lines it points at, the machine and directories quiet beneath — never the revision", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: pinned })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: pinned })} />)
       const svg = view.getByRole("img", { name: "pinned" })
       const shape = svg.querySelector('[data-shape="ev"]')!
       expect(shape.getAttribute("data-kind")).toBe("file")
@@ -2377,7 +2378,7 @@ describe("the Board", () => {
         ...pinned,
         shapes: [{ ...card, h: 24, w: 200, source: { ...card.source, path: "apps/dashboard/lib/notification-center/focus.ts" } }],
       }
-      const shortView = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ other: short })} />)
+      const shortView = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ other: short })} />)
       expect(shortView.container.querySelector('[data-shape="ev"] [data-file-card-name]')?.textContent).toBe("focus.ts")
       expect(shortView.container.querySelector('[data-shape="ev"] [data-file-card-lines]')?.textContent).toBe("lines 127–130")
       expect(shortView.container.querySelector('[data-shape="ev"] [data-file-card-where]')).toBeNull()
@@ -2385,7 +2386,7 @@ describe("the Board", () => {
 
     test("an arrow at a card stops at its edge like at a box", () => {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: pinned })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: pinned })} />)
       const line = view.container.querySelector('[data-shape="a-ev"] line')
       expect(line).not.toBeNull()
       expect(Number(line!.getAttribute("x2"))).toBeLessThan(Number(onScreen({ x: 210, y: 0 }).x))
@@ -2423,7 +2424,7 @@ describe("the Board", () => {
       const it = world()
       const painted = new Map<string, number>()
       const view = render(
-        <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+        <BoardCanvas {...CANVAS_TEST_PROPS}
           client={it.client}
           session={session({ plan: { name: "many", revision: 1, shapes: many(), selection: [] } })}
           initialCamera={{ x: 0, y: 0, scale: 1 }}
@@ -2504,7 +2505,7 @@ describe("the phone's sheets (UX-20)", () => {
   test("a tap on the Board sheet's Rename row opens the name field, instead of dismissing the sheet", () => {
     setScreenWidth(390)
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} companion="phone" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} companion="phone" />)
     fireEvent.click(view.getByRole("button", { name: "Board menu · rollout" }))
     const rows = sheet()
     expect(rows).not.toBeNull()
@@ -2518,7 +2519,7 @@ describe("the phone's sheets (UX-20)", () => {
   test("a tap on the Zoom sheet's 200% row zooms, instead of dismissing the sheet", () => {
     setScreenWidth(390)
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: board })} companion="phone" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} companion="phone" />)
     fireEvent.click(view.getByRole("button", { name: "Zoom menu" }))
     const rows = sheet()
     expect(rows).not.toBeNull()
@@ -2586,7 +2587,7 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
       return routeArrow(arrow, shapes)
     }
     const view = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session({ plan: record })}
         initialCamera={{ x: 0, y: 0, scale: 1 }}
@@ -2801,7 +2802,7 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
   }
   const mount = (scale = 1, record: BoardRecord = ends) => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: record })} initialCamera={{ x: 40, y: 30, scale }} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: record })} initialCamera={{ x: 40, y: 30, scale }} />)
     const onScreen = (point: { x: number; y: number }) => ({ x: point.x * scale + 40, y: point.y * scale + 30 })
     return { ...it, view, svg: view.getByRole("img", { name: record.name ?? "" }), onScreen }
   }
@@ -2940,7 +2941,7 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
     }
     /* "far" stands beyond rank: "then" re-pointed there is routed round rank. */
     const record: BoardRecord = { ...ends, shapes: [...ends.shapes, { id: "far", kind: "rect", x: 600, y: 0, w: 100, h: 40 }] }
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: record })} initialCamera={{ x: 40, y: 30, scale: 1 }} liveFrames={frames} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: record })} initialCamera={{ x: 40, y: 30, scale: 1 }} liveFrames={frames} />)
     const svg = view.getByRole("img", { name: "ends" })
     const handle = svg.querySelector('[data-endpoint="to"]:not([data-hit])')!
     fireEvent.pointerDown(handle, { clientX: 340, clientY: 50, button: 0, buttons: 1, pointerId: 1 })
@@ -3034,7 +3035,7 @@ describe("the Pencil probe (BD-42)", () => {
   }
   const opened = (probe: "pen" | undefined, frames?: (onFrame: (t: number) => void) => () => void) => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TABLET} client={it.client} session={session({ plan: { ...board, selection: [] } })} companion="tablet" {...(probe === undefined ? {} : { probe })} {...(frames === undefined ? {} : { probeFrames: frames })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TABLET} client={it.client} session={session({ plan: { ...board, selection: [] } })} companion="tablet" {...(probe === undefined ? {} : { probe })} {...(frames === undefined ? {} : { probeFrames: frames })} />)
     /* Two boards may stand in one document: every query is the view's own. */
     const own = within(view.container)
     fireEvent.click(own.getByRole("button", { name: TOOL_TITLE.pencil }))
@@ -3134,7 +3135,7 @@ describe("hit areas in screen pixels", () => {
 
   test("a mouse's handles are 7 px squares; after a finger or a pen presses they are 12, and a mouse brings them back", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: picked })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: picked })} />)
     const svg = view.getByRole("img", { name: "rollout" })
     const sides = () => handlesOf(svg).squares.map((square) => Math.round(sideOf(square, camera.scale) * 100) / 100)
     expect(sides()).toEqual([7, 7, 7, 7])
@@ -3151,7 +3152,7 @@ describe("hit areas in screen pixels", () => {
   test("the first render follows (pointer: coarse)", () => {
     setCoarsePointer(true)
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: picked })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: picked })} />)
     const svg = view.getByRole("img", { name: "rollout" })
     expect(handlesOf(svg).squares.map((square) => Math.round(sideOf(square, camera.scale)))).toEqual([12, 12, 12, 12])
     pressWith(svg, "mouse", 1)
@@ -3160,7 +3161,7 @@ describe("hit areas in screen pixels", () => {
 
   test("every resize handle carries a full transparent hit zone of its own name: 24 px for a mouse, 44 after a touch", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: picked })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: picked })} />)
     const svg = view.getByRole("img", { name: "rollout" })
     const check = (side: number) => {
       const { squares, hits } = handlesOf(svg)
@@ -3204,7 +3205,7 @@ describe("hit areas in screen pixels", () => {
     }
     const routedCamera = fitCamera(routed.shapes, { width: 800, height: 600 })
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: routed })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: routed })} />)
     const svg = view.getByRole("img", { name: "routed" })
     const { squares } = handlesOf(svg)
     /* The arrow's two ends carry zones of their own besides (BD-08). */
@@ -3222,7 +3223,7 @@ describe("hit areas in screen pixels", () => {
 
   test("zoomed in past 400 %, a handle dragged 8 screen px resizes by that much, and a 2 px tap on it sends nothing", async () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: picked })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: picked })} />)
     const svg = view.getByRole("img", { name: "rollout" })
     /* ⌘-wheel about intake's SE corner: the corner stays under the cursor. */
     const se = { x: 100 * camera.scale + camera.x, y: 40 * camera.scale + camera.y }
@@ -3270,7 +3271,7 @@ describe("hit areas in screen pixels", () => {
     const wideCamera = fitCamera(wide.shapes, { width: 800, height: 600 })
     expect(wideCamera.scale).toBeCloseTo(0.44, 2)
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: wide })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: wide })} />)
     const svg = view.getByRole("img", { name: "wide" })
     const onLine = { x: 400 * wideCamera.scale + wideCamera.x, y: wideCamera.y }
     /* 7 px off, nothing is under the mouse; 5 px off, the arrow is. */
@@ -3333,7 +3334,7 @@ describe("hit areas in screen pixels", () => {
       const side = pointerType === "mouse" ? 24 : 44
       const mount = () => {
         const it = world()
-        const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan })} />)
+        const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan })} />)
         const svg = view.getByRole("img", { name: "far" })
         const zones = [...svg.querySelectorAll('[data-hit][data-handle]')]
         expect(zones.map((zone) => zone.getAttribute("data-handle"))).toEqual(["nw", "ne", "sw", "se"])
@@ -3402,7 +3403,7 @@ describe("hit areas in screen pixels", () => {
       expect(cam.scale).toBeCloseTo(0.44, 2)
       const mount = () => {
         const it = world()
-        const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan })} />)
+        const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan })} />)
         return { it, view, svg: view.getByRole("img", { name: "far" }) }
       }
       const nw = { x: cam.x, y: cam.y }
@@ -3452,7 +3453,7 @@ describe("hit areas in screen pixels", () => {
       const opened: string[] = []
       const it = world()
       const view = render(
-        <BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: { ...plan, selection } })} resolveSession={it.resolveSession} onOpenSession={(id) => opened.push(id)} />,
+        <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { ...plan, selection } })} resolveSession={it.resolveSession} onOpenSession={(id) => opened.push(id)} />,
       )
       return { it, opened, view, svg: view.getByRole("img", { name: "near" }) }
     }
@@ -3500,7 +3501,7 @@ describe("hit areas in screen pixels", () => {
     const midTop = 300 * tallCamera.scale + tallCamera.y
     const at = { x: 50 * tallCamera.scale + tallCamera.x, y: 320 * tallCamera.scale + tallCamera.y }
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} client={it.client} session={session({ plan: tall })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: tall })} />)
     const svg = view.getByRole("img", { name: "tall" })
     /* The island's foot, by its placed top and its (unmeasured) guessed height of 32. */
     const foot = () => Number.parseFloat((view.container.querySelector("[data-island]") as HTMLElement).style.top) + 32

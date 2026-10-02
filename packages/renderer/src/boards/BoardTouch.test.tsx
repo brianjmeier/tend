@@ -7,6 +7,7 @@
  */
 
 import { setCoarsePointer } from "../../test-support/test-dom"
+import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
@@ -69,7 +70,7 @@ const finger = (pointerId: number) => ({ pointerId, pointerType: "touch", button
  *  camera fits the one rect (40..200 × 60..116) into the fallback
  *  viewport: board (x, y) sits at screen (x + 280, y + 212). */
 const open = (it: ReturnType<typeof world>) => {
-  const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={session()} companion="tablet" />)
+  const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={session()} companion="tablet" />)
   fireEvent.click(view.getByRole("button", { name: "Pencil" }))
   return { view, svg: view.getByRole("img", { name: "rollout" }) }
 }
@@ -106,7 +107,7 @@ describe("before any pen has been seen", () => {
 
   test("smart draw is in the phone palette and a finger can sketch a shape", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={session()} companion="phone" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={session()} companion="phone" />)
     fireEvent.click(view.getByRole("button", { name: "Smart draw" }))
     const svg = view.getByRole("img", { name: "rollout" })
     fireEvent.pointerDown(svg, { ...finger(1), clientX: 300, clientY: 300 })
@@ -226,20 +227,20 @@ describe("picking a drawing tool lets the selection go", () => {
 
   test("the pencil clears a standing selection, once", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
     fireEvent.click(view.getByRole("button", { name: "Pencil" }))
     expect(opsOf(it.patches)).toEqual([[{ op: "select", ids: [] }]])
   })
 
   test("select and hand keep it; a pencil over nothing sends nothing", () => {
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
     fireEvent.click(view.getByRole("button", { name: "Hand" }))
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     expect(it.patches).toHaveLength(0)
     cleanup()
     const bare = world()
-    const again = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={bare.client} session={session()} companion="tablet" />)
+    const again = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={bare.client} session={session()} companion="tablet" />)
     fireEvent.click(again.getByRole("button", { name: "Pencil" }))
     expect(bare.patches).toHaveLength(0)
   })
@@ -322,7 +323,7 @@ describe("the Ends control under a finger (BD-58)", () => {
       setScreenWidth(width, height)
       const unmark = installScreenMark()
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={withArrow()} {...(companion === undefined ? {} : { companion })} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withArrow()} {...(companion === undefined ? {} : { companion })} />)
       const ends = within(view.getByRole("toolbar", { name: "Selection" })).getByRole("group", { name: "Ends" })
       /* The island's height follows its finger-sized keys: it wears no fixed 32px row
          for a later sheet's height utility to reorder over it. */
@@ -345,7 +346,7 @@ describe("the Ends control under a finger (BD-58)", () => {
   test("a finger's tap on a key is one patch for the one arrow selected, and one patch for every line of a selection of several", () => {
     for (const companion of ["tablet", "phone"] as const) {
       const it = world()
-      const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={withArrow()} companion={companion} />)
+      const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withArrow()} companion={companion} />)
       const tap = (name: string) => {
         const key = within(within(view.getByRole("toolbar", { name: "Selection" })).getByRole("group", { name: "Ends" })).getByRole("button", { name })
         fireEvent.pointerDown(key, finger(3))
@@ -355,7 +356,7 @@ describe("the Ends control under a finger (BD-58)", () => {
       tap("Dash")
       expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "ab", fields: { dash: true } }]])
       /* Two lines and the box selected: the finger's swap sets both lines in one patch. */
-      view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={withArrow(["ab", "cd", "intake"])} companion={companion} />)
+      view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withArrow(["ab", "cd", "intake"])} companion={companion} />)
       tap("Swap ends")
       expect(it.patches.map((patch) => patch.ops)[1]).toEqual([
         { op: "set", id: "ab", fields: { fromHead: "arrow", toHead: "none" } },
@@ -381,7 +382,7 @@ describe("the board pills under a finger", () => {
     expect(tab.className).not.toContain("h-6")
     cleanup()
     const desktop = render(
-      <BoardCanvas fitting="whole" prefersReducedMotion={() => true}
+      <BoardCanvas {...CANVAS_TEST_PROPS}
         client={it.client}
         session={session()}
         resolveSession={() => undefined}
@@ -436,7 +437,7 @@ describe("a finger on a handle", () => {
   test("a touch 10 px outside the SE square resizes intake", () => {
     setCoarsePointer(true)
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
     const svg = view.getByRole("img", { name: "rollout" })
     const square = seSquare(svg)
     drag(svg, 1, { x: square.right + 10, y: square.bottom + 10 }, { x: 40, y: 20 })
@@ -446,7 +447,7 @@ describe("a finger on a handle", () => {
   test("a still tap in the SE zone sends nothing and keeps the pick", () => {
     setCoarsePointer(true)
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
     const svg = view.getByRole("img", { name: "rollout" })
     const square = seSquare(svg)
     drag(svg, 1, { x: square.right + 10, y: square.bottom + 10 }, { x: 0, y: 0 })
@@ -457,7 +458,7 @@ describe("a finger on a handle", () => {
   test("so does one once a pen has been seen, when fingers pick and pan", () => {
     setCoarsePointer(true)
     const it = world()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
     const svg = view.getByRole("img", { name: "rollout" })
     /* A pen hovering the sheet is a pen seen; it presses nothing. */
     fireEvent.pointerMove(svg, { pointerId: 7, pointerType: "pen", buttons: 0, clientX: 600, clientY: 500 })
@@ -471,7 +472,7 @@ describe("a finger on a handle", () => {
     const lined = session()
     const plan = lined.conversation!.boards!.plan!
     const withLine = { ...lined, conversation: { ...lined.conversation!, boards: { plan: { ...plan, shapes: [...plan.shapes, { id: "rule", kind: "line", from: { x: 40, y: 20 }, to: { x: 200, y: 20 } }] } } } } as TendBoardSession
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={withLine} companion="tablet" />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withLine} companion="tablet" />)
     const svg = view.getByRole("img", { name: "rollout" })
     const lineCamera = fitCamera(withLine.conversation!.boards!.plan!.shapes, { width: 800, height: 600 })
     const at = { x: 120 * lineCamera.scale + lineCamera.x, y: 20 * lineCamera.scale + lineCamera.y + 11 }
@@ -525,7 +526,7 @@ describe("a double-tap on a diagram", () => {
   test("two finger taps within the time and the slop open the source editor; slow ones pick twice", () => {
     const it = world()
     const time = clock()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={withDiagram()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} diagrams={diagrams} diagramTimers={time.timers} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withDiagram()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} diagrams={diagrams} diagramTimers={time.timers} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
     tap(svg, finger(1), { x: 200, y: 200 })
@@ -545,7 +546,7 @@ describe("a double-tap on a diagram", () => {
   test("a pen in the pencil inks over the diagram and never opens it; so does a finger before a pen was seen", () => {
     const it = world()
     const time = clock()
-    const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} viewer={TEST_HAND} client={it.client} session={withDiagram()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} diagrams={diagrams} diagramTimers={time.timers} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withDiagram()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} diagrams={diagrams} diagramTimers={time.timers} />)
     fireEvent.click(view.getByRole("button", { name: "Pencil" }))
     const svg = view.getByRole("img", { name: "rollout" })
     tap(svg, finger(1), { x: 200, y: 200 })

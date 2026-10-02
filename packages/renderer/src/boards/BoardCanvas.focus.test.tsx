@@ -5,6 +5,7 @@
  */
 
 import "../../test-support/test-dom"
+import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
@@ -94,7 +95,7 @@ const mount = (focus: BoardFocus | undefined, extra: Partial<Parameters<typeof B
     ...(next === undefined ? {} : { focus: next }),
     ...extra,
   })
-  const view = render(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} {...props(focus)} />)
+  const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} {...props(focus)} />)
   const svg = view.getByRole("img", { name: "review" })
   const viewBox = () => svg.getAttribute("viewBox")!.split(" ").map(Number) as [number, number, number, number]
   const shows = (box: { x: number; y: number; w: number; h: number }) => {
@@ -102,7 +103,7 @@ const mount = (focus: BoardFocus | undefined, extra: Partial<Parameters<typeof B
     return x <= box.x && y <= box.y && x + w >= box.x + box.w && y + h >= box.y + box.h
   }
   const mark = () => view.container.querySelector("[data-board-focus]")
-  return { view, viewBox, shows, mark, advance: hand.advance, rerender: (next: BoardFocus | undefined, record: BoardRecord = drawing) => view.rerender(<BoardCanvas fitting="whole" prefersReducedMotion={() => true} {...props(next, record)} />) }
+  return { view, viewBox, shows, mark, advance: hand.advance, rerender: (next: BoardFocus | undefined, record: BoardRecord = drawing) => view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} {...props(next, record)} />) }
 }
 
 const viewBoxOf = (camera: { x: number; y: number; scale: number }) => [
@@ -197,7 +198,7 @@ describe("a board opened to its width", () => {
     expect(widthCamera([], SHEET)).toEqual({ x: 0, y: 0, scale: 1 })
 
     const client = createFakeTendClient({ status: "ready" } as never)
-    const view = render(<BoardCanvas fitting="width" prefersReducedMotion={() => true} client={client} session={session({ tall, other: { revision: 1, shapes: [] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} fitting="width" client={client} session={session({ tall, other: { revision: 1, shapes: [] } })} />)
     const svg = () => view.getByRole("img", { name: /tall|other/ })
     const viewBox = () => svg().getAttribute("viewBox")!.split(" ").map((value) => Number(Number(value).toFixed(6)))
     expect(viewBox()).toEqual(viewBoxOf(opened).map((value) => Number(value.toFixed(6))))
@@ -210,7 +211,7 @@ describe("a board opened to its width", () => {
 
   test("keeps a camera the board already has: the person's own move outlives a trip to another board", () => {
     const client = createFakeTendClient({ status: "ready" } as never)
-    const view = render(<BoardCanvas fitting="width" prefersReducedMotion={() => true} client={client} session={session({ tall, other: { revision: 1, shapes: [] } })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} fitting="width" client={client} session={session({ tall, other: { revision: 1, shapes: [] } })} />)
     const viewBox = () => view.getByRole("img", { name: /tall|other/ }).getAttribute("viewBox")
     const opened = viewBox()
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
