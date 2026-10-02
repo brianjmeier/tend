@@ -1,4 +1,5 @@
 import "../../test-support/test-dom"
+import { sidebarInputs } from "../shell/sidebar-model.test-support"
 
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { afterEach, expect, test } from "bun:test"
@@ -45,7 +46,7 @@ const board = (): TendBoardStation[] => [
 ]
 
 const sidebarRows = (stations: readonly TendBoardStation[]): string[] =>
-  sidebarSections({ stations, machinePins: new Map(), folded: new Set(), expanded: new Set(), budget: 50 })[0]!.rows.flatMap(function flat(row): string[] {
+  sidebarSections({ ...sidebarInputs, stations, machinePins: new Map(), folded: new Set(), expanded: new Set(), budget: 50 })[0]!.rows.flatMap(function flat(row): string[] {
     return [row.sessionId ?? row.name, ...(row.children ?? []).flatMap(flat)]
   })
 

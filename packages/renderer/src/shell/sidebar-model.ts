@@ -204,8 +204,8 @@ export const sidebarSections = ({
   machinePins,
   folded,
   expanded,
-  detachedSessionIds = new Set(),
-  budget = SIDEBAR_ROW_BUDGET,
+  detachedSessionIds,
+  budget,
   order,
   now,
   viewFailures,
@@ -216,20 +216,19 @@ export const sidebarSections = ({
   readonly folded: ReadonlySet<string>
   /** Sections whose '+ N more' is open. */
   readonly expanded: ReadonlySet<string>
-  readonly detachedSessionIds?: ReadonlySet<string>
-  readonly budget?: number
+  readonly detachedSessionIds: ReadonlySet<string>
+  readonly budget: number
   /** The order this person dragged their stations into, by station id.
    *  The ones it names stand first, in the order it names them; a station
    *  it has never seen follows after them where the board listed it. */
-  readonly order?: readonly string[]
+  readonly order: readonly string[]
   /** The clock, for the rows' ages. */
-  readonly now?: number
+  readonly now: number
   /** The renderer's failed views, by station: a cue only while the station
    *  still names the bundle that failed. */
-  readonly viewFailures?: ReadonlyMap<string, ViewFailureReport>
+  readonly viewFailures: ReadonlyMap<string, ViewFailureReport>
 }): readonly SidebarSectionModel[] => {
-  const clock = now ?? Date.now()
-  const homes = stations.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, clock, detachedSessionIds, stations))
+  const homes = stations.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, now, detachedSessionIds, stations))
   const landings = landingsOf(homes)
   const drawnElsewhere = new Set(landings.keys())
   const placed = new Set(homes.flatMap((home) => home.authoredRows.flatMap((row) => (row.stationId === undefined ? [] : [row.stationId]))))
@@ -528,7 +527,7 @@ const sectionOf = (
     readonly expanded: ReadonlySet<string>
     readonly budget: number
     readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
-    readonly viewFailures?: ReadonlyMap<string, ViewFailureReport>
+    readonly viewFailures: ReadonlyMap<string, ViewFailureReport>
     readonly arrivalsOf: ArrivalsOf
     readonly drawnElsewhere: ReadonlySet<string>
     readonly ownedOf: OwnedOf
@@ -597,7 +596,7 @@ const sectionOf = (
       add: primaryActionOf(station) !== undefined,
       pending: station.pendingVersion !== null,
       frame: station.frame,
-      ...cueOf(station, viewFailures?.get(station.id)),
+      ...cueOf(station, viewFailures.get(station.id)),
       /* An empty section draws folded (page 1): there is nothing under it. */
       open: !folded.has(station.id) && rows.length > 0,
       expanded: isExpanded,

@@ -1,4 +1,5 @@
 import { prOpenCount, prRowsOf } from "../../../../examples/ui/pull-request-presentation"
+import { SIDEBAR_NOW, sidebarInputs } from "./sidebar-model.test-support"
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { describe, expect, test } from "bun:test"
 
@@ -58,17 +59,17 @@ const station = (
 
 test("sidebar rows carry subtitles only from verified session targets", () => {
   const held = session("s1", "Literal name", { subtitle: "Wire subtitle" })
-  const fallback = sidebarSections({ stations: [station("c", "C", [held])], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]
+  const fallback = sidebarSections({ ...sidebarInputs, stations: [station("c", "C", [held])], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]
   expect(fallback.subtitle).toBe("Wire subtitle")
   const authored = station("c", "C", [held], { presentation: { navigation: { label: "C", rows: [{ id: "r", title: "Authored", subtitle: "Authored subtitle", target: { session: "s1" } }] } } })
-  expect(sidebarSections({ stations: [authored], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBe("Authored subtitle")
+  expect(sidebarSections({ ...sidebarInputs, stations: [authored], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBe("Authored subtitle")
   const desk = station("c", "C", [held], { presentation: { navigation: { label: "C", rows: [{ id: "r", title: "Desk", target: { desk: "s1" } }] } } })
-  expect(sidebarSections({ stations: [desk], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBeUndefined()
+  expect(sidebarSections({ ...sidebarInputs, stations: [desk], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBeUndefined()
 })
 
 test("an unlisted session is off the sidebar and its count until it is shown", () => {
   const draft = session("s2", "New worker", { unlisted: true, conversation: glance("waiting", 1) })
-  const section = sidebarSections({ stations: listedStations([station("c", "C", [session("s1", "Listed"), draft])]), machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!
+  const section = sidebarSections({ ...sidebarInputs, stations: listedStations([station("c", "C", [session("s1", "Listed"), draft])]), machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!
   expect(section.rows.map((row) => row.sessionId)).toEqual(["s1"])
   expect(section.count).toBe(1)
   expect(section.needsYou).toBe(0)
@@ -133,7 +134,7 @@ describe("children off the roster", () => {
         { slot: "s-spike", sessionId: "c3", supervisor: "p", goal: "spike", state: "returned" },
       ],
     }
-    const [section] = sidebarSections({
+    const [section] = sidebarSections({ ...sidebarInputs,
       stations: [station("workers", "Workers", [parent, live, returned], { draw })],
       machinePins: new Map(),
       folded: new Set(),
@@ -180,7 +181,7 @@ describe("sections", () => {
   ])
 
   test("renamed legacy-pattern names stay literal and empty names fall back to the id", () => {
-    const [section] = sidebarSections({
+    const [section] = sidebarSections({ ...sidebarInputs,
       stations: [station("workers", "Workers", [session("renamed", "worker:new-key · Renamed literally"), session("empty-id", "")])],
       machinePins: new Map(),
       folded: new Set(),
@@ -190,7 +191,7 @@ describe("sections", () => {
   })
 
   test("rows are sessions, ordered needs you · live · resting, with a board glyph", () => {
-    const [section] = sidebarSections({
+    const [section] = sidebarSections({ ...sidebarInputs,
       stations: [workers],
       machinePins: new Map([["workers", { stationId: "workers", pinned: "dev-brian", declared: null }]]),
       folded: new Set(),
@@ -208,7 +209,7 @@ describe("sections", () => {
   })
 
   test("a detached sheet swaps the glyph for the window's", () => {
-    const [section] = sidebarSections({
+    const [section] = sidebarSections({ ...sidebarInputs,
       stations: [workers],
       machinePins: new Map(),
       folded: new Set(),
@@ -224,10 +225,10 @@ describe("sections", () => {
       "Many",
       Array.from({ length: 9 }, (_, index) => session(`m${index}`, `M${index}`)),
     )
-    const [folded] = sidebarSections({ stations: [many], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    const [folded] = sidebarSections({ ...sidebarInputs, stations: [many], machinePins: new Map(), folded: new Set(), expanded: new Set() })
     expect(folded?.rows).toHaveLength(6)
     expect(folded?.hidden).toBe(3)
-    const [opened] = sidebarSections({ stations: [many], machinePins: new Map(), folded: new Set(), expanded: new Set(["many"]) })
+    const [opened] = sidebarSections({ ...sidebarInputs, stations: [many], machinePins: new Map(), folded: new Set(), expanded: new Set(["many"]) })
     expect(opened?.rows).toHaveLength(9)
     expect(opened?.hidden).toBe(0)
     expect(opened?.expanded).toBe(true)
@@ -238,7 +239,7 @@ describe("sections", () => {
       pendingVersion: { fingerprint: "f" },
       frame: { kind: "provisioning", detail: "Uploading…" },
     })
-    const [section] = sidebarSections({ stations: [framed], machinePins: new Map(), folded: new Set(["shells"]), expanded: new Set() })
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [framed], machinePins: new Map(), folded: new Set(["shells"]), expanded: new Set() })
     expect(section?.open).toBe(false)
     expect(section?.pending).toBe(true)
     expect(section?.frame?.kind).toBe("provisioning")
@@ -262,7 +263,7 @@ describe("sections", () => {
     expect(prOpenCount(draw)).toBe(6)
     expect(prRowsOf({ sections: [] })).toBeNull()
     expect(prRowsOf(null)).toBeNull()
-    const [section] = sidebarSections({
+    const [section] = sidebarSections({ ...sidebarInputs,
       stations: [station("prs", "Pull requests", [session("lane-1", "fix lane")], { draw })],
       machinePins: new Map(),
       folded: new Set(),
@@ -300,7 +301,7 @@ describe("the wire additions (ledger 18 a · 177)", () => {
     const parent = session("p", "Extract", { createdAt: "2026-09-03T10:00:00Z", lastActiveAt: "2026-09-03T11:59:00Z", conversation: glance("running") })
     const live = session("c1", "rank worker", { parentId: "p", createdAt: "2026-09-03T11:46:00Z", conversation: glance("running") })
     const returned = session("c2", "spike worker", { parentId: "p", alive: false, createdAt: "2026-09-03T09:00:00Z", conversation: glance("exited") })
-    const [section] = sidebarSections({
+    const [section] = sidebarSections({ ...sidebarInputs,
       stations: [station("workers", "Workers", [parent, live, returned], { actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })],
       machinePins: new Map(),
       folded: new Set(),
@@ -316,14 +317,14 @@ describe("the wire additions (ledger 18 a · 177)", () => {
   })
 
   test("a station declaring actions without a primary has no +; one declaring none keeps the PR rule", () => {
-    const [prs] = sidebarSections({
+    const [prs] = sidebarSections({ ...sidebarInputs,
       stations: [station("prs", "Pull requests", [], { actions: [{ name: "refresh", title: "Refresh", takesInput: false }], draw: { yourCall: [], reviewing: [], fixing: [], yours: [] } })],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
     })
     expect(prs!.add).toBe(false)
-    const [shells] = sidebarSections({ stations: [station("shells", "Shells", [])], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    const [shells] = sidebarSections({ ...sidebarInputs, stations: [station("shells", "Shells", [])], machinePins: new Map(), folded: new Set(), expanded: new Set() })
     expect(shells!.add).toBe(true)
   })
 })
@@ -331,7 +332,7 @@ describe("the wire additions (ledger 18 a · 177)", () => {
 test("authored navigation nests live children while preserving filtered rows and labels", () => {
   const sessions = [session("p", "raw parent"), session("c", "raw child", { parentId: "p" }), session("done", "done", { parentId: "p", alive: false }), session("hidden", "hidden")]
   const c = station("custom", "Custom", sessions)
-  const [section] = sidebarSections({
+  const [section] = sidebarSections({ ...sidebarInputs,
     stations: [{ ...c, presentation: {
       navigation: { label: "Custom", rows: [
         { id: "child", title: "Named child", target: { session: "c" }, state: "working" },
@@ -349,7 +350,7 @@ test("authored navigation nests live children while preserving filtered rows and
 test("under one row, the rows the author placed by `parent` and the live children the roster hangs there keep the author's one order, interleaved as written", () => {
   const sessions = [session("p", "parent"), session("c1", "first child", { parentId: "p" }), session("c2", "second child", { parentId: "p" })]
   const c = station("custom", "Custom", sessions)
-  const [section] = sidebarSections({
+  const [section] = sidebarSections({ ...sidebarInputs,
     stations: [{ ...c, presentation: {
       navigation: { label: "Custom", rows: [
         { id: "parent", title: "Parent", target: { session: "p" }, state: "working" },
@@ -366,7 +367,7 @@ test("under one row, the rows the author placed by `parent` and the live childre
 
 test("authored navigation keeps a child visible when its parent is filtered out", () => {
   const c = station("custom", "Custom", [session("p", "parent"), session("c", "child", { parentId: "p" })])
-  const [section] = sidebarSections({ stations: [{ ...c, presentation: { navigation: { label: "Custom", rows: [{ id: "c", title: "Child", target: { session: "c" } }] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+  const [section] = sidebarSections({ ...sidebarInputs, stations: [{ ...c, presentation: { navigation: { label: "Custom", rows: [{ id: "c", title: "Child", target: { session: "c" } }] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
   expect(section?.rows.map(row => row.name)).toEqual(["Child"])
 })
 
@@ -380,11 +381,11 @@ test("authored navigation orders needs you, then live, then resting — a restin
     { id: "late", title: "Authored late", target: { desk: "late" }, state: "resting" as const },
   ] }
   const custom: TendBoardStation = { ...station("custom", "Custom", [builder]), presentation: { navigation } }
-  const options: Parameters<typeof sidebarSections>[0] = { stations: [custom], machinePins: new Map(), folded: new Set(), budget: 2, expanded: new Set() }
-  const [limited] = sidebarSections({ ...options, expanded: new Set() })
+  const options: Parameters<typeof sidebarSections>[0] = { ...sidebarInputs, stations: [custom], machinePins: new Map(), folded: new Set(), budget: 2, expanded: new Set() }
+  const [limited] = sidebarSections({ ...sidebarInputs, ...options, expanded: new Set() })
   expect(limited?.rows.map((row) => row.name)).toEqual(["Authored need", "Authored work"])
   expect(limited?.hidden).toBe(2)
-  const [expanded] = sidebarSections({ ...options, expanded: new Set(["custom"]) })
+  const [expanded] = sidebarSections({ ...sidebarInputs, ...options, expanded: new Set(["custom"]) })
   expect(expanded?.rows.map((row) => [row.name, (row.children ?? []).map((child) => child.name)])).toEqual([
     ["Authored need", []],
     ["Authored work", []],
@@ -398,7 +399,7 @@ test("the seventh authored row, working with a session under it, is among the si
   const builder = session("b7", "Builder", { refs: [{ kind: "ticket", id: "seven", target: { station: "custom", desk: "seven" } }] })
   const resting = ["one", "two", "three", "four", "five", "six"].map((id) => ({ id, title: `Authored ${id}`, target: { desk: id }, state: "resting" as const }))
   const navigation = { label: "Custom", rows: [...resting, { id: "seven", title: "Authored seven", target: { desk: "seven" }, state: "working" as const }] }
-  const [section] = sidebarSections({ stations: [{ ...station("custom", "Custom", [builder]), presentation: { navigation } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+  const [section] = sidebarSections({ ...sidebarInputs, stations: [{ ...station("custom", "Custom", [builder]), presentation: { navigation } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
   expect(section?.rows.map((row) => row.name)).toEqual(["Authored seven", "Authored one", "Authored two", "Authored three", "Authored four", "Authored five"])
   expect(section?.rows[0]?.children?.map((child) => child.name)).toEqual(["Builder"])
   expect(section?.hidden).toBe(1)
@@ -413,7 +414,7 @@ describe("the navigation cue", () => {
   const workers = station("workers", "Workers", [], { view: { href: "/v1/views/workers/fp1", fingerprint: "fp1" } })
 
   test("a failed view is the section's cue: red, worded, with the sentence", () => {
-    const [section] = sidebarSections({
+    const [section] = sidebarSections({ ...sidebarInputs,
       stations: [workers],
       machinePins: new Map(),
       folded: new Set(),
@@ -425,7 +426,7 @@ describe("the navigation cue", () => {
 
   test("a failure of a bundle the station no longer names is no cue", () => {
     const replaced = station("workers", "Workers", [], { view: { href: "/v1/views/workers/fp2", fingerprint: "fp2" } })
-    const [section] = sidebarSections({
+    const [section] = sidebarSections({ ...sidebarInputs,
       stations: [replaced],
       machinePins: new Map(),
       folded: new Set(),
@@ -436,7 +437,7 @@ describe("the navigation cue", () => {
   })
 
   test("no failure, no cue", () => {
-    const [section] = sidebarSections({ stations: [workers], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [workers], machinePins: new Map(), folded: new Set(), expanded: new Set() })
     expect(section!.cue).toBeUndefined()
   })
 })
@@ -446,7 +447,7 @@ for (const targetKind of ["session", "desk"] as const) {
     const sessions = [session("p", "Parent"), session("c", "Child", { parentId: "p" }), session("g", "Grandchild", { parentId: "c" })]
     const rows = sessions.map(s => ({ id: `nav-${s.id}`, title: s.displayName, sessionId: s.id,
       target: targetKind === "desk" ? { desk: `files-${s.id}` } : { session: s.id } }))
-    const [section] = sidebarSections({ stations: [{ ...station("custom", "Custom", sessions), presentation: {
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [{ ...station("custom", "Custom", sessions), presentation: {
       navigation: { label: "Custom", rows },
     } }], machinePins: new Map(), folded: new Set(), expanded: new Set(), budget: 1 })
     expect(section?.count).toBe(1)
@@ -460,7 +461,7 @@ for (const targetKind of ["session", "desk"] as const) {
 
 describe("the groups a station files its rows under", () => {
   const filed = (groups: unknown) =>
-    sidebarSections({
+    sidebarSections({ ...sidebarInputs,
       stations: [
         {
           ...station("workers", "Workers", [
@@ -515,19 +516,19 @@ describe("the groups a station files its rows under", () => {
           { id: "first", label: "First", sessions: ["w-1", "w-2"] },
         ],
       } }
-    const options: Parameters<typeof sidebarSections>[0] = {
+    const options: Parameters<typeof sidebarSections>[0] = { ...sidebarInputs,
       stations: [custom],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
       budget: 2,
     }
-    const [limited] = sidebarSections({ ...options, expanded: new Set() })
+    const [limited] = sidebarSections({ ...sidebarInputs, ...options, expanded: new Set() })
     expect(limited?.groups?.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
       ["Second", ["Three"]],
       ["First", ["One"]],
     ])
-    const [expanded] = sidebarSections({ ...options, expanded: new Set(["custom"]) })
+    const [expanded] = sidebarSections({ ...sidebarInputs, ...options, expanded: new Set(["custom"]) })
     expect(expanded?.groups?.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
       ["Second", ["Three"]],
       ["First", ["One", "Two"]],
@@ -543,7 +544,7 @@ describe("what a session is on", () => {
   const backlog = (rows: readonly { id: string; title: string; state?: "needs" | "working" | "settled"; sessionId?: string }[], sessions: readonly TendBoardSession[] = []) =>
     station("backlog", "Backlog", sessions, { icon: "leaf", presentation: { navigation: { label: "Backlog", rows: rows.map((row) => ({ id: row.id, title: row.title, target: { desk: row.id }, ...(row.state === undefined ? {} : { state: row.state }), ...(row.sessionId === undefined ? {} : { sessionId: row.sessionId }) })) } } })
   const sections = (stations: readonly TendBoardStation[], budget?: number) =>
-    sidebarSections({ stations, machinePins: new Map(), folded: new Set(), expanded: new Set(), ...(budget === undefined ? {} : { budget }) })
+    sidebarSections({ ...sidebarInputs, stations, machinePins: new Map(), folded: new Set(), expanded: new Set(), ...(budget === undefined ? {} : { budget }) })
   const names = (rows: readonly { name: string; children?: readonly { name: string }[] }[] | undefined) =>
     (rows ?? []).map((row) => [row.name, (row.children ?? []).map((child) => child.name)] as const)
 
@@ -647,7 +648,7 @@ describe("what a session is on", () => {
 
 describe("the stations a session owns (session-owned stations)", () => {
   const sections = (stations: readonly TendBoardStation[]) =>
-    sidebarSections({ stations, machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    sidebarSections({ ...sidebarInputs, stations, machinePins: new Map(), folded: new Set(), expanded: new Set() })
   const owned = (id: string, title: string, owner: string, sessions: readonly TendBoardSession[] = []): TendBoardStation =>
     ({ ...station(id, title, sessions), ownerSessionId: owner })
   const extract = () => session("w-extract", "Extract", { conversation: glance("running") })
@@ -748,7 +749,7 @@ describe("the stations a session owns (session-owned stations)", () => {
   })
 
   test("an authored row for a session this station holds keeps the wire's facts — age, glyph — under the author's words", () => {
-    const held = session("w-extract", "Extract", { conversation: { ...glance("running"), boards: { proof: { name: "proof", revision: 1, shapes: [], selection: [] } } }, createdAt: new Date(Date.now() - 5 * 60_000).toISOString() })
+    const held = session("w-extract", "Extract", { conversation: { ...glance("running"), boards: { proof: { name: "proof", revision: 1, shapes: [], selection: [] } } }, createdAt: new Date(SIDEBAR_NOW - 5 * 60_000).toISOString() })
     const workers: TendBoardStation = { ...station("workers", "Workers", [held]), presentation: { navigation: { label: "Workers", rows: [
       { id: "w-extract", sessionId: "w-extract", title: "Extract the items", state: "working", target: { desk: "session:w-extract" } },
     ] } } }
@@ -771,7 +772,7 @@ describe("the stations a session owns (session-owned stations)", () => {
 describe("the order the stations stand in", () => {
   const board = [station("a", "A", []), station("b", "B", []), station("c", "C", [])]
   const standing = (order?: readonly string[]) =>
-    sidebarSections({
+    sidebarSections({ ...sidebarInputs,
       stations: board,
       machinePins: new Map(),
       folded: new Set(),

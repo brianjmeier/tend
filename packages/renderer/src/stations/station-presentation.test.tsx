@@ -1,4 +1,5 @@
 import "../../test-support/test-dom"
+import { sidebarInputs } from "../shell/sidebar-model.test-support"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { TendBoardStation } from "../../../protocol/src/client"
@@ -12,7 +13,7 @@ const station = (extra: Partial<TendBoardStation> = {}): TendBoardStation => ({
   sessions: [{ id: "s1", displayName: "A session", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }],
   ...extra,
 })
-const rows = (station: TendBoardStation) => sidebarSections({ stations: [station], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows
+const rows = (station: TendBoardStation) => sidebarSections({ ...sidebarInputs, stations: [station], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows
 
 test("workflow-shaped draws stay opaque until an author explicitly presents them", () => {
   const value = station({ draw: { yourCall: [{ pr: 123, title: "Review" }], reviewing: [], fixing: [], yours: [] } })
@@ -108,7 +109,7 @@ test("an authored icon stands over the declared one while the presentation says 
   const value = station({ icon: "clock" })
   expect(stationIcon(value)).toBe("clock")
   expect(stationIcon(presentStation(value, 0, () => ({ icon: "sun" })))).toBe("sun")
-  expect(sidebarSections({ stations: [presentStation(value, 0, () => ({ icon: "moon" }))], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.icon).toBe("moon")
+  expect(sidebarSections({ ...sidebarInputs, stations: [presentStation(value, 0, () => ({ icon: "moon" }))], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.icon).toBe("moon")
 })
 
 test("a menu entry may ask the view to open something by an opaque key, grouped by the author", () => {

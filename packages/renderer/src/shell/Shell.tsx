@@ -135,7 +135,7 @@ import { dismissNotice, INFO_NOTICE_MS, readNoticeMemory, settleNotices, writeNo
 import type { StationNotice } from "../../../protocol/src/presentation"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
-import { PHONE_SIDEBAR_ROW_BUDGET, stationIcon, primaryActionOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
+import { PHONE_SIDEBAR_ROW_BUDGET, SIDEBAR_ROW_BUDGET, stationIcon, primaryActionOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
   decodeTab,
@@ -1918,8 +1918,8 @@ export function Shell({
        minute for the whole shell, not a timer per row. */
     now,
     viewFailures,
-    ...(preferences.stationOrder === undefined ? {} : { order: preferences.stationOrder }),
-    ...(phone ? { budget: PHONE_SIDEBAR_ROW_BUDGET } : {}),
+    order: preferences.stationOrder ?? [],
+    budget: phone ? PHONE_SIDEBAR_ROW_BUDGET : SIDEBAR_ROW_BUDGET,
   })
   const machines = new Set([...machinePins.values()].map((pin) => pin.pinned)).size
   const openRow = (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
@@ -2191,7 +2191,7 @@ export function Shell({
         <Menu
           items={sectionMenuItems(sectionMenu.stationId)}
           width={236}
-          {...(station === undefined ? {} : { title: { icon: sidebarSections({ stations: [station], machinePins, folded: new Set(), expanded: new Set() })[0]!.icon, label: station.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) } })}
+          {...(station === undefined ? {} : { title: { icon: stationIcon(station), label: station.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) } })}
         />
       )
     }
