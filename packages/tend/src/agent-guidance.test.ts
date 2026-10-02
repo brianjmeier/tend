@@ -37,7 +37,7 @@ test("the board guidance names the placement call in the catalogue's form, and s
   /* The catalogue lists a station's action as `actions.<its id>.<name>`;
      the guidance names every Tend board action in exactly that form. */
   const named = [...TEND_BOARD_SKILL.matchAll(/actions\.<station>\.(\w+)/g)].map((match) => match[1])
-  expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardMermaid", "boardFlowchartSource", "boardFlowchartRevise", "boardMermaidSource", "boardMermaidRevise"]))
+  expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardMermaid", "boardFlowchartSource", "boardFlowchartRevise", "boardMermaidSource", "boardMermaidRevise", "boardTable"]))
   /* What `<station>` stands for, and where the agent reads it. */
   expect(TEND_BOARD_SKILL).toContain("where\n`<station>` is your station's id, as that listing prints it")
   expect(TEND_BOARD_SKILL).toContain("`tend tools | grep board` lists what your station has")

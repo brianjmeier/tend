@@ -248,6 +248,7 @@ export { NOTICE_HEADLINE_MAX, NOTICES_MAX } from "../../protocol/src/presentatio
 export { readWidgetHeading, readWidgetLine, type WidgetHeading, type WidgetLine, type WidgetReading } from "./widget-lines"
 export {
   boardActions,
+  boardTable,
   classSource,
   erSource,
   flowchartSource,
@@ -279,6 +280,8 @@ export {
   type RelativePlacementInput,
   type RevisionInput,
   type RevisionSummary,
+  type TableCell,
+  type TableInput,
 } from "./board-authoring"
 export {
   faceOfRow,

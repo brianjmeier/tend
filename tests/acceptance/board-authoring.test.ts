@@ -64,9 +64,9 @@ export default defineStation({ id: 'drawing', title: 'Drawing', machine: local({
        `actions.<station>.<name>`; with this station's id in place of
        `<station>` (what `tend tools` prints), each is a call it holds. */
     const named = [...TEND_BOARD_SKILL.matchAll(/actions\.<station>\.(\w+)/g)].map((match) => match[1]!)
-    expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise"]))
+    expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise", "boardMermaid", "boardMermaidSource", "boardMermaidRevise", "boardTable"]))
     const boardTools = names.filter((name) => name.startsWith("actions.drawing.board"))
-    expect(new Set(boardTools)).toEqual(new Set(named.map((action) => `actions.drawing.${action}`)))
+    expect(new Set(boardTools)).toEqual(new Set([...named, "boardConvertLegacy"].map((action) => `actions.drawing.${action}`)))
     const target = { station: "drawing", board: "design" }
     await expectOk(world, "board.patch", { ...target, create: true, ops: [
       { op: "add", shape: { id: "plan", kind: "rect", x: 100, y: 50, w: 200, h: 100, text: "Plan" } },

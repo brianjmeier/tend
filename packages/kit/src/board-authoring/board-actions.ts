@@ -2,7 +2,8 @@
  * The board-authoring actions (ST-08): placement beside a shape, a flowchart
  * drawn as native shapes, a flowchart read back and revised as source, and
  * Supported Mermaid flowcharts, ER, class and state diagrams translated to
- * editable native shapes (BD-60, BD-54, BD-55 and BD-56).
+ * editable native shapes (BD-60, BD-54, BD-55 and BD-56), and tables laid out
+ * on one grid.
  * Tend's own, shipped in `tend/kit` for every station whose agents hold a
  * board: spread `boardActions` into a station's `actions`. They are ordinary
  * actions over `tend.board` — pure over the board's shapes, no model decides
@@ -11,7 +12,7 @@
 import type { BoardReadBoard } from "../../../tend/src/handle";
 import type { InferActionInput } from "../../../tend/src/action-schema";
 import type { ActionProps, Tend } from "../../../tend/src/index";
-import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry";
+import { BOARD_COLORS, BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry";
 import { mermaidHeader, MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid";
 import { placeBeside, type PlacementSide, type RelativePlacementInput } from "./relative-placement";
 import { identifier, mermaidFlowchart } from "./mermaid-flowchart";
@@ -27,6 +28,7 @@ import { stateSource, reviseState } from "./mermaid-state-revision";
 import { mermaidMindmap, readMindmap } from "./mermaid-mindmap";
 import { mindmapSource, reviseMindmap } from "./mermaid-mindmap-revision";
 import { planLegacyConversion } from "./legacy-conversion";
+import { boardTable } from "./board-table";
 
 const NATIVE_TYPES = "flowchart, graph, erDiagram, classDiagram, stateDiagram-v2, stateDiagram and mindmap";
 
@@ -70,6 +72,33 @@ const mermaidInput = {
 	relation: flowchartInput.relation,
 	gap: flowchartInput.gap,
 	alignment: flowchartInput.alignment,
+} as const;
+
+const tableInput = {
+	...destination,
+	namespace: { type: "string", description: "The table's id: a letter, then up to 23 letters, digits or underscores. Every cell's shape ID derives from it; collisions refuse instead of overwriting." },
+	header: { type: "array", items: "string", description: "One label per column, drawn bold above it." },
+	rows: {
+		type: "array",
+		description: "Each row holds exactly one cell per header column.",
+		items: {
+			type: "array",
+			items: {
+				type: "object",
+				properties: {
+					text: "string",
+					color: { type: "string", enum: BOARD_COLORS, optional: true, description: "The cell's state: green fixed or shipped, amber open, brick broken, muted won't fix or aside; absent is ink." },
+				},
+			},
+		},
+	},
+	widths: { type: "array", items: "number", optional: true, description: "One width per column in board px; absent fits each column to its words. A column never narrows past its longest word." },
+	x: flowchartInput.x,
+	y: flowchartInput.y,
+	anchor: { type: "string", optional: true, description: "Place the table against this existing rectangle, ellipse, diamond or Mermaid diagram instead of absolute coordinates. It keeps the gap from every shape on the board; the answer's side says where it landed." },
+	relation: { type: "string", enum: ["below", "rightOf"], optional: true, description: "Where the table goes relative to the anchor." },
+	gap: { type: "number", optional: true, description: "Space between the anchor and the table." },
+	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the table lines up with the anchor; start by default." },
 } as const;
 
 const namespaceInput = {
@@ -383,6 +412,23 @@ export const boardActions = {
 			if (route.converter === "classDiagram") return { kept: "native" as const, ...(await drawClass(tend, input, target, board)) };
 			if (route.converter === "stateDiagram-v2") return { kept: "native" as const, ...(await drawState(tend, input, target, board)) };
 			return { kept: "native" as const, ...(await drawMindmap(tend, input, target, board)) };
+		},
+	},
+	boardTable: {
+		access: "station",
+		description: "Draw a table — a finding ledger, a case-by-option matrix, any comparison — as native shapes on one aligned grid: bold header labels over boxed cells, each column as wide as its words, each row as tall as its tallest cell. Colour a cell for its state. Use this for comparisons instead of drawing a grid with board.patch or an html shape. Additions only; pick a fresh namespace. Refuses past the board's shape and patch bounds rather than cutting rows.",
+		input: tableInput,
+		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof tableInput>, ctx: ActionProps) => {
+			const { target, board } = await readDestination(tend, input, ctx);
+			const table = {
+				destination: target, board, namespace: input.namespace, header: input.header,
+				rows: input.rows.map(row => row.map(cell => cell.color === undefined ? cell.text : { text: cell.text, color: cell.color })),
+				widths: input.widths ?? "fit" as const,
+			};
+			const { side, ...origin } = originOf(input, board, () => boardTable({ ...table, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
+			const plan = boardTable({ ...table, origin });
+			const result = await tend.board.patch(plan.patch);
+			return { basedOnRevision: plan.basedOnRevision, ids: plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []), origin: plan.origin, ...(side === undefined ? {} : { side }), result };
 		},
 	},
 	boardMermaidSource: {

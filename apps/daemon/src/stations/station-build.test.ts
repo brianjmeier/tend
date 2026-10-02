@@ -244,6 +244,7 @@ describe("buildStationBundle", () => {
       "boardPlace",
       "boardFlowchart",
       "boardMermaid",
+      "boardTable",
       "boardMermaidSource",
       "boardMermaidRevise",
       "boardFlowchartSource",

@@ -8,7 +8,7 @@ controller — so nothing is copied beside a station any more. The source is
 
 ## The actions
 
-`boardActions` holds seven ordinary station actions over `tend.board`. Spread
+`boardActions` holds nine ordinary station actions over `tend.board`. Spread
 them into a station's `actions` and its agents see them in their catalogue as
 `actions.<station>.boardPlace` and so on. A station that does not spread them
 offers none: Tend mounts nothing on its own, and its board guidance (one
@@ -51,6 +51,9 @@ export default defineStation({ /* id, title, machine… */ actions: { ...boardAc
 - `boardFlowchartSource` / `boardFlowchartRevise` — a flowchart read back as
   source, and the whole source as it should now read patched as the difference;
   these names remain aliases for existing callers.
+- `boardTable` — a comparison (a finding ledger, a case-by-option matrix) drawn
+  as native shapes on one grid, at an origin or against an anchor (see
+  [Tables](#tables)).
 
 Each draws where `readDestination` allows: an agent on its own conversation's
 board, the person on a session of the station that they name. They draw on a
@@ -249,6 +252,35 @@ The result contains only `add` operations for native shapes. Each node's label
 and geometry and each arrow's label can subsequently be edited with regular
 `set` operations, without retaining or reparsing the source text. Existing
 notes, links, selections and other content are not targeted by the helper.
+
+## Tables
+
+`boardTable(input)` lays a table out on one aligned grid and answers
+`{ basedOnRevision, patch, extent, origin }` the way `mermaidFlowchart` does.
+`input` carries the `destination`, the full `board` read, a `namespace` (the
+table's id), an `origin`, the `header` (one label per column), the `rows`
+(exactly one cell per column each) and `widths`: `"fit"`, or one width per
+column. A cell is its text, or `{ text, color }` with one of the board's colour
+names — `green` fixed, `amber` open, `muted` won't fix, `brick`, `accent`,
+`ink`.
+
+- The header is a bold free-text label over each column, 10 units above the
+  first row, so the daemon's text layout leaves it where it was drawn. A blank
+  label draws nothing.
+- Every cell is a `rect` carrying its text; a blank cell is an empty box. Cells
+  stand 4 units apart, so each cell's colour reads on its own outline.
+- A fitted column is as wide as its widest line, between 64 and 240 units;
+  past 240 its words wrap. A given width is kept. Either way a column is never
+  narrower than its longest word, so no word is split.
+- Each row is as tall as its tallest cell, fitted with the boards package's
+  `fitBoxToText`, so the daemon's own fit leaves every cell as drawn.
+- Ids are `<namespace>:head:<column>` and `<namespace>:cell:<row>:<column>`;
+  the same input draws the same table. A taken id refuses.
+- A table whose origin is taken moves down until it keeps the gap from
+  everything on the board, and `origin` says where it landed.
+- A ragged row, a width per column that does not match, an oversized cell, or a
+  table past `BOARD_MAX_OPS_PER_PATCH` or `BOARD_MAX_SHAPES` refuses with the
+  count; no row is ever cut.
 
 ## Changing a drawing through its source
 

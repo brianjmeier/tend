@@ -19,6 +19,11 @@ export {
   type RelativePlacementInput,
 } from "./relative-placement"
 export {
+  boardTable,
+  type TableCell,
+  type TableInput,
+} from "./board-table"
+export {
   mermaidFlowchart,
   type FlowchartInput,
 } from "./mermaid-flowchart"

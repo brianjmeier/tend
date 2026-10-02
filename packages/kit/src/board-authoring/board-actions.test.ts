@@ -465,3 +465,45 @@ test("a collision, bad namespace or out-of-bounds source refuses without a patch
 	await expect(mermaid({ board: "sheet", source: "flowchart TD\n A --> B", namespace: "flow" })).rejects.toThrow("complete origin");
 	expect(patches).toHaveLength(0);
 });
+
+const ledgerInput = {
+	board: "sheet", namespace: "ledger",
+	header: ["Finding", "Round 1"],
+	rows: [[{ text: "Cache key ignores the tenant" }, { text: "fixed", color: "green" }]],
+};
+
+test("boardTable draws the table below an anchor as one patch of bold labels and boxed cells", async () => {
+	const { tend, ctx, patches } = fixture();
+	const answer = await boardActions.boardTable.run(tend, { ...ledgerInput, anchor: "plan", relation: "below", gap: 30 } as never, ctx);
+	expect(patches).toHaveLength(1);
+	expect(patches[0]).toMatchObject({ session: "session-1", board: "sheet" });
+	expect(answer).toMatchObject({ basedOnRevision: 7, side: "below", origin: { x: plan.x, y: plan.y + plan.h + 30 } });
+	expect(answer.ids).toEqual(["ledger:head:0", "ledger:head:1", "ledger:cell:0:0", "ledger:cell:0:1"]);
+	const added = patches[0]!.ops.flatMap((op) => (op.op === "add" ? [op.shape] : []));
+	expect(added.map((shape) => shape.kind)).toEqual(["text", "text", "rect", "rect"]);
+	expect(added[0]).toMatchObject({ text: "Finding", bold: true });
+	expect(added[2]).toMatchObject({ text: "Cache key ignores the tenant" });
+	expect(added[2]).not.toHaveProperty("color");
+	expect(added[3]).toMatchObject({ text: "fixed", color: "green" });
+	expect(Math.min(...added.map((shape) => ("y" in shape ? shape.y : Infinity)))).toBeGreaterThanOrEqual(plan.y + plan.h + 30);
+});
+
+test("boardTable takes the same origin and destination rules as the other board actions", async () => {
+	const { tend, ctx, patches } = fixture();
+	const table = (input: object) => boardActions.boardTable.run(tend, input as never, ctx);
+	await expect(table(ledgerInput)).rejects.toThrow("complete origin");
+	await expect(table({ ...ledgerInput, session: "session-2", x: 0, y: 600 })).rejects.toThrow("your own session");
+	await expect(table({ ...ledgerInput, rows: [[{ text: "one cell" }]], x: 0, y: 600 })).rejects.toThrow("row 1 holds 1 cells");
+	expect(patches).toHaveLength(0);
+	const answer = await table({ ...ledgerInput, widths: [200, 80], x: 0, y: 600 });
+	expect(answer.origin).toEqual({ x: 0, y: 600 });
+	expect(boxes(patches[0]!).map((box) => box.w)).toEqual([200, 80]);
+});
+
+test("boardTable's schema takes rows of cells and refuses a colour the board does not have", () => {
+	expect(() => validateActionInput(boardActions.boardTable.input, { ...ledgerInput, x: 0, y: 0 })).not.toThrow();
+	expect(() => validateActionInput(boardActions.boardTable.input, {
+		...ledgerInput, rows: [[{ text: "a" }, { text: "b", color: "red" }]], x: 0, y: 0,
+	})).toThrow("color");
+	expect(() => validateActionInput(boardActions.boardTable.input, { ...ledgerInput, rows: [["a", "b"]], x: 0, y: 0 })).toThrow();
+});
