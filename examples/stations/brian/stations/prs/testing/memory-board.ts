@@ -41,6 +41,10 @@ export const memoryBoard = () => {
 			patches.push(input);
 			return {};
 		},
+		read: async (input) => {
+			if (input?.session === undefined) throw new Error("A station names the session whose boards it reads.");
+			return { boards: Object.fromEntries(sessions.get(input.session) ?? []), owner: { session: input.session } };
+		},
 	};
 
 	return {

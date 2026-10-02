@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { boardWidgets, UNTIL_THE_STAMP_MOVES, type Widget } from "./lib/board-widget";
+import { boardWidgets, UNTIL_THE_STAMP_MOVES, WIDGET_GAP, type Widget } from "./lib/board-widget";
 import { memoryBoard } from "./testing/memory-board";
 
 const MINUTE = 60_000;
@@ -87,6 +87,62 @@ describe("a board widget", () => {
 			{ session: "sess-1", board: "pr", ops: [{ op: "set", id: "counter", fields: { html: expect.stringContaining("count 4") } }] },
 		]);
 		expect(boards.shapesOn("sess-1", "pr")[0]).toMatchObject({ x: 500, y: 300, w: 720, h: 228 });
+	});
+
+	test("a card that grows over a drawing is placed left of it, level with its top, clear of every shape, and the drawing is untouched", async () => {
+		const boards = memoryBoard();
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget({ value: 3 }, { size: { w: 260, h: 132 } })]);
+		const drawing: Parameters<typeof boards.draw>[2] = [
+			{ id: "scan", kind: "rect", x: 300, y: 20, w: 160, h: 60, text: "Smoke scan" },
+			{ id: "findings", kind: "rect", x: 520, y: 20, w: 160, h: 60, text: "findings" },
+			{ id: "caption", kind: "text", x: 300, y: 0, text: "Where it sits" },
+			{ id: "flow", kind: "arrow", from: "scan", to: { x: 900, y: 400 } },
+			{ id: "ink", kind: "path", points: [{ x: 320, y: 150 }, { x: 700, y: 260 }] },
+		];
+		boards.draw("sess-1", "pr", [...boards.shapesOn("sess-1", "pr"), ...drawing]);
+
+		await widgets.tick(START + MINUTE, [counterWidget({ value: 3 }, { size: { w: 720, h: 228 } })]);
+
+		const [card, ...rest] = boards.shapesOn("sess-1", "pr");
+		expect(rest).toEqual(drawing);
+		expect(card).toMatchObject({ id: "counter", x: 300 - WIDGET_GAP - 720, y: -9, w: 720, h: 228 });
+		const box = card as { x: number; y: number; w: number; h: number };
+		expect(box.x + box.w).toBeLessThan(300);
+	});
+
+	test("a card first placed at its full size beside a drawing at the corner lands left of the drawing", async () => {
+		const boards = memoryBoard();
+		boards.draw("sess-1", "pr", [{ id: "note", kind: "rect", x: 100, y: 40, w: 120, h: 60, text: "mine" }]);
+		const widgets = boardWidgets(boards.board);
+
+		await widgets.tick(START, [counterWidget({ value: 3 }, { size: { w: 720, h: 228 } })]);
+
+		expect(boards.patches).toEqual([{ session: "sess-1", board: "pr", ops: [{ op: "add", shape: expect.objectContaining({ id: "counter", x: 100 - WIDGET_GAP - 720, y: 40, w: 720, h: 228 }) }] }]);
+		expect(boards.shapesOn("sess-1", "pr")[0]).toEqual({ id: "note", kind: "rect", x: 100, y: 40, w: 120, h: 60, text: "mine" });
+	});
+
+	test("a card that grows on a board with nothing else on it keeps the corner", async () => {
+		const boards = memoryBoard();
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget({ value: 3 })]);
+
+		await widgets.tick(START + MINUTE, [counterWidget({ value: 3 }, { size: { w: 720, h: 228 } })]);
+
+		expect(boards.shapesOn("sess-1", "pr")).toEqual([expect.objectContaining({ id: "counter", x: 0, y: 0, w: 720, h: 228 })]);
+	});
+
+	test("a card a hand moved into open space grows where it stands", async () => {
+		const boards = memoryBoard();
+		const widgets = boardWidgets(boards.board);
+		await widgets.tick(START, [counterWidget({ value: 3 })]);
+		const moved = boards.shapesOn("sess-1", "pr").map((shape) => ({ ...shape, x: 0, y: 600 }));
+		boards.draw("sess-1", "pr", [{ id: "note", kind: "rect", x: 0, y: 0, w: 400, h: 300, text: "theirs" }, ...moved]);
+
+		await widgets.tick(START + MINUTE, [counterWidget({ value: 3 }, { size: { w: 720, h: 228 } })]);
+
+		expect(boards.patches.at(-1)).toEqual({ session: "sess-1", board: "pr", ops: [{ op: "set", id: "counter", fields: { html: expect.any(String), w: 720, h: 228 } }] });
+		expect(boards.shapesOn("sess-1", "pr")[1]).toMatchObject({ x: 0, y: 600, w: 720, h: 228 });
 	});
 
 	test("a tick before the interval runs out reads nothing and draws nothing", async () => {
@@ -189,7 +245,7 @@ describe("a board widget", () => {
 
 	test("a board that refuses the widget is tried again only when the widget is next due, and the refusal is said once", async () => {
 		let attempts = 0;
-		const widgets = boardWidgets({ patch: async () => {
+		const widgets = boardWidgets({ ...memoryBoard().board, patch: async () => {
 			attempts += 1;
 			throw new Error("This conversation already holds 8 boards; drop one before drawing a new one.");
 		} });

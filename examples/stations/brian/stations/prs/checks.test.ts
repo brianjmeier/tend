@@ -6,6 +6,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { renderHeld } from "./checks";
 import { tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type World, type WorldPull } from "./testing/world";
 
@@ -187,5 +188,22 @@ describe("the PR-state widget on a held PR", () => {
 		expect(html).toContain("conflicts with main");
 		expect(html).toContain("updated 12:20 UTC");
 	});
-});
 
+	test("a long gate value is cut with an ellipsis inside its chip, the whole of it in the chip's title, and the chips wrap inside the card", () => {
+		const branch = "shaochong/the-5596-weekly-security-audit-of-every-dependency-in-the-monorepo";
+		const html = renderHeld({
+			checks: { head: headOf(7), passed: 2, failing: [], pending: 0, skipped: 0 },
+			state: { number: 7, base: "main", call: "Nothing needed", heldFor: [], hasConflicts: false, review: "review required", queue: { kind: "none" }, gates: [
+				{ id: "review", tone: "warn", facts: ["asked @REDDITARUN", "Global reviewers"] },
+				{ id: "rebase", tone: "ok", facts: [branch] },
+			] },
+		});
+
+		expect(html).toContain(`title="Rebase · ${branch}"`);
+		expect(html).toContain('title="Review · asked @REDDITARUN · Global reviewers"');
+		expect(html).toContain(`max-width:100%;padding:2px 8px`);
+		expect(html).toContain(`<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Rebase · ${branch}</span>`);
+		expect(html).toContain('<div style="display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%">');
+		expect(html).not.toMatch(/(?:background|color|fill|stroke|border)[^;"]*#[0-9a-f]{3,8}/i);
+	});
+});

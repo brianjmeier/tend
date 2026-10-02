@@ -324,7 +324,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   minutes on), and the refusal is logged once, when it starts. The widget lands at the
   board's top-left once and is only ever rewritten in place after (`set` of
   its `html`, an `add` or a new board only when that is refused), so a moved
-  widget stays moved; one a hand removed comes back when it is next drawn
+  widget stays moved. When the card is first drawn or grows (the held
+  card is 720×228), the station reads the board first: if the card at its
+  place would cover any other shape, it is placed 40px left of the
+  drawing's leftmost shape, level with its topmost, and the drawing itself
+  is never moved (Brian, 2026-10-02). One a hand removed comes back when it is next drawn
   (a deletion can be an instruction to the agent, so it is not remembered as
   "never show"), and a hand-edit of its HTML lasts until then (Brian,
   2026-10-01). A PR that leaves the open list — merged or closed — is no

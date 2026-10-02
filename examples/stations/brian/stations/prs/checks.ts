@@ -6,7 +6,7 @@ import { boardWidgets, escapeHtml, UNTIL_THE_STAMP_MOVES, type Widget, type Widg
 import { checksFrom } from "./lib/github"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { short, type GitHubFacts, type Queue } from "./facts"
-import { CHECKS_SHAPE, PR_BOARD, sessionsOf, type PullRequest } from "./memory"
+import { CHECKS_SHAPE, HELD_SIZE, PR_BOARD, sessionsOf, type PullRequest } from "./memory"
 import type { Store } from "./store"
 import { GATE_LABEL, type Gate, type Row, type Tone } from "./view"
 
@@ -15,8 +15,6 @@ export type Checks = { head: string; passed: number; failing: string[]; pending:
 
 export const SIZE = { w: 260, h: 132 }
 export const SOURCE = "PR checks"
-/** The card a held PR's conversations carry instead: as wide as a board section, the checks beside the gates, the merge and the queue. */
-export const HELD_SIZE = { w: 720, h: 228 }
 export const HELD_SOURCE = "PR state"
 
 const MINUTE_MS = 60_000
@@ -112,8 +110,10 @@ const queueSaidOf = (queue: Queue): Said => {
 
 const CI_GATE_WORDS: Readonly<Record<Tone, string>> = { bad: "✕ failing", warn: "running", ok: "✓ green", none: "no checks" }
 const isHolding = (gate: Gate) => gate.tone === "bad" || gate.tone === "warn"
-const chip = (gate: Gate) =>
-	`<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;border:1px solid ${TONE_COLOR[gate.tone]};font-weight:${isHolding(gate) ? 600 : 400}">${dot(gate.tone)}${GATE_LABEL[gate.id]} · ${escapeHtml(gate.facts.join(" · "))}</span>`
+const chip = (gate: Gate) => {
+	const text = escapeHtml(`${GATE_LABEL[gate.id]} · ${gate.facts.join(" · ")}`)
+	return `<span title="${text}" style="box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;padding:2px 8px;border-radius:999px;border:1px solid ${TONE_COLOR[gate.tone]};font-weight:${isHolding(gate) ? 600 : 400}">${dot(gate.tone)}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${text}</span></span>`
+}
 const line = (said: Said) => `<div style="display:flex;align-items:center;gap:6px">${dot(said.tone)}${escapeHtml(said.word)}</div>`
 
 /** The held card's body: the PR and its head with the call on the desk, the gates with the holding ones marked, the checks live with a red check named, the merge and the queue. */
@@ -125,7 +125,7 @@ export const renderHeld = ({ checks, state }: HeldReading): string => {
 	const conflict: Said = state.hasConflicts ? { word: `conflicts with ${state.base}`, tone: "bad" } : { word: `no conflicts with ${state.base}`, tone: "ok" }
 	return [
 		`<div style="display:flex;justify-content:space-between;gap:12px;opacity:.85">${mono(`#${state.number} · head ${short(checks.head)}`)}<span style="font-weight:600">${escapeHtml(state.call)}</span></div>`,
-		`<div style="display:flex;flex-wrap:wrap;gap:6px">${[ciGate, ...state.gates].map(chip).join("")}</div>`,
+		`<div style="display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%">${[ciGate, ...state.gates].map(chip).join("")}</div>`,
 		heldForLine,
 		`<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">`,
 		`<div style="display:flex;flex-direction:column;gap:4px">${label("CI")}${stateLine(verdict)}${failingLine}<div>${countsOf(checks)}</div>${barOf(checks)}</div>`,

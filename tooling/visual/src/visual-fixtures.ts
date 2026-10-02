@@ -45,9 +45,9 @@ import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED a
 import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import { decisionOf, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
-import { HELD_SIZE, HELD_SOURCE, renderHeld } from "../../../examples/stations/brian/stations/prs/checks"
+import { HELD_SOURCE, renderHeld } from "../../../examples/stations/brian/stations/prs/checks"
 import { htmlOf as widgetHtml } from "../../../examples/stations/brian/lib/board-widget"
-import { CHECKS_SHAPE, HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
+import { CHECKS_SHAPE, HELD_SECTION, HELD_SIZE, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
 import type { StationRender } from "../../../packages/kit/src/station-view"
 import { grepFiles } from "../../../examples/stations/brian/lib/grep-output"
 

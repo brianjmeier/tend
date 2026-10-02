@@ -187,6 +187,7 @@ describe("a hold or a question is drawn before it is filed", () => {
 		expect(HELD_EXPLANATION).toContain("`boardMermaid`");
 		expect(HELD_EXPLANATION).toContain("No HTML shape, no notes beside other shapes.");
 		expect(HELD_EXPLANATION).toContain("Leave the `pr-checks` shape alone");
+		expect(HELD_EXPLANATION).toContain("It takes up to 720×228 from where it stands, so read its place and keep that whole area free.");
 	});
 
 	test("a cases × options or findings × rounds comparison is a boardTable, and the station's brief — not core — says what each colour means", () => {

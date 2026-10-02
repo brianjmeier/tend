@@ -85,7 +85,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	   one it was built with, or every session would soon read as departed. */
 	const { current, set } = activationOf<Activation>("PRs");
 	const checks = prChecksWidgets(
-		{ patch: (input) => current().tend.board.patch(input) },
+		{ patch: (input) => current().tend.board.patch(input), read: (input) => current().tend.board.read(input) },
 		(pr) => runChecked(githubRunnerOf(current().tend), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
 	);
 
