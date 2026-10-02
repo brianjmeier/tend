@@ -201,6 +201,18 @@ describe("decodeBoardShape", () => {
     expect(mergeShapeFields(held, { group: "g2" })).toEqual({ ...held, group: "g2" })
   })
 
+  test("a rect's corners: square round-trips and clones, round is accepted, absent is rounded; another value or another kind is refused; a set back to round or to another kind drops it", () => {
+    const squared: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "cell", corners: "square" }
+    expect(decodeBoardShape(JSON.parse(JSON.stringify(squared)), "s", refuse)).toEqual(squared)
+    expect(cloneBoardShape(squared)).toEqual(squared)
+    expect(decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }, "s", refuse)).not.toHaveProperty("corners")
+    expect(() => decodeBoardShape({ ...squared, corners: "bevel" }, "s", refuse)).toThrow(/s\.corners must be one of round, square/)
+    expect(() => decodeBoardShape({ id: "b", kind: "ellipse", x: 0, y: 0, w: 1, h: 1, corners: "square" }, "s", refuse)).toThrow(/unknown key "corners"/)
+    expect(mergeShapeFields(squared, { corners: "round" })).toEqual({ id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "cell" })
+    expect(mergeShapeFields(squared, { kind: "diamond" })).toEqual({ id: "a", kind: "diamond", x: 0, y: 0, w: 120, h: 40, text: "cell" })
+    expect(mergeShapeFields({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }, { corners: "square" })).toEqual({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, corners: "square" })
+  })
+
   test("text, path and curved-arrow lengths are bounded, not trimmed", () => {
     expect(() =>
       decodeBoardShape(

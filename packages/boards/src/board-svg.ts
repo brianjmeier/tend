@@ -253,9 +253,10 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         take(box.x + box.w, box.y + box.h)
         const cx = box.x + box.w / 2
         const cy = box.y + box.h / 2
+        const radius = shape.kind === "rect" && shape.corners === "square" ? 0 : 2
         const outline =
           shape.kind === "rect"
-            ? `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)}/>`
+            ? `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="${radius}" ${stroke(shape)}/>`
             : shape.kind === "ellipse"
               ? `<ellipse cx="${round(cx)}" cy="${round(cy)}" rx="${round(box.w / 2)}" ry="${round(box.h / 2)}" ${stroke(shape)}/>`
               : `<polygon points="${round(cx)},${round(box.y)} ${round(box.x + box.w)},${round(cy)} ${round(cx)},${round(box.y + box.h)} ${round(box.x)},${round(cy)}" ${stroke(shape)}/>`

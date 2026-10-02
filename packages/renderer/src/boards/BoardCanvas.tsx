@@ -1153,6 +1153,12 @@ const FileCard = ({
   )
 }
 
+/** A rect's corner: square when it asks, else a linked card is rounder (8) than a plain box (6). */
+const rectRadiusOf = (shape: Extract<BoardShape, { kind: "rect" }>, glance: Glance | undefined): number => {
+  if (shape.corners === "square") return 0
+  return glance === undefined ? 6 : 8
+}
+
 /** The halo a selected shape wears over its own colour: its extent,
  *  4 screen px out, rounded, in the selection's colour; the agent's is
  *  dashed, in the presence's (h4 presence). */
@@ -1300,7 +1306,7 @@ const Shape = memo(({
       return (
         <g {...common}>
           {shape.kind === "rect" ? (
-            <rect className={box} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={glance === undefined ? 6 : 8} />
+            <rect className={box} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={rectRadiusOf(shape, glance)} />
           ) : shape.kind === "ellipse" ? (
             <ellipse className={box} cx={cx} cy={cy} rx={shape.w / 2} ry={shape.h / 2} />
           ) : (
@@ -1655,9 +1661,14 @@ const BindTarget = ({ shape, extent, route, label, scale }: { readonly shape: Bo
   }
   const box = isResizable(shape) || shape.kind === "file" ? { x: shape.x, y: shape.y, w: shape.w, h: shape.h } : extent
   if (box === undefined) return null
-  /* Round where the shape is: a box's corner (a card's is rounder). */
-  const radius = shape.kind === "file" ? 8 : shape.kind === "rect" ? 6 : 0
-  return <rect {...common} x={box.x - out} y={box.y - out} width={box.w + out * 2} height={box.h + out * 2} rx={radius + out} />
+  return <rect {...common} x={box.x - out} y={box.y - out} width={box.w + out * 2} height={box.h + out * 2} rx={bindRadiusOf(shape) + out} />
+}
+
+/** Round where the shape is: a box's corner (a card's is rounder), square where it is square. */
+const bindRadiusOf = (shape: BoardShape): number => {
+  if (shape.kind === "file") return 8
+  if (shape.kind === "rect" && shape.corners !== "square") return 6
+  return 0
 }
 
 /** A handle's invisible zone (BD-10): a transparent rect around the

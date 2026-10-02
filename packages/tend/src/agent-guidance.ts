@@ -194,6 +194,8 @@ you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 
 - \`html\`: \`{id, kind, x, y, w, h, html}\` — a scriptless HTML document on the board, with inline CSS and data images. No scripts, external resources or navigation. Use positive dimensions and at most 131072 source characters. It moves, resizes and connects to arrows like other shapes. Keep its element structure stable, with ids on the parts a person may point at: the person's comments name an element by its selector and the words it showed (see *The person's comments* below).
 - \`rect\` / \`ellipse\` / \`diamond\`: \`{id, kind, x, y, w, h, text?}\`
+  — a \`rect\` may carry \`corners: "square"\` (absent is rounded), so boxes
+  that share edges read as one grid; a \`set\` back to \`"round"\` removes it
 - \`text\`: \`{id, kind, x, y, text, wrapWidth?, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
   \`l\` (12 / 16 / 24 px; absent is \`s\`), \`bold\` is true or false
 - \`arrow\`: \`{id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}\`

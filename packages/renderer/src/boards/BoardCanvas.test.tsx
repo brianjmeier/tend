@@ -411,6 +411,23 @@ describe("the Board", () => {
     }
   })
 
+  test("a square rect draws square corners; a plain rect keeps its round ones", () => {
+    const it = world()
+    const cells: BoardRecord = {
+      ...board,
+      shapes: [
+        { id: "cell", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "open", corners: "square" },
+        { id: "box", kind: "rect", x: 100, y: 0, w: 100, h: 40, text: "fixed" },
+      ],
+      selection: [],
+    }
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: cells })} />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    expect(svg.querySelector(`[data-shape="cell"] rect`)?.getAttribute("rx")).toBe("0")
+    expect(svg.querySelector(`[data-shape="box"] rect`)?.getAttribute("rx")).toBe("6")
+    view.unmount()
+  })
+
   test("draws every kind as geometry with the author's text, and the selection as a highlight", () => {
     const it = world()
     const illustrated: BoardRecord = {

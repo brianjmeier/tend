@@ -8,7 +8,7 @@ import { mermaidMindmap, mindmapShapeId, readMindmap } from "./mermaid-mindmap"
 import { occupiedBy } from "./occupied-space"
 
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
-type NodeShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "text" }>
+type NodeShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "text" }>
 type Line = Extract<BoardShape, { kind: "line" }>
 type Drawing = { nodes: Map<string, NodeShape>; lines: Map<string, Line>; parent: Map<string, string>; root: string }
 export type MindmapRevisionInput = { destination: Destination; board: BoardReadBoard; namespace: string }

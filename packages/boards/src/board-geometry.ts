@@ -53,6 +53,11 @@ export type BoardColor = (typeof BOARD_COLORS)[number]
 export const BOARD_TEXT_SIZES = Object.freeze(["s", "m", "l"] as const)
 export type BoardTextSize = (typeof BOARD_TEXT_SIZES)[number]
 
+/** A rect's corners: the rounded box boards have always drawn, or square,
+ *  so boxes that share edges read as one grid. */
+export const BOARD_CORNERS = Object.freeze(["round", "square"] as const)
+export type BoardCorners = (typeof BOARD_CORNERS)[number]
+
 /** Who routes an arrow: the daemon, or the hand that drew it. */
 export const BOARD_ARROW_ROUTES = Object.freeze(["auto", "hand"] as const)
 export type BoardArrowRoute = (typeof BOARD_ARROW_ROUTES)[number]
@@ -121,7 +126,18 @@ export type BoardShape =
       html: string
     })
   | (ShapeBase & {
-      kind: "rect" | "ellipse" | "diamond"
+      kind: "rect"
+      x: number
+      y: number
+      w: number
+      h: number
+      text?: string
+      /** Square corners; absent is the rounded box boards have always drawn.
+       *  A `set` back to "round" removes the field rather than storing it. */
+      corners?: BoardCorners
+    })
+  | (ShapeBase & {
+      kind: "ellipse" | "diamond"
       x: number
       y: number
       w: number
@@ -702,10 +718,12 @@ const BASE_OPTIONAL_KEYS = ["link", "color", "group"] as const
  *  `fromHead: "none"`, `toHead` at the kind's own default, `dash: false`.
  *  Absent is the one spelling of today's drawing, so a shape whose ends were
  *  changed and changed back reads exactly as it did before. `group: null`
- *  ungroups the same way. Every other field merges as it always has. */
+ *  ungroups the same way, and `corners: "round"` (or a kind that is no
+ *  longer a rect) drops square corners. Every other field merges as it always has. */
 export const mergeShapeFields = (standing: BoardShape, fields: Readonly<Record<string, unknown>>): Record<string, unknown> => {
   const merged: Record<string, unknown> = { ...standing, ...fields }
   if (merged.group === null) delete merged.group
+  if (merged.corners === "round" || merged.kind !== "rect") delete merged.corners
   if (isLineKind(standing.kind)) {
     if (merged.fromHead === "none") delete merged.fromHead
     if (merged.toHead === BOARD_LINE_HEAD_DEFAULT[standing.kind]) delete merged.toHead
@@ -774,7 +792,27 @@ export const decodeBoardShape = (
     }
   }
   switch (kind as BoardShapeKind) {
-    case "rect":
+    case "rect": {
+      expectKeys(
+        value,
+        ["id", "kind", "x", "y", "w", "h"],
+        ["text", "corners", ...BASE_OPTIONAL_KEYS],
+        where,
+        refuse,
+      )
+      return {
+        ...base(),
+        kind: "rect",
+        x: expectFinite(value.x, `${where}.x`, refuse),
+        y: expectFinite(value.y, `${where}.y`, refuse),
+        w: expectFinite(value.w, `${where}.w`, refuse),
+        h: expectFinite(value.h, `${where}.h`, refuse),
+        ...optionalText(),
+        ...(Object.hasOwn(value, "corners")
+          ? { corners: expectOneOf(value.corners, BOARD_CORNERS, `${where}.corners`, refuse) }
+          : {}),
+      }
+    }
     case "ellipse":
     case "diamond": {
       expectKeys(
@@ -786,7 +824,7 @@ export const decodeBoardShape = (
       )
       return {
         ...base(),
-        kind: kind as "rect" | "ellipse" | "diamond",
+        kind: kind as "ellipse" | "diamond",
         x: expectFinite(value.x, `${where}.x`, refuse),
         y: expectFinite(value.y, `${where}.y`, refuse),
         w: expectFinite(value.w, `${where}.w`, refuse),

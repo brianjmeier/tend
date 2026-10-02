@@ -416,7 +416,7 @@ export const boardActions = {
 	},
 	boardTable: {
 		access: "station",
-		description: "Draw a table as native shapes on one aligned grid: bold header labels over boxed cells, each column as wide as its words, each row as tall as its tallest cell; a cell may carry one of the board's colour names. Use this for any comparison instead of drawing a grid with board.patch or an html table. Additions only; pick a fresh namespace. Refuses past the board's shape and patch bounds rather than cutting rows.",
+		description: "Draw a table as native shapes on one grid, grouped so it moves as one: square cells edge to edge under a header band, each column as wide as its words, each row as tall as its tallest cell; a cell may carry one of the board's colour names, worn on a rounded mark inside the cell. Use this for any comparison instead of drawing a grid with board.patch or an html table. Additions only; pick a fresh namespace. Refuses past the board's shape and patch bounds rather than cutting rows.",
 		input: tableInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof tableInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);

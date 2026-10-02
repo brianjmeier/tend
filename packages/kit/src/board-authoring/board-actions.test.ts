@@ -472,19 +472,21 @@ const ledgerInput = {
 	rows: [[{ text: "Cache key ignores the tenant" }, { text: "fixed", color: "green" }]],
 };
 
-test("boardTable draws the table below an anchor as one patch of bold labels and boxed cells", async () => {
+test("boardTable draws the table below an anchor as one grouped patch of square cells", async () => {
 	const { tend, ctx, patches } = fixture();
 	const answer = await boardActions.boardTable.run(tend, { ...ledgerInput, anchor: "plan", relation: "below", gap: 30 } as never, ctx);
 	expect(patches).toHaveLength(1);
 	expect(patches[0]).toMatchObject({ session: "session-1", board: "sheet" });
 	expect(answer).toMatchObject({ basedOnRevision: 7, side: "below", origin: { x: plan.x, y: plan.y + plan.h + 30 } });
-	expect(answer.ids).toEqual(["ledger:head:0", "ledger:head:1", "ledger:cell:0:0", "ledger:cell:0:1"]);
+	expect(answer.ids).toEqual(["ledger:head:0", "ledger:head:1", "ledger:cell:0:0", "ledger:cell:0:1", "ledger:mark:0:1"]);
 	const added = patches[0]!.ops.flatMap((op) => (op.op === "add" ? [op.shape] : []));
-	expect(added.map((shape) => shape.kind)).toEqual(["text", "text", "rect", "rect"]);
-	expect(added[0]).toMatchObject({ text: "Finding", bold: true });
-	expect(added[2]).toMatchObject({ text: "Cache key ignores the tenant" });
+	expect(added.map((shape) => shape.kind)).toEqual(["rect", "rect", "rect", "rect", "rect"]);
+	expect(added.map((shape) => shape.group)).toEqual(Array(5).fill("ledger:table"));
+	expect(added[0]).toMatchObject({ text: "Finding", corners: "square" });
+	expect(added[2]).toMatchObject({ text: "Cache key ignores the tenant", corners: "square" });
 	expect(added[2]).not.toHaveProperty("color");
-	expect(added[3]).toMatchObject({ text: "fixed", color: "green" });
+	expect(added[3]).not.toHaveProperty("color");
+	expect(added[4]).toMatchObject({ text: "fixed", color: "green" });
 	expect(Math.min(...added.map((shape) => ("y" in shape ? shape.y : Infinity)))).toBeGreaterThanOrEqual(plan.y + plan.h + 30);
 });
 
@@ -497,7 +499,7 @@ test("boardTable takes the same origin and destination rules as the other board 
 	expect(patches).toHaveLength(0);
 	const answer = await table({ ...ledgerInput, widths: [200, 80], x: 0, y: 600 });
 	expect(answer.origin).toEqual({ x: 0, y: 600 });
-	expect(boxes(patches[0]!).map((box) => box.w)).toEqual([200, 80]);
+	expect(boxes(patches[0]!).filter((box) => box.id.startsWith("ledger:cell:")).map((box) => box.w)).toEqual([200, 80]);
 });
 
 test("boardTable's schema takes rows of cells and refuses a colour the board does not have", () => {

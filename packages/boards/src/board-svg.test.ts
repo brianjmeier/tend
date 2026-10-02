@@ -328,6 +328,15 @@ describe("a Mermaid diagram in the image", () => {
    fresh array of the shapes it holds, the image with the board's own. The
    rects match now; the glyphs inside them match once BD-34 gives both
    renderers one font. */
+test("a square rect draws square corners in the image; any other rect keeps its round ones", () => {
+  const image = boardToSvg(board([
+    { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, corners: "square" },
+    { id: "b", kind: "rect", x: 100, y: 0, w: 100, h: 40 },
+  ]))
+  expect(image.svg).toContain('<rect x="0" y="0" width="100" height="40" rx="0"')
+  expect(image.svg).toContain('<rect x="100" y="0" width="100" height="40" rx="2"')
+})
+
 test("the canvas and the image place every edge label at the same rect, over the paper", () => {
   const dir = join(import.meta.dir, "drawing-scorecard-fixtures")
   const at = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))

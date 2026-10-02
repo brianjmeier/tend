@@ -6,8 +6,7 @@ import { boxTextLines } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
 import { boardTable, TABLE_FIT_MAX_WIDTH, type TableCell, type TableInput } from "./board-table"
 
-type Cell = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
-type Label = Extract<BoardShape, { kind: "text" }>
+type Cell = Extract<BoardShape, { kind: "rect" }>
 
 const plain = (...texts: string[]): TableCell[] => texts.map(text => ({ text, color: null }))
 
@@ -30,12 +29,15 @@ const drawnOf = (input: TableInput) => boardTable(input).patch.ops.map(op => {
   return decodeBoardShape(op.shape, "table", detail => { throw new Error(detail) })
 })
 const cellsOf = (shapes: BoardShape[]) => shapes.filter((shape): shape is Cell => shape.kind === "rect")
-const labelsOf = (shapes: BoardShape[]) => shapes.filter((shape): shape is Label => shape.kind === "text")
-const cell = (shapes: BoardShape[], row: number, column: number) => cellsOf(shapes).find(shape => shape.id === `ledger:cell:${row}:${column}`)!
+const byId = (shapes: BoardShape[], id: string) => cellsOf(shapes).find(shape => shape.id === id)!
+const cell = (shapes: BoardShape[], row: number, column: number) => byId(shapes, `ledger:cell:${row}:${column}`)
+const mark = (shapes: BoardShape[], row: number, column: number) => byId(shapes, `ledger:mark:${row}:${column}`)
+const head = (shapes: BoardShape[], column: number) => byId(shapes, `ledger:head:${column}`)
+const isInside = (inner: Cell, outer: Cell): boolean =>
+  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h
 
-test("every column shares one left edge and width, every row one top edge and height", () => {
+test("cells stand edge to edge: every column shares one left edge and width, every row one top edge and height", () => {
   const shapes = drawnOf(ledger())
-  expect(cellsOf(shapes)).toHaveLength(6)
   for (const column of [0, 1, 2]) {
     expect(new Set([0, 1].map(row => cell(shapes, row, column).x)).size).toBe(1)
     expect(new Set([0, 1].map(row => cell(shapes, row, column).w)).size).toBe(1)
@@ -45,9 +47,41 @@ test("every column shares one left edge and width, every row one top edge and he
     expect(new Set([0, 1, 2].map(column => cell(shapes, row, column).h)).size).toBe(1)
   }
   const first = cell(shapes, 0, 0), second = cell(shapes, 0, 1), below = cell(shapes, 1, 0)
-  expect(second.x).toBeGreaterThan(first.x + first.w)
-  expect(below.y).toBeGreaterThan(first.y + first.h)
+  expect(second.x).toBe(first.x + first.w)
+  expect(below.y).toBe(first.y + first.h)
   expect(first.x).toBe(100)
+})
+
+test("the header is a band of square cells over the columns, sharing the first row's top edge", () => {
+  const shapes = drawnOf(ledger())
+  expect([0, 1, 2].map(column => head(shapes, column).text)).toEqual(["Finding", "Round 1", "Round 2"])
+  for (const column of [0, 1, 2]) {
+    const label = head(shapes, column), below = cell(shapes, 0, column)
+    expect([label.x, label.w]).toEqual([below.x, below.w])
+    expect(label.y + label.h).toBe(below.y)
+    expect(label.y).toBe(200)
+  }
+  expect(shapes.some(shape => shape.kind === "text")).toBe(false)
+})
+
+test("every grid cell is square and in the board's ink; a colour rides a rounded mark inside its cell", () => {
+  const shapes = drawnOf(ledger())
+  const grid = cellsOf(shapes).filter(shape => !shape.id.includes(":mark:"))
+  expect(grid).toHaveLength(9)
+  expect(grid.every(shape => shape.corners === "square" && shape.color === undefined)).toBe(true)
+  const open = mark(shapes, 0, 1)
+  expect([open.color, open.text, open.corners]).toEqual(["amber", "open", undefined])
+  expect(isInside(open, cell(shapes, 0, 1))).toBe(true)
+  expect(cell(shapes, 0, 1).text).toBeUndefined()
+  expect(mark(shapes, 0, 2).color).toBe("green")
+  expect(mark(shapes, 1, 1).color).toBe("muted")
+})
+
+test("the whole table is one group, so it moves and selects as one", () => {
+  const shapes = drawnOf(ledger())
+  expect(new Set(shapes.map(shape => shape.group))).toEqual(new Set(["ledger:table"]))
+  const grouped: BoardReadBoard = { revision: 1, shapes: [{ id: "other", kind: "rect", x: -900, y: -900, w: 10, h: 10, group: "ledger:table" }] }
+  expect(() => boardTable(ledger({ board: grouped }))).toThrow("Table: the group ledger:table is already drawn")
 })
 
 test("a long finding wraps at the fitted cap and its row grows; short columns stay narrow", () => {
@@ -67,33 +101,15 @@ test("every cell already fits its words, so the daemon's fit leaves the grid as 
   expect(applied.shapes).toEqual(sent as BoardShape[])
 })
 
-test("the header is bold labels over their columns, clear of the first row", () => {
-  const shapes = drawnOf(ledger())
-  const labels = labelsOf(shapes)
-  expect(labels.map(label => [label.id, label.text, label.bold])).toEqual([
-    ["ledger:head:0", "Finding", true],
-    ["ledger:head:1", "Round 1", true],
-    ["ledger:head:2", "Round 2", true],
-  ])
-  const firstRowTop = cell(shapes, 0, 0).y
-  for (const [column, label] of labels.entries()) {
-    const box = cell(shapes, 0, column)
-    const bounds = boardShapeBounds(label)!
-    expect(bounds.x0).toBeGreaterThanOrEqual(box.x)
-    expect(bounds.x1).toBeLessThanOrEqual(box.x + box.w)
-    expect(bounds.y1).toBeLessThan(firstRowTop)
-  }
-  expect(Math.min(...labels.map(label => boardShapeBounds(label)!.y0))).toBe(200)
-})
-
-test("a blank header label or cell draws no words; colours land on their cells and plain cells stay ink", () => {
+test("a blank header label or cell draws an empty square; plain cells hold their words in ink", () => {
   const shapes = drawnOf(ledger({ header: ["", "Option A"], rows: [[{ text: "Case 1", color: null }, { text: "wins", color: "green" }]] }))
-  expect(labelsOf(shapes).map(label => label.id)).toEqual(["ledger:head:1"])
+  expect(head(shapes, 0).text).toBeUndefined()
+  expect(cell(shapes, 0, 0).text).toBe("Case 1")
   expect(cell(shapes, 0, 0).color).toBeUndefined()
-  expect(cell(shapes, 0, 1).color).toBe("green")
+  expect(mark(shapes, 0, 1).text).toBe("wins")
   const plain = drawnOf(ledger())
   expect(cell(plain, 1, 2).text).toBeUndefined()
-  expect(cell(plain, 1, 1).color).toBe("muted")
+  expect(plain.some(shape => shape.id === "ledger:mark:1:2")).toBe(false)
 })
 
 test("given widths are kept, but a column never narrows past its longest word", () => {
@@ -107,8 +123,8 @@ test("the same input draws the same ids and geometry", () => {
   expect(boardTable(ledger())).toEqual(boardTable(ledger()))
   expect(drawnOf(ledger()).map(shape => shape.id)).toEqual([
     "ledger:head:0", "ledger:head:1", "ledger:head:2",
-    "ledger:cell:0:0", "ledger:cell:0:1", "ledger:cell:0:2",
-    "ledger:cell:1:0", "ledger:cell:1:1", "ledger:cell:1:2",
+    "ledger:cell:0:0", "ledger:cell:0:1", "ledger:mark:0:1", "ledger:cell:0:2", "ledger:mark:0:2",
+    "ledger:cell:1:0", "ledger:cell:1:1", "ledger:mark:1:1", "ledger:cell:1:2",
   ])
 })
 
