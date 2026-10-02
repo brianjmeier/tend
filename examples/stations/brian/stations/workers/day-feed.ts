@@ -13,11 +13,13 @@ const lifeOf = (worker: WorkerSummary | undefined, session: ScreenSession | unde
     if (session?.conversation?.status === "waiting") return "dialog-waiting"
     if (session?.conversation?.status === "running" || session?.conversation?.status === "compacting" || session?.conversation?.status === "stopping") return "running"
     if (session?.conversation?.status === "idle" || session?.conversation?.status === "exited") return "resting"
+    if (session?.conversation?.status === "failed") return "failed"
     return "unknown"
   }
   if (worker.state === "departed") return "unknown"
   if (worker.state === "archived") return "unknown"
   if (worker.state === "running" && session?.conversation?.status === "waiting") return "dialog-waiting"
+  if ((worker.state === "running" || worker.state === "resting") && session?.conversation?.status === "failed") return "failed"
   return worker.state
 }
 

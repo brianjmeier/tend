@@ -104,6 +104,12 @@ describe("decode folds the recording into Tend's events", () => {
     expect((memo as ClaudeMemo).facts.models).toHaveLength(4)
   })
 
+  test("a result that failed ends the turn on the error before it settles", () => {
+    const failed = fold([{ type: "result", subtype: "error_during_execution", is_error: true, errors: ["Invalid API key"], session_id: "s" }])
+    expect(kinds(failed.events)).toEqual(["item", "status", "settled", "chips"])
+    expect(of(failed.events, "item")[0]!.item.parts).toEqual([{ kind: "note", text: "Invalid API key", note: "error" }])
+  })
+
   test("a turn: init names the session, the replay is the person's item, the paint runs by block, the item is whole, the result settles with chips", () => {
     const turn = fold(slice(isInit, isResult).concat(slice(isResult).slice(0, 1)))
     expect(kinds(turn.events)).toEqual([

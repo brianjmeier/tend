@@ -1130,7 +1130,7 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
   if (frame.is_error === true && frame.subtype !== "success" && !reason.startsWith("aborted")) {
     const errors = Array.isArray(frame.errors) ? frame.errors.filter((error): error is string => typeof error === "string") : []
     const text = errors.length > 0 ? errors.join("\n") : stringOf(frame.result) || `Claude Code stopped: ${stringOf(frame.subtype) ?? "error"}.`
-    events.push({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: "system" }], detail: frame }, ...cursorOf(frame) })
+    events.push({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: "error" }], detail: frame }, ...cursorOf(frame) })
   }
   events.push(statusEvent(next), { kind: "settled", ...cursorOf(frame) }, chipsOf(next))
   return { events, memo: next }

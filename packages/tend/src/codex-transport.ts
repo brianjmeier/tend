@@ -1270,7 +1270,7 @@ const turnOf = (params: Record<string, unknown>): Record<string, unknown> => (is
 const turnEndingOf = (turn: Record<string, unknown>): ConversationItem | undefined => {
   const error = isRecord(turn.error) ? stringOf(turn.error.message) : undefined
   if (turn.status === "interrupted") return { role: "note", parts: [{ kind: "note", text: "Turn interrupted.", note: "aborted" }], detail: turn }
-  if (turn.status === "failed" || error !== undefined) return { role: "note", parts: [{ kind: "note", text: error ?? "Codex's turn failed.", note: "system" }], detail: turn }
+  if (turn.status === "failed" || error !== undefined) return { role: "note", parts: [{ kind: "note", text: error ?? "Codex's turn failed.", note: "error" }], detail: turn }
   return undefined
 }
 

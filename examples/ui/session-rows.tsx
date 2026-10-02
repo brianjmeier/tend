@@ -23,6 +23,8 @@ export const stateOf = (session: WireSession): LifeState => {
       return "needs"
     case "exited":
       return "returned"
+    case "failed":
+      return "broken"
     default:
       return "settled"
   }

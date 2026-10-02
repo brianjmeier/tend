@@ -254,7 +254,8 @@ export const decodeArtifactGeneration = (
 // A session whose program is an agent spoken to over RPC rather than a
 // terminal. The board glances at one through a summary of facts; these are
 // the words that summary is allowed to use. The statuses are a closed list:
-// idle (child up, agent settled), running (a turn in flight), compacting
+// idle (child up, agent settled), failed (child up, its last turn ended in
+// the program's error), running (a turn in flight), compacting
 // (pi is rewriting context), waiting (a dialog needs the user), stopping (a
 // stop was asked for and the turn or child has not ended yet), exited (no
 // child — resting or dead).
@@ -262,6 +263,7 @@ export const decodeArtifactGeneration = (
 
 export const CONVERSATION_STATUSES = Object.freeze([
   "idle",
+  "failed",
   "running",
   "compacting",
   "waiting",

@@ -164,6 +164,7 @@ export const lifeOf = (session: {
   if (talk.pendingRequests > 0 || talk.status === "waiting") return "needs"
   if (talk.status === "running" || talk.status === "compacting") return "working"
   if (talk.status === "exited") return "resting"
+  if (talk.status === "failed") return "broken"
   return "settled"
 }
 

@@ -763,6 +763,7 @@ const DOT_OF: Record<Glance["tone"], string | null> = {
   stopping: "fill-none stroke-muted",
   "needs-you": "fill-amber stroke-amber",
   settled: "fill-green stroke-green",
+  failed: "fill-red stroke-red",
   resting: null,
   gone: null,
 }

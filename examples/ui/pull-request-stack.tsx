@@ -48,6 +48,8 @@ const stateOf = (session: WireSession): LifeState => {
       return "stopping"
     case "exited":
       return "returned"
+    case "failed":
+      return "broken"
     default:
       return "settled"
   }

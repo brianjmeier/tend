@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  baseStatusOf,
   contextPercentOf,
   initialConversationState,
   reduceConversationEvent,
@@ -10,6 +11,7 @@ import {
   withExit,
   withItems,
   withRequestAnswered,
+  withStop,
   type ConversationState,
 } from "./conversation-state"
 import type { ConversationAskRequest, ConversationEvent } from "../../../../packages/tend/src/index"
@@ -73,6 +75,38 @@ describe("the run pill", () => {
     const done = fold([{ kind: "status", status: "idle" }], busy)
     expect(done.busy).toBeNull()
     expect(summarizeConversation(done).status).toBe("idle")
+  })
+
+  test("a turn that ended in the program's error reads failed, never idle, until the next turn starts", () => {
+    const error = { role: "agent" as const, parts: [{ kind: "text" as const, text: "" }, { kind: "note" as const, text: "401 invalid x-api-key", note: "error" as const }] }
+    const failed = fold([{ kind: "status", status: "running" }, { kind: "item", item: error }, { kind: "status", status: "idle" }, { kind: "settled" }])
+    expect(summarizeConversation(failed).status).toBe("failed")
+    expect(summarizeConversation(withItems(failed, [{ item: error, cursor: "e1" }])).status).toBe("failed")
+    expect(summarizeConversation(withItems(failed, [])).status).toBe("failed")
+    expect(summarizeConversation(withExit(failed, { code: 1 })).status).toBe("exited")
+    expect(baseStatusOf(summarizeConversation(failed).status)).toBe("idle")
+
+    const retried = fold([{ kind: "status", status: "running" }], failed)
+    expect(summarizeConversation(retried).status).toBe("running")
+    const recovered = fold([{ kind: "item", item: { role: "agent", parts: [{ kind: "text", text: "Done." }] } }, { kind: "status", status: "idle" }], retried)
+    expect(summarizeConversation(recovered).status).toBe("idle")
+  })
+
+  test("a system notice or a stop the person asked for is no failure", () => {
+    for (const note of ["system", "aborted"] as const) {
+      const noticed = fold([
+        { kind: "status", status: "running" },
+        { kind: "item", item: { role: "note", parts: [{ kind: "note", text: "words", note }] } },
+        { kind: "status", status: "idle" },
+      ])
+      expect(summarizeConversation(noticed).status).toBe("idle")
+    }
+  })
+
+  test("a turn stop asked of a failed turn leaves its glance alone", () => {
+    const failed = fold([{ kind: "item", item: { role: "note", parts: [{ kind: "note", text: "boom", note: "error" }] } }, { kind: "status", status: "idle" }])
+    expect(withStop(summarizeConversation(failed), "turn").status).toBe("failed")
+    expect(withStop(summarizeConversation(failed), "child").status).toBe("stopping")
   })
 
   test("settled, deltas, pages, cursors and stray outcomes are paint: the revision moves, the snapshot stays", () => {

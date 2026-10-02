@@ -557,7 +557,7 @@ export const itemOfMessage = (message: unknown, ended: PiMemo["ended"] = {}): Co
       if (message.stopReason === "aborted") {
         parts.push({ kind: "note", text: stringOf(message.errorMessage) ?? "aborted", note: "aborted" })
       } else if (typeof message.errorMessage === "string" && message.errorMessage !== "") {
-        parts.push({ kind: "note", text: message.errorMessage, note: "system" })
+        parts.push({ kind: "note", text: message.errorMessage, note: message.stopReason === "error" ? "error" : "system" })
       }
       return item("agent", parts)
     }

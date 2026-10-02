@@ -31,6 +31,7 @@ export const sessionStateWord = (session: TendBoardSession): string => {
       conversation.status === "running" ||
       conversation.status === "compacting"
     ) return "working"
+    if (conversation.status === "failed") return "failed"
     return "settled"
   }
   return session.alive ? "working" : "resting"
@@ -38,7 +39,7 @@ export const sessionStateWord = (session: TendBoardSession): string => {
 
 /** The dot's tone: the living states the card stamps, the quiet ones, and
  *  the one for a session that is no longer on the snapshot. */
-export type GlanceTone = "running" | "stopping" | "needs-you" | "settled" | "resting" | "gone"
+export type GlanceTone = "running" | "stopping" | "needs-you" | "settled" | "failed" | "resting" | "gone"
 
 export type Glance = {
   readonly tone: GlanceTone

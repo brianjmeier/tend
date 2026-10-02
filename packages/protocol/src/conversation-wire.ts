@@ -112,7 +112,7 @@ export const CONVERSATION_PROGRESS_KINDS = Object.freeze([
 const ITEM_ROLES = Object.freeze(["user", "agent", "tool", "note"] as const)
 const PART_KINDS = Object.freeze(["text", "thinking", "tool", "note", "image"] as const)
 const TOOL_STATES = Object.freeze(["running", "done", "failed"] as const)
-const NOTE_KINDS = Object.freeze(["compaction", "system", "aborted"] as const)
+const NOTE_KINDS = Object.freeze(["compaction", "system", "aborted", "error"] as const)
 const DELTA_OPS = Object.freeze(["open", "append", "close"] as const)
 
 /** The string under `key`, when the record carries one. */

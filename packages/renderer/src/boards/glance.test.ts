@@ -10,7 +10,7 @@ import type { TendBoardSession } from "../../../protocol/src/client"
 import { fitLine, glanceOf, GLANCE_CHAR_PX } from "./glance"
 
 const session = (
-  status: "idle" | "running" | "waiting",
+  status: "idle" | "failed" | "running" | "waiting",
   statusLine?: string,
 ): TendBoardSession =>
   ({
@@ -50,6 +50,7 @@ describe("the glance", () => {
     })
     expect(glanceOf("sess-w1", session("waiting"), undefined).tone).toBe("needs-you")
     expect(glanceOf("sess-w1", session("idle"), undefined).line).toBe("settled")
+    expect(glanceOf("sess-w1", session("failed"), undefined)).toMatchObject({ tone: "failed", word: "failed" })
     /* Nothing of ours: no mail count, no sentence. */
     expect(JSON.stringify(glanceOf("sess-w1", session("running"), undefined))).not.toMatch(/mail/)
   })

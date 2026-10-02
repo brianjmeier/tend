@@ -10,5 +10,6 @@ export const sessionState = (session: TendBoardSession): LifeState => {
   if (conversation.pendingRequests > 0 || conversation.status === "waiting") return "needs"
   if (conversation.status === "running" || conversation.status === "compacting") return "working"
   if (conversation.status === "exited") return "resting"
+  if (conversation.status === "failed") return "broken"
   return "settled"
 }

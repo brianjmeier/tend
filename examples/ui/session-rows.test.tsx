@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 import { TendViewProvider, type TendBoardStation } from "tend/kit"
 
-import { nestLive, SessionRows } from "./session-rows"
+import { nestLive, SessionRows, stateOf } from "./session-rows"
 
 afterEach(cleanup)
 
@@ -13,6 +13,12 @@ const session = (id: string, parentId?: string, alive = true): Session => ({
   id, displayName: id, alive, machine: "local", terminal: "zellij",
   mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
   ...(parentId === undefined ? {} : { parentId }),
+})
+
+test("a session whose turn ended in an error reads broken, never settled", () => {
+  const conversation = (status: "idle" | "failed") => ({ program: "pi", status, revision: 2, epoch: 1, pendingRequests: 0 })
+  expect(stateOf({ ...session("ok"), conversation: conversation("idle") })).toBe("settled")
+  expect(stateOf({ ...session("failed"), conversation: conversation("failed") })).toBe("broken")
 })
 
 for (const precomputed of [false, true]) {

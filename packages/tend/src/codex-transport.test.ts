@@ -351,10 +351,10 @@ describe("a usage limit is read from the rate-limit snapshot and the turn's erro
     ])
   })
 
-  test("any other turn failure is a note and no limit", () => {
+  test("any other turn failure is the error that ended the turn, and no limit", () => {
     const { events } = fold([{ method: "turn/completed", params: { threadId: CODEX_THREAD_ID, turn: { id: "turn_9", status: "failed", error: { message: "Too many requests.", codexErrorInfo: "rateLimitExceeded", additionalDetails: null } } } }])
     expect(of(events, "limit")).toEqual([])
-    expect(of(events, "item")).toHaveLength(1)
+    expect(of(events, "item").map(event => event.item.parts)).toEqual([[{ kind: "note", text: "Too many requests.", note: "error" }]])
   })
 })
 

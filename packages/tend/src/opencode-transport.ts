@@ -641,7 +641,7 @@ const askOf = (id: string | number, params: Record<string, unknown>): Conversati
 const refusal = (id: unknown, message: string): Record<string, unknown> =>
   ({ jsonrpc: "2.0", id, error: { code: -32601, message } })
 
-const note = (text: string, detail?: unknown, kind: "system" | "aborted" | "compaction" = "system"): ConversationEvent =>
+const note = (text: string, detail?: unknown, kind: "system" | "aborted" | "compaction" | "error" = "system"): ConversationEvent =>
   ({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: kind }], ...(detail === undefined ? {} : { detail }) } })
 
 /** A request the program raised. A permission is a Tend ask. A file the
@@ -707,7 +707,7 @@ const endTurn = (memo: OpencodeMemo, commandId: string, frame: Record<string, un
   const result = isRecord(frame.result) ? frame.result : undefined
   const error = isRecord(frame.error) ? frame.error : undefined
   if (error !== undefined) {
-    events.push(note(stringOf(error.message) ?? "OpenCode reported an error.", error))
+    events.push(note(stringOf(error.message) ?? "OpenCode reported an error.", error, "error"))
   } else if (result?.stopReason === "cancelled") {
     events.push(note("(cancelled)", undefined, "aborted"))
   } else if (result?.stopReason === "refusal") {

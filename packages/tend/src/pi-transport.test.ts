@@ -492,7 +492,7 @@ describe("pi's messages as items", () => {
     expect(itemOfMessage({ role: "custom", customType: "receipt", content: [{ type: "text", text: "paid" }], display: true })?.parts).toEqual([{ kind: "note", text: "receipt: paid" }])
     expect(itemOfMessage({ role: "custom", customType: "hidden", content: [], display: false })).toBeUndefined()
     expect(itemOfMessage({ role: "assistant", content: [{ type: "text", text: "" }], stopReason: "error", errorMessage: "rate limited" })?.parts)
-      .toEqual([{ kind: "text", text: "" }, { kind: "note", text: "rate limited", note: "system" }])
+      .toEqual([{ kind: "text", text: "" }, { kind: "note", text: "rate limited", note: "error" }])
     expect(itemOfMessage("not a message")).toBeUndefined()
   })
 })

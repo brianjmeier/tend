@@ -321,12 +321,14 @@ export type ConversationPart =
       readonly detail?: unknown
     }
   /** A line that is nobody's words: a compaction boundary, a system
-   *  notice, or the mark of a turn the person stopped (`aborted` — printed
-   *  muted, never as the program's error sentence). */
+   *  notice, the mark of a turn the person stopped (`aborted` — printed
+   *  muted, never as the program's error sentence), or the program's error
+   *  that ended its turn (`error` — the session reads failed until its next
+   *  turn starts). */
   | {
       readonly kind: "note"
       readonly text: string
-      readonly note?: "compaction" | "system" | "aborted"
+      readonly note?: "compaction" | "system" | "aborted" | "error"
       /** On Tend's own switch note alone: the programs it names, so a
        *  renderer can show each as its mark, model and effort. */
       readonly switched?: ConversationSwitch

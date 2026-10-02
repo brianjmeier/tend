@@ -85,7 +85,10 @@ export type ConversationState = {
   sent: readonly string[]
   /** The base liveness: waiting is DERIVED (pending asks exist), so it
    *  cannot drift from the queue that defines it. */
-  status: Exclude<ConversationStatus, "waiting" | "compacting" | "stopping"> | "starting"
+  status: Exclude<ConversationStatus, "waiting" | "compacting" | "stopping" | "failed"> | "starting"
+  /** Whether the last item the program completed was the error that ended
+   *  its turn: the glance reads failed while the child stands idle on it. */
+  hasTurnFailed: boolean
   /** The program's own word for an operation that refuses new words
    *  ("compacting"): printed, never matched on. */
   busy: string | null
@@ -133,6 +136,7 @@ export const initialConversationState = (
   sent,
   status: "starting",
   busy: null,
+  hasTurnFailed: false,
   items: [],
   pendingRequests: [],
   statusLine: null,
@@ -228,6 +232,11 @@ const mergeDescription = (standing: ProgramDescription, partial: Partial<Program
 
 const bumped = (state: ConversationState): ConversationState => ({ ...state, revision: state.revision + 1 })
 
+const endsInError = (item: ConversationItem): boolean => {
+  const last = item.parts[item.parts.length - 1]
+  return last?.kind === "note" && last.note === "error"
+}
+
 const reduceSettled = (state: ConversationState): Reduction => {
   if (state.isLimitNew === true) {
     const { isLimitNew: _reported, ...kept } = state
@@ -245,11 +254,16 @@ export const reduceConversationEvent = (
     case "status": {
       const busy = event.busy ?? null
       if (state.status === event.status && state.busy === busy) return { state: bumped(state), coarse: false }
-      return { state: { ...bumped(state), status: event.status, busy }, coarse: true }
+      const hasTurnFailed = event.status === "running" ? false : state.hasTurnFailed
+      return { state: { ...bumped(state), status: event.status, busy, hasTurnFailed }, coarse: true }
     }
     case "item":
       return {
-        state: { ...bumped(state), items: [...state.items, { item: event.item, ...(event.cursor === undefined ? {} : { cursor: event.cursor }) }] },
+        state: {
+          ...bumped(state),
+          items: [...state.items, { item: event.item, ...(event.cursor === undefined ? {} : { cursor: event.cursor }) }],
+          hasTurnFailed: endsInError(event.item),
+        },
         coarse: false,
       }
     case "request": {
@@ -360,13 +374,15 @@ const wireStatus = (state: ConversationState): ConversationStatus => {
      onto it until the list is four words long. */
   if (state.busy !== null) return "compacting"
   if (state.status === "running") return "running"
+  if (state.hasTurnFailed) return "failed"
   return "idle"
 }
 
-/** A glance status as the base liveness it stands on: an ask, a busy word
- *  and an asked-for stop are all a child that is up and settled underneath. */
+/** A glance status as the base liveness it stands on: an ask, a busy word,
+ *  an asked-for stop and a failed turn are all a child that is up and
+ *  settled underneath. */
 export const baseStatusOf = (status: ConversationStatus): ConversationState["status"] => {
-  if (status === "waiting" || status === "compacting" || status === "stopping") return "idle"
+  if (status === "waiting" || status === "compacting" || status === "stopping" || status === "failed") return "idle"
   return status
 }
 
@@ -379,7 +395,7 @@ export type ConversationStop = "none" | "turn" | "child"
  *  to stop, so a turn stop leaves its idle glance alone. */
 export const withStop = (summary: ConversationSummary, stop: ConversationStop): ConversationSummary => {
   if (stop === "none" || summary.status === "exited") return summary
-  if (stop === "turn" && summary.status === "idle") return summary
+  if (stop === "turn" && (summary.status === "idle" || summary.status === "failed")) return summary
   return { ...summary, status: "stopping" }
 }
 

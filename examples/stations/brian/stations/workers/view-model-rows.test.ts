@@ -352,6 +352,12 @@ describe("topRowsOf", () => {
 		expect(rows[0]!.chips).toEqual([{ text: "tend" }, { text: "the-4932-review-bot-v0-…", title: "brian/the-4932-review-bot-v0-run-review-prompt" }]);
 		expect(rows[0]!.branch).toBe("brian/the-4932-review-bot-v0-run-review-prompt");
 	});
+	test("a lane whose turn ended in an error is filed under Needs you, red, saying failed — never Done and settled", () => {
+		const sessions = [session("failed", { lastActiveAt: ago(1), conversation: { status: "failed", pendingRequests: 0 } })];
+		const workers = [worker("w-failed", "failed")];
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, {}, NOW, "brian");
+		expect(rows.map((each) => [each.life, each.work, each.word, dotOf(each)])).toEqual([["broken", "needs", "failed", "broken"]]);
+	});
 	test("a background child's ask bubbles to its parent's row: the parent is filed under Needs you and says the count, its own life untouched", () => {
 		const parent = session("parent", { lastActiveAt: ago(2) });
 		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, question: "Ship it?" } });

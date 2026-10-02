@@ -362,7 +362,7 @@ const entryFromItem = (
         return compaction.text === "" ? null : { kind: "compaction", key, summary: compaction.text }
       }
       const body = item.parts.flatMap(part => ("text" in part ? [part.text] : [])).join("\n")
-      const system = item.parts.find((part): part is Extract<ConversationPart, { kind: "note" }> => part.kind === "note" && part.note === "system")
+      const system = item.parts.find((part): part is Extract<ConversationPart, { kind: "note" }> => part.kind === "note" && (part.note === "system" || part.note === "error"))
       if (system !== undefined) {
         /* Tend's switch note carries the two programs beside its words:
            the renderer draws them as marks, and the words stay whole. */

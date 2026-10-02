@@ -425,7 +425,7 @@ describe("the transport's rules", () => {
     expect(Object.keys((asked.memo as OpencodeMemo).asks)).toEqual(["0"])
     const ended = transport.decode({ jsonrpc: "2.0", id: "tend-cmd-4#turn", error: { code: -32603, message: "Internal error: the provider went away" } }, asked.memo)
     expect(kinds(ended.events)).toEqual(["item", "item", "status", "settled", "answered"])
-    expect(of(ended.events, "item")[1]!.item.parts[0]).toEqual({ kind: "note", text: "Internal error: the provider went away", note: "system" })
+    expect(of(ended.events, "item")[1]!.item.parts[0]).toEqual({ kind: "note", text: "Internal error: the provider went away", note: "error" })
     expect(ended.reply).toEqual([{ jsonrpc: "2.0", id: 0, result: { outcome: { outcome: "cancelled" } } }])
     expect((ended.memo as OpencodeMemo).asks).toEqual({})
   })

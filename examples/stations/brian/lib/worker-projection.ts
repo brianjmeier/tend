@@ -105,16 +105,17 @@ export const laneWorking = (session: WorkerSession | undefined): boolean =>
 		session.conversation.status === "stopping" ||
 		session.conversation.status === "waiting");
 
-/** At rest: the child is gone, or the conversation settled its turn. A
- *  one-shot process used to exit when its pass ended; a conversation
- *  settles to idle and stays alive — both are the same rest. Idle at
- *  revision zero is a lane still standing up (the record publishes before
- *  the first prompt lands) — starting, never settled. */
+/** At rest: the child is gone, or the conversation settled its turn —
+ *  finished or failed. A one-shot process used to exit when its pass ended;
+ *  a conversation settles to idle and stays alive — both are the same rest.
+ *  Idle at revision zero is a lane still standing up (the record publishes
+ *  before the first prompt lands) — starting, never settled. */
 export const laneAtRest = (session: WorkerSession | undefined): boolean =>
 	session !== undefined &&
 	(!session.alive ||
 		(session.conversation !== undefined &&
 			(session.conversation.status === "exited" ||
+				session.conversation.status === "failed" ||
 				(session.conversation.status === "idle" && session.conversation.revision > 0))));
 
 /** The card a Worker's session wears — the same words at launch and on
