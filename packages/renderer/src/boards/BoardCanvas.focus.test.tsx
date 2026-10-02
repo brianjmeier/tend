@@ -144,12 +144,12 @@ describe("a shape the host points at", () => {
     expect(it.mark()?.getAttribute("class")).not.toContain("stroke-accent")
   })
 
-  test("in a group brings its group: a section's caption frames and marks the whole section", () => {
-    const caption = { id: "held-why", kind: "text", x: 3000, y: 2000, text: "Why it did not land", group: "held-why" } as const
-    const member = { id: "reason", kind: "rect", x: 3000, y: 2040, w: 400, h: 200, text: "first time", group: "held-why" } as const
+  test("in a group brings its group: its caption frames and marks the whole group", () => {
+    const caption = { id: "caption", kind: "text", x: 3000, y: 2000, text: "caption", group: "g1" } as const
+    const member = { id: "member", kind: "rect", x: 3000, y: 2040, w: 400, h: 200, text: "member", group: "g1" } as const
     const grouped: BoardRecord = { ...drawing, shapes: [...drawing.shapes, caption, member] }
     const it = mount(undefined)
-    it.rerender({ shape: "held-why", element: null, nonce: 1 }, grouped)
+    it.rerender({ shape: "caption", element: null, nonce: 1 }, grouped)
     expect(it.shows({ x: member.x, y: member.y, w: member.w, h: member.h })).toBe(true)
     expect(Number(it.mark()!.getAttribute("width"))).toBeGreaterThanOrEqual(member.w)
     expect(Number(it.mark()!.getAttribute("height"))).toBeGreaterThan(member.h)

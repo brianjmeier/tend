@@ -307,6 +307,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "useCarry",
     "tokenNameOf",
     "useDismiss",
+    "useNonceRequest",
     "trapTabKey",
     "useOverlayFocus",
     "useRestoreFocus",

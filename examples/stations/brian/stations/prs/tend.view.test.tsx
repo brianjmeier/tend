@@ -804,8 +804,8 @@ const heldDeskOf = (drawn: PrsDraw, staged: string, refuse: string | null = null
 		pressed.push({ action, input });
 		return {};
 	};
-	function FakeBoards({ address, boardId, focus }: { readonly address: { readonly session: string } | { readonly station: string }; readonly boardId?: string; readonly focus?: BoardFocus }) {
-		return <div data-board={"session" in address ? address.session : address.station} data-board-id={boardId} data-focus={focus === undefined ? undefined : JSON.stringify(focus)} />;
+	function FakeBoards({ address, boardId, focus }: { readonly address: { readonly session: string } | { readonly station: string }; readonly boardId?: string; readonly focus: BoardFocus | null }) {
+		return <div data-board={"session" in address ? address.session : address.station} data-board-id={boardId} data-focus={focus === null ? undefined : JSON.stringify(focus)} />;
 	}
 	const view = render(
 		<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>

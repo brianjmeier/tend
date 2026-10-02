@@ -146,17 +146,17 @@ describe("the desk's board surface", () => {
   test("a station address opens the station's own board; a session address opens the conversation's", async () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const Boards = boardsFor(client, () => [prs])
-    const view = render(<Boards address={{ station: "prs" }} boardId="pr:3075" />)
+    const view = render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
     /* The canvas is a lazy chunk: wait for it rather than lean on an earlier
        test having already loaded it. */
     expect((await view.findByRole("img", { name: "what #3075 is about" })).querySelector('[data-shape="registry"]')).not.toBeNull()
     expect(view.container.querySelector('[data-desk-boards="station-prs"]')).not.toBeNull()
     view.unmount()
-    const bySession = render(<Boards address={{ session: "sess-hand" }} />)
+    const bySession = render(<Boards focus={null} address={{ session: "sess-hand" }} />)
     expect(await bySession.findByRole("img", { name: "sketch" })).not.toBeNull()
     bySession.unmount()
     /* A session the board does not hold renders nothing, like Conversation. */
-    const gone = render(<Boards address={{ session: "sess-gone" }} />)
+    const gone = render(<Boards focus={null} address={{ session: "sess-gone" }} />)
     expect(gone.container.innerHTML).toBe("")
   })
 
@@ -172,7 +172,7 @@ describe("the desk's board surface", () => {
       ],
     }
     const Boards = boardsFor(client, () => [{ ...prs, boards: { "pr:3075": wide } }])
-    const view = render(<Boards address={{ station: "prs" }} boardId="pr:3075" />)
+    const view = render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
     const svg = await view.findByRole("img", { name: "wide" })
     /* The unmeasured sheet is 800 wide: 720 of room over a 1440-wide drawing,
        opened at its top. */
@@ -195,18 +195,18 @@ describe("the desk's board surface", () => {
       conversation: { ...hand.conversation!, boards: {} },
     }
     const Boards = boardsFor(client, () => [{ ...prs, sessions: [hand, bare] }])
-    const view = render(<Boards address={{ session: "sess-bare" }} />)
+    const view = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
     await view.findByRole("img")
     /* One first open, named the way the shell's sheet toggle names it. */
     expect(patches).toHaveLength(1)
     expect(patches[0]?.session).toBe("sess-bare")
     expect(patches[0]?.ops).toEqual([{ op: "clear" }, { op: "rename", name: "Board 1" }])
-    view.rerender(<Boards address={{ session: "sess-bare" }} />)
+    view.rerender(<Boards focus={null} address={{ session: "sess-bare" }} />)
     expect(patches).toHaveLength(1)
     view.unmount()
     /* A conversation that has a board, and a station's own board, are left as they are. */
-    render(<Boards address={{ session: "sess-hand" }} />)
-    render(<Boards address={{ station: "prs" }} boardId="pr:3075" />)
+    render(<Boards focus={null} address={{ session: "sess-hand" }} />)
+    render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
     /* A board's ask, if any, goes out through promises alone. */
     await act(async () => {})
     expect(patches).toHaveLength(1)
@@ -228,8 +228,8 @@ describe("the desk's board surface", () => {
     }
     const Boards = boardsFor(client, () => [{ ...prs, sessions: [hand, bare] }])
     /* A tab and a split beside it: one ask between them while it is in flight. */
-    const tab = render(<Boards address={{ session: "sess-bare" }} />)
-    const split = render(<Boards address={{ session: "sess-bare" }} />)
+    const tab = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
+    const split = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
     await within(tab.container).findByRole("img")
     await within(split.container).findByRole("img")
     expect(asked).toEqual(["sess-bare"])
@@ -239,7 +239,7 @@ describe("the desk's board surface", () => {
     /* The refused ask has settled, so the next desk may ask again. */
     tab.unmount()
     split.unmount()
-    const again = render(<Boards address={{ session: "sess-bare" }} />)
+    const again = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
     await again.findByRole("img")
     expect(asked).toEqual(["sess-bare", "sess-bare"])
   })

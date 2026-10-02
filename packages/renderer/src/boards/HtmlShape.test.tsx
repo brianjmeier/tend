@@ -16,6 +16,8 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, render, waitFor } from "@testing-library/react"
 
+import { BOARD_COLORS } from "../../../boards/src/board-geometry"
+
 import {
   applyHtmlTokens,
   elementTarget,
@@ -219,7 +221,7 @@ describe("the document", () => {
   })
 
   test("a rendered page is handed the board palette as --tend-board-*, so a widget wears the board's own state colours", async () => {
-    const palette = { green: "#3f7d4e", amber: "#a8741a", brick: "#a2543f", muted: "#6a6a72", accent: "#5b63c9" }
+    const palette = Object.fromEntries(BOARD_COLORS.map((color, index) => [color, `#00000${index}`]))
     const root = document.documentElement
     for (const [name, value] of Object.entries(palette)) root.style.setProperty(`--color-board-${name}`, value)
     try {

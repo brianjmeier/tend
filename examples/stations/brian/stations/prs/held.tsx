@@ -1,7 +1,7 @@
 // held.tsx — the desk of work that needs Brian's call: the asking conversation's board beside a rail — the question in plain words with what answering it needs, the choices on one click (a hard-to-reverse one counts down with Undo before it runs), the worker's reason — and the conversation under it. The view decides the call; this file renders it. Imports facts, memory, view, verbs, undo.
 
 import { useState, type ReactNode } from "react";
-import { type BoardFocus, Chip, controlKey, type Controls, type DeskProps, EmptyState, OptionCard, Press, StateWord } from "tend/kit";
+import { type BoardFocus, Chip, controlKey, type Controls, type DeskProps, EmptyState, OptionCard, Press, StateWord, useNonceRequest } from "tend/kit";
 
 import { short } from "./facts";
 import { PR_BOARD, type Review } from "./memory";
@@ -115,11 +115,14 @@ function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: R
 	);
 }
 
+/** The board the desk can show: the lent whiteboard on the asking conversation. */
+type ShownBoard = { readonly Boards: NonNullable<DeskProps["Boards"]>; readonly conversation: string };
+
 /** The board column: the asking conversation's `pr` board, or what stands in its place. */
-function BoardColumn({ conversation, Boards, focus }: { readonly conversation: string | null; readonly Boards: DeskProps["Boards"]; readonly focus: BoardFocus | undefined }) {
-	if (Boards === undefined) return <EmptyState icon="shapes">The board cannot open here</EmptyState>;
-	if (conversation === null) return <EmptyState icon="shapes">The worker's conversation is gone, and its board with it</EmptyState>;
-	return <Boards address={{ session: conversation }} boardId={PR_BOARD} {...(focus === undefined ? {} : { focus })} />;
+function BoardColumn({ board, isLent, focus }: { readonly board: ShownBoard | null; readonly isLent: boolean; readonly focus: BoardFocus | null }) {
+	if (!isLent) return <EmptyState icon="shapes">The board cannot open here</EmptyState>;
+	if (board === null) return <EmptyState icon="shapes">The worker's conversation is gone, and its board with it</EmptyState>;
+	return <board.Boards address={{ session: board.conversation }} boardId={PR_BOARD} focus={focus} />;
 }
 
 /** The held desk: the board beside the rail, what stands below the call (the gates of a held fix on his own PR), the conversation under the rail. `conversation` is the asking session where it is on the board. */
@@ -133,12 +136,13 @@ export function HeldDesk({ row, decision, controls, conversation, Conversation, 
 	readonly header: ReactNode;
 	readonly below: ReactNode;
 }) {
-	const [focus, setFocus] = useState<BoardFocus>();
-	const seeOnBoard = Boards === undefined || conversation === null ? null : () => setFocus((last) => ({ shape: decision.section, element: null, nonce: (last?.nonce ?? 0) + 1 }));
+	const [focus, askFocus] = useNonceRequest<Omit<BoardFocus, "nonce">>();
+	const board: ShownBoard | null = Boards !== undefined && conversation !== null ? { Boards, conversation } : null;
+	const seeOnBoard = board === null ? null : () => askFocus({ shape: decision.section, element: null });
 	return (
 		<div data-held-desk={row.number} className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] max-[900px]:grid-cols-1">
 			<div data-held-board={conversation ?? ""} className="flex min-h-0 min-w-0 flex-col">
-				<BoardColumn conversation={conversation} Boards={Boards} focus={focus} />
+				<BoardColumn board={board} isLent={Boards !== undefined} focus={focus} />
 			</div>
 			<aside aria-label="Decision and conversation" className="flex min-h-0 flex-col border-l border-line bg-surface max-[900px]:order-first max-[900px]:border-l-0">
 				<div className="max-h-[60%] flex-none overflow-y-auto">

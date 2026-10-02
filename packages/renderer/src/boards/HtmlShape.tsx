@@ -39,6 +39,7 @@
 import { useEffect, useRef } from "react"
 
 import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
+import { BOARD_COLORS } from "../../../boards/src/board-geometry"
 
 /** An element's box inside the document, in the document's own px — the
  *  shape's board units, from the shape's top-left corner. */
@@ -365,11 +366,7 @@ const readTokens = (): HtmlTokens => {
     ink: token("ink"),
     accent: token("accent"),
     "accent-wash": token("accent-wash"),
-    "board-green": token("board-green"),
-    "board-amber": token("board-amber"),
-    "board-brick": token("board-brick"),
-    "board-muted": token("board-muted"),
-    "board-accent": token("board-accent"),
+    ...Object.fromEntries(BOARD_COLORS.map((color) => [`board-${color}`, token(`board-${color}`)])),
     scheme: root.dataset.appearance === "dark" ? "dark" : "light",
   }
 }

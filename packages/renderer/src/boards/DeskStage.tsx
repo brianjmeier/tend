@@ -177,7 +177,7 @@ export const boardsFor = (
           {...(boardId === undefined ? {} : { initialBoardId: boardId })}
           {...(onOpenCard === undefined ? {} : { onOpenCard })}
           {...(place === undefined ? {} : { place })}
-          {...(focus === undefined ? {} : { focus })}
+          {...(focus === null ? {} : { focus })}
           {...(reachOf === undefined ? {} : { reachOf })}
         />
         {refusal === undefined ? null : <Toast>{refusal}</Toast>}

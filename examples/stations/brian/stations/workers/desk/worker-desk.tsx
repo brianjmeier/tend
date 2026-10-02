@@ -61,6 +61,7 @@ import {
   refusalOf,
   sessionOfKey,
   useDismiss,
+  useNonceRequest,
   useScreen,
   type DeskProps,
   type ConversationToolBodyProps,
@@ -447,11 +448,8 @@ function SessionDesk({
      it — its trigger included, which toggles it itself. */
   const closeFileMenu = useCallback(() => setFileMenu(false), [])
   useDismiss(fileMenu, insideFileMenu, closeFileMenu)
-  const [find, setFind] = useState<{ query: string; nonce: number } | undefined>(undefined)
+  const [find, nextFind] = useNonceRequest<{ query: string }>()
   const [found, setFound] = useState<{ matches: number; index: number } | null>(null)
-  const nextFind = (text: string) => {
-    setFind((held) => ({ query: text, nonce: (held?.nonce ?? 0) + 1 }))
-  }
 
   /* Cards the desk has TRIED and could not read (DK-12). A card is drawn as
      reachable until something has actually looked, so this only grows by a
@@ -981,12 +979,12 @@ function SessionDesk({
                 const text = (event.target as HTMLInputElement).value
                 setQuery(text)
                 if (text === "") setFound(null)
-                else nextFind(text)
+                else nextFind({ query: text })
               }}
               onKeyDownCapture={(event) => {
                 if (event.key === "Enter" && query !== "") {
                   event.preventDefault()
-                  nextFind(query)
+                  nextFind({ query })
                 } else if (event.key === "Escape") {
                   event.preventDefault()
                   event.stopPropagation()
@@ -997,7 +995,7 @@ function SessionDesk({
             <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-desk-find-count="">
               {foundWords(found)}
             </span>
-            <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind(query)} />
+            <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind({ query })} />
             <IconButton name="x" label="Close find" size={13} box={smallBox} onClick={closeFind} />
           </div>
         ) : null}
@@ -1073,9 +1071,9 @@ function SessionDesk({
                   if (!applied || reveal === undefined || reveal.nonce !== nonce) return
                   setFilesStatus(said(`Revealed ${rangeWords(reveal.range)} of ${baseName(reveal.resource.path)}.`))
                 }}
-                {...(find === undefined ? {} : { find })}
+                {...(find === null ? {} : { find })}
                 onFound={({ nonce, matches, index }) => {
-                  if (find !== undefined && find.nonce === nonce) setFound({ matches, index })
+                  if (find !== null && find.nonce === nonce) setFound({ matches, index })
                 }}
               />
             )}
@@ -1100,6 +1098,7 @@ function SessionDesk({
           {Boards === undefined ? null : (
             <Boards
               address={{ session: session.id }}
+              focus={null}
               /* A card names a file, and the only place Tend shows a file is
                  a desk — so the board hands the press back here and the file
                  region opens it, at its lines where it has them (DK-04). */

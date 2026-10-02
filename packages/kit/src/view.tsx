@@ -338,8 +338,9 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
     /** A shape the desk points at — or an element inside an HTML shape, by
      *  selector: the board frames it and marks it for a moment. Applied
      *  once per nonce, like `place`, so the same link pressed again frames
-     *  it again. A shape the board does not hold is nothing. */
-    readonly focus?: BoardFocus
+     *  it again. A shape the board does not hold is nothing; null points
+     *  at nothing. */
+    readonly focus: BoardFocus | null
     /** Whether the desk could open what a card names, asked per card
      *  (DK-12). A card may honestly point at something not reachable from
      *  here — a file on another branch, or on a machine this conversation
