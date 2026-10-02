@@ -78,7 +78,7 @@ describe("the diagram theme", () => {
 
   test("the tokens the screen resolved win over the reference, alpha and all", () => {
     const theme = diagramThemeOf(
-      { "board-ink": "rgb(10, 20, 30)", surface: "#101010", "board-paper": "#000000", "accent-wash": "rgb(255 255 255 / 50%)", "font-sans": "Test Sans" },
+      { "board-ink": "rgb(10, 20, 30)", surface: "#101010", "board-paper": "#000000", "board-accent-wash": "rgb(255 255 255 / 50%)", "font-sans": "Test Sans" },
       "light",
     )
     expect(theme.themeVariables.primaryTextColor).toBe("#0a141e")

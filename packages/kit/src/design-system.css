@@ -111,6 +111,7 @@
      packages/boards/src/board-palette.ts holds the same values. */
   --color-board-ink: var(--color-ink);
   --color-board-accent: #5b63c9;
+  --color-board-accent-wash: rgb(91 99 201 / 9%);
   --color-board-green: var(--color-green);
   --color-board-amber: var(--color-amber);
   --color-board-brick: #a2543f;
@@ -335,6 +336,7 @@
   --color-hover: rgb(255 255 255 / 7%);
   --color-selected: rgb(255 255 255 / 11%);
   --color-board-accent: #a3a9f2;
+  --color-board-accent-wash: rgb(163 169 242 / 14%);
   --color-board-brick: #d99a7c;
   --color-board-muted: #909099;
   --color-board-selection: #3fc4e6;

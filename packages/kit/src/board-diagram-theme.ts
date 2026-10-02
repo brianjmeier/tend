@@ -21,7 +21,7 @@
  * a rule aimed at one diagram type would be Tend reading the drawing.
  */
 
-import { BOARD_PALETTE } from "../../boards/src/board-palette"
+import { BOARD_ACCENT_WASH, BOARD_PALETTE } from "../../boards/src/board-palette"
 import { S2_DARK, S2_LIGHT } from "./tokens"
 
 export type DiagramAppearance = "light" | "dark"
@@ -31,7 +31,7 @@ export const DIAGRAM_TOKENS = [
   "board-paper",
   "surface",
   "paper-deep",
-  "accent-wash",
+  "board-accent-wash",
   "board-ink",
   "board-accent",
   "board-green",
@@ -56,7 +56,7 @@ const REFERENCE: Record<DiagramAppearance, Record<DiagramToken, string>> = {
     "board-paper": S2_LIGHT.surface,
     surface: S2_LIGHT.surface,
     "paper-deep": S2_LIGHT.paper_deep,
-    "accent-wash": S2_LIGHT.accent_wash,
+    "board-accent-wash": BOARD_ACCENT_WASH.light,
     "board-ink": BOARD_PALETTE.light.ink,
     "board-accent": BOARD_PALETTE.light.accent,
     "board-green": BOARD_PALETTE.light.green,
@@ -68,7 +68,7 @@ const REFERENCE: Record<DiagramAppearance, Record<DiagramToken, string>> = {
     "board-paper": S2_DARK.surface,
     surface: S2_DARK.surface,
     "paper-deep": S2_DARK.paper_deep,
-    "accent-wash": S2_DARK.accent_wash,
+    "board-accent-wash": BOARD_ACCENT_WASH.dark,
     "board-ink": BOARD_PALETTE.dark.ink,
     "board-accent": BOARD_PALETTE.dark.accent,
     "board-green": BOARD_PALETTE.dark.green,
@@ -177,7 +177,7 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
   const surface = opaque("surface")
   const ink = opaque("board-ink")
   const deep = opaque("paper-deep")
-  const wash = opaque("accent-wash")
+  const wash = opaque("board-accent-wash")
   const muted = opaque("board-muted")
   /* A scale's label is ink or surface, whichever reads on that fill. */
   const labelOn = (fill: string): string => {

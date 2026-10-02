@@ -29,5 +29,11 @@ export const BOARD_PALETTE: Readonly<Record<BoardAppearance, Readonly<Record<Boa
   },
 }
 
+/** A tint of the board accent, for a diagram's notes and tertiary fills. */
+export const BOARD_ACCENT_WASH: Readonly<Record<BoardAppearance, string>> = {
+  light: "rgb(91 99 201 / 9%)",
+  dark: "rgb(163 169 242 / 14%)",
+}
+
 /** The selection's colour in the agent's image: the light one. */
 export const BOARD_SELECTION = "#0a87b8"

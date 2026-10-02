@@ -15,7 +15,7 @@ import { join } from "node:path"
 import { rulesOf, selectorsOf, specificityOf } from "../../../apps/daemon/src/stations/css-specificity"
 import { AA_CONTRAST, contrastRatio as themeContrastRatio, DIAGRAM_TOKENS, diagramThemeOf, type DiagramTokens } from "./board-diagram-theme"
 import { BOARD_COLORS } from "../../boards/src/board-geometry"
-import { BOARD_PALETTE, BOARD_SELECTION } from "../../boards/src/board-palette"
+import { BOARD_ACCENT_WASH, BOARD_PALETTE, BOARD_SELECTION } from "../../boards/src/board-palette"
 import { stylesheet } from "./stylesheet-reading"
 
 const root = new URL("./", import.meta.url).pathname
@@ -224,6 +224,7 @@ test("the stylesheet's board colours are the board palette the agent's image dra
     for (const colour of BOARD_COLORS) {
       expect(hexIn(selector, `board-${colour}`), `${appearance} ${colour}`).toBe(BOARD_PALETTE[appearance][colour])
     }
+    expect(valueIn(selector, "board-accent-wash"), `${appearance} accent wash`).toBe(BOARD_ACCENT_WASH[appearance])
   }
   expect(hexIn("@theme", "board-selection")).toBe(BOARD_SELECTION)
 })
