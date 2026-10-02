@@ -311,6 +311,9 @@ export type PiMemo = {
     readonly commands?: readonly { readonly name: string; readonly description?: string }[]
     readonly raw?: { readonly commands?: unknown; readonly models?: unknown; readonly thinkingLevels?: unknown; readonly stats?: unknown }
   }
+  /** Whether the session already declared its prompt: pi's first system
+   *  message is the whole prompt and tool loadout, every later one a change. */
+  readonly isPromptDeclared: boolean
 }
 
 export const PI_MEMO0: PiMemo = Object.freeze({
@@ -323,6 +326,7 @@ export const PI_MEMO0: PiMemo = Object.freeze({
   statusLines: {},
   commands: {},
   facts: {},
+  isPromptDeclared: false,
 })
 
 const memoOf = (memo: unknown): PiMemo => (isRecord(memo) && Array.isArray(memo.tools) ? (memo as PiMemo) : PI_MEMO0)
@@ -524,6 +528,31 @@ const timestampOf = (entry: PiEntry): string | undefined => {
 const toolPartOf = (call: { id: string; name: string; input?: unknown }, ended: PiMemo["ended"]): ToolPart =>
   toolBody(call.id, call.name, call.input, ended[call.id] ?? "running")
 
+const namesOf = (value: unknown): string[] =>
+  Array.isArray(value) ? value.flatMap(entry => isRecord(entry) && typeof entry.name === "string" ? [entry.name] : []) : []
+
+/** A system message that changes the prompt, said in plain words: which
+ *  tools came and went, which prompt sections moved. Never the prompt. */
+const systemChangeOf = (message: Record<string, unknown>): string | undefined => {
+  const sections = isRecord(message.sections) ? Object.entries(message.sections) : []
+  const sectionNames = (isRemoved: boolean): string[] =>
+    sections.filter(([, text]) => (text === null) === isRemoved).map(([name]) => name.replace(/[_-]+/g, " "))
+  const clause = (verb: string, names: readonly string[]): string[] => names.length === 0 ? [] : [`${verb} ${names.join(", ")}`]
+  const tools = [...clause("added", namesOf(message.toolsAdded)), ...clause("removed", namesOf(message.toolsRemoved))]
+  const prompt = [
+    ...(textOf(message.content) === "" ? [] : ["new instructions"]),
+    ...clause("updated", sectionNames(false)),
+    ...clause("removed", sectionNames(true)),
+  ]
+  const sentences = [
+    ...(tools.length === 0 ? [] : [`Tools changed: ${tools.join("; ")}.`]),
+    ...(prompt.length === 0 ? [] : [`Prompt changed: ${prompt.join("; ")}.`]),
+  ]
+  return sentences.length === 0 ? undefined : sentences.join(" ")
+}
+
+const isSystemMessage = (message: unknown): boolean => isRecord(message) && message.role === "system"
+
 /** One of pi's messages as a transcript item, or undefined for one that
  *  does not print (a custom message its extension hid). The message rides
  *  whole in `detail`. */
@@ -587,6 +616,10 @@ export const itemOfMessage = (message: unknown, ended: PiMemo["ended"] = {}): Co
       return typeof message.summary === "string" && message.summary !== ""
         ? item("note", [{ kind: "note", text: message.summary, note: "system" }])
         : undefined
+    case "system": {
+      const change = systemChangeOf(message)
+      return change === undefined ? undefined : item("note", [{ kind: "note", text: change, note: "system" }])
+    }
     default: {
       if (message.display === false) return undefined
       const text = textOf(message.content) || JSON.stringify(message)
@@ -632,11 +665,22 @@ const entryPathTo = (entries: readonly PiEntry[], leafId: unknown): PiEntry[] =>
   return path.reverse()
 }
 
-const rowsOf = (entries: readonly PiEntry[]): { item: ConversationItem; cursor: string }[] =>
-  entries.flatMap((entry, index) => {
+const isSystemEntry = (entry: PiEntry): boolean => entry.type === "message" && isSystemMessage(entry.message)
+
+/** Entries that start at the session's root hold its declaration — the
+ *  first system message, which prints nothing; a page read from a cursor
+ *  starts past it, so each of its system messages is a change. */
+const rowsOf = (entries: readonly PiEntry[]): { item: ConversationItem; cursor: string }[] => {
+  let isPromptDeclared = entries.find(entry => typeof entry.id === "string")?.parentId !== null
+  return entries.flatMap((entry, index) => {
+    if (!isPromptDeclared && isSystemEntry(entry)) {
+      isPromptDeclared = true
+      return []
+    }
     const item = itemOfEntry(entry)
     return item === undefined ? [] : [{ item, cursor: typeof entry.id === "string" ? entry.id : `line:${String(index)}` }]
   })
+}
 
 /** The rows of a session's entries: the active path from the leaf — the
  *  one pi names, else the LAST id-bearing entry — or file order when the
@@ -863,6 +907,11 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   if (frame.success === true && command === "get_state" && isRecord(frame.data) && typeof frame.data.sessionFile === "string") {
     events.push({ kind: "resume", resume: { sessionFile: frame.data.sessionFile } })
   }
+  /* Any page of entries, the probe's included, says whether a revived
+     session declared its prompt before this process spoke. */
+  if (success && command === "get_entries" && isRecord(frame.data) && Array.isArray(frame.data.entries)) {
+    next = { ...next, isPromptDeclared: next.isPromptDeclared || frame.data.entries.some(entry => isRecord(entry) && isSystemEntry(entry)) }
+  }
   /* The payload next — a fact is a fact whether or not the verb is done.
      A proof read (the one behind a dialog answer, the probe's page) has no
      payload worth speaking: its answer IS the acknowledgement. */
@@ -925,6 +974,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
     case "message_update":
       return isRecord(frame.assistantMessageEvent) ? decodeDelta(memo, frame.assistantMessageEvent) : { events: [], memo }
     case "message_end": {
+      if (isSystemMessage(frame.message) && !memo.isPromptDeclared) return { events: [], memo: { ...memo, isPromptDeclared: true } }
       const item = itemOfMessage(frame.message, memo.ended)
       const next = isRecord(frame.message) && frame.message.role === "assistant" ? { ...memo, parts: {} } : memo
       return { events: item === undefined ? [] : [{ kind: "item", item }], memo: next }

@@ -497,6 +497,69 @@ describe("pi's messages as items", () => {
   })
 })
 
+/* Pi 1.0's session format, docs/session-format.md: the first request persists
+   the whole prompt and tool loadout; a later change persists only its patch. */
+const LEADING_SYSTEM = {
+  role: "system", content: "",
+  sections: { preamble: "You are an expert coding assistant...", tools: "<tools>\n- read: ...\n</tools>", cwd: "/project" },
+  toolsAdded: [{ name: "read", description: "...", parameters: {} }, { name: "write", description: "...", parameters: {} }],
+  timestamp: 1733234400000,
+}
+const SYSTEM_DELTA = {
+  role: "system", content: "",
+  sections: { mcp_servers: "<mcp_servers>...</mcp_servers>", docs: null },
+  toolsAdded: [{ name: "grep", description: "...", parameters: {} }, { name: "find", description: "...", parameters: {} }],
+  toolsRemoved: [{ name: "write" }],
+  timestamp: 1733234640000,
+}
+
+const DELTA_NOTE = "Tools changed: added grep, find; removed write. Prompt changed: updated mcp servers; removed docs."
+
+describe("Pi 1.0's system messages declare the prompt once and change it after", () => {
+  test("a change is one short note naming what changed, never the prompt", () => {
+    expect(itemOfMessage(SYSTEM_DELTA)?.parts).toEqual([{ kind: "note", note: "system", text: DELTA_NOTE }])
+    expect(itemOfMessage({ role: "system", content: [{ type: "text", text: "Answer in French from now on." }], timestamp: 1 })?.parts)
+      .toEqual([{ kind: "note", note: "system", text: "Prompt changed: new instructions." }])
+    expect(itemOfMessage({ role: "system", content: "", toolsRemoved: [{ name: "bash" }], timestamp: 1 })?.parts)
+      .toEqual([{ kind: "note", note: "system", text: "Tools changed: removed bash." }])
+    expect(itemOfMessage({ role: "system", content: "", timestamp: 1 })).toBeUndefined()
+  })
+
+  test("at rest, the session's first system message is no row and a later one is its note", () => {
+    const entries = [
+      { type: "session", version: 3 },
+      { type: "model_change", id: "m0", parentId: null, provider: "fake", modelId: "fake-pi" },
+      { type: "message", id: "s0", parentId: "m0", message: LEADING_SYSTEM },
+      { type: "message", id: "u0", parentId: "s0", message: { role: "user", content: "hello" } },
+      { type: "message", id: "s1", parentId: "u0", message: SYSTEM_DELTA },
+      { type: "message", id: "u1", parentId: "s1", message: { role: "user", content: "again" } },
+    ]
+    const rows = transcriptRowsOf(entries)
+    expect(rows.map(row => row.cursor)).toEqual(["u0", "s1", "u1"])
+    expect(rows[1]!.item.parts).toEqual([{ kind: "note", note: "system", text: DELTA_NOTE }])
+    /* A page read from a cursor starts past the declaration: its system messages are all changes. */
+    expect(transcriptRowsOf(entries.slice(4)).map(row => row.cursor)).toEqual(["s1", "u1"])
+    /* A session older than system messages declares its prompt at its first request after the upgrade. */
+    const upgraded = [
+      { type: "message", id: "u0", parentId: null, message: { role: "user", content: "before the upgrade" } },
+      { type: "message", id: "s0", parentId: "u0", message: LEADING_SYSTEM },
+      { type: "message", id: "u1", parentId: "s0", message: { role: "user", content: "after it" } },
+    ]
+    expect(transcriptRowsOf(upgraded).map(row => row.cursor)).toEqual(["u0", "u1"])
+  })
+
+  test("live, the declaration is silent and a change speaks its note", () => {
+    const first = fold([{ type: "message_end", message: LEADING_SYSTEM }, { type: "message_end", message: SYSTEM_DELTA }])
+    expect(first.events).toEqual([{ kind: "item", item: { role: "note", parts: [{ kind: "note", note: "system", text: DELTA_NOTE }], at: "2024-12-03T14:04:00.000Z", detail: SYSTEM_DELTA } }])
+    /* A revived session's probe page already holds the declaration: the first live system message is a change. */
+    const probed = fold([
+      { type: "response", id: "tend-cmd-1#probe", command: "get_entries", success: true, data: { entries: [{ type: "message", id: "s0", parentId: null, message: LEADING_SYSTEM }], leafId: "s0" } },
+      { type: "message_end", message: SYSTEM_DELTA },
+    ])
+    expect(kinds(probed.events).filter(kind => kind === "item")).toEqual(["item"])
+  })
+})
+
 describe("the resting transcript is the transport's own file, walked to its active leaf", () => {
   /* conversation-history.test.ts's entries, verbatim. */
   const entries = [

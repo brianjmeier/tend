@@ -674,6 +674,20 @@ describe("the conversation host", () => {
     await expect(host.prompt(id, { recall: null, message: "how?", mode: "sideways" })).rejects.toThrow(/no delivery mode "sideways"/)
   })
 
+  test("pi's prompt declaration is no row, live or reconciled; a loadout change is one note", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Retooled", program: fakeProgram, prompt: "hello" })
+    await until(() => said(host, id).includes("You said: hello") ? true : undefined, "first turn")
+    await host.prompt(id, { message: "retool and go" })
+    const notes = await until(() => {
+      const transcript = host.transcript(id)
+      if (transcript?.status !== "idle" || !said(host, id).includes("You said: retool and go")) return undefined
+      return transcript.items.filter(row => row.item.role === "note").map(row => row.item.parts)
+    }, "retooled turn")
+    expect(notes).toEqual([[{ kind: "note", note: "system", text: "Tools changed: added grep; removed write. Prompt changed: updated skills." }]])
+    expect(said(host, id)).not.toContain("You are fake-pi")
+  })
+
   test("a picture rides a follow-up queued during a held turn (CH-08)", async () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Picture queue", program: fakeProgram, prompt: "ask me" })
@@ -985,9 +999,10 @@ describe("the conversation host", () => {
     expect(said(host, id)).toContain("You said: hello there")
     expect(await Bun.file(join(record.run.stateDir!, "session.jsonl")).exists()).toBe(true)
     /* The program's description stands: its reserved settings dress the
-       glance — and the context reading is the one taken AFTER the turn (two
-       entries on file), not the spawn probe's zero. */
-    expect(summarizeConversation(host.transcript(id)!)).toMatchObject({ model: "Fake Pi", thinkingLevel: "high", contextPercent: 2 })
+       glance — and the context reading is the one taken AFTER the turn (three
+       entries on file: the declared prompt, the words, the answer), not the
+       spawn probe's zero. */
+    expect(summarizeConversation(host.transcript(id)!)).toMatchObject({ model: "Fake Pi", thinkingLevel: "high", contextPercent: 3 })
   })
 
   test("a conversation still standing up reads as its empty self, and a prompt waits for it instead of being refused as resting", async () => {
@@ -1013,12 +1028,12 @@ describe("the conversation host", () => {
       program: fakeProgram,
       prompt: "first",
     })
-    await until(() => runOf(writer, id).summary.contextPercent === 2 ? true : undefined, "the first reading on the record")
-    expect(host.transcript(id)!.chips).toContainEqual({ id: "context", label: "context", value: "210 / 100k (2%)" })
+    await until(() => runOf(writer, id).summary.contextPercent === 3 ? true : undefined, "the first reading on the record")
+    expect(host.transcript(id)!.chips).toContainEqual({ id: "context", label: "context", value: "210 / 100k (3%)" })
     await host.prompt(id, { recall: null, message: "second" })
-    await until(() => runOf(writer, id).summary.contextPercent === 4 ? true : undefined, "the second reading on the record")
-    expect(summarizeConversation(host.transcript(id)!).contextPercent).toBe(4)
-    expect(contextPercentOf(host.transcript(id)!.chips)).toBe(4)
+    await until(() => runOf(writer, id).summary.contextPercent === 5 ? true : undefined, "the second reading on the record")
+    expect(summarizeConversation(host.transcript(id)!).contextPercent).toBe(5)
+    expect(contextPercentOf(host.transcript(id)!.chips)).toBe(5)
   })
 
   test("a resting read without the program at hand shapes the record through a transport this daemon has seen, and reads empty before one", async () => {

@@ -22,6 +22,10 @@
  *   - a message containing "edit"    → the scripted edit tool runs first.
  *   - anything else                  → thinking + a streamed text answer.
  *   - a message containing "sleep"   → the turn never settles (abort tests).
+ *   - a message containing "retool"  → a system message changes the tools
+ *     and a prompt section before the person's words, as pi 1.0 records
+ *     a loadout change; the session's first request declares the whole
+ *     prompt as its own system message, as pi 1.0 always does.
  */
 
 import { appendFileSync, existsSync, writeFileSync } from "node:fs"
@@ -168,6 +172,33 @@ const enqueue = (command: Json, mode: "steer" | "followUp"): void => {
   respond(command, { success: true })
 }
 
+const LEADING_SYSTEM: Json = {
+  role: "system",
+  content: "",
+  sections: { preamble: "You are fake-pi, a scripted coding assistant.", tools: "<tools>\n- edit: Edit a file\n</tools>", cwd: "/project" },
+  toolsAdded: [{ name: "edit", description: "Edit a file", parameters: {} }, { name: "write", description: "Write a file", parameters: {} }],
+}
+const RETOOL_SYSTEM: Json = {
+  role: "system",
+  content: "",
+  sections: { skills: "<skills>\n- fake: A fake skill\n</skills>" },
+  toolsAdded: [{ name: "grep", description: "Search files", parameters: {} }],
+  toolsRemoved: [{ name: "write" }],
+}
+const appendSystem = (message: Json): void => {
+  const stamped = { ...message, timestamp: Date.now() }
+  appendMessage(stamped)
+  emit({ type: "message_start", message: stamped })
+  emit({ type: "message_end", message: stamped })
+}
+/** What pi records ahead of a request's words: the prompt's declaration
+ *  once per session, then whatever changed it. */
+const declarePrompt = (message: string): void => {
+  if (oldPi) return
+  if (!entries.some(entry => entry.type === "message" && entry.message.role === "system")) appendSystem(LEADING_SYSTEM)
+  if ((message.split("\n").at(-1) ?? "").includes("retool")) appendSystem(RETOOL_SYSTEM)
+}
+
 const settle = (assistant: Json): void => {
   emit({ type: "message_end", message: assistant })
   appendMessage(assistant)
@@ -178,6 +209,7 @@ const settle = (assistant: Json): void => {
   const next = queued.shift()
   if (next) {
     queueUpdate()
+    declarePrompt(next.message)
     appendMessage({ role: "user", content: userContent(next.message, next.images) })
     playTurn(next.message)
   }
@@ -324,6 +356,7 @@ const handle = (command: Json): void => {
         return
       }
       const message = String(command.message ?? "")
+      declarePrompt(message)
       appendMessage({ role: "user", content: userContent(message, imagesOf(command)) })
       respond(command, { success: true })
       playTurn(message)
