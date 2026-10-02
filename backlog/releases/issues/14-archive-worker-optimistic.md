@@ -1,7 +1,7 @@
 # REL-14 — Archiving a Worker leaves at the press, with its sub-workers
 
 ID: REL-14
-Status: needs-triage
+Status: done
 Type: task
 Created: 2026-10-02
 Project: releases
@@ -31,3 +31,5 @@ What happens today:
 - Workers archive path: `examples/stations/brian/stations/workers` (archive action, sub-worker roster) and the daemon's `sessions.archive`
 
 ## Comments
+
+- 2026-10-02 (agent): Done. Cause: the removal hook settles each sub-Worker's roster entry (archived) before the daemon commits its session off the board, so for that window Workers read it as archived while its session stood — the page drew it as a loose top-level row and the presentation stopped relating it to its parent, until each commit removed it. The daemon itself already archives the subtree deepest-first before the parent (acceptance A12 now reads /v1/board/stream and finds no orphan). Fix at the source: a Worker reads archived only once its session has left the board (lib/worker-projection.ts). Optimistic: the shell holds archived sessions and their whole subtree off every surface from the press (renderer sessions/leaving.ts, SessionAffordances.archiving), letting go when the board drops them and bringing them back on a refusal; the Workers page passes each archived slot's session. Needs a new app build for the cross-surface part; the station fix alone lands with a Workers reload.
