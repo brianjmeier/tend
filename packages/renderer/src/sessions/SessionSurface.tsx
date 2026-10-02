@@ -1278,7 +1278,7 @@ function Connected({
     ...(provider === undefined ? {} : { provider }),
     modelValue: model.modelValue, effort: model.effort,
     chips: model.chips, statusLine: model.statusLine,
-    limit: model.limit, now: stamp,
+    usage: model.limit === null ? null : { limit: model.limit, now: stamp },
     ...(modelLabel === undefined ? {} : { modelLabel }), ...(levelLabel === undefined ? {} : { levelLabel }),
     modelOpen: popover === "model", levelOpen: popover === "level",
     onModel: () => setPopover(held => held === "model" ? null : "model"),

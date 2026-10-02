@@ -38,7 +38,7 @@ describe("authored conversation presentation modules", () => {
     function Host({ station }: { station: TendBoardStation }) {
       const loaded = useConversationPresentation(station, world.client.fetchViewBundle)
       const Footer = loaded?.presentation?.Footer
-      return <><input aria-label="Preserved draft" defaultValue="unsent" />{Footer ? <Footer sessionId="s" epoch={1} model="" level="" modelValue={null} effort={null} chips={[]} statusLine={null} /> : null}</>
+      return <><input aria-label="Preserved draft" defaultValue="unsent" />{Footer ? <Footer sessionId="s" epoch={1} model="" level="" modelValue={null} effort={null} chips={[]} statusLine={null} usage={null} /> : null}</>
     }
     const view = render(<Host station={owner} />)
     const editor = view.getByRole("textbox")

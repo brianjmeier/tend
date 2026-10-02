@@ -13,8 +13,7 @@ import {
 } from "react"
 
 import { cx } from "./cx"
-import type { UsageLimit } from "../../tend/src/handle"
-import { UsageLimitMark } from "./usage-limit"
+import { UsageLimitMark, type UsageReading } from "./usage-limit"
 import { Icon, type IconName } from "./icons"
 import {
   Chip,
@@ -464,7 +463,7 @@ export function Composer({
             </Press>
           )}
         </div>
-        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel }} /> : footer}
+        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, usage: null, onModel, onLevel }} /> : footer}
       </div>
     )
   }
@@ -529,7 +528,7 @@ export function Composer({
           )}
         </div>
       </div>
-      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel }} /> : footer}
+      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, usage: null, onModel, onLevel }} /> : footer}
     </div>
   )
 }
@@ -553,8 +552,8 @@ export type ComposerFooterProps = {
   readonly levelLabel?: string
   /** The program's control, first in the phone's print line (see `Composer`). */
   readonly provider?: ReactNode
-  readonly limit?: UsageLimit | null
-  readonly now?: number
+  /** The program's usage limit and the now it reads against; null, none to mark. */
+  readonly usage: UsageReading | null
   readonly onModel?: () => void
   readonly onLevel?: () => void
 }
@@ -571,7 +570,7 @@ function LevelFact({ level, label, className }: { readonly level: string; readon
   )
 }
 
-export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, limit = null, now = Date.now(), onModel, onLevel }: ComposerFooterProps) {
+export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, usage, onModel, onLevel }: ComposerFooterProps) {
   if (phone) return <>
         {bare ? <div className="h-2" /> : (
         <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
@@ -601,7 +600,7 @@ export function ComposerFooter({ phone, bare, model, level, facts = [], state, w
             {facts.map((fact) => (
               <span key={fact}>{fact}</span>
             ))}
-            <UsageLimitMark limit={limit} now={now} />
+            <UsageLimitMark usage={usage} />
           </span>
         </div>
         )}
@@ -617,7 +616,7 @@ export function ComposerFooter({ phone, bare, model, level, facts = [], state, w
         {facts.map((fact) => (
           <span key={fact}>{fact}</span>
         ))}
-        <UsageLimitMark limit={limit} now={now} />
+        <UsageLimitMark usage={usage} />
       </div>
   )
 }

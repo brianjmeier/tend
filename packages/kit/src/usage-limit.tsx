@@ -15,8 +15,12 @@ export const usageLimitWordsOf = (limit: UsageLimit, now: number): string => {
   return `${window} limit ${Math.round(limit.utilization * 100)}% used`
 }
 
-export function UsageLimitMark({ limit, now }: { readonly limit: UsageLimit | null; readonly now: number }) {
-  if (limit === null) return null
+/** A usage limit the program reported, with the now its reset reads against. */
+export type UsageReading = { readonly limit: UsageLimit; readonly now: number }
+
+export function UsageLimitMark({ usage }: { readonly usage: UsageReading | null }) {
+  if (usage === null) return null
+  const { limit, now } = usage
   const words = usageLimitWordsOf(limit, now)
   if (words === "") return null
   if (limit.exhausted) return <Chip tone="amber" mono={false} title={limit.detail} data-usage-limit="exhausted">{words}</Chip>

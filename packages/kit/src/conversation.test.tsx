@@ -11,7 +11,7 @@ const footer: ConversationFooterProps = {
   sessionId: "s", epoch: 1, phone: false, bare: false,
   modelValue: "provider/literal-model-id", effort: "high",
   chips: [{ label: "model", value: "Model name" }, { label: "effort", value: "high" }, { label: "context", value: "12k" }], statusLine: null,
-  model: "Model name", level: "high", facts: ["12k · $0.03"],
+  model: "Model name", level: "high", facts: ["12k · $0.03"], usage: null,
 }
 
 describe("public conversation presentation", () => {
@@ -51,7 +51,7 @@ describe("public conversation presentation", () => {
     const now = Date.parse("2026-09-30T12:00:00Z")
     const limit = { window: "five_hour", resetsAt: "2026-09-30T14:00:00Z", utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached." }
     for (const phone of [false, true]) {
-      const view = render(<DefaultConversationFooter {...footer} phone={phone} limit={limit} now={now} />)
+      const view = render(<DefaultConversationFooter {...footer} phone={phone} usage={{ limit, now }} />)
       const mark = view.getByText("five-hour limit reached · resets in 2h")
       expect(mark.getAttribute("title")).toBe("Claude Code's five_hour limit is reached.")
       cleanup()
@@ -60,9 +60,9 @@ describe("public conversation presentation", () => {
 
   test("a warning reads quietly as the share used, and one with no share reads nothing", () => {
     const limit = { window: "seven_day", utilization: 0.82, exhausted: false, detail: "Claude Code's seven_day limit is 82% used." }
-    const view = render(<DefaultConversationFooter {...footer} limit={limit} now={0} />)
+    const view = render(<DefaultConversationFooter {...footer} usage={{ limit, now: 0 }} />)
     expect(view.getByText("seven-day limit 82% used")).toBeDefined()
-    view.rerender(<DefaultConversationFooter {...footer} limit={{ window: "seven_day", exhausted: false, detail: "reported" }} now={0} />)
+    view.rerender(<DefaultConversationFooter {...footer} usage={{ limit: { window: "seven_day", exhausted: false, detail: "reported" }, now: 0 }} />)
     expect(view.container.querySelector("[data-usage-limit]")).toBeNull()
   })
 
