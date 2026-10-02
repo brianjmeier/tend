@@ -316,8 +316,9 @@ export const TEND_TOOL_DEFINITIONS = [
             model: {
               type: "object",
               additionalProperties: false,
-              required: ["provider", "modelId"],
+              required: ["modelId"],
               properties: {
+                /* Absent for a program that names its models by a bare id (Claude Code, Codex). */
                 provider: { type: "string" },
                 modelId: { type: "string" },
               },

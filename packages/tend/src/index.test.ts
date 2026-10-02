@@ -322,6 +322,14 @@ test("session subtitles are optional on spawn and nullable only as a rename inst
   expect(() => decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name", subtitle: 1 })).toThrow("string or null")
 })
 
+test("a conversation spawn names its model by a bare id or by provider and id", () => {
+  const spawnInput = { stationId: "work", displayName: "Name" }
+  const spawnWith = (model: unknown) => ({ ...spawnInput, conversation: { program: "claude-code", model } })
+  expect(decodeTendToolInput("sessions.spawn", spawnWith({ modelId: "opus" }))).toEqual(spawnWith({ modelId: "opus" }))
+  expect(decodeTendToolInput("sessions.spawn", spawnWith({ provider: "fireworks", modelId: "kimi" }))).toEqual(spawnWith({ provider: "fireworks", modelId: "kimi" }))
+  expect(() => decodeTendToolInput("sessions.spawn", spawnWith({ provider: "fireworks" }))).toThrow(/modelId/)
+})
+
 test("a session's refs are bounded at the schema and each refusal names the ref", () => {
   const spawnInput = { stationId: "work", displayName: "Name", launch: { executable: "sh" } }
   const onSubject = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { station: "backlog", desk: "TEN-12" } }
