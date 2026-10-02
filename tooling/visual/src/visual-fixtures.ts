@@ -9,7 +9,8 @@ import { presentFixtureStation } from "./presentation-fixtures"
  * `-dark` sibling can be compared like-for-like.
  */
 
-import type { BoardRecord } from "../../../packages/boards/src/board-geometry"
+import type { BoardRecord, BoardShape } from "../../../packages/boards/src/board-geometry"
+import { boardTable } from "../../../packages/kit/src/board-authoring/board-table"
 import type { BoardComment } from "../../../packages/boards/src/board-comments"
 import { applyOpsLocally } from "../../../packages/renderer/src/boards/apply-ops"
 import { boxOf } from "../../../packages/renderer/src/boards/board-comment-layout"
@@ -44,6 +45,8 @@ import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED a
 import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import { decisionOf, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
+import { renderChecks } from "../../../examples/stations/brian/stations/prs/checks"
+import { CHECKS_SHAPE, HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
 import type { StationRender } from "../../../packages/kit/src/station-view"
 import { grepFiles } from "../../../examples/stations/brian/lib/grep-output"
 
@@ -2726,9 +2729,67 @@ const prsReadyDraw: PrsDrawLike = {
     }),
   ],
 }
+/* The held review's drawing on its reviewer's board `pr`, as the brief asks
+   for it: four stored groups named by HELD_SECTION, each with its caption,
+   a flowchart, a boardTable comparison, and the station's checks widget. */
+const heldSectionShapes = (group: string, shapes: readonly BoardShape[]): BoardShape[] => shapes.map((shape) => ({ ...shape, group }))
+const heldComparison = boardTable({
+  namespace: "cmp",
+  header: ["Case", "Cache the role", "Read it once"],
+  rows: [
+    [{ text: "role changes mid-session", color: null }, { text: "stale role served", color: "brick" }, { text: "new role read", color: "green" }],
+    [{ text: "two reads per request", color: null }, { text: "one read", color: "green" }, { text: "one read", color: "accent" }],
+    [{ text: "guard reads roleOf again", color: null }, { text: "open", color: "amber" }, { text: "open", color: "amber" }],
+  ],
+  widths: "fit",
+  destination: { session: "review-5188", board: PR_BOARD },
+  board: { revision: 0, shapes: [] },
+  origin: { x: 0, y: 380 },
+}).patch.ops.flatMap((op) => (op.op === "add" ? [op.shape as BoardShape] : []))
+const heldChecksHtml = `<div style="box-sizing:border-box;height:100%;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font:12px/1.4 system-ui,sans-serif;color:var(--tend-ink);background:var(--tend-surface)">${renderChecks({ head: "5188a1b2c3d4e5f6", passed: 21, failed: 0, pending: 19, skipped: 2 })}<div style="margin-top:auto;font-size:11px;opacity:.65">live · PR checks · updated 12:04 UTC</div></div>`
+const heldReviewBoard: BoardRecord = {
+  name: "Pull request #5188",
+  revision: 3,
+  shapes: [
+    ...heldSectionShapes(HELD_SECTION.where, [
+      { id: HELD_SECTION.where, kind: "text", x: 0, y: 0, text: "Where it sits · at 5188a1b", bold: true },
+      { id: "w-route", kind: "rect", x: 0, y: 30, w: 140, h: 44, text: "route scope" },
+      { id: "w-read", kind: "rect", x: 190, y: 30, w: 140, h: 44, text: "scope read", color: "accent" },
+      { id: "w-role", kind: "rect", x: 380, y: 30, w: 140, h: 44, text: "roleOf" },
+      { id: "w-a1", kind: "arrow", from: "w-route", to: "w-read" },
+      { id: "w-a2", kind: "arrow", from: "w-read", to: "w-role" },
+    ]),
+    ...heldSectionShapes(HELD_SECTION.changed, [
+      { id: HELD_SECTION.changed, kind: "text", x: 0, y: 140, text: "What changed", bold: true },
+      { id: "c-before", kind: "rect", x: 0, y: 170, w: 240, h: 60, text: "before: each guard reads the role" },
+      { id: "c-after", kind: "rect", x: 280, y: 170, w: 240, h: 60, text: "after: the scope reads it once", color: "accent" },
+      { id: "c-a1", kind: "arrow", from: "c-before", to: "c-after" },
+    ]),
+    ...heldSectionShapes(HELD_SECTION.comparison, [
+      { id: HELD_SECTION.comparison, kind: "text", x: 0, y: 350, text: "The comparison", bold: true },
+      ...heldComparison,
+    ]),
+    ...heldSectionShapes(HELD_SECTION.why, [
+      { id: HELD_SECTION.why, kind: "text", x: 0, y: 560, text: "Why it did not land", bold: true },
+      { id: "y-disagree", kind: "rect", x: 0, y: 590, w: 250, h: 60, text: "disagrees with the ask", color: "amber" },
+      { id: "y-fact", kind: "rect", x: 290, y: 590, w: 300, h: 60, text: "caching the role would serve a stale role after a change" },
+      { id: "y-a1", kind: "arrow", from: "y-disagree", to: "y-fact" },
+    ]),
+    { id: CHECKS_SHAPE, kind: "html", x: 640, y: 0, w: 260, h: 132, html: heldChecksHtml },
+  ],
+}
+const heldReviewer = s2Session("review-5188", "review lane · #5188", "idle", since(26 * 60))
 const prsLanesStations: readonly TendBoardStation[] = s2Stations.map((held) =>
   held.id === "prs"
-    ? { ...held, sessions: [s2Session("fix-5185", "fix lane · #5185", "running", since(22)), s2Session("fix-5172", "fix lane · #5172", "idle", since(3 * 60)), s2Session("review-5188", "review lane · #5188", "idle", since(26 * 60))], draw: prsLanesDraw }
+    ? {
+        ...held,
+        sessions: [
+          s2Session("fix-5185", "fix lane · #5185", "running", since(22)),
+          s2Session("fix-5172", "fix lane · #5172", "idle", since(3 * 60)),
+          { ...heldReviewer, conversation: { ...heldReviewer.conversation!, boards: { [PR_BOARD]: heldReviewBoard } } },
+        ],
+        draw: prsLanesDraw,
+      }
     : held,
 )
 
