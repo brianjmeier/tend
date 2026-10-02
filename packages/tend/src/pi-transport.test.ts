@@ -450,6 +450,32 @@ describe("the renderer's live tool fixtures (chat-session.test.ts) paint by part
     ])
   })
 
+  test("a codemode script's nested calls fold into its one row: no part, no state and no dialog closes for them", () => {
+    const script = { code: "return await tools.mcp__tend__sessions_messages({})" }
+    const nested = (n: number) => ({ toolCallId: `cm/${n}`, toolName: "mcp__tend__sessions_messages", parentToolCallId: "cm" })
+    const { events, memo } = fold([
+      { type: "tool_execution_start", toolCallId: "cm", toolName: "codemode", args: script },
+      { type: "extension_ui_request", id: "ask-1", method: "confirm", title: "Allow?", message: "a nested call asks" },
+      { type: "tool_execution_start", ...nested(1), args: {} },
+      { type: "tool_execution_update", ...nested(1), partialResult: { content: [{ type: "text", text: "reading…" }] } },
+      { type: "tool_execution_end", ...nested(1), result: { content: [{ type: "text", text: "{}" }] }, isError: false },
+      { type: "tool_execution_start", ...nested(2), args: {} },
+      { type: "tool_execution_end", ...nested(2), result: { content: [{ type: "text", text: "refused" }] }, isError: true },
+    ])
+    expect(events.filter(event => event.kind === "delta")).toEqual([
+      { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: script, state: "running" } } },
+    ])
+    expect(JSON.stringify(events)).not.toContain("cm/")
+    expect(events.some(event => event.kind === "answered")).toBe(false)
+    expect((memo as PiMemo).tools.map(tool => tool.callId)).toEqual(["cm"])
+    expect((memo as PiMemo).ended).toEqual({})
+    const ended = fold([{ type: "tool_execution_end", toolCallId: "cm", toolName: "codemode", result: { content: [{ type: "text", text: "Script completed" }] }, isError: false }], memo)
+    expect(ended.events).toEqual([
+      { kind: "delta", delta: { part: 0, op: "close", body: { kind: "tool", callId: "cm", name: "codemode", input: script, state: "done", output: "Script completed" } } },
+      { kind: "answered", requestId: "ask-1" },
+    ])
+  })
+
   test("text and thinking open, append and close on their own parts; a paint on nothing is not an event", () => {
     const { events } = fold([
       { type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } },

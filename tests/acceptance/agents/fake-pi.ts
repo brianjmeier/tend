@@ -20,6 +20,8 @@
  *   - "write"   → an input; "whisper" → an input wearing Tend's secret
  *     envelope as its placeholder. Each settles quoting the words.
  *   - a message containing "edit"    → the scripted edit tool runs first.
+ *   - a message containing "codemode" → a codemode script runs two nested
+ *     tool calls (`parentToolCallId`), as pi 1.0 runs MCP tools.
  *   - anything else                  → thinking + a streamed text answer.
  *   - a message containing "sleep"   → the turn never settles (abort tests).
  *   - a message containing "retool"  → a system message changes the tools
@@ -268,6 +270,32 @@ const playTurn = (message: string): void => {
       isError: false,
     }
     appendMessage(toolResult)
+  }
+
+  if (cue.includes("codemode")) {
+    /* Pi 1.0's codemode: one model-issued call whose script calls other
+       tools. Those nested executions carry `parentToolCallId` and an id
+       pi derives from the parent's; they never become transcript entries —
+       the script's result records them as `nestedCalls`. */
+    const script = { code: "return await tools.mcp__tend__sessions_messages({})" }
+    blocks.push({ type: "toolCall", id: "call_fake_cm", name: "codemode", arguments: script })
+    emit({ type: "tool_execution_start", toolCallId: "call_fake_cm", toolName: "codemode", args: script })
+    for (const [index, tool] of ["mcp__tend__sessions_messages", "mcp__tend__board_read"].entries()) {
+      const nested = { toolCallId: `call_fake_cm/${index + 1}`, toolName: tool, parentToolCallId: "call_fake_cm" }
+      emit({ type: "tool_execution_start", ...nested, args: {} })
+      emit({ type: "tool_execution_update", ...nested, partialResult: { content: [{ type: "text", text: "reading…" }] } })
+      emit({ type: "tool_execution_end", ...nested, result: { content: [{ type: "text", text: "{\"messages\":[]}" }] }, isError: false })
+    }
+    const scriptResult = { content: [{ type: "text", text: "Script completed\nWall time 0.1 seconds\nOutput:\n{\"messages\":[]}" }] }
+    emit({ type: "tool_execution_end", toolCallId: "call_fake_cm", toolName: "codemode", result: scriptResult, isError: false })
+    appendMessage({
+      role: "toolResult",
+      toolCallId: "call_fake_cm",
+      toolName: "codemode",
+      ...scriptResult,
+      isError: false,
+      nestedCalls: { complete: true, calls: [{ name: "mcp__tend__sessions_messages", arguments: {}, status: "done" }, { name: "mcp__tend__board_read", arguments: {}, status: "done" }] },
+    })
   }
 
   if (cue.includes("narrate")) {

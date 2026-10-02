@@ -766,7 +766,11 @@ const decodeDelta = (memo: PiMemo, delta: Record<string, unknown>): Fold => {
 
 const decodeToolExecution = (memo: PiMemo, event: Record<string, unknown>): Fold => {
   const callId = stringOf(event.toolCallId) ?? ""
-  if (callId === "") return { events: [], memo }
+  /* A call another tool made (codemode's script, a tool's ctx.executeTool)
+     is part of its caller's row, never a row of its own: pi records it on
+     the caller's result and never in the transcript. */
+  const isNested = (stringOf(event.parentToolCallId) ?? "") !== ""
+  if (callId === "" || isNested) return { events: [], memo }
   switch (event.type) {
     case "tool_execution_start": {
       if (memo.tools.some(tool => tool.callId === callId)) return { events: [], memo }

@@ -1040,6 +1040,21 @@ describe("the conversation host", () => {
     unsubscribe()
   })
 
+  test("a codemode script's nested tool calls paint inside its one row, live and on the record", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Scripted", program: fakeProgram })
+    const lines: ConversationStreamLine[] = []
+    const unsubscribe = host.subscribe(id, (line) => lines.push(line))
+    await host.prompt(id, { recall: null, message: "run a codemode script" })
+    await until(() => said(host, id).includes("call_fake_cm") && host.transcript(id)!.status === "idle" ? true : undefined, "the scripted turn")
+    unsubscribe()
+    const painted = JSON.stringify(lines)
+    expect(painted).toContain("\"callId\":\"call_fake_cm\"")
+    expect(painted).not.toContain("call_fake_cm/")
+    const toolParts = host.transcript(id)!.items.flatMap(row => row.item.parts.filter(part => part.kind === "tool"))
+    expect(toolParts.map(part => part.kind === "tool" ? part.name : "")).toEqual(["codemode", "codemode"])
+  })
+
   test("every settle re-reads the program's facts: the context percentage on the glance and the wire moves turn by turn", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {
