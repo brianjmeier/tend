@@ -1,7 +1,7 @@
 # REL-13 — The New worker draft reads as a designed start, not a form with captions
 
 ID: REL-13
-Status: needs-triage
+Status: done
 Type: task
 Created: 2026-10-02
 Project: releases
@@ -30,3 +30,5 @@ The caption is the self-explaining-surfaces smell: if the choice needs a sentenc
 - PR #445 (New worker drafts) and `docs/design-system.md`: no text-only buttons, named text voices.
 
 ## Comments
+
+- 2026-10-02: Done in 59018adaa (feat(workers): New worker opens its draft and composer at the press). The draft is its bar — Fresh clone of main · repository, or No checkout, and Discard draft as a glyph control in the same row — and the composer; the caption is gone.
