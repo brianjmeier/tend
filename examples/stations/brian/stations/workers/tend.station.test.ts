@@ -842,6 +842,60 @@ test("a Worker inspects itself to learn who it reports to; the person cannot ins
   await expect(f.invoke("inspect", { self: true })).rejects.toThrow("Only a Worker can inspect itself.")
 })
 
+test("inspect with {} answers the roster in brief — a line per Worker not archived and a count of the archived — far under what an agent's tool carries", async () => {
+  const f = await fixture()
+  Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })
+  const brief = (n: number) =>
+    `Worker ${n}: take THE-${4000 + n} end to end.\n${"Read the ticket, the linked ADR and the failing check; reproduce it in your clone, fix it at the owning module, add a behaviour test at the seam, run the gates, open the PR with evidence and report back. ".repeat(14)}`
+  const report = `Opened the PR with evidence; gates green. ${"Changed the owning module, kept every caller, measured before and after. ".repeat(10)}`
+  const lanes = await Promise.all(
+    Array.from({ length: 39 }, (_, n) => f.kit.sessions.spawn({ displayName: `worker:lane${n} · Lane ${n}`, conversation: {} })),
+  )
+  const archived = (n: number): RosterEntry => ({
+    slot: `gone${n}`, role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso",
+    goal: brief(n), workspace: { mode: "conversation" }, createdAt: "2026-08-01T00:00:00.000Z", archived: true,
+    outcome: { at: "2026-08-02T00:00:00.000Z", summary: report },
+    result: { status: "succeeded", at: "2026-08-02T00:00:00.000Z", summary: report },
+  })
+  await f.roster.mutate((entries) => ({
+    entries: [
+      ...entries,
+      ...lanes.map((lane, n): RosterEntry => ({
+        slot: `lane${n}`, role: "frontline", origin: { kind: "user" }, supervisor: null, root: `lane${n}`, goal: brief(n),
+        sessionId: lane.id, workspace: { mode: "conversation" }, createdAt: "2026-09-20T00:00:00.000Z",
+        ...(n === 0 ? { outcome: { at: "2026-09-21T00:00:00.000Z", summary: report } } : {}),
+      })),
+      ...Array.from({ length: 358 }, (_, n) => archived(n)),
+    ],
+    result: undefined,
+  }))
+  expect(Buffer.byteLength(JSON.stringify(await f.roster.entries()))).toBeGreaterThan(512 * 1024)
+
+  const answer = await f.invoke("inspect", {}) as {
+    workers: { workerId: string; sessionId: string | null; title: string; state: string; supervisor: string | null; lastChangedAt: string | null }[]
+    archived: number
+    detail: string
+    ungrouped: string[]
+  }
+  expect(Buffer.byteLength(JSON.stringify(answer))).toBeLessThan(16 * 1024)
+  expect(answer.archived).toBe(358)
+  expect(answer.detail).toBe("Inspect one Worker by workerId for its goal, workspace, result and mail; archived Workers answer the same way.")
+  expect(answer.workers.map(({ workerId }) => workerId).sort()).toEqual(["frn", "iso", "shr", ...lanes.map((_, n) => `lane${n}`)].sort())
+  expect(answer.workers.find(({ workerId }) => workerId === "iso")).toEqual({
+    workerId: "iso", sessionId: f.isolated.id, title: "Fix the thing", state: "running", supervisor: null, lastChangedAt: "2026-09-09T00:00:00.000Z",
+  })
+  expect(answer.workers.find(({ workerId }) => workerId === "lane0")).toEqual({
+    workerId: "lane0", sessionId: lanes[0]!.id, title: "Lane 0", state: "running", supervisor: null, lastChangedAt: "2026-09-21T00:00:00.000Z",
+  })
+  expect(answer.ungrouped).toEqual([f.unrostered.id])
+  expect(JSON.stringify(answer)).not.toContain("end to end")
+
+  const one = await f.invoke("inspect", { workerId: "gone7" }) as { workers: { workerId: string; goal: string; state: string; result: unknown }[] }
+  expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone7", goal: brief(7), state: "archived", result: expect.objectContaining({ summary: report }) })])
+  const self = await f.invoke("inspect", { self: true }, { kind: "agent", sessionId: f.isolated.id }) as { workers: { slot: string; goal: string; mail: unknown }[] }
+  expect(self.workers).toEqual([expect.objectContaining({ slot: "iso", goal: "iso", mail: expect.anything() })])
+})
+
 test("a draft stepped away from rests and stands again when its screen is back; New worker reopens it standing; prestart starts another", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()

@@ -207,6 +207,7 @@ export const createWorkerDelegation = ({
 		enqueue: launches.enqueue,
 		onLanded: launches.onLanded,
 		inspect: recovery.inspect,
+		rosterBrief: recovery.rosterBrief,
 		models: catalog.models,
 		logs: recovery.logs,
 		cancel: recovery.cancel,

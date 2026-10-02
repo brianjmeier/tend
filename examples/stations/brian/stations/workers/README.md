@@ -27,8 +27,11 @@ the stable `worker:<slot>` identity adopts a session that already committed.
 
 `inspect` answers roster identity, origin, supervisor, goal, live or resting
 state, workspace path, and a mail summary (message count and last revision) for
-one session, one tree, or every Worker. The mail summary is read through the
-public `sessions.messages`, because a station's session props carry no mail.
+one Worker or one tree. The mail summary is read through the public
+`sessions.messages`, because a station's session props carry no mail. Named
+with nothing, it answers the roster in brief — each Worker not archived as its
+workerId, title, state, supervisor and last change, and a count of the archived
+ones — because every Worker in full outgrows what an agent's tool can carry.
 
 Every delegated Worker starts with its goal and, when supervised, the
 supervisor's session id—the one fact it cannot discover for itself. Before it

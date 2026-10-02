@@ -4,14 +4,15 @@
  * direct background child, the user reaches every visible Worker.
  */
 import { partsTextOf } from "./conversation-naming";
+import { titleFromDisplayName } from "./display-name";
 import { messageOf } from "./errors";
 import { diagnosticText, itemOf, resultFromTranscript, type WorkerTranscript } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
 import type { WorkerOrigin, WorkerRoster } from "./worker-roster";
 import { mailSummary } from "./worker-mailbox";
 import type { WorkerLaunches } from "./worker-launch";
-import type { WorkerSummary, WorkersProjection } from "./worker-projection";
-import type { WorkerStation, WorkerTend } from "./worker-tend";
+import type { WorkerState, WorkerSummary, WorkersProjection } from "./worker-projection";
+import type { WorkerSession, WorkerStation, WorkerTend } from "./worker-tend";
 
 /** A transcript whose turn is over: idle, or the process exited. */
 const hasSettled = (snapshot: Pick<WorkerTranscript, "status">): boolean =>
@@ -46,6 +47,48 @@ const logLineOf = (row: unknown): { role: unknown; text: string } => {
 		role: item.role,
 		text: diagnosticText(partsTextOf(item.parts, true) || "[non-text event]"),
 	};
+};
+
+export type RosterBriefLine = {
+	workerId: string;
+	sessionId: string | null;
+	title: string;
+	state: WorkerState;
+	supervisor: string | null;
+	lastChangedAt: string | null;
+};
+
+export type RosterBrief = {
+	workers: RosterBriefLine[];
+	archived: number;
+	detail: string;
+	ungrouped: string[];
+};
+
+export const ROSTER_DETAIL =
+	"Inspect one Worker by workerId for its goal, workspace, result and mail; archived Workers answer the same way.";
+
+const TITLE_CAP = 80;
+
+const headlineOf = (goal: string): string => {
+	const line = Array.from(goal.trim().split("\n")[0]!);
+	return line.length <= TITLE_CAP ? line.join("") : `${line.slice(0, TITLE_CAP - 1).join("")}…`;
+};
+
+const titleOf = (worker: WorkerSummary, session: WorkerSession | undefined): string =>
+	session === undefined ? headlineOf(worker.goal) : titleFromDisplayName(session.displayName);
+
+const lastChangeOf = (worker: WorkerSummary): string | null => {
+	const moments = [
+		worker.createdAt,
+		worker.failure?.at,
+		worker.outcome?.at,
+		worker.result?.at,
+		worker.cancelRequestedAt,
+		worker.done?.at,
+		worker.cloneRetention?.at,
+	].filter((at): at is string => at !== undefined);
+	return moments.length === 0 ? null : moments.reduce((latest, at) => (at > latest ? at : latest));
 };
 
 export const createWorkerRecovery = ({
@@ -96,6 +139,25 @@ export const createWorkerRecovery = ({
 			),
 		);
 		return { workers, ungrouped: projection.ungrouped };
+	};
+
+	const rosterBrief = async (tend: WorkerTend, ctx: WorkerStation): Promise<RosterBrief> => {
+		const projection = await projectionFor(tend, ctx, undefined);
+		const sessions = new Map(ctx.sessions.map((session) => [session.id, session]));
+		const standing = projection.workers.filter((worker) => worker.state !== "archived");
+		return {
+			workers: standing.map((worker) => ({
+				workerId: worker.slot,
+				sessionId: worker.sessionId,
+				title: titleOf(worker, worker.sessionId === null ? undefined : sessions.get(worker.sessionId)),
+				state: worker.state,
+				supervisor: worker.supervisor,
+				lastChangedAt: lastChangeOf(worker),
+			})),
+			archived: projection.workers.length - standing.length,
+			detail: ROSTER_DETAIL,
+			ungrouped: projection.ungrouped,
+		};
 	};
 
 	/** Resolve one durable identity and enforce supervision before any runtime access. */
@@ -303,7 +365,7 @@ export const createWorkerRecovery = ({
 		};
 	};
 
-	return { inspect, ownedWorker, logs, cancel, wait, retry };
+	return { inspect, rosterBrief, ownedWorker, logs, cancel, wait, retry };
 };
 
 export type WorkerRecovery = ReturnType<typeof createWorkerRecovery>;

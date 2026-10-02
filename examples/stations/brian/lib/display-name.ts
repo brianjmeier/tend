@@ -21,3 +21,8 @@ export const identityFromDisplayName = (displayName: string): string | undefined
 	const separator = displayName.indexOf(SEPARATOR);
 	return separator < 1 ? undefined : displayName.slice(0, separator);
 };
+
+export const titleFromDisplayName = (displayName: string): string => {
+	const separator = displayName.indexOf(SEPARATOR);
+	return separator < 1 ? displayName : displayName.slice(separator + SEPARATOR.length);
+};
