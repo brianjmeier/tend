@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { defineStation, local, ssh, type InferActionInput, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
@@ -22,8 +20,15 @@ const leaseInput = { lease: { type: "string", description: "The lease to let go 
  * same daemon — and starts nothing on its own: a database exists because a
  * lease asked for it.
  */
-export const createPantryStation = (settings: PantrySettings, workers = "workers") => {
-	const root = stateRoot(process.env, "pantry");
+/** What Pantry reads from outside itself, bound by `tend.station.ts`. */
+export type PantryIo = {
+	readonly now: () => number;
+	readonly newId: () => string;
+	readonly environment: Readonly<Record<string, string | undefined>>;
+};
+
+export const createPantryStation = (settings: PantrySettings, io: PantryIo, workers = "workers") => {
+	const root = stateRoot(io.environment, "pantry");
 	const pool = poolSettingsOf(settings);
 	let pantry: Pantry | null = null;
 	/** One pool per activation: its background starts belong to the handle that began them. */
@@ -35,10 +40,11 @@ export const createPantryStation = (settings: PantrySettings, workers = "workers
 			digest: supabaseDigest,
 			prepare: prepareWorkdir,
 			removeWorkdir,
-			workdirOf: (instance) => stateRoot(process.env, "pantry", "instances", instance),
+			workdirOf: (instance) => stateRoot(io.environment, "pantry", "instances", instance),
 			workers,
 			settings: pool,
-			newId: () => randomUUID().slice(0, 8),
+			newId: io.newId,
+			now: io.now,
 		});
 		return pantry;
 	};

@@ -94,7 +94,7 @@ export type PoolDeps = {
 	workers: string;
 	settings: PoolSettings;
 	newId(): string;
-	now?: () => number;
+	now(): number;
 };
 
 
@@ -104,7 +104,7 @@ const LAST_BLOCK = 99;
 const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
 
 export const createPantry = (deps: PoolDeps) => {
-	const now = deps.now ?? Date.now;
+	const { now } = deps;
 	const iso = (at: number) => new Date(at).toISOString();
 	const jobs = new Map<string, Promise<void>>();
 	/* A new activation — a reload, a reboot — trusts no "ready" it did not see come up. */

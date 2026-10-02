@@ -16,7 +16,7 @@ test("a Pantry with nothing configured runs here, caps at 15 and excludes studio
 	expect(settings.machine).toBe("local");
 	expect(settings.exclude).toEqual([...DEFAULT_EXCLUDED]);
 	expect(poolSettingsOf(settings).maxInstances).toBe(15);
-	const station = createPantryStation(settings);
+	const station = createPantryStation(settings, { now: () => 0, newId: () => "a", environment: {} });
 	expect(station.id).toBe("pantry");
 	expect(station.machine).toMatchObject({ transport: "local" });
 	expect(station.machine.agent).toBeUndefined();
