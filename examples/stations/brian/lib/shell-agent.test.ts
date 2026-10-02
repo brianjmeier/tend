@@ -34,9 +34,50 @@ test("the dev-shell Pi program keeps the same shell launcher and session-file ar
 	const command = agent.command({ stateDir: "/state/worker", files: { "litellm-models.js": extension } } as Parameters<typeof agent.command>[0]);
 	expect(command.executable).toBe("/bin/sh");
 	expect(command.args[0]).toBe("-c");
-	expect(command.args[1]).toContain('exec nix develop --command "$pi_bin"');
-	expect(command.args[1]).toContain('exec nix develop --command /bin/bash -c');
+	expect(command.args[1]).toContain('enter="nix develop --command"');
+	expect(command.args[1]).toContain('exec $enter "$pi_bin"');
+	expect(command.args[1]).toContain('exec $enter /bin/bash -c');
 	expect(command.args.slice(2)).toEqual(["tend-shell-pi", "/state/worker/session.jsonl", extension]);
+});
+
+test.each([
+	["no flake in reach starts Pi plainly", false, []],
+	["a flake in reach starts Pi inside the dev shell", true, ["entered the dev shell"]],
+] as const)("%s", async (_name, hasFlake, entered) => {
+	const directory = await mkdtemp(join(tmpdir(), "tend-shell-flake-"));
+	try {
+		const bin = join(directory, "bin");
+		const checkout = join(directory, "checkout", "nested");
+		await mkdir(bin);
+		await mkdir(join(directory, "checkout", ".git"), { recursive: true });
+		await mkdir(checkout);
+		if (hasFlake) await writeFile(join(directory, "checkout", "flake.nix"), "{}\n");
+		await writeFile(join(bin, "nix"), '#!/bin/sh\nshift 2\nprintf "entered the dev shell\\n"\nexec "$@"\n');
+		await writeFile(join(bin, "pi"), '#!/bin/sh\nprintf "pi\\n"\n');
+		await chmod(join(bin, "nix"), 0o700);
+		await chmod(join(bin, "pi"), 0o700);
+		const agent = agentInShell("nix develop --command");
+		const extension = join(directory, `${LITELLM_MODEL_DISCOVERY_SHA256}-litellm-models.js`);
+		const command = agent.command({ stateDir: directory, files: { "litellm-models.js": extension } } as Parameters<typeof agent.command>[0]);
+		const result = spawnSync(command.executable, command.args, { cwd: checkout, encoding: "utf8", env: { HOME: directory, PATH: `${bin}:/usr/bin:/bin`, TEND_PI_PARENT_PATH: "" } });
+		expect(result.stderr).toBe("");
+		expect(result.stdout.trim().split("\n")).toEqual([...entered, "pi"]);
+	} finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("a machine without nix starts Pi plainly", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "tend-shell-nonix-"));
+	try {
+		await writeFile(join(directory, "flake.nix"), "{}\n");
+		await writeFile(join(directory, "pi"), '#!/bin/sh\nprintf "pi\\n"\n');
+		await chmod(join(directory, "pi"), 0o700);
+		const agent = agentInShell("nix develop --command");
+		const extension = join(directory, `${LITELLM_MODEL_DISCOVERY_SHA256}-litellm-models.js`);
+		const command = agent.command({ stateDir: directory, files: { "litellm-models.js": extension } } as Parameters<typeof agent.command>[0]);
+		const result = spawnSync(command.executable, command.args, { cwd: directory, encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
+		expect(result.status).toBe(0);
+		expect(result.stdout.trim()).toBe("pi");
+	} finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test("a pinned old Pi extension refuses before a child can launch", () => {

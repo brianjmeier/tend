@@ -10,6 +10,24 @@ export const LITELLM_MODEL_DISCOVERY_SHA256 = createHash("sha256").update(LITELL
 export const DEV_SHELL_AVAILABILITY_NOTE = "Dev shell · executable unverified";
 
 /**
+ * Sets `enter` to the dev shell command where it can stand in the child's
+ * cwd, else to nothing. nix looks for a flake up to the repository root.
+ */
+const enterWhereTheShellStands = (command: string): string => {
+	const executable = command.trim().split(/\s+/)[0] ?? "";
+	const stands = executable !== "nix" ? `enter=${JSON.stringify(command)}` : `dir=$(pwd -P)
+  while :; do
+    if [ -e "$dir/flake.nix" ]; then enter=${JSON.stringify(command)}; break; fi
+    if [ -e "$dir/.git" ] || [ "$dir" = / ]; then break; fi
+    dir=$(dirname "$dir")
+  done`;
+	return `enter=
+if command -v ${executable} >/dev/null 2>&1; then
+  ${stands}
+fi`;
+};
+
+/**
  * The machine's one agent program: pi in RPC mode, inside the checkout's dev
  * shell — the same toolchain the terminal launcher used to enter, minus
  * everything that existed only because a pane was watching.
@@ -28,12 +46,16 @@ export const DEV_SHELL_AVAILABILITY_NOTE = "Dev shell · executable unverified";
  * launch PATH carried.
  *
  * The daemon owns the session file's path and sets the child's cwd (the
- * conversation's `cwd` — a managed checkout); the shell command with no
- * installable argument uses exactly that directory's flake. A child that
- * cannot stand exits nonzero and the conversation records the exit note;
- * there is no interactive-shell fallback (conversations-everywhere D3).
+ * conversation's `cwd` — a managed checkout, or the daemon's own directory
+ * when none was named); the shell command with no installable argument uses
+ * that directory's flake. Where the shell cannot stand — its command is not
+ * installed, or a nix shell has no flake in reach — the agent starts plainly
+ * instead. A child that cannot stand exits nonzero and the conversation
+ * records the exit note; there is no interactive-shell fallback
+ * (conversations-everywhere D3).
  */
 const shellPiAgentScript = (command: string): string => `set -u
+${enterWhereTheShellStands(command)}
 session=$1
 extension=$2
 shift 2
@@ -59,10 +81,10 @@ if [ -z "$tend_bin" ]; then
     printf '%s\\n' "pi is not installed where the shell agent can see it." >&2
     exit 127
   fi
-  exec ${command} "$pi_bin" "$@" --workflow-profile tend --mode rpc --session "$session"
+  exec $enter "$pi_bin" "$@" --workflow-profile tend --mode rpc --session "$session"
 fi
 export TEND_BIN="$tend_bin"
-exec ${command} /bin/bash -c '
+exec $enter /bin/bash -c '
 runtime_path=
 IFS=: read -r -a entries <<< "$PATH"
 for entry in "\${entries[@]}"; do
@@ -117,6 +139,7 @@ const peerCommandInShell = (launch: {
 }, command: string) => ({
 	executable: "/bin/sh",
 	args: ["-c", `set -u
+${enterWhereTheShellStands(command)}
 parent=\${TEND_PI_PARENT_PATH-}
 tend_bin=
 if [ -n "$parent" ]; then
@@ -130,10 +153,10 @@ if [ -n "$parent" ]; then
   esac
 fi
 if [ -z "$tend_bin" ]; then
-  exec ${command} "$@"
+  exec $enter "$@"
 fi
 export TEND_BIN="$tend_bin"
-exec ${command} /bin/bash -c '
+exec $enter /bin/bash -c '
 runtime_path=
 IFS=: read -r -a entries <<< "$PATH"
 for entry in "\${entries[@]}"; do
