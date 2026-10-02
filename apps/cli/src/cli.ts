@@ -30,6 +30,7 @@ import { remoteDaemonSocketPathForUid } from "../../daemon/src/machines/remote-d
 import type { WireSnapshot } from "../../daemon/src/state/state-document"
 import { TEND_TOOL_DEFINITIONS } from "../../../packages/tend/src/index"
 import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
+import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 
 /** The reads, by the catalogue's own source: a read carries no replay key.
  *  Everything else — verbs and every `actions.*` — is an invocation. */
@@ -49,6 +50,9 @@ export type CliIo = {
   /** Pretty JSON for a person, one line for a pipe. */
   readonly tty?: boolean
   readonly fetch?: UnixFetch
+  /** Arms the shell's patience: `onDue` runs once after `ms`, unless the
+   *  returned stop runs first. */
+  readonly startTimer: (ms: number, onDue: () => void) => () => void
   readonly invocationId?: () => string
   readonly platform?: string
   readonly uid?: number
@@ -363,23 +367,20 @@ export const runTendCli = async (
     /* The losing side is hung up: an abandoned request (and the client's
        own timer) would otherwise keep the process alive after the verdict. */
     const hangUp = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const overdue = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new StillRunning(name, patience, (stamped as { invocationId?: string }).invocationId)),
-        patience,
-      )
-    })
+    const overdue = Promise.withResolvers<never>()
+    const stopTimer = io.startTimer(patience, () =>
+      overdue.reject(new StillRunning(name, patience, (stamped as { invocationId?: string }).invocationId)),
+    )
     try {
       return await Promise.race([
         client.rpc(name, stamped, { deadlineMs: CHANNEL_PATIENCE_MS, signal: hangUp.signal }).catch((error: unknown) => {
           if (hangUp.signal.aborted) return new Promise<never>(() => {})
           throw error
         }),
-        overdue,
+        overdue.promise,
       ])
     } finally {
-      clearTimeout(timer)
+      stopTimer()
       hangUp.abort()
     }
   }
@@ -399,43 +400,61 @@ export const runTendCli = async (
 
   /* One snapshot off the board stream, read plainly: the channel client's
      decoder is the hostile one between daemons and refuses the reading
-     daemon's own facts (machine pins); a shell wants what the app sees. */
+     daemon's own facts (machine pins); a shell wants what the app sees.
+     A snapshot past the compression threshold arrives as an object
+     transfer, so the stream is read through the protocol's own consumer,
+     and the shell's patience bounds the whole wait. */
   const firstSnapshot = async (): Promise<WireSnapshot> => {
+    const patience = deadlineMs ?? CLI_PATIENCE_MS
     /* Aborting the fetch is what hangs up a long-lived stream; cancelling
        the reader alone leaves the connection — and the process — waiting. */
     const hangUp = new AbortController()
-    const response = await fetchUnix("http://tend.local/v1/board/stream", {
-      unix: socketPath,
-      signal: hangUp.signal,
-    }).catch(() => {
-      throw new MachineUnavailable({ machineId: "local" })
+    const answer = Promise.withResolvers<WireSnapshot>()
+    const stopTimer = io.startTimer(patience, () =>
+      answer.reject(new StillRunning("the board snapshot", patience, undefined)),
+    )
+    const consumer = createStreamObjectConsumer({
+      allowTruncatedClose: true,
+      maxObjectBytes: STREAM_BOARD_MAX_BYTES,
+      onObject: (value) => {
+        const event = value as { type?: unknown; snapshot?: unknown }
+        if (event.type === "snapshot") answer.resolve(event.snapshot as WireSnapshot)
+      },
+      onFailure: (error) => answer.reject(new Error(`The board stream refused its snapshot: ${error.message}`)),
+      onClosed: (reason) =>
+        answer.reject(
+          new Error(
+            reason === undefined
+              ? "The board stream closed before a snapshot."
+              : `The board stream closed before a snapshot: ${reason.message}`,
+          ),
+        ),
     })
-    if (!response.ok || response.body === null) {
-      throw new Error(`The board stream answered ${response.status}.`)
-    }
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffered = ""
-    try {
+    const read = async () => {
+      const response = await fetchUnix("http://tend.local/v1/board/stream", {
+        unix: socketPath,
+        signal: hangUp.signal,
+      }).catch(() => {
+        throw new MachineUnavailable({ machineId: "local" })
+      })
+      if (!response.ok || response.body === null) {
+        throw new Error(`The board stream answered ${response.status}.`)
+      }
+      const reader = response.body.getReader()
       for (;;) {
         const { done, value } = await reader.read()
-        if (done) break
-        buffered += decoder.decode(value, { stream: true })
-        for (;;) {
-          const newline = buffered.indexOf("\n")
-          if (newline < 0) break
-          const line = buffered.slice(0, newline)
-          buffered = buffered.slice(newline + 1)
-          if (line.length === 0) continue
-          const event = JSON.parse(line) as { type?: unknown; snapshot?: unknown }
-          if (event.type === "snapshot") return event.snapshot as WireSnapshot
-        }
+        if (done) return consumer.closed()
+        await consumer.receive(value)
       }
-    } finally {
-      hangUp.abort()
-      await reader.cancel().catch(() => {})
     }
-    throw new Error("The board stream closed before a snapshot.")
+    read().catch(answer.reject)
+    try {
+      return await answer.promise
+    } finally {
+      stopTimer()
+      hangUp.abort()
+      consumer.cancel()
+    }
   }
 
   /* Diagnostics are for the day the daemon is not there: the log is read
@@ -668,4 +687,8 @@ export const runTendCliInProcess = (argv: readonly string[]): Promise<number> =>
     },
     env: process.env,
     tty: process.stdout.isTTY === true,
+    startTimer: (ms, onDue) => {
+      const timer = setTimeout(onDue, ms)
+      return () => clearTimeout(timer)
+    },
   })

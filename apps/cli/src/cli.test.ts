@@ -15,6 +15,13 @@ import {
   EXIT_STILL_RUNNING,
 } from "./cli"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
+import {
+  encodeStreamObject,
+  encodeStreamObjectFailure,
+  platformGzip,
+  STREAM_BOARD_MAX_BYTES,
+  StreamObjectError,
+} from "../../../packages/protocol/src/stream-objects"
 import { createDaemonRuntime } from "../../daemon/src/runtime/daemon-runtime"
 import { createSessionHost } from "../../daemon/src/sessions/session-host"
 import { openSessionGrantStore } from "../../daemon/src/sessions/grant-store"
@@ -96,15 +103,37 @@ const SNAPSHOT = {
   ],
 }
 
+/** The shell's patience, run out by hand: a timer is due only when a test
+ *  says so. */
+const manualTimers = () => {
+  const pending = new Set<() => void>()
+  let armed = Promise.withResolvers<void>()
+  return {
+    startTimer: (_ms: number, onDue: () => void) => {
+      pending.add(onDue)
+      armed.resolve()
+      return () => { pending.delete(onDue) }
+    },
+    armed: () => armed.promise,
+    runOut: () => {
+      for (const onDue of [...pending]) { pending.delete(onDue); onDue() }
+      armed = Promise.withResolvers<void>()
+    },
+    pendingCount: () => pending.size,
+  }
+}
+
 const world = (answers: Record<string, unknown> = {}) => {
   const calls: Call[] = []
   const out: string[] = []
   const err: string[] = []
   let nextInvocation = 0
+  const timers = manualTimers()
   const io: CliIo = {
     stdout: (text) => out.push(text),
     stderr: (text) => err.push(text),
     env: { TEND_SOCKET: "/tmp/test-tend.sock" },
+    startTimer: timers.startTimer,
     invocationId: () => `inv-${++nextInvocation}`,
     fetch: async (input, init) => {
       const url = new URL(String(input))
@@ -137,6 +166,7 @@ const world = (answers: Record<string, unknown> = {}) => {
   return {
     io,
     calls,
+    timers,
     stdout: () => out.join(""),
     stderr: () => err.join(""),
     rpcCalls: () => calls.filter((call) => call.path.startsWith("/v1/rpc/")),
@@ -389,10 +419,12 @@ describe("the commands", () => {
 describe("patience (ledger 189)", () => {
   test("a call the daemon is still working on past the deadline says so — never 'no daemon'", async () => {
     const err: string[] = []
+    const timers = manualTimers()
     const io: CliIo = {
       stdout: () => {},
       stderr: (text) => err.push(text),
       env: { TEND_SOCKET: "/tmp/test-tend.sock" },
+      startTimer: timers.startTimer,
       invocationId: () => "inv-slow",
       fetch: async (input) => {
         const url = new URL(String(input))
@@ -401,11 +433,119 @@ describe("patience (ledger 189)", () => {
         return new Promise<Response>(() => {})
       },
     }
-    const status = await runTendCli(["call", "sessions.archive", "id=sess-1", "--deadline", "30"], io)
+    const running = runTendCli(["call", "sessions.archive", "id=sess-1", "--deadline", "30"], io)
+    await timers.armed()
+    timers.runOut()
+    const status = await running
     expect(status).toBe(EXIT_STILL_RUNNING)
     expect(err.join("")).toContain("still running")
     expect(err.join("")).toContain("inv-slow")
     expect(err.join("")).not.toContain("no daemon")
+  })
+})
+
+describe("the board snapshot off a live stream", () => {
+  const utf8 = new TextEncoder()
+  const greeting = [
+    envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+    envelope(1, { type: "status", status: "ready" }),
+  ].map((line) => utf8.encode(`${line}\n`))
+  /** A board as large as a real one: far past one 64 KiB block. */
+  const LARGE = {
+    ...SNAPSHOT,
+    stations: [
+      {
+        ...SNAPSHOT.stations[0]!,
+        sessions: Array.from({ length: 600 }, (_, index) => ({
+          ...SNAPSHOT.stations[0]!.sessions[1]!,
+          id: `sess-${index}`,
+          displayName: `session ${index} ${"x".repeat(200)}`,
+        })),
+      },
+    ],
+  }
+  /** The daemon's stream: greeting, then `frames`, then — unlike a test
+   *  body — it stays open, as the live one does. */
+  const liveStream = (frames: Uint8Array[]) => {
+    const queued = [...greeting, ...frames]
+    const drained = Promise.withResolvers<void>()
+    let hungUp: AbortSignal | undefined
+    const io = (timers: ReturnType<typeof manualTimers>, out: string[], err: string[]): CliIo => ({
+      stdout: (text) => out.push(text),
+      stderr: (text) => err.push(text),
+      env: { TEND_SOCKET: "/tmp/test-tend.sock" },
+      startTimer: timers.startTimer,
+      fetch: async (input, init) => {
+        if (new URL(String(input)).pathname === "/v1/health") {
+          return Response.json({ status: "ready", buildId: TEND_BUILD_ID })
+        }
+        hungUp = init.signal ?? undefined
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              const next = queued.shift()
+              if (next !== undefined) { controller.enqueue(next); return }
+              drained.resolve()
+              return new Promise<void>(() => {})
+            },
+          }),
+          { headers: { "content-type": "application/x-ndjson" } },
+        )
+      },
+    })
+    return { io, drained: drained.promise, hungUp: () => hungUp?.aborted === true }
+  }
+  const encoded = async (value: unknown) => {
+    const frames: Uint8Array[] = []
+    for await (const frame of encodeStreamObject(value, { maxObjectBytes: STREAM_BOARD_MAX_BYTES, gzip: platformGzip })) {
+      frames.push(frame)
+    }
+    return frames
+  }
+
+  test("a snapshot sent as a multi-block gzip transfer prints whole, and the stream is hung up", async () => {
+    const frames = await encoded(JSON.parse(envelope(2, { type: "snapshot", snapshot: LARGE })))
+    expect(frames.length).toBeGreaterThan(3)
+    const stream = liveStream(frames)
+    const out: string[] = []
+    const err: string[] = []
+    const timers = manualTimers()
+
+    expect(await runTendCli(["board"], stream.io(timers, out, err))).toBe(EXIT_OK)
+
+    expect(JSON.parse(out.join(""))).toEqual(LARGE)
+    expect(err.join("")).toBe("")
+    expect(stream.hungUp()).toBe(true)
+    expect(timers.pendingCount()).toBe(0)
+  })
+
+  test("a stream that never sends a snapshot ends at the deadline with a sentence, not a hang", async () => {
+    const stream = liveStream([])
+    const out: string[] = []
+    const err: string[] = []
+    const timers = manualTimers()
+
+    const running = runTendCli(["sessions", "--deadline", "5000"], stream.io(timers, out, err))
+    await stream.drained
+    timers.runOut()
+
+    expect(await running).toBe(EXIT_STILL_RUNNING)
+    expect(err.join("")).toBe("tend: still running — the daemon is working on the board snapshot after 5s; call it again\n")
+    expect(out.join("")).toBe("")
+    expect(stream.hungUp()).toBe(true)
+  })
+
+  test("a transfer the daemon refuses mid-stream is exit 1 with its reason", async () => {
+    const stream = liveStream([
+      encodeStreamObjectFailure(new StreamObjectError("resource-limit", "Stream object exceeded its decoded byte limit.")),
+    ])
+    const out: string[] = []
+    const err: string[] = []
+
+    expect(await runTendCli(["board"], stream.io(manualTimers(), out, err))).toBe(EXIT_REFUSED)
+
+    expect(err.join("")).toBe("tend: The board stream refused its snapshot: Stream object exceeded its decoded byte limit.\n")
+    expect(stream.hungUp()).toBe(true)
   })
 })
 
@@ -519,6 +659,7 @@ describe("the person's drafts, from a session's shell", () => {
         stdout: (text) => out.push(text),
         stderr: (text) => err.push(text),
         env: { TEND_SOCKET: socketPath, ...(token === undefined ? {} : { TEND_SESSION_TOKEN: token }) },
+        startTimer: manualTimers().startTimer,
       }
       return runTendCli(argv, io).then((status) => ({ status, out: out.join(""), err: err.join("") }))
     }
