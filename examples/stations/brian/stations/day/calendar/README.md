@@ -16,6 +16,11 @@ import calendar from "./my-calendar"
 export default createDayStation(profile, dayCoreSettingsOf(values, process.env), {
   now: Date.now,
   environment: process.env,
+  sleep: (ms) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const result = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms) })
+    return { result, teardown: () => clearTimeout(timer) }
+  },
   calendarFor: () => calendar,
   sweep: createReportSweep(),
 })

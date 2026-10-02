@@ -20,6 +20,9 @@ import { EMPTY_STATE } from "./memory"
 import { daySettingsOf } from "./settings"
 import { createDayStore } from "./store"
 
+/** A wait that never ends: no timer Day arms fires inside these tests unless one says so. */
+const NEVER_SLEEPS = () => ({ result: new Promise<void>(() => {}), teardown: () => {} })
+
 let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
   environment = { XDG_STATE_HOME: await mkdtemp(join(tmpdir(), "day-double-tickets-")) }
@@ -45,7 +48,7 @@ const dayWithAWorker = async () => {
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const clock = { at: utc("2026-09-21T13:35:00Z") }
   const worker = { current: { slot: "slot-3", sessionId: "s-notes", title: "Tidy the notes", work: "working", ownNeeds: false, word: "working", hand: "", at: null, lifecycle: "running", children: [] } as DayWorkerLifecycleFact }
-  const station = createDayStation(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
+  const station = createDayStation(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { sleep: NEVER_SLEEPS, environment,
     now: () => clock.at,
     names: { read: async () => NO_ITEMS },
     seats: async () => [{ slot: "slot-3", sessionId: "s-notes", requestId: "start-b-notes-1" }],

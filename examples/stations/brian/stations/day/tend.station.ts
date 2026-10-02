@@ -13,6 +13,11 @@ const settings = daySettingsOf(values, process.env)
 export default createDayStation(profile, settings, {
   now: Date.now,
   environment: process.env,
+  sleep: (ms) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const result = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms) })
+    return { result, teardown: () => clearTimeout(timer) }
+  },
   settingsSchema: DAY_SETTINGS,
   calendarMode: "read-only",
   calendarFor: settings.googleAccount.trim() === "" ? undefined : (tend) =>

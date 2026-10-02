@@ -132,13 +132,6 @@ const NO_WORKERS: DayWorkerFeed = { status: "missing", at: null, workers: [] }
 
 const NO_REPORT: DayReport = { isWired: false, evening: async () => {} }
 
-const sleepFor = (ms: number): ManagedWork<void> => {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const result = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms)
-  })
-  return { result, teardown: () => clearTimeout(timer) }
-}
 
 /** Day's authored integrations and replaceable test ports. A station author
  * may pass any DayCalendar here instead of configuring the gog example. */
@@ -158,7 +151,8 @@ export type DaySeams = {
   settingsSchema?: SettingsSchema
   report?: DayReport
   sweep?: DayReportSweep
-  sleep?: (ms: number) => ManagedWork<void>
+  /** A wait Day's timers (a prompt's expiry, the next block, Wrap up, the night's end) are armed on; the station root binds the wall clock's. */
+  sleep: (ms: number) => ManagedWork<void>
   /** Day's standing assistant (Q1). Off unless the station asks for it: it needs an agent on Day's machine. */
   assistant?: boolean
   /** What PRs published of its pull requests (slice 7). */
@@ -195,7 +189,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const sweep = seams.sweep
   const reportRoot = dayReportRoot(environment, profile.state.namespace("day"))
   const doubleRoot = dayDoubleRoot(environment, profile.state.namespace("day"))
-  const sleep = seams.sleep ?? sleepFor
+  const { sleep } = seams
   const evening = { time: settings.wrapUp, isReportWired: report.isWired || sweep !== undefined }
   const delegated = delegations(workersId, () => new Date(now()).toISOString())
   const catalog = profile.repositories.catalog

@@ -10,6 +10,9 @@ import { daySettingsOf } from "./stations/day/settings"
 
 /* Brian, 2026-10-01: everything a station's UI can do, an agent can do — once
    the person grants it. */
+/** A wait that never ends: no timer Day arms fires inside these tests unless one says so. */
+const NEVER_SLEEPS = () => ({ result: new Promise<void>(() => {}), teardown: () => {} })
+
 const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "day"] as const
 
 type Station = (typeof STATIONS)[number]
@@ -75,7 +78,7 @@ const isSpelled = (source: string, name: string): boolean =>
 
 /** Day's shipped entry reads its settings file; the gate builds it as its own tests do. */
 const dayConfig = (): StationConfig =>
-	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
+	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { sleep: NEVER_SLEEPS, assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
 
 const configOf = async (station: Station): Promise<StationConfig> =>
 	station === "day" ? dayConfig() : (await import(`./stations/${station}/tend.station.ts`)).default as StationConfig

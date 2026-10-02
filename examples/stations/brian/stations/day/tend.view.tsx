@@ -172,12 +172,13 @@ const rowActionOf = (event: KeyboardEvent): string => {
 /** The act or step just done, named in the corner with the press that walks back from it; one let go stays gone until the next. */
 function Corner({ corner, walk }: { readonly corner: DrawnCorner; readonly walk: (action: string) => void }) {
 	const [letGo, setLetGo] = useState("");
+	const timers = useTimers();
 	/* The needs-you rulings: an ended land's line leaves by itself; its row stays in Needs you. */
 	useEffect(() => {
 		if (corner.fades !== true || corner.key === "") return;
-		const timer = setTimeout(() => setLetGo(corner.key), CORNER_FADES_MS);
-		return () => clearTimeout(timer);
-	}, [corner.key, corner.fades]);
+		const timer = timers.setTimeout(() => setLetGo(corner.key), CORNER_FADES_MS);
+		return () => timers.clearTimeout(timer);
+	}, [corner.key, corner.fades, timers]);
 	if (corner.key === "" || corner.key === letGo) return null;
 	const { action, label, icon } = corner.press;
 	return (
