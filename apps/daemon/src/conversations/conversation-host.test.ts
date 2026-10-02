@@ -4917,7 +4917,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(file.startsWith(join(await realpath(CLAUDE_CONFIG), "projects"))).toBe(true)
     expect(await Bun.file(file).exists()).toBe(true)
     expect(host.transcript(id)?.program.label).toBe("Claude Code")
-    expect(runOf(writer, id).summary.model).toBe("Default (recommended)")
+    expect(runOf(writer, id).summary.model).toBe("Sonnet")
 
     /* A permission request is an ask whose verdicts are the program's;
        once answered and settled, the transcript is the FILE's reading: the
@@ -5013,8 +5013,8 @@ describe("the third program through the same host: Claude Code", () => {
     const launched = claudeCode({ executable: FAKE_CLAUDE, effort: "high" })
     const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: launched, prompt: "hello claude" })
     await settledOnRecord(host, writer, id, "You said: hello claude")
-    expect(runOf(writer, id).summary).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
-    expect(glanceOf(writer, id)).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
+    expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
+    expect(glanceOf(writer, id)).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     /* A launch that names no effort shows none: nothing is guessed. */
     const bare = await host.spawnInto("workers", { displayName: "Claude plain", program, prompt: "hello plain" })
     await settledOnRecord(host, writer, bare.id, "You said: hello plain")
@@ -5028,7 +5028,7 @@ describe("the third program through the same host: Claude Code", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Default (recommended)", thinkingLevel: "high" })
+    expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Sonnet", thinkingLevel: "high" })
 
     /* Revived: the record's first write of the new incarnation — the first
        paint — wears the labels the record kept. Then the program lists its
@@ -5038,7 +5038,7 @@ describe("the third program through the same host: Claude Code", () => {
     const written = summariesWritten(rebooted.writer, (sessionId) => sessionId === id)
     await rebooted.host.revive(id, { program: launched })
     written.stop()
-    expect(written.seen[0]).toMatchObject({ status: "idle", epoch: 2, model: "Default (recommended)", thinkingLevel: "high" })
+    expect(written.seen[0]).toMatchObject({ status: "idle", epoch: 2, model: "Sonnet", thinkingLevel: "high" })
     const modelSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
     expect(modelSetting?.kind === "choice" ? modelSetting.options.length : 0).toBeGreaterThan(0)
     expect(Object.hasOwn(modelSetting!, "value")).toBe(false)
@@ -5053,9 +5053,9 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.prompt(id, { recall: null, message: "after the revive" })
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     const namedSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
-    expect(namedSetting).toMatchObject({ kind: "choice", value: "default" })
-    expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
-    expect(glanceOf(rebooted.writer, id)).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
+    expect(namedSetting).toMatchObject({ kind: "choice", value: "sonnet" })
+    expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
+    expect(glanceOf(rebooted.writer, id)).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     await rebooted.host.rest(id)
   })
 
@@ -5087,8 +5087,8 @@ describe("the third program through the same host: Claude Code", () => {
     /* The init names what this child runs. */
     await rebooted.host.prompt(id, { recall: null, message: "after the revive" })
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
-    expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Default (recommended)" })
-    expect(glanceOf(rebooted.writer, id)).toMatchObject({ model: "Default (recommended)" })
+    expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Sonnet" })
+    expect(glanceOf(rebooted.writer, id)).toMatchObject({ model: "Sonnet" })
     await rebooted.host.rest(id)
   })
 
@@ -5096,7 +5096,7 @@ describe("the third program through the same host: Claude Code", () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: "hello claude" })
     await settledOnRecord(host, writer, id, "You said: hello claude")
-    expect(runOf(writer, id).summary).toMatchObject({ model: "Default (recommended)" })
+    expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet" })
     await host.stop()
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
@@ -5142,14 +5142,14 @@ describe("the third program through the same host: Claude Code", () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: claudeCode({ executable: FAKE_CLAUDE, effort: "high" }), prompt: "hello claude" })
     await settledOnRecord(host, writer, id, "You said: hello claude")
-    expect(runOf(writer, id).summary).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
+    expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     await host.stop()
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     /* At rest the record still reads what the last incarnation ran at. */
-    expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Default (recommended)", thinkingLevel: "high" })
+    expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Sonnet", thinkingLevel: "high" })
 
     /* The station's program changed: it now launches on opus and names no
        effort. The child's own describe values the launch's model — the
@@ -5178,7 +5178,7 @@ describe("the third program through the same host: Claude Code", () => {
     const launched = claudeCode({ executable: FAKE_CLAUDE, effort: "high" })
     const { id } = await host.spawnInto("workers", { displayName: "Source", program: launched, prompt: "first words" })
     await settledOnRecord(host, writer, id, "You said: first words")
-    expect(runOf(writer, id).summary).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
+    expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     const point = await until(
       () => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("first words")),
       "the fork point",
@@ -5191,7 +5191,7 @@ describe("the third program through the same host: Claude Code", () => {
     const branchWrites = summariesWritten(writer, (sessionId) => sessionId !== id)
     const branch = (await host.fork(id, point.cursor!, { program: launched })).id!
     branchWrites.stop()
-    expect(branchWrites.seen[0]).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
+    expect(branchWrites.seen[0]).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     const branchModel = host.transcript(branch)!.program.settings.find(setting => setting.id === "model")
     expect(branchModel?.kind === "choice" ? branchModel.options.length : 0).toBeGreaterThan(0)
     expect(Object.hasOwn(branchModel!, "value")).toBe(false)
@@ -5203,7 +5203,7 @@ describe("the third program through the same host: Claude Code", () => {
     const plainWrites = summariesWritten(writer, (sessionId) => sessionId !== id && sessionId !== branch)
     const plain = (await host.fork(id, point.cursor!, { program })).id!
     plainWrites.stop()
-    expect(plainWrites.seen[0]).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
+    expect(plainWrites.seen[0]).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     expect(runOf(writer, plain).summary).toMatchObject({ status: "idle" })
     expect(Object.hasOwn(runOf(writer, plain).summary, "model")).toBe(false)
     expect(Object.hasOwn(runOf(writer, plain).summary, "thinkingLevel")).toBe(false)

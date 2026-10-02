@@ -119,19 +119,66 @@ export const claudeCatalogRequest = (): Record<string, unknown> => ({
   type: "control_request", request_id: CATALOG_REQUEST_ID, request: { subtype: "initialize" },
 })
 
-/** The exact offered aliases from one matching initialize answer. Claude can
- * list them before sign-in, so this makes no account-entitlement assertion. */
+/** Claude Code's alias for whatever model Claude Code picks itself. */
+const CLAUDE_CODE_PICKS = "default"
+
+type ClaudeModel = { readonly value: string; readonly label: string; readonly description?: string; readonly resolved?: string }
+
+/** A Claude model id in words: `claude-opus-4-8` is `Opus 4.8`,
+ *  `claude-haiku-4-5-20251001` is `Haiku 4.5`. Any other spelling is its
+ *  own name. */
+const modelNameOf = (id: string): string => {
+  const parts = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id)
+  if (parts === null) return id
+  const [, family = "", major = "", minor] = parts
+  const version = minor === undefined ? major : `${major}.${minor}`
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version}`
+}
+
+/** One offered model, named in words: the program's display name, unless
+ *  that name is only the id again — then the name its id spells. */
+const claudeModelOf = (raw: Record<string, unknown> & { readonly value: string }): ClaudeModel => {
+  const resolved = stringOf(raw.resolvedModel)
+  const displayName = stringOf(raw.displayName)
+  const isNamed = displayName !== undefined && displayName !== "" && displayName !== raw.value && displayName !== resolved
+  return {
+    value: raw.value,
+    label: isNamed ? displayName : modelNameOf(resolved ?? raw.value),
+    ...(typeof raw.description === "string" ? { description: raw.description } : {}),
+    ...(resolved === undefined ? {} : { resolved }),
+  }
+}
+
+/** Claude Code's own pick, named by the model it resolves to. */
+const pickedLabelOf = (model: ClaudeModel): string =>
+  model.resolved === undefined ? "Claude Code's default" : `${modelNameOf(model.resolved)} (Claude Code's default)`
+
+/** The models as a menu offers them, in the program's order. Claude Code's
+ *  own pick reads as the model it resolves to, and leaves the menu when
+ *  another row already offers that model. */
+const modelMenuOf = (models: readonly ClaudeModel[]): ClaudeModel[] => {
+  const isOfferedElsewhere = (pick: ClaudeModel) =>
+    pick.resolved !== undefined && models.some(model => model.value !== CLAUDE_CODE_PICKS && model.resolved === pick.resolved)
+  return models.flatMap(model => {
+    if (model.value !== CLAUDE_CODE_PICKS) return [model]
+    return isOfferedElsewhere(model) ? [] : [{ ...model, label: pickedLabelOf(model) }]
+  })
+}
+
+/** The offered models from one matching initialize answer, named as a menu
+ *  names them. Claude can list them before sign-in, so this makes no
+ *  account-entitlement assertion. */
 export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] => {
   if (!Array.isArray(models) || models.length === 0 || models.length > CATALOG_ROWS_MAX) throw catalogUnavailable()
-  const rows: AgentModelCatalogRow[] = []
+  const offered: ClaudeModel[] = []
   const seen = new Set<string>()
   for (const raw of models) {
     if (!isRecord(raw) || !catalogText(raw.value, 4096) ||
       !catalogText(raw.displayName, 200) || seen.has(raw.value)) throw catalogUnavailable()
     seen.add(raw.value)
-    rows.push({ value: raw.value, name: raw.displayName })
+    offered.push(claudeModelOf({ ...raw, value: raw.value }))
   }
-  return rows
+  return modelMenuOf(offered).map(model => ({ value: model.value, name: model.label }))
 }
 
 export const claudeCatalogRowsFromFrame = (frame: unknown): AgentModelCatalogRow[] => {
@@ -549,7 +596,7 @@ export type ClaudeMemo = {
     readonly permissionMode?: string
     readonly outputStyle?: string
     readonly outputStyles?: readonly string[]
-    readonly models?: readonly { readonly value: string; readonly label: string; readonly description?: string; readonly resolved?: string }[]
+    readonly models?: readonly ClaudeModel[]
     readonly commands?: readonly { readonly id: string; readonly label: string; readonly description?: string }[]
     readonly cost?: number
     /** The context the last message carried, and the window of the model
@@ -604,19 +651,21 @@ const modelValueOf = (facts: ClaudeMemo["facts"]): string | undefined => {
   const named = facts.model ?? facts.launchModel
   if (named === undefined) return undefined
   const models = facts.models ?? []
-  return models.find(model => model.value === named)?.value
-    ?? models.find(model => model.resolved === named)?.value
+  const menu = modelMenuOf(models)
+  const resolved = models.find(model => model.value === named)?.resolved ?? named
+  return menu.find(model => model.value === named)?.value
+    ?? menu.find(model => model.resolved === resolved)?.value
     ?? named
 }
 
 const descriptionOf = (memo: ClaudeMemo): Partial<ProgramDescription> => {
   const { facts } = memo
   const settings: ProgramSetting[] = []
-  const models = facts.models ?? []
+  const menu = modelMenuOf(facts.models ?? [])
   const modelValue = modelValueOf(facts)
-  if (modelValue !== undefined || models.length > 0) {
-    const options = models.map(model => ({ value: model.value, label: model.label, ...(model.description === undefined ? {} : { description: model.description }) }))
-    const current = modelValue !== undefined && !options.some(option => option.value === modelValue) ? [{ value: modelValue, label: modelValue }] : []
+  if (modelValue !== undefined || menu.length > 0) {
+    const options = menu.map(model => ({ value: model.value, label: model.label, ...(model.description === undefined ? {} : { description: model.description }) }))
+    const current = modelValue !== undefined && !options.some(option => option.value === modelValue) ? [{ value: modelValue, label: modelNameOf(modelValue) }] : []
     settings.push({ id: RESERVED.model, label: "Model", kind: "choice", ...(modelValue === undefined ? {} : { value: modelValue }), worn: true, options: [...current, ...options] })
   }
   /* The launch's effort, as a fact the line reads and no picker offers: a
@@ -638,7 +687,7 @@ const descriptionOf = (memo: ClaudeMemo): Partial<ProgramDescription> => {
       ...(facts.version === undefined ? {} : { version: facts.version }),
       ...(facts.outputStyle === undefined ? {} : { outputStyle: facts.outputStyle }),
       ...(facts.outputStyles === undefined ? {} : { outputStyles: facts.outputStyles }),
-      ...(facts.models === undefined ? {} : { models: facts.models }),
+      ...(facts.models === undefined ? {} : { models: menu }),
     },
   }
 }
@@ -657,12 +706,7 @@ const modelsOf = (value: unknown): ClaudeMemo["facts"]["models"] | undefined => 
   if (!Array.isArray(value)) return undefined
   return value.flatMap((model: unknown) => {
     if (!isRecord(model) || typeof model.value !== "string" || model.value === "") return []
-    return [{
-      value: model.value,
-      label: stringOf(model.displayName) ?? model.value,
-      ...(typeof model.description === "string" ? { description: model.description } : {}),
-      ...(typeof model.resolvedModel === "string" ? { resolved: model.resolvedModel } : {}),
-    }]
+    return [claudeModelOf({ ...model, value: model.value })]
   })
 }
 

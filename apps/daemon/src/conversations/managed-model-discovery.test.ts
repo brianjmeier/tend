@@ -17,14 +17,14 @@ const claudeResponse = (models: unknown, id = "tend-model-catalog") => JSON.stri
   type: "control_response", response: { subtype: "success", request_id: id, response: { models } },
 }) + "\n"
 
-test("Claude inventory keeps exact selectable aliases and display names without inventing entitlement or price facts", () => {
+test("Claude inventory keeps exact selectable values and display names, names Claude Code's own pick by its model, and invents no entitlement or price facts", () => {
   expect(claudeModelRows([
     { value: "default", displayName: "Default (recommended)", resolvedModel: "claude-opus-5-5", description: "$4/$20 per Mtok" },
     { value: "sonnet[1m]", displayName: "Sonnet · 1M", resolvedModel: "claude-sonnet-5" },
     { value: "provider/model:latest", displayName: "Custom route" },
     { value: "provider alias", displayName: "Spaced alias" },
   ])).toEqual([
-    { value: "default", name: "Default (recommended)" },
+    { value: "default", name: "Opus 5.5 (Claude Code's default)" },
     { value: "sonnet[1m]", name: "Sonnet · 1M" },
     { value: "provider/model:latest", name: "Custom route" },
     { value: "provider alias", name: "Spaced alias" },

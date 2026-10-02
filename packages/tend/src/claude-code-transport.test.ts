@@ -17,6 +17,7 @@ import { claudeCode } from "./agents"
 import {
   CLAUDE_MEMO0,
   claudeCodeTransport,
+  claudeModelRows,
   claudeProjectSlug,
   claudeProjectDirOf,
   claudeSessionFileOf,
@@ -90,11 +91,13 @@ describe("decode folds the recording into Tend's events", () => {
     const described = of(events, "described")[0]!
     expect(described.commandId).toBe("tend-cmd-1")
     expect(described.program.label).toBe("Claude Code")
-    /* The models are the program's own list, valued by alias; the
-       permission modes are the three Tend offers; compaction is an action. */
+    /* The models are the program's own list, valued by alias — Claude
+       Code's own pick leaves it, the sonnet alias already offering what it
+       resolves to; the permission modes are the three Tend offers;
+       compaction is an action. */
     const model = described.program.settings!.find(setting => setting.id === "model")
     expect(model).toMatchObject({ kind: "choice", worn: true })
-    expect(model?.kind === "choice" ? model.options.map(option => option.value) : []).toEqual(["default", "sonnet", "opus", "haiku"])
+    expect(model?.kind === "choice" ? model.options.map(option => option.value) : []).toEqual(["sonnet", "opus", "haiku"])
     const mode = described.program.settings!.find(setting => setting.id === "permissionMode")
     expect(mode).toMatchObject({ kind: "choice", worn: true, value: "default" })
     expect(mode?.kind === "choice" ? mode.options.map(option => option.value) : []).toEqual(PERMISSION_MODES.map(option => option.value))
@@ -840,15 +843,15 @@ describe("the launch's effort is on the line from the first describe (Brian, 202
   test("a transport launched on a model names it from the first describe as a fact of the argv, and the init's word wins over it", () => {
     const launched = claudeCodeTransport({ model: "opus" })
     /* Before any turn: the launch's alias, valued against the list. */
-    expect(modelOf(foldWith(launched, describeOnly))).toEqual([{ value: "opus", listed: 4 }])
+    expect(modelOf(foldWith(launched, describeOnly))).toEqual([{ value: "opus", listed: 3 }])
     /* The init names what runs; the launch's model is no longer read. */
     const afterInit = modelOf(foldWith(launched, slice(answers("tend-cmd-1#describe"), isResult)))
     const plain = modelOf(fold(slice(answers("tend-cmd-1#describe"), isResult)).events)
     expect(afterInit.at(-1)?.value).toBeDefined()
     expect(afterInit.at(-1)).toEqual(plain.at(-1))
     /* No guess: a launch without a model lists the models and names none. */
-    expect(modelOf(fold(describeOnly).events)).toEqual([{ value: undefined, listed: 4 }])
-    expect(modelOf(foldWith(claudeCode({ model: "sonnet" }).transport as ChildTransport, describeOnly))).toEqual([{ value: "sonnet", listed: 4 }])
+    expect(modelOf(fold(describeOnly).events)).toEqual([{ value: undefined, listed: 3 }])
+    expect(modelOf(foldWith(claudeCode({ model: "sonnet" }).transport as ChildTransport, describeOnly))).toEqual([{ value: "sonnet", listed: 3 }])
   })
 
   test("an accepted set_model — the worn model a revive re-applies over the launch's — retires the launch's model: the models stay listed, none is named until the init", () => {
@@ -859,11 +862,82 @@ describe("the launch's effort is on the line from the first describe (Brian, 202
       const { events, memo: next } = launched.decode(frame, held.memo)
       return { events: [...held.events, ...events], memo: next }
     }, { events: [], memo })
-    expect(modelOf(described)).toEqual([{ value: "sonnet", listed: 4 }])
+    expect(modelOf(described)).toEqual([{ value: "sonnet", listed: 3 }])
     expect(kinds(folded.events)).toEqual(["described", "accepted"])
-    expect(modelOf(folded.events)).toEqual([{ value: undefined, listed: 4 }])
+    expect(modelOf(folded.events)).toEqual([{ value: undefined, listed: 3 }])
     /* The plain transport hears the same acceptance as an acceptance alone. */
     expect(kinds(fold(modelSet, fold(describeOnly).memo).events)).toEqual(["accepted"])
+  })
+})
+
+/* ————— the model menu in words (Brian, 2026-10-02: "what is default??") ————— */
+
+describe("the model menu names every model in words", () => {
+  /** Claude Code 2.1.288's initialize models as it answered on 2026-10-02,
+   *  with one pinned id whose display name is only the id again. */
+  const OFFERED = [
+    { value: "default", displayName: "Default (recommended)", description: "Opus 5.5 · Best for everyday, complex tasks", resolvedModel: "claude-opus-5-5" },
+    { value: "opus", displayName: "Opus 5.5", description: "For complex work and everyday tasks", resolvedModel: "claude-opus-5-5" },
+    { value: "fable", displayName: "Fable 5.1", description: "For your toughest challenges", resolvedModel: "claude-fable-5-1" },
+    { value: "sonnet", displayName: "Sonnet 5.5", description: "Most efficient for simpler tasks", resolvedModel: "claude-sonnet-5-5" },
+    { value: "haiku", displayName: "Haiku 4.5", description: "Fastest for quick answers", resolvedModel: "claude-haiku-4-5-20251001" },
+    { value: "claude-opus-5", displayName: "Opus 5", description: "Best for everyday, complex tasks", resolvedModel: "claude-opus-5" },
+    { value: "claude-opus-4-8", displayName: "claude-opus-4-8", description: "Best for everyday, complex tasks", resolvedModel: "claude-opus-4-8" },
+  ]
+  const describing = (models: readonly unknown[]) =>
+    ({ type: "control_response", response: { subtype: "success", request_id: "tend-cmd-1#describe", response: { models } } })
+  const init = (model: string) => ({ type: "system", subtype: "init", session_id: "s-menu", cwd: "/work", model })
+  const foldWith = (launched: ChildTransport, frames: readonly unknown[]): ConversationEvent[] =>
+    frames.reduce<{ events: ConversationEvent[]; memo: unknown }>((folded, frame) => {
+      const { events, memo: next } = launched.decode(frame, folded.memo)
+      return { events: [...folded.events, ...events], memo: next }
+    }, { events: [], memo: launched.memo0 }).events
+  const menuOf = (events: readonly ConversationEvent[]) => {
+    const model = of(events, "described").at(-1)!.program.settings!.find(setting => setting.id === "model")
+    if (model?.kind !== "choice") throw new Error("no model menu")
+    return { value: model.value, options: model.options.map(option => [option.value, option.label]) }
+  }
+  const chosenLabelOf = (events: readonly ConversationEvent[]) => {
+    const menu = menuOf(events)
+    return menu.options.find(([value]) => value === menu.value)?.[1]
+  }
+
+  test("Claude Code's own pick leaves the menu when an alias offers the model it resolves to; a pinned id reads in words", () => {
+    const { events } = fold([describing(OFFERED)])
+    expect(menuOf(events).options).toEqual([
+      ["opus", "Opus 5.5"], ["fable", "Fable 5.1"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 4.5"],
+      ["claude-opus-5", "Opus 5"], ["claude-opus-4-8", "Opus 4.8"],
+    ])
+    const detail = of(events, "described").at(-1)!.program.detail as { models: readonly { value: string }[] }
+    expect(detail.models.map(model => model.value)).toEqual(["opus", "fable", "sonnet", "haiku", "claude-opus-5", "claude-opus-4-8"])
+    expect(claudeModelRows(OFFERED)).toEqual([
+      { value: "opus", name: "Opus 5.5" }, { value: "fable", name: "Fable 5.1" }, { value: "sonnet", name: "Sonnet 5.5" },
+      { value: "haiku", name: "Haiku 4.5" }, { value: "claude-opus-5", name: "Opus 5" }, { value: "claude-opus-4-8", name: "Opus 4.8" },
+    ])
+  })
+
+  test("a session on Claude Code's own pick names the model it runs, before and after the init", () => {
+    const launched = claudeCodeTransport({ model: "default" })
+    expect(chosenLabelOf(foldWith(launched, [describing(OFFERED)]))).toBe("Opus 5.5")
+    expect(chosenLabelOf(foldWith(launched, [describing(OFFERED), init("claude-opus-5-5")]))).toBe("Opus 5.5")
+    expect(chosenLabelOf(fold([describing(OFFERED), init("claude-opus-5-5")]).events)).toBe("Opus 5.5")
+    expect(menuOf(fold([describing(OFFERED), init("claude-opus-5-5")]).events).value).toBe("opus")
+  })
+
+  test("Claude Code's own pick stays, named by its model, when no other row offers that model", () => {
+    const alone = [{ ...OFFERED[0]!, resolvedModel: "claude-opus-4-6" }, ...OFFERED.slice(1)]
+    const launched = claudeCodeTransport({ model: "default" })
+    const events = foldWith(launched, [describing(alone)])
+    expect(menuOf(events).options[0]).toEqual(["default", "Opus 4.6 (Claude Code's default)"])
+    expect(menuOf(events).value).toBe("default")
+    expect(chosenLabelOf(foldWith(launched, [describing(alone), init("claude-opus-4-6")]))).toBe("Opus 4.6 (Claude Code's default)")
+    expect(claudeModelRows(alone)[0]).toEqual({ value: "default", name: "Opus 4.6 (Claude Code's default)" })
+  })
+
+  test("a Claude model the list does not carry is named in words, never by its id alone; any other spelling is its own name", () => {
+    expect(chosenLabelOf(fold([describing(OFFERED), init("claude-sonnet-4-20250514")]).events)).toBe("Sonnet 4")
+    expect(chosenLabelOf(fold([describing(OFFERED), init("claude-opus-4-1")]).events)).toBe("Opus 4.1")
+    expect(chosenLabelOf(fold([describing(OFFERED), init("someone-elses-model")]).events)).toBe("someone-elses-model")
   })
 })
 
