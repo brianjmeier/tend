@@ -21,6 +21,7 @@ import { createManagedWorkspaces } from "./lib/managed-workspaces";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile";
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
+import { settingsOf } from "./lib/prs-settings";
 import { createPrsStation } from "./station";
 import { createDatabases } from "../workers/database";
 
@@ -81,7 +82,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, 0);
 	expect(await Bun.file(join(checkout, ".env")).text()).toContain("# tend pantry lease l-1");
 
-	const station = createPrsStation(profile, undefined, { workspacesFor: () => workspaces });
+	const station = createPrsStation(profile, settingsOf(process.env, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: () => 0, environment: process.env });
 	const tend = { manage: (start: () => { result: Promise<unknown> }) => start().result, sessions: { archive: async () => {}, rename: async () => ({}) } };
 	await station.sessionLifecycle!.remove(tend as never, { reason: "archive", session: { id: "reviewer", displayName: "Review it", alive: false } }, { sessions: [] } as never);
 

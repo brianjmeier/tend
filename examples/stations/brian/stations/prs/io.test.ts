@@ -51,7 +51,7 @@ test("a merged PR's worker is retired as any finished session is: archived, its 
 	const tend = { sessions: { archive: async (id: string) => { asked.push(`archive ${id}`); } } } as unknown as PrsTend;
 	const delegation = {} as WorkerDelegation;
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, statePath: "/state/prs.json" };
-	const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }));
+	const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {} });
 	await io.workers.retire({ id: "sess-a", running: false, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
 	expect(asked).toEqual(["archive sess-a"]);
 });

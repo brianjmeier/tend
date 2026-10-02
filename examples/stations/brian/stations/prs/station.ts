@@ -22,7 +22,6 @@ import { isStillPending, refuseUnread, settleOnce, type RequestPass } from "./li
 import { answerClearLand, answerLand, CLEAR_LAND, LAND } from "./lib/land-requests";
 import { PR_ITEMS_FILE, publishPrItems } from "./lib/pr-items";
 import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
-import { settingsOf } from "./lib/prs-settings";
 import { activationOf } from "./lib/lane-session";
 import { githubRunnerOf, tendIoOf, type Activation, type PrsTend } from "./io";
 import { runChecked } from "./lib/managed-command";
@@ -72,9 +71,17 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 
 export type { PrsDraw, Row } from "./view";
 
-export const createPrsStation = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.identity.login, profile.repositories.catalog), seams: Pick<ProfileWorkersOptions, "workspacesFor"> = {}) => {
-	const { delegation, roster, cloneNamespace } = createProfileWorkers(profile, { namespace: "prs", ...seams });
-	const databaseWrites: DatabaseWritesReader = databaseWritesOf(profile);
+/** What PRs reads from outside itself, bound by `tend.station.ts`; a test also stands in for the lanes' workspaces. */
+export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
+	/** The instant, in epoch milliseconds. */
+	readonly now: () => number;
+	/** Where the state roots are read from. */
+	readonly environment: Readonly<Record<string, string | undefined>>;
+};
+
+export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, ...seams }: PrsSeams) => {
+	const { delegation, roster, cloneNamespace } = createProfileWorkers(profile, { namespace: "prs", environment, ...seams });
+	const databaseWrites: DatabaseWritesReader = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true });
 	const stationId = profile.state.stationId("prs");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace);
@@ -93,7 +100,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	const storeOf = async (tend: PrsTend, ctx: StationProps): Promise<Store> => {
 		set({ tend, ctx });
 		if (store === null) {
-			store = makeStore(tendIoOf(settings, delegation, mailbox, current));
+			store = makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment }));
 			await store.load();
 		}
 		return store;
@@ -106,8 +113,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 		const worn = ctx.sessions.find((session) => session.id === sessionId)?.refs?.find((ref) => ref.kind === "pr");
 		const pr = worn === undefined ? null : Number(worn.id.replace(/^#/, ""));
 		if (pr === null || !standing.listed().some((listed) => listed.gh.number === pr)) return null;
-		const now = Date.now();
-		await standing.actions.adopt(pr, { id: sessionId, running: true, checkout: "", startedAt: now, lastActiveAt: now });
+		const at = now();
+		await standing.actions.adopt(pr, { id: sessionId, running: true, checkout: "", startedAt: at, lastActiveAt: at });
 		return pr;
 	};
 
@@ -138,7 +145,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 			readings: monitor.readingsOf(standing.listed()),
 			switches: state.switches,
 			repository,
-			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
+			readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
 		};
 	};
@@ -179,15 +186,15 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 					revive: (sessionId) => tend.sessions.revive(sessionId),
 					watch: async (item) => {
 						await registerBabysitter(roster, item);
-						const now = Date.now();
-						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, checkout: item.checkout, startedAt: now, lastActiveAt: now });
+						const at = now();
+						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, checkout: item.checkout, startedAt: at, lastActiveAt: at });
 					},
-					legacy: legacyQueue(stationId, legacyRequestsRoot()),
+					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
 				});
 				await quietly(settleLands(standing, { tend, ctx }));
 				/* What no protocol here reads is refused, not left to hold PRs' room. */
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND, CLEAR_LAND], "Pull Requests"));
-				const { monitor: reading } = await tickStation(standing, monitor, Date.now());
+				const { monitor: reading } = await tickStation(standing, monitor, now());
 				await quietly(publish(standing));
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);

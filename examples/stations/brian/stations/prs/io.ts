@@ -60,14 +60,20 @@ export const writePrsFile = async (path: string, text: string): Promise<void> =>
 	}
 };
 
-export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation): Io => {
+/** The clock and the state roots the Io reads, bound at the station root. */
+export type PrsWorld = {
+	readonly now: () => number;
+	readonly environment: Readonly<Record<string, string | undefined>>;
+};
+
+export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
 	const gh = (tend: PrsTend, args: string[]) => {
 		return runChecked(githubRunnerOf(tend), ["gh", ...args], { source: "prs" });
 	};
 	return {
 		settings,
-		now: () => Date.now(),
+		now: world.now,
 		file: {
 			read: async (path) => {
 				try { return await readFile(path, "utf8"); } catch { return null; }
@@ -127,7 +133,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 					return { id: worker.sessionId };
 				};
 				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate, { isKept: true });
-				return sessionOfProvided(provided, remembered, Date.now());
+				return sessionOfProvided(provided, remembered, world.now());
 			},
 			/* The daemon delivers mail only to a session on the board: an archived conversation comes back first. */
 			send: async (session, body, tags) => {
@@ -151,6 +157,6 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			retire: (session) => current().tend.sessions.archive(session.id),
 		},
 		reports: { take: (session) => mailbox.take(session.id), acknowledge: (lane) => lane === "self-review", peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
-		ledger: { append: (record) => appendLedger(ledgerPath(process.env, "prs"), record) },
+		ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "prs"), record) },
 	};
 };
