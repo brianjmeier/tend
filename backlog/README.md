@@ -599,6 +599,16 @@ Inbox holds human attention and replies; Mail is agent-to-agent coordination.
 | [UX-19 — A refusal toast wraps to the screen instead of running off it](ui-ux-audit-2026-09-04/issues/19-refusal-toast-wraps.md) | bug | done |
 | [UX-20 — On the phone, ⋯ → Move to… lists the destinations](ui-ux-audit-2026-09-04/issues/20-phone-move-to-lists-destinations.md) | bug | ready-for-agent |
 
+## PRs rules engine
+
+Turn the PRs station's lane rules into an engine whose properties (no silent
+stall, partition, once per stamp) are checked mechanically, after
+get-theo-ai/monorepo#3662 stalled on a conflict that every lane refused.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [RE-01 — Turn the PRs rules into a rules engine whose properties we can prove](prs-rules-engine/issues/01-provable-rules-engine.md) | research | in-progress |
+
 ## Performance
 
 [Benchmark, load and stress-test project](performance/spec.md)
