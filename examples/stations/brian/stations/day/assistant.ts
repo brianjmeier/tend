@@ -115,8 +115,12 @@ export const assistantScopesOf = (dayId: string, backlogId: string): { resources
   { operations: backlogReadsOf(backlogId), resources: ["@action"] },
 ]
 
-/** The assistant's standing brief, its first prompt. Rulings, not preferences: proposals only (Q1), mail to workers allowed (Q3), Goals read from disk (v8), prose not JSON (B9), and never where Brian is (v9). */
-export const assistantBriefOf = (dayId: string, workersId: string, backlogId: string): string => [
+/** The program the assistant runs on: Day's pi carrying the assistant's skill, so no other session Day owns sees it. */
+export const ASSISTANT_PROGRAM = "day-assistant"
+
+/** The assistant's standing brief, a skill its program carries — never words in a message Brian did not write. Rulings, not preferences: proposals only (Q1), mail to workers allowed (Q3), Goals read from disk (v8), prose not JSON (B9), and never where Brian is (v9). */
+export const assistantSkillOf = (dayId: string, workersId: string, backlogId: string): string => [
+  "---\nname: day-assistant\ndescription: You are Brian's Day assistant. Read this skill before your first reply in every conversation; it is your standing brief.\n---",
   "You are Brian's Day assistant. Your job: keep Brian focused on what matters today, and keep his workers organized.",
   `Start every conversation by reading your memory with actions.${dayId}.recall; it is the only thing you carry across days. Keep it current with actions.${dayId}.remember, which replaces the whole file: rewrite it short, keep what will matter tomorrow.`,
   `Read the day — the time, Goals, blocks, Later, today's meetings and Backlog's items — through actions.${dayId}.read every time you need it. Goals live on disk; never rely on a Goal you remember from earlier in this conversation.`,

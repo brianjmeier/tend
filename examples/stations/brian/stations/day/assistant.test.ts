@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { assistantBriefOf, assistantOperationsOf, assistantScopesOf, dayProseOf, decodeAssistant, encodeAssistant, GRANT_RESOURCES_AT_MOST, grantedChunksOf, grantPlanOf, isAssistantCaller, NO_ASSISTANT, standingAssistant, workersProseOf, type AssistantGrant, type AssistantRecord } from "./assistant"
+import { assistantSkillOf, assistantOperationsOf, assistantScopesOf, dayProseOf, decodeAssistant, encodeAssistant, GRANT_RESOURCES_AT_MOST, grantedChunksOf, grantPlanOf, isAssistantCaller, NO_ASSISTANT, standingAssistant, workersProseOf, type AssistantGrant, type AssistantRecord } from "./assistant"
 import { textName } from "./block"
 import { NO_ITEMS } from "./lib/published-items"
 import { planningClockOf } from "./time"
@@ -31,7 +31,7 @@ describe("the one assistant", () => {
   })
 
   test("its brief keeps the rulings: proposals only, Goals read from disk, prose, and never where Brian is", () => {
-    const brief = assistantBriefOf("day", "workers", "backlog")
+    const brief = assistantSkillOf("day", "workers", "backlog")
     expect(brief).toContain("actions.day.recall")
     expect(brief).toContain("proposal Brian takes or drops")
     expect(brief).toContain("Goals live on disk")
@@ -40,7 +40,7 @@ describe("the one assistant", () => {
   })
 
   test("its brief sends every folder act and every tidy through proposeTidy, names folders by name, and keeps tickets, Land blocks and tidies as proposals", () => {
-    const brief = assistantBriefOf("day", "workers", "backlog")
+    const brief = assistantSkillOf("day", "workers", "backlog")
     expect(brief).not.toContain("granted")
     expect(brief).toContain("Folders are Workers'")
     expect(brief).toContain("Name a folder exactly as actions.day.workers lists it")
@@ -116,7 +116,7 @@ describe("the grants over every worker (ruling 15)", () => {
   })
 
   test("the refusal audit: its brief says how it works round what holds a thing back tonight, and that Brian takes the act", () => {
-    const brief = assistantBriefOf("day", "workers", "backlog")
+    const brief = assistantSkillOf("day", "workers", "backlog")
     expect(brief).toContain("actions.backlog.read")
     expect(brief).toContain("anyway")
     expect(brief).toContain("proposeRepository")
@@ -172,7 +172,7 @@ test("the assistant record reads back as written; an older store has none, and o
 })
 
 test("answer 2: its brief says a message to a worker is in Brian's own voice and reviewed before delivery", () => {
-  const brief = assistantBriefOf("day", "workers", "backlog")
+  const brief = assistantSkillOf("day", "workers", "backlog")
   expect(brief).toContain("Write as Brian would himself, in the first person: never name Brian, never say you are an assistant or that you pass a message on.")
   expect(brief).toContain("Each message is reviewed before it is delivered; a refusal tells you why.")
 })

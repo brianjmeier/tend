@@ -1,6 +1,6 @@
 import type { AgentProgram } from "tend";
 
-import { withSkill } from "./launch-files";
+import { withSkill } from "./lib/launch-files";
 
 export const tendGuidance = `---
 name: worker-tend-changes

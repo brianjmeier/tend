@@ -242,7 +242,7 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
   `clearSettled`, `clones`, `stopTree`).
 - `worker-program.ts` — the profile's machine with every program a Worker
   may run on taught its skills (`*-guidance.ts`): pi through `--skill` files
-  (`launch-files.ts`) and, when `gcloudAuth` is on, the gcloud extension;
+  (`lib/launch-files.ts`) and, when `gcloudAuth` is on, the gcloud extension;
   Claude Code, Codex and OpenCode through their own `guidance` option, which
   each hands the program at launch (appended system prompt, developer
   instructions, the `OPENCODE_CONFIG_CONTENT` layer).

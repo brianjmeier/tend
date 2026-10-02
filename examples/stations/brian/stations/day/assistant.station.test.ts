@@ -98,13 +98,24 @@ describe("the one standing assistant", () => {
     expect(dayWith().machine).toHaveProperty("agent")
   })
 
+  test("its brief is a skill only the assistant's program carries, never a message", () => {
+    const machine = dayWith().machine!
+    const programs = machine.agents ?? []
+    const assistant = programs.find((program) => program.id === "day-assistant")
+    expect(assistant?.files?.["day-assistant.md"]).toContain("actions.day.recall")
+    expect(assistant?.files?.["day-assistant.md"]).toStartWith("---\nname: day-assistant\n")
+    expect(machine.agent?.files?.["day-assistant.md"]).toBeUndefined()
+    for (const other of programs.filter((program) => program.id !== "day-assistant")) expect(other.files?.["day-assistant.md"]).toBeUndefined()
+  })
+
   test("Talk to Day spawns it once, briefed and wearing its ref; the next press finds it", async () => {
     const station = dayWith()
     const { tend, spawned } = harness()
     expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toEqual({ id: "s-1" })
     expect(spawned).toHaveLength(1)
     expect(spawned[0]).toMatchObject({ displayName: "Day assistant", refs: [{ kind: ASSISTANT_REF_KIND, id: "day" }] })
-    expect(spawned[0]!.conversation?.prompt).toContain("actions.day.recall")
+    expect(spawned[0]!.conversation).toMatchObject({ program: "day-assistant" })
+    expect(spawned[0]!.conversation).not.toHaveProperty("prompt")
     expect((await createDayStore(join(root, "day.json")).load()).assistant).toMatchObject({ sessionId: "s-1", spawnedAt: NOW })
     expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([assistantSession]))).toEqual({ id: "s-1" })
     expect(await station.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toEqual({ id: "s-1" })

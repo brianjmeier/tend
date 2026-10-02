@@ -51,7 +51,7 @@ type Minted = { sessionId: string; for: string; resources: string[]; operations:
 
 const harness = () => {
   const draws: DayDraw[] = []
-  const spawned: { conversation?: { prompt?: string; cwd?: string } }[] = []
+  const spawned: { conversation?: { prompt?: string; cwd?: string; program?: string } }[] = []
   const minted: Minted[] = []
   const revoked: { sessionId: string; epoch: string }[] = []
   const requests = requestTestKit({ stations: ["day", "backlog"] })
@@ -157,8 +157,8 @@ describe("what the assistant may do", () => {
   test("the assistant starts in the checkout Day's settings name", async () => {
     const { tend, spawned } = harness()
     await dayWith({}, { assistantCheckout: "/Users/brian/dev/tend" }).actions!.openAssistant!.run(tend, {} as never, { ...(props() as object), sessions: [] } as never)
-    expect(spawned[0]!.conversation).toMatchObject({ cwd: "/Users/brian/dev/tend" })
-    expect(spawned[0]!.conversation!.prompt).toContain("never run a shell command that acts outside Tend")
+    expect(spawned[0]!.conversation).toMatchObject({ cwd: "/Users/brian/dev/tend", program: "day-assistant" })
+    expect(dayWith().machine!.agents!.find((program) => program.id === "day-assistant")?.files?.["day-assistant.md"]).toContain("never run a shell command that acts outside Tend")
   })
 
   test("a station change the assistant staged waits in Needs you on Brian's Allow, Workers' own answer pressed as him", async () => {

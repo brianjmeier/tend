@@ -1,18 +1,20 @@
 // station.ts — Day's Tend boundary. DAY-05 (ADR 2026-10-01, one action seam): every press of Day's page is an agent-callable action, What the assistant may do picks which other stations' actions the assistant holds under one reviewed reach grant — an unticked one is its proposal, which Brian's Take presses as his own on the page — and the assistant works in the main checkout and stages station changes behind his Allow. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s. DAY-06: the agents in Day's flows note friction by their own judgment, Day's facts attached as evidence; the assistant may propose a retrospective on one station's friction, which Brian takes into a `retrospect` request to the Retrospective — his undo of that Take, confirmed first, asks it to stop the run and archive it; any of them may stage a fix behind Brian's Allow, and what the Retrospective found stands under the station it is about.
 
 import { randomUUID } from "node:crypto"
+import { pi } from "tend/agents"
 import { dirname, join } from "node:path"
 
-import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type StationActionListing, type Tend } from "tend"
+import { defineStation, local, ssh, type ActionProps, type AgentProgram, type MachineDeclaration, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type StationActionListing, type Tend } from "tend"
 
 import { afkInput, allowAssistantInput, askFirstMeetingInput, meetingInput, noteFrictionInput, proposeRetrospectiveInput, retrospectiveInput, proposeActionInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput, undoStepInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { allowedAfter, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
 import { replacementOperationsOf } from "./lib/replacement-verbs"
 import { inSeries } from "./lib/in-series"
+import { withSkill } from "./lib/launch-files"
 import { asksRecord } from "./lib/asks-record"
 import type { Ask } from "./lib/asks"
-import { ASSISTANT_NAME, ASSISTANT_REF_KIND, reachOf, assistantBriefOf, assistantOperationsOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
+import { ASSISTANT_NAME, ASSISTANT_REF_KIND, reachOf, ASSISTANT_PROGRAM, assistantSkillOf, assistantOperationsOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
 import { assistantMemoryAt } from "./assistant-memory"
 import { actionTaken, drawnProposalOf, dropProposal, proposeAction, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, proposeUnblock, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { dismissNeed, isSnoozeFor, seeNeeds, snoozedUntil, snoozeNeed, wakeSnoozes } from "./need-memory"
@@ -170,6 +172,13 @@ export type DaySeams = {
 
 /** The kinds Day asks the publisher; it reads no request of its own. */
 const ASKS: readonly string[] = [RESOLVE_NAME, FILE_TICKET]
+
+/** The machine Day's sessions run on, offering the assistant's program beside the ones it already has. */
+const withAssistantProgram = (machine: MachineDeclaration, program: AgentProgram): MachineDeclaration => {
+  const agents = [...(machine.agents ?? []), program]
+  if (machine.transport === "local") return local({ terminal: machine.terminal, agent: machine.agent, agents })
+  return ssh({ host: machine.host, terminal: machine.terminal, agent: machine.agent, agents })
+}
 
 export const createDayStation = (profile: WorkflowProfile, settings: DaySettings, seams: DaySeams = {}) => {
   const clock = planningClockOf(settings)
@@ -889,6 +898,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     void tend.manage(() => ({ result: runReport(tend, sessions, signal), teardown: () => {} })).catch(() => {})
   }
   const assistantOn = seams.assistant === true
+  const assistantProgram: AgentProgram = { ...withSkill(profile.execution.wrapProgram(pi()), "day-assistant.md", assistantSkillOf(dayId, workersId, backlogId)), id: ASSISTANT_PROGRAM, label: "Day assistant" }
   const assistantMemory = assistantMemoryAt(reportRoot)
   const inAssistantTurn = inSeries()
   /** The one assistant, found by its ref or spawned with its brief; a spawn is one at a time, so two presses never make two. */
@@ -903,7 +913,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     }
     /* Brian, 2026-10-01: the assistant works in the main checkout, a Day setting. */
     const checkout = settings.assistantCheckout.trim()
-    const spawned = await tend.sessions.spawn({ displayName: ASSISTANT_NAME, refs: [{ kind: ASSISTANT_REF_KIND, id: dayId }], conversation: { prompt: assistantBriefOf(dayId, workersId, backlogId), ...(checkout === "" ? {} : { cwd: checkout }) } })
+    const spawned = await tend.sessions.spawn({ displayName: ASSISTANT_NAME, refs: [{ kind: ASSISTANT_REF_KIND, id: dayId }], conversation: { program: ASSISTANT_PROGRAM, ...(checkout === "" ? {} : { cwd: checkout }) } })
     await inTurn(async () => {
       const state = await store.load()
       const at = now()
@@ -1031,7 +1041,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     title: "Day",
     icon: "sun",
     settings: seams.settingsSchema ?? DAY_CORE_SETTINGS,
-    machine: profile.execution.machine(sweep !== undefined || assistantOn),
+    machine: assistantOn ? withAssistantProgram(profile.execution.machine(true), assistantProgram) : profile.execution.machine(sweep !== undefined),
     /* The gate (Brian, 2026-09-30): every grant Day mints a double carries review "issuer", so each call it makes under one is judged here before it runs. */
     grantReview: {
       review: async (tend, request, ctx) => {
