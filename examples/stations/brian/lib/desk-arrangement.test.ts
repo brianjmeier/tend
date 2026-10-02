@@ -20,11 +20,11 @@ import {
 const whole: DeskCapacity = { files: true, board: true, chat: true }
 
 const roundTrip = (arrangement: DeskArrangement, capacity: DeskCapacity = whole) =>
-  restoreArrangement(writeArrangement(arrangement), capacity)
+  restoreArrangement(writeArrangement(arrangement), capacity, FIRST_DESK)
 
 describe("what a Worker opens on", () => {
   test("a Worker with no remembered desk is a conversation and nothing else", () => {
-    const { arrangement, dropped } = restoreArrangement(undefined, whole)
+    const { arrangement, dropped } = restoreArrangement(undefined, whole, FIRST_DESK)
     expect(arrangement.opened).toEqual(["chat"])
     expect(arrangement.file).toBeUndefined()
     expect(arrangement.layout.tucked).toEqual([])
@@ -86,7 +86,7 @@ describe("one value, not two", () => {
 describe("closing the tab and coming back", () => {
   test("a v1 desk still opens and a v2 desk keeps only a valid tucked-chat baseline", () => {
     const old = JSON.stringify({ v: 1, opened: ["files", "chat"], sizes: { files: 6, chat: 3 }, tucked: ["chat"] })
-    expect(restoreArrangement(old, whole).arrangement).toEqual({
+    expect(restoreArrangement(old, whole, FIRST_DESK).arrangement).toEqual({
       opened: ["files", "chat"], layout: { sizes: { files: 6, chat: 3 }, tucked: ["chat"] },
     })
     const saved: DeskArrangement = {
@@ -133,6 +133,7 @@ describe("closing the tab and coming back", () => {
     const { arrangement } = restoreArrangement(
       JSON.stringify({ v: 1, opened: ["terminal", "board", "files"], sizes: { files: 6 }, tucked: [] }),
       { ...whole, terminal: true },
+      FIRST_DESK,
     )
     expect(arrangement.opened).toEqual(["files", "board", "terminal"])
   })
@@ -158,6 +159,7 @@ describe("a remembered desk that cannot be stood up opens on what it can", () =>
     const { arrangement, dropped } = restoreArrangement(
       JSON.stringify({ v: 1, opened: ["chat", "terminal"], sizes: { chat: 3, terminal: 3 }, tucked: [] }),
       whole,
+      FIRST_DESK,
     )
     expect(arrangement.opened).toEqual(["chat"])
     expect(dropped).toEqual(['The "terminal" region is not a region this desk has.'])
@@ -165,7 +167,7 @@ describe("a remembered desk that cannot be stood up opens on what it can", () =>
 
   test("bytes that are not a desk at all open the first desk and say so — never a crash, never a blank", () => {
     for (const bytes of ["", "not json", "[]", "null", '{"v":99,"opened":["chat"]}']) {
-      const { arrangement, dropped } = restoreArrangement(bytes, whole)
+      const { arrangement, dropped } = restoreArrangement(bytes, whole, FIRST_DESK)
       expect(arrangement).toEqual(FIRST_DESK)
       expect(dropped).toEqual(["The desk you left could not be read, so this one opened fresh."])
     }
@@ -175,6 +177,7 @@ describe("a remembered desk that cannot be stood up opens on what it can", () =>
     const { arrangement, dropped } = restoreArrangement(
       JSON.stringify({ v: 1, opened: ["files"], sizes: { files: 6 }, tucked: [] }),
       { chat: true, files: "this desk lends no file region." },
+      FIRST_DESK,
     )
     expect(arrangement.opened).toEqual(["chat"])
     expect(arrangement.layout.sizes).toEqual({ chat: 3 })
@@ -202,6 +205,7 @@ describe("a remembered desk that cannot be stood up opens on what it can", () =>
         file: "",
       }),
       whole,
+      FIRST_DESK,
     )
     /* The duplicate and the non-string went silently; the shares that were
        not shares fell back to the ones the desk was designed at. */

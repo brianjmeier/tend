@@ -22,7 +22,7 @@ PR detail desk, and PR babysitting.
 - PR-number and filter desks keep this setup's existing team/solo behavior.
   A session key opens that PR lane's conversation in either profile.
 
-`stations/workers/desk/worker-desk.tsx`, `stations/workers/desk/desk-arrangement.ts`, `lib/desk-backend.ts`, and
+`stations/workers/desk/worker-desk.tsx`, `lib/desk-arrangement.ts`, `lib/desk-backend.ts`, and
 `lib/desk-types.ts` replace the old pairing modules. Standalone Pairing was
 already retired here, so no station is added or removed. The unrelated
 headless Files and delivery-workflow examples are not installed as new stations.

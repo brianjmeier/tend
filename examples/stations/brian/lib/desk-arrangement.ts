@@ -1,5 +1,7 @@
 /**
- * One Worker's desk, written down (DK-08).
+ * A desk's arrangement, written down (DK-08): a Worker's desk and a held
+ * PR's desk both stand their regions in a kit `RegionRow` and remember it
+ * beside a session in this one shape.
  *
  * Brian, 2026-09-10: "By default, only the chat should be visible… After
  * that if you open a board or you open a file and you go somewhere else,
@@ -22,7 +24,7 @@
 
 import { pruneLayout, type RegionLayout } from "tend/kit"
 
-import { isRecord } from "../lib/decode"
+import { isRecord } from "./decode"
 
 /** How a desk stands: which regions are on it and in what order, at what
  *  shares, which of them are on the rail, and the file the file region
@@ -206,13 +208,14 @@ export const settleFile = (
 export const restoreArrangement = (
   remembered: string | undefined,
   capacity: DeskCapacity,
+  first: DeskArrangement,
 ): DeskRestoration => {
-  if (remembered === undefined) return { arrangement: FIRST_DESK, dropped: [] }
+  if (remembered === undefined) return { arrangement: first, dropped: [] }
 
   const parsed = parsedDesk(remembered)
   if (parsed === null || (parsed.v !== 1 && parsed.v !== VERSION)) {
     return {
-      arrangement: FIRST_DESK,
+      arrangement: first,
       dropped: ["The desk you left could not be read, so this one opened fresh."],
     }
   }
@@ -231,10 +234,9 @@ export const restoreArrangement = (
   const opened = named.filter(isAdmitted)
   const dropped = named.filter((key) => !isAdmitted(key)).map(droppedReason)
 
-  /* A desk of nothing is not a desk. The conversation is Tend's own and is
-     always available, so it is what a desk falls back to — the same region
-     a Worker opens on for the first time. */
-  const standing = standOrder(opened.length === 0 ? FIRST_DESK.opened : opened)
+  /* A desk of nothing is not a desk: it falls back to the regions it opens
+     on for the first time. */
+  const standing = standOrder(opened.length === 0 ? first.opened : opened)
   const layout = pruneLayout(
     { sizes: sizesOf(parsed.sizes), tucked: stringsOf(parsed.tucked) },
     standing,

@@ -762,8 +762,8 @@ describe("a station's desk", () => {
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div", { "data-reviews-view": "" })`,
     `export const Desk = (props) => runtime.createElement("div", { "data-remembering-desk": props.staged },`,
-    `  runtime.createElement("button", { type: "button", onClick: () => props.rememberDesk("older") }, "Settle older"),`,
-    `  runtime.createElement("button", { type: "button", onClick: () => props.rememberDesk("newer") }, "Settle newer"))`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.rememberDesk("sess-c1", "older") }, "Settle older"),`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.rememberDesk("sess-c1", "newer") }, "Settle newer"))`,
   ].join("\n")
   const plannerSource = [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,

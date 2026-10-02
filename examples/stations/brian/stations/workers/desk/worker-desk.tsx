@@ -88,9 +88,9 @@ import { cueResource, draftStoreFor, randomId, resourceKey, sameResource, transp
 
 import { baseName, rangeWords, type DeskFiles, type DeskRange, type DeskReveal, type FileCueReceipt, type FilesGrepAnswer, type FilesSymbolsAnswer } from "../lib/desk-types"
 
-import { settleFile, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
+import { FIRST_DESK, settleFile, type DeskArrangement, type DeskCapacity } from "../lib/desk-arrangement"
 import { listenForCompose } from "./desk-compose-key"
-import { useDeskStanding, type Standing } from "./desk-standing"
+import { useDeskStanding, type Standing } from "../lib/desk-standing"
 
 import { ROW_WORD, sessionLife } from "./worker-life"
 
@@ -351,11 +351,12 @@ function SessionDesk({
   }
   const standing = useDeskStanding({
     remembered: session.desk,
+    first: FIRST_DESK,
     revision: session.conversation?.revision ?? 0,
     capacity,
     given: givenArrangement,
     onArrangement,
-    rememberDesk,
+    rememberDesk: rememberDesk === undefined ? undefined : (bytes) => rememberDesk(session.id, bytes),
     tablet,
   })
   const { restored, desk, opened, regions, settle, arrange, standingOf, chatActivity } = standing

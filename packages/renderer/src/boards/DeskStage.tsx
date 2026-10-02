@@ -312,12 +312,13 @@ export function DeskStage({
   const sessionDesk = () => session?.() ?? <DeskNote>This session left the board.</DeskNote>
 
   /* The desk's memory (DK-08): the shell hands the settled bytes to the
-     daemon and reads none of them. The desk reads what it left off the
-     staged session's own `desk` — it rides the snapshot with the session's
-     other facts — so there is nothing to hand *down* here, only up. */
+     daemon beside the session the desk names, and reads none of them. The
+     desk reads what it left off that session's own `desk` — it rides the
+     snapshot with the session's other facts — so there is nothing to hand
+     *down* here, only up. */
   const rememberDesk = useMemo(
-    () => (desk: string | null) => {
-      const held = deskWriteQueue(client, staffed ?? staged)
+    () => (session: string, desk: string | null) => {
+      const held = deskWriteQueue(client, session)
       held.waiting = desk
       if (held.flying) return
       held.flying = true
@@ -328,12 +329,12 @@ export function DeskStage({
           /* A failed write is not worth a sentence on the stage: the desk in
              front of the person is already arranged the way they asked, and
              the next settle writes again. */
-          await client.sessions.desk(staffed ?? staged, next).catch(() => {})
+          await client.sessions.desk(session, next).catch(() => {})
         }
         held.flying = false
       })()
     },
-    [client, staged, staffed],
+    [client],
   )
 
   const label = `${station.title} · ${staged} on stage`

@@ -360,19 +360,21 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
       readonly path: string
     }) => "here" | "away" | "gone"
   }>
-  /** Remember how this desk was left, for the key on the stage (DK-08).
-   *  The desk hands back a **settled** value — the row commits on release,
-   *  never mid-drag — and the shell writes it to the daemon beside the
-   *  session, where it outlives the tab, the window and the machine's next
-   *  boot. `null` forgets it.
+  /** Remember how this desk was left, beside the session it names (DK-08).
+   *  The desk names the session because the key on the stage need not be
+   *  one: a Worker's desk names its own session, a PR's desk the
+   *  conversation it shows. The desk hands back a **settled** value — the
+   *  row commits on release, never mid-drag — and the shell writes it to
+   *  the daemon beside that session, where it outlives the tab, the window
+   *  and the machine's next boot. `null` forgets it.
    *
    *  The bytes are the desk's own and core reads none of them: what a desk
    *  holds, at what sizes, with which file open is the desk's shape, not
-   *  Tend's (D-01). The desk reads what it left on the staged session's
-   *  `desk` and writes back through here. Absent where nothing can store
-   *  it — a harness, a board with no daemon — and then a desk simply opens
-   *  on its default each time. */
-  rememberDesk?: (desk: string | null) => void
+   *  Tend's (D-01). The desk reads what it left on that session's `desk`
+   *  and writes back through here. Absent where nothing can store it — a
+   *  harness, a board with no daemon — and then a desk simply opens on its
+   *  default each time. */
+  rememberDesk?: (session: string, desk: string | null) => void
   /** Whether the desk is on screen: its tab is the one selected in its
    *  pane. The shell keeps every tab of a pane mounted and hides the
    *  others, so a desk is told rather than left to guess — a window-wide

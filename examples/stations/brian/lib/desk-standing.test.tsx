@@ -8,14 +8,14 @@
  * itself.
  */
 
-import "../../../testing/test-dom"
+import "../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, renderHook } from "@testing-library/react"
 
 import { restoreRegion, tuckRegion } from "tend/kit"
 
-import { settleLayout, writeArrangement, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
+import { FIRST_DESK, settleLayout, writeArrangement, type DeskArrangement, type DeskCapacity } from "./desk-arrangement"
 import { useDeskStanding } from "./desk-standing"
 
 afterEach(cleanup)
@@ -34,6 +34,7 @@ const stand = ({ revision, remembered, given, rememberDesk }: { readonly revisio
     (props: { readonly revision: number }) =>
       useDeskStanding({
         remembered,
+        first: FIRST_DESK,
         revision: props.revision,
         capacity: whole,
         given,
@@ -113,6 +114,7 @@ describe("the tucked conversation's activity dot", () => {
       (props: { readonly revision: number; readonly given: DeskArrangement }) =>
         useDeskStanding({
           remembered: undefined,
+          first: FIRST_DESK,
           revision: props.revision,
           capacity: whole,
           given: props.given,

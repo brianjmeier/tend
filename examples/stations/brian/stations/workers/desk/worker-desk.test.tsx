@@ -31,7 +31,7 @@ import {
   settleLayout,
   writeArrangement,
   type DeskArrangement,
-} from "./desk-arrangement"
+} from "../lib/desk-arrangement"
 
 import { grepFiles } from "../lib/grep-output"
 import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
@@ -397,7 +397,7 @@ function mountDesk({
   readonly arrangement?: DeskArrangement
   readonly onArrangement?: (next: DeskArrangement) => void
   /** What the shell would write to the daemon (DK-08). */
-  readonly rememberDesk?: (desk: string | null) => void
+  readonly rememberDesk?: (session: string, desk: string | null) => void
   /** `null` = the shell lent this desk no whiteboard (DK-02). */
   readonly boards?: null
   /** Whether the shell has this desk's tab selected (DK-01's window ⌘J). */
@@ -2580,10 +2580,12 @@ describe("a Worker nobody has opened anything in", () => {
   test("opening a region puts it on the desk and in what is remembered — one blob, holding both lists", async () => {
     const daemon = fakeDaemon()
     const remembered: Array<string | null> = []
-    const { view } = mountDesk({ daemon, desk: null, rememberDesk: (next) => remembered.push(next) })
+    const addressed: string[] = []
+    const { view } = mountDesk({ daemon, desk: null, rememberDesk: (session, next) => { addressed.push(session); remembered.push(next) } })
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(remembered).toHaveLength(1)
+    expect(addressed).toEqual([pi.id])
     expect(JSON.parse(remembered.at(-1)!)).toEqual({ v: 2, opened: ["board", "chat"], sizes: { chat: 3, board: 4 }, tucked: [] })
 
     /* ⌘P's door opens the file region and the file in one press, and both
@@ -2617,7 +2619,7 @@ describe("a Worker nobody has opened anything in", () => {
       daemon,
       desk: null,
       region: draw({ reveal: { [pi.id]: { root: "monorepo", path: "apps/dashboard/focus.tsx", at: "2026-09-06T10:00:00Z", by: "agent" as const } } }),
-      rememberDesk: (next) => remembered.push(next),
+      rememberDesk: (_session, next) => remembered.push(next),
     })
     expect(view.queryByRole("region", { name: "Files" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Reveal" }))
@@ -2636,7 +2638,7 @@ describe("a Worker nobody has opened anything in", () => {
   test("a desk nobody rearranges writes nothing: the memory is what you changed, not what you looked at", async () => {
     const daemon = fakeDaemon()
     const remembered: Array<string | null> = []
-    mountDesk({ daemon, desk: FILE_AND_CHAT, rememberDesk: (next) => remembered.push(next) })
+    mountDesk({ daemon, desk: FILE_AND_CHAT, rememberDesk: (_session, next) => remembered.push(next) })
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(remembered).toEqual([])
   })

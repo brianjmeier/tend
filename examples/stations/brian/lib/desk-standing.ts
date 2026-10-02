@@ -1,5 +1,5 @@
 /**
- * How one Worker's desk stands, on a desk that is alive: the arrangement
+ * How a desk stands, on a desk that is alive: the arrangement
  * restored once at mount (DK-08), read through the iPad's limit (DK-06),
  * settled back to the daemon on every change the hand makes, and opened or
  * toggled by the doors. `desk-arrangement.ts` knows the memory's shape and
@@ -29,6 +29,7 @@ const TABLET_PEERS = 2
 
 export function useDeskStanding({
   remembered,
+  first,
   revision,
   capacity,
   given: givenArrangement,
@@ -38,6 +39,8 @@ export function useDeskStanding({
 }: {
   /** The bytes the daemon kept beside the session, read once at mount. */
   readonly remembered: string | undefined
+  /** What the desk stands on when nothing it can read was remembered. */
+  readonly first: DeskArrangement
   /** The conversation's revision, for the rail's unread dot. */
   readonly revision: number
   readonly capacity: DeskCapacity
@@ -46,7 +49,7 @@ export function useDeskStanding({
   readonly rememberDesk: ((bytes: string) => void) | undefined
   readonly tablet: boolean
 }) {
-  const [restored] = useState(() => restoreArrangement(remembered, capacity))
+  const [restored] = useState(() => restoreArrangement(remembered, capacity, first))
   const [heldArrangement, setHeldArrangement] = useState<DeskArrangement>(restored.arrangement)
   const desk = givenArrangement ?? heldArrangement
   const opened = desk.opened

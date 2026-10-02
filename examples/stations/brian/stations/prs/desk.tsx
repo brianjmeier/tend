@@ -165,7 +165,7 @@ function StackLinks({ rows, selected, stage }: { rows: readonly Row[]; selected:
 	return <nav aria-label="Pull request stack" className="mt-4"><h2 className="text-note font-semibold">Stack</h2><ul>{branch(root, new Set())}</ul></nav>;
 }
 
-export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards }: DeskProps<PrsDraw, WorkerCardOf>) {
+export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, rememberDesk }: DeskProps<PrsDraw, WorkerCardOf>) {
 	const station = useStationView();
 	const drawn = draw?.rows ?? [];
 	const closingOnMute = async (action: string, input: object) => { const result = await dispatch(action, input); if (action === "mute") stage.close(); return result; };
@@ -196,9 +196,10 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards }: 
 				row={row}
 				decision={decision}
 				controls={controls}
-				conversation={decision.conversation !== null && onBoard.has(decision.conversation) ? decision.conversation : null}
+				conversation={station.sessions.find((session) => session.id === decision.conversation) ?? null}
 				Conversation={Conversation}
 				Boards={Boards}
+				rememberDesk={rememberDesk}
 				header={<HeldHeader row={row} />}
 				below={row.isMine && row.held?.side === "fix" ? <Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /> : null}
 			/>,

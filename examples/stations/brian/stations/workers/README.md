@@ -337,7 +337,7 @@ has no Files yet; a foreign one (dragged in from elsewhere) never has, and the
 desk says so. `worker-desk.tsx` keeps the desk itself; what the file actions
 answer is `desk-answers.ts`, the editor's dispatches `desk-transport.ts`, the
 `[tend file]` block `desk-attachment.ts`, the file tree `desk-file-tree.tsx`,
-⌘P `desk-file-door.tsx` and the desk's standing `desk-standing.ts`.
+⌘P `desk-file-door.tsx`; how the desk stands and what it remembers are `lib/desk-standing.ts` and `lib/desk-arrangement.ts`, shared with the PRs held desk.
 
 Nine actions serve the desk (`lib/desk-backend.ts`, root-agnostic):
 `filesList`, `filesRead`, `filesSave`, `filesComplete`, `filesStatus`,

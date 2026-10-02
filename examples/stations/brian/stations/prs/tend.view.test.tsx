@@ -934,6 +934,77 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 	});
 });
 
+describe("the held desk is the desk's own resizable row, remembered beside the asking conversation", () => {
+	const draft: NonNullable<WorldPull["remembered"]>["draft"] = { event: "APPROVE", heldFor: ["first-time"], why: "first review" };
+	/** The held desk with the reviewer's conversation carrying `desk` as the daemon remembered it, and every write the shell would send. */
+	const rememberingDeskOf = (desk: string | undefined) => {
+		const written: Array<{ readonly session: string; readonly desk: string | null }> = [];
+		const session = desk === undefined ? lane : ({ ...lane, desk } as Session);
+		const drawn = heldReview(draft);
+		const view = render(
+			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn, sessions: [session] } as unknown as TendViewRuntime["station"] }}>
+				<TimersContext.Provider value={manualClock().timers}>
+					<Desk {...deskProps("3676")} sessions={[session] as unknown as DeskArgs["sessions"]} draw={drawn} Boards={FocusedBoards as unknown as DeskArgs["Boards"]} rememberDesk={(on, bytes) => written.push({ session: on, desk: bytes })} />
+				</TimersContext.Provider>
+			</TendViewProvider>,
+		);
+		const region = (key: string) => view.container.querySelector(`[data-region="${key}"]`) as HTMLElement | null;
+		return { view, written, region };
+	};
+	function FocusedBoards({ address, focus }: { readonly address: { readonly session: string }; readonly focus: BoardFocus | null }) {
+		return <div data-board={address.session} data-focus={focus === null ? undefined : JSON.stringify(focus)} />;
+	}
+	const arranged = (sizes: Readonly<Record<string, number>>, tucked: readonly string[]) => JSON.stringify({ v: 2, opened: ["board", "chat"], sizes, tucked });
+
+	test("the board and the call stand as two regions with one divider between them: the rail and the conversation are one region", () => {
+		const { view, region } = rememberingDeskOf(undefined);
+		const call = region("chat")!;
+		expect(region("board")!.querySelector("[data-board]")?.getAttribute("data-board")).toBe(lane.id);
+		expect(call.querySelector("[data-decision]")).not.toBeNull();
+		expect(call.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
+		expect(view.getAllByRole("separator").map((divider) => divider.getAttribute("aria-label"))).toEqual(["Resize Board"]);
+	});
+
+	test("a held desk nobody arranged opens with the board at a Worker's board share beside the call, and writes nothing", () => {
+		const { region, written } = rememberingDeskOf(undefined);
+		expect(region("board")!.style.flexGrow).toBe("4");
+		expect(region("chat")!.style.flexGrow).toBe("3");
+		expect(written).toEqual([]);
+	});
+
+	test("the shares and the rail the asking conversation remembers are how the desk opens", () => {
+		const grown = rememberingDeskOf(arranged({ board: 1, chat: 5 }, []));
+		expect(grown.region("board")!.style.flexGrow).toBe("1");
+		expect(grown.region("chat")!.style.flexGrow).toBe("5");
+		cleanup();
+		const tucked = rememberingDeskOf(arranged({ board: 4, chat: 3 }, ["board"]));
+		expect(tucked.region("board")).toBeNull();
+		expect(tucked.view.getByRole("button", { name: "Bring Board back" })).toBeDefined();
+		expect(tucked.region("chat")!.querySelector("[data-decision]")).not.toBeNull();
+	});
+
+	test("a settled layout is written beside the asking conversation, and the next open stands on it", () => {
+		const first = rememberingDeskOf(arranged({ board: 1, chat: 5 }, []));
+		fireEvent.doubleClick(first.view.getByRole("separator", { name: "Resize Board" }));
+		expect(first.written.map((write) => write.session)).toEqual([lane.id]);
+		expect(JSON.parse(first.written[0]!.desk!)).toEqual({ v: 2, opened: ["board", "chat"], sizes: { board: 1, chat: 1 }, tucked: [] });
+		expect(first.region("chat")!.style.flexGrow).toBe("1");
+		cleanup();
+		const reopened = rememberingDeskOf(first.written[0]!.desk!);
+		expect(reopened.region("board")!.style.flexGrow).toBe("1");
+		expect(reopened.region("chat")!.style.flexGrow).toBe("1");
+	});
+
+	test("the board's stub brings it back from the rail, and See it on the board still frames the hold's section", () => {
+		const { view, written } = rememberingDeskOf(arranged({ board: 4, chat: 3 }, ["board"]));
+		fireEvent.click(view.getByRole("button", { name: "Bring Board back" }));
+		expect(JSON.parse(written.at(-1)!.desk!).tucked).toEqual([]);
+		const rail = view.container.querySelector("[data-decision]") as HTMLElement;
+		fireEvent.click(within(rail).getByRole("button", { name: "See it on the board" }));
+		expect(JSON.parse(view.container.querySelector("[data-board]")!.getAttribute("data-focus")!)).toMatchObject({ shape: "held-why", element: null });
+	});
+});
+
 describe("a held self-review and a held fix take the same rail", () => {
 	const selfReview = drawOf({ now: NOW, repository: "acme/held-self", prs: [{ number: 3470, author: ME, isDraft: true, remembered: { draft: { event: "REQUEST_CHANGES", findings: 1, heldFor: ["question-open"], why: "unclear whether the cache is meant to be shared" } } }] });
 

@@ -9,7 +9,7 @@
 > backend are now `lib/desk-types.ts` and `lib/desk-backend.ts`; the desk's own siblings are
 > `stations/workers/desk/desk-answers.ts`, `stations/workers/desk/desk-transport.ts`,
 > `stations/workers/desk/desk-attachment.ts`, `stations/workers/desk/desk-file-tree.tsx`,
-> `stations/workers/desk/desk-file-door.tsx` and `stations/workers/desk/desk-standing.ts`. See
+> `stations/workers/desk/desk-file-door.tsx` and `lib/desk-standing.ts`. See
 > [the current integration](desk-upgrade-2026-09-11.md). *(2026-09-23: the body itself no longer
 > spells the deleted paths — DK-07's last criterion as written; this banner is the record.)*
 
