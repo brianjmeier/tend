@@ -320,14 +320,27 @@ const defaultTendExecutable = (): string =>
 
 const MAX_CLI_OUTPUT_BYTES = MAX_RESPONSE_BYTES
 
+/** The answer was given but cannot be carried here. Never replayed: the same
+ *  question earns the same answer, and an action has already happened. */
+const oversizedAnswer = (subject: string): TendPiRefusal =>
+  new TendPiRefusal(
+    `Tend answered ${subject}, but the answer was larger than ${MAX_CLI_OUTPUT_BYTES / 1024} KiB, so it was not delivered; ask for less (a narrower input).`,
+  )
+
+const isStdoutOverflow = (error: Error): boolean =>
+  (error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" &&
+  error.message.startsWith("stdout")
+
 /** One `tend` call: the CLI's stdout is the daemon's answer, its exit 1 is
  *  the daemon's refusal (`tend: <sentence>` on stderr), its exact exit-2
  *  reachability sentence is replayable by an action, and its exit-3 "still
- *  running" is the same invocation still being worked on. Everything else
- *  is opaque unavailability. */
+ *  running" is the same invocation still being worked on. An answer larger
+ *  than the bound is a refusal naming the subject. Everything else is opaque
+ *  unavailability. */
 const runTend = (
   tendExecutable: string,
   credential: TendCredential,
+  subject: string,
   args: readonly string[],
   signal: AbortSignal | undefined,
 ): Promise<unknown> =>
@@ -351,6 +364,10 @@ const runTend = (
           } catch {
             reject(unavailable())
           }
+          return
+        }
+        if (isStdoutOverflow(error)) {
+          reject(oversizedAnswer(subject))
           return
         }
         const code = (error as { code?: unknown }).code
@@ -428,7 +445,7 @@ const createDefaultWire = (
   /* The catalogue and every call go through the CLI — the wrapper is the
      wrapper. The board stream below stays a plain read of the socket. */
   listTools: async (signal) => ({
-    tools: await runTend(tendExecutable, credential, ["tools"], signal),
+    tools: await runTend(tendExecutable, credential, "tools", ["tools"], signal),
   }),
   invoke: async (name, input, invocationId, signal) => {
     const args = [
@@ -440,7 +457,7 @@ const createDefaultWire = (
       invocationId,
     ] as const
     return replayActionInvocation(name, signal, () =>
-      runTend(tendExecutable, credential, args, signal),
+      runTend(tendExecutable, credential, name, args, signal),
     )
   },
   watch: (changed) => {

@@ -546,6 +546,88 @@ describe("the shipped Pi program adapter", () => {
     })
   })
 
+  const ANSWER_BOUND_BYTES = 512 * 1024
+
+  /** Valid JSON of exactly `bytes` UTF-8 bytes whose text ends in `tail`. */
+  const answerOfBytes = (bytes: number, tail: string): string => {
+    const frame = `{"text":"${tail}"}`
+    return `{"text":"${"a".repeat(bytes - Buffer.byteLength(frame))}${tail}"}`
+  }
+
+  /* A `tend` that answers each command with the bytes laid out for it and
+     records every call it is asked, so a replay would show. */
+  const withAnsweringTend = async (
+    answers: Readonly<Record<string, string>>,
+    run: (tool: PiToolDefinition, asked: () => Promise<string[]>) => Promise<void>,
+  ) => {
+    const directory = await mkdtemp("/tmp/tend-pi-oversized-")
+    const executable = join(directory, "tend")
+    const asked = join(directory, "asked")
+    await writeFile(
+      join(directory, "tools.json"),
+      JSON.stringify(Object.keys(answers).map((name) => ({ name, description: "Answer.", input: { type: "object" } }))),
+    )
+    for (const [name, answer] of Object.entries(answers)) await writeFile(join(directory, `${name}.json`), answer)
+    await writeFile(
+      executable,
+      [
+        "#!/bin/sh",
+        `if [ "$1" = tools ]; then cat '${directory}/tools.json'; exit 0; fi`,
+        `printf '%s\\n' "$2 $6" >> '${asked}'`,
+        `cat "${directory}/$2.json"`,
+        "",
+      ].join("\n"),
+    )
+    await chmod(executable, 0o755)
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    createTendPiExtension({
+      environment: { TEND_SOCKET: join(directory, "tend.sock"), TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210" },
+      tendExecutable: executable,
+    })(fakePi(handlers, registrations, [["read"]]))
+    try {
+      await handlers.session_start?.()
+      expect(registrations).toHaveLength(1)
+      await run(registrations[0]!, async () => (await Bun.file(asked).text()).trim().split("\n"))
+    } finally {
+      await handlers.session_shutdown?.()
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+
+  test("an answer up to the byte bound is delivered whole, multi-byte text at its edge included", async () => {
+    const below = answerOfBytes(ANSWER_BOUND_BYTES - 1, "")
+    const at = answerOfBytes(ANSWER_BOUND_BYTES, "😀")
+    expect(Buffer.byteLength(at)).toBe(ANSWER_BOUND_BYTES)
+    await withAnsweringTend({ "board.below": below, "board.at": at, "board.small": '{"ok":true}' }, async (tool) => {
+      expect((await tool.execute("pi-below", { command: "board.below", input: {} }, undefined)).details).toEqual(JSON.parse(below))
+      expect((await tool.execute("pi-at", { command: "board.at", input: {} }, undefined)).details).toEqual(JSON.parse(at))
+      expect(await tool.execute("pi-small", { command: "board.small", input: {} }, undefined)).toEqual({
+        content: [{ type: "text", text: '{"ok":true}' }],
+        details: { ok: true },
+      })
+    })
+  })
+
+  test("an answer past the byte bound is refused with what to do, never as unavailable, and an action is not replayed", async () => {
+    const overByAHalfCharacter = answerOfBytes(ANSWER_BOUND_BYTES + 1, "😀")
+    expect(overByAHalfCharacter.length).toBeLessThan(ANSWER_BOUND_BYTES)
+    await withAnsweringTend(
+      { "board.over": overByAHalfCharacter, "actions.workers.inspect": answerOfBytes(ANSWER_BOUND_BYTES + 1, "") },
+      async (tool, asked) => {
+        expect(await rejectedMessage(tool.execute("pi-over", { command: "board.over", input: {} }, undefined))).toBe(
+          "Tend answered board.over, but the answer was larger than 512 KiB, so it was not delivered; ask for less (a narrower input).",
+        )
+        expect(
+          await rejectedMessage(tool.execute("pi-inspect-1", { command: "actions.workers.inspect", input: {} }, undefined)),
+        ).toBe(
+          "Tend answered actions.workers.inspect, but the answer was larger than 512 KiB, so it was not delivered; ask for less (a narrower input).",
+        )
+        expect(await asked()).toEqual(["board.over pi-over", "actions.workers.inspect pi-inspect-1"])
+      },
+    )
+  })
+
   test("the wrapper is the CLI: a call through the real \`tend\` reaches the daemon with its credential and replay key", async () => {
     await withDefaultWireTool(async (tool, { reply }) => {
       reply(200, JSON.stringify({ killed: true }))
