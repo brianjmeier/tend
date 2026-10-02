@@ -24,7 +24,7 @@ export type GitHubTelemetry = {
 const STATE_ERROR = "The GitHub telemetry directory must be private Tend state.";
 
 const githubTelemetryDirectory = (
-	environment: Readonly<Record<string, string | undefined>> = process.env,
+	environment: Readonly<Record<string, string | undefined>>,
 ): string => stateRoot(environment, "github-telemetry");
 
 const telemetryFileName = (at: string): string => {
@@ -66,11 +66,11 @@ const appendPrivateEvent = async (
 
 export const createGitHubTelemetry = (
 	options: {
-		environment?: Readonly<Record<string, string | undefined>>;
+		environment: Readonly<Record<string, string | undefined>>;
 		reportError?: (message: string) => void;
-	} = {},
+	},
 ): GitHubTelemetry => {
-	const directory = githubTelemetryDirectory(options.environment ?? process.env);
+	const directory = githubTelemetryDirectory(options.environment);
 	const reportError = options.reportError ?? ((message: string) => console.error(message));
 	let writes: Promise<void> = Promise.resolve();
 	let failureReported = false;

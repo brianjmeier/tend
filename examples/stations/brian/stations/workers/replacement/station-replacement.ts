@@ -40,7 +40,7 @@ const STATION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 const SUBJECT_CHARACTERS = 72;
 const BODY_BYTES = 4096;
 
-export const replacementsPath = (environment: Readonly<Record<string, string | undefined>> = process.env): string =>
+export const replacementsPath = (environment: Readonly<Record<string, string | undefined>>): string =>
 	stateRoot(environment, "station-replacements.json");
 
 /* A record written before the station rename: its file name and its
@@ -52,9 +52,7 @@ const fileOf = (path: string, value: unknown): File => {
 	return { version: VERSION, replacements: value.replacements.map((entry) => renamedKey(entry, "contextId", "stationId")) as StagedReplacement[] };
 };
 
-export const replacementsRecord = (options: { path?: string; now?: () => string } = {}) => {
-	const path = options.path ?? replacementsPath();
-	const now = options.now ?? (() => new Date().toISOString());
+export const replacementsRecord = ({ path, now }: { path: string; now: () => string }) => {
 	const read = async (): Promise<File> => {
 		const loaded = await loadDurableFile<File>(path, { decode: (value) => fileOf(path, value), missing: () => {
 			const preRename = loadDurableFileSync<File>(preRenamePath(path), { decode: (value) => fileOf(path, value), missing: () => EMPTY });
@@ -126,14 +124,14 @@ export const commitMessageOf = (message: StationChangeMessage): StationChangeMes
 };
 
 export type ReplacementActionsOptions = {
-	record?: ReturnType<typeof replacementsRecord>;
+	record: ReturnType<typeof replacementsRecord>;
 	/** The asks record and the verb that opens one to the person, as Workers mounts them. */
 	asks: {
 		find(id: string): Ask | null;
 		open(ask: Omit<Ask, "askedAt" | "answer">): Ask;
 	};
 	askIdFor?: () => string;
-	environment?: Readonly<Record<string, string | undefined>>;
+	environment: Readonly<Record<string, string | undefined>>;
 };
 
 const agentOf = (ctx: ActionProps): { sessionId: string } => {
@@ -149,7 +147,7 @@ const stationIdOf = (input: { stationId: string }): string => {
 
 /** The three verbs, for a station to mount. */
 export const replacementActions = <Region, Card>(options: ReplacementActionsOptions) => {
-	const record = options.record ?? replacementsRecord();
+	const { record } = options;
 	const askIdFor = options.askIdFor ?? (() => `ask:${crypto.randomUUID()}`);
 	const stationSource: ActionSection<Region, Card> = {
 		description:

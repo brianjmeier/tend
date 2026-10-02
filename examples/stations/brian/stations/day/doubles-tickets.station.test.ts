@@ -20,15 +20,12 @@ import { EMPTY_STATE } from "./memory"
 import { daySettingsOf } from "./settings"
 import { createDayStore } from "./store"
 
-let previousState: string | undefined
+let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
-  previousState = process.env.XDG_STATE_HOME
-  process.env.XDG_STATE_HOME = await mkdtemp(join(tmpdir(), "day-double-tickets-"))
+  environment = { XDG_STATE_HOME: await mkdtemp(join(tmpdir(), "day-double-tickets-")) }
 })
 afterEach(async () => {
-  const root = process.env.XDG_STATE_HOME
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
+  const root = environment.XDG_STATE_HOME
   if (root !== undefined) await rm(root, { recursive: true, force: true })
 })
 
@@ -43,12 +40,12 @@ const digestOf = (value: unknown): string => createHash("sha256").update(canonic
 
 /** Day with one worker on its roster, AFK able to hand work to doubles, and a daemon whose grants, mail and calls the test reads. */
 const dayWithAWorker = async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [NOTES], starts: [STARTED] })
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const clock = { at: utc("2026-09-21T13:35:00Z") }
   const worker = { current: { slot: "slot-3", sessionId: "s-notes", title: "Tidy the notes", work: "working", ownNeeds: false, word: "working", hand: "", at: null, lifecycle: "running", children: [] } as DayWorkerLifecycleFact }
-  const station = createDayStation(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, {}), statePath: path }, {
+  const station = createDayStation(profile, { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
     now: () => clock.at,
     names: { read: async () => NO_ITEMS },
     seats: async () => [{ slot: "slot-3", sessionId: "s-notes", requestId: "start-b-notes-1" }],
@@ -90,7 +87,7 @@ const dayWithAWorker = async () => {
     await station.loop!.run(tend, props(sessions))
     return draws.at(-1)!
   }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   return { station, path, clock, worker, requests, minted, revoked, mail, archived, calls, draws, double, run, tick, user, agent, root }
 }
 

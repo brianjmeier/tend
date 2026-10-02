@@ -27,19 +27,16 @@ import type { Seat } from "./proposal"
 import { daySettingsOf } from "./settings"
 import { createDayStore } from "./store"
 
-const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, {})
+const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
 const at = (time: string): number => Date.parse(`2026-10-01T${time}:00+02:00`)
 
 let root = ""
-let previousState: string | undefined
+let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
-  previousState = process.env.XDG_STATE_HOME
   root = await mkdtemp(join(tmpdir(), "day-meetings-"))
-  process.env.XDG_STATE_HOME = root
+  environment = { XDG_STATE_HOME: root }
 })
 afterEach(async () => {
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
   await rm(root, { recursive: true, force: true })
 })
 
@@ -70,7 +67,7 @@ const harness = () => {
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
 
-const dayAt = (now: () => number, seats: Seat[], seams: DaySeams = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, {
+const dayAt = (now: () => number, seats: Seat[], seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(root, "day.json") }, { environment,
   now, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: now(), workers: [] }), sleep: never, seats: async () => seats, ...seams,
 })
 

@@ -74,7 +74,7 @@ export const createDatabaseWrites = ({ root }: { root: string }): DatabaseWrites
 };
 
 /** The one record: Workers' state root. */
-export const databaseWritesOf = (profile: WorkflowProfile, environment: Readonly<Record<string, string | undefined>> = process.env): DatabaseWritesStore =>
+export const databaseWritesOf = (profile: WorkflowProfile, environment: Readonly<Record<string, string | undefined>>): DatabaseWritesStore =>
 	createDatabaseWrites({ root: defaultRosterRoot(environment, profile.state.namespace("workers")) });
 
 /** A checkout by the path it really stands at, so a clone is one record whoever holds it. */

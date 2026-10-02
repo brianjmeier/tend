@@ -141,12 +141,12 @@ const validBranch = (branch: string): string => {
 
 export const createManagedWorkspaces = ({
 	namespace,
-	root = stateRoot(process.env, validNamespace(namespace), "workspaces"),
+	root,
 	runner,
 	repositories,
 }: {
 	namespace: string;
-	root?: string;
+	root: string;
 	runner: ManagedCommandRunner;
 	repositories: ManagedRepositories;
 }): ManagedWorkspaces => {

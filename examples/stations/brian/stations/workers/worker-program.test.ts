@@ -71,7 +71,7 @@ test("a station names the program new Workers start on; pi when it names none; a
   expect(machineOn("claude-code").agent?.id).toBe("claude-code")
   expect(machineOn("codex").agent?.id).toBe("codex")
   expect(machineOn("opencode").agent?.id).toBe("opencode")
-  expect(() => createWorkersStation(createWorkflowProfile(workersSettingsOf({ program: "gpt-cli" }))))
+  expect(() => createWorkersStation(createWorkflowProfile(workersSettingsOf({ program: "gpt-cli" })), { now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }))
     .toThrow('Workers runs on pi, claude-code, codex, opencode; "gpt-cli" is none of them.')
 })
 

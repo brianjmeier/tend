@@ -91,7 +91,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const databaseWrites: DatabaseWritesReader = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true });
 	const stationId = profile.state.stationId("prs");
-	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace);
+	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment);
 	const repository = `${settings.owner}/${settings.repo}`;
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"));
 	/* The store is built once, but every activation brings a fresh `ctx`

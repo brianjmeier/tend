@@ -34,24 +34,21 @@ import { frictionBriefLineOf } from "./lib/friction"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { DAY_CORE_SETTINGS, daySettingsOf } from "./settings"
 
-const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, {})
+const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
 
 /** What another station published. */
 const namesOf = async (items: Items = NO_ITEMS): Promise<DayNames> => ({ read: async () => items })
 
 /* The state root is private to each test: the old on-disk request queue Day
    carries over is read there, never the machine's own. */
-let previousState: string | undefined
+let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
-  previousState = process.env.XDG_STATE_HOME
-  process.env.XDG_STATE_HOME = await mkdtemp(join(tmpdir(), "day-state-"))
+  environment = { XDG_STATE_HOME: await mkdtemp(join(tmpdir(), "day-state-")) }
 })
 
 
 afterEach(async () => {
-  const root = process.env.XDG_STATE_HOME
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
+  const root = environment.XDG_STATE_HOME
   if (root !== undefined) await rm(root, { recursive: true, force: true })
 })
 
@@ -59,26 +56,26 @@ afterEach(async () => {
 const requestsOf = (): RequestTestKit => requestTestKit({ stations: ["day", "backlog"] })
 
 test("Day stands as a station of its own that declares the zone it keeps time in", () => {
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS)
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
   expect(station).toMatchObject({ id: "day", title: "Day", icon: "sun", settings: DAY_CORE_SETTINGS })
   expect(DAY_CORE_SETTINGS.zone).toMatchObject({ kind: "text", title: "Time zone — an IANA name like Europe/Madrid" })
 })
 
 test("Day runs where the profile's workers run, and spawns no agent of its own", () => {
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS)
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
   expect(station.machine).toMatchObject({ transport: "ssh", host: "dev-example" })
   expect(station.machine).not.toHaveProperty("agent")
 })
 
 test("Day exposes a grant-scoped current Goal brief for one named Worker", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   await createDayStore(path).save({ ...EMPTY_STATE,
     blocks: [{ id: "block-one", name: { kind: "text", line: "Build Day", isResolving: false }, start: 1, end: 2, reason: "", repository: "", goalId: "goal-one" }],
     starts: [{ state: "started", requestId: "start-one", slot: "root", sessionId: "root-session", via: "delegate", block: "block-one", at: 1 }],
     goals: [{ id: "goal-one", line: "Keep review clear", agreedAt: 1, revision: 1, history: [{ line: "Keep review clear", at: 1 }] }],
   })
   const worker: DayWorkerLifecycleFact = { slot: "root", sessionId: "root-session", title: "Build Day", work: "working", ownNeeds: false, word: "working", hand: "", at: null, lifecycle: "running", children: [] }
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"),
     workerFeed: async () => ({ status: "fresh", at: 2, workers: [worker] }), names: await namesOf(),
   })
   expect(station.actions?.doubleBrief).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
@@ -90,13 +87,13 @@ test("Day exposes a grant-scoped current Goal brief for one named Worker", async
 })
 
 test("a double records one claim decision under its own session identity after Back", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const claimed = await claimAndSave(root, { status: "fresh", at: utc("2026-09-21T12:02:00Z"), workers: [worker] }, { epoch: "afk-one", from: utc("2026-09-21T12:00:00Z") })
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => utc("2026-09-21T12:03:00Z"), names: await namesOf() })
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => utc("2026-09-21T12:03:00Z"), names: await namesOf() })
   const action = station.actions!.recordDoubleDecision!
   expect(action).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
   const input = { claimId: claimed.added[0]!.id, workerId: "worker-one", outcome: "held", question: "Which API name?", options: ["old", "new"], answer: "", reason: "Both names change the public API.", undo: "", reach: "product" }
@@ -107,7 +104,7 @@ test("a double records one claim decision under its own session identity after B
 })
 
 test("Back immediately suppresses a pending default and clears its corner question", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const openedAt = utc("2026-09-21T12:00:00Z")
   const current = utc("2026-09-21T12:02:30Z")
@@ -116,11 +113,11 @@ test("Back immediately suppresses a pending default and clears its corner questi
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
   const feed = { status: "fresh" as const, at: current, workers: [worker] }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const claim = (await claimAndSave(root, feed, state.afk[0]!)).added[0]!
   await recordDoubleDecision(root, { claimId: claim.id, workerId: claim.sessionId, outcome: "held", question: "Which decoder?", options: ["old", "new"],
     answer: "", reason: "Ask Brian first.", undo: "", reach: "local", proposedDefault: "Keep the old decoder.", inputRevision: 3 }, "double-one", "2026-09-21T12:02:00Z")
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => current, names: await namesOf(), workerFeed: async () => feed })
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => current, names: await namesOf(), workerFeed: async () => feed })
   const draws: DayDraw[] = []
   const revoked: { sessionId: string; epoch: string }[] = []
   let releaseRevoke!: () => void
@@ -142,7 +139,7 @@ test("Back immediately suppresses a pending default and clears its corner questi
 })
 
 test("an overdue default uses managed work, one stable instruction, and a durable sent state", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const current = utc("2026-09-21T12:03:00Z")
   const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), utc("2026-09-21T12:00:00Z"))
@@ -150,12 +147,12 @@ test("an overdue default uses managed work, one stable instruction, and a durabl
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
   const feed = { status: "fresh" as const, at: current, workers: [worker] }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const claim = (await claimAndSave(root, feed, state.afk[0]!)).added[0]!
   await recordDoubleDecision(root, { claimId: claim.id, workerId: claim.sessionId, outcome: "held", question: "Which decoder?", options: ["old", "new"],
     answer: "", reason: "Ask Brian first.", undo: "", reach: "local", proposedDefault: "Keep the old decoder.", inputRevision: 3 }, "double-one", "2026-09-21T12:02:00Z")
   const managed: number[] = []
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => current, names: await namesOf(), workerFeed: async () => feed,
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => current, names: await namesOf(), workerFeed: async () => feed,
     sleep: (ms) => { managed.push(ms); return { result: Promise.resolve(), teardown: () => {} } } })
   const sent: { id: string; body: string; requestId: string; delivery: "queue" }[] = []
   const tend = { ...tendOf([]), sessions: { send: async (input: (typeof sent)[number]) => { sent.push(input); return { delivery: input.delivery } } } } as Tend<DayDraw>
@@ -169,14 +166,14 @@ test("an overdue default uses managed work, one stable instruction, and a durabl
 })
 
 test("AFK claims a resting Worker once, and Back waits for its handover before closing authority", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const openedAt = utc("2026-09-21T05:00:00Z")
   const now = utc("2026-09-21T05:02:00Z")
   await createDayStore(path).save(turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T05:01:00Z", children: [] }
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, {
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment,
     now: () => now, names: await namesOf(), workerFeed: async () => ({ status: "fresh", at: now, workers: [worker] }),
     sweep: { run: async () => ({ sessionId: "report-one", recap: "", changes: [] }) },
   })
@@ -215,23 +212,23 @@ test("AFK claims a resting Worker once, and Back waits for its handover before c
   await station.actions!.back!.run(tend, {} as never, { ...props, sessions: [double], caller: { kind: "user" } })
   await station.loop!.run(tend, { ...props, sessions: [double] })
   expect(revoked).toEqual([])
-  const claimId = (await readDoubleClaimBook(dayDoubleRoot(process.env, profile.state.namespace("day")))).claims[0]!.id
+  const claimId = (await readDoubleClaimBook(dayDoubleRoot(environment, profile.state.namespace("day")))).claims[0]!.id
   await station.actions!.recordDoubleDecision!.run(tend, { claimId, workerId: "worker-one", outcome: "nothing needed", question: "", options: [], answer: "", reason: "No question remained.", undo: "", reach: "local" } as never,
     { ...props, sessions: [double], caller: { kind: "agent", sessionId: "double-one" } })
   await station.loop!.run(tend, { ...props, sessions: [double] })
   expect(revoked).toHaveLength(1)
-  expect((await readDoubleClaimBook(dayDoubleRoot(process.env, profile.state.namespace("day")))).closedEpochs).toMatchObject([{ workerId: "worker-one" }])
+  expect((await readDoubleClaimBook(dayDoubleRoot(environment, profile.state.namespace("day")))).closedEpochs).toMatchObject([{ workerId: "worker-one" }])
 })
 
 test("an archived double loses its delivered grant on Back, including after restore and revive", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const openedAt = utc("2026-09-21T05:00:00Z")
   const now = utc("2026-09-21T05:02:00Z")
   await createDayStore(path).save(turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T05:01:00Z", children: [] }
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, {
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment,
     now: () => now, names: await namesOf(), workerFeed: async () => ({ status: "fresh", at: now, workers: [worker] }),
     sweep: { run: async () => ({ sessionId: "report-one", recap: "", changes: [] }) },
   })
@@ -251,7 +248,7 @@ test("an archived double loses its delivered grant on Back, including after rest
   expect(authorized).toBe(true)
   expect(delivered).toHaveLength(2)
   await useGrant()
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const saved = await readDoubleClaimBook(root)
   expect(saved.claims[0]?.doubleId).toBe("double-one")
   await station.actions!.back!.run(tend, {} as never, { ...props, sessions: [], caller: { kind: "user" } })
@@ -263,14 +260,14 @@ test("an archived double loses its delivered grant on Back, including after rest
 })
 
 test("Day reads a grant journal beyond 21 full pages before drawing verified calls", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const openedAt = utc("2026-09-21T12:00:00Z")
   const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
   await createDayStore(path).save(state)
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   await claimAndSave(root, { status: "fresh", at: openedAt + 60_000, workers: [worker] }, state.afk[0]!)
   const historical = Array.from({ length: 2_101 }, (_, index) => ({ id: `call-${index}`, grantId: "old-grant", epoch: "old-epoch",
     sessionId: "old-double", operation: "actions.workers.readWorkerTranscript", resource: "old-worker", at: "2026-09-20T12:00:00Z",
@@ -284,14 +281,14 @@ test("Day reads a grant journal beyond 21 full pages before drawing verified cal
     const end = Math.min(start + 100, calls.length)
     return { calls: calls.slice(start, end), next: end === calls.length ? null : calls[end - 1]!.id }
   } } } as unknown as Tend<DayDraw>
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => openedAt + 180_000, names: await namesOf() })
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => openedAt + 180_000, names: await namesOf() })
   const answer = await station.actions!.showLogDay!.run(tend, { day: "2026-09-21" } as never, { ...props, caller: { kind: "user" } }) as { log: DayDraw["log"] }
   expect(pages).toBe(22)
   expect(answer.log.lines.map((line) => line.key)).toContain("grant:current-call")
 })
 
 test("Stands removes only a daemon-observed answer from Catch up and a retry does not send again", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const openedAt = utc("2026-09-21T12:00:00Z")
   const now = utc("2026-09-21T12:05:00Z")
@@ -300,12 +297,12 @@ test("Stands removes only a daemon-observed answer from Catch up and a retry doe
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Keep the decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
   const feed = { status: "fresh" as const, at: now, workers: [worker] }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const claimed = await claimAndSave(root, feed, state.afk[0]!)
   const claimId = claimed.added[0]!.id
   const performedInputJson = JSON.stringify({ sessionId: "worker-one", requestId: "ask-one", answer: { kind: "text", text: "Keep it." } })
   await recordDoubleDecision(root, { claimId, workerId: "worker-one", outcome: "answered", question: "Keep the decoder?", options: ["keep", "replace"], answer: "Keep it.", reason: "Goal preserves behavior.", undo: "Revert reply.", reach: "local", performedOperation: "actions.workers.answer", performedInputJson }, "double-one", "2026-09-21T12:03:00Z")
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf(), workerFeed: async () => feed })
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => now, names: await namesOf(), workerFeed: async () => feed })
   const draws: DayDraw[] = []
   const tend = { ...tendOf(draws), grants: { calls: async (input?: { after?: string }) => ({ calls: input?.after === undefined ? [{ id: "call-one", grantId: "grant-one", epoch: state.afk[0]!.epoch,
     sessionId: "double-one", operation: "actions.workers.answer", resource: "worker-one", at: "2026-09-21T12:02:30Z", outcome: "succeeded" as const, inputHash: createHash("sha256").update(canonicalJson(JSON.parse(performedInputJson))).digest("hex") }] : [], next: null }) } } as Tend<DayDraw>
@@ -319,7 +316,7 @@ test("Stands removes only a daemon-observed answer from Catch up and a retry doe
 })
 
 test("an answer call still pending waits in Catch up, and is answered in Catch up and Log once the daemon finishes it", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const openedAt = utc("2026-09-21T12:00:00Z")
   const now = utc("2026-09-21T12:05:00Z")
@@ -328,7 +325,7 @@ test("an answer call still pending waits in Catch up, and is answered in Catch u
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Keep the decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
   const feed = { status: "fresh" as const, at: now, workers: [worker] }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const claim = (await claimAndSave(root, feed, state.afk[0]!)).added[0]!
   const performedInputJson = JSON.stringify({ workerId: "worker-one", answer: "Keep it." })
   await recordDoubleDecision(root, { claimId: claim.id, workerId: claim.sessionId, outcome: "answered", question: "Keep the decoder?", options: ["keep"],
@@ -339,7 +336,7 @@ test("an answer call still pending waits in Catch up, and is answered in Catch u
     outcome: "admitted" as "admitted" | "succeeded", inputHash: createHash("sha256").update(canonicalJson(JSON.parse(performedInputJson))).digest("hex") }
   const draws: DayDraw[] = []
   const tend = { ...tendOf(draws), grants: { calls: async (input?: { after?: string }) => ({ calls: input?.after === undefined ? [call] : [], next: null }) } } as Tend<DayDraw>
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf(), workerFeed: async () => feed })
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => now, names: await namesOf(), workerFeed: async () => feed })
   await station.loop!.run(tend, props)
   expect(draws.at(-1)!.catchUp.waiting[0]).toMatchObject({ state: "waiting", reason: "The double said it answered, but nothing reached the worker." })
   expect(draws.at(-1)!.log.lines.find((line) => line.key === "grant:answer-call")?.settlement).toBe("")
@@ -350,7 +347,7 @@ test("an answer call still pending waits in Catch up, and is answered in Catch u
 })
 
 test("yesterday's Log includes each double call beside the day's own events", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const yesterday = utc("2026-09-21T12:00:00Z")
   const now = utc("2026-09-22T12:00:00Z")
@@ -358,7 +355,7 @@ test("yesterday's Log includes each double call beside the day's own events", as
   await createDayStore(path).save(endAfk(open, utc("2026-09-21T12:30:00Z")))
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review decoder", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const claim = (await claimAndSave(root, { status: "fresh", at: yesterday + 60_000, workers: [worker] }, open.afk[0]!)).added[0]!
   const input = { claimId: claim.id, workerId: claim.sessionId, outcome: "held" as const, question: "Which API name?", options: ["old", "new"], answer: "", reason: "Product choice.", undo: "", reading: "Recent transcript page: both names remained open.", reach: "product" as const }
   const book = await recordDoubleDecision(root, input, "double-one", "2026-09-21T12:04:00Z")
@@ -368,7 +365,7 @@ test("yesterday's Log includes each double call beside the day's own events", as
     { id: "handover-one", grantId: "grant-one", epoch: claim.epoch, sessionId: "double-one", operation: "actions.day.recordDoubleDecision", resource: claim.sessionId, at: "2026-09-21T12:04:30Z", outcome: "succeeded" as const, inputHash: decisionInputHash(decision) },
   ]
   const tend = { ...tendOf([]), grants: { calls: async () => ({ calls, next: null }) } } as Tend<DayDraw>
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf() })
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => now, names: await namesOf() })
   const answer = await station.actions!.showLogDay!.run(tend, { day: "2026-09-21" } as never, { ...props, caller: { kind: "user" } }) as { log: DayDraw["log"] }
   expect(answer.log.lines.map((line) => line.key)).toContain("grant:read-one")
   expect(answer.log.lines.find((line) => line.key === "grant:handover-one")).toMatchObject({ settlement: "held", what: "Review decoder · Which API name? · double reported held · product", reading: "Recent transcript page: both names remained open." })
@@ -376,7 +373,7 @@ test("yesterday's Log includes each double call beside the day's own events", as
 })
 
 test("a Day draw with more than 2,100 prior double calls catches up once and then follows only the journal tail", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const openedAt = utc("2026-09-20T10:00:00Z")
   const now = utc("2026-09-21T12:00:00Z")
@@ -384,7 +381,7 @@ test("a Day draw with more than 2,100 prior double calls catches up once and the
   await createDayStore(path).save(state)
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
     word: "waiting", hand: "Which decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-20T11:00:00Z", children: [] }
-  await claimAndSave(dayDoubleRoot(process.env, profile.state.namespace("day")), { status: "fresh", at: openedAt + 60_000, workers: [worker] }, state.afk[0]!)
+  await claimAndSave(dayDoubleRoot(environment, profile.state.namespace("day")), { status: "fresh", at: openedAt + 60_000, workers: [worker] }, state.afk[0]!)
   const calls = Array.from({ length: 2_101 }, (_, index) => ({
     id: `call-${index}`, grantId: "grant-one", epoch: state.afk[0]!.epoch, sessionId: "double-one",
     operation: "actions.workers.readWorkerTranscript", resource: "worker-one",
@@ -399,7 +396,7 @@ test("a Day draw with more than 2,100 prior double calls catches up once and the
     const page = calls.slice(from, from + (input?.limit ?? 100))
     return { calls: page, next: from + page.length < calls.length ? page.at(-1)!.id : null }
   } } } as Tend<DayDraw>
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf(), workerFeed: async () => ({ status: "missing", at: null, workers: [] }) })
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => now, names: await namesOf(), workerFeed: async () => ({ status: "missing", at: null, workers: [] }) })
   await station.loop!.run(tend, props)
   expect(reads).toHaveLength(22)
   expect(draws.at(-1)!.log.lines.map((line) => line.key)).toContain("grant:call-2100")
@@ -421,19 +418,19 @@ test("a Day author can list calendars through a supplied connection without gog 
     listCalendars: async () => [{ id: "team", label: "Team calendar" }],
     apply: async () => {},
   }
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { calendarMode: "read-write", calendarFor: () => calendar })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"), calendarMode: "read-write", calendarFor: () => calendar })
   const answer = await station.actions!.listCalendars!.run(tendOf([]), {} as never, { ...props, caller: { kind: "user" } })
   expect(answer).toEqual({ calendars: [{ id: "team", label: "Team calendar" }] })
 })
 
 test("Day's optional authorization actions are user-only and never save redirects", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "auth-day.json")
+  const path = join(environment.XDG_STATE_HOME!, "auth-day.json")
   const calls: string[] = []
   const calendar = { apply: async () => {}, authorization: { label: "Google Calendar",
     begin: async () => { calls.push("begin"); return { url: "https://accounts.google.com/auth?state=ephemeral" } },
     complete: async (redirect: string) => { calls.push(redirect); return { connected: true as const } },
   } }
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { calendarFor: () => calendar })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment, now: () => Date.parse("2026-10-02T12:00:00.000Z"), calendarFor: () => calendar })
   expect(station.actions!.beginCalendarAuthorization).toMatchObject({ access: "user" })
   expect(station.actions!.beginCalendarAuthorization).not.toHaveProperty("delegable")
   expect(station.actions!.completeCalendarAuthorization).toMatchObject({ access: "user" })
@@ -448,7 +445,7 @@ test("Day's optional authorization actions are user-only and never save redirect
   await station.loop!.run(tendOf(draws), props)
   expect(draws.at(-1)?.calendarConnection).toBe("Google Calendar")
   expect(JSON.stringify(draws.at(-1))).not.toContain("code=c")
-  const without = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS)
+  const without = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })
   await expect(without.actions!.beginCalendarAuthorization!.run(tend, {} as never, caller)).rejects.toThrow("no calendar connection")
   await expect(without.actions!.completeCalendarAuthorization!.run(tend, { redirect: "secret" } as never, caller)).rejects.toThrow("no calendar connection")
 })
@@ -468,10 +465,10 @@ const propsOf = (requests: RequestTestKit) => ({ ...props, ...requests.props("da
 const waitingOf = (requests: RequestTestKit, kind: string) => requests.props("backlog").requests.filter((request) => request.kind === kind)
 
 test("every half minute the loop draws the day from the store: the rail in the zone from the hour of now (DAY-09), today's blocks on it", async () => {
-  const root = await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-"))
+  const root = await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-"))
   const path = join(root, "day.json")
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }] })
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   const draws: DayDraw[] = []
   expect(station.loop?.every).toBe("30s")
   await station.loop!.run(tendOf(draws), props)
@@ -482,13 +479,13 @@ test("every half minute the loop draws the day from the store: the rail in the z
 })
 
 test("Day stays available without Backlog and asks to resolve a name when Backlog returns", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const at = utc("2026-09-21T13:12:00Z")
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [{
     id: "b1", name: { kind: "text", line: "Build Day", isResolving: true },
     start: at, end: at + 3_600_000, reason: "", repository: "",
   }] })
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { now: () => at, names: await namesOf() })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment, now: () => at, names: await namesOf() })
   const absent = requestTestKit({ stations: ["day"] })
   const draws: DayDraw[] = []
   await station.loop!.run(tendOf(draws, absent), propsOf(absent))
@@ -500,7 +497,7 @@ test("Day stays available without Backlog and asks to resolve a name when Backlo
 })
 
 test("Day reads Workers' published desk and need for the slot its block started", async () => {
-  const root = await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-"))
+  const root = await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-"))
   const path = join(root, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const at = utc("2026-09-21T13:12:00Z")
@@ -508,10 +505,10 @@ test("Day reads Workers' published desk and need for the slot its block started"
     blocks: [{ id: "b1", name: { kind: "text", line: "Build Day", isResolving: false }, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:00:00Z"), reason: "", repository: "" }],
     starts: [{ state: "accepted", requestId: "r1", slot: "w1", block: "b1", at }],
   })
-  await publishDayWorkers(dayWorkerFeedRoot(process.env, profile.state.namespace("workers")), [
+  await publishDayWorkers(dayWorkerFeedRoot(environment, profile.state.namespace("workers")), [
     { slot: "w1", sessionId: "s1", title: "Build Day", work: "needs", ownNeeds: true, word: "needs you", hand: "Choose the layout", at: new Date(at).toISOString(), children: [] },
   ], at)
-  const station = createDayStation(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => at, names: await namesOf() })
+  const station = createDayStation(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => at, names: await namesOf() })
   const draws: DayDraw[] = []
   await station.loop!.run(tendOf(draws), props)
   expect(draws[0]!.workers).toMatchObject([{ id: "w1", blockId: "b1", sessionId: "s1", needsYou: true, headline: "Choose the layout" }])
@@ -519,13 +516,13 @@ test("Day reads Workers' published desk and need for the slot its block started"
 })
 
 test("a pressed report claims before its sweep, saves only supplied words, and opens for editing", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  const root = dayReportRoot(environment, profile.state.namespace("day"))
   const at = utc("2026-09-21T13:12:00Z")
   const calls: string[] = []
   const items: Items = { source: "Tracker · ONE", publishedAt: at, items: [{ kind: "ticket", id: "ticket-one", key: "ONE-1", title: "Build Day", isDone: false, url: "", repository: "tend" }] }
-  const station = createDayStation(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+  const station = createDayStation(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
     now: () => at, names: await namesOf(items),
     sweep: { run: async ({ run }) => {
       calls.push(run.key)
@@ -549,12 +546,12 @@ test("a pressed report claims before its sweep, saves only supplied words, and o
 })
 
 test("Apply saves an immutable request before opening it, refuses stale revisions, and saves partial Backlog answers before forgetting", async () => {
-	const path = join(process.env.XDG_STATE_HOME!, "day.json")
+	const path = join(environment.XDG_STATE_HOME!, "day.json")
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-	const root = dayReportRoot(process.env, profile.state.namespace("day"))
+	const root = dayReportRoot(environment, profile.state.namespace("day"))
 	const at = utc("2026-09-21T13:12:00Z")
 	const items: Items = { source: "Tracker · ONE", publishedAt: at, items: [{ kind: "ticket", id: "ticket-one", key: "ONE-1", title: "Build Day", isDone: false, url: "", repository: "tend" }] }
-	const station = createDayStation(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+	const station = createDayStation(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
 		now: () => at, names: await namesOf(items), sweep: { run: async () => ({ sessionId: "sweep-one", recap: "Review this.", changes: [
 			{ id: "status-one", kind: "status" as const, itemId: "ticket-one", value: "in review", reason: "Ready." },
 			{ id: "estimate-one", kind: "estimate" as const, itemId: "ticket-one", value: "3", reason: "Remaining work." },
@@ -588,21 +585,21 @@ test("Apply saves an immutable request before opening it, refuses stale revision
 })
 
 test("an unwired Day never claims a report or invents a draft", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   await station.loop!.run(tendOf([]), props)
   await expect(station.actions!.runReport!.run(tendOf([]), { id: "press-one" } as never, { ...props, caller: { kind: "user" } })).rejects.toThrow("no report sweep configured")
-  expect(await readReportBook(dayReportRoot(process.env, profile.state.namespace("day")))).toEqual({ runs: [], drafts: [] })
+  expect(await readReportBook(dayReportRoot(environment, profile.state.namespace("day")))).toEqual({ runs: [], drafts: [] })
 })
 
 test("a failed sweep leaves only a durable claim and resumes the same on-demand run", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  const root = dayReportRoot(environment, profile.state.namespace("day"))
   const keys: string[] = []
   let unavailable = true
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, {
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment,
     now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(),
     sweep: { run: async ({ run }) => {
       keys.push(run.key)
@@ -623,11 +620,11 @@ test("a failed sweep leaves only a durable claim and resumes the same on-demand 
 })
 
 test("a restart repairs a completed report's missing Log line without rerunning its sweep", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-  const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
+  const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
   const calls: string[] = []
-  const makeStation = () => createDayStation(profile, settings, { now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS },
+  const makeStation = () => createDayStation(profile, settings, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS },
     sweep: { run: async ({ run }) => {
       calls.push(run.key)
       if (run.trigger === "morning") throw new Error("Morning sweep is unavailable")
@@ -644,36 +641,36 @@ test("a restart repairs a completed report's missing Log line without rerunning 
 })
 
 test("morning fires on an early opening and a restart after 08:00 writes no second report", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-  const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
+  const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
   const calls: string[] = []
-  const makeStation = (at: number) => createDayStation(profile, settings, { now: () => at, names: { read: async () => NO_ITEMS },
+  const makeStation = (at: number) => createDayStation(profile, settings, { environment, now: () => at, names: { read: async () => NO_ITEMS },
     sweep: { run: async ({ run }) => { calls.push(run.key); return { sessionId: "sweep-morning", recap: "Morning recap.", changes: [] } } },
   })
   await makeStation(utc("2026-09-21T10:45:00Z")).loop!.run(tendOf([]), props)
-  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  const root = dayReportRoot(environment, profile.state.namespace("day"))
   await waitFor(() => reportIsLogged(root, path, "morning:2026-09-21"))
   await makeStation(utc("2026-09-21T11:05:00Z")).loop!.run(tendOf([]), props)
   expect(calls).toEqual(["morning:2026-09-21"])
-  expect((await readReportBook(dayReportRoot(process.env, profile.state.namespace("day")))).drafts).toHaveLength(1)
+  expect((await readReportBook(dayReportRoot(environment, profile.state.namespace("day")))).drafts).toHaveLength(1)
   expect((await createDayStore(path).load()).log.filter((line) => line.refers.kind === "report")).toHaveLength(1)
 })
 
 test("Wrap up and a selected standup each trigger once from their own day and occurrence keys", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const start = utc("2026-09-21T12:30:00Z")
   const occurrence: CalendarOccurrence = { calendarId: "work", eventId: "event-one", uid: "standup-one", originalStart: start, start, end: start + 30 * 60_000, title: "Stand Up 2/4 Week 1", response: "accepted", organizer: true, allDay: false, cancelled: false, updatedAt: start - 60_000 }
   await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 } })
   const calls: string[] = []
-  const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-  const makeStation = (at: number) => createDayStation(profile, settings, { now: () => at, names: { read: async () => NO_ITEMS },
+  const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
+  const makeStation = (at: number) => createDayStation(profile, settings, { environment, now: () => at, names: { read: async () => NO_ITEMS },
     sweep: { run: async ({ run }) => { calls.push(run.key); return { sessionId: `sweep-${calls.length}`, recap: "Prepared for the meeting.", changes: [] } } },
   })
   const beforeStandup = utc("2026-09-21T12:20:00Z")
   await makeStation(beforeStandup).loop!.run(tendOf([]), props)
-  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  const root = dayReportRoot(environment, profile.state.namespace("day"))
   await waitFor(() => reportIsLogged(root, path, "standup:2026-09-21:" + occurrenceKeyOf(occurrence)))
   await makeStation(beforeStandup + 60_000).loop!.run(tendOf([]), props)
   const user = { ...props, caller: { kind: "user" as const } }
@@ -684,12 +681,12 @@ test("Wrap up and a selected standup each trigger once from their own day and oc
 })
 
 test("a failed Wrap up sweep resumes from its durable claim on the next tick", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-  const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
+  const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
   const calls: string[] = []
   let unavailable = true
-  const makeStation = () => createDayStation(profile, settings, { now: () => utc("2026-09-21T19:00:00Z"), names: { read: async () => NO_ITEMS },
+  const makeStation = () => createDayStation(profile, settings, { environment, now: () => utc("2026-09-21T19:00:00Z"), names: { read: async () => NO_ITEMS },
     sweep: { run: async ({ run }) => {
       calls.push(run.key)
       if (run.trigger === "morning" || unavailable) throw new Error("Sweep unavailable")
@@ -698,7 +695,7 @@ test("a failed Wrap up sweep resumes from its durable claim on the next tick", a
   })
   const user = { ...props, caller: { kind: "user" as const } }
   await makeStation().actions!.wrapUp!.run(tendOf([]), {} as never, user)
-  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  const root = dayReportRoot(environment, profile.state.namespace("day"))
   expect(await readReportBook(root)).toMatchObject({ runs: [{ key: "wrap-up:2026-09-21", status: "claimed" }], drafts: [] })
   unavailable = false
   await makeStation().loop!.run(tendOf([]), props)
@@ -709,14 +706,14 @@ test("a failed Wrap up sweep resumes from its durable claim on the next tick", a
 })
 
 test("a long scheduled sweep does not hold the 30 second Day loop", async () => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  const root = dayReportRoot(environment, profile.state.namespace("day"))
   let release!: () => void
   let started!: () => void
   const waiting = new Promise<void>((resolve) => { release = resolve })
   const invoked = new Promise<void>((resolve) => { started = resolve })
-  const station = createDayStation(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+  const station = createDayStation(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
     now: () => utc("2026-09-21T11:30:00Z"), names: { read: async () => NO_ITEMS },
     sweep: { run: async ({ run }) => { started(); await waiting; return { sessionId: "sweep-long", recap: `Finished ${run.key}.`, changes: [] } } },
   })
@@ -737,18 +734,18 @@ describe("Workers' lifecycle publication", () => {
     word: "working", hand: "Building", at: null, children: [], lifecycle, ...changes,
   })
   const fixture = async (start: WorkerStart = accepted) => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
     const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
     await createDayStore(path).save({ ...EMPTY_STATE,
       blocks: [{ id: "b1", name: { kind: "text", line: "Build Day", isResolving: false }, start: at - 3_600_000, end: at + 3_600_000, reason: "", repository: "" }],
       starts: [start],
     })
-    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-    const station = createDayStation(profile, settings, { now: () => at, names: await namesOf() })
+    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
+    const station = createDayStation(profile, settings, { environment, now: () => at, names: await namesOf() })
     const draws: DayDraw[] = []
     const tick = () => station.loop!.run(tendOf(draws), props)
     const publish = (facts: readonly DayWorkerLifecycleFact[], publishedAt = at) =>
-      publishDayWorkerFeed(dayWorkerFeedRoot(process.env, profile.state.namespace("workers")), facts, publishedAt)
+      publishDayWorkerFeed(dayWorkerFeedRoot(environment, profile.state.namespace("workers")), facts, publishedAt)
     return { path, profile, settings, station, draws, tick, publish }
   }
 
@@ -758,7 +755,7 @@ describe("Workers' lifecycle publication", () => {
     await running.tick()
     expect((await createDayStore(running.path).load()).starts).toEqual([{ state: "started", requestId: "r1", slot: "w1", sessionId: "s1", via: "delegate", block: "b1", at, goalId: "g1" }])
     expect(running.draws[0]!.workers).toMatchObject([{ id: "w1", blockId: "b1", sessionId: "s1" }])
-    const restarted = createDayStation(running.profile, running.settings, { now: () => at + 1_000, names: await namesOf() })
+    const restarted = createDayStation(running.profile, running.settings, { environment, now: () => at + 1_000, names: await namesOf() })
     await restarted.loop!.run(tendOf(running.draws), props)
     expect((await createDayStore(running.path).load()).starts).toHaveLength(1)
     expect(running.draws[1]!.blocks[0]!.headline).toContain("Building · 1 worker")
@@ -789,8 +786,8 @@ describe("Workers' lifecycle publication", () => {
     const retired: WorkerStart = { ...accepted, state: "started", sessionId: "s1", via: "delegate" }
     await createDayStore(failed.path).save({ ...(await createDayStore(failed.path).load()), starts: [retired] })
     await failed.publish([worker("retired", { retirement: { kind: "archived" } })])
-    expect((await readDayWorkerFeed(dayWorkerFeedRoot(process.env, failed.profile.state.namespace("workers")), at)).workers[0]).toMatchObject({ lifecycle: "retired", retirement: { kind: "archived" } })
-    const restarted = createDayStation(failed.profile, failed.settings, { now: () => at, names: await namesOf() })
+    expect((await readDayWorkerFeed(dayWorkerFeedRoot(environment, failed.profile.state.namespace("workers")), at)).workers[0]).toMatchObject({ lifecycle: "retired", retirement: { kind: "archived" } })
+    const restarted = createDayStation(failed.profile, failed.settings, { environment, now: () => at, names: await namesOf() })
     await restarted.loop!.run(tendOf(failed.draws), props)
     expect((await createDayStore(failed.path).load()).starts[0]).toMatchObject({ state: "retired", reason: "archived", goalId: "g1" })
     expect(failed.draws[1]!.blocks[0]!.headline).toContain("Worker retired · archived")
@@ -798,7 +795,7 @@ describe("Workers' lifecycle publication", () => {
 })
 
 test("Sync now is Brian's press and draws the day again at once", async () => {
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json") }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json") }, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   const draws: DayDraw[] = []
   expect(station.actions?.refresh).toMatchObject({ access: "user", title: "Sync Day now" })
   await station.actions!.refresh!.run(tendOf(draws), {} as never, { ...props, caller: { kind: "user" } })
@@ -808,8 +805,8 @@ test("Sync now is Brian's press and draws the day again at once", async () => {
 describe("✎ agrees a north", () => {
   const TEND = { kind: "project" as const, id: "p-tend", name: "Tend" }
   const stationAt = async (at: string) => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc(at), names: await namesOf() })
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => utc(at), names: await namesOf() })
     return { station, path }
   }
   const user = { ...props, caller: { kind: "user" as const } }
@@ -859,12 +856,12 @@ describe("independent Goals", () => {
   const user = { ...props, caller: { kind: "user" as const } }
 
   test("Brian creates two Goals in one repository, revises one, and attaches it to a block", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-goal-")), "day.json")
     const at = utc("2026-09-21T13:00:00Z")
     const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block] })
     let nextId = 0
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => at, newGoalId: () => `g-${++nextId}`, names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => at, newGoalId: () => `g-${++nextId}`, names: await namesOf() })
     const run = async (action: string, input: Record<string, unknown>) => station.actions![action]!.run(tendOf([]), input as never, user)
     expect(station.actions?.createGoal).toMatchObject({ access: "user" })
     const first = await run("createGoal", { line: "Make Day useful", repository: "tend" })
@@ -881,25 +878,25 @@ describe("independent Goals", () => {
   })
 
   test("day.read gives a stamped Worker only its Goal and block; an outside agent gets the clock", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-goal-")), "day.json")
     const at = utc("2026-09-21T13:00:00Z")
     const goals = createGoal([], { id: "g-one", line: "Make Day useful", at })
     const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend", goalId: "g-one" }
     await createDayStore(path).save({ ...EMPTY_STATE, goals, blocks: [block], starts: [{ state: "accepted", requestId: "start-one", slot: "w-one", block: "b-one", goalId: "g-one", at }] })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }] })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }] })
     expect(station.actions?.read).toMatchObject({ access: "all" })
     const own = await station.actions!.read!.run(tendOf([]), {} as never, { ...props, caller: { kind: "agent", sessionId: "s-one" } })
     expect(own).toEqual({ now: at + 60_000, goal: { id: "g-one", line: "Make Day useful", revision: 1, agreedAt: at }, mine: { block: { id: "b-one", title: "Work on Day", from: at, to: at + 3_600_000 } } })
     const stored = await createDayStore(path).load()
     await createDayStore(path).save({ ...stored, starts: [{ state: "started", requestId: "start-one", slot: "w-one", sessionId: "s-one", via: "delegate", block: "b-one", goalId: "g-one", at }] })
-    const restarted = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }] })
+    const restarted = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }] })
     expect(await restarted.actions!.read!.run(tendOf([]), {} as never, { ...props, caller: { kind: "agent", sessionId: "s-one" } })).toEqual(own)
     const outside = await station.actions!.read!.run(tendOf([]), {} as never, { ...props, caller: { kind: "agent", sessionId: "s-stranger" } })
     expect(outside).toEqual({ now: at + 60_000 })
   })
 
   test("the first tick preserves a saved North as one Goal and attaches only matching existing project work", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-goal-")), "day.json")
     const at = utc("2026-09-21T13:00:00Z")
     const scope = { kind: "project" as const, id: "p-tend", name: "Tend" }
     const norths = agreeNorth([], { scope, line: "Make Day useful", steer: [], approver: { kind: "user" }, at }).norths
@@ -907,7 +904,7 @@ describe("independent Goals", () => {
     const other: Block = { ...ticket, id: "b-other", name: { kind: "ticket", id: "t-other", key: "OTHER-1", title: "Other", isDone: false } }
     await createDayStore(path).save({ ...EMPTY_STATE, norths, blocks: [ticket, other] })
     const items: Items = { source: "Tracker", publishedAt: at, items: [{ kind: "project", id: "p-tend", key: "", title: "Tend", isDone: false, url: "", repository: "tend", tickets: [{ id: "t-one", key: "ONE-1", title: "Wire Day", isDone: false }] }] }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => at + 60_000, names: await namesOf(items) })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => at + 60_000, names: await namesOf(items) })
     const draws: DayDraw[] = []
     await station.loop!.run(tendOf(draws), props)
     const migrated = await createDayStore(path).load()
@@ -921,12 +918,12 @@ describe("independent Goals", () => {
 })
 
 test("a Worker suggests a Goal; Brian chooses the target and attachment, then separately files its ticket", async () => {
-  const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-suggestion-")), "day.json")
+  const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-goal-suggestion-")), "day.json")
   const at = utc("2026-09-21T13:00:00Z")
   const block: Block = { id: "b-one", name: { kind: "text", line: "Work on Day", isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }
   await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block], starts: [{ state: "started", requestId: "start-one", slot: "w-one", sessionId: "s-one", via: "delegate", block: "b-one", at }] })
   const requests = requestsOf()
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
     now: () => at + 60_000, newGoalId: () => "g-one", names: await namesOf(),
     seats: async () => [{ slot: "w-one", sessionId: "s-one", requestId: "start-one" }],
   })
@@ -959,12 +956,12 @@ test("a Worker suggests a Goal; Brian chooses the target and attachment, then se
 })
 
 test("a Goal suggestion cannot write another Worker's block or silently revise a changed Goal", async () => {
-  const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-goal-suggestion-")), "day.json")
+  const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-goal-suggestion-")), "day.json")
   const at = utc("2026-09-21T13:00:00Z")
   const blocks: Block[] = ["b-own", "b-other"].map((id) => ({ id, name: { kind: "text", line: id, isResolving: false }, start: at, end: at + 3_600_000, reason: "", repository: "tend" }))
   const goals = createGoal([], { id: "g-standing", line: "Old Goal", at })
   await createDayStore(path).save({ ...EMPTY_STATE, blocks, goals, starts: [{ state: "accepted", requestId: "start-own", slot: "w-own", block: "b-own", at }] })
-  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
     now: () => at + 60_000, names: await namesOf(), seats: async () => [{ slot: "w-own", sessionId: "s-own", requestId: "start-own" }],
   })
   const user = { ...props, caller: { kind: "user" as const } }
@@ -992,13 +989,13 @@ describe("meeting AFK prompt", () => {
   const calendar = { apply: async () => {}, meetings: async () => ({ occurrences: [occurrence], syncedAt: start - 60_000 }) }
 
   test("choosing calendars pulls the new selection without waiting on its own Day turn", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-selection-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-meeting-selection-")), "day.json")
     const pulls: string[][] = []
     const selectedCalendar = { ...calendar, meetings: async (input: { calendarIds: readonly string[] }) => {
       pulls.push([...input.calendarIds])
       return { occurrences: [occurrence], syncedAt: start - 60_000 }
     } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => start - 10 * 60_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => selectedCalendar,
     })
     await expect(station.actions!.selectCalendars!.run(tendOf([]), { calendarIds: ["work"] } as never, { ...props, caller: { kind: "user" } })).resolves.toEqual({})
@@ -1007,7 +1004,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a forced new selection cannot publish an older in-flight calendar read", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-selection-race-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-meeting-selection-race-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     const oldPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
     const newPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
@@ -1018,7 +1015,7 @@ describe("meeting AFK prompt", () => {
       newStarted.resolve()
       return newPull.promise
     } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => start - 10 * 60_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar,
     })
     const tend = tendOf([])
@@ -1038,7 +1035,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("selecting A again after an empty selection starts a new read", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-selection-return-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-meeting-selection-return-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     const oldPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
     const freshPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
@@ -1051,7 +1048,7 @@ describe("meeting AFK prompt", () => {
       freshStarted.resolve()
       return freshPull.promise
     } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => start - 10 * 60_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar,
     })
     const tend = tendOf([])
@@ -1071,13 +1068,13 @@ describe("meeting AFK prompt", () => {
   })
 
   test("an empty saved selection stays empty even with a connected calendar", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-empty-selection-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-meeting-empty-selection-")), "day.json")
     const pulls: string[][] = []
     const selectedCalendar = { ...calendar, meetings: async (input: { calendarIds: readonly string[] }) => {
       pulls.push([...input.calendarIds])
       return { occurrences: [occurrence], syncedAt: start - 60_000 }
     } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => start - 10_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => selectedCalendar,
     })
     await station.loop!.run(tendOf([]), props)
@@ -1086,13 +1083,13 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a live 18-second timer starts AFK with meeting provenance and Back remains its end", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-meeting-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     let current = start
     const timers: { ms: number; fire: () => void }[] = []
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => current, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar,
       sleep: (ms) => {
         let fire = () => {}
@@ -1116,13 +1113,13 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a saved eligible meeting gets a managed wake-up exactly at its start", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-start-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-meeting-start-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 } })
     let current = start - 10_000
     const timers: { ms: number; fire: () => void }[] = []
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => current, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar,
       sleep: (ms) => {
         let fire = () => {}
@@ -1142,11 +1139,11 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a restart after the missed countdown asks manually and keeps AFK off", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-meeting-")), "day.json")
     const selected = { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 }
     const opened = stepCalendar(selected, { now: start, afkOn: false })
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: opened.calendar })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { now: () => start + 19_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment, now: () => start + 19_000, names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
     await station.loop!.run(tendOf([]), props)
     const stored = await createDayStore(path).load()
     expect(stored.afk).toEqual([])
@@ -1154,7 +1151,7 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a pending calendar-backed undo blocks Take over and turns an elapsed countdown into a manual prompt", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
     const block: Block = { id: "b-sync", name: { kind: "text", line: "Sync this block", isResolving: false }, start, end: start + 3_600_000, reason: "", repository: "" }
     const after = acted(EMPTY_STATE, { ...EMPTY_STATE, blocks: [block] }, { what: "cut Sync this block", before: [], after: [block] }, start)
     const selected = { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 }
@@ -1166,7 +1163,7 @@ describe("meeting AFK prompt", () => {
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
     const blockedCalendar = { ...calendar, apply: async (write: CalendarWrite) => { if (write.kind === "blockDropped") throw new Error("Calendar unavailable") } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => current, names: await namesOf(), calendarMode: "read-write", calendarFor: () => blockedCalendar,
       sleep: (ms) => {
         let fire = () => {}
@@ -1189,11 +1186,11 @@ describe("meeting AFK prompt", () => {
   })
 
   test("a Google sync checkpoint is acknowledged only after its snapshot is saved", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-meeting-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-meeting-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     const acknowledgments: unknown[] = []
     const checkpoint = { byCalendar: { work: { syncToken: "next-token" } } }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => start, names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({
         ...calendar,
@@ -1220,11 +1217,11 @@ const PUBLISHED: Items = {
 
 describe("a block cut by hand", () => {
   const user = { ...props, caller: { kind: "user" as const } }
-  const stationWith = async (seams: DaySeams = {}) => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+  const stationWith = async (seams: Partial<DaySeams> = {}) => {
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const written: Block[] = []
     const names = await namesOf(PUBLISHED)
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-cut",
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockCut") written.push(write.block) } }),
@@ -1296,9 +1293,9 @@ describe("a block cut by hand", () => {
 describe("a text block whose words matched nothing is asked of the publisher once", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const cutText = async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const requests = requestsOf()
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
     await station.actions!.cut!.run(tendOf([], requests), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "ONE-77" } as never, user)
     const tick = async () => {
       const draws: DayDraw[] = []
@@ -1341,9 +1338,9 @@ describe("a text block whose words matched nothing is asked of the publisher onc
   })
 
   test("a text block Brian kept as his own words over a match is never asked", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const requests = requestsOf()
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: await namesOf(PUBLISHED) })
     await station.actions!.cut!.run(tendOf([], requests), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "wire" } as never, user)
     await station.loop!.run(tendOf([], requests), propsOf(requests))
     expect(requests.standing).toEqual([])
@@ -1354,10 +1351,10 @@ describe("a block carried by hand", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const LOOP: Block = { id: "b-loop", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }
   const stationWith = async (zone = "America/Argentina/Buenos_Aires", hours = "09:00–17:00", now = "2026-09-21T13:12:00Z", blocks: Block[] = [LOOP]) => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks })
     const moved: Block[] = []
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone, hours }, {}), statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone, hours }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => utc(now),
       names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockMoved") moved.push(write.block) } }),
@@ -1383,7 +1380,7 @@ describe("a block carried by hand", () => {
   })
 
   test("a failed calendar move keeps one durable operation id and the same move retries it", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [LOOP] })
     const attempts: string[] = []
     let refuse = true
@@ -1394,8 +1391,8 @@ describe("a block carried by hand", () => {
         if (refuse) throw new Error("Calendar unavailable")
       },
     }
-    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
+    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
     const move = () => station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
     await move()
     const pending = (await createDayStore(path).load()).calendarOutbox.writes[0]!
@@ -1409,22 +1406,22 @@ describe("a block carried by hand", () => {
     const synced = await createDayStore(path).load()
     expect(synced.calendarOutbox.writes).toEqual([])
     expect(synced.log.at(-1)!.what).toBe("Calendar synced · b-loop")
-    const restarted = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
+    const restarted = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { environment, now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
     await restarted.loop!.run(tendOf([]), props)
     expect(attempts).toHaveLength(2)
   })
 
   test("a later local move stays queued when its calendar provider is temporarily absent", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [LOOP] })
-    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
+    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
     const attempts: string[] = []
     let refuse = true
     const calendar = { apply: async (write: CalendarWrite) => {
       attempts.push(write.id)
       if (refuse) throw new Error("Calendar unavailable")
     } }
-    const station = (provider?: typeof calendar) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS }, calendarMode: "read-write", ...(provider === undefined ? {} : { calendarFor: () => provider }) })
+    const station = (provider?: typeof calendar) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS }, calendarMode: "read-write", ...(provider === undefined ? {} : { calendarFor: () => provider }) })
     const user = { ...props, caller: { kind: "user" as const } }
     const move = (from: ReturnType<typeof station>, start: number, end: number) => from.actions!.arrange!.run(tendOf([]), { id: "b-loop", start, end } as never, user)
     await move(station(calendar), utc("2026-09-21T17:00:00Z"), utc("2026-09-21T19:00:00Z"))
@@ -1437,22 +1434,22 @@ describe("a block carried by hand", () => {
   })
 
   test("a once-synced block still queues its drop while Calendar is disconnected", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [LOOP] })
-    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
+    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
     const calendar = { apply: async () => {} }
-    const connected = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
+    const connected = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarMode: "read-write", calendarFor: () => calendar })
     const user = { ...props, caller: { kind: "user" as const } }
     await connected.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
     expect((await createDayStore(path).load()).calendarOutbox).toMatchObject({ next: 2, writes: [] })
-    const disconnected = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarMode: "read-write" })
+    const disconnected = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { environment, now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarMode: "read-write" })
     await disconnected.actions!.drop!.run(tendOf([]), { id: "b-loop" } as never, user)
     expect((await createDayStore(path).load()).calendarOutbox.writes).toMatchObject([{ kind: "blockDropped", blockId: "b-loop" }])
   })
 
   test("cut and drop intents survive provider failures and a station restart", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
-    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
+    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
     const attempts: string[] = []
     const effects = new Set<string>()
     let fail: "cut" | "drop" | null = "cut"
@@ -1464,7 +1461,7 @@ describe("a block carried by hand", () => {
       effects.add(write.id)
     }
     const calendar = { apply: record }
-    const makeStation = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
+    const makeStation = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { environment, now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
     const station = makeStation()
     const user = { ...props, caller: { kind: "user" as const } }
     await station.actions!.cut!.run(tendOf([]), { name: "Build Day", start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z") } as never, user)
@@ -1485,8 +1482,8 @@ describe("a block carried by hand", () => {
   })
 
   test("Day without a calendar provider keeps its local cut and no outbound queue", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-local", names: { read: async () => NO_ITEMS },
     })
     await station.actions!.cut!.run(tendOf([]), { name: "Local plan", start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z") } as never, user)
@@ -1528,7 +1525,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   type Call = [string, string, number]
   const stationOn = async (path: string, calls: Call[], at = "2026-09-21T13:12:00Z", refusal = "") => {
     const store = createDayStore(path)
-    return createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    return createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => utc(at),
       newId: () => "b-loop",
       names: await namesOf(),
@@ -1540,7 +1537,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
     })
   }
   const cutAndMove = async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const station = await stationOn(path, [])
     await station.actions!.cut!.run(tendOf([]), { start: THIRTEEN, end: FIFTEEN, name: "Close the loop" } as never, user)
     await station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: FOURTEEN, end: SIXTEEN } as never, user)
@@ -1555,7 +1552,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   const spansOf = async (path: string) => (await createDayStore(path).load()).blocks.map((block) => [block.start, block.end])
 
   test("undo and redo are Brian's presses and ask for nothing", async () => {
-    const station = await stationOn(join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json"), [])
+    const station = await stationOn(join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json"), [])
     expect(station.actions?.undo).toMatchObject({ access: "user", title: "Undo", input: {} })
     expect(station.actions?.redo).toMatchObject({ access: "user", title: "Redo", input: {} })
   })
@@ -1580,7 +1577,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   })
 
   test("with nothing to undo, undo writes nothing and tells the calendar nothing", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const calls: Call[] = []
     await press(path, "undo", calls)
     expect(await createDayStore(path).load()).toEqual(EMPTY_STATE)
@@ -1621,8 +1618,8 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
         if (uncertain) { uncertain = false; throw new Error("Calendar response lost") }
       },
     }
-    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-    const station = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:20:00Z"), names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
+    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
+    const station = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { environment, now: () => utc("2026-09-21T13:20:00Z"), names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
     await station().actions!.undo!.run(tendOf([]), {} as never, user)
     const pending = await createDayStore(path).load()
     expect(pending.undo.position).toBe(2)
@@ -1646,7 +1643,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
     const path = await cutAndMove()
     let release = () => {}
     const held = new Promise<void>((resolve) => { release = resolve })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-wire",
       names: await namesOf(),
@@ -1670,7 +1667,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   })
 
   test("after each act the corner names it with undo, and after an undo with redo", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const station = await stationOn(path, [])
     const draws: DayDraw[] = []
     await station.actions!.cut!.run(tendOf(draws), { start: THIRTEEN, end: FIFTEEN, name: "Close the loop" } as never, user)
@@ -1689,11 +1686,11 @@ describe("Later and Park", () => {
   const IDEA: LaterRow = { id: "l-idea", name: { kind: "text", line: "A richer station layout", isResolving: false }, at: utc("2026-09-21T12:40:00Z"), isParked: true, isFiling: false, reason: "" }
   type Call = [string, string]
   const stationWith = async (later: LaterRow[] = [IDEA]) => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [DAY, LOOP], later })
     const calls: Call[] = []
     const requests = requestsOf()
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => utc("2026-09-21T13:12:00Z"),
       names: await namesOf(PUBLISHED),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { calls.push([calendarVerb[write.kind], write.block.id]) } }),
@@ -1829,7 +1826,7 @@ describe("Later and Park", () => {
 
   test("a press filed on the old on-disk queue is carried into the daemon under its id on the tick, its answer read back as ever", async () => {
     const { path, requests, tick } = await stationWith([{ ...IDEA, isFiling: true }])
-    const old = join(process.env.XDG_STATE_HOME!, "tend", "requests", "backlog")
+    const old = join(environment.XDG_STATE_HOME!, "tend", "requests", "backlog")
     mkdirSync(old, { recursive: true })
     writeFileSync(join(old, "file-l-idea.json"), JSON.stringify({ id: "file-l-idea", kind: FILE_TICKET, from: "day", to: "backlog", input: { title: "A richer station layout" }, openedAt: "2026-09-21T12:50:00.000Z", outcome: { state: "pending" } }))
     await tick()
@@ -1852,16 +1849,16 @@ describe("Start needs a repository (A7a)", () => {
   const FREE: Block = { id: "b-free", name: { kind: "text", line: "Tidy the notes", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }
   const WIRE: Block = { ...FREE, id: "b-wire", name: { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the cut", isDone: false } }
   const stationWith = async (repository = "") => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [FREE, WIRE] })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires", repository }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires", repository }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
     return { station, path }
   }
 
   test("with no managed repositories Start opens a conversation-only Worker request", async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [FREE] })
-    const station = createDayStation(createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, repositories: [] }), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, repositories: [] }), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const draws: DayDraw[] = []
     await station.actions!.start!.run(tendOf(draws, requests), { id: FREE.id } as never, { ...propsOf(requests), caller: { kind: "user" } })
@@ -1903,7 +1900,7 @@ describe("Start needs a repository (A7a)", () => {
   })
 
   test("a setting that names a repository the profile does not manage refuses Day at load", async () => {
-    expect(() => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid", repository: "elsewhere" }, {}))).toThrow("Day's repository setting must be one of: monorepo, ai-sharing, michiadas, tend.")
+    expect(() => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid", repository: "elsewhere" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { now: () => Date.parse("2026-10-02T12:00:00.000Z"), environment: environment })).toThrow("Day's repository setting must be one of: monorepo, ai-sharing, michiadas, tend.")
   })
 })
 
@@ -1915,12 +1912,12 @@ describe("Start a worker from a block (A7)", () => {
   const DAY_NORTH = agreeNorth([], { scope: { kind: "project", id: "p-day", name: "Day" }, line: "One working station flow, end to end.", steer: [], approver: { kind: "user" }, at: utc("2026-09-21T12:05:00Z") }).norths
   const WITH_TICKET: Items = { ...PLACED, items: PLACED.items.map((item) => (item.kind === "project" ? { ...item, tickets: [...item.tickets, { id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }] } : item)) }
   const stationWith = async (over: { later?: LaterRow[]; now?: string } = {}) => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [WIRE, FREE], later: over.later ?? [], norths: DAY_NORTH })
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const calls: string[] = []
     const clock = { at: utc(over.now ?? "2026-09-21T13:12:00Z") }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => clock.at,
       names: { read: async () => WITH_TICKET },
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockCut") calls.push(`cut ${write.block.id}`) } }),
@@ -2032,11 +2029,11 @@ describe("Back-burner and Bring back (A8)", () => {
   const INTAKE: Block = { id: "b-intake", name: { kind: "text", line: "Backlog intake", isResolving: false }, start: utc("2026-09-21T14:00:00Z"), end: utc("2026-09-21T16:00:00Z"), reason: "", repository: "tend" }
   const ACCEPTED = { state: "accepted" as const, requestId: "start-b-intake-a", slot: "slot-7", block: "b-intake", at: utc("2026-09-21T12:30:00Z") }
   const stationWith = async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [INTAKE], starts: [ACCEPTED] })
     const clock = { at: utc("2026-09-21T13:12:00Z") }
     const calls: string[] = []
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => clock.at,
       names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { calls.push(`${calendarVerb[write.kind]} ${write.block.id}`) } }),
@@ -2123,13 +2120,13 @@ describe("Wrap up (A9)", () => {
   /** A timer the test fires by hand: each one armed, with how long it was set for, and whether it was let go. */
   type Armed = { ms: number; fire: () => void; isTornDown: boolean }
   const stationWith = async (path?: string) => {
-    const at = path ?? join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const at = path ?? join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     if (path === undefined) await createDayStore(at).save({ ...EMPTY_STATE, blocks: [LOOP, INTAKE], starts: [ACCEPTED] })
     const clock = { at: TEN }
     const calls: string[] = []
     const reports: string[] = []
     const timers: Armed[] = []
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: at }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: at }, { environment,
       now: () => clock.at,
       names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { calls.push(`${calendarVerb[write.kind]} ${write.block.id}`) } }),
@@ -2178,7 +2175,7 @@ describe("Wrap up (A9)", () => {
   })
 
   test("Wrap up keeps a failed drop retryable without filing the block twice", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [LOOP, INTAKE], starts: [ACCEPTED] })
     let refuse = true
     const attempts: string[] = []
@@ -2189,8 +2186,8 @@ describe("Wrap up (A9)", () => {
         if (refuse) throw new Error("Calendar unavailable")
       },
     }
-    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-    const station = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => FIVE, names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
+    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
+    const station = () => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { environment, now: () => FIVE, names: { read: async () => NO_ITEMS }, calendarMode: "read-write", calendarFor: () => calendar })
     await station().actions!.wrapUp!.run(tendOf([]), {} as never, user)
     const pending = await createDayStore(path).load()
     expect(pending.later.map((row) => row.id)).toEqual(["b-loop"])
@@ -2289,7 +2286,7 @@ describe("Wrap up (A9)", () => {
 describe("Log, the record (A10)", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const stationWithLog = async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({
       ...EMPTY_STATE,
       log: [
@@ -2297,7 +2294,7 @@ describe("Log, the record (A10)", () => {
         { at: utc("2026-09-21T12:05:00Z"), what: "Wrap up skipped tonight", refers: { kind: "none", id: "" } },
       ],
     })
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment, now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
     return { station, path }
   }
 
@@ -2331,11 +2328,11 @@ describe("Log, the record (A10)", () => {
 describe("the AFK rail (A13)", () => {
   const user = { ...props, caller: { kind: "user" as const } }
   const stationAt = async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const clock = { at: utc("2026-09-21T15:00:00Z") }
     const calls: string[] = []
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => clock.at,
       names: await namesOf(),
       calendarMode: "read-write", calendarFor: () => ({ apply: async (write) => { calls.push(calendarVerb[write.kind]) } }),
@@ -2423,12 +2420,12 @@ describe("a worker proposes its goal; Brian approves (A2a)", () => {
   const STARTED = { state: "accepted" as const, requestId: "start-b-notes-1", slot: "slot-3", block: "b-notes", at: utc("2026-09-21T13:00:00Z") }
   const TEND = { kind: "project" as const, id: "p-tend", name: "Tend" }
   const stationWith = async () => {
-    const path = join(await mkdtemp(join(process.env.XDG_STATE_HOME!, "day-station-")), "day.json")
+    const path = join(await mkdtemp(join(environment.XDG_STATE_HOME!, "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [NOTES], starts: [STARTED] })
     const names = await namesOf(PUBLISHED)
     const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
     const clock = { at: utc("2026-09-21T13:40:00Z") }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => clock.at,
       names,
       seats: async () => [{ slot: "slot-3", sessionId: "s-notes", requestId: "start-b-notes-1" }, { slot: "slot-8", sessionId: "s-stranger" }],
@@ -2565,12 +2562,12 @@ describe("read-only Day calendar", () => {
   const user = { ...props, caller: { kind: "user" as const } }
 
   test("a queued intent and pending step are retired before activation can call an alternate adapter", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
     const pending = beginCalendarStep(EMPTY_STATE.calendarOutbox, [{ kind: "blockMoved", block }], "undo", 0, at)
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block], calendarOutbox: pending })
     const calls: string[] = []
     const calendar = { apply: async (write: CalendarWrite) => { calls.push(write.id) }, meetings: async () => ({ occurrences: [], syncedAt: at }) }
-    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { environment,
       now: () => at, names: await namesOf(), calendarMode: "read-only", calendarFor: () => calendar,
     })
     const draws: DayDraw[] = []
@@ -2586,13 +2583,13 @@ describe("read-only Day calendar", () => {
   })
 
   test("user edits and undo stay local; restart and a later write-mode connector never replay retired intent", async () => {
-    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    const path = join(environment.XDG_STATE_HOME!, "day.json")
     const queued = enqueueCalendarWrites(EMPTY_STATE.calendarOutbox, [{ kind: "blockCut", block }], at)
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [block], calendarOutbox: queued })
     const calls: string[] = []
     const calendar = { apply: async (write: CalendarWrite) => { calls.push(write.id) }, listCalendars: async () => [{ id: "work", label: "Work" }] }
     const names = await namesOf()
-    const station = (mode: "read-only" | "read-write") => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    const station = (mode: "read-only" | "read-write") => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }, { environment,
       now: () => at, names, calendarMode: mode, calendarFor: () => calendar,
     })
     const readOnly = station("read-only")

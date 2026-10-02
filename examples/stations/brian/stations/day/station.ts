@@ -10,7 +10,7 @@ import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { allowedAfterAll, allowRefusalOf, drawnReachOf, isJudgedAct, isWithinReach, parsedActionInput, reachOperationsOf, reachPlanOf, reachProseOf } from "./assistant-reach"
 import { replacementOperationsOf } from "./lib/replacement-verbs"
 import { inSeries } from "./lib/in-series"
-import { asksRecord } from "./lib/asks-record"
+import { asksPath, asksRecord } from "./lib/asks-record"
 import type { Ask } from "./lib/asks"
 import { ASSISTANT_NAME, ASSISTANT_REF_KIND, reachOf, ASSISTANT_SKILL, assistantSkillOf, assistantOperationsOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, PLAN_SUGGESTION, PLAN_SUGGESTION_RULE, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
 import { assistantMemoryAt } from "./assistant-memory"
@@ -143,7 +143,10 @@ const sleepFor = (ms: number): ManagedWork<void> => {
 /** Day's authored integrations and replaceable test ports. A station author
  * may pass any DayCalendar here instead of configuring the gog example. */
 export type DaySeams = {
-  now?: () => Instant
+  /** The instant; the station root binds the wall clock. */
+  now: () => Instant
+  /** Where every state root Day keeps or reads stands; the station root binds `process.env`. */
+  environment: Readonly<Record<string, string | undefined>>
   newId?: () => string
   newGoalId?: () => string
   names?: DayNames
@@ -171,16 +174,16 @@ export type DaySeams = {
 /** The kinds Day asks the publisher; it reads no request of its own. */
 const ASKS: readonly string[] = [RESOLVE_NAME, FILE_TICKET]
 
-export const createDayStation = (profile: WorkflowProfile, settings: DaySettings, seams: DaySeams = {}) => {
+export const createDayStation = (profile: WorkflowProfile, settings: DaySettings, seams: DaySeams) => {
   const clock = planningClockOf(settings)
   const store = createDayStore(settings.statePath)
-  const now = seams.now ?? Date.now
+  const { now, environment } = seams
   const newId = seams.newId ?? (() => `b-${randomUUID()}`)
   const newGoalId = seams.newGoalId ?? (() => `g-${randomUUID()}`)
   const dayId = profile.state.stationId("day")
   const backlogId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
-  const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)) }
+  const names = seams.names ?? { read: () => readItems(itemsPath(environment, backlogId)) }
   const calendarEnabled = seams.calendarFor !== undefined
   const calendarMode = seams.calendarMode ?? "read-only"
   const calendarWritable = calendarMode === "read-write"
@@ -190,27 +193,27 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   }
   const report = seams.report ?? NO_REPORT
   const sweep = seams.sweep
-  const reportRoot = dayReportRoot(process.env, profile.state.namespace("day"))
-  const doubleRoot = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const reportRoot = dayReportRoot(environment, profile.state.namespace("day"))
+  const doubleRoot = dayDoubleRoot(environment, profile.state.namespace("day"))
   const sleep = seams.sleep ?? sleepFor
   const evening = { time: settings.wrapUp, isReportWired: report.isWired || sweep !== undefined }
   const delegated = delegations(workersId)
   const catalog = profile.repositories.catalog
-  const seats = seams.seats ?? (() => createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog }).entries())
+  const seats = seams.seats ?? (() => createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog }).entries())
   const proposalSeats = async (): Promise<WorkerSeat[]> => (await seats()).flatMap((seat) =>
     seat.sessionId === undefined ? [] : [{ slot: seat.slot, sessionId: seat.sessionId, ...(seat.requestId === undefined ? {} : { requestId: seat.requestId }) }])
-  const workerFeed = seams.workerFeed ?? (() => readDayWorkerFeed(dayWorkerFeedRoot(process.env, profile.state.namespace("workers")), now()))
+  const workerFeed = seams.workerFeed ?? (() => readDayWorkerFeed(dayWorkerFeedRoot(environment, profile.state.namespace("workers")), now()))
   const currentWorkers = async (): Promise<DayWorkerFeed> => (await quietly(workerFeed())) ?? NO_WORKERS
   const prsId = profile.state.stationId("prs")
   const retrospectiveId = profile.state.stationId("retrospective")
-  const retrospects = seams.retrospects ?? (() => readRetrospects(join(defaultRosterRoot(process.env, profile.state.namespace("retrospective")), RETROSPECTS_FILE)))
-  const prFeed = seams.prItems ?? (() => readPrItems(prItemsPath(process.env, profile.state.namespace("prs")), now()))
+  const retrospects = seams.retrospects ?? (() => readRetrospects(join(defaultRosterRoot(environment, profile.state.namespace("retrospective")), RETROSPECTS_FILE)))
+  const prFeed = seams.prItems ?? (() => readPrItems(prItemsPath(environment, profile.state.namespace("prs")), now()))
   /** PRs' list as Day reads it each tick: one that will not read is missing, said so where it is drawn. */
   const currentPrs = async (): Promise<PrFeed> => (await quietly(prFeed())) ?? { ...NO_PR_ITEMS, status: "missing" }
   /* The backlog refinement (DAY-03): the meeting by Day's title setting, Backlog's prep as it publishes it, what Day asked of it, and the presenting agent's action points filed as Later proposals. */
   const refinement = refinementStation({
     backlogId, title: settings.refinementMeeting, asksPath: join(dirname(settings.statePath), "day.refinement.json"), now, clock,
-    feed: seams.refinement ?? (() => readRefinement(refinementPath(process.env, backlogId))),
+    feed: seams.refinement ?? (() => readRefinement(refinementPath(environment, backlogId))),
     fileLater: (points) => inTurn(async () => {
       let state = await store.load()
       const ports = await filingPorts()
@@ -401,7 +404,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   /** The asks record as the page draws it: an unreadable one costs the rows this draw, never the page. */
   const openAsksOrNone = (): Ask[] => {
     try {
-      return asksRecord().openAsks()
+      return asksRecord({ path: asksPath(environment), now: () => new Date(now()).toISOString() }).openAsks()
     } catch {
       return []
     }
@@ -623,7 +626,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   /** What Day asked the publisher, as this pass's props carry it. */
   const askedOf = (pass: RequestPass): StationRequest[] => pass.ctx.asked.filter((request) => request.to === backlogId && ASKS.includes(request.kind))
   /* The old queue's carry-over: the same pass never asks again for a block the old queue already asked about. */
-  const carryOld = carriedEachPass(dayId, () => legacyQueue(backlogId, legacyRequestsRoot()), ASKS)
+  const carryOld = carriedEachPass(dayId, () => legacyQueue(backlogId, legacyRequestsRoot(environment)), ASKS)
   /** One tick's hearing: the publisher's answers make the state they made, saved, and each answered request is forgotten — but a file-ticket answer its row has not read yet, which the next press on that row reads back. Answers the requests still to open: every resolving block not asked yet. */
   const heard = (pass: RequestPass): Promise<Opening[]> => inTurn(async () => {
     const mine = askedOf(pass)
@@ -1096,7 +1099,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         description: "Read what the work in one session serves: its block, the ticket and its spec as Backlog publishes them, the Goal, and the standing decisions that apply.",
         input: doubleBriefInput, title: "Read a Worker's Day brief", access: "user", delegable: true, grantResource: "workerId",
         run: async (_tend, input: InferActionInput<typeof doubleBriefInput>) => {
-          const brief = doubleBriefOf(await store.load(), await currentWorkers(), input.workerId, await names.read(), await readSpecs(specsPath(process.env, backlogId)))
+          const brief = doubleBriefOf(await store.load(), await currentWorkers(), input.workerId, await names.read(), await readSpecs(specsPath(environment, backlogId)))
           if (brief === null) throw new Error(`Worker ${input.workerId} is not in Day's current projection.`)
           return brief
         },

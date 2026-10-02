@@ -22,7 +22,7 @@ import { ASSISTANT_REF_KIND } from "./assistant"
 import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { NO_RETROSPECTS, RETROSPECT, STOP_RETROSPECT, type Retrospects } from "./lib/friction"
-import { asksRecord } from "./lib/asks-record"
+import { asksPath, asksRecord } from "./lib/asks-record"
 import { NO_ITEMS } from "./lib/published-items"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { lineOf } from "./log"
@@ -32,15 +32,12 @@ import { createDayStore } from "./store"
 
 const NOW = Date.parse("2026-10-01T17:00:00Z")
 let root = ""
-let previousState: string | undefined
+let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
-  previousState = process.env.XDG_STATE_HOME
   root = await mkdtemp(join(tmpdir(), "day-friction-"))
-  process.env.XDG_STATE_HOME = root
+  environment = { XDG_STATE_HOME: root }
 })
 afterEach(async () => {
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
   await rm(root, { recursive: true, force: true })
 })
 
@@ -63,7 +60,7 @@ const harness = () => {
 }
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
-const dayWith = (seams: DaySeams = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid" }, {}), statePath: join(root, "day.json") }, {
+const dayWith = (seams: Partial<DaySeams> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: join(root, "day.json") }, { environment,
   now: () => NOW, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, assistant: true, seats: async () => [], ...seams,
 })
 const as = (caller: { kind: "user" } | { kind: "agent"; sessionId: string }) => ({ machine: "m", id: "day", title: "Day", sessions: SESSIONS, requests: [], asked: [], caller }) as never
@@ -175,7 +172,7 @@ test("Brian's ruling 2026-10-01: undoing a run never discards the issues — the
   await requests.handle("retrospective").settle({ id: proposed, result: { accepted: true, run: "friction-1" } })
   const run = (requestId: string, runId: string, session: string) => ({ requestId, run: runId, station: "workers", session, state: "working" as const, findings: [], improvements: [] })
   published = { publishedAt: NOW, runs: [run(proposed, "friction-1", "s-run-1"), run("rp-other", "friction-2", "s-run-2")] }
-  const asks = asksRecord()
+  const asks = asksRecord({ path: asksPath(environment), now: () => new Date(NOW).toISOString() })
   const stage = (id: string, from: string) => asks.open({ id, from: { kind: "session", id: from }, about: { kind: "station", id: "workers" }, to: { kind: "you" }, question: `Replace station workers: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
   stage("ask:waiting", "s-run-1")
   stage("ask:other-run", "s-run-2")

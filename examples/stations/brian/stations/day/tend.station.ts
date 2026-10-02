@@ -8,9 +8,11 @@ import { createReportSweep } from "./report-sweep"
 import { DAY_SETTINGS, daySettingsOf } from "./settings"
 
 const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
-const settings = daySettingsOf(values)
+const settings = daySettingsOf(values, process.env)
 
 export default createDayStation(profile, settings, {
+  now: Date.now,
+  environment: process.env,
   settingsSchema: DAY_SETTINGS,
   calendarMode: "read-only",
   calendarFor: settings.googleAccount.trim() === "" ? undefined : (tend) =>

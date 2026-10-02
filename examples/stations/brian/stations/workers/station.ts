@@ -46,8 +46,9 @@ import { DRAFT_GOAL } from "./lib/worker-drafts";
 import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, workspaceTypeScript } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
-import { asksRecord } from "./lib/asks-record";
-import { replacementActions } from "./replacement/station-replacement";
+import { asksPath, asksRecord } from "./lib/asks-record";
+import { stateRoot } from "./lib/private-state";
+import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
@@ -136,7 +137,13 @@ const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.p
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery } — it reaches any session on this daemon, and a report to your supervisor is any mail you send it.";
 
-const now = () => new Date().toISOString();
+/** What Workers reads from outside itself, bound by `tend.station.ts`. */
+export type WorkersIo = {
+	/** The instant, in epoch milliseconds. */
+	readonly now: () => number;
+	/** Where every state root this station keeps or reads stands. */
+	readonly environment: Readonly<Record<string, string | undefined>>;
+};
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
 export const FOREIGN_WORKSPACE =
@@ -182,33 +189,37 @@ const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionI
 
 export const createWorkersStation = (
 	profile: WorkflowProfile,
+	io: WorkersIo,
 	/** A Worker this station trusts to file anyone — its own decision, in
 	 *  its own source. None by default: a Worker files itself and what it
 	 *  delegated (folders, decided). */
 	steward: StewardRule = () => false,
 ) => {
 	const id = profile.state.stationId("workers");
-	const dayFeedRoot = dayWorkerFeedRoot(process.env, profile.state.namespace("workers"));
+	const { environment } = io;
+	const stamp = (): string => new Date(io.now()).toISOString();
+	const dayFeedRoot = dayWorkerFeedRoot(environment, profile.state.namespace("workers"));
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
 	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace } = createProfileWorkers(profile, {
+		environment,
 		machine,
 		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
 	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster);
-	const prsSettings = prsSettingsOf(process.env, profile.identity.login, profile.repositories.catalog);
-	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace);
+	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog);
+	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment);
 	const login = profile.identity.login;
 	/* The folders, beside the roster in this station's private state. */
-	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
+	const folders = createFolderStore({ namespace: profile.state.namespace("workers"), environment });
 	/* Day's confirmed tidy proposals (rulings 9, 10): the acts Brian presses row by row, beside the roster. */
-	const tidy = createTidyStore({ namespace: profile.state.namespace("workers") });
+	const tidy = createTidyStore({ namespace: profile.state.namespace("workers"), environment });
 	/* Only Day's assistant proposes a tidy; Brian confirms each row here. */
 	const tidyPolicy = { asker: profile.state.stationId("day") };
 	/* The asks: one record shared with every station that mounts them
 	   (lib/asks). Workers delivers to no ticket — a builder asks a ticket
 	   through the backlog station's own `ask`. */
-	const asks = asksRecord();
+	const asks = asksRecord({ path: asksPath(environment), now: stamp });
 	/** The record as the page draws it: an unreadable record costs the
 	 *  asks this draw, never the page — the next ask says why. */
 	const openAsksOrNone = (): readonly Ask[] => {
@@ -230,6 +241,7 @@ export const createWorkersStation = (
 	   no, not nothing. */
 	const askVerbs = askActions<WorkerRegion, WorkerCard>({
 		record: asks,
+		now: stamp,
 		audienceFor: (ctx) => interactionFor(ctx).answers,
 		otherwise: async (tend, input) => {
 			await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) });
@@ -238,9 +250,9 @@ export const createWorkersStation = (
 	});
 
 	/* ————— a Worker changing the station that runs it (ADR 2026-09-16) ————— */
-	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks });
+	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }) });
 	/* ————— a Worker's workflow: stage boxes on its board, each a station its sub-Workers work in ————— */
-	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords(), roster });
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster });
 	/* The controller sees this station's handle narrowly. */
 	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, launched));
 	/* ————— monitors (docs/worker-monitors.md) ————— */
@@ -272,7 +284,7 @@ export const createWorkersStation = (
 
 	/* ————— databases from the Pantry station (backlog/pantry/design.md) ————— */
 	/* A PRs session stands in a checkout too (a reviewer's, a babysitter's): it is found on PRs' roster. */
-	const prsRoster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("prs")), catalog: profile.repositories.catalog });
+	const prsRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog });
 	const standingIn = async (): Promise<DatabaseHolder[]> => {
 		const holders: DatabaseHolder[] = [];
 		for (const [station, held] of [[id, roster], [prsId, prsRoster]] as const) {
@@ -291,7 +303,7 @@ export const createWorkersStation = (
 		workers: id,
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
-		writes: databaseWritesOf(profile),
+		writes: databaseWritesOf(profile, environment),
 	});
 	/** The database verbs, registered only when the station's Pantry switch is on. Published like delegate, so PRs' reviewers lease through the same tool. */
 	const databaseActions = (): Record<string, ActionSection<WorkerRegion, WorkerCard>> =>
@@ -388,7 +400,7 @@ export const createWorkersStation = (
 		standing = projection;
 		/* An unreadable folder record publishes no folders at all, so Day reads them as unknown rather than as none. */
 		const [held, filed] = await Promise.all([quietly(tidy.held()), quietly(folders.read())]);
-		const at = Date.now();
+		const at = io.now();
 		const facts = dayFactsOf(projection, ctx.sessions, openAsksOrNone(), at, held ?? [], filed ?? NO_FOLDERS);
 		await publishDayWorkerFeed(dayFeedRoot, facts, at, filed === undefined ? undefined : dayFoldersOf(filed));
 		await tend.draw(await regionOf(tend, projection, ctx));
@@ -457,7 +469,7 @@ export const createWorkersStation = (
 		});
 	/** One of Day's proposals: a folder act applied now, or a row raised for Brian's press — each answered, a refusal saying why. */
 	const tidyResultOf = async (proposal: TidyProposal, projection: WorkersProjection): Promise<TidyResult> => {
-		if (isConfirmed(proposal)) return tidy.record(proposal, projection.workers, now());
+		if (isConfirmed(proposal)) return tidy.record(proposal, projection.workers, stamp());
 		try {
 			await shelf.applyDirect(proposal);
 			return { id: proposal.id, state: "applied" };
@@ -571,12 +583,12 @@ export const createWorkersStation = (
 					move: (id) => tend.sessions.move(id, profile.state.stationId("prs")),
 					revive: (id) => tend.sessions.revive(id),
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
-					legacy: legacyQueue(profile.state.stationId("prs"), legacyRequestsRoot()),
+					legacy: legacyQueue(profile.state.stationId("prs"), legacyRequestsRoot(environment)),
 				});
 				/* The old on-disk queue's delegations (SDK-08 carry-over): one it
 				   already answered is answered through the verb as it said, and
 				   not launched again. */
-				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot()), [DELEGATE]))) ?? new Set<string>();
+				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
 				/* Refused, or dropped, by the person while its Worker was
@@ -594,7 +606,7 @@ export const createWorkersStation = (
 				await quietly(workflows.settle(tend));
 				/* Pantry's asks back, the leases' renewal, and answers nobody waits for. */
 				if (profile.providers.pantry) {
-					await quietly(installSupabaseShim(shimDirectoryOf(process.env)));
+					await quietly(installSupabaseShim(shimDirectoryOf(environment)));
 					await quietly(databases.tick(tend, ctx));
 				}
 				/* What no protocol here reads is refused, not left to hold Workers' room. */

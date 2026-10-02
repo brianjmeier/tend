@@ -18,7 +18,7 @@ import { requestTestKit } from "tend/testing"
 import { ASSISTANT_REF_KIND } from "./assistant"
 import { createDayStation, type DayDraw, type DaySeams } from "./station"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
-import { asksRecord } from "./lib/asks-record"
+import { asksPath, asksRecord } from "./lib/asks-record"
 import { NO_ITEMS } from "./lib/published-items"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { daySettingsOf } from "./settings"
@@ -26,15 +26,12 @@ import { createDayStore } from "./store"
 
 const NOW = Date.parse("2026-10-01T08:30:00Z")
 let root = ""
-let previousState: string | undefined
+let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
-  previousState = process.env.XDG_STATE_HOME
   root = await mkdtemp(join(tmpdir(), "day-reach-"))
-  process.env.XDG_STATE_HOME = root
+  environment = { XDG_STATE_HOME: root }
 })
 afterEach(async () => {
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
   await rm(root, { recursive: true, force: true })
 })
 
@@ -75,7 +72,7 @@ const harness = () => {
 }
 
 const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), teardown: () => {} })
-const dayWith = (seams: DaySeams = {}, settings: Record<string, string> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid", ...settings }, {}), statePath: join(root, "day.json") }, {
+const dayWith = (seams: Partial<DaySeams> = {}, settings: Record<string, string> = {}) => createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "Europe/Madrid", ...settings }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: join(root, "day.json") }, { environment,
   now: () => NOW, names: { read: async () => NO_ITEMS }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }), sleep: never, assistant: true, ...seams,
 })
 const assistant: SessionSummary = { id: "s-1", displayName: "Day assistant", alive: true, refs: [{ kind: ASSISTANT_REF_KIND, id: "day" }] }
@@ -198,7 +195,7 @@ describe("what the assistant may do", () => {
     const station = dayWith()
     const { tend, draws } = harness()
     await station.actions!.openAssistant!.run(tend, {} as never, props())
-    asksRecord().open({ id: "ask:1", from: { kind: "session", id: "s-1" }, about: { kind: "station", id: "prs" }, to: { kind: "you" }, question: "Replace station prs: Mute quieter?\n\nbody", kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+    asksRecord({ path: asksPath(environment), now: () => new Date(NOW).toISOString() }).open({ id: "ask:1", from: { kind: "session", id: "s-1" }, about: { kind: "station", id: "prs" }, to: { kind: "you" }, question: "Replace station prs: Mute quieter?\n\nbody", kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
     await station.loop!.run(tend, loopProps())
     const row = draws.at(-1)!.needsYou!.groups.flatMap((group) => group.rows).find((each) => each.id === "replacement:ask:1")!
     expect(row).toMatchObject({ title: "Replace station prs: Mute quieter?", isBlocked: true, input: { sessionId: "s-1", requestId: "ask:1", confirmed: true },
@@ -212,7 +209,7 @@ describe("what the assistant may do", () => {
     const station = dayWith({ retrospects: async () => retrospects })
     const { tend, draws } = harness()
     const double: SessionSummary = { id: "s-double", displayName: "Double · w-1", alive: true, refs: [{ kind: "double-for", id: "w-1" }] }
-    const ask = (id: string, from: string, station: string) => asksRecord().open({ id, from: { kind: "session", id: from }, about: { kind: "station", id: station }, to: { kind: "you" }, question: `Replace station ${station}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
+    const ask = (id: string, from: string, station: string) => asksRecord({ path: asksPath(environment), now: () => new Date(NOW).toISOString() }).open({ id, from: { kind: "session", id: from }, about: { kind: "station", id: station }, to: { kind: "you" }, question: `Replace station ${station}: ${id}?`, kind: "confirm", options: [], askedAt: "2026-10-01T08:00:00.000Z" })
     ask("ask:d", "s-double", "day")
     ask("ask:r", "s-retro", "workers")
     ask("ask:x", "s-stranger", "workers")

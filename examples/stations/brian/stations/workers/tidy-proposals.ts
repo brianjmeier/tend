@@ -56,7 +56,7 @@ const heldOf = (value: unknown): HeldProposal => {
 export type TidyStore = ReturnType<typeof createTidyStore>;
 
 /** The proposals, in their own private list beside the roster; every write lands whole. */
-export const createTidyStore = ({ namespace, environment = process.env }: { namespace: string; environment?: Readonly<Record<string, string | undefined>> }) => {
+export const createTidyStore = ({ namespace, environment }: { namespace: string; environment: Readonly<Record<string, string | undefined>> }) => {
 	const list = privateListOf<HeldProposal>({
 		root: stateRoot(environment, namespace),
 		name: FILE,

@@ -213,7 +213,7 @@ const createGitHubCommandService = (
 const SERVICE_RUNNER = Symbol.for("tend.github-command-runner");
 /* Only PRs runs gh. Its station bundle owns this queue for that activation's
  * process; other stations send it durable requests instead of sharing state. */
-const localService = createGitHubCommandService({ record: createGitHubTelemetry().record });
+const localService = createGitHubCommandService({ record: createGitHubTelemetry({ environment: process.env }).record });
 
 type ServiceRunner = ManagedCommandRunner & { [SERVICE_RUNNER]?: true };
 

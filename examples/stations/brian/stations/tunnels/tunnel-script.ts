@@ -13,13 +13,13 @@ export type TunnelScriptOptions = {
 	readonly remoteHost: string;
 	/** The ssh user on the devbox — the tunnel script's WORK_USER; absent, the daemon's environment must carry it. */
 	readonly remoteUser?: string;
-	readonly env?: Readonly<Record<string, string | undefined>>;
+	readonly env: Readonly<Record<string, string | undefined>>;
 };
 
 /** The daemon runs under launchd, not a shell, so the script's two required
  *  variables ride each run's environment from the station's own facts. */
 export const scriptEnvironment = (options: Pick<TunnelScriptOptions, "remoteHost" | "remoteUser" | "env">): Readonly<Record<string, string>> => {
-	const env = options.env ?? process.env;
+	const { env } = options;
 	const host = options.remoteHost || env.WORK_HOST || "";
 	const user = options.remoteUser || env.WORK_USER || "";
 	return { ...(host.length === 0 ? {} : { WORK_HOST: host }), ...(user.length === 0 ? {} : { WORK_USER: user }) };

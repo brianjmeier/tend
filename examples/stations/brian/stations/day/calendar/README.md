@@ -13,7 +13,9 @@ For example, a copied `tend.station.ts` can import an authored connector:
 ```ts
 import calendar from "./my-calendar"
 
-export default createDayStation(profile, dayCoreSettingsOf(values), {
+export default createDayStation(profile, dayCoreSettingsOf(values, process.env), {
+  now: Date.now,
+  environment: process.env,
   calendarFor: () => calendar,
   sweep: createReportSweep(),
 })

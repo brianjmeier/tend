@@ -8,7 +8,7 @@ import { defaultRosterRoot } from "./lib/worker-roster"
 /** `repo` is the repository as GitHub names it (`owner/name`), read off the managed repository's origin; `workspaceRepo` the managed repository the worker clones so `gh` resolves the repo from its checkout. */
 export type Settings = { repo: string; workspaceRepo: ManagedRepository; team: string; productChannel: string; alertChannel: string; statePath: string }
 
-const retrospectiveStatePath = (environment: Readonly<Record<string, string | undefined>> = process.env) => join(defaultRosterRoot(environment, "retrospective"), "retrospective.json")
+const retrospectiveStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "retrospective"), "retrospective.json")
 
 export const settingsOf = (environment: Readonly<Record<string, string | undefined>>, catalog: ManagedRepositories): Settings => {
   const workspaceRepo = managedRepositoryOf(environment.RETROSPECTIVE_WORKSPACE_REPO ?? environment.BACKLOG_WORKSPACE_REPO ?? "monorepo", "RETROSPECTIVE_WORKSPACE_REPO", catalog)

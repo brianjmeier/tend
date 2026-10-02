@@ -20,6 +20,7 @@ import {
 } from "./worker-delegation";
 import { settleHandovers, type HandoverPeer } from "./clone-transfer";
 import { ISOLATED_NAMESPACE } from "./worker-launch";
+import { stateRoot, validNamespace } from "./private-state";
 import { createMonitorStore, type MonitorStore } from "./worker-monitors";
 import {
 	createCleanupQueue,
@@ -52,7 +53,8 @@ export const defineWorkerStation = <Region, Card>(
 export type ProfileWorkersOptions = {
 	/** A station-owned lane namespace. Workers keeps its historic default. */
 	namespace?: Parameters<WorkflowProfile["state"]["stationId"]>[0];
-	environment?: Readonly<Record<string, string | undefined>>;
+	/** Where the lanes' rosters and clones stand; the station root binds `process.env`. */
+	environment: Readonly<Record<string, string | undefined>>;
 	runnerFor?(tend: WorkerTend): ManagedCommandRunner;
 	/** The station's declared machine, when its program guidance changes the profile's catalog. */
 	machine?: ProfileMachine;
@@ -89,10 +91,10 @@ export const admissionPolicyOf = (profile: WorkflowProfile, machine: ProfileMach
  */
 export const createProfileWorkers = (
 	profile: WorkflowProfile,
-	options: ProfileWorkersOptions = {},
+	options: ProfileWorkersOptions,
 ): ProfileWorkers => {
 	const namespace = options.namespace ?? "workers";
-	const environment = options.environment ?? process.env;
+	const { environment } = options;
 	const rosterRoot = defaultRosterRoot(environment, profile.state.namespace(namespace));
 	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot, catalog: profile.repositories.catalog });
 	/* The other station's roster: a Worker's session handed over to PRs
@@ -119,6 +121,7 @@ export const createProfileWorkers = (
 		((tend: WorkerTend, managedNamespace: string) =>
 			createManagedWorkspaces({
 				namespace: managedNamespace,
+				root: stateRoot(environment, validNamespace(managedNamespace), "workspaces"),
 				runner: runnerFor(tend),
 				repositories: profile.repositories.catalog,
 			}));

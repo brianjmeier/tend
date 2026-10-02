@@ -8,7 +8,7 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 	/** The self-reviewer's route on a draft handed over for babysitting; absent means the profile's own main model and default thinking. */
 	selfReview?: { model?: string; thinkingLevel?: string } };
 
-const prsStatePath = (environment: Readonly<Record<string, string | undefined>> = process.env) => join(defaultRosterRoot(environment, "prs"), "prs.json");
+const prsStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "prs"), "prs.json");
 
 export const settingsOf = (environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories): Settings => {
 	const configured = environment.PRS_WORKSPACE_REPO ?? Object.keys(catalog)[0];

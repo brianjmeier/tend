@@ -8,7 +8,7 @@ import { defaultRosterRoot } from "./lib/worker-roster"
 /** `me` is the adapter's word for the person whoever they are on the source (the rules read it, never a login); `branch` is the prefix a builder's branch takes; `workspaceRepo` the managed repository builders clone; `productChannel` the Slack channel a spec worker asks product questions in. */
 export type Settings = { me: string; capacity: number; statePath: string; branch: string; team: string; workspaceRepo: ManagedRepository; productChannel: string }
 
-const backlogStatePath = (environment: Readonly<Record<string, string | undefined>> = process.env) => join(defaultRosterRoot(environment, "backlog"), "backlog.json")
+const backlogStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "backlog"), "backlog.json")
 
 export const settingsOf = (environment: Readonly<Record<string, string | undefined>>, catalog: ManagedRepositories): Settings => ({
   me: "me",

@@ -50,7 +50,7 @@ export type LegacyQueue = {
 };
 
 /** `$XDG_STATE_HOME/tend/requests` — where the old queue kept every station's requests. */
-export const legacyRequestsRoot = (environment: Readonly<Record<string, string | undefined>> = process.env): string => stateRoot(environment, "requests");
+export const legacyRequestsRoot = (environment: Readonly<Record<string, string | undefined>>): string => stateRoot(environment, "requests");
 
 const isOutcome = (value: unknown): value is Outcome<unknown> => {
 	if (!isRecord(value)) return false;

@@ -75,7 +75,7 @@ const isSpelled = (source: string, name: string): boolean =>
 
 /** Day's shipped entry reads its settings file; the gate builds it as its own tests do. */
 const dayConfig = (): StationConfig =>
-	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid" }, {}), { assistant: true }) as unknown as StationConfig
+	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
 
 const configOf = async (station: Station): Promise<StationConfig> =>
 	station === "day" ? dayConfig() : (await import(`./stations/${station}/tend.station.ts`)).default as StationConfig

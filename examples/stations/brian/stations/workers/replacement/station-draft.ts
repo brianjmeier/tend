@@ -25,18 +25,18 @@ const isPublishableName = (name: string): boolean =>
 /** Where a Worker's draft of a station lives: outside its checkout, so the
  *  draft never shows up in its git status, and under a path the source
  *  filesystem accepts (no dot-names on the way down). */
-export const draftsRoot = (environment: Readonly<Record<string, string | undefined>> = process.env): string =>
+export const draftsRoot = (environment: Readonly<Record<string, string | undefined>>): string =>
 	stateRoot(environment, "station-drafts");
-const draftsOfSession = (sessionId: string, environment?: Readonly<Record<string, string | undefined>>, root = draftsRoot(environment)): string =>
+const draftsOfSession = (sessionId: string, environment: Readonly<Record<string, string | undefined>>, root = draftsRoot(environment)): string =>
 	join(root, sessionDirectoryName(sessionId));
-export const draftDirectory = (sessionId: string, stationId: string, environment?: Readonly<Record<string, string | undefined>>): string =>
+export const draftDirectory = (sessionId: string, stationId: string, environment: Readonly<Record<string, string | undefined>>): string =>
 	join(draftsOfSession(sessionId, environment), stationId);
 
 /** The directory, proved to be one of this Worker's own drafts. */
-export const insideDrafts = (directory: string, sessionId: string, environment?: Readonly<Record<string, string | undefined>>): string => {
+export const insideDrafts = (directory: string, sessionId: string, environment: Readonly<Record<string, string | undefined>>): string => {
 	const root = draftsOfSession(sessionId, environment);
 	/* A draft written before the station rename lives under the old root. */
-	const preRename = draftsOfSession(sessionId, environment, stateRoot(environment ?? process.env, "context-drafts"));
+	const preRename = draftsOfSession(sessionId, environment, stateRoot(environment, "context-drafts"));
 	const isPreRename = resolve(directory).startsWith(`${preRename}${sep}`);
 	return inside(isPreRename ? preRename : root, directory, `${directory} is not one of this Worker's drafts (under ${root}).`);
 };

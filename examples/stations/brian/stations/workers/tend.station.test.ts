@@ -16,6 +16,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { stateRoot } from "./lib/private-state"
 import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit, type RequestTestKit } from "tend/testing"
 
@@ -36,17 +37,7 @@ import { publicModelChoices } from "../../../../../apps/daemon/src/conversations
 const nativeTest = isVerifiedPlatform() ? test : test.skip
 
 const garbage: string[] = []
-let previousState: string | undefined
-let previousPrsRepository: string | undefined
-beforeEach(() => {
-  previousState = process.env.XDG_STATE_HOME
-  previousPrsRepository = process.env.PRS_REPOSITORY
-})
 afterEach(() => {
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
-  if (previousPrsRepository === undefined) delete process.env.PRS_REPOSITORY
-  else process.env.PRS_REPOSITORY = previousPrsRepository
   for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 const temp = (prefix: string): string => {
@@ -54,16 +45,22 @@ const temp = (prefix: string): string => {
   garbage.push(path)
   return path
 }
+/** The instant every station in this suite reads as now. */
+const START = Date.parse("2026-10-02T12:00:00.000Z")
+/** The environment the station is handed: each test's own state root, never the machine's. */
+let environment: Readonly<Record<string, string>> = {}
+beforeEach(() => { environment = { XDG_STATE_HOME: temp("tend-state-") } })
+const io = () => ({ now: () => START, environment })
 
 const work = (): WorkflowProfile => createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
 
 /** The station over a private state root, the kit's sessions on its board,
  *  and the roster it reads — seeded the way delegation would have left it. */
 const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.internal", sessionMachine = "brian@dev.internal") => {
-  process.env.XDG_STATE_HOME = temp("tend-state-")
-  const station = createWorkersStation(profile)
+  environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
+  const station = createWorkersStation(profile, io())
   const kit = conversationTestKit()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const draws: WorkerRegion[] = []
   /* The daemon's mail — every body sent, in order. */
   const mail: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }[] = []
@@ -123,8 +120,8 @@ test("the five actions stand beside every Workers action that was there, with th
 })
 
 test("Workers' models action reads the selected station cache before any Worker exists", async () => {
-  process.env.XDG_STATE_HOME = temp("tend-state-zero-models-")
-  const station = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] })))
+  environment = { ...environment, XDG_STATE_HOME: temp("tend-state-zero-models-") }
+  const station = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] })), io())
   const calls: unknown[] = []
   const tend = { stations: { models: async (input: unknown) => {
     calls.push(input)
@@ -137,10 +134,10 @@ test("Workers' models action reads the selected station cache before any Worker 
 })
 
 test("Workers discovers only the selected program's routes and admits an OpenCode Go start beside a live Pi conversation", async () => {
-  process.env.XDG_STATE_HOME = temp("tend-state-models-")
+  environment = { ...environment, XDG_STATE_HOME: temp("tend-state-models-") }
   const profile = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] }))
-  const station = createWorkersStation(profile)
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
+  const station = createWorkersStation(profile, io())
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   const pi = {
     id: "sess-pi", displayName: "Pi", alive: true,
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
@@ -216,8 +213,8 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
 })
 
 test("a Pi Worker delegates children through the authored action onto offered programs with their models and parent", async () => {
-  process.env.XDG_STATE_HOME = temp("tend-cross-program-state-")
-  process.env.PRS_REPOSITORY = "test/repo"
+  environment = { ...environment, XDG_STATE_HOME: temp("tend-cross-program-state-") }
+  environment = { ...environment, PRS_REPOSITORY: "test/repo" }
   const origin = temp("tend-cross-program-origin-")
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(["git", ...args], { cwd: origin, stdout: "pipe", stderr: "pipe" })
@@ -230,9 +227,9 @@ test("a Pi Worker delegates children through the authored action onto offered pr
 
   const base = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["test/repo"] }))
   const profile: WorkflowProfile = { ...base, repositories: { default: "repo", allowed: ["repo"], catalog: { repo: { origin, defaultBranch: "main" } } } }
-  const station = createWorkersStation(profile)
+  const station = createWorkersStation(profile, io())
   expect(station.actions?.delegate?.input).toHaveProperty("program")
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, "workers"), catalog: profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, "workers"), catalog: profile.repositories.catalog })
   const parentId = "sess-pi-parent"
   const parentSlot = "11111111-1111-4111-8111-111111111111"
   await roster.mutate(() => ({ entries: [{
@@ -289,7 +286,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   }
 
   const before = await roster.entries()
-  const checkouts = join(defaultRosterRoot(process.env, "workers"), "workspaces")
+  const checkouts = join(defaultRosterRoot(environment, "workers"), "workspaces")
   const beforeCheckouts = readdirSync(checkouts).filter((name) => !name.startsWith("."))
   await expect(invoke("unknown", "openai/gpt-6-sol")).rejects.toThrow('Workers does not offer the program "unknown"')
   await expect(station.actions!.delegate!.run(tend, {
@@ -306,7 +303,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
     .rejects.toThrow("Unsupported thinking level")
   const noAgent: WorkflowProfile = { ...profile, execution: { ...profile.execution, machine: () => profile.execution.machine(false) } }
-  const unavailable = createWorkersStation(noAgent)
+  const unavailable = createWorkersStation(noAgent, io())
   await expect(unavailable.actions!.delegate!.run(tend, {
     role: "background", goal: "Unavailable program", program: "claude-code",
   } as never, props({ kind: "agent", sessionId: parentId }))).rejects.toThrow('Workers does not offer the program "claude-code"')
@@ -324,7 +321,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   flipCatalogAfterFirstRead = false
 
   const sparseProfile: WorkflowProfile = { ...profile, execution: { ...profile.execution, machine: () => ({ ...profile.execution.machine(), agents: [] }) } }
-  const guided = createWorkersStation(sparseProfile)
+  const guided = createWorkersStation(sparseProfile, io())
   expect(guided.machine.agents?.map((program) => program.id)).toContain("claude-code")
   const guidedChild = await guided.actions!.delegate!.run(tend, {
     role: "background", goal: "Use the guided program", program: "claude-code", model: "sonnet",
@@ -339,27 +336,27 @@ test("a Pi Worker delegates children through the authored action onto offered pr
 })
 
 test("the person's providers are switches: the example settings carry the tunnel verbs and the gcloud extension, a Workers with neither carries neither", () => {
-  const on = createWorkersStation(work())
+  const on = createWorkersStation(work(), io())
   expect(on.actions).toHaveProperty("requestTunnel")
   expect(on.actions).toHaveProperty("releaseTunnel")
   expect(Object.keys(on.machine.agent?.files ?? {})).toContain("worker-gcloud-auth.ts")
-  const off = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })))
+  const off = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })), io())
   expect(off.actions).not.toHaveProperty("requestTunnel")
   expect(off.actions).not.toHaveProperty("releaseTunnel")
   expect(Object.keys(off.machine.agent?.files ?? {})).not.toContain("worker-gcloud-auth.ts")
 })
 
 test("the Pantry switch carries the database verbs, published to every station's lanes like delegate; off, Workers has none", () => {
-  const on = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [], pantry: true })))
+  const on = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [], pantry: true })), io())
   expect(on.actions?.database).toMatchObject({ access: "all" })
   expect(on.actions?.releaseDatabase).toMatchObject({ access: "all" })
   expect(Object.keys(on.machine.agent?.files ?? {})).toContain("worker-databases.md")
-  expect(createWorkersStation(work()).actions).not.toHaveProperty("database")
+  expect(createWorkersStation(work(), io()).actions).not.toHaveProperty("database")
 })
 
 test("a fresh install's Workers draws: with the shipped settings (no login, no repository) its region omits both rather than carrying undefined, so the daemon paints it (LD-09)", async () => {
-  process.env.XDG_STATE_HOME = temp("tend-state-")
-  const fresh = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })))
+  environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
+  const fresh = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] })), io())
   const kit = conversationTestKit()
   const draws: WorkerRegion[] = []
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => Promise.resolve(), sessions: kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
@@ -371,7 +368,7 @@ test("a fresh install's Workers draws: with the shipped settings (no login, no r
   /* The daemon's own paint: it refuses an explicit undefined, and must not refuse this draw. */
   expect(toJsonPaint(drawn, "draw")).toEqual(JSON.parse(JSON.stringify(drawn)))
   /* A configured login still rides the draw. */
-  const configured = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brian/tend"], login: "brian" })))
+  const configured = createWorkersStation(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brian/tend"], login: "brian" })), io())
   await configured.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null })
   expect(draws.at(-1)).toMatchObject({ login: "brian", defaultRepository: "tend" })
 })
@@ -451,7 +448,7 @@ test("a double's retry is recognised by the daemon, not by the Workers instance 
   const f = await fixture()
   const input = { workerId: f.isolated.id, claimId: `double-claim-${"a".repeat(64)}`, text: "Keep the existing name." }
   await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  const reloaded = createWorkersStation(work())
+  const reloaded = createWorkersStation(work(), io())
   const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map(session => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "double-session" } }
   await reloaded.actions!.replyToWorker!.run(f.tend, input as never, ctx)
   expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name.", recall: null }])
@@ -589,7 +586,7 @@ nativeTest("the authority is the canonical hosting machine: an SSH alias accepts
 
 nativeTest("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it on the Worker", async () => {
   const f = await fixture()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." })).rejects.toThrow("Worker")
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 0 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("pull request")
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("not a Worker")
@@ -636,7 +633,7 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   const { slot } = (settled.outcome as { result: { slot: string } }).result
   expect(typeof slot).toBe("string")
   expect((settled.outcome as { result: unknown }).result).toEqual({ slot })
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   expect((await roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({
     role: "frontline", origin: { kind: "station", stationId: "backlog", goal: "Build ticket THE-1: the thing." }, supervisor: null,
     launch: { workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, refs: [ref] },
@@ -649,9 +646,9 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
 })
 
 test("a Day request for a conversation-only Worker is admitted with no configured repository", async () => {
-  process.env.XDG_STATE_HOME = temp("tend-state-")
+  environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
   const profile = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] }))
-  const workers = createWorkersStation(profile)
+  const workers = createWorkersStation(profile, io())
   const requests = requestTestKit({ stations: ["day", "workers"] })
   await requests.handle("day").open({ to: "workers", kind: "delegate", id: "start-talk", input: {
     role: "frontline", goal: "Talk through the plan", refs: [], workspace: { mode: "conversation" },
@@ -662,7 +659,7 @@ test("a Day request for a conversation-only Worker is admitted with no configure
   const outcome = requests.props("day").asked[0]!.outcome
   expect(outcome.state).toBe("settled")
   const slot = (outcome as { result: { slot: string } }).result.slot
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   expect((await roster.entries()).find((entry) => entry.slot === slot)?.launch?.workspace).toEqual({ mode: "conversation" })
 })
 
@@ -676,10 +673,10 @@ test("a delegate request Workers admitted but never answered — the process dro
   const dropped = { ...requests.handle("workers"), settle: async () => { throw new Error("The daemon is gone.") } }
   await f.station.loop!.run(tendWith(dropped), ctx())
   expect(requests.props("workers").requests.map((request) => request.id)).toEqual(["start-b-wire-a"])
-  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const admitted = (await roster.entries()).filter((entry) => entry.origin.kind === "station")
   expect(admitted.map((entry) => entry.requestId)).toEqual(["start-b-wire-a"])
-  await createWorkersStation(work()).loop!.run(tendWith(requests.handle("workers")), ctx())
+  await createWorkersStation(work(), io()).loop!.run(tendWith(requests.handle("workers")), ctx())
   expect(requests.props("day").asked[0]!.outcome).toMatchObject({ state: "settled", result: { slot: admitted[0]!.slot } })
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "station").map((entry) => [entry.slot, entry.requestId])).toEqual([[admitted[0]!.slot, "start-b-wire-a"]])
 })
@@ -702,7 +699,7 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
     entries: [...entries, { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
     result: undefined,
   }))
-  await workflowRecords().write({
+  await workflowRecords({ root: stateRoot(environment, "workflows") }).write({
     owner: f.isolated.id, board: "plan",
     nodes: [{ id: "review", title: "Review", shape: "b1", prompt: "Review it.", stays: [{ session: sub.id, enteredAt: "2026-09-30T10:00:00.000Z" }] }],
     edges: [],
@@ -732,7 +729,7 @@ test("archiving a Worker whose sub-Worker stands in one of its workflow's nodes:
   expect(held.get(sub.id)).toBe("workers")
   expect(archived.sort()).toEqual([sub.id, f.isolated.id].sort())
   expect((await f.roster.entries()).filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["iso", "sub"])
-  expect(await workflowRecords().read(f.isolated.id)).toBeNull()
+  expect(await workflowRecords({ root: stateRoot(environment, "workflows") }).read(f.isolated.id)).toBeNull()
 })
 
 test("the removal hook brings the sub-Workers standing in a Worker's workflow home when the Worker is archived from outside Workers, so its cascade takes them too", async () => {
@@ -741,7 +738,7 @@ test("the removal hook brings the sub-Workers standing in a Worker's workflow ho
   await f.tend.sessions.archive(f.isolated.id)
   expect(held.get(sub.id)).toBe("workers")
   expect(archived.sort()).toEqual([sub.id, f.isolated.id].sort())
-  expect(await workflowRecords().read(f.isolated.id)).toBeNull()
+  expect(await workflowRecords({ root: stateRoot(environment, "workflows") }).read(f.isolated.id)).toBeNull()
 })
 
 test("archiving a sub-Worker that stands in a workflow node archives it where it stands — Workers reaches the stations it hosts — and Workers' hook closes its stay", async () => {
@@ -751,7 +748,7 @@ test("archiving a sub-Worker that stands in a workflow node archives it where it
   expect(outcome.slot).toBe("sub")
   expect(held.get(sub.id)).toBe(nodeStationId(f.isolated.id, "review"))
   expect(archived).toEqual([sub.id])
-  expect((await workflowRecords().read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "archived" })
+  expect((await workflowRecords({ root: stateRoot(environment, "workflows") }).read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "archived" })
 })
 
 /* ————— message: retired; words between sessions are sessions.send ————— */
@@ -1018,7 +1015,7 @@ test("Day's confirmed proposals stand as rows on Workers' page, answered pending
     { id: "t-2", kind: "fresh", slot: "iso", reason: "Its conversation ran long." },
   ])
   await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-c", input: { proposals: [proposals[0]] } })
-  const again = await tidyPass(f, requests, createWorkersStation(work()))
+  const again = await tidyPass(f, requests, createWorkersStation(work(), io()))
   expect(answerTo(requests, "tidy-c")).toMatchObject({ state: "settled", result: { results: [{ id: "t-1", state: "pending" }], accepted: 1 } })
   expect(again.draw.tidy?.map((row) => row.id)).toEqual(["t-1", "t-2"])
 })
@@ -1039,7 +1036,7 @@ test("Brian's press on a row does its act and takes the row off; dismiss lets it
   await expect(f.station.actions!.dismissTidy!.run(tend, { id: "t-2" } as never, ctx)).rejects.toThrow("no longer on the page")
   await f.station.actions!.confirmTidy!.run(tend, { id: "t-1" } as never, ctx)
   expect(archived).toEqual([f.shared.id])
-  const feed = await readDayWorkerFeed(dayWorkerFeedRoot(process.env, work().state.namespace("workers")))
+  const feed = await readDayWorkerFeed(dayWorkerFeedRoot(environment, work().state.namespace("workers")), START)
   const tidyOf = (slot: string) => feed.workers.find((worker) => worker.slot === slot)?.tidy
   expect(tidyOf("iso")).toEqual([{ id: "t-2", kind: "fresh", state: "dismissed" }])
   expect(tidyOf("shr")).toBeUndefined()
@@ -1092,7 +1089,7 @@ test("a proposal goes when its Worker no longer stands for the act — from the 
   await f.roster.mutate((entries) => ({ entries: entries.map((entry) => (entry.slot === "shr" ? { ...entry, archived: true } : entry)), result: undefined }))
   await f.kit.sessions.archive(f.shared.id)
   expect((await tidyPass(f, requests)).draw.tidy).toEqual([])
-  const feed = await readDayWorkerFeed(dayWorkerFeedRoot(process.env, work().state.namespace("workers")))
+  const feed = await readDayWorkerFeed(dayWorkerFeedRoot(environment, work().state.namespace("workers")), START)
   expect(feed.workers.find((worker) => worker.slot === "shr")?.tidy).toBeUndefined()
 })
 

@@ -69,7 +69,7 @@ const exactCleanup = listShapeOf("intents", exactIntent, (intent) => intent.slot
  *  the historical `workers` name; another station delegating with this same
  *  machinery names its own, so two rosters never read each other's trees. */
 export const defaultRosterRoot = (
-	environment: Readonly<Record<string, string | undefined>> = process.env,
+	environment: Readonly<Record<string, string | undefined>>,
 	namespace = "workers",
 ): string => stateRoot(environment, namespace);
 
@@ -89,10 +89,10 @@ export const createPrivateList = <T>({
 }): PrivateList<T> => privateListOf({ ...list, stateError, shapeError });
 
 export const createWorkerRoster = ({
-	root = defaultRosterRoot(),
+	root,
 	catalog,
 }: {
-	root?: string;
+	root: string;
 	catalog: ManagedRepositories;
 }): WorkerRoster => {
 	const list = createPrivateList({
@@ -118,9 +118,7 @@ export const createWorkerRoster = ({
 	};
 };
 
-export const createCleanupQueue = ({
-	root = defaultRosterRoot(),
-}: { root?: string } = {}): CleanupQueue => {
+export const createCleanupQueue = ({ root }: { root: string }): CleanupQueue => {
 	const list = createPrivateList({
 		root,
 		name: CLEANUP_FILE,

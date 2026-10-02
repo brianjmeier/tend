@@ -28,18 +28,13 @@ import { createDatabases } from "../workers/database";
 const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 const authored = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 
-const saved = { XDG_STATE_HOME: process.env.XDG_STATE_HOME, PRS_REPOSITORY: process.env.PRS_REPOSITORY };
 let scratch = "";
+let environment: Readonly<Record<string, string>> = {};
 beforeEach(async () => {
 	scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-pantry-")));
-	process.env.XDG_STATE_HOME = join(scratch, "state");
-	process.env.PRS_REPOSITORY = "brianjmeier/repo";
+	environment = { XDG_STATE_HOME: join(scratch, "state"), PRS_REPOSITORY: "brianjmeier/repo" };
 });
 afterEach(async () => {
-	for (const [key, value] of Object.entries(saved)) {
-		if (value === undefined) delete process.env[key];
-		else process.env[key] = value;
-	}
 	await rm(scratch, { recursive: true, force: true });
 });
 
@@ -73,16 +68,16 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	const workspaces = createManagedWorkspaces({ namespace: "prs-workers", root: join(scratch, "workspaces"), runner, repositories: catalog });
 	const slot = crypto.randomUUID();
 	const { checkout } = await workspaces.prepare({ slot, repository: "repo", warmSpare: false });
-	const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("prs")), catalog });
+	const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog });
 	await roster.mutate(() => ({
 		entries: [{ slot, sessionId: "reviewer", role: "background", origin: { kind: "user" }, supervisor: null, root: slot, goal: "Review it", workspace: { mode: "isolated", cwd: checkout, repository: "repo", branch: "main" }, createdAt: "2026-10-01T00:00:00.000Z" }],
 		result: undefined,
 	}));
-	const writes = databaseWritesOf(profile);
+	const writes = databaseWritesOf(profile, environment);
 	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, 0);
 	expect(await Bun.file(join(checkout, ".env")).text()).toContain("# tend pantry lease l-1");
 
-	const station = createPrsStation(profile, settingsOf(process.env, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: () => 0, environment: process.env, sleep: async () => {}, random: () => 0 });
+	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: () => 0, environment, sleep: async () => {}, random: () => 0 });
 	const tend = { manage: (start: () => { result: Promise<unknown> }) => start().result, sessions: { archive: async () => {}, rename: async () => ({}) } };
 	await station.sessionLifecycle!.remove(tend as never, { reason: "archive", session: { id: "reviewer", displayName: "Review it", alive: false } }, { sessions: [] } as never);
 

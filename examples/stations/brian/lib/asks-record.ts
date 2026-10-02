@@ -13,7 +13,7 @@ type File = { version: number; asks: Ask[] };
 const EMPTY: File = { version: VERSION, asks: [] };
 
 /** `$XDG_STATE_HOME/tend/asks.json` — one record, shared by every station that mounts asks. */
-export const asksPath = (environment: Readonly<Record<string, string | undefined>> = process.env): string => stateRoot(environment, "asks.json");
+export const asksPath = (environment: Readonly<Record<string, string | undefined>>): string => stateRoot(environment, "asks.json");
 
 const decode = (path: string) => (raw: unknown): File => {
 	if (!isRecord(raw) || raw.version !== VERSION || !Array.isArray(raw.asks)) throw new Error(`The asks at ${path} do not read as a record.`);
@@ -25,9 +25,7 @@ const isSameAnswer = (standing: AskAnswer, offered: Pick<AskAnswer, "value" | "c
 export type AsksRecord = ReturnType<typeof asksRecord>;
 
 /** Every read is the file as it stands; every write re-reads first and changes one ask by id, so two stations saving cannot un-settle an answer. Synchronous: a check and its write never interleave. */
-export const asksRecord = (options: { path?: string; now?: () => string } = {}) => {
-	const path = options.path ?? asksPath();
-	const now = options.now ?? (() => new Date().toISOString());
+export const asksRecord = ({ path, now }: { path: string; now: () => string }) => {
 	const decoder = { decode: decode(path), missing: () => EMPTY };
 	const read = (): File => {
 		const loaded = loadDurableFileSync<File>(path, decoder);

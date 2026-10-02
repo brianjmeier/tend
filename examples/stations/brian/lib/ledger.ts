@@ -31,7 +31,7 @@ const readOne = async (path: string): Promise<LedgerRecord[]> => {
 }
 
 /** The records of these stations since a moment, oldest first; a station that never landed anything reads as none. */
-export const readLedger = async (stations: readonly string[], since: number, environment: Readonly<Record<string, string | undefined>> = process.env): Promise<LedgerRecord[]> => {
+export const readLedger = async (stations: readonly string[], since: number, environment: Readonly<Record<string, string | undefined>>): Promise<LedgerRecord[]> => {
   const files = await Promise.all(stations.map((station) => readOne(ledgerPath(environment, station))))
   return files.flat().filter((record) => record.at >= since).sort((a, b) => a.at - b.at)
 }

@@ -26,21 +26,18 @@ import { daySettingsOf } from "./settings"
 import { createDayStore } from "./store"
 import { planningClockOf } from "./time"
 
-let previousState: string | undefined
+let environment: Readonly<Record<string, string>> = {}
 beforeEach(async () => {
-  previousState = process.env.XDG_STATE_HOME
-  process.env.XDG_STATE_HOME = await mkdtemp(join(tmpdir(), "day-double-gate-"))
+  environment = { XDG_STATE_HOME: await mkdtemp(join(tmpdir(), "day-double-gate-")) }
 })
 afterEach(async () => {
-  const root = process.env.XDG_STATE_HOME
-  if (previousState === undefined) delete process.env.XDG_STATE_HOME
-  else process.env.XDG_STATE_HOME = previousState
+  const root = environment.XDG_STATE_HOME
   if (root !== undefined) await rm(root, { recursive: true, force: true })
 })
 
 type SessionSummary = ActionProps["sessions"][number]
 const utc = (iso: string): number => Date.parse(iso)
-const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, {})
+const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })
 const QUESTION = "Keep the old decoder or switch to the new one?"
 const agentSays = (text: string) => ({ item: { role: "agent", parts: [{ kind: "text", text }] } })
 const userSays = (text: string) => ({ item: { role: "user", parts: [{ kind: "text", text }] } })
@@ -50,7 +47,7 @@ const ALLOW = verdict("allow", ALLOW_REASON)
 
 /** Day with one worker resting on a question while AFK, a double handed its claim, and a daemon whose sessions, grants and journal the test reads. `checker` is what a checker answers to each review; null never rests. */
 const dayWithADouble = async (options: { checker?: ((review: string) => string) | null; budgetMs?: number; isNight?: boolean } = {}) => {
-  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const path = join(environment.XDG_STATE_HOME!, "day.json")
   const openedAt = utc("2026-09-21T12:00:00Z")
   await createDayStore(path).save(options.isNight === true ? turnNightOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt, "07:00", () => "night-one") : turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
   const clock = { at: utc("2026-09-21T12:02:00Z") }
@@ -58,7 +55,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
     word: "waiting", hand: QUESTION, at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   const sleeps: number[] = []
-  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, {
+  const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment,
     now: () => clock.at, names: { read: async () => NO_ITEMS },
     sleep: (ms) => { sleeps.push(ms); return { result: ms === 0 ? Promise.resolve() : new Promise<void>(() => {}), teardown: () => {} } },
     workerFeed: async () => ({ status: "fresh", at: clock.at, workers: [worker] }),
@@ -120,7 +117,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
     return draws.at(-1)!
   }
   await station.loop!.run(tend, { ...props(), sessions: [] })
-  const claim = (await readDoubleClaimBook(dayDoubleRoot(process.env, profile.state.namespace("day")))).claims[0]!
+  const claim = (await readDoubleClaimBook(dayDoubleRoot(environment, profile.state.namespace("day")))).claims[0]!
   const review = (call: { operation: string; resource?: string; input: Record<string, unknown>; sessionId?: string }, grant: { epoch: string; resources: string[]; operations: string[] } = minted.find((each) => each.sessionId === "double-one")!) =>
     station.grantReview!.review(tend, {
       grant: { id: "grant-1", epoch: grant.epoch, resources: grant.resources, operations: grant.operations },
@@ -132,7 +129,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
       at: new Date(clock.at).toISOString(), outcome: call.outcome, inputHash: digestOf(call.input),
       review: call.outcome === "refused" ? { verdict: "refused", reason: call.reason ?? "" } : { verdict: "allowed" } })
   }
-  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const root = dayDoubleRoot(environment, profile.state.namespace("day"))
   const checkerSends = () => sends.filter((each) => each.id.startsWith("checker-"))
   /** The double records its own account, as it would through its grant. */
   const record = (input: Record<string, unknown>) => station.actions!.recordDoubleDecision!.run(tend, input as never, { ...props(), caller: { kind: "agent", sessionId: "double-one" } } as never)

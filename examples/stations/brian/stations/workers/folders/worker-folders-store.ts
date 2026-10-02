@@ -34,10 +34,10 @@ export type FolderStore = {
  */
 export const createFolderStore = ({
 	namespace,
-	environment = process.env,
+	environment,
 }: {
 	readonly namespace: string;
-	readonly environment?: Readonly<Record<string, string | undefined>>;
+	readonly environment: Readonly<Record<string, string | undefined>>;
 }): FolderStore => {
 	const directory = stateRoot(environment, namespace);
 	let held: Promise<FolderRecord> | undefined;

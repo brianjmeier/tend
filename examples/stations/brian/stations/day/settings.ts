@@ -60,8 +60,8 @@ const withDayClock = <T extends SettingsOf<typeof DAY_CORE_SETTINGS>>(declared: 
   return { ...declared, hours, wrapUp: wrapUpOf(declared.wrapUp, hours), nightEnds: nightEndsOf(declared.nightEnds), statePath: join(stateRoot(environment, "day"), STATE.name) }
 }
 
-export const dayCoreSettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>> = process.env): DaySettings =>
+export const dayCoreSettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>>): DaySettings =>
   withDayClock(settingsOf(DAY_CORE_SETTINGS, values, "day"), environment)
 
-export const daySettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>> = process.env): GogDaySettings =>
+export const daySettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>>): GogDaySettings =>
   withDayClock(settingsOf(DAY_SETTINGS, values, "day"), environment)

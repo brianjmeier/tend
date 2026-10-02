@@ -138,9 +138,9 @@ describe("the record", () => {
 	test("a file that does not read as the record is refused by name, never skipped", () => {
 		const path = join(temp(), "asks.json");
 		writeFileSync(path, JSON.stringify({ version: 1, asks: [{ id: "ask:1", question: "?" }] }));
-		expect(() => asksRecord({ path }).openAsks()).toThrow("An ask's kind does not read as one.");
+		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow("An ask's kind does not read as one.");
 		writeFileSync(path, JSON.stringify({ version: 2, asks: [] }));
-		expect(() => asksRecord({ path }).openAsks()).toThrow(`The asks at ${path} do not read as a record.`);
+		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow(`The asks at ${path} do not read as a record.`);
 		/* What the record writes reads back whole. */
 		const record1 = asksRecord({ path: join(temp(), "asks.json"), now: clock });
 		record1.open(ask({ to: { kind: "slack", channel: "#product", thread: "1.2" }, kind: "select", options: ["A", "B"] }));

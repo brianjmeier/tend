@@ -9,6 +9,7 @@ import { asksRecord } from "../lib/asks-record";
 import { digestTree, draftDirectory, readDraft, replacementActions, replacementsRecord } from "./station-replacement";
 
 const temps: string[] = [];
+const STAMP = (): string => "2026-09-16T10:00:00.000Z";
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }); });
 const temp = (): string => { const path = mkdtempSync(join(tmpdir(), "tend-station-replacement-")); temps.push(path); return path; };
 
@@ -45,8 +46,8 @@ test("a draft is digested exactly as the daemon digests a transfer, and read wit
 test("stationSource copies the owner's source into a draft; replaceStation refuses an unchanged draft, stages a changed one behind a confirm ask; landReplacement trusts only Brian's answer on the record and the bytes he saw", async () => {
 	const state = temp();
 	const environment = { XDG_STATE_HOME: state };
-	const asks = asksRecord({ path: join(state, "asks.json") });
-	const record = replacementsRecord({ path: join(state, "replacements.json") });
+	const asks = asksRecord({ path: join(state, "asks.json"), now: STAMP });
+	const record = replacementsRecord({ path: join(state, "replacements.json"), now: STAMP });
 	const owner = { "tend.station.ts": entry("one"), "lib/helper.ts": "export const helper = 1\n" };
 	const ownerDigest = DAEMON_DIGEST_OF_OWNER;
 	expect(digestTree(bytesOf(owner))).toBe(ownerDigest);
@@ -135,7 +136,7 @@ test("stationSource answers what last changed the station beside the digest, so 
 				...(input.files ? { files: encoded(owner) } : {}), ...(recorded === undefined ? {} : { latestChange: recorded }) }),
 		},
 	}) as unknown as Tend<unknown, unknown>;
-	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json") }), asks: asksRecord({ path: join(state, "asks.json") }), environment });
+	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(state, "asks.json"), now: STAMP }), environment });
 	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" } };
 
 	expect(await actions.stationSource.run(tendWith(latestChange), { stationId: "workers" } as never, worker)).toMatchObject({ sourceDigest: DAEMON_DIGEST_OF_OWNER, latestChange });
@@ -145,6 +146,6 @@ test("stationSource answers what last changed the station beside the digest, so 
 test("a replacement staged before the station rename is found under its old record, as a station", async () => {
 	const state = temp();
 	writeFileSync(join(state, "context-replacements.json"), JSON.stringify({ version: 1, replacements: [{ askId: "ask-1", sessionId: "s", contextId: "workers", destinationName: "workers" }] }), { mode: 0o600 });
-	const record = replacementsRecord({ path: join(state, "station-replacements.json") });
+	const record = replacementsRecord({ path: join(state, "station-replacements.json"), now: STAMP });
 	expect(await record.find("ask-1")).toMatchObject({ askId: "ask-1", stationId: "workers" });
 });

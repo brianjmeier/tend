@@ -137,8 +137,7 @@ export type WorkflowRecords = ReturnType<typeof workflowRecords>;
 
 /** Every orchestrator's record under one root; writes replace a record whole,
  *  and `remove` takes its node trees and handoffs with it. */
-export const workflowRecords = (options: { root?: string } = {}) => {
-	const root = options.root ?? stateRoot(process.env, "workflows");
+export const workflowRecords = ({ root }: { root: string }) => {
 	const path = (owner: string): string => join(root, `${sessionDirectoryName(owner)}.json`);
 	const trees = (owner: string): string => join(root, sessionDirectoryName(owner));
 	const read = async (owner: string): Promise<WorkflowRecord | null> => {

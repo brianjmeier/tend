@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
 /**
@@ -20,16 +19,22 @@ import { join, resolve, sep } from "node:path";
    here so every store keeps one import. */
 export { UUID_SLOT, validNamespace, validSlot } from "./slot";
 
-/** `$XDG_STATE_HOME/tend/<segments…>`, falling back to `~/.local/state`. */
+/** The base the state root stands under: `$XDG_STATE_HOME`, else `$HOME/.local/state`, both read
+ *  from the environment the caller was handed — never the machine's own, so an environment without
+ *  either is refused rather than quietly reaching the real home. */
+const stateHomeOf = (environment: Readonly<Record<string, string | undefined>>): string => {
+	const xdg = environment.XDG_STATE_HOME?.trim();
+	if (xdg !== undefined && xdg !== "") return xdg;
+	const home = environment.HOME?.trim();
+	if (home !== undefined && home !== "") return join(home, ".local", "state");
+	throw new Error("The state root needs XDG_STATE_HOME or HOME in the environment it was handed.");
+};
+
+/** `$XDG_STATE_HOME/tend/<segments…>`, falling back to `$HOME/.local/state`. */
 export const stateRoot = (
 	environment: Readonly<Record<string, string | undefined>>,
 	...segments: readonly string[]
-): string =>
-	join(
-		environment.XDG_STATE_HOME?.trim() || join(homedir(), ".local", "state"),
-		"tend",
-		...segments,
-	);
+): string => join(stateHomeOf(environment), "tend", ...segments);
 
 /** A session id as one directory name under a state root. */
 export const sessionDirectoryName = (sessionId: string): string => sessionId.replace(/[^A-Za-z0-9_-]/g, "_");
