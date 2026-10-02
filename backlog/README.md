@@ -333,6 +333,10 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | [REL-01 — Configure signing credentials and verify the first release](releases/issues/01-configure-release-credentials.md) | task | ready-for-human |
 | [REL-02 — The alpha gate runs in minutes, not half an hour](releases/issues/02-fast-alpha-gate.md) | task | ready-for-agent |
 | [REL-04 — Update Tend without manually replacing the app](releases/issues/04-app-updates.md) | task | in-progress |
+| [REL-05 — Merge night 2026-10-01/02: QA record (alpha.60 → alpha.62)](releases/issues/05-merge-night-qa-20261002.md) | record | done |
+| [REL-06 — A station whose running build the new daemon refuses reloads itself](releases/issues/06-reload-refused-running-station.md) | task | needs-triage |
+| [REL-07 — The live Pi verification scripts work again](releases/issues/07-live-pi-verification.md) | task | ready-for-agent |
+| [REL-08 — The board-proof pointer test does not flake under load](releases/issues/08-board-proof-pointer-flake.md) | task | ready-for-agent |
 
 ## Workflow visualization
 
