@@ -33,6 +33,7 @@ const deviceCredential: DeviceCredentialPort = createDeviceCredentialPort({
   subtle: window.isSecureContext ? window.crypto.subtle : undefined,
   vault: createIndexedDbKeyVault(window.indexedDB),
   store: createStorageDeviceStore(window.localStorage),
+  now: Date.now,
 })
 
 function MobileRoot() {

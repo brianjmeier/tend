@@ -215,6 +215,7 @@ const openPairedPhone = async (world: World, clock: ManualTimers) => {
     subtle: undefined,
     vault: createMemoryKeyVault(),
     store: memoryStore(),
+    now: () => 0,
   })
   const enrolment = await credential.enrol()
   const paired = await network.fetch("/v1/pair", {

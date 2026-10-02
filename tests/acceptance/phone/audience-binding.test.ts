@@ -72,7 +72,7 @@ const memoryStore = (): DeviceStore => {
 }
 
 const vault = createMemoryKeyVault()
-const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault, store: memoryStore() })
+const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault, store: memoryStore(), now: Date.now })
 let device: StoredDevice
 let relay: Relay
 let runtime: DaemonRuntime

@@ -60,7 +60,7 @@ describe("the device credential", () => {
   test("the home's fingerprint is remembered beside the device, and read back only whole", async () => {
     const storage = memoryStorage()
     const store = createStorageDeviceStore(storage)
-    const port = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+    const port = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
     const fingerprint = "abcdefghijklmnopqrstuvwxyz234567"
     const device = await (await port.enrol()).remember("dev-9", "s".repeat(48), { fingerprint })
     expect(device.home).toEqual({ fingerprint })
@@ -75,7 +75,7 @@ describe("the device credential", () => {
 
   test("plain http: no key, the secret the daemon minted is what is kept and proven", async () => {
     const store = createStorageDeviceStore(memoryStorage())
-    const port = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+    const port = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
     expect(port.mode()).toBe("secret")
     const enrolment = await port.enrol()
     expect(enrolment.publicKey).toBeUndefined()
@@ -128,6 +128,7 @@ describe("the session port", () => {
       subtle,
       vault: createMemoryKeyVault(),
       store: createStorageDeviceStore(memoryStorage()),
+      now: () => 0,
     })
 
   test("a secret device posts its secret and reads the cookie's life", async () => {

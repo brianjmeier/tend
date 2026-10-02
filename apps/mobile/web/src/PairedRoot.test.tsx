@@ -117,7 +117,7 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   const arm = networkArm()
   const clock = manualTimers()
   const store = memoryStore()
-  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
     <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
@@ -194,7 +194,7 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   const store = memoryStore()
   const device: StoredDevice = { deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } }
   store.write(device)
-  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
     <PairedRoot credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )

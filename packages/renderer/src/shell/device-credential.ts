@@ -175,7 +175,7 @@ export interface DeviceCredentialPorts {
   readonly subtle: SubtleCrypto | undefined
   readonly vault: KeyVault
   readonly store: DeviceStore
-  readonly now?: () => number
+  readonly now: () => number
 }
 
 export interface Enrolment {
@@ -205,7 +205,6 @@ export interface DeviceCredentialPort {
 }
 
 export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): DeviceCredentialPort => {
-  const now = ports.now ?? Date.now
   const mode = (): "key" | "secret" => (ports.subtle === undefined ? "secret" : "key")
   return {
     mode,
@@ -255,7 +254,7 @@ export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): Device
       const pair = await ports.vault.load(device.deviceId)
       if (pair === null) return null
       const { nonce, audience } = challenge
-      const ts = now()
+      const ts = ports.now()
       const signature = await subtle.sign(
         { name: "ECDSA", hash: "SHA-256" },
         pair.privateKey,

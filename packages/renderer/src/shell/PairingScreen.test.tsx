@@ -38,7 +38,7 @@ const memoryStore = (
 
 /** The plain-http credential: no `subtle`, so a secret is what pairing keeps. */
 const credentialOn = (store: DeviceStore): DeviceCredentialPort =>
-  createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+  createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
 
 const pairsWith = (
   answer: { readonly token: string; readonly deviceId: string },

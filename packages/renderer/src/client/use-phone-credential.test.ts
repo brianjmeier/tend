@@ -68,7 +68,7 @@ const store = (initial: StoredDevice | null = null): DeviceStore & { held: () =>
   return { held: () => held, read: () => held, write: (device) => { held = device } }
 }
 const credentialOn = (held: DeviceStore) =>
-  createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store: held })
+  createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store: held, now: () => 0 })
 const remembered: StoredDevice = { deviceId: "dev-1", credential: { kind: "secret", token: "t".repeat(48) } }
 
 describe("the phone's credential at boot", () => {
@@ -139,7 +139,7 @@ describe("the phone's credential at boot", () => {
       load: async () => null,
       forget: async () => {},
     }
-    const credential = createDeviceCredentialPort({ subtle, vault, store: store() })
+    const credential = createDeviceCredentialPort({ subtle, vault, store: store(), now: () => 0 })
     const { result } = renderHook(() =>
       usePhoneCredential({
         credential,
