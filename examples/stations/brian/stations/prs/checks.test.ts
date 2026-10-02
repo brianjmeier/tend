@@ -38,6 +38,19 @@ describe("the checks widget", () => {
 		expect(widget!.html).toContain("live · PR checks · updated 12:04 UTC");
 	});
 
+	test("the card wears the board's own state colours, handed in as --tend-board-*, and no colour of its own", async () => {
+		const tend = await standing({ prs: [withConversation(7, { ci: "running" }), withConversation(8, { ci: "failing", failingChecks: ["unit"] })] });
+
+		await tend.tick();
+
+		const running = tend.widgetsOn("author-7")[0]!.html;
+		expect(running).toContain("background:var(--tend-board-amber)");
+		expect(running).toContain("background:var(--tend-board-green)");
+		const failing = tend.widgetsOn("author-8")[0]!.html;
+		expect(failing).toContain("background:var(--tend-board-brick)");
+		for (const html of [running, failing]) expect(html).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+	});
+
 	test("the PR board the widget starts is named for the pull request", async () => {
 		const tend = await standing({ prs: [withConversation(7)] });
 

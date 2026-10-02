@@ -28,24 +28,24 @@ export const checksOf = (answer: string): Checks => {
 	return { head: parsed.headRefOid, passed: summary.passed, failed: summary.failing.length, pending: summary.pending, skipped: summary.skipped }
 }
 
-const RED = "#e5484d"
-const AMBER = "#f5a524"
-const GREEN = "#30a46c"
-const GREY = "color-mix(in srgb, var(--tend-ink) 35%, transparent)"
+const BRICK = "var(--tend-board-brick)"
+const AMBER = "var(--tend-board-amber)"
+const GREEN = "var(--tend-board-green)"
+const MUTED = "var(--tend-board-muted)"
 
 /** Each kind of check as the card counts it and colours it, in the order the counts and the bar say them. */
 const BUCKETS = [
-	{ count: (checks: Checks) => checks.failed, word: "failed", color: RED },
+	{ count: (checks: Checks) => checks.failed, word: "failed", color: BRICK },
 	{ count: (checks: Checks) => checks.pending, word: "running", color: AMBER },
 	{ count: (checks: Checks) => checks.passed, word: "passed", color: GREEN },
-	{ count: (checks: Checks) => checks.skipped, word: "skipped", color: GREY },
+	{ count: (checks: Checks) => checks.skipped, word: "skipped", color: MUTED },
 ] as const
 
 const verdictOf = (checks: Checks): { word: string; color: string } => {
-	if (checks.failed > 0) return { word: "red", color: RED }
+	if (checks.failed > 0) return { word: "red", color: BRICK }
 	if (checks.pending > 0) return { word: "running", color: AMBER }
 	if (checks.passed > 0) return { word: "green", color: GREEN }
-	return { word: "no checks", color: GREY }
+	return { word: "no checks", color: MUTED }
 }
 
 /** The card's body: the state word and its dot, the counts, a bar of them, the head. */
@@ -54,7 +54,7 @@ export const renderChecks = (checks: Checks): string => {
 	const counted = BUCKETS.map((bucket) => ({ ...bucket, count: bucket.count(checks) })).filter(({ count }) => count > 0)
 	const counts = counted.length === 0 ? "nothing reported at this head" : counted.map(({ count, word }) => `${count} ${word}`).join(" · ")
 	const bar = counted.length === 0
-		? `<div style="flex:1;background:${GREY}"></div>`
+		? `<div style="flex:1;background:${MUTED}"></div>`
 		: counted.map(({ count, color }) => `<div style="flex:${count};background:${color}"></div>`).join("")
 	return [
 		`<div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:${verdict.color}"></span>${verdict.word}</div>`,
