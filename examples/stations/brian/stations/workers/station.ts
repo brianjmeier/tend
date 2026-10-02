@@ -61,7 +61,7 @@ import { dayWorkerFeedRoot, publishDayWorkerFeed } from "./lib/day-worker-feed";
 import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
-import { recoveryActions } from "./recovery-actions";
+import { recoveryActions } from "./lib/recovery-actions";
 import { createTidyStore, type DaySuggestion } from "./tidy-proposals";
 import { WORKERS_SETTINGS } from "./settings";
 import { createDatabases, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
@@ -752,7 +752,7 @@ export const createWorkersStation = (
 				},
 			},
 			...shelf.actions,
-			...recoveryActions(workerController),
+			...recoveryActions<WorkerRegion, WorkerCard>(workerController),
 			archive: reconciling({
 				description:
 					"Archive a Worker that has reported and returned, preserving its record and mail. Its Tend-managed clone is removed unless it holds work nothing else does (edits, unpushed commits, stashes, ignored files that are not build output); then the clone stays with the archived record until it is restored or deleted. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board.",

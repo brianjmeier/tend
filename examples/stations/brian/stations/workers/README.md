@@ -237,7 +237,7 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
   rules read off the roster, the sweep, and the shelf's verbs.
 - `desk-actions.ts` — the desk's six verbs over the pairing backend
   (`filesList` … `filesReveal`).
-- `recovery-actions.ts` — diagnostics and recovery, each the delegation's
+- `lib/recovery-actions.ts` — diagnostics and recovery, each the delegation's
   own (`inspect`, `models`, `logs`, `cancel`, `wait`, `retry`,
   `clearSettled`, `clones`, `stopTree`).
 - `worker-program.ts` — the profile's machine with every program a Worker

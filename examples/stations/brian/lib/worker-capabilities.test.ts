@@ -22,3 +22,27 @@ test("a lane of any station, and a Worker, may ask Workers for a database and gi
 		expect(actionsOf(owner)).toContain("actions.workers.releaseDatabase");
 	}
 });
+
+const background = (owner: string): RosterEntry & { sessionId: string } => ({
+	...entry(owner), role: "background", origin: { kind: "session", sessionId: "s-parent" }, supervisor: "s-parent",
+});
+
+test("a PRs worker delegates sub-Workers into PRs' own roster, never a peer on Workers", () => {
+	const actions = actionsOf("prs");
+	expect(actions).toContain("actions.prs.delegate");
+	expect(actions).toContain("actions.prs.wait");
+	expect(actions).not.toContain("actions.workers.delegate");
+	expect(actions).toContain("actions.workers.ask");
+});
+
+test("a lane of another station still hands a task to Workers", () => {
+	expect(actionsOf("backlog")).toContain("actions.workers.delegate");
+	expect(actionsOf("backlog")).not.toContain("actions.backlog.delegate");
+});
+
+test("a PRs sub-Worker may delegate and wait on its own children but files no PR report", () => {
+	const actions = workerCapabilityProfile(background("prs"), "prs", "workers")[0]!.operations;
+	expect(actions).toContain("actions.prs.delegate");
+	expect(actions).not.toContain("actions.prs.report");
+	expect(actions).not.toContain("actions.prs.fix");
+});

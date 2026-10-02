@@ -10,6 +10,7 @@ import { type ActionProps, type StationProps, type InferActionInput, type Tend }
 import { callerOf, handOf } from "./lib/caller";
 import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { quietly } from "./lib/errors";
+import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
 import { databaseWritesOf, putClonesBack, type DatabaseWritesReader } from "./lib/database-writes";
@@ -66,6 +67,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	"clear-land": "Clear an ended land",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
+	models: "List the model choices",
 };
 
 export type { PrsDraw, Row } from "./view";
@@ -208,6 +210,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 		},
 		actions: titled(PRS_TITLES, PRS_EFFECTS, {
 			claudeCode: claudeCode.action,
+			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation),
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
 				input: wordsInput, access: "all",

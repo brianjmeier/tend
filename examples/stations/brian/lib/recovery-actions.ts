@@ -1,16 +1,15 @@
 import type { ActionSection, InferActionInput } from "tend";
 
-import { inspectInput, modelsInput, stopTreeInput, workerIdInput } from "./action-inputs";
-import type { WorkerCard, WorkerRegion } from "./controller";
-import { originOf } from "./lib/caller";
-import type { WorkerDelegation } from "./lib/worker-delegation";
+import { originOf } from "./caller";
+import { inspectInput, modelsInput, stopTreeInput, workerIdInput } from "./delegation-inputs";
+import type { WorkerCard, WorkerDelegation } from "./worker-delegation";
 
 /**
  * Diagnostics and recovery (README): each verb is the delegation's own,
  * answered as it answers — none of them changes what the page draws, so
  * none redraws it.
  */
-export const recoveryActions = (workerController: WorkerDelegation): Record<string, ActionSection<WorkerRegion, WorkerCard>> => ({
+export const recoveryActions = <Region, Card extends WorkerCard>(workerController: WorkerDelegation): Record<string, ActionSection<Region, Card>> => ({
 	inspect: {
 		description:
 			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, and retry lineage. Answers every Worker when no id or root is named; self: true answers your own record, and its supervisor is who you report to.",
