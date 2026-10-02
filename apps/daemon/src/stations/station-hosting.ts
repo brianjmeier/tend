@@ -181,6 +181,12 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
   "unpinned-activation",
 ]
 
+/** The kinds a running version's own code earns: its loop and its arrival
+ *  failing are what a daemon refusing that code looks like on the frame. */
+const RUNNING_CODE_KINDS: readonly FrameKind[] = ["loop-failing", "arrival-failing"]
+
+const asSentence = (text: string): string => /[.!?]$/.test(text) ? text : `${text}.`
+
 /** One entry the stations root may hold: a single component, never a backup. */
 const isValidDirectoryName = (name: string): boolean =>
   /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name) && Buffer.byteLength(name) <= 255 && !name.toLowerCase().endsWith(".bak")
@@ -409,6 +415,10 @@ type DirectoryState = {
   unpinnedFrame?: string
   /** The newest passing whole pair; active or waiting for explicit reload. */
   ready?: ReadyVersion
+  /** The one reload hosting tried on its own from a failing running
+   *  version to a ready one; a pair is tried once, and its failure stands
+   *  on the frame while both versions do. */
+  selfReload?: { readonly from: string; readonly to: string; failure?: string }
   /** Built views, each paired to the entry graph it was built beside (§8).
    *  History keeps a running activation's bundle serving while a newer
    *  pair stands ready; only a fingerprint published in a snapshot is ever
@@ -1603,6 +1613,16 @@ export const startStationHosting = (options: {
 
   let discoveredNames = new Set<string>()
 
+  /** A failed self-reload's sentence, while the pair it tried still stands. */
+  const standingSelfReloadFailure = (state: DirectoryState): string | undefined => {
+    const tried = state.selfReload
+    return tried?.failure !== undefined &&
+      tried.from === state.activation?.versionFingerprint &&
+      tried.to === state.ready?.versionFingerprint
+      ? tried.failure
+      : undefined
+  }
+
   /** One more claimant in the durable claims' own vocabulary. */
   type SourceClaim = { readonly stationId: string; readonly sourceName: string }
   const reloadClaim = (target: ReloadTarget): SourceClaim => ({
@@ -1821,6 +1841,11 @@ export const startStationHosting = (options: {
           kind: "reload-failing",
           detail: viewFailure,
         })
+      }
+      /* A version about to activate ends the failed try's narration with it. */
+      const selfReloadFailure = ready === undefined ? standingSelfReloadFailure(state) : undefined
+      if (selfReloadFailure !== undefined && !conditions.some(condition => condition.kind === "reload-failing")) {
+        conditions.push({ kind: "reload-failing", detail: selfReloadFailure })
       }
       if (colliding) {
         if (state.activation === undefined) {
@@ -2471,6 +2496,49 @@ export const startStationHosting = (options: {
       return run()
     })
 
+  /** The sentence a running version's own code has on its frame — what this
+   *  daemon refused of it — or undefined while it runs clean. */
+  const runningFailureOf = (stationId: string): string | undefined =>
+    writer.current().stations
+      .find(station => station.id === stationId)
+      ?.conditions.find(condition => RUNNING_CODE_KINDS.includes(condition.kind))
+      ?.detail
+
+  /** A running version this daemon refuses does not wait for a press when a
+   *  newer passing one stands ready: hosting loads it inside the pass that
+   *  sees both, and the station's history says which and why. Each pair is
+   *  tried once; a failed try stands on the frame as reload-failing until
+   *  either version changes, so nothing retries in a loop. */
+  const reloadFailingRunningVersions = async (): Promise<void> => {
+    for (const state of [...directories.values()]) {
+      if (stopped) return
+      const running = state.activation
+      const ready = state.ready
+      if (running === undefined || ready === undefined || ready.versionFingerprint === running.versionFingerprint) continue
+      if (state.owner !== undefined || sourceReservations.has(state.name)) continue
+      const stationId = running.config.id
+      const failure = runningFailureOf(stationId)
+      if (failure === undefined) continue
+      if (state.selfReload?.from === running.versionFingerprint && state.selfReload.to === ready.versionFingerprint) continue
+      const claims = collectClaims()
+      if (contested(claims, stationId) || contested(claims, ready.config.id)) continue
+      const tried: NonNullable<DirectoryState["selfReload"]> = { from: running.versionFingerprint, to: ready.versionFingerprint }
+      state.selfReload = tried
+      try {
+        await publishWorld(Object.freeze({ stationId, state, directory: state.directory, ready }))
+      } catch (error) {
+        tried.failure = clampDetail(`The newer version would not load in place of the failing one: ${messageOf(error)}`, "The reload failed.")
+        await publishWorld()
+        continue
+      }
+      await recordReload(ready.config.id, state, {
+        author: { kind: "station", id: ready.config.id },
+        subject: "Reloaded on its own",
+        body: `The running version failed on this Tend: ${asSentence(failure)} A newer version was ready, so it loaded in its place.`,
+      })
+    }
+  }
+
   const pass = async (mode: "local" | "full" = "full") => {
     const localOnly = mode === "local"
     const deferredRemoteStates = new Set<DirectoryState>()
@@ -2886,6 +2954,7 @@ export const startStationHosting = (options: {
       undefined,
       localOnly ? deferredRemoteStates : undefined,
     )
+    await reloadFailingRunningVersions()
     for (const state of directories.values()) {
       if (!sourceReservations.has(state.name)) pruneViewHistory(state)
     }
@@ -3278,12 +3347,17 @@ export const startStationHosting = (options: {
    *  reload, with the reason in the body and no `to` digest. Only the owner
    *  writes it: a hosting daemon's log is what the owner ships with each
    *  sync, and a local entry there would be rebuilt away by the next. */
-  const recordReload = async (stationId: string, state: DirectoryState): Promise<void> => {
+  const recordReload = async (
+    stationId: string,
+    state: DirectoryState,
+    entry: { readonly author: StationChangeAuthor; readonly subject: string; readonly body: string },
+  ): Promise<void> => {
     if (options.changes === undefined || machineId !== "local") return
     const inspected = readSourceTree(sourceRootOf(state), state.name)
     const to = inspected.status === "ready" ? { sourceDigest: inspected.source.sourceDigest, manifest: inspected.source.manifest } : null
-    await options.changes.record({ stationId, requestId: `reload-${randomUUID()}`, author: { kind: "user" },
-      subject: "Reloaded from disk", body: inspected.status === "ready" ? "" : `The tree could not be read as a source: ${inspected.reason}.`,
+    const unreadable = inspected.status === "ready" ? [] : [`The tree could not be read as a source: ${inspected.reason}.`]
+    await options.changes.record({ stationId, requestId: `reload-${randomUUID()}`, author: entry.author,
+      subject: entry.subject, body: [entry.body, ...unreadable].filter(part => part.length > 0).join("\n\n"),
       from: await options.changes.reading(stationId), to })
   }
   /** The change log rides beside every sync, so a hosting daemon answers the same history; a replacement's own entry follows with the next sync, since it is written once the generation activates. */
@@ -4168,7 +4242,7 @@ export const startStationHosting = (options: {
         ) {
           throw reloadRefusal(stationId)
         }
-        await recordReload(installed.config.id, target.state)
+        await recordReload(installed.config.id, target.state, { author: { kind: "user" }, subject: "Reloaded from disk", body: "" })
         return published.receipt ?? {
           fingerprint: installed.versionFingerprint,
           revision: published.document.revision,

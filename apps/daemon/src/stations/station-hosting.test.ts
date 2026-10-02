@@ -3071,6 +3071,109 @@ describe("the walking skeleton", () => {
     expect(stationsOf(writer)[0].title).toBe("V2")
   })
 
+  /** A station whose loop the daemon refuses with the given sentence. */
+  const refusedLoopSource = (id: string, title: string, refusal: string) => `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: ${JSON.stringify(id)},
+        title: ${JSON.stringify(title)},
+        machine: local({ terminal }),
+        loop: {
+          every: "30s",
+          async run() {
+            throw new Error(${JSON.stringify(refusal)})
+          },
+        },
+      })
+      `
+
+  test("a running build this daemon refuses loads its pending version on its own, and its history says which and why", async () => {
+    const stateDirectory = join(await temporary.create("tend-hosting-self-reload-"), "state")
+    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
+    const { stationsRoot, writer, host } = await openGatedWorld(undefined, changes)
+    const directory = await writeStationDirectory(
+      stationsRoot,
+      "workers",
+      refusedLoopSource("workers", "Workers", 'requests.list does not know the key "contextId".'),
+    )
+    await host.tick()
+    await eventually(() => {
+      expect(stationsOf(writer)[0].conditions).toContainEqual({
+        kind: "loop-failing",
+        detail: 'requests.list does not know the key "contextId".',
+      })
+    })
+    await writeFile(join(directory, "tend.station.ts"), stationSource("workers", "Workers two", "v2"))
+    await host.tick()
+
+    expect(stationsOf(writer)[0].title).toBe("Workers two")
+    expect(stationsOf(writer)[0].pendingVersion).toBeNull()
+    await eventually(() => {
+      expect(stationsOf(writer)[0].draw).toEqual({ mark: "v2" })
+      expect(stationsOf(writer)[0].conditions).toEqual([])
+    })
+    const history = await changes.history("workers")
+    expect(history.map(({ author, subject, body }) => ({ author, subject, body }))).toEqual([{
+      author: { kind: "station", id: "workers" },
+      subject: "Reloaded on its own",
+      body: 'The running version failed on this Tend: requests.list does not know the key "contextId". A newer version was ready, so it loaded in its place.',
+    }])
+  })
+
+  test("a self-reload that fails shows failing with the reason, is not retried, and a press still loads it", async () => {
+    const { stationsRoot, writer, host, failAt } = await openFaultWorld()
+    const directory = await writeStationDirectory(
+      stationsRoot,
+      "workers",
+      refusedLoopSource("workers", "Workers", "refused"),
+    )
+    await host.tick()
+    await eventually(() => {
+      expect(stationsOf(writer)[0].conditions.some(condition => condition.kind === "loop-failing")).toBe(true)
+    })
+    await writeFile(join(directory, "tend.station.ts"), stationSource("workers", "Workers two", "v2"))
+    failAt("loop-setup")
+    await host.tick()
+
+    expect(stationsOf(writer)[0].title).toBe("Workers")
+    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
+    expect(stationsOf(writer)[0].conditions).toContainEqual({
+      kind: "reload-failing",
+      detail: "The newer version would not load in place of the failing one: loop setup failed",
+    })
+
+    failAt(null)
+    await host.tick()
+    await host.tick()
+    expect(stationsOf(writer)[0].title).toBe("Workers")
+    expect(stationsOf(writer)[0].conditions.some(condition => condition.kind === "reload-failing")).toBe(true)
+
+    await host.reload("workers", stationsOf(writer)[0].pendingVersion!.fingerprint)
+    expect(stationsOf(writer)[0].title).toBe("Workers two")
+    expect(stationsOf(writer)[0].conditions.some(condition => condition.kind === "reload-failing")).toBe(false)
+  })
+
+  test("a healthy running build with a pending version waits for the press", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", stationSource("workers", "Workers", "v1"))
+    await host.tick()
+    await eventually(() => {
+      expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
+    })
+    await writeFile(join(directory, "tend.station.ts"), stationSource("workers", "Workers two", "v2"))
+    await host.tick()
+    await host.tick()
+    expect(stationsOf(writer)[0].title).toBe("Workers")
+    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
+  })
+
   test("a reload to a loop-less config takes loop-failing off the frame", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const directory = await writeStationDirectory(
@@ -3125,7 +3228,6 @@ describe("the walking skeleton", () => {
       `,
     )
     await host.tick()
-    await host.reload("pr-babysitters")
     expect(stationsOf(writer)[0].title).toBe("Loopless")
     expect(stationsOf(writer)[0].conditions).toEqual([])
   })

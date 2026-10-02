@@ -1,7 +1,7 @@
 # REL-06 — A station whose running build the new daemon refuses reloads itself
 
 ID: REL-06
-Status: needs-triage
+Status: done
 Type: task
 Created: 2026-10-02
 Project: releases
@@ -21,3 +21,6 @@ When a station has a pending version and its running build fails against the dae
 - Hosting pass: `apps/daemon/src/stations/station-hosting.ts`
 
 ## Comments
+
+- 2026-10-02, decided by the orchestrator: the reload is automatic. When a running version fails against the daemon it runs on (its loop or arrival wears `loop-failing`/`arrival-failing`) and a newer passing version stands ready, hosting loads it inside the pass that sees both and the station's History gets one entry, authored by the station, subject "Reloaded on its own", body naming the failure in plain words. A try that fails stands on the frame as `reload-failing` ("The newer version would not load in place of the failing one: …") and is not retried until either version changes; Reload in Settings › Stations still works. A healthy running version with a pending one still waits for the press.
+- 2026-10-02, built in `apps/daemon/src/stations/station-hosting.ts` (`reloadFailingRunningVersions`, run at the end of every pass). Remote stations are covered by the same code on the hosting daemon (dev-brian runs its own pass); their History entry is not written there, because a hosting daemon's change log is rebuilt from what the owner ships, so a remote self-reload shows only as the station loading its new version.
