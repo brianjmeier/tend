@@ -8,7 +8,8 @@ import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
-import { DraftChoices, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, restDraft, reviveDraft, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
+import { NEW_WORKER_DESK, NewWorkerDesk } from "./new-worker";
+import { DraftBar, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, restDraft, reviveDraft, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { WorkerDone } from "./view-model-rows";
 
@@ -57,6 +58,10 @@ function useDraftPresence(props: DeskProps<WorkerRegion, WorkerCard>) {
  * so.
  */
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
+	return props.staged === NEW_WORKER_DESK ? <NewWorkerDesk {...props} /> : <SessionDeskOf {...props} />;
+}
+
+function SessionDeskOf(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions } = props;
 	useAskSettlementDraw(draw, sessions);
 	useDraftPresence(props);
@@ -142,11 +147,7 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 		if (slot !== null) letDraftGo(dispatch, slot);
 		stage.close();
 	};
-	return <div className="mx-auto flex w-full max-w-[680px] flex-col gap-2 px-4 pt-3" data-draft-head="">
-		<DraftChoices workspace={chosen ?? standing} repositories={draw?.repositories ?? []} onChoose={(workspace) => void choose(workspace)} />
-		<div><Press kind="ghost" size="sm" icon="x" onClick={discard}>Discard draft</Press></div>
-		{refusal === null ? null : <p role="alert" className="m-0 text-note text-red">{refusal}</p>}
-	</div>;
+	return <DraftBar workspace={chosen ?? standing} repositories={draw?.repositories ?? []} onChoose={(workspace) => void choose(workspace)} onDiscard={discard} refusal={refusal} />;
 }
 
 /** A Workers-authored ask belongs in the conversation it came from too.

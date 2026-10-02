@@ -1,4 +1,4 @@
-import { IntakeChoice, type RegionProps, type TendBoardSession } from "tend/kit";
+import { IntakeChoice, Press, type RegionProps, type TendBoardSession } from "tend/kit";
 
 import type { WorkerRegion } from "./controller";
 import type { WorkerLaunchWorkspace } from "./lib/roster-entry";
@@ -47,22 +47,27 @@ export const reviveDraft = (dispatch: RegionProps["dispatch"], slot: string): vo
 export const draftSessionOf = <Session extends Pick<TendBoardSession, "id" | "displayName">>(sessions: readonly Session[], slot: string | null): Session | undefined =>
 	slot === null ? undefined : sessions.find((session) => slotFromDisplayName(session.displayName) === slot);
 
-/** The draft's one decision a conversation cannot make for itself: where it works. */
-export function DraftChoices({ workspace, repositories, onChoose }: {
+const FRESH_CLONE = "Fresh clone of main";
+const NO_CHECKOUT = "No checkout";
+
+/** The draft's bar: where it works, each choice named by what it is, and
+ *  Discard in the same row; a refusal under it says why. */
+export function DraftBar({ workspace, repositories, onChoose, onDiscard, refusal }: {
 	readonly workspace: DraftWorkspace;
 	readonly repositories: readonly string[];
 	readonly onChoose: (workspace: DraftWorkspace) => void;
+	readonly onDiscard: () => void;
+	readonly refusal: string | null;
 }) {
 	const repository = workspace.mode === "isolated" ? workspace.repository : repositories[0] ?? "";
-	return <div className="flex flex-col gap-2" data-draft-choices="">
-		<div className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-card px-3 py-3">
-			<div className="flex min-w-[180px] flex-1 flex-col gap-1 text-meta text-muted"><span>Workspace</span>
-				<IntakeChoice value={workspace.mode === "conversation" ? "Conversation · no checkout" : "Main · fresh clone"} options={[{ label: "Conversation · no checkout", value: "conversation" }, ...(repositories.length === 0 ? [] : [{ label: "Main · fresh clone", value: "isolated" }])]} onChoose={(value) => onChoose(value === "isolated" ? { mode: "isolated", repository } : { mode: "conversation" })} />
-			</div>
-			{workspace.mode === "isolated" ? <div className="flex min-w-[180px] flex-1 flex-col gap-1 text-meta text-muted"><span>Repository</span>
-				<IntakeChoice value={workspace.repository} icon="git" options={repositories.map((name) => ({ label: name, value: name }))} onChoose={(name) => onChoose({ mode: "isolated", repository: name })} />
-			</div> : null}
+	const places = [...(repositories.length === 0 ? [] : [{ label: FRESH_CLONE, value: "isolated" }]), { label: NO_CHECKOUT, value: "conversation" }];
+	return <div className="mx-auto flex w-full max-w-[680px] flex-col gap-1 px-4 pt-3" data-draft-head="">
+		<div className="flex flex-wrap items-center gap-2" data-draft-choices="">
+			<IntakeChoice value={workspace.mode === "conversation" ? NO_CHECKOUT : FRESH_CLONE} options={places} onChoose={(value) => onChoose(value === "isolated" ? { mode: "isolated", repository } : { mode: "conversation" })} />
+			{workspace.mode === "isolated" ? <IntakeChoice value={workspace.repository} icon="git" options={repositories.map((name) => ({ label: name, value: name }))} onChoose={(name) => onChoose({ mode: "isolated", repository: name })} /> : null}
+			<span className="flex-1" />
+			<Press kind="ghost" size="sm" icon="trash" onClick={onDiscard}>Discard draft</Press>
 		</div>
-		<p className="m-0 text-note text-muted">{workspace.mode === "conversation" ? "This Worker starts with no checkout." : "A fresh clone of main gives this Worker its own checkout, separate from your existing working trees."}</p>
+		{refusal === null ? null : <p role="alert" className="m-0 text-note text-red">{refusal}</p>}
 	</div>;
 }

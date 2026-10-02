@@ -23,6 +23,7 @@ import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./station"
 import type { WorkerCard, WorkerSummary } from "./controller"
 import { NO_FILES } from "./desk/worker-desk"
+import { forgetPendingDraft, NEW_WORKER_DESK } from "./new-worker"
 import type { DeskReveal } from "./lib/desk-types"
 import { IDLE_DAYS } from "./view-model-rows"
 
@@ -118,40 +119,6 @@ const daemon = () => {
   return { calls, dispatch, of: (action: string) => calls.filter((call) => call.action === action) }
 }
 
-test("New worker opens the draft's own desk the moment its record stands, with no stand-in on the page", async () => {
-  const titleActions = document.createElement("span")
-  document.body.append(titleActions)
-  const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
-  const startDraw = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend" })
-  const calls: Array<{ action: string; input: object }> = []
-  const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return { status: "accepted", slot: "new-slot" } }
-  const renderPage = (people: Session[]) => <TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: startDraw, sessions: people }, titleActions }}>
-    <WorkersView draw={startDraw} sessions={people} frame={null} dispatch={dispatch} stage={stageOf(opened, [])} />
-  </TendViewProvider>
-  const view = render(renderPage([fix, bare]))
-  fireEvent.click(within(titleActions).getByRole("button", { name: "New worker" }))
-  await waitFor(() => expect(calls).toHaveLength(1))
-  expect(calls[0]).toMatchObject({ action: "newWorker", input: { workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } } })
-  expect(view.queryByRole("region", { name: "New worker draft" })).toBeNull()
-  const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
-  view.rerender(renderPage([fix, bare, standing]))
-  await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(standing.id), how: undefined }))
-  expect(view.queryByText("worker:new-slot · New worker")).toBeNull()
-  titleActions.remove()
-})
-
-test("New worker reopens the draft stepped away from at once", async () => {
-  const titleActions = document.createElement("span")
-  document.body.append(titleActions)
-  const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
-  const dispatch = async () => ({ slot: "kept", sessionId: "w-kept" })
-  render(<TendViewProvider runtime={{ ...runtime, titleActions }}>
-    <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stageOf(opened, [])} />
-  </TendViewProvider>)
-  fireEvent.click(within(titleActions).getByRole("button", { name: "New worker" }))
-  await waitFor(() => expect(opened).toEqual([{ key: sessionKey("w-kept"), how: undefined }]))
-  titleActions.remove()
-})
 
 test("a board shape's New worker starts a fresh draft with its link, and its words land in that draft's composer", async () => {
   const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend" })
@@ -1742,8 +1709,8 @@ describe("a New worker draft on its desk", () => {
     const view = render(mount([fix, drafting]))
     const head = view.container.querySelector("[data-draft-head]") as HTMLElement
     expect(within(head).getByRole("button", { name: "brian/tend" })).toBeDefined()
-    fireEvent.click(within(head).getByRole("button", { name: "Main · fresh clone" }))
-    fireEvent.click(view.getByRole("menuitem", { name: "Conversation · no checkout" }))
+    fireEvent.click(within(head).getByRole("button", { name: "Fresh clone of main" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "No checkout" }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0]).toMatchObject({ action: "prestart", input: { workspace: { mode: "conversation" } } })
     const next = { ...session("w-next", "worker:slot-b · New worker"), unlisted: true as const }
@@ -1859,5 +1826,136 @@ describe("Day suggests (rulings 9, 10 — 2026-09-30)", () => {
   test("no proposals, no plate", () => {
     const view = render(<TendViewProvider runtime={runtime}><WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} /></TendViewProvider>)
     expect(view.queryByText("Day suggests")).toBeNull()
+  })
+})
+
+/* ————— New worker, at the press ————— */
+
+describe("New worker at the press", () => {
+  afterEach(() => { forgetPendingDraft() })
+  const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend" })
+  const claude = (id: string, displayName: string, createdAt: string, model: string, thinkingLevel: string): Session => ({
+    ...session(id, displayName),
+    createdAt,
+    conversation: { program: "claude-code", programLabel: "Claude Code", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, model, thinkingLevel } as Session["conversation"],
+  })
+  const older = claude("w-old", "An older Worker", "2026-10-01T10:00:00.000Z", "Sonnet 5.5", "low")
+  const newest = claude("w-newest", "The newest Worker", "2026-10-02T10:00:00.000Z", "Opus 5.5 (Claude Code's default)", "medium")
+  const stationWith = (people: Session[]): TendViewRuntime => ({
+    ...runtime,
+    station: { ...runtime.station, agent: "claude-code", agentLabel: "Claude Code", draw: region, sessions: people } as TendViewRuntime["station"],
+  })
+  /** A daemon whose New worker answer waits until the test lets it go. */
+  const slowDaemon = () => {
+    const calls: Array<{ action: string; input: object }> = []
+    let answer: (value: object) => void = () => {}
+    let refuse: (error: Error) => void = () => {}
+    const dispatch = (action: string, input: object): Promise<object> => {
+      calls.push({ action, input })
+      if (action !== "newWorker" && action !== "prestart") return Promise.resolve({})
+      return new Promise((resolve, reject) => { answer = resolve; refuse = reject })
+    }
+    return { calls, dispatch, answer: (value: object) => answer(value), refuse: (error: Error) => refuse(error) }
+  }
+  const newWorkerDesk = (d: ReturnType<typeof slowDaemon>, people: Session[], opened: Array<{ key: string; how: string | undefined }>) =>
+    <TendViewProvider runtime={stationWith(people)}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon(), opened)} draw={region} sessions={people} dispatch={d.dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>
+
+  test("the press opens the draft's desk at once, before the daemon answers", async () => {
+    const titleActions = document.createElement("span")
+    document.body.append(titleActions)
+    const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
+    const d = slowDaemon()
+    render(<TendViewProvider runtime={{ ...stationWith([fix, bare]), titleActions }}>
+      <WorkersView draw={region} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf(opened, [])} />
+    </TendViewProvider>)
+    fireEvent.click(within(titleActions).getByRole("button", { name: "New worker" }))
+    expect(opened).toEqual([{ key: NEW_WORKER_DESK, how: undefined }])
+    expect(d.calls[0]).toMatchObject({ action: "newWorker", input: { workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } } })
+    titleActions.remove()
+  })
+
+  test("its composer wears the program, model and effort the draft will start on, by name, before the spawn answers", () => {
+    const d = slowDaemon()
+    const view = render(newWorkerDesk(d, [older, newest], []))
+    const composer = view.container.querySelector("[data-composer]") as HTMLElement
+    expect(within(composer).getByRole("img", { name: "Claude Code" })).toBeDefined()
+    expect(within(composer).getByText("Opus 5.5")).toBeDefined()
+    expect(within(composer).getByText("medium")).toBeDefined()
+    expect(view.queryByText(/Default/)).toBeNull()
+    expect(within(view.container.querySelector("[data-draft-head]") as HTMLElement).getByRole("button", { name: "Fresh clone of main" })).toBeDefined()
+  })
+
+  test("words typed while the session is made wait in its composer; the desk becomes the session's when it stands", async () => {
+    const d = slowDaemon()
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const view = render(newWorkerDesk(d, [newest], opened))
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Fix the flaky test" } })
+    await act(async () => { d.answer({ status: "accepted", slot: "new-slot" }) })
+    expect(opened).toEqual([])
+    const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
+    view.rerender(newWorkerDesk(d, [newest, standing], opened))
+    await waitFor(() => expect(opened).toEqual([{ key: sessionKey("w-new"), how: "replace" }]))
+    expect(d.calls.at(-1)).toEqual({ action: "holdDraftWords", input: { workerId: "w-new", words: "Fix the flaky test" } })
+  })
+
+  test("words sent before the session stands go the moment it stands", async () => {
+    const d = slowDaemon()
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const view = render(newWorkerDesk(d, [newest], opened))
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Fix the flaky test" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(view.getByText("Fix the flaky test")).toBeDefined()
+    await act(async () => { d.answer({ status: "accepted", slot: "new-slot" }) })
+    const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
+    view.rerender(newWorkerDesk(d, [newest, standing], opened))
+    await waitFor(() => expect(d.calls.at(-1)).toEqual({ action: "replyToWorker", input: { workerId: "w-new", text: "Fix the flaky test" } }))
+    expect(opened).toEqual([{ key: sessionKey("w-new"), how: "replace" }])
+  })
+
+  test("a refusal stands beside the draft, its words kept, and Discard is the way out", async () => {
+    const d = slowDaemon()
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const view = render(newWorkerDesk(d, [newest], opened))
+    fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Keep these words" } })
+    await act(async () => { d.refuse(new Error("The managed workspace repository is invalid.")) })
+    expect(view.getByRole("alert").textContent).toBe("The managed workspace repository is invalid.")
+    expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Keep these words")
+    fireEvent.click(view.getByRole("button", { name: "Discard draft" }))
+    expect(opened).toEqual([{ key: "(closed)", how: undefined }])
+  })
+
+  test("discarded before the daemon named the draft, the draft goes the moment it is named", async () => {
+    const d = slowDaemon()
+    const view = render(newWorkerDesk(d, [newest], []))
+    fireEvent.click(view.getByRole("button", { name: "Discard draft" }))
+    await act(async () => { d.answer({ status: "accepted", slot: "late-slot" }) })
+    expect(d.calls.at(-1)).toEqual({ action: "discardDraft", input: { slot: "late-slot" } })
+  })
+
+  test("the draft stepped away from opens again at once, its own session's desk", async () => {
+    const d = slowDaemon()
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const kept = { ...session("w-kept", "worker:kept · New worker"), unlisted: true as const }
+    const drafted = { ...region, drafts: [{ slot: "kept", workspace: { mode: "isolated" as const, repository: "brian/tend", branch: "main" } }] }
+    render(<TendViewProvider runtime={stationWith([newest, kept])}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon(), opened)} draw={drafted} sessions={[newest, kept]} dispatch={d.dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>)
+    await waitFor(() => expect(opened).toEqual([{ key: sessionKey("w-kept"), how: "replace" }]))
+  })
+
+  test("a workspace chosen before the session stands starts the draft over there once it does", async () => {
+    const d = slowDaemon()
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const view = render(newWorkerDesk(d, [newest], opened))
+    fireEvent.click(view.getByRole("button", { name: "Fresh clone of main" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "No checkout" }))
+    await act(async () => { d.answer({ status: "accepted", slot: "first" }) })
+    const first = { ...session("w-first", "worker:first · New worker"), unlisted: true as const }
+    view.rerender(newWorkerDesk(d, [newest, first], opened))
+    await waitFor(() => expect(d.calls.at(-1)).toMatchObject({ action: "prestart", input: { workspace: { mode: "conversation" } } }))
+    expect(d.calls).toContainEqual({ action: "discardDraft", input: { slot: "first" } })
+    expect(opened).toEqual([])
   })
 })

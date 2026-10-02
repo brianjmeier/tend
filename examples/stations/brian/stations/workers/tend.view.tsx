@@ -31,6 +31,7 @@ import { DaySuggestions } from "./day-suggestions";
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { defaultWorkspaceOf, draftSessionOf, letDraftGo, sessionIdOf, slotOf, workspaceWire } from "./intake";
 import { slotFromDisplayName } from "./lib/worker-identity";
+import { beginNewWorker, NEW_WORKER_DESK } from "./new-worker";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
@@ -339,12 +340,17 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	   the one stepped away from, else starts one. */
 	const newWorker = async (prefill?: IntakePrefill) => {
 		const isShaped = prefill?.prompt !== undefined || prefill?.link !== undefined;
+		if (!isShaped) {
+			beginNewWorker({ dispatch, draw, sessions, requestId: crypto.randomUUID() });
+			stage.open(NEW_WORKER_DESK);
+			return;
+		}
 		const standing = sessions.flatMap((session) => {
 			const slot = session.unlisted === true ? slotFromDisplayName(session.displayName) : undefined;
 			return slot === undefined ? [] : [slot];
 		});
 		try {
-			const answer = await dispatch(isShaped ? "prestart" : "newWorker", {
+			const answer = await dispatch("prestart", {
 				requestId: crypto.randomUUID(),
 				workspace: workspaceWire(defaultWorkspaceOf(draw)),
 				...(prefill?.link === undefined ? {} : { link: prefill.link }),

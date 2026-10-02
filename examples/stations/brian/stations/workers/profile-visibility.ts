@@ -1,6 +1,7 @@
 import { sessionKey, type StationNavigationRow, type StationPresenter, type StationSearchRow } from "tend/kit";
 import type { WorkerRegion } from "./controller";
 import { clip, countWord } from "./lib/text";
+import { NEW_WORKER_DESK } from "./new-worker";
 import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
 import { ageOf, dotOf, topRowsOf, type WorkerRow } from "./view-model-rows";
@@ -63,9 +64,15 @@ export function presentProfileWorkers(
 			rows: authoredRowsOf(tops),
 		},
 		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short. */
-		search: [{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) }],
+		search: [{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) }, { label: NEW_WORKER_DESK, rows: [newWorkerRow(sessions)] }],
 	};
 }
+
+/** New worker's own row: the draft that stands, else the desk that asks for one — so the draft's tab is "New worker" from the press on. */
+const newWorkerRow = (sessions: Parameters<StationPresenter<WorkerRegion | null>>[0]["sessions"]): StationSearchRow => {
+	const draft = [...sessions].reverse().find((session) => session.unlisted === true);
+	return { id: NEW_WORKER_DESK, title: NEW_WORKER_DESK, keywords: ["draft", "start"], target: { desk: draft === undefined ? NEW_WORKER_DESK : sessionKey(draft.id) } };
+};
 
 /** The sidebar's rows as the page draws them: a Worker's row, its sub-Workers after it; the shell nests each by the roster's lineage. */
 const authoredRowsOf = (rows: readonly WorkerRow[], seen: Set<string> = new Set()): StationNavigationRow[] =>

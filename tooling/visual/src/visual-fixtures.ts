@@ -1815,6 +1815,11 @@ const filesDispatcher =
       }
       case "filesComplete":
         return { version: typeof named.version === "number" ? named.version : 0, items: [] }
+      /* A New worker draft's clone and session are made behind its desk;
+         the harness never lands one, so the desk stays as the press left it. */
+      case "newWorker":
+      case "prestart":
+        return new Promise<object>(() => {})
       /* What git would say of the drawn tree: on a feature branch, the
          focus file edited, a test untracked — so the eyebrow, the marks and
          ⌘P's Changed section have something to draw. */
