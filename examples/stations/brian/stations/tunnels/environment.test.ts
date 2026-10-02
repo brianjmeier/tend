@@ -27,7 +27,7 @@ test("the tunnel script's two variables come from the station's own facts, not t
 test("list, open and close run the script bare, its two variables in the run's environment; the mailbox poll carries none; the user unknown is refused plainly", async () => {
 	const runs: { argv: string[]; options: ManagedCommandOptions | undefined }[] = [];
 	const runner = { run: async (argv: readonly string[], options?: ManagedCommandOptions) => { runs.push({ argv: [...argv], options }); return { exitCode: 0, stdout: "", stderr: "" }; } };
-	const known = createTunnelsController({ script: "/bin/tunnel", remoteHost: "dev-example", remoteUser: "brian_theoai_ai", mailbox: "m", env: {} });
+	const known = createTunnelsController({ script: "/bin/tunnel", remoteHost: "dev-example", remoteUser: "brian_theoai_ai", mailbox: "m", env: {}, now: () => 0 });
 	expect(await known.list(runner)).toEqual([]);
 	await known.close(runner, 3000);
 	expect(runs.map((run) => run.argv)).toEqual([["/bin/tunnel", "ls"], ["/bin/tunnel", "stop", "3000"]]);
@@ -36,6 +36,6 @@ test("list, open and close run the script bare, its two variables in the run's e
 	await known.reconcile(runner);
 	expect(runs[0]!.argv[0]).toBe("ssh");
 	expect(runs[0]!.options?.env).toBeUndefined();
-	const unknown = createTunnelsController({ script: "/bin/tunnel", remoteHost: "dev-example", mailbox: "m", env: {} });
+	const unknown = createTunnelsController({ script: "/bin/tunnel", remoteHost: "dev-example", mailbox: "m", env: {}, now: () => 0 });
 	await expect(unknown.list(runner)).rejects.toThrow("WORK_USER must be known for the tunnel script");
 });

@@ -36,6 +36,7 @@ const controller = createTunnelsController({
 	remoteHost,
 	remoteUser: process.env.TEND_TUNNELS_REMOTE_USER ?? process.env.WORK_USER ?? sshUserOf(sshConfig(), remoteHost),
 	mailbox: DEFAULT_MAILBOX,
+	now: Date.now,
 });
 
 const portInput = {

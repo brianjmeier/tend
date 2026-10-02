@@ -24,6 +24,8 @@ export type TunnelsDraw = {
 export type TunnelsControllerOptions = TunnelScriptOptions & {
 	/** The mailbox path on the devbox, relative to its HOME. */
 	readonly mailbox: string;
+	/** The instant, in epoch milliseconds; the station root binds the wall clock. */
+	readonly now: () => number;
 };
 
 /** After a failed poll the devbox is left alone this long: the IAP handshake
@@ -41,8 +43,10 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 	let outcomes: TunnelOutcome[] = [];
 	let remote: TunnelsDraw["remote"] = POLLING;
 
+	const stamp = (): string => new Date(options.now()).toISOString();
+
 	const record = (outcome: Omit<TunnelOutcome, "at">): void => {
-		outcomes = [{ ...outcome, at: new Date().toISOString() }, ...outcomes].slice(0, OUTCOME_HISTORY);
+		outcomes = [{ ...outcome, at: stamp() }, ...outcomes].slice(0, OUTCOME_HISTORY);
 	};
 
 	const isLeavingDevboxAlone = (at: Date): boolean => remote.kind === "unreachable" && at < new Date(remote.retryAt);
@@ -63,7 +67,7 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 
 	/** Serve every request the devbox mailed since the last poll. */
 	const serveMailbox = async (runner: ManagedCommandRunner): Promise<void> => {
-		const current = new Date();
+		const current = new Date(options.now());
 		if (isLeavingDevboxAlone(current)) return;
 		let mailed: MailboxLine[];
 		try {
@@ -77,7 +81,7 @@ export const createTunnelsController = (options: TunnelsControllerOptions) => {
 	};
 
 	const draw = async (runner: ManagedCommandRunner): Promise<TunnelsDraw> => {
-		const base = { outcomes, remote, checkedAt: new Date().toISOString() };
+		const base = { outcomes, remote, checkedAt: stamp() };
 		try {
 			return { ...base, tunnels: await script.list(runner) };
 		} catch (failure) {
