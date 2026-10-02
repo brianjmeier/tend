@@ -12,32 +12,35 @@ const ROW = "grid min-h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px
 
 const isAllowedNow = (asked: Asked, action: DrawnReachAction): boolean => asked[action.operation] ?? action.isAllowed;
 
-const onCountOf = (asked: Asked, group: DrawnReachGroup): number => group.actions.filter((action) => action.held === "" && isAllowedNow(asked, action)).length;
+/** A group switch stands where its switchable actions stand: on when all are, off when none is, mixed between. */
+const groupSwitchOf = (asked: Asked, group: DrawnReachGroup): boolean | "mixed" => {
+	const switched = group.actions.filter((action) => action.held === "").map((action) => isAllowedNow(asked, action));
+	if (switched.length > 0 && switched.every(Boolean)) return true;
+	return switched.some(Boolean) ? "mixed" : false;
+};
 
 /** The state word or the switch at a row's end: a held action says who holds it, a switchable one flips. */
-function SwitchCell({ held, on, title, onFlip }: { readonly held: string; readonly on: boolean; readonly title: string; readonly onFlip: (on: boolean) => void }) {
+function SwitchCell({ held, on, title, onFlip }: { readonly held: string; readonly on: boolean | "mixed"; readonly title: string; readonly onFlip: (on: boolean) => void }) {
 	if (held !== "") return <span data-held="" className="text-note text-muted">{held}</span>;
 	return <Switch label="" on={on} title={title} onFlip={onFlip} />;
 }
 
 function ReachGroup({ group, asked, flip }: { readonly group: DrawnReachGroup; readonly asked: Asked; readonly flip: (operations: readonly string[], isAllowed: boolean) => void }) {
 	const [isOpen, setIsOpen] = useState(false);
-	const on = onCountOf(asked, group);
-	const total = group.operations.length;
-	const isSome = on > 0 && on < total;
+	const on = group.actions.filter((action) => isAllowedNow(asked, action)).length;
 	const isOneStation = new Set(group.actions.map((action) => action.station)).size === 1;
 	return (
 		<div data-reach-group={group.id} className="border-t border-line py-1">
 			<div className={ROW}>
 				<div className="min-w-0 py-1">
 					<div className="text-row-title font-medium text-ink">{group.title}</div>
-					<div className="text-note text-muted">{isSome ? `${group.headline} · ${on} of ${total} on` : group.headline}</div>
+					<div className="text-note text-muted">{group.headline}</div>
 				</div>
-				<SwitchCell held={group.held} on={total > 0 && on === total} title={group.title} onFlip={(isAllowed) => flip(group.operations, isAllowed)} />
+				<SwitchCell held={group.held} on={groupSwitchOf(asked, group)} title={group.title} onFlip={(isAllowed) => flip(group.operations, isAllowed)} />
 			</div>
 			<div className="px-1">
 				<Press kind="ghost" size="sm" icon={isOpen ? "chevron_d" : "chevron_r"} onClick={() => setIsOpen(!isOpen)}>
-					{group.actions.length === 1 ? "1 action" : `${group.actions.length} actions`}
+					{`${on} of ${group.actions.length} on`}
 				</Press>
 			</div>
 			{isOpen ? group.actions.map((action) => (

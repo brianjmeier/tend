@@ -274,6 +274,16 @@ describe("the kit's switch", () => {
     expect(still.getAttribute("aria-disabled")).toBe("true")
   })
 
+  test("over things only some of which are on, it reads mixed — neither on nor off — and its flip turns them all on", () => {
+    const flips: boolean[] = []
+    const view = render(<Switch label="" title="Act in other stations" on="mixed" onFlip={(on) => flips.push(on)} />)
+    const control = view.getByRole("switch", { name: "Act in other stations" })
+    expect(control.getAttribute("aria-checked")).toBe("mixed")
+    expect(control.hasAttribute("data-mixed")).toBe(true)
+    control.click()
+    expect(flips).toEqual([true])
+  })
+
   test("keeps its last state and puts its busy leaf inside the fixed-width track", () => {
     const view = render(<Switch label="Fixing" on busy onFlip={() => {}} />)
     const control = view.getByRole("switch", { name: "Fixing" })

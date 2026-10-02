@@ -97,7 +97,7 @@ describe("what the assistant may do", () => {
     expect(reach.groups.map((group) => [group.title, group.held, group.on, group.operations, group.actions.map((action) => [action.title, action.isAllowed, action.held])])).toEqual([
       ["Act in other stations", "", 0, ["actions.prs.mute"], [["mute", false, ""], ["replyToWorker", false, "Granted by workers"]]],
       ["Reach outside Tend or delete", "", 0, ["actions.prs.close"], [["Close pull request", false, ""]]],
-      ["Change a station's code", "Always", 0, [], [["replaceStation", true, "Always"]]],
+      ["Change a station's code", "Always", 1, [], [["replaceStation", true, "Always"]]],
     ])
     expect(JSON.stringify(reach)).not.toContain("workerId")
   })

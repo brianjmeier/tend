@@ -1009,29 +1009,33 @@ describe("one planned Day surface", () => {
     await waitFor(() => expect(dispatched).toContainEqual({ action: "tookAction", input: { id: "dp-9" } }))
   })
 
-  test("DAY-08: What the assistant may do opens with what it can do in plain words, then groups switched as one, each action behind its group's fold; a held one says who holds it", async () => {
+  test("DAY-08: What the assistant may do opens with what it can do in plain words, then groups switched as one, each action behind its group's fold saying once how many of its list are on; a partly-on group's switch reads mixed; a held one says who holds it", async () => {
     const reach: DrawnReach = { canDo: ["Read your day, your Goals, Backlog and every worker's conversation"], groups: [
       { id: "stations", title: "Act in other stations", headline: "Press other stations' actions inside Tend without asking", held: "", on: 1, operations: ["actions.prs.mute", "actions.prs.refresh"], actions: [
         { operation: "actions.prs.mute", title: "Mute a pull request", station: "Pull Requests", isAllowed: false, held: "" },
         { operation: "actions.prs.refresh", title: "Refresh pull requests", station: "Pull Requests", isAllowed: true, held: "" },
         { operation: "actions.workers.replyToWorker", title: "Reply to a Worker", station: "Workers", isAllowed: false, held: "Granted by Workers" },
       ] },
-      { id: "code", title: "Change a station's code", headline: "It lands only when you allow it", held: "Always", on: 0, operations: [], actions: [{ operation: "actions.workers.replaceStation", title: "Stage a station change", station: "Workers", isAllowed: true, held: "Always" }] },
+      { id: "code", title: "Change a station's code", headline: "It lands only when you allow it", held: "Always", on: 1, operations: [], actions: [{ operation: "actions.workers.replaceStation", title: "Stage a station change", station: "Workers", isAllowed: true, held: "Always" }] },
     ] }
     const staged = settingsStage()
     const { view, dispatched, openThroughMenu } = mount({ ...draw, assistant: { isWired: true, proposals: [], reach } }, "", staged)
     openThroughMenu("settings", staged)
     const picker = q(view, "[data-assistant-reach]")
     expect(picker.querySelector("[data-can-do]")?.textContent).toBe("Read your day, your Goals, Backlog and every worker's conversation")
-    expect(picker.textContent).toContain("1 of 2 on")
+    const stations = q(view, '[data-reach-group="stations"]')
+    expect(within(stations).getByRole("button", { name: "1 of 3 on" })).toBeTruthy()
+    expect(stations.textContent?.match(/\d+ of \d+|\d+ actions?/g)).toEqual(["1 of 3"])
+    expect(within(stations).getByRole("switch", { name: "Act in other stations" }).getAttribute("aria-checked")).toBe("mixed")
     expect(picker.textContent).not.toMatch(/workerId|sessionId|Granted per/)
     expect(picker.querySelectorAll("[data-reach-action]")).toHaveLength(0)
     expect(within(q(view, '[data-reach-group="code"]')).queryByRole("switch")).toBeNull()
     expect(q(view, '[data-reach-group="code"] [data-held]').textContent).toBe("Always")
     fireEvent.click(within(picker).getByRole("switch", { name: "Act in other stations" }))
     await waitFor(() => expect(dispatched).toContainEqual({ action: "allowAssistant", input: { operations: ["actions.prs.mute", "actions.prs.refresh"], isAllowed: true } }))
-    fireEvent.click(within(q(view, '[data-reach-group="stations"]')).getByRole("button", { name: "3 actions" }))
-    expect(picker.querySelectorAll("[data-reach-action]")).toHaveLength(3)
+    fireEvent.click(within(stations).getByRole("button", { name: "1 of 3 on" }))
+    expect(stations.querySelectorAll("[data-reach-action]")).toHaveLength(3)
+    expect(stations.querySelectorAll('[data-reach-action] [role="switch"][aria-checked="true"]')).toHaveLength(1)
     expect(q(view, '[data-reach-action="actions.workers.replyToWorker"] [data-held]').textContent).toBe("Granted by Workers")
     fireEvent.click(within(picker).getByRole("switch", { name: "Pull Requests · Mute a pull request" }))
     await waitFor(() => expect(dispatched).toContainEqual({ action: "allowAssistant", input: { operations: ["actions.prs.mute"], isAllowed: true } }))

@@ -80,7 +80,7 @@ export const CAN_DO: readonly string[] = [
 
 /** One action in a group's full list: its switch, or — with `held` — the short word standing where the switch would, because it is not Brian's to switch here. */
 export type DrawnReachAction = { readonly operation: string; readonly title: string; readonly station: string; readonly isAllowed: boolean; readonly held: string }
-/** A group switched as one (DAY-08): what it lets the assistant do, how many of its switchable actions are on, the operations its switch flips, and every action in it. A group none of whose actions Brian may switch wears `held` in the switch's place. */
+/** A group switched as one (DAY-08): what it lets the assistant do, how many of the actions in its list are on — the one count it says — the operations its switch flips, and every action in it. A group none of whose actions Brian may switch wears `held` in the switch's place. */
 export type DrawnReachGroup = { readonly id: string; readonly title: string; readonly headline: string; readonly held: string; readonly on: number; readonly operations: readonly string[]; readonly actions: readonly DrawnReachAction[] }
 export type DrawnReach = { readonly canDo: readonly string[]; readonly groups: readonly DrawnReachGroup[] }
 
@@ -131,7 +131,7 @@ export const drawnReachOf = (listings: readonly StationActionListing[], allowed:
       return {
         id: group.id, title: group.title, headline: group.headline,
         held: switchable.length === 0 ? actions[0]!.held : "",
-        on: switchable.filter((action) => action.isAllowed).length,
+        on: actions.filter((action) => action.isAllowed).length,
         operations: switchable.map((action) => action.operation),
         actions,
       }

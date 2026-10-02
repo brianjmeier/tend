@@ -827,7 +827,9 @@ export function LinkButton({ children, className, ...rest }: ButtonHTMLAttribute
  *  where it stands, dimmed and inert. While `busy`, the XS leaf (a 14px
  *  box inside the 16px track — TDA-29) is in the wind where the knob was
  *  and the switch keeps showing the state last confirmed until the redraw
- *  flips it. */
+ *  flips it. A switch over several things only some of which are on stands
+ *  `"mixed"`: the knob between the ends on a half-lit track, read out as
+ *  mixed, and its flip turns them all on. */
 export function Switch({
   label,
   labelClassName = "type-mono-fact text-muted",
@@ -841,11 +843,12 @@ export function Switch({
    *  the whole class list (a settings label in ui sans, TDA-19). The spoken
    *  name, the flip and the busy leaf are untouched by it. */
   readonly labelClassName?: string
-  readonly on: boolean
+  readonly on: boolean | "mixed"
   readonly busy?: boolean
   readonly onFlip?: (on: boolean) => void
   readonly title?: string
 }) {
+  const isMixed = on === "mixed"
   const inert = onFlip === undefined || busy === true
   const track = useRef<HTMLElement | null>(null)
   return (
@@ -859,22 +862,23 @@ export function Switch({
       <span aria-hidden="true" className={labelClassName}>{label}</span>
       <BaseSwitch.Root
         ref={track}
-        checked={on}
+        checked={on === true}
         disabled={inert}
+        {...(isMixed ? { "aria-checked": "mixed" as const, "data-mixed": "" } : {})}
         onCheckedChange={(next) => onFlip === undefined ? undefined : onFlip(next)}
         aria-label={title === undefined ? label : title}
         aria-busy={busy === true}
-        className="relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none transition-colors data-checked:bg-accent bg-line"
+        className={`relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none transition-colors data-checked:bg-accent ${isMixed ? "bg-accent-wash" : "bg-line"}`}
       >
         {busy === true ? (
-          <span aria-hidden="true" className={`absolute inset-0 grid place-items-center ${on ? "text-paper" : "text-muted"}`}>
+          <span aria-hidden="true" className={`absolute inset-0 grid place-items-center ${on === false ? "text-muted" : "text-paper"}`}>
             <Loader size="xs" quiet />
           </span>
         ) : (
           /* Both switch compositions share the same thumb role. */
           <BaseSwitch.Thumb
             aria-hidden="true"
-            className="absolute left-0.5 top-0.5 size-3 rounded-full shadow-thumb bg-control-thumb transition-transform motion-reduce:transition-none translate-x-0 data-checked:translate-x-3.5"
+            className={`absolute left-0.5 top-0.5 size-3 rounded-full shadow-thumb bg-control-thumb transition-transform motion-reduce:transition-none data-checked:translate-x-3.5 ${isMixed ? "translate-x-[7px]" : "translate-x-0"}`}
           />
         )}
       </BaseSwitch.Root>
