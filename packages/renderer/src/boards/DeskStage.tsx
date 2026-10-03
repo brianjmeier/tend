@@ -10,7 +10,7 @@ import {
 
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { DESKTOP_HAND } from "./BoardHands"
-import { startBoard } from "./board-commands"
+import { nextBoardName, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
 import { Toast, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
@@ -120,7 +120,7 @@ export const boardsFor = (
       if (firstBoardFor === undefined || started.current || firstBoardsInFlight.has(firstBoardFor)) return
       started.current = true
       firstBoardsInFlight.add(firstBoardFor)
-      startBoard(client, firstBoardFor, mint)
+      startBoard(client, firstBoardFor, mint, nextBoardName([]))
         .done.catch((error: unknown) => {
           setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "The board could not be started.")
         })

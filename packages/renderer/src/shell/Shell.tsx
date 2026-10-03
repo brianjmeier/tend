@@ -28,7 +28,7 @@ import {
   setStationOrder,
   subscribeBoardPreferences,
 } from "../boards/board-preferences"
-import { startBoard } from "../boards/board-commands"
+import { nextBoardName, startBoard } from "../boards/board-commands"
 import { useViewFailures } from "../stations/view-failures"
 import type {
   TendBoardStation,
@@ -818,7 +818,7 @@ export function Shell({
     openBoardWorkspace(sessionId)
     if (Object.keys(found.session.conversation.boards ?? {}).length > 0 || startingBoardFor === sessionId) return
     setStartingBoardFor(sessionId)
-    startBoard(client, sessionId, mint).done.then(
+    startBoard(client, sessionId, mint, nextBoardName([])).done.then(
       () => setStartingBoardFor((standing) => (standing === sessionId ? undefined : standing)),
       (error: unknown) => {
         setStartingBoardFor((standing) => (standing === sessionId ? undefined : standing))

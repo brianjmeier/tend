@@ -16,7 +16,7 @@ export const startBoard = (
   client: TendClientPort,
   address: BoardAddress | string,
   mint: () => string,
-  name = "Board 1",
+  name: string,
 ): { id: string; done: Promise<void> } => {
   const id = newBoardId(mint)
   return {
@@ -27,9 +27,8 @@ export const startBoard = (
 
 export const selectorOf = (
   address: BoardAddress | string,
-): { session: string } | { station: string } =>
-  typeof address === "string"
-    ? { session: address }
-    : "session" in address
-      ? { session: address.session }
-      : { station: address.station }
+): { session: string } | { station: string } => {
+  if (typeof address === "string") return { session: address }
+  if ("session" in address) return { session: address.session }
+  return { station: address.station }
+}
