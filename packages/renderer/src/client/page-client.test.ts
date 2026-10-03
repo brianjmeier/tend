@@ -720,7 +720,7 @@ test("transcript reads negotiate the object codec and retain typed stale-cursor 
   const { encodeStreamObject, STREAM_OBJECT_CONTENT_TYPE } = await import("../../../protocol/src/stream-objects")
   const value = { epoch: 1, revision: 2, items: [{ role: "user", content: "bounded content ".repeat(8000) }] }
   let body = ""
-  for await (const chunk of encodeStreamObject(value)) body += new TextDecoder().decode(chunk)
+  for await (const chunk of encodeStreamObject(value, { transferId: () => "renderer-transfer" })) body += new TextDecoder().decode(chunk)
   const transport = fakeFetch(call => {
     if (call.path === "/v1/rpc/sessions.transcript") {
       expect(call.headers.accept).toBe(`application/json, ${STREAM_OBJECT_CONTENT_TYPE}`)

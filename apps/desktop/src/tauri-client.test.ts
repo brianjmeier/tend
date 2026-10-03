@@ -834,7 +834,7 @@ describe("the native conversation bridge", () => {
     const stream = world.streams[0]!
     stream.emit({ ...helloLine(), epoch: 1 })
     const state = { messages: [{ role: "assistant", content: [{ type: "text", text: "x".repeat(192 * 1024) }] }] }
-    const bytes = await encodeFiniteObject({ ...envelope("s-1", 1), type: "snapshot", state })
+    const bytes = await encodeFiniteObject({ ...envelope("s-1", 1), type: "snapshot", state }, { transferId: () => "native-transfer" })
     for (let offset = 0; offset < bytes.length; offset += 64 * 1024) {
       stream.channel.onmessage(transportBytes(bytes.subarray(offset, offset + 64 * 1024)))
     }
