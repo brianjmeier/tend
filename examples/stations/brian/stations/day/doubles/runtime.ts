@@ -268,7 +268,7 @@ export const createDoubles = (ports: DoublesPorts) => {
   }
   /* The gate (Brian, 2026-09-30): every grant Day mints a double carries review "issuer", so each call it makes under one is judged here before it runs. */
   const reviewPortsOf = (tend: Tend<DayDraw>): ReviewPorts => ({
-    tend, doors, budgetMs: ports.reviewBudgetMs, now, queue: reviewQueue,
+    tend, doors, budgetMs: ports.reviewBudgetMs, now, sleep: ports.sleep, queue: reviewQueue,
     readBook: () => readDoubleClaimBook(root),
     saveReview: (each) => saveDoubleReview(root, each).then(() => undefined),
     saveReviewer: (reviewer) => saveReviewer(root, reviewer).then(() => undefined),

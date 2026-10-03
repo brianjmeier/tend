@@ -1,3 +1,4 @@
+import { testClock } from "../../../../../packages/protocol/src/test-clock"
 import { stationIoFixture } from "../../testing/station-io";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -52,13 +53,19 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
   const openedAt = utc("2026-09-21T12:00:00Z")
   await createDayStore(path).save(options.isNight === true ? turnNightOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt, "07:00", () => "night-one") : turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
   const clock = { at: utc("2026-09-21T12:02:00Z") }
+  const timers = testClock({ now: clock.at })
+  const waiting = Promise.withResolvers<void>()
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Decoder", work: "needs", ownNeeds: true,
     word: "waiting", hand: QUESTION, at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const sleeps: number[] = []
   const station = createDayStation(profile, { ...SETTINGS, statePath: path }, { environment,
     now: () => clock.at, names: { read: async () => NO_ITEMS },
-    sleep: (ms) => { sleeps.push(ms); return { result: ms === 0 ? Promise.resolve() : new Promise<void>(() => {}), teardown: () => {} } },
+    sleep: (ms) => {
+      sleeps.push(ms)
+      const controller = new AbortController()
+      return { result: ms === 0 ? Promise.resolve() : timers.wait(ms, controller.signal), teardown: () => controller.abort() }
+    },
     workerFeed: async () => ({ status: "fresh", at: clock.at, workers: [worker] }),
     sweep: { run: async () => ({ sessionId: "report-one", recap: "", changes: [] }) },
     ...(options.budgetMs === undefined ? {} : { reviewBudgetMs: options.budgetMs }),
@@ -96,9 +103,11 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
       messages: async () => ({ messages: [], nextRevision: 0 }),
       revive: async () => {},
       archive: async (id: string) => { gone.add(id) },
-      await: (checker === null
-        ? () => new Promise(() => {})
-        : (input: { session: { until: string } }) => (input.session.until === "alive" ? new Promise((resolve) => setTimeout(() => resolve({ kind: "timeout" }), 1)) : Promise.resolve({ kind: "session", state: "resting" }))) as () => Promise<unknown>,
+      await: (input: { session: { until: string } }) => {
+        if (checker !== null && input.session.until !== "alive") return Promise.resolve({ kind: "session", state: "resting" })
+        waiting.resolve()
+        return new Promise(() => {})
+      },
       transcript: async ({ id }: { id: string }) => ({ status: statuses.get(id), items: transcripts.get(id) ?? [] }),
     },
     grants: {
@@ -119,11 +128,18 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
   }
   await station.loop!.run(tend, { ...props(), sessions: [] })
   const claim = (await readDoubleClaimBook(dayDoubleRoot(environment, profile.state.namespace("day")))).claims[0]!
-  const review = (call: { operation: string; resource?: string; input: Record<string, unknown>; sessionId?: string }, grant: { epoch: string; resources: string[]; operations: string[] } = minted.find((each) => each.sessionId === "double-one")!) =>
-    station.grantReview!.review(tend, {
+  const review = async (call: { operation: string; resource?: string; input: Record<string, unknown>; sessionId?: string }, grant: { epoch: string; resources: string[]; operations: string[] } = minted.find((each) => each.sessionId === "double-one")!) => {
+    const result = station.grantReview!.review(tend, {
       grant: { id: "grant-1", epoch: grant.epoch, resources: grant.resources, operations: grant.operations },
       call: { sessionId: call.sessionId ?? "double-one", operation: call.operation, resource: call.resource ?? "worker-one", input: call.input },
     } satisfies GrantReviewRequest, { ...props(), caller: { kind: "user" } } as never)
+    if (options.budgetMs !== undefined) {
+      await waiting.promise
+      await timers.advance(options.budgetMs)
+    }
+    return result
+  }
+
   /** What the daemon journals once a reviewed call is admitted (or refused), as its verdict said. */
   const journal = (call: { id: string; operation: string; input: unknown; outcome: GrantCallSummary["outcome"]; reason?: string }) => {
     calls.push({ id: call.id, grantId: "grant-1", epoch: claim.epoch, sessionId: "double-one", operation: call.operation, resource: "worker-one",

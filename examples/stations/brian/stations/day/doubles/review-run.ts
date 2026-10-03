@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto"
 
-import type { ConversationTranscriptAnswer, GrantReviewRequest, GrantReviewVerdict, SessionSummary, Tend } from "tend"
+import type { ConversationTranscriptAnswer, GrantReviewRequest, GrantReviewVerdict, SessionSummary, Tend, ManagedWork } from "tend"
 
 import { isAssistantSession } from "../assistant"
 import type { DayDraw } from "../station"
@@ -37,6 +37,7 @@ export type ReviewPorts = {
   readonly budgetMs: number
   readonly queue: ReviewQueue
   now(): number
+  sleep(ms: number): ManagedWork<void>
   readBook(): Promise<DoubleClaimBook>
   saveReview(review: DoubleReview): Promise<void>
   saveReviewer(reviewer: Reviewer): Promise<void>
@@ -109,12 +110,10 @@ const runChecker = async (ports: ReviewPorts, job: Job, sessions: readonly Sessi
 const withinBudget = async (ports: ReviewPorts, job: Job, sessions: readonly SessionSummary[]): Promise<Checked> => {
   const spawned: { id?: string } = {}
   let isLate = false
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<Checked>((resolve) => {
-    timer = setTimeout(() => {
-      isLate = true
-      resolve({ verdict: TIMED_OUT, ...(spawned.id === undefined ? {} : { checkerId: spawned.id }) })
-    }, ports.budgetMs)
+  const budget = ports.sleep(ports.budgetMs)
+  const late = budget.result.then((): Checked => {
+    isLate = true
+    return { verdict: TIMED_OUT, ...(spawned.id === undefined ? {} : { checkerId: spawned.id }) }
   })
   const checked = ports.queue(job.owner, () => (isLate ? Promise.reject(new Error("Its turn came after the budget.")) : runChecker(ports, job, sessions, spawned, () => isLate))).catch((error: unknown): Checked => ({
     verdict: { verdict: "refuse", reason: `The review could not finish, so the call was not made: ${messageOf(error).slice(0, 300)}` },
@@ -123,7 +122,7 @@ const withinBudget = async (ports: ReviewPorts, job: Job, sessions: readonly Ses
   try {
     return await Promise.race([checked, late])
   } finally {
-    clearTimeout(timer)
+    await budget.teardown()
   }
 }
 
