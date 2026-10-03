@@ -63,7 +63,8 @@ export const withPathFront = (program: AgentProgram, directoryOf: (environment: 
 	...program,
 	command: (input) => {
 		const launch = program.command(input);
-		const front = directoryOf(input.environment ?? process.env);
+		if (input.environment === undefined) throw new Error("The Supabase shim needs the program's supplied launch environment.");
+		const front = directoryOf(input.environment);
 		const base = launch.env?.PATH ?? input.environment?.PATH;
 		return { ...launch, env: { ...launch.env, TEND_PATH_FRONT: front, ...(base === undefined ? {} : { PATH: `${front}:${base}` }) } };
 	},
