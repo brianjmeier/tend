@@ -15,7 +15,7 @@ import { stationIoFixture } from "../../testing/station-io";
 
 import { testClock } from "../../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { stateRoot } from "./lib/private-state"
@@ -35,6 +35,8 @@ import { workersSettingsOf } from "./settings"
 import { dayWorkerFeedRoot, readDayWorkerFeed } from "./lib/day-worker-feed"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
 import { publicModelChoices } from "../../../../../apps/daemon/src/conversations/program-palette"
+import { configureClone, databaseWritesOf } from "./lib/database-writes"
+import { monorepo } from "./lib/database-adapters/monorepo"
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip
 
@@ -62,10 +64,12 @@ const work = (): WorkflowProfile => createWorkersProfile(EXAMPLE_WORKFLOW_SETTIN
  *  and the roster it reads — seeded the way delegation would have left it. */
 const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.internal", sessionMachine = "brian@dev.internal") => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
-  const station = createWorkersStation(profile, io())
+  const stationIo = io()
+  const station = createWorkersStation(profile, stationIo)
   const kit = conversationTestKit()
   const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const draws: WorkerRegion[] = []
+  const cards = new Map<string, WorkerCard>()
   /* The daemon's mail — every body sent, in order. */
   const mail: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }[] = []
   const transcriptReads: unknown[] = []
@@ -74,6 +78,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     await kit.sessions.send(input)
   }
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: { ...kit.sessions, send,
+    draw: async (id: string, card: WorkerCard) => { cards.set(id, card) },
     transcript: async (input: unknown) => { transcriptReads.push(input); return { items: [] } },
   } } as unknown as Tend<WorkerRegion, WorkerCard>
   const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
@@ -103,7 +108,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     return Promise.resolve().then(() => action.run(tend, input as never, ctx))
   }
   const file = (sessionId: string, root: string, path = "a.ts") => ({ sessionId, machine: sessionMachine, root, path })
-  return { station, kit, draws, mail, transcriptReads, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
+  return { station, stationIo, kit, draws, cards, mail, transcriptReads, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
 }
 
 test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a station's agent", async () => {
@@ -356,6 +361,67 @@ test("the Pantry switch carries the database verbs, published to every station's
   expect(on.actions?.releaseDatabase).toMatchObject({ access: "all" })
   expect(Object.keys(on.machine.agent?.skills ?? {})).toContain("worker-databases")
   expect(createWorkersStation(work(), io()).actions).not.toHaveProperty("database")
+})
+
+test("an unreadable PRs roster on a fresh Workers activation preserves its active lease and env until authority recovers", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const f = await fixture(profile)
+  const clone = temp("tend-prs-database-")
+  const root = defaultRosterRoot(environment, profile.state.namespace("prs"))
+  const prs = createWorkerRoster({ root, catalog: profile.repositories.catalog })
+  await prs.mutate(() => ({ entries: [{
+    slot: "review", sessionId: "reviewer", role: "background", origin: { kind: "user" }, supervisor: null, root: "review", goal: "Review it",
+    workspace: { mode: "isolated", cwd: clone, repository: "monorepo", branch: "main" }, createdAt: new Date(START).toISOString(),
+  }], result: undefined }))
+  writeFileSync(join(clone, ".env"), "OTHER=1\n")
+  const writes = databaseWritesOf(profile, environment)
+  await configureClone(writes, "reviewer", clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, f.stationIo.clock.now, f.stationIo.newId)
+  const leased = readFileSync(join(clone, ".env"), "utf8")
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  chmodSync(join(root, "roster.json"), 0o000)
+  try {
+    await expect(createWorkerRoster({ root, catalog: profile.repositories.catalog }).entries()).rejects.toThrow("EACCES")
+    await tidyPass(f, requests, createWorkersStation(profile, io()))
+    expect(await writes.of(clone)).toMatchObject({ lease: "a", isLeased: true })
+    expect(readFileSync(join(clone, ".env"), "utf8")).toBe(leased)
+    expect(requests.props("pantry").requests).toEqual([])
+  } finally {
+    chmodSync(join(root, "roster.json"), 0o600)
+  }
+  await tidyPass(f, requests, createWorkersStation(profile, io()))
+  expect(await writes.of(clone)).toMatchObject({ lease: "a", isLeased: true })
+  expect(requests.props("pantry").requests).toContainEqual(expect.objectContaining({ kind: "renew", input: { holders: [f.isolated.id, f.shared.id, "reviewer"] } }))
+  await prs.patch("review", (entry) => ({ ...entry, archived: true }))
+  await tidyPass(f, requests, createWorkersStation(profile, io()))
+  expect(requests.props("pantry").requests).toContainEqual(expect.objectContaining({ kind: "release", input: { holder: "reviewer" } }))
+  expect(readFileSync(join(clone, ".env"), "utf8")).toBe("OTHER=1\n")
+  expect(await writes.of(clone)).toBeUndefined()
+})
+
+test("Workers' own card wears the persisted restore warning after reactivation and clears it on recovery", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const f = await fixture(profile)
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  const writes = databaseWritesOf(profile, environment)
+  writeFileSync(join(f.clone, ".env"), "OTHER=1\n")
+  await configureClone(writes, f.isolated.id, f.clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, f.stationIo.clock.now, f.stationIo.newId)
+  chmodSync(join(f.clone, ".env"), 0o400)
+  f.tend.requests = requests.handle("workers")
+  await f.invoke("releaseDatabase", {}, { kind: "agent", sessionId: f.isolated.id })
+  await tidyPass(f, requests)
+  await tidyPass(f, requests)
+  const failed = (await writes.list())[0]!
+  expect(failed).toMatchObject({ failures: 3, isLeased: false })
+  const warning = `needs you: its clone's .env would not go back after Pantry (${failed.failure})`
+  expect(f.cards.get(f.isolated.id)).toEqual({ title: "frontline worker", tone: "active", chips: ["tend", "main", warning] })
+  await tidyPass(f, requests, createWorkersStation(profile, io()))
+  expect(f.cards.get(f.isolated.id)?.chips).toContain(warning)
+  chmodSync(join(f.clone, ".env"), 0o600)
+  await tidyPass(f, requests, createWorkersStation(profile, io()))
+  expect(await writes.list()).toEqual([])
+  expect(f.cards.get(f.isolated.id)).toEqual({ title: "frontline worker", tone: "active", chips: ["tend", "main"] })
 })
 
 test("a fresh install's Workers draws: with the shipped settings (no login, no repository) its region omits both rather than carrying undefined, so the daemon paints it (LD-09)", async () => {
@@ -628,7 +694,7 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Build ticket THE-1: the thing.\nThe plan is the last spec comment.", refs: [ref], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" } }, id: "start-the-1-a" })
   await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Nowhere", refs: [], workspace: { mode: "isolated", repository: "nowhere", branch: "brian/the-2" } }, id: "start-the-2-a" })
   /* The launch itself is managed work the loop hands off; here it is never run, so no clone is made. */
-  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.kit.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
   await f.station.loop!.run(tend, ctx())
   const asked = (id: string) => requests.props("backlog").asked.find((request) => request.id === id)!
@@ -671,7 +737,7 @@ test("a delegate request Workers admitted but never answered — the process dro
   const f = await fixture()
   const requests = requestTestKit({ stations: ["day", "workers"] })
   await requests.handle("day").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Work the block: Wire the cut.", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } }, id: "start-b-wire-a" })
-  const tendWith = (verbs: ReturnType<RequestTestKit["handle"]>) => ({ draw: async () => {}, manage: () => Promise.resolve(), sessions: f.kit.sessions, requests: verbs }) as unknown as Tend<WorkerRegion, WorkerCard>
+  const tendWith = (verbs: ReturnType<RequestTestKit["handle"]>) => ({ draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: verbs }) as unknown as Tend<WorkerRegion, WorkerCard>
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
   /* The Worker is admitted, then the daemon is gone before the answer lands: the request still waits. */
   const dropped = { ...requests.handle("workers"), settle: async () => { throw new Error("The daemon is gone.") } }

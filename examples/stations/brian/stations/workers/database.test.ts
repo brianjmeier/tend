@@ -17,10 +17,12 @@ import { join } from "node:path";
 import { requestTestKit, type RequestTestKit } from "tend/testing";
 
 import { createDatabases, refuseDatabaseDrift, type DatabaseHolder } from "./database";
-import { createDatabaseWrites, type DatabaseWritesStore } from "./lib/database-writes";
+import { createDatabaseWrites, putClonesBack, type DatabaseWritesReader, type DatabaseWritesStore } from "./lib/database-writes";
 import { createManagedWorkspaces } from "./lib/managed-workspaces";
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { leaseRequestId } from "./lib/pantry-protocol";
+import { leaseRequestId, type DatabaseConnect } from "./lib/pantry-protocol";
+import { testClock } from "../../../../../packages/protocol/src/test-clock";
+import { writePrivateJson } from "./lib/private-state";
 
 const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 
@@ -39,23 +41,27 @@ const scratch = async (): Promise<string> => {
 };
 
 const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store: DatabaseWritesStore) => DatabaseWritesStore = (store) => store) => {
-	let at = 0;
-	const kit = requestTestKit({ stations: ["workers", "pantry", "backlog"], now: () => new Date(at).toISOString() });
+	const clock = testClock();
+	const kit = requestTestKit({ stations: ["workers", "pantry", "backlog"], now: () => new Date(clock.now()).toISOString() });
 	const clone = cwd ?? await scratch();
 	const state = join(await scratch(), "state");
 	await mkdir(state, { mode: 0o700 });
-	let standing: DatabaseHolder[] = [{ sessionId: "worker-a", station: "workers", cwd: clone, repository: "monorepo" }, ...holders];
+	const rostered: DatabaseHolder[] = [{ sessionId: "worker-a", station: "workers", cwd: clone, repository: "monorepo" }, ...holders];
+	let standing = [...rostered];
 	const reported: string[] = [];
 	const store = createDatabaseWrites({ root: state });
 	/** What Pantry does while the Worker waits: one step per poll. */
 	let pantryStep: (kit: RequestTestKit) => Promise<void> = async () => {};
+	let whileReadingHolders = async () => {};
+	let minted = 0;
 	const databases = createDatabases({
 		pantry: "pantry",
 		workers: "workers",
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
-		liveHolders: async () => standing.map((holder) => holder.sessionId),
-		sleep: async (ms) => { at += ms; await pantryStep(kit); },
-		now: () => at,
+		liveHolders: async () => { const holders = standing.map((holder) => holder.sessionId); await whileReadingHolders(); return holders; },
+		sleep: async (ms) => { await clock.advance(ms); await pantryStep(kit); },
+		now: clock.now,
+		newId: () => String(++minted),
 		waitMs: 60_000,
 		writes: wrap(store),
 		report: (line) => { reported.push(line); },
@@ -69,14 +75,25 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	};
 	const env = () => readFile(join(clone, ".env"), "utf8");
 	/** Pantry's configure for `lease`, answered on the next tick. */
-	const configured = async (lease: string) => {
-		await kit.handle("pantry").open({ id: `configure-${lease}`, to: "workers", kind: "configure", input: { lease, holder: { station: "workers", sessionId: "worker-a" }, connect: CONNECT } });
-		await tick();
-		return kit.standing.find((request) => request.id === `configure-${lease}`)!.outcome;
+	let configures = 0;
+	const configured = async (lease: string, connect: DatabaseConnect = CONNECT) => {
+		const id = `configure-${lease}-${++configures}`;
+		await kit.handle("pantry").open({ id, to: "workers", kind: "configure", input: { lease, holder: { station: "workers", sessionId: "worker-a" }, connect } });
+		await databases.configure(tend.requests, kit.props("workers").requests);
+		return kit.standing.find((request) => request.id === id)!.outcome;
 	};
 	const held = async (holder = "worker-a") => (await store.list()).find((record) => record.holder === holder);
 	const leave = (sessionId: string) => { standing = standing.filter((holder) => holder.sessionId !== sessionId); };
-	return { kit, clone, databases, tend, tick, mail, reported, leased, env, store, configured, leave, held, later: (ms: number) => { at += ms; }, playPantry: (step: typeof pantryStep) => { pantryStep = step; } };
+	const returnHolder = (sessionId: string) => { standing = [...standing, ...rostered.filter((holder) => holder.sessionId === sessionId)]; };
+	const recordFixture = async (token: { kind: "legacy" } | { kind: "stored"; value: unknown }) => {
+		const record = await held();
+		if (record === undefined) throw new Error("Configure the clone before constructing its stored record fixture.");
+		const { configurationToken: _token, ...legacy } = record;
+		const stored = token.kind === "legacy" ? legacy : { ...legacy, configurationToken: token.value };
+		await writePrivateJson(state, "database-writes.json", { version: 1, clones: [stored] });
+		return createDatabaseWrites({ root: state });
+	};
+	return { kit, clone, databases, tend, tick, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; } };
 };
 
 /** Pantry's two moves: ask Workers to configure, then answer the lease with what Workers wrote. */
@@ -144,7 +161,7 @@ describe("asking for a database", () => {
 		for (const session of ["worker-a", "worker-b"]) {
 			await s.tend.requests.open({ id: leaseRequestId("shared", session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/supabase`, mode: "shared", holder: { station: "workers", sessionId: session } } });
 		}
-		expect([...s.databases.chips(s.kit.props("workers").asked)]).toEqual([["worker-a", "waiting for a database"], ["worker-b", "waiting for a database (2nd)"]]);
+		expect([...(await s.databases.chips(s.kit.props("workers").asked))]).toEqual([["worker-a", "waiting for a database"], ["worker-b", "waiting for a database (2nd)"]]);
 	});
 });
 
@@ -181,7 +198,7 @@ describe("giving databases back", () => {
 		expect(s.kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holders: ["worker-a", "reviewer"] }]);
 		const [renew] = s.kit.props("pantry").requests;
 		await s.kit.handle("pantry").settle({ id: renew!.id, result: { renewed: [] } });
-		s.later(10 * 60_000);
+		await s.later(10 * 60_000);
 		await s.tick();
 		expect(s.kit.props("pantry").requests).toHaveLength(1);
 		expect(s.kit.props("workers").asked.filter((request) => request.outcome.state !== "pending")).toEqual([]);
@@ -270,19 +287,19 @@ describe("putting the clone back", () => {
 	test("a clone whose lease Pantry did not renew is put back; one it renewed, or configured after the renew was asked, is not", async () => {
 		const s = await setup();
 		await s.leased();
-		s.later(1);
+		await s.later(1);
 		await s.tick();
 		const renew = () => s.kit.props("pantry").requests.find((request) => request.kind === "renew")!;
 		await s.kit.handle("pantry").settle({ id: renew().id, result: { renewed: ["l-1"] } });
 		await s.tick();
 		expect(await s.env()).toContain("# tend pantry lease l-1");
-		s.later(10 * 60_000);
+		await s.later(10 * 60_000);
 		await s.tick();
 		await s.leased("l-2");
 		await s.kit.handle("pantry").settle({ id: renew().id, result: { renewed: [] } });
 		await s.tick();
 		expect(await s.env()).toContain("# tend pantry lease l-2");
-		s.later(10 * 60_000);
+		await s.later(10 * 60_000);
 		await s.tick();
 		await s.kit.handle("pantry").settle({ id: renew().id, result: { renewed: [] } });
 		await s.tick();
@@ -291,6 +308,34 @@ describe("putting the clone back", () => {
 });
 
 describe("the clone's baseline", () => {
+	test("distinct failed re-leases retain recognition of the database actually on disk and restore the original env", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\nOTHER=1\n");
+		await s.configured("a");
+		const actual = await s.env();
+		await chmod(join(s.clone, ".env"), 0o400);
+		for (const lease of ["b", "c"]) {
+			expect(await s.configured(lease, { ...CONNECT, apiUrl: `http://${lease}`, dbUrl: `postgresql://${lease}`, anonKey: lease, serviceRoleKey: lease })).toMatchObject({ state: "refused", refusal: expect.stringContaining("EACCES") });
+		}
+		expect(await s.env()).toBe(actual);
+		await chmod(join(s.clone, ".env"), 0o600);
+		await s.databases.release(s.tend.requests, "worker-a");
+		expect(await s.env()).toBe("OTHER=1\n\nSUPABASE_URL=http://original\n");
+		expect(await s.held()).toBeUndefined();
+	});
+
+	test("a failed re-lease never adopts a user's edited key as Pantry's", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\n");
+		await s.configured("a");
+		await writeFile(join(s.clone, ".env"), (await s.env()).replace(/^SUPABASE_URL=.*$/m, "SUPABASE_URL=http://mine"));
+		await chmod(join(s.clone, ".env"), 0o400);
+		expect(await s.configured("b", { ...CONNECT, apiUrl: "http://b" })).toMatchObject({ state: "refused" });
+		await chmod(join(s.clone, ".env"), 0o600);
+		await s.databases.release(s.tend.requests, "worker-a");
+		expect(await s.env()).toBe("SUPABASE_URL=http://mine\n");
+	});
+
 	const stopsOnPut = (isStopping: () => boolean) => (store: DatabaseWritesStore): DatabaseWritesStore => ({
 		...store,
 		put: async (record) => {
@@ -328,7 +373,186 @@ describe("the clone's baseline", () => {
 	});
 });
 
+describe("configuration identity", () => {
+	test.each([
+		["missing", { kind: "legacy" }],
+		["null", { kind: "stored", value: null }],
+	] as const)("a %s legacy token decodes as null and only a new configure stamps the original baseline", async (_name, token) => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\n");
+		await s.configured("a");
+		const reader = await s.recordFixture(token);
+		expect(await reader.of(s.clone)).toMatchObject({ lease: "a", configurationToken: null, keys: { SUPABASE_URL: { original: ["SUPABASE_URL=http://original"] } } });
+		await s.configured("a");
+		const configured = (await reader.of(s.clone))!;
+		expect(typeof configured.configurationToken).toBe("string");
+		expect(configured.configurationToken).not.toBe("");
+		expect(configured.configuredAt).toBe(s.clock.now());
+		await s.databases.restore("worker-a");
+		expect(await s.env()).toBe("SUPABASE_URL=http://original\n");
+		expect(await reader.list()).toEqual([]);
+	});
+
+	test.each([
+		["number", 0],
+		["boolean", false],
+		["object", {}],
+		["array", []],
+		["empty string", ""],
+	] as const)("a malformed %s configuration token refuses the record", async (_kind, value) => {
+		const s = await setup();
+		await s.configured("a");
+		const reader = await s.recordFixture({ kind: "stored", value });
+		await expect(reader.list()).rejects.toThrow("Workers' record of Pantry's writes is not readable.");
+	});
+
+	test("dropping a record never repeats its configuration token at the same clock and lease", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\n");
+		await s.configured("a");
+		const first = (await s.held())!;
+		await s.databases.restore("worker-a");
+		await s.configured("a");
+		const second = (await s.held())!;
+		expect(second.configuredAt).toBe(first.configuredAt);
+		expect(second.configurationToken).not.toBe(first.configurationToken);
+		await s.databases.restore("worker-a");
+		expect(await s.env()).toBe("SUPABASE_URL=http://original\n");
+	});
+});
+
 describe("every loop pass", () => {
+	test("a same-lease reconfiguration at the same instant survives a sweep's stale holder absence", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\n");
+		expect(await s.configured("a")).toMatchObject({ state: "settled" });
+		const configuredAt = s.clock.now();
+		s.leave("worker-a");
+		const reading = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		s.whileReadingHolders(async () => { reading.resolve(); await resume.promise; });
+		const sweep = s.tick();
+		await reading.promise;
+		s.returnHolder("worker-a");
+		try {
+			expect(await s.configured("a")).toMatchObject({ state: "settled" });
+			expect(await s.held()).toMatchObject({ holder: "worker-a", lease: "a", isLeased: true, configuredAt });
+			expect(s.clock.now()).toBe(configuredAt);
+		} finally {
+			s.whileReadingHolders(async () => {});
+			resume.resolve();
+			await sweep;
+		}
+		expect(await s.env()).toContain("# tend pantry lease a");
+		expect(await s.held()).toMatchObject({ lease: "a", isLeased: true });
+		expect(s.kit.props("pantry").requests.filter((request) => request.kind === "release")).toEqual([]);
+		await s.databases.restore("worker-a");
+		expect(await s.env()).toBe("SUPABASE_URL=http://original\n");
+		expect(await s.held()).toBeUndefined();
+	});
+
+	test("a successful reconfigure during an ended clone's retry keeps the new lease and its later undo", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\n");
+		await s.configured("a");
+		await chmod(join(s.clone, ".env"), 0o400);
+		await s.databases.release(s.tend.requests, "worker-a");
+		const reading = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		s.whileReadingHolders(async () => { reading.resolve(); await resume.promise; });
+		const retry = s.tick();
+		await reading.promise;
+		await chmod(join(s.clone, ".env"), 0o600);
+		await s.clock.advance(1);
+		expect(await s.configured("b", { ...CONNECT, apiUrl: "http://b" })).toMatchObject({ state: "settled" });
+		s.whileReadingHolders(async () => {});
+		resume.resolve();
+		await retry;
+		expect(await s.env()).toContain("# tend pantry lease b");
+		expect(await s.env()).toContain("SUPABASE_URL=http://b");
+		expect(await s.held()).toMatchObject({ lease: "b", isLeased: true });
+		await s.databases.release(s.tend.requests, "worker-a");
+		expect(await s.env()).toBe("SUPABASE_URL=http://original\n");
+		expect(await s.held()).toBeUndefined();
+	});
+
+	test("overlapping restore and reconfigure leave the later lease intact with its own undo", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\n");
+		await s.configured("a");
+		await Promise.all([s.databases.restore("worker-a"), s.configured("b", { ...CONNECT, apiUrl: "http://b" })]);
+		expect(await s.env()).toContain("# tend pantry lease b");
+		expect(await s.held()).toMatchObject({ lease: "b", isLeased: true });
+		await s.databases.restore("worker-a");
+		expect(await s.env()).toBe("SUPABASE_URL=http://original\n");
+		expect(await s.held()).toBeUndefined();
+	});
+
+	test("a separate PRs reader restores on the same transition queue without ending the next configuration", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\n");
+		await s.configured("a");
+		const reader: DatabaseWritesReader = createDatabaseWrites({ root: s.state });
+		await Promise.all([putClonesBack(reader, "worker-a"), s.configured("b", { ...CONNECT, apiUrl: "http://b" })]);
+		expect(await s.env()).toContain("# tend pantry lease b");
+		expect(await reader.list()).toMatchObject([{ lease: "b", isLeased: true, failures: 0 }]);
+		await s.databases.restore("worker-a");
+		expect(await s.env()).toBe("SUPABASE_URL=http://original\n");
+		expect(await reader.list()).toEqual([]);
+	});
+
+	test("an unreadable end-state save retains the renewal answer and retries next pass, before ten minutes", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "OTHER=1\n");
+		await s.configured("a");
+		await s.clock.advance(1);
+		await s.tick();
+		const renewal = s.kit.props("pantry").requests.find((request) => request.kind === "renew")!;
+		await s.kit.handle("pantry").settle({ id: renewal.id, result: { renewed: [] } });
+		await chmod(s.state, 0o500);
+		try {
+			await s.tick();
+			expect(await s.held()).toMatchObject({ lease: "a", isLeased: true, failures: 0 });
+			expect(await s.env()).toContain("# tend pantry lease a");
+			expect(s.reported).toEqual([expect.stringContaining("EACCES")]);
+			expect(s.kit.props("workers").asked).toContainEqual(expect.objectContaining({ id: renewal.id, outcome: expect.objectContaining({ state: "settled" }) }));
+		} finally {
+			await chmod(s.state, 0o700);
+		}
+		await s.clock.advance(30_000);
+		await s.tick();
+		expect(await s.env()).toBe("OTHER=1\n");
+		expect(await s.held()).toBeUndefined();
+		expect(s.kit.props("workers").asked).toEqual([]);
+		expect(s.mail).toEqual([]);
+	});
+
+	test("a failed failure-record save keeps the previous counter and chip until the next durable retry", async () => {
+		const s = await setup();
+		await writeFile(join(s.clone, ".env"), "OTHER=1\n");
+		await s.configured("a");
+		await chmod(join(s.clone, ".env"), 0o400);
+		await s.databases.release(s.tend.requests, "worker-a");
+		await s.tick();
+		expect(await s.held()).toMatchObject({ isLeased: false, failures: 2 });
+		await chmod(s.state, 0o500);
+		try {
+			await s.tick();
+			expect(await s.held()).toMatchObject({ isLeased: false, failures: 2 });
+			expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toBeUndefined();
+			expect(s.reported.at(-1)).toContain("EACCES");
+		} finally {
+			await chmod(s.state, 0o700);
+		}
+		await s.tick();
+		expect(await s.held()).toMatchObject({ isLeased: false, failures: 3 });
+		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toContain("needs you:");
+		await chmod(join(s.clone, ".env"), 0o600);
+		await s.tick();
+		expect(await s.held()).toBeUndefined();
+		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toBeUndefined();
+	});
+
 	test("a clone that will not go back is tried again each pass, says so on its holder's card after three, and recovers", async () => {
 		const s = await setup();
 		await writeFile(join(s.clone, ".env"), "OTHER=1\n");
@@ -336,16 +560,16 @@ describe("every loop pass", () => {
 		await chmod(join(s.clone, ".env"), 0o400);
 		await s.databases.release(s.tend.requests, "worker-a");
 		await s.tick();
-		expect(s.databases.chips(s.kit.props("workers").asked).get("worker-a")).toBeUndefined();
+		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toBeUndefined();
 		await s.tick();
 		expect(await s.held()).toMatchObject({ isLeased: false, failures: 3 });
-		expect(s.databases.chips(s.kit.props("workers").asked).get("worker-a")).toContain("needs you: its clone's .env would not go back");
+		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toContain("needs you: its clone's .env would not go back");
 		expect(s.reported).toHaveLength(3);
 		await chmod(join(s.clone, ".env"), 0o600);
 		await s.tick();
 		expect(await s.env()).toBe("OTHER=1\n");
 		expect(await s.held()).toBeUndefined();
-		expect(s.databases.chips(s.kit.props("workers").asked).get("worker-a")).toBeUndefined();
+		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toBeUndefined();
 	});
 
 	test("a clone that no longer exists drops its record", async () => {

@@ -145,6 +145,7 @@ export type WorkersIo = {
 	readonly clock: KitTimers;
 	readonly wait: StationIo["wait"];
 	readonly processes: StationIo["processes"];
+	readonly newId: StationIo["newId"];
 	/** The HTTP a monitor's checker reaches. */
 	readonly fetch: typeof fetch;
 	/** Where every state root this station keeps or reads stands. */
@@ -285,7 +286,7 @@ export const createWorkersStation = (
 		const isOnBoard = (worker: WorkerSummary): worker is WorkerSummary & { sessionId: string } => worker.sessionId !== null && onBoard.has(worker.sessionId);
 		const chipsOf = (sessionId: string): string[] => [monitorsChip(monitors[sessionId] ?? [])?.text ?? "", waiting.get(sessionId) ?? ""].filter((chip) => chip !== "");
 		const wearing = projection.workers.filter(isOnBoard).map((worker) => ({ worker, worn: chipsOf(worker.sessionId) }));
-		const hasChanged = ({ worker, worn }: (typeof wearing)[number]): boolean => (wornChips.get(worker.sessionId) ?? "") !== worn.join("\n");
+		const hasChanged = ({ worker, worn }: (typeof wearing)[number]): boolean => wornChips.get(worker.sessionId) !== worn.join("\n");
 		for (const { worker, worn } of wearing.filter(hasChanged)) {
 			wornChips.set(worker.sessionId, worn.join("\n"));
 			const card = workerCard(worker);
@@ -299,7 +300,7 @@ export const createWorkersStation = (
 	const standingIn = async (): Promise<DatabaseHolder[]> => {
 		const holders: DatabaseHolder[] = [];
 		for (const [station, held] of [[id, roster], [prsId, prsRoster]] as const) {
-			for (const entry of await held.entries().catch((): RosterEntry[] => [])) {
+			for (const entry of await held.entries()) {
 				const workspace = entry.workspace;
 				if (entry.archived !== true && entry.sessionId !== undefined && workspace !== undefined && "cwd" in workspace) {
 					holders.push({ sessionId: entry.sessionId, station, cwd: workspace.cwd, ...(workspace.mode === "isolated" ? { repository: workspace.repository } : {}) });
@@ -315,6 +316,7 @@ export const createWorkersStation = (
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
 		writes: databaseWritesOf(profile, environment),
+		newId: io.newId,
 		sleep,
 		now,
 	});
@@ -635,7 +637,7 @@ export const createWorkersStation = (
 				/* The monitors' pass never fails the loop: an unreadable store
 				   reads as no monitors this tick. */
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
-				await wearChips(tend, ctx, projection, standingMonitors, profile.providers.pantry ? databases.chips(ctx.asked) : new Map());
+				await wearChips(tend, ctx, projection, standingMonitors, profile.providers.pantry ? await databases.chips(ctx.asked) : new Map());
 				return publish(tend, ctx, projection);
 			},
 		},

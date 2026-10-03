@@ -10,8 +10,9 @@ import { stationIoFixture } from "../../testing/station-io";
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { requestTestKit } from "tend/testing";
-import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { conversationTestKit, requestTestKit } from "tend/testing";
+import type { StationProps, Tend } from "tend";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -25,6 +26,14 @@ import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
 import { settingsOf } from "./lib/prs-settings";
 import { createPrsStation } from "./station";
 import { createDatabases } from "../workers/database";
+import { createProfileWorkers } from "./lib/profile-workers";
+import { workerCard, type WorkerCard } from "./lib/worker-delegation";
+import { mailboxOf } from "./lib/lanes/mailbox";
+import { createRateLimitGate } from "./lib/github-budget";
+import { tendIoOf, type PrsTend } from "./io";
+import type { PrsDraw } from "./view";
+import type { Report } from "./memory";
+import { testClock } from "../../../../../packages/protocol/src/test-clock";
 
 const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 const authored = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
@@ -54,6 +63,73 @@ const sh = async (cwd: string, ...argv: string[]) => {
 	if (result.exitCode !== 0) throw new Error(result.stderr);
 };
 
+const cardWorld = async () => {
+	const clock = testClock();
+	const kit = conversationTestKit();
+	const requests = requestTestKit({ stations: ["workers", "pantry", "prs"], now: () => new Date(clock.now()).toISOString() });
+	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
+	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", environment, now: clock.now });
+	const checkout = join(scratch, "checkout");
+	await mkdir(checkout);
+	await writeFile(join(checkout, ".env"), "OTHER=1\n");
+	const slot = "11111111-1111-4111-8111-111111111111";
+	const { id } = await kit.sessions.spawn({ displayName: `worker:${slot} · Review it`, conversation: { cwd: checkout, prompt: "Review it" } });
+	const workspace = { mode: "isolated" as const, cwd: checkout, repository: "monorepo", branch: "main" };
+	await roster.mutate(() => ({ entries: [{ slot, sessionId: id, role: "background", origin: { kind: "user" }, supervisor: null, root: slot, goal: "Review it", workspace, createdAt: new Date(clock.now()).toISOString() }], result: undefined }));
+	const cards = new Map<string, WorkerCard>([[id, workerCard({ role: "background", workspace })]]);
+	const unavailable = async (): Promise<never> => { throw new Error("The card world does not serve this operation."); };
+	const stations: Tend["stations"] = { load: unavailable, source: unavailable, models: unavailable, history: unavailable, actions: unavailable, calls: unavailable, host: unavailable, release: unavailable };
+	const tend: PrsTend = {
+		settings: {}, draw: async (_draw: PrsDraw) => {}, manage: unavailable,
+		credentials: { read: unavailable, write: unavailable }, stations, contexts: stations,
+		requests: requests.handle("prs"), grants: { mint: unavailable, revoke: unavailable, calls: unavailable },
+		board: { read: unavailable, patch: unavailable, comments: { list: unavailable, draft: unavailable, send: unavailable, reply: unavailable, resolve: unavailable, delete: unavailable } },
+		sessions: { ...kit.sessions,
+			spawn: async (input) => {
+				if (input.conversation === undefined) throw new Error("The card world serves conversations only.");
+				return kit.sessions.spawn({ ...input, conversation: input.conversation });
+			},
+			draw: async (session, card) => { cards.set(session, card); },
+			move: unavailable, restore: unavailable, deleteArchived: unavailable, transcript: unavailable, agentInfo: unavailable, programs: unavailable,
+			messages: async () => ({ messages: [], nextRevision: 0 }), await: async () => ({ kind: "timeout" }),
+		},
+	};
+	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null });
+	const writes = databaseWritesOf(profile, environment);
+	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog), delegation, mailboxOf<Report>(join(scratch, "reports.json")), () => ({ tend, ctx: ctx() }), {
+		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner,
+	});
+	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
+	let minted = 0;
+	const newId = () => String(++minted);
+	const controller = () => createDatabases({ pantry: "pantry", workers: "workers", writes: databaseWritesOf(profile, environment), now: clock.now, newId, sleep: clock.wait, holderOf: async () => holder, liveHolders: async () => [id], report: () => {} });
+	return { id, kit, clock, newId, checkout, writes, cards, requests, owner, controller };
+};
+
+test("PRs' card owner wears persisted restore failures across fresh controllers and clears them without losing ordinary chips or state", async () => {
+	const w = await cardWorld();
+	await configureClone(w.writes, w.id, w.checkout, monorepo, "a", CONNECT, w.clock.now, w.newId);
+	const normal = w.cards.get(w.id);
+	const before = await w.owner().roster();
+	await chmod(join(w.checkout, ".env"), 0o400);
+	const databases = w.controller();
+	await databases.release(w.requests.handle("workers"), w.id);
+	for (let pass = 0; pass < 2; pass++) await databases.tick({ requests: w.requests.handle("workers"), sessions: w.kit.sessions }, w.requests.props("workers"));
+	const failed = (await w.writes.list())[0]!;
+	expect(failed).toMatchObject({ isLeased: false, failures: 3 });
+	const warning = `needs you: its clone's .env would not go back after Pantry (${failed.failure})`;
+	const fresh = w.controller();
+	expect((await fresh.chips(w.requests.props("workers").asked)).get(w.id)).toBe(warning);
+	expect(await w.owner().roster()).toEqual(before);
+	expect(w.cards.get(w.id)).toEqual({ ...normal, chips: [...(normal?.chips ?? []), warning] });
+	await chmod(join(w.checkout, ".env"), 0o600);
+	await fresh.tick({ requests: w.requests.handle("workers"), sessions: w.kit.sessions }, w.requests.props("workers"));
+	expect(await w.writes.list()).toEqual([]);
+	expect(await readFile(join(w.checkout, ".env"), "utf8")).toBe("OTHER=1\n");
+	expect(await w.owner().roster()).toEqual(before);
+	expect(w.cards.get(w.id)).toEqual(normal);
+});
+
 test("a PRs lane that leased a database, archived, leaves no Pantry keys and its clean clone is reclaimed; Workers then gives the lease back and drops the record", async () => {
 	const seed = join(scratch, "seed");
 	await mkdir(seed);
@@ -75,7 +151,9 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 		result: undefined,
 	}));
 	const writes = databaseWritesOf(profile, environment);
-	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, 0);
+	let minted = 0;
+	const newId = () => String(++minted);
+	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, () => 0, newId);
 	expect(await Bun.file(join(checkout, ".env")).text()).toContain("# tend pantry lease l-1");
 
 	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: () => 0, environment, sleep: async () => {}, random: () => 0 });
@@ -86,7 +164,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });
 
 	const kit = requestTestKit({ stations: ["workers", "pantry"] });
-	const databases = createDatabases({ pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], writes, sleep: async () => {}, now: () => 0 });
+	const databases = createDatabases({ pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], writes, sleep: async () => {}, now: () => 0, newId });
 	await databases.tick({ requests: kit.handle("workers"), sessions: { send: async () => undefined } }, kit.props("workers"));
 	expect(kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holder: "reviewer" }, { holders: [] }]);
 	expect(await writes.list()).toEqual([]);

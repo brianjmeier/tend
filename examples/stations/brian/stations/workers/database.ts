@@ -12,13 +12,12 @@
 // pass puts the clone back until it holds, and a clone that will not go back
 // three passes running says so on its holder's card.
 
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { StationRequest, Tend } from "tend";
 
 import { adapterFor, DATABASE_ADAPTERS, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, restoreDatabaseConfig } from "./lib/database-config";
-import { configureClone, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
+import { configureClone, databaseRestoreChips, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import {
@@ -59,8 +58,6 @@ export type DatabaseAnswer =
 const POLL_MS = 2_000;
 const WAIT_MS = 8 * 60_000;
 const RENEW_MS = 10 * 60_000;
-/** Failed passes at putting a clone back before its holder's card says so. */
-const FAILURES_SHOWN = 3;
 
 const ordinal = (n: number): string => {
 	const teen = n % 100 >= 11 && n % 100 <= 13;
@@ -92,6 +89,7 @@ export const createDatabases = (deps: {
 	sleep: (ms: number) => Promise<void>;
 	/** The instant, in epoch milliseconds. */
 	now: () => number;
+	newId: () => string;
 	waitMs?: number;
 }) => {
 	const adapters = deps.adapters ?? DATABASE_ADAPTERS;
@@ -101,8 +99,6 @@ export const createDatabases = (deps: {
 	/** Lease requests a `database` call is waiting on: the sweep leaves their answers to it. */
 	const active = new Set<string>();
 	let renewedAt = Number.NEGATIVE_INFINITY;
-	/** Holders whose clone would not go back FAILURES_SHOWN passes running, and why. */
-	const stuck = new Map<string, string>();
 
 	const adapterOf = (holder: DatabaseHolder): DatabaseAdapter => {
 		const adapter = holder.repository === undefined ? undefined : adapterFor(holder.repository, adapters);
@@ -125,7 +121,7 @@ export const createDatabases = (deps: {
 			const ask = configureAskOf(request.input);
 			const holder = await deps.holderOf(ask.holder.sessionId);
 			if (holder === null) throw new Error(`Session ${ask.holder.sessionId} is not a Worker standing in a checkout here.`);
-			answer = { result: await configureClone(deps.writes, holder.sessionId, holder.cwd, adapterOf(holder), ask.lease, ask.connect, now()) };
+			answer = { result: await configureClone(deps.writes, holder.sessionId, holder.cwd, adapterOf(holder), ask.lease, ask.connect, now, deps.newId) };
 		} catch (error) {
 			answer = { refusal: messageOf(error) };
 		}
@@ -185,30 +181,28 @@ export const createDatabases = (deps: {
 		try {
 			if ((await cloneStateOf(record)) === "marked") await restoreDatabaseConfig(record);
 			await deps.writes.drop(record.clone);
-			stuck.delete(record.holder);
 		} catch (error) {
 			const failure = messageOf(error);
 			const failures = record.failures + 1;
 			await deps.writes.put({ ...record, failures, failure });
 			report(`could not put ${record.clone}'s ${record.file} back (${failures} in a row): ${failure}`);
-			if (failures >= FAILURES_SHOWN) stuck.set(record.holder, failure);
 		}
 	};
 
 	const recordsOf = async (holder: string): Promise<CloneRecord[]> => (await deps.writes.list()).filter((record) => record.holder === holder);
 
 	/** The holder's clones put back without asking Pantry anything — Pantry's switch is off. */
-	const restore = async (sessionId: string): Promise<void> => ended(await recordsOf(sessionId));
+	const restore = (sessionId: string): Promise<void> => deps.writes.serial(async () => ended(await recordsOf(sessionId)));
 
 	/** Every lease this holder has, and every ask it still waits on, let go, and its clones put back. */
-	const release = async (requests: Requests, sessionId: string): Promise<{ requested: true }> => {
+	const release = (requests: Requests, sessionId: string): Promise<{ requested: true }> => deps.writes.serial(async () => {
 		try {
-			await requests.open({ id: `release-${randomUUID()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder: sessionId } });
+			await requests.open({ id: `release-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder: sessionId } });
 		} finally {
-			await restore(sessionId);
+			await ended(await recordsOf(sessionId));
 		}
 		return { requested: true };
-	};
+	});
 
 	/** A clone configured before `renew` was asked whose lease it did not keep: that lease is over. */
 	const endUnrenewed = async (renew: StationRequest): Promise<void> => {
@@ -216,23 +210,28 @@ export const createDatabases = (deps: {
 		const kept = new Set(renewedOf(renew.outcome.result).renewed);
 		const askedAt = Date.parse(renew.openedAt);
 		const isLapsed = (record: CloneRecord): boolean => record.isLeased && record.configuredAt < askedAt && !kept.has(record.lease);
-		await ended((await deps.writes.list()).filter(isLapsed));
+		await deps.writes.serial(async () => ended((await deps.writes.list()).filter(isLapsed)));
 	};
 
 	/** Every recorded clone, each pass: a holder that left gives its leases back; a clone gone is forgotten; one whose lease is over goes back. */
 	const sweep = async (requests: Requests): Promise<void> => {
-		const records = await deps.writes.list();
-		if (records.length === 0) return;
+		const observed = new Map((await deps.writes.list()).map((record) => [record.clone, record]));
+		if (observed.size === 0) return;
 		const standing = new Set(await deps.liveHolders());
-		const gone = [...new Set(records.filter((record) => record.isLeased && !standing.has(record.holder)).map((record) => record.holder))];
-		for (const holder of gone) await requests.open({ id: `release-${randomUUID()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder } });
-		const hasEnded = (record: CloneRecord): boolean => !record.isLeased || gone.includes(record.holder);
-		for (const record of records) {
-			if ((await cloneStateOf(record).catch(() => "marked")) === "missing") {
-				await deps.writes.drop(record.clone);
-				stuck.delete(record.holder);
-			} else if (hasEnded(record)) await ended([record]);
-		}
+		await deps.writes.serial(async () => {
+			const isObserved = (record: CloneRecord): boolean => {
+				const before = observed.get(record.clone);
+				return before !== undefined && before.configurationToken === record.configurationToken;
+			};
+			const records = (await deps.writes.list()).filter(isObserved);
+			const gone = [...new Set(records.filter((record) => record.isLeased && !standing.has(record.holder)).map((record) => record.holder))];
+			for (const holder of gone) await requests.open({ id: `release-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder } });
+			const hasEnded = (record: CloneRecord): boolean => !record.isLeased || gone.includes(record.holder);
+			for (const record of records) {
+				if (hasEnded(record)) await ended([record]);
+				else if ((await cloneStateOf(record)) === "missing") await deps.writes.drop(record.clone);
+			}
+		});
 	};
 
 	/** The loop's part: configure what waits, give back who left, renew who stands, sweep answers nobody waits for. */
@@ -240,31 +239,37 @@ export const createDatabases = (deps: {
 		await configure(tend.requests, ctx.requests);
 		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));
 		if (now() - renewedAt >= RENEW_MS) {
-			await tend.requests.open({ id: `renew-${randomUUID()}`, to: deps.pantry, kind: PANTRY_RENEW, input: { holders: await deps.liveHolders() } });
+			await tend.requests.open({ id: `renew-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RENEW, input: { holders: await deps.liveHolders() } });
 			renewedAt = now();
 		}
 		const isUnclaimed = (request: StationRequest): boolean => request.to === deps.pantry && request.outcome.state !== "pending" && !active.has(request.id);
 		for (const request of ctx.asked.filter(isUnclaimed)) {
-			await tend.requests.forget({ id: request.id });
-			if (request.kind === PANTRY_RENEW) await endUnrenewed(request).catch((error) => report(`could not end the leases Pantry stopped renewing: ${messageOf(error)}`));
-			const holder = request.kind === PANTRY_LEASE ? holderSessionOf(request) : undefined;
-			const { outcome } = request;
-			const body = outcome.state === "refused"
-				? `Pantry could not give you a database: ${outcome.refusal}`
-				: "Pantry: your database is ready and your clone's .env points at it (call database to read the URLs).";
-			if (holder !== undefined) await tend.sessions.send({ id: holder, body, delivery: "queue" }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
+			try {
+				if (request.kind === PANTRY_RENEW) await endUnrenewed(request);
+				await tend.requests.forget({ id: request.id });
+				const holder = request.kind === PANTRY_LEASE ? holderSessionOf(request) : undefined;
+				if (holder !== undefined) {
+					const { outcome } = request;
+					const body = outcome.state === "refused"
+						? `Pantry could not give you a database: ${outcome.refusal}`
+						: "Pantry: your database is ready and your clone's .env points at it (call database to read the URLs).";
+					await tend.sessions.send({ id: holder, body, delivery: "queue" }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
+				}
+			} catch (error) {
+				report(`could not handle Pantry's ${request.kind} answer ${request.id}: ${messageOf(error)}`);
+			}
 		}
 	};
 
 	/** The chip a holder's card wears: a clone that will not go back, else its place among Workers' open asks. */
-	const chips = (asked: readonly StationRequest[]): ReadonlyMap<string, string> => {
+	const chips = async (asked: readonly StationRequest[]): Promise<ReadonlyMap<string, string>> => {
 		const waiting = asked.filter((request) => request.to === deps.pantry && request.kind === PANTRY_LEASE && request.outcome.state === "pending");
 		const worn = new Map<string, string>();
 		waiting.forEach((request, index) => {
 			const holder = holderSessionOf(request);
 			if (holder !== undefined) worn.set(holder, index === 0 ? "waiting for a database" : `waiting for a database (${ordinal(index + 1)})`);
 		});
-		for (const [holder, failure] of stuck) worn.set(holder, `needs you: its clone's .env would not go back after Pantry (${failure})`);
+		for (const [holder, chip] of databaseRestoreChips(await deps.writes.list())) worn.set(holder, chip);
 		return worn;
 	};
 

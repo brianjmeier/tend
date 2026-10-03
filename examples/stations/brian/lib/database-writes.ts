@@ -6,6 +6,7 @@
 // a lane's clone back before its own clone cleanup decides.
 
 import { realpath } from "node:fs/promises";
+import { resolve } from "node:path";
 
 import type { DatabaseAdapter } from "./database-adapters";
 import { planDatabaseConfig, restoreDatabaseConfig, writeDatabaseConfig, type CloneBaseline } from "./database-config";
@@ -23,12 +24,16 @@ export type CloneRecord = CloneBaseline & {
 	isLeased: boolean;
 	/** When Workers last configured it (ms): a renew asked earlier says nothing about this lease. */
 	configuredAt: number;
+	configurationToken: string | null;
 	/** Consecutive failed attempts to put it back, and the last reason. */
 	failures: number;
 	failure?: string;
 };
 
-export type DatabaseWritesReader = { list(): Promise<CloneRecord[]> };
+export type DatabaseWritesReader = {
+	list(): Promise<CloneRecord[]>;
+	serial<T>(operation: () => Promise<T>): Promise<T>;
+};
 
 export type DatabaseWritesStore = DatabaseWritesReader & {
 	of(clone: string): Promise<CloneRecord | undefined>;
@@ -51,10 +56,32 @@ const cloneRecord = (value: unknown): CloneRecord => {
 	) {
 		throw new Error(SHAPE_ERROR);
 	}
-	return value as CloneRecord;
+	const configurationToken = Object.hasOwn(value, "configurationToken") ? value.configurationToken : null;
+	if (configurationToken !== null && (!isText(configurationToken) || configurationToken === "")) throw new Error(SHAPE_ERROR);
+	return { ...value, configurationToken } as CloneRecord;
 };
 
+const TRANSITIONS_KEY = Symbol.for("tend.userland.database-writes.transitions");
+const transitionsOf = (): Map<string, Promise<unknown>> => {
+	const shared: unknown = Reflect.get(globalThis, TRANSITIONS_KEY);
+	if (shared instanceof Map) return shared;
+	const transitions = new Map<string, Promise<unknown>>();
+	Reflect.set(globalThis, TRANSITIONS_KEY, transitions);
+	return transitions;
+};
+const transitions = transitionsOf();
+
 export const createDatabaseWrites = ({ root }: { root: string }): DatabaseWritesStore => {
+	const serial: DatabaseWritesReader["serial"] = async (operation) => {
+		const key = resolve(root);
+		const next = (transitions.get(key) ?? Promise.resolve()).then(operation, operation);
+		transitions.set(key, next);
+		try {
+			return await next;
+		} finally {
+			if (transitions.get(key) === next) transitions.delete(key);
+		}
+	};
 	const list = createPrivateList({
 		root,
 		name: "database-writes.json",
@@ -66,6 +93,7 @@ export const createDatabaseWrites = ({ root }: { root: string }): DatabaseWrites
 	});
 	const without = (items: CloneRecord[], clone: string): CloneRecord[] => items.filter((record) => record.clone !== clone);
 	return {
+		serial,
 		list: list.read,
 		of: async (clone) => (await list.read()).find((record) => record.clone === clone),
 		put: (record) => list.mutate((items) => ({ items: [...without(items, record.clone), record], result: undefined })),
@@ -82,15 +110,25 @@ export const canonicalClone = (cwd: string): Promise<string> => realpath(cwd).ca
 
 /** Point `holder`'s clone at a database (Workers only): the record — its
  *  baseline taken now if the clone has none — is written before the env file. */
-export const configureClone = async (store: DatabaseWritesStore, holder: string, cwd: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, at: number): Promise<Configured> => {
+export const configureClone = (store: DatabaseWritesStore, holder: string, cwd: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, now: () => number, newId: () => string): Promise<Configured> => store.serial(async () => {
 	const clone = await canonicalClone(cwd);
 	const plan = await planDatabaseConfig(clone, adapter, lease, connect, await store.of(clone));
-	await store.put({ ...plan.baseline, holder, lease, isLeased: true, configuredAt: at, failures: 0 });
+	await store.put({ ...plan.baseline, holder, lease, isLeased: true, configuredAt: now(), configurationToken: newId(), failures: 0 });
 	await writeDatabaseConfig(plan);
 	return plan.configured;
-};
+});
 
 /** Every clone `holder` stands on, put back to its baseline. Reads the record only. */
-export const putClonesBack = async (records: DatabaseWritesReader, holder: string): Promise<void> => {
+export const putClonesBack = (records: DatabaseWritesReader, holder: string): Promise<void> => records.serial(async () => {
 	for (const record of (await records.list()).filter((candidate) => candidate.holder === holder)) await restoreDatabaseConfig(record);
+});
+
+export const databaseRestoreChips = (records: readonly CloneRecord[]): ReadonlyMap<string, string> => {
+	const chips = new Map<string, string>();
+	for (const record of records) {
+		if (!record.isLeased && record.failures >= 3 && record.failure !== undefined) {
+			chips.set(record.holder, `needs you: its clone's .env would not go back after Pantry (${record.failure})`);
+		}
+	}
+	return chips;
 };

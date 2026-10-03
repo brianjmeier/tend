@@ -10,6 +10,7 @@ import { createRateLimitGate } from "./lib/github-budget";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import type { WorkerDelegation } from "./lib/worker-delegation";
 import type { Report } from "./memory";
+import { createDatabaseWrites } from "./lib/database-writes";
 
 test("a stack watch replaces a complete owner-only file and never follows an existing file symlink", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watch-"));
@@ -52,7 +53,12 @@ test("a merged PR's worker is retired as any finished session is: archived, its 
 	const tend = { sessions: { archive: async (id: string) => { asked.push(`archive ${id}`); } } } as unknown as PrsTend;
 	const delegation = {} as WorkerDelegation;
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, statePath: "/state/prs.json" };
-	const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); } });
-	await io.workers.retire({ id: "sess-a", running: false, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
-	expect(asked).toEqual(["archive sess-a"]);
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-retire-"));
+	try {
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); } });
+		await io.workers.retire({ id: "sess-a", running: false, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
+		expect(asked).toEqual(["archive sess-a"]);
+	} finally {
+		await rmdir(dir);
+	}
 });

@@ -10,6 +10,7 @@ export default createWorkersStation(createWorkersProfile(workersSettingsOf(value
   clock: io.clock,
   wait: io.wait,
   processes: io.processes,
+  newId: io.newId,
   fetch: io.fetch,
   environment: process.env,
 })

@@ -76,6 +76,7 @@ const world = async () => {
 		writes: createDatabaseWrites({ root: state }),
 		sleep: async (ms) => { at += ms; await pantryPass(); },
 		now: () => at,
+		newId: () => String(++minted),
 	});
 	const archive = async (sessionId: string) => {
 		await databases.release(kit.handle("workers"), sessionId);

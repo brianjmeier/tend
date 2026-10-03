@@ -49,6 +49,7 @@ Shared and isolated databases leased to Workers ([design](pantry/design.md), ten
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [PN-01 — Should Pantry absorb tunnels and clones?](pantry/issues/01-absorb-tunnels-and-clones.md) | grilling | needs-triage |
+| [PN-02 — Pantry restores clone settings without cancelling a current lease](pantry/issues/02-restore-clone-settings-without-cancelling-current-lease.md) | bug | done |
 
 ## Calendar connector
 

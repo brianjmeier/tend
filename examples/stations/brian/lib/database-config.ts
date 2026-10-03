@@ -26,10 +26,8 @@ const readOrMissing = async (path: string): Promise<string | undefined> => {
 	}
 };
 
-/** A clone's env file as Pantry first found it — each adapter key's lines
- *  (none when absent) and whether the file was there — and the lines Pantry
- *  wrote for each key on its last two configures: a re-lease cut short
- *  leaves either in the file. Taken once per clone, before the first write. */
+/** A clone's original env keys, and the recognized current and intended next
+ *  Pantry lines. Taken once per clone, before the first write. */
 export type CloneBaseline = {
 	clone: string;
 	file: string;
@@ -61,7 +59,8 @@ export const planDatabaseConfig = async (clone: string, adapter: DatabaseAdapter
 	const writtenOf = (key: string): string => `${key}=${values[key as keyof typeof values]}`;
 	const keyBaseline = (key: string) => {
 		const earlier = baseline?.keys[key];
-		return { original: earlier?.original ?? linesOf(lines, key), written: [...(earlier?.written ?? []).slice(-1), writtenOf(key)] };
+		const current = earlier !== undefined && isPantrys(lines, key, earlier.written) ? linesOf(lines, key) : [];
+		return { original: earlier?.original ?? linesOf(lines, key), written: [...new Set([...current, writtenOf(key)])] };
 	};
 	const written = [`${MARKER} ${lease}`, ...adapter.keys.map(writtenOf)];
 	return {

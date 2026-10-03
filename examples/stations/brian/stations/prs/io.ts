@@ -14,7 +14,8 @@ import { findOrCreateSession } from "./lib/find-or-create-session";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
-import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
+import { workerCard, type WorkerCard, type WorkerDelegation, type WorkerSummary, type WorkerTend } from "./lib/worker-delegation";
+import { databaseRestoreChips, type DatabaseWritesReader } from "./lib/database-writes";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
 import { GitHubRateLimited } from "./store";
@@ -70,6 +71,7 @@ export type PrsWorld = {
 	/** The GitHub budget's rest, shared by every reader. */
 	readonly gate: RateLimitGate;
 	readonly githubRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
+	readonly databaseWrites: DatabaseWritesReader;
 };
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
@@ -115,6 +117,15 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		roster: async () => {
 			const { tend, ctx } = current();
 			const projection = await delegation.reconcile(tend, ctx);
+			const warnings = databaseRestoreChips(await world.databaseWrites.list());
+			const onBoard = new Set(ctx.sessions.map((session) => session.id));
+			for (const worker of projection.workers) {
+				if (worker.sessionId !== null && onBoard.has(worker.sessionId)) {
+					const card = workerCard(worker);
+					const warning = warnings.get(worker.sessionId);
+					await tend.sessions.draw(worker.sessionId, { ...card, chips: [...(card.chips ?? []), ...(warning === undefined ? [] : [warning])] });
+				}
+			}
 			const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]));
 			return projection.workers.flatMap((worker) => {
 				if (worker.sessionId === null || isGone(worker.state)) return [];

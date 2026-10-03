@@ -107,7 +107,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const storeOf = async (tend: PrsTend, ctx: StationProps): Promise<Store> => {
 		set({ tend, ctx });
 		if (store === null) {
-			store = makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf }));
+			store = makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites }));
 			await store.load();
 		}
 		return store;
