@@ -1,10 +1,9 @@
-import { testClock } from "../../../packages/protocol/src/test-clock"
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, StationLoadInput, StationLoadReceipt, Tend } from "tend"
-import { conversationTestKit } from "tend/testing"
+import { conversationTestKit, testClock } from "tend/testing"
 
 import { TESTING_REFUSAL, bunCompiler, compileDetailOf, sharedUiRootsFor, type Compiler } from "./compile"
 import { digestOf, rewriteIdentity, stateOf } from "./builder"
