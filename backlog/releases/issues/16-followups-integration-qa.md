@@ -171,3 +171,40 @@ No browser, app, installation or listening preview server was launched. Entry
 URL tests use closed middleware-only Vite transformations, not a live preview.
 No live configuration/state, controller implementation or other builder slice
 was changed. Browser QA follows separately.
+
+2026-10-03 — **Local-only** mobile browser-graph correction at code checkpoint
+**`20033bd5a`**, based on `d4542625c`; publishing remains paused.
+
+- Fresh browser red at
+  `http://127.0.0.1:5327/visual.html?state=day-today&layout=d1day` showed a Vite
+  import-analysis overlay: unresolved `tend/kit` in Day's presentation. The
+  added mobile full-graph test independently failed on that same public import
+  in Workers' view; log `.cache/files-actions-verification/mobile-graph-red.log`.
+  Normal mobile builds exclude `visual.html`, and the earlier entry-only
+  transforms did not exercise this dependency graph.
+- Mobile Vite now binds `tend/kit` at its composition root to the same physical
+  `packages/kit/src/index.ts` used by desktop, preserving the existing `@ui`
+  alias and shared React/kit contexts. No component imports were redirected to
+  implementation paths, and no parallel alias registry was added.
+- The regression starts from each actual desktop/mobile `visual.html`, follows
+  its HTML-proxy and full own-module import graph (including app-relative
+  modules), refuses missing entries/modules, and still rejects Node browser
+  stubs. Both full-graph cases and both entry-identity cases pass:
+  `CLAUDECODE= /opt/homebrew/bin/bun test tooling/visual/src/harness-browser-safe.test.ts tooling/visual/src/harness-entry.test.ts`
+  — **4 pass, zero fail**, six assertions, 3.49 seconds on the final repeat.
+  `check-types` and `check-deps`/runtime also pass (1,100 source, 188 daemon modules).
+- Browser green in separate session `tend-mobile-graph`: the requested Day page
+  renders; nearby
+  `http://127.0.0.1:5327/visual.html?state=desk-workers&layout=x1workers` renders
+  the Workers desk and expands its `read t1` tool body. Neither page reports
+  browser errors or a Vite overlay; console contains only React DevTools info.
+  Screenshots in this worktree:
+  `.cache/mobile-visual-graph/day-green.png` and
+  `.cache/mobile-visual-graph/workers-tool-green.png`.
+
+The coordinator owns the existing loopback preview `b9f67imrr` and browser
+`tend-followups-qa`; neither was stopped or operated by this slice. Its socket
+points to a nonexistent worktree-local path. No live daemon/configuration/state,
+installation, permission edits, remote Git operations or publication occurred.
+This proves graph loading and the targeted sibling render, not full Day product
+QA or native mobile interaction.
