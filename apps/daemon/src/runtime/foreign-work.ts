@@ -2,11 +2,11 @@
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
-import { realTimers, type Timers } from "./timers"
+import type { Timers } from "./timers"
 
 export type ForeignJoin =
   | "settled"
-  | { readonly boundMs: number; readonly timers?: Timers }
+  | { readonly boundMs: number; readonly timers: Timers }
 
 export class ForeignWorkUnjoinedError extends Error {
   constructor(boundMs: number) {
@@ -24,7 +24,7 @@ const joinWithin = (acknowledged: Promise<void>, join: ForeignJoin): Effect.Effe
   join === "settled"
     ? Effect.promise(() => acknowledged)
     : Effect.async<void>((resume) => {
-      const timers = join.timers ?? realTimers
+      const { timers } = join
       let done = false
       const timer = timers.setTimeout(() => {
         if (done) return

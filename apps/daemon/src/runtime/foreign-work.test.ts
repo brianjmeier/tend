@@ -3,27 +3,13 @@ import { Cause, Effect, Exit, Fiber } from "effect"
 
 import { createDaemonRuntime, type DaemonRuntime } from "./daemon-runtime"
 import { ForeignWorkUnjoinedError, foreignCallback, foreignPromise } from "./foreign-work"
-import type { Timers } from "./timers"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
 afterEach(() => runtime.dispose().catch(() => undefined))
 
-type Scheduled = { callback: () => void; delayMs: number; cleared: boolean }
-const fakeTimers = () => {
-  const scheduled: Scheduled[] = []
-  const timers: Timers = {
-    setTimeout: (callback, delayMs) => {
-      const entry: Scheduled = { callback, delayMs, cleared: false }
-      scheduled.push(entry)
-      return entry
-    },
-    clearTimeout: (handle) => { if (handle) (handle as Scheduled).cleared = true },
-  }
-  return { scheduled, timers }
-}
-
-const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+const settle = () => new Promise<void>(resolve => setImmediate(resolve))
 
 describe("foreignPromise", () => {
   test("the work's fulfilment is the fiber's success", async () => {
@@ -37,7 +23,7 @@ describe("foreignPromise", () => {
     const exit = await runtime.runPromise(Effect.exit(foreignPromise((signal) => {
       signal.addEventListener("abort", () => { aborted = true })
       throw primary
-    }, { boundMs: 10 })))
+    }, { boundMs: 10, timers: testClock().timers })))
     expect(Exit.isFailure(exit) && [...Cause.failures(exit.cause)]).toEqual([primary])
     expect(aborted).toBe(false)
   })
@@ -73,13 +59,14 @@ describe("foreignPromise", () => {
     const scope = runtime.scope("services")
     scope.runFork(foreignPromise((signal) => new Promise<void>((_, reject) => {
       signal.addEventListener("abort", () => reject(new Error("aborted")))
-    }), { boundMs: 1_000 }))
+    }), { boundMs: 1_000, timers: testClock().timers }))
     await settle()
     await expect(scope.close()).resolves.toBeUndefined()
   })
 
   test("a bounded join releases interruption at the bound and reports the unjoined work to the scope", async () => {
-    const { scheduled, timers } = fakeTimers()
+    const clock = testClock()
+    const { timers } = clock
     let lateResolve!: () => void
     const scope = runtime.scope("services")
     scope.runFork(foreignPromise(() => new Promise<void>((resolve) => { lateResolve = resolve }), { boundMs: 5_000, timers }))
@@ -91,8 +78,8 @@ describe("foreignPromise", () => {
     )
     await settle()
     expect(closed).toBeUndefined()
-    expect(scheduled.map((entry) => entry.delayMs)).toEqual([5_000])
-    scheduled[0]!.callback()
+    expect(clock.pending()).toEqual([5_000])
+    await clock.advance(5_000)
     await closing
     expect(closed?.status).toBe("rejected")
     const reason = (closed as PromiseRejectedResult).reason
@@ -103,7 +90,8 @@ describe("foreignPromise", () => {
   })
 
   test("a settlement inside the bound completes the join and clears the bounding timer", async () => {
-    const { scheduled, timers } = fakeTimers()
+    const clock = testClock()
+    const { timers } = clock
     let release!: () => void
     const scope = runtime.scope("services")
     scope.runFork(foreignPromise(() => new Promise<void>((resolve) => { release = resolve }), { boundMs: 5_000, timers }))
@@ -112,7 +100,7 @@ describe("foreignPromise", () => {
     await settle()
     release()
     await expect(closing).resolves.toBeUndefined()
-    expect(scheduled.map((entry) => entry.cleared)).toEqual([true])
+    expect(clock.armed()).toBe(0)
   })
 
   test("a fulfilment is not cancelled and does not run a join", async () => {
@@ -120,7 +108,7 @@ describe("foreignPromise", () => {
     const value = await runtime.runPromise(foreignPromise(async (signal) => {
       signal.addEventListener("abort", () => { aborted = true })
       return "done"
-    }, { boundMs: 1 }))
+    }, { boundMs: 1, timers: testClock().timers }))
     expect(value).toBe("done")
     await settle()
     expect(aborted).toBe(false)
@@ -142,7 +130,8 @@ describe("foreignCallback", () => {
   })
 
   test("interruption runs the cancel and a later settle is ignored", async () => {
-    const { scheduled, timers } = fakeTimers()
+    const clock = testClock()
+    const { timers } = clock
     const scope = runtime.scope("services")
     const fiber = scope.runFork(foreignCallback<void>((settle) => {
       const timer = timers.setTimeout(() => settle.succeed(undefined), 100)
@@ -150,8 +139,8 @@ describe("foreignCallback", () => {
     }))
     await settle()
     await scope.close()
-    expect(scheduled.map((entry) => entry.cleared)).toEqual([true])
-    scheduled[0]!.callback()
+    expect(clock.armed()).toBe(0)
+    await clock.advance(100)
     const exit = await runtime.runPromise(Fiber.await(fiber))
     expect(Exit.isFailure(exit) && Cause.isInterruptedOnly(exit.cause)).toBe(true)
   })
@@ -164,7 +153,8 @@ describe("foreignCallback", () => {
   })
 
   test("an asynchronous cancel is joined within its bound; the bound expiring reports the unjoined cancel", async () => {
-    const { scheduled, timers } = fakeTimers()
+    const clock = testClock()
+    const { timers } = clock
     const scope = runtime.scope("services")
     scope.runFork(foreignCallback<void>(() => () => new Promise<void>(() => {}), { boundMs: 250, timers }))
     await settle()
@@ -172,13 +162,14 @@ describe("foreignCallback", () => {
     const closing = scope.close().catch((error: unknown) => { closed = true; return error })
     await settle()
     expect(closed).toBe(false)
-    expect(scheduled.map((entry) => entry.delayMs)).toEqual([250])
-    scheduled[0]!.callback()
+    expect(clock.pending()).toEqual([250])
+    await clock.advance(250)
     expect(await closing).toBeInstanceOf(ForeignWorkUnjoinedError)
   })
 
   test("a rejected cancel is a cleanup failure and its rejection completes the join", async () => {
-    const { scheduled, timers } = fakeTimers()
+    const clock = testClock()
+    const { timers } = clock
     const scope = runtime.scope("services")
     scope.runFork(foreignCallback<void>(() => () => Promise.reject(new Error("kill refused")), { boundMs: 250, timers }))
     await settle()
@@ -187,6 +178,6 @@ describe("foreignCallback", () => {
     const error = await closing
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toBe("kill refused")
-    expect(scheduled.map((entry) => entry.cleared)).toEqual([true])
+    expect(clock.armed()).toBe(0)
   })
 })
