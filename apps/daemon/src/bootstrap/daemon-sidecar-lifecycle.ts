@@ -1,5 +1,6 @@
 import { lstat, unlink } from "node:fs/promises"
 import { withDeadline } from "../runtime/deadline"
+import type { Timers } from "../runtime/timers"
 import { DaemonStartupInterrupted, type DaemonRuntime } from "../runtime/daemon-runtime"
 
 type StopOutcome =
@@ -110,6 +111,7 @@ export type DaemonShutdown = (
 ) => Promise<void>
 
 export const createDaemonShutdown = (options: {
+  readonly timers: Timers
   readonly stopOwners: () => Promise<void>
   readonly removeLock: () => Promise<void>
   readonly removeSocket: () => Promise<void>
@@ -124,6 +126,7 @@ export const createDaemonShutdown = (options: {
       const grace = options.ownerGraceMs ?? OWNER_DRAIN_GRACE_MS
       const owners = await withDeadline<StopOutcome>(observe(options.stopOwners), {
         ms: grace,
+        timers: options.timers,
         expired: () => ({
           status: "rejected",
           reason: new Error(

@@ -8,7 +8,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import type { Clock, Timers } from "../runtime/timers"
-import { hostProcessGroupSignals, type ProcessGroupSignals } from "./process-groups"
+import { type ProcessGroupSignals } from "./process-groups"
 
 const REFRESH_MS = 60 * 60 * 1_000
 const RETRY_MS = 60 * 1_000
@@ -70,17 +70,22 @@ export const opencodeModelRows = (output: string): AgentModelCatalogRow[] => {
 
 type Process = Bun.Subprocess<"pipe", "pipe", "ignore">
 type Launch = (command: string[], options: { cwd: string; env: Record<string, string>; stdin: "pipe"; stdout: "pipe"; stderr: "ignore"; detached: true }) => Process
-const launch: Launch = (command, options) => Bun.spawn(command, options)
+export type ModelDiscoveryIo = {
+  readonly spawn: Launch
+  readonly groupSignals: ProcessGroupSignals
+  readonly timers: Timers
+  readonly environment: Readonly<Record<string, string | undefined>>
+}
 
 /** The entire exchange has one deadline and one abort. The child is killed
  * and reaped on every path. A provider's text is only read under a byte cap. */
 export const discoverModelRows = async (
-  program: AgentProgram, cwd: string, signal: AbortSignal, spawn: Launch = launch,
-  groupSignals: ProcessGroupSignals = hostProcessGroupSignals,
+  program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo,
 ): Promise<AgentModelCatalogRow[]> => {
+  const { spawn, groupSignals, timers } = io
   const discovery = program.modelDiscovery
   if (!discovery) throw unavailable()
-  const environment = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+  const environment = Object.fromEntries(Object.entries(io.environment).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
   if (signal.aborted) throw unavailable()
   const command = discovery.command({ environment })
   const env = { ...environment, ...command.env }
@@ -197,7 +202,7 @@ export const discoverModelRows = async (
       throw unavailable()
   })()
   try {
-    return await withDeadline(Promise.race([exchange, interrupted]), { ms: DISCOVERY_MS, expired: () => { killGroup(); throw unavailable() } })
+    return await withDeadline(Promise.race([exchange, interrupted]), { ms: DISCOVERY_MS, timers, expired: () => { killGroup(); throw unavailable() } })
   } finally {
     signal.removeEventListener("abort", cancelled)
     killGroup()
@@ -209,6 +214,7 @@ export const discoverModelRows = async (
     try {
       const settled = await withDeadline(Promise.allSettled([cancellation, exchange, child.exited]), {
         ms: CLOSE_MS,
+        timers,
         expired: () => { throw new ForeignWorkUnjoinedError(CLOSE_MS) },
       })
       if (settled[2]?.status === "rejected") cleanupError ??= settled[2].reason

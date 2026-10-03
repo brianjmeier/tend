@@ -1,3 +1,4 @@
+import { testClock } from "../../../packages/protocol/src/test-clock"
 /**
  * D038 as amended by LD-10a: a phone keeps ONE device key, and every session
  * proof it signs names its audience — the route (the home, or a machine's
@@ -154,7 +155,7 @@ beforeAll(async () => {
       devices: [grant, lanGrant],
       ...(route === undefined ? { home: { id: INSTALLATION, secret: "e".repeat(64) } } : {}),
     }
-    const gateway = await createPhoneGateway({
+    const gateway = await createPhoneGateway({ timers: testClock().timers,
       scope,
       placement: "relay-only",
       document: { load: async () => document, save: async (next) => { document = next } },

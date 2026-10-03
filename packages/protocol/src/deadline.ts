@@ -17,7 +17,7 @@
  * them together. Imports only the clock seam.
  */
 
-import { realTimers, type Timers } from "./timers"
+import type { Timers } from "./timers"
 
 export class DeadlineExceeded extends Error {
   constructor(readonly deadlineMs: number) {
@@ -28,7 +28,7 @@ export class DeadlineExceeded extends Error {
 
 export type DeadlineOptions<A> = {
   readonly ms: number
-  readonly timers?: Timers
+  readonly timers: Timers
   /** What the deadline answers when it wins — a value, a thenable (the
    *  aborted work itself), or a throw. Default: throw `DeadlineExceeded`. */
   readonly expired?: () => A | PromiseLike<A>
@@ -38,7 +38,7 @@ export const withDeadline = async <A>(
   work: Promise<A> | (() => Promise<A>),
   options: DeadlineOptions<A>,
 ): Promise<A> => {
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   const pending = typeof work === "function" ? Promise.resolve().then(work) : work
   let handle: unknown
   const deadline = new Promise<A>((resolve, reject) => {
@@ -67,10 +67,10 @@ export type ArmedDeadline = {
  *  arrives on the same tick a test's clock reads). `expired` speaks once,
  *  if nothing released the deadline first. */
 export const armDeadline = (
-  options: { readonly ms: number; readonly timers?: Timers },
+  options: { readonly ms: number; readonly timers: Timers },
   expired: () => void,
 ): ArmedDeadline => {
-  const timers = options.timers ?? realTimers
+  const timers = options.timers
   let handle: unknown = timers.setTimeout(() => { handle = undefined; expired() }, options.ms)
   return {
     release: () => {

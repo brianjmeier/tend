@@ -21,7 +21,7 @@ import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { uptime } from "node:os"
-import { bootIdentity } from "../conversations/process-groups"
+import { bootIdentity, hostProcessGroupSignals } from "../conversations/process-groups"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startStationHosting } from "../stations/station-hosting"
@@ -260,6 +260,7 @@ const socketEndpoint = createPublishedEndpointOwner(socketPath)
 
 const runtime = createDaemonRuntime()
 const daemonShutdown = createDaemonShutdown({
+  timers: realTimers,
   stopOwners: runtime.dispose,
   removeLock: lockEndpoint.removeIfOwned,
   removeSocket: socketEndpoint.removeIfOwned,
@@ -447,7 +448,12 @@ const boot = bootDaemonWithRollback({
     const hosting = startStationHosting({
       runtime,
       stationsRoot,
-      modelDiscovery: { discover: discoverModelRows, clock: realClock, timers: realTimers },
+      modelDiscovery: { discover: (program, cwd, signal) => discoverModelRows(program, cwd, signal, {
+        spawn: (command, options) => Bun.spawn(command, options),
+        environment: process.env,
+        timers: realTimers,
+        groupSignals: hostProcessGroupSignals,
+      }), clock: realClock, timers: realTimers },
       ...(nativeStationsRoot === undefined ? {} : { nativeStationsRoot }),
       stateDirectory,
       writer,
@@ -545,6 +551,7 @@ const boot = bootDaemonWithRollback({
     const gateway =
       phoneHome !== "off" || machineCredential !== undefined
         ? await createPhoneGateway({
+            timers: realTimers,
             scope: runtime.scope("services"),
             placement: phoneHome === "off" ? "relay-only" : phoneHome,
             document: gatewayDocumentAt(stateDirectory),

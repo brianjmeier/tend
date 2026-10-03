@@ -76,7 +76,7 @@ const world = async (
     await writeFile(join(dist, "assets", "app-1.js"), "export {}")
     phoneApp = phoneAppFromDirectory(dist)
   }
-  const gateway = await createPhoneGateway({
+  const gateway = await createPhoneGateway({ timers: testClock().timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
@@ -772,7 +772,7 @@ describe("the gateway arm", () => {
     retiringRuntime.scope("services").child(() => { siblingClosed = true })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-refused-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({
+    const gateway = await createPhoneGateway({ timers: testClock().timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
@@ -811,7 +811,7 @@ describe("the gateway arm", () => {
     })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-failed-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({
+    const gateway = await createPhoneGateway({ timers: testClock().timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.0.2.1" }],

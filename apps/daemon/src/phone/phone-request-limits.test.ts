@@ -1,10 +1,11 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { expect, test } from "bun:test"
 import { createPhoneGateway } from "./phone-gateway"
 
 test("the direct gateway applies body limits even without content-length", async () => {
-  const gateway = await createPhoneGateway({
+  const gateway = await createPhoneGateway({ timers: testClock().timers,
     scope: fixtureScope(),
     document: { load: async () => ({ enabled: true, port: 0, devices: [] }), save: async () => {} },
     bind: "127.0.0.1", addresses: () => [],

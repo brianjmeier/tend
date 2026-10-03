@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
@@ -128,7 +129,7 @@ const openWorld = async (): Promise<World> => {
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const hosting = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath })
   const { writer, sessions, host } = hosting
-  const gateway = await createPhoneGateway({
+  const gateway = await createPhoneGateway({ timers: testClock().timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(stateDirectory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],

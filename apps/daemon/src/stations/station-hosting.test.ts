@@ -1,3 +1,4 @@
+import { hostProcessGroupSignals } from "../conversations/process-groups"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -7724,7 +7725,10 @@ export default defineStation({
 
 test("a declared program warms its catalog without a session", async () => {
   const clock = testClock({ now: Date.parse("2026-10-02T12:00:00.000Z") })
-  const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: { discover: discoverModelRows, clock, timers: clock.timers } })
+  const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: { discover: (program, cwd, signal) => discoverModelRows(program, cwd, signal, {
+    spawn: (command, options) => Bun.spawn(command, options), environment: {},
+    timers: clock.timers, groupSignals: hostProcessGroupSignals,
+  }), clock, timers: clock.timers } })
   const fake = `import { createInterface } from "node:readline"; for await (const line of createInterface({ input: process.stdin })) { const f = JSON.parse(line); if (f.method === "initialize") console.log(JSON.stringify({ id: f.id, result: { userAgent: "fake" } })); if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact-value", model: "underlying-slug", displayName: "Exact value", hidden: false }], nextCursor: null } })); }`
   const source = `
 import { defineStation, local, type Terminal } from "tend"

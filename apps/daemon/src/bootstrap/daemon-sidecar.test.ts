@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import {
   chmod,
@@ -442,6 +443,7 @@ test("SIGTERM and SIGINT share one shutdown that joins both cleanup outcomes bef
   let lockCalls = 0
   let socketCalls = 0
   const shutdown = createDaemonShutdown({
+    timers: testClock().timers,
     stopOwners: async () => {
       stopCalls += 1
       await ownersReleased
@@ -482,7 +484,9 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
   const exits: number[] = []
   let lockCalls = 0
   let socketCalls = 0
+  const clock = testClock()
   const shutdown = createDaemonShutdown({
+    timers: clock.timers,
     /* Admitted station code blocking forever: the drain never resolves. */
     stopOwners: () => new Promise<never>(() => {}),
     removeLock: async () => {
@@ -496,7 +500,9 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
     ownerGraceMs: 20,
   })
 
-  await shutdown()
+  const stopping = shutdown()
+  await clock.advance(20)
+  await stopping
 
   expect(lockCalls).toBe(1)
   expect(socketCalls).toBe(1)
@@ -523,6 +529,7 @@ test("a boot-time signal drains every constructed owner before deciding the proc
 
   let boot!: ReturnType<typeof bootDaemonWithRollback<string>>
   const shutdown = createDaemonShutdown({
+    timers: testClock().timers,
     stopOwners: async () => {
       void runtime.dispose()
       try {
@@ -981,6 +988,7 @@ test("a fatal cause exits 1 even when the drain and the endpoints settle cleanly
   const exits: number[] = []
   const reports: unknown[] = []
   const shutdown = createDaemonShutdown({
+    timers: testClock().timers,
     stopOwners: async () => {},
     removeLock: async () => {},
     removeSocket: async () => {},
@@ -999,6 +1007,7 @@ test("one handler owns unhandled rejections and uncaught exceptions: log, drain 
   const exits: number[] = []
   let drained = 0
   const shutdown = createDaemonShutdown({
+    timers: testClock().timers,
     stopOwners: async () => { drained += 1 },
     removeLock: async () => {},
     removeSocket: async () => {},

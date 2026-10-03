@@ -1,3 +1,4 @@
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, expect, test } from "bun:test"
 
@@ -63,7 +64,7 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
   })
 
   await home.stop()
-  const gateway = await createPhoneGateway({
+  const gateway = await createPhoneGateway({ timers: testClock().timers,
     scope: fixtureScope(),
     placement: "relay-only",
     document: { load: async () => ({ enabled: true, port: 7420, devices: [] }), save: async () => {} },

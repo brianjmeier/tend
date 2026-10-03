@@ -1,3 +1,5 @@
+import { hostProcessGroupSignals } from "../apps/daemon/src/conversations/process-groups"
+import { realTimers } from "../packages/protocol/src/timers"
 /** Manual, credential-free protocol smoke for the installed CLIs. Run with
  * `bun tooling/smoke-managed-model-discovery.ts`. It uses a disposable home,
  * config, data and cache; it never prints model output or provider errors. */
@@ -25,7 +27,7 @@ try {
   for (const program of [codex(), opencode()]) {
     try {
       const rows = await discoverModelRows(program, root, new AbortController().signal,
-        (command, options) => Bun.spawn(command, { ...options, env: environment }))
+        { spawn: (command, options) => Bun.spawn(command, { ...options, env: environment }), timers: realTimers, environment, groupSignals: hostProcessGroupSignals })
       console.log(`${program.id}: ${rows.length} catalog rows with an isolated, empty profile`)
     } catch {
       console.log(`${program.id}: catalog unavailable with an isolated, empty profile`)

@@ -463,6 +463,7 @@ export type ArmPipe = (socket: {
   buffered(): number | undefined
 }) => { receive(bytes: Uint8Array): void; close(): void }
 export type ArmListen = (binding: {
+  timers: Timers
   hostname: string
   port: number
   fetch: (request: Request) => Promise<Response>
@@ -472,7 +473,7 @@ export type ArmListen = (binding: {
 
 export const ARM_PIPE_PATH = "/pipe"
 
-const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
+const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
   type Data = { door?: ReturnType<ArmPipe>; closedHere?: true }
   const sockets = new Set<Bun.ServerWebSocket<Data>>()
   /* Pipes this listener closed itself — a refusal, a stringy frame, the
@@ -560,7 +561,7 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
             retired = resolve
             settleIfRetired()
           }),
-        ]), { ms: 1_000, expired: () => { throw new Error("The phone listener did not retire within its close bound.") } })
+        ]), { ms: 1_000, timers, expired: () => { throw new Error("The phone listener did not retire within its close bound.") } })
       } finally {
         retired = undefined
       }
@@ -611,6 +612,7 @@ export type PhoneGateway = {
 
 export const createPhoneGateway = async (options: {
   scope: DaemonScope
+  timers: Timers
   /** Which live phone-home doors this daemon owns. `off` has no gateway. */
   placement?: Exclude<PhoneHomePlacement, "off">
   document: GatewayDocumentFile
@@ -1347,10 +1349,10 @@ export const createPhoneGateway = async (options: {
     }
     const hostname = bindAddress()
     const answerDirect = (request: Request) => answer(request, directArm)
-    const opened = listen({ hostname, port: document.port, fetch: answerDirect, pipe: armPipe })
+    const opened = listen({ timers: options.timers, hostname, port: document.port, fetch: answerDirect, pipe: armPipe })
     if (hostname !== "127.0.0.1" && hostname !== "localhost") {
       try {
-        loopbackDoor = listen({ hostname: "127.0.0.1", port: opened.port, fetch: answerDirect, pipe: armPipe })
+        loopbackDoor = listen({ timers: options.timers, hostname: "127.0.0.1", port: opened.port, fetch: answerDirect, pipe: armPipe })
       } catch (error) {
         await opened.stop()
         throw new Error(
@@ -1368,7 +1370,7 @@ export const createPhoneGateway = async (options: {
     if (ipv6 !== undefined && options.bind === undefined) {
       try {
         ipv6Door = {
-          socket: listen({ hostname: ipv6.address, port: opened.port, fetch: answerDirect, pipe: armPipe }),
+          socket: listen({ timers: options.timers, hostname: ipv6.address, port: opened.port, fetch: answerDirect, pipe: armPipe }),
           address: ipv6.address,
         }
       } catch (error) {

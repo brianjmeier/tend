@@ -1,3 +1,4 @@
+import { hostProcessGroupSignals } from "./process-groups"
 import { expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -50,7 +51,7 @@ test("Claude discovery sends one initialize control frame, closes stdin and reap
   let argv: string[] = []
   try {
     const rows = await discoverModelRows(program("claude-initialize"), directory, new AbortController().signal,
-      (command, options) => { argv = command; expect(options.cwd).toBe(directory); return Bun.spawn([process.execPath, "-e", script], options) })
+      { spawn: (command, options) => { argv = command; expect(options.cwd).toBe(directory); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
     expect(argv).toEqual(["unused"])
     expect(rows).toEqual([{ value: "sonnet[1m]", name: "Sonnet · 1M" }])
     expect(JSON.parse(readFileSync(captured, "utf8"))).toEqual([{ type: "control_request", request_id: "tend-model-catalog", request: { subtype: "initialize" } }])
@@ -71,7 +72,7 @@ test("Claude discovery refuses mismatched, extra, malformed and oversized frames
     let failure: unknown
     try {
       await discoverModelRows(program("claude-initialize"), process.cwd(), new AbortController().signal,
-        (_command, options) => Bun.spawn([process.execPath, "-e", script], options))
+        { spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options), timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
     } catch (error) { failure = error }
     expect(String(failure)).toContain("unavailable")
     expect(String(failure)).not.toContain("secret")
@@ -96,24 +97,25 @@ test("Claude discovery keeps the Worker's provider auth, removes Tend credential
   const workerEnv = candidate.command({ stateDir: "unused", environment: {} }).env!
   let failure: unknown
   try { await discoverModelRows(candidate, process.cwd(), new AbortController().signal,
-    (_command, options) => {
+    { spawn: (_command, options) => {
       expect(options.env.TEND_SOCKET).toBeUndefined()
       expect(options.env.TEND_SESSION_TOKEN).toBeUndefined()
       for (const key of Object.keys(providerAuth)) expect(options.env[key]).toBe(workerEnv[key])
       expect(options.env.CUSTOM_SAFE).toBe("kept")
       return Bun.spawn([process.execPath, "-e", script], options)
-    }) } catch (error) { failure = error }
+    }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals }) } catch (error) { failure = error }
   expect(String(failure)).toContain("unavailable")
   for (const secret of Object.values(providerAuth)) expect(String(failure)).not.toContain(secret)
 })
 
 test("Claude discovery does not publish the catalog before its child exits", async () => {
+  const clock = testClock()
   const exited = Promise.withResolvers<number>()
   const closed = Promise.withResolvers<void>()
   let exitCode: number | null = null
   let returned = false
   const waiting = discoverModelRows(program("claude-initialize"), process.cwd(), new AbortController().signal,
-    () => ({
+    { spawn: () => ({
       pid: 0,
       get exitCode() { return exitCode },
       stdout: new ReadableStream<Uint8Array>({ start(controller) {
@@ -123,9 +125,9 @@ test("Claude discovery does not publish the catalog before its child exits", asy
       stdin: { write() {}, flush: async () => {}, end() { closed.resolve() } },
       exited: exited.promise,
       kill() {},
-    }) as never).finally(() => { returned = true })
+    }) as never, timers: clock.timers, environment: {}, groupSignals: hostProcessGroupSignals }).finally(() => { returned = true })
   await closed.promise
-  await Bun.sleep(10)
+  await clock.advance(10)
   expect(returned).toBe(false)
   exitCode = 0
   exited.resolve(0)
@@ -136,10 +138,10 @@ test("Claude discovery aborts and reaps a silent no-prompt child", async () => {
   const controller = new AbortController()
   let child: Bun.Subprocess | undefined
   const waiting = discoverModelRows(program("claude-initialize"), process.cwd(), controller.signal,
-    (_command, options) => {
+    { spawn: (_command, options) => {
       child = Bun.spawn([process.execPath, "-e", "process.stdin.resume()"], options)
       return child as never
-    })
+    }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
   controller.abort()
   await expect(waiting).rejects.toThrow(/unavailable/)
   expect(child).toBeDefined()
@@ -177,7 +179,7 @@ test("Codex discovery sends initialize and model/list only, with no thread or pr
       else if (f.method !== "initialized") console.log(JSON.stringify({ id: f.id, error: { message: "unexpected" } }));
     }`
   const rows = await discoverModelRows(program("codex-app-server"), process.cwd(), new AbortController().signal,
-    (command, options) => { seen.push(...command); return Bun.spawn([process.execPath, "-e", script], options) })
+    { spawn: (command, options) => { seen.push(...command); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
   expect(rows).toEqual([{ value: "exact", name: "Exact" }])
   expect(seen).toEqual(["unused"])
 })
@@ -187,7 +189,7 @@ test("OpenCode discovery runs only models in the project directory, with no prom
   let argv: string[] = []
   const cwd = process.cwd()
   const rows = await discoverModelRows(program("opencode-models"), cwd, new AbortController().signal,
-    (command, options) => { argv = command; expect(options.cwd).toBe(cwd); return Bun.spawn([process.execPath, "-e", script], options) })
+    { spawn: (command, options) => { argv = command; expect(options.cwd).toBe(cwd); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
   expect(rows).toEqual([{ value: "mine/live", provider: "mine", id: "live", name: "live" }])
   expect(argv).toEqual(["unused", "models"])
 })
@@ -196,21 +198,22 @@ test("OpenCode rejects nonzero and oversized fake output and cancels a silent ch
   const fake = (script: string) => (_command: string[], options: Parameters<typeof Bun.spawn>[1]) =>
     Bun.spawn([process.execPath, "-e", script], options as never)
   await expect(discoverModelRows(program("opencode-models"), process.cwd(), new AbortController().signal,
-    fake(`console.log('mine/live'); process.exit(3)`) as never)).rejects.toThrow(/unavailable/)
+    { spawn: fake(`console.log('mine/live'); process.exit(3)`) as never, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })).rejects.toThrow(/unavailable/)
   await expect(discoverModelRows(program("opencode-models"), process.cwd(), new AbortController().signal,
-    fake(`console.log('mine/' + 'x'.repeat(1024 * 1024))`) as never)).rejects.toThrow(/unavailable/)
+    { spawn: fake(`console.log('mine/' + 'x'.repeat(1024 * 1024))`) as never, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })).rejects.toThrow(/unavailable/)
   const controller = new AbortController()
   const waiting = discoverModelRows(program("opencode-models"), process.cwd(), controller.signal,
-    fake(`process.stdin.resume()`) as never)
+    { spawn: fake(`process.stdin.resume()`) as never, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
   controller.abort()
   await expect(waiting).rejects.toThrow(/unavailable/)
 })
 
 test("discovery bounds an unresponsive stdout cancel and child exit", async () => {
+  const clock = testClock()
   const controller = new AbortController()
   let killed = false
   const waiting = discoverModelRows(program("opencode-models"), process.cwd(), controller.signal,
-    () => ({
+    { spawn: () => ({
       pid: 0,
       exitCode: null,
       stdout: new ReadableStream<Uint8Array>({
@@ -220,44 +223,47 @@ test("discovery bounds an unresponsive stdout cancel and child exit", async () =
       stdin: { write() {}, flush: async () => {} },
       exited: new Promise<number>(() => {}),
       kill() { killed = true },
-    }) as never)
+    }) as never, timers: clock.timers, environment: {}, groupSignals: hostProcessGroupSignals })
+  const outcome = waiting.catch(error => error)
   controller.abort()
-  const started = Date.now()
-  let failure: unknown
-  try { await waiting } catch (error) { failure = error }
+  while (!clock.pending().includes(3_000)) await new Promise<void>(resolve => setImmediate(resolve))
+  await clock.advance(3_000)
+  const failure = await outcome
   expect(killed).toBe(true)
-  expect(Date.now() - started).toBeLessThan(5_000)
   expect(failure).toMatchObject({ cause: expect.any(ForeignWorkUnjoinedError) })
 })
 
 test("discovery bounds an unresponsive stdin flush after kill", async () => {
+  const clock = testClock()
   const controller = new AbortController()
   const waiting = discoverModelRows(program("codex-app-server"), process.cwd(), controller.signal,
-    () => ({
+    { spawn: () => ({
       pid: 0,
       exitCode: null,
       stdout: new ReadableStream<Uint8Array>(),
       stdin: { write() {}, flush: () => new Promise<void>(() => {}) },
       exited: Promise.resolve(0),
       kill() {},
-    }) as never)
+    }) as never, timers: clock.timers, environment: {}, groupSignals: hostProcessGroupSignals })
+  const outcome = waiting.catch(error => error)
   controller.abort()
-  await expect(waiting).rejects.toMatchObject({ cause: expect.any(ForeignWorkUnjoinedError) })
+  while (!clock.pending().includes(3_000)) await new Promise<void>(resolve => setImmediate(resolve))
+  await clock.advance(3_000)
+  expect(await outcome).toMatchObject({ cause: expect.any(ForeignWorkUnjoinedError) })
 })
 
 test("completed discovery never signals an exited child's reused group number", async () => {
   const groupCalls: number[] = []
   let childKills = 0
   const rows = await discoverModelRows(program("opencode-models"), process.cwd(), new AbortController().signal,
-    () => ({
+    { spawn: () => ({
       pid: 12345,
       exitCode: 0,
       stdout: new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new TextEncoder().encode("provider/live\n")); controller.close() } }),
       stdin: { write() {}, flush: async () => {} },
       exited: Promise.resolve(0),
       kill() { childKills++ },
-    }) as never,
-    { signal(pgid) { groupCalls.push(pgid); return true } })
+    }) as never, timers: testClock().timers, environment: {}, groupSignals: { signal(pgid) { groupCalls.push(pgid); return true } } })
   expect(rows[0]?.value).toBe("provider/live")
   expect(groupCalls).toEqual([])
   expect(childKills).toBe(0)
@@ -271,15 +277,14 @@ test("a live child is signalled and its exit joined on abort", async () => {
   const exited = new Promise<number>(resolve => { exit = resolve })
   const controller = new AbortController()
   const waiting = discoverModelRows(program("opencode-models"), process.cwd(), controller.signal,
-    () => ({
+    { spawn: () => ({
       pid: 12345,
       get exitCode() { return exitCode },
       stdout: new ReadableStream<Uint8Array>(),
       stdin: { write() {}, flush: async () => {} },
       exited,
       kill() { childKills++; exitCode = 0; exit(0) },
-    }) as never,
-    { signal(pgid) { groupCalls.push(pgid); return true } })
+    }) as never, timers: testClock().timers, environment: {}, groupSignals: { signal(pgid) { groupCalls.push(pgid); return true } } })
   controller.abort()
   await expect(waiting).rejects.toThrow(/unavailable/)
   expect(groupCalls).toEqual([12345])
