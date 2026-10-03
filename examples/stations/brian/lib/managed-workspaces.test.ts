@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createManagedWorkspaces, type ManagedWorkspaces } from "./managed-workspaces";
+import { stationIoFixture } from "../testing/station-io";
 
 const shell = async (argv: readonly string[], cwd: string, env: Readonly<Record<string, string>> = {}): Promise<string> => {
 	const child = Bun.spawn([...argv], { cwd, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
@@ -34,6 +35,10 @@ describe("inspectCleanup", () => {
 		workspaces = createManagedWorkspaces({
 			namespace: "workers",
 			root: join(scratch, "root"),
+			home: scratch,
+			storage: stationIoFixture().io.workspaceStorage,
+			host: { manage: () => Promise.reject(new Error("This cleanup fixture admits no background work.")) },
+			report: outcome => { if (outcome.status !== "ready") throw outcome.error; },
 			repositories: { tend: { origin: `file://${origin}`, defaultBranch: "main" } },
 			runner: {
 				run: async (argv, options = {}) => {
@@ -49,8 +54,9 @@ describe("inspectCleanup", () => {
 		await rm(scratch, { recursive: true, force: true });
 	});
 
+	let nextSlot = 0;
 	const fresh = async (): Promise<{ slot: string; checkout: string }> => {
-		const slot = crypto.randomUUID();
+		const slot = `00000000-0000-4000-8000-${String(++nextSlot).padStart(12, "0")}`;
 		const { checkout } = await workspaces.prepare({ slot, repository: "tend", warmSpare: false });
 		return { slot, checkout };
 	};
@@ -83,13 +89,14 @@ describe("inspectCleanup", () => {
 		expect(await verdict(untracked.slot)).toEqual({ status: "preserved", fragment: "changed or untracked files" });
 	});
 
-	test("a commit origin lacks keeps the clone; one the agent reset away is only in the reflog and does not", async () => {
+	test("a commit origin lacks keeps the clone; one no branch reaches is only in the reflog and does not", async () => {
 		const { slot, checkout } = await fresh();
 		await writeFile(join(checkout, "work.md"), "work\n");
 		await shell(["git", "add", "."], checkout);
 		await shell(["git", "commit", "-q", "-m", "work"], checkout, authored);
 		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: "local commits outside origin" });
-		await shell(["git", "reset", "-q", "--hard", "origin/main"], checkout);
+		await shell(["git", "checkout", "-q", "--detach", "origin/main"], checkout);
+		await shell(["git", "branch", "-D", "main"], checkout);
 		expect(await verdict(slot)).toEqual({ status: "clean", fragment: "clean" });
 	});
 

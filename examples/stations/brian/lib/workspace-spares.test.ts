@@ -1,185 +1,280 @@
-
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ManagedCommandHost, ManagedCommandOptions, ManagedCommandRunner } from "./managed-command";
+import { createManagedWorkspaces } from "./managed-workspaces";
+import { createWorkspaceStorage, type WorkspaceStorage } from "./workspace-storage";
 
-import type { ManagedCommandOptions } from "./managed-command";
-import type { ManagedRoot } from "./workspace-checkout";
-import { claimSpare, trimSpares, warmSpare } from "./workspace-spares";
+const authored = { GIT_AUTHOR_NAME: "spares", GIT_AUTHOR_EMAIL: "spares@example.test", GIT_COMMITTER_NAME: "spares", GIT_COMMITTER_EMAIL: "spares@example.test", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+const deferred = <T>() => Promise.withResolvers<T>();
 
-const shell = async (argv: readonly string[], cwd: string, env: Readonly<Record<string, string>> = {}): Promise<string> => {
-	const child = Bun.spawn([...argv], { cwd, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
-	const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-	if (exitCode !== 0) throw new Error(`${argv.join(" ")} failed: ${stderr}`);
-	return stdout;
+const lifecycle = () => {
+	const owned = new Map<{ result: Promise<unknown>; teardown(): void | Promise<void> }, Promise<unknown>>();
+	let retired = false;
+	const host: ManagedCommandHost = { manage: (start) => {
+		if (retired) return Promise.reject(new Error("The station activation was retired."));
+		const work = start();
+		const settled = work.result.finally(() => work.teardown());
+		owned.set(work, settled);
+		void settled.then(() => owned.delete(work), () => owned.delete(work));
+		return settled;
+	} };
+	return {
+		host,
+		settle: async () => { while (owned.size > 0) await Promise.allSettled([...owned.values()]); },
+		retire: async () => { retired = true; await Promise.all([...owned.keys()].map(work => work.teardown())); },
+	};
 };
 
-const authored = { GIT_AUTHOR_NAME: "spares", GIT_AUTHOR_EMAIL: "spares@example.test", GIT_COMMITTER_NAME: "spares", GIT_COMMITTER_EMAIL: "spares@example.test" };
+/** Private repositories and a controllable process boundary, never user state. */
+const world = async (withStorage: (storage: WorkspaceStorage) => WorkspaceStorage = storage => storage) => {
+	const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-spare-custody-")));
+	const environment = { ...authored, HOME: scratch, PATH: process.env.PATH };
+	const run = async (argv: readonly string[], options: ManagedCommandOptions = {}) => {
+		const child = Bun.spawn([...argv], { cwd: options.cwd, env: environment, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+		const exited = child.exited;
+		const stdout = new Response(child.stdout).text();
+		const stderr = new Response(child.stderr).text();
+		const reaped = Promise.allSettled([exited, stdout, stderr]).then(() => undefined);
+		options.onReaped?.(reaped);
+		const cancel = () => child.kill();
+		options.signal?.addEventListener("abort", cancel, { once: true });
+		try {
+			const [exitCode, out, err] = await Promise.all([exited, stdout, stderr]);
+			return { exitCode, stdout: out, stderr: err };
+		} finally { options.signal?.removeEventListener("abort", cancel); }
+	};
+	const git = async (cwd: string, ...args: string[]) => {
+		const result = await run(["git", ...args], { cwd });
+		if (result.exitCode !== 0) throw new Error(result.stderr);
+		return result.stdout.trim();
+	};
+	const seed = join(scratch, "seed");
+	await mkdir(seed);
+	await git(seed, "init", "-q", "-b", "main");
+	await writeFile(join(seed, "README.md"), "first\n");
+	await git(seed, "add", ".");
+	await git(seed, "commit", "-q", "-m", "first");
+	const original = await git(seed, "rev-parse", "HEAD");
+	await git(seed, "checkout", "-q", "-b", "feature");
+	await writeFile(join(seed, "feature.md"), "feature\n");
+	await git(seed, "add", ".");
+	await git(seed, "commit", "-q", "-m", "feature");
+	await git(seed, "checkout", "-q", "main");
+	const origin = join(scratch, "origin.git");
+	await git(scratch, "clone", "-q", "--bare", seed, origin);
+	const root = join(scratch, "root");
+	await mkdir(root, { mode: 0o700 });
+	const stand = join(root, `.spare-tend-${createHash("sha256").update("main").digest("hex").slice(0, 16)}`);
+	await mkdir(stand, { mode: 0o700 });
+	await git(stand, "clone", "-q", "--depth", "1", "--branch", "main", `file://${origin}`, "checkout");
+	await chmod(join(stand, "checkout"), 0o700);
 
-const isSpareStand = (name: string): boolean => name.startsWith(".spare-");
+	const owner = lifecycle();
+	const outcomes: Array<{ work: { kind: string; workspace?: { slot: string } }; status: string; error?: unknown }> = [];
+	let intercept: ManagedCommandRunner["run"] | undefined;
+	let ids = 0;
+	const runner: ManagedCommandRunner = { run: (argv, options) => intercept === undefined ? run(argv, options) : intercept(argv, options) };
+	const options = {
+		namespace: "workers", root, home: scratch, runner, repositories: { tend: { origin: `file://${origin}`, defaultBranch: "main" } },
+		storage: withStorage(createWorkspaceStorage(() => `id-${++ids}`)), host: owner.host,
+		report: (outcome: typeof outcomes[number]) => { outcomes.push(outcome); },
+	};
+	const workspaces = createManagedWorkspaces(options);
+	const slot = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+	const prepare = (n = 1, branch = "main") => workspaces.prepare({ slot: slot(n), repository: "tend", branch, spareBranch: "main" });
+	const advanceMain = async () => {
+		await writeFile(join(seed, "upstream.md"), "latest\n");
+		await git(seed, "add", ".");
+		await git(seed, "commit", "-q", "-m", "next");
+		await git(seed, "push", "-q", "origin", "main").catch(async () => { await git(seed, "remote", "add", "origin", origin); await git(seed, "push", "-q", "origin", "main"); });
+		return git(seed, "rev-parse", "HEAD");
+	};
+	const gate = () => {
+		const started = deferred<void>();
+		const release = deferred<void>();
+		return { started, release };
+	};
+	return {
+		root, stand, original, git, run, workspaces, prepare, advanceMain, owner, outcomes, gate,
+		intercept: (value: ManagedCommandRunner["run"]) => { intercept = value; },
+		[Symbol.asyncDispose]: async () => { await owner.retire(); await owner.settle(); await rm(scratch, { recursive: true, force: true }); },
+	};
+};
 
-const heldFetches = (root: ManagedRoot) => {
-	const fetches: string[] = [];
-	let release = (): void => {};
-	const released = new Promise<void>((resolve) => {
-		release = resolve;
-	});
-	let started = (): void => {};
-	const firstFetch = new Promise<void>((resolve) => {
-		started = resolve;
-	});
-	const held: ManagedRoot = {
-		...root,
-		git: async (argv, options) => {
-			if (argv[0] === "fetch") {
-				fetches.push(argv.join(" "));
-				started();
-				await released;
+describe("managed workspace spare custody", () => {
+	test("a warm's subprocess still holds its cwd when a claim publishes the previous generation; nothing can write into the Worker", async () => {
+		await using f = await world();
+		await f.advanceMain();
+		const held = f.gate();
+		let late: ReturnType<typeof Bun.spawn> | undefined;
+		let reaped = Promise.resolve();
+		let armed = true;
+		f.intercept(async (argv, options = {}) => {
+			const result = await f.run(argv, options);
+			if (armed && (argv[1] === "clone" || argv[1] === "fetch")) {
+				armed = false;
+				late = Bun.spawn([process.execPath, "-e", 'console.log("started"); await Bun.stdin.stream().getReader().read(); await Bun.write("late-mutation.txt", "warm");'], { cwd: options.cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+				const reader = (late.stdout as ReadableStream<Uint8Array>).getReader();
+				await reader.read();
+				const cancel = () => late!.kill();
+				options.signal?.addEventListener("abort", cancel, { once: true });
+				reaped = Promise.all([late.exited, reader.read(), new Response(late.stderr as ReadableStream<Uint8Array>).text()]).then(() => { reader.releaseLock(); options.signal?.removeEventListener("abort", cancel); });
+				options.onReaped?.(reaped);
+				held.started.resolve();
 			}
-			return root.git(argv, options);
-		},
-	};
-	return { root: held, fetches, release, firstFetch };
-};
-
-describe("spares", () => {
-	let scratch = "";
-	let origin = "";
-	let upstream = "";
-	let root: ManagedRoot;
-	let slots = 0;
-	let advances = 0;
-
-	const headOf = async (checkout: string, ref = "HEAD"): Promise<string> => (await shell(["git", "rev-parse", ref], checkout)).trim();
-	const commitTo = async (checkout: string, file: string): Promise<string> => {
-		await writeFile(join(checkout, file), `${file}\n`);
-		await shell(["git", "add", "."], checkout);
-		await shell(["git", "commit", "-q", "-m", file], checkout, authored);
-		return headOf(checkout);
-	};
-	const advanceMain = async (): Promise<string> => {
-		advances += 1;
-		const head = await commitTo(upstream, `next-${advances}.md`);
-		await shell(["git", "push", "-q", "origin", "main"], upstream);
-		return head;
-	};
-	const nextSlot = (branch: string) => {
-		slots += 1;
-		const slot = `slot-${slots}`;
-		return { expected: { version: 1 as const, slot, repository: "tend" as const, origin, branch }, destination: join(root.path, slot) };
-	};
-
-	beforeAll(async () => {
-		scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-spares-")));
-		origin = join(scratch, "origin.git");
-		const seed = join(scratch, "seed");
-		await mkdir(seed);
-		await shell(["git", "init", "-q", "-b", "main"], seed);
-		await commitTo(seed, "README.md");
-		await shell(["git", "checkout", "-q", "-b", "feature"], seed);
-		await commitTo(seed, "feature.md");
-		await shell(["git", "clone", "-q", "--bare", seed, origin], scratch);
-		upstream = join(scratch, "upstream");
-		await shell(["git", "clone", "-q", "-b", "main", origin, upstream], scratch);
-		const path = join(scratch, "root");
-		await mkdir(path, { mode: 0o700 });
-		root = {
-			path,
-			configured: path,
-			git: (argv: readonly string[], options: ManagedCommandOptions) => shell(["git", ...argv], options.cwd ?? path),
-		};
+			return result;
+		});
+		await f.workspaces.warm!("tend");
+		await held.started.promise;
+		const prepared = await f.prepare();
+		const isReadyBeforeReaping = (await readdir(f.root)).some(name => name.startsWith(".spare-") && !name.endsWith(".tmp"));
+		await f.git(prepared.checkout, "checkout", "-q", "-b", "worker");
+		await writeFile(join(prepared.checkout, "draft.md"), "my work\n");
+		const headWhileWarm = await f.git(prepared.checkout, "rev-parse", "HEAD");
+		(late!.stdin as { write(value: string): unknown; end(): unknown }).write("go\n");
+		(late!.stdin as { end(): unknown }).end();
+		await reaped;
+		await f.owner.settle();
+		expect(headWhileWarm).toBe(f.original);
+		expect(isReadyBeforeReaping).toBe(false);
+		expect(await f.git(prepared.checkout, "branch", "--show-current")).toBe("worker");
+		expect(await f.git(prepared.checkout, "rev-parse", "HEAD")).toBe(f.original);
+		expect(await readFile(join(prepared.checkout, "draft.md"), "utf8")).toBe("my work\n");
+		expect(await readdir(prepared.checkout)).not.toContain("late-mutation.txt");
 	});
 
-	beforeEach(async () => {
-		await trimSpares(root, 0);
+	test("background catch-up fetches refs only, even when the Worker is pristine or switches branch while fetch is held", async () => {
+		await using f = await world();
+		const latest = await f.advanceMain();
+		const held = f.gate();
+		f.intercept(async (argv, options = {}) => {
+			if (argv[1] === "fetch") { held.started.resolve(); await held.release.promise; }
+			return f.run(argv, options);
+		});
+		const prepared = await f.prepare();
+		await held.started.promise;
+		await f.git(prepared.checkout, "checkout", "-q", "-b", "worker");
+		const index = await readFile(join(prepared.checkout, ".git", "index"));
+		held.release.resolve();
+		await f.owner.settle();
+		expect(await f.git(prepared.checkout, "branch", "--show-current")).toBe("worker");
+		expect(await f.git(prepared.checkout, "rev-parse", "HEAD")).toBe(f.original);
+		expect(await f.git(prepared.checkout, "rev-parse", "origin/main")).toBe(latest);
+		expect(await readFile(join(prepared.checkout, ".git", "index"))).toEqual(index);
+		expect(await readdir(prepared.checkout)).not.toContain("upstream.md");
 	});
 
-	afterAll(async () => {
-		await rm(scratch, { recursive: true, force: true });
+	test("a pristine claimed checkout also keeps its HEAD and files while origin/main catches up", async () => {
+		await using f = await world();
+		const latest = await f.advanceMain();
+		const prepared = await f.prepare();
+		await f.owner.settle();
+		expect(await f.git(prepared.checkout, "rev-parse", "HEAD")).toBe(f.original);
+		expect(await f.git(prepared.checkout, "rev-parse", "origin/main")).toBe(latest);
+		expect(await readdir(prepared.checkout)).not.toContain("upstream.md");
 	});
 
-	test("a spare of main claimed for a feature branch reaches the feature head and owes no local commits", async () => {
-		await warmSpare(root, "tend", origin, "main");
-		const { expected, destination } = nextSlot("feature");
-		const claimed = await claimSpare(root, expected, destination, "main");
-		expect(claimed).toBeDefined();
-		const checkout = join(destination, "checkout");
-		expect((await shell(["git", "rev-parse", "--abbrev-ref", "HEAD"], checkout)).trim()).toBe("feature");
-		expect(await headOf(checkout, "refs/remotes/origin/feature")).toBe(await headOf(checkout));
-		const local = await shell(["git", "rev-list", "--max-count=1", "--all", "--reflog", "HEAD", "--not", "--remotes=origin"], checkout);
-		expect(local.trim()).toBe("");
+	test("failed background fetch is an owner-visible outcome, not a failed claim", async () => {
+		await using f = await world();
+		f.intercept((argv, options) => argv[1] === "fetch" ? Promise.resolve({ exitCode: 1, stdout: "", stderr: "origin is offline" }) : f.run(argv, options));
+		const prepared = await f.prepare();
+		await f.owner.settle();
+		expect(prepared.head).toBe(f.original);
+		const failure = f.outcomes.find(outcome => outcome.work.kind === "fetch" && outcome.status === "failed");
+		expect(failure?.work.workspace?.slot).toBe(prepared.slot);
+		expect(String(failure?.error)).toContain("origin is offline");
 	});
 
-	test("a claim takes the spare as it stands while a warm is still fetching into it, then catches up an untouched checkout", async () => {
-		await warmSpare(root, "tend", origin, "main");
-		const stood = await headOf(join(root.path, (await readdir(root.path)).find(isSpareStand)!, "checkout"));
-		const latest = await advanceMain();
-		const held = heldFetches(root);
-		const warm = warmSpare(held.root, "tend", origin, "main");
-		await held.firstFetch;
-
-		const { expected, destination } = nextSlot("main");
-		const claimed = await claimSpare(held.root, expected, destination, "main");
-		expect(claimed?.prepared.head).toBe(stood);
-		expect(held.fetches).toHaveLength(1);
-
-		held.release();
-		await warm;
-		await claimed!.caughtUp;
-		const checkout = join(destination, "checkout");
-		expect(await headOf(checkout)).toBe(latest);
-		const local = await shell(["git", "rev-list", "--max-count=1", "--all", "HEAD", "--not", "--remotes=origin"], checkout);
-		expect(local.trim()).toBe("");
+	test("a private warm fails without moving or changing the last ready spare", async () => {
+		await using f = await world();
+		f.intercept((argv) => Promise.resolve({ exitCode: 1, stdout: "", stderr: `${argv[1]} could not reach origin` }));
+		await f.workspaces.warm!("tend");
+		await f.owner.settle();
+		expect(await f.git(join(f.stand, "checkout"), "rev-parse", "HEAD")).toBe(f.original);
+		expect(f.outcomes.some(outcome => outcome.work.kind === "warm" && outcome.status === "failed")).toBe(true);
 	});
 
-	test("the catch-up leaves a Worker's commit where it is, with the fetched head ready to pull", async () => {
-		await warmSpare(root, "tend", origin, "main");
-		const latest = await advanceMain();
-		const held = heldFetches(root);
-		const { expected, destination } = nextSlot("main");
-		const claimed = await claimSpare(held.root, expected, destination, "main");
-		const checkout = join(destination, "checkout");
-		await held.firstFetch;
-		const worked = await commitTo(checkout, "worker.md");
-
-		held.release();
-		await claimed!.caughtUp;
-		expect(await headOf(checkout)).toBe(worked);
-		expect(await headOf(checkout, "refs/remotes/origin/main")).toBe(latest);
+	test("primary warm failure, failed reaping and cleanup failure all reach the owner; no failed generation is published", async () => {
+		await using f = await world(storage => ({
+			...storage,
+			remove: async path => {
+				await storage.remove(path);
+				throw new Error("temporary cleanup failed");
+			},
+		}));
+		f.intercept(async (_argv, options = {}) => {
+			options.onReaped?.(Promise.reject(new Error("process reaping failed")));
+			return { exitCode: 1, stdout: "", stderr: "origin is offline" };
+		});
+		await f.workspaces.warm!("tend");
+		await f.owner.settle();
+		const failure = f.outcomes.find(outcome => outcome.work.kind === "warm" && outcome.status === "failed");
+		const messages = (error: unknown): string[] => error instanceof AggregateError ? error.errors.flatMap(messages) : [String(error)];
+		expect(messages(failure?.error)).toEqual([
+			expect.stringContaining("origin is offline"),
+			expect.stringContaining("process reaping failed"),
+			expect.stringContaining("temporary cleanup failed"),
+		]);
+		expect(await f.git(join(f.stand, "checkout"), "rev-parse", "HEAD")).toBe(f.original);
 	});
 
-	test("the catch-up leaves a Worker's uncommitted edit and its head alone", async () => {
-		await warmSpare(root, "tend", origin, "main");
-		await advanceMain();
-		const held = heldFetches(root);
-		const { expected, destination } = nextSlot("main");
-		const claimed = await claimSpare(held.root, expected, destination, "main");
-		const checkout = join(destination, "checkout");
-		await held.firstFetch;
-		await writeFile(join(checkout, "draft.md"), "draft\n");
-
-		held.release();
-		await claimed!.caughtUp;
-		expect(await headOf(checkout)).toBe(claimed!.prepared.head);
-		expect((await readdir(checkout)).includes("draft.md")).toBe(true);
+	test("retirement aborts a warm before publication, joins its reaping, and reports cancellation", async () => {
+		await using f = await world();
+		await f.advanceMain();
+		const held = f.gate();
+		f.intercept(async (argv, options = {}) => {
+			const result = await f.run(argv, options);
+			options.onReaped?.(held.release.promise);
+			held.started.resolve();
+			return result;
+		});
+		await f.workspaces.warm!("tend");
+		await held.started.promise;
+		let retired = false;
+		const retiring = f.owner.retire().then(() => { retired = true; });
+		expect(retired).toBe(false);
+		expect(await f.git(join(f.stand, "checkout"), "rev-parse", "HEAD")).toBe(f.original);
+		held.release.resolve();
+		await retiring;
+		await f.owner.settle();
+		expect(await f.git(join(f.stand, "checkout"), "rev-parse", "HEAD")).toBe(f.original);
+		expect((await readdir(f.root)).filter(name => name.endsWith(".tmp"))).toEqual([]);
+		expect(f.outcomes.some(outcome => outcome.status === "cancelled")).toBe(true);
 	});
 
-	test("a warm brings a standing spare forward, and a warm asked for mid-warm stands a spare back up after a claim", async () => {
-		await warmSpare(root, "tend", origin, "main");
-		const latest = await advanceMain();
-		await warmSpare(root, "tend", origin, "main");
-		const stand = (await readdir(root.path)).find(isSpareStand)!;
-		expect(await headOf(join(root.path, stand, "checkout"))).toBe(latest);
+	test("a queued private warm replenishes the ready spare and two claims never receive the same checkout", async () => {
+		await using f = await world();
+		const latest = await f.advanceMain();
+		const held = f.gate();
+		let first = true;
+		f.intercept(async (argv, options) => {
+			if (first && (argv[1] === "clone" || argv[1] === "fetch")) { first = false; held.started.resolve(); await held.release.promise; }
+			return f.run(argv, options);
+		});
+		await f.workspaces.warm!("tend");
+		await held.started.promise;
+		const claimed = await f.prepare(1);
+		const queued = f.workspaces.warm!("tend");
+		held.release.resolve();
+		await queued;
+		await f.owner.settle();
+		const [one, two] = await Promise.all([f.prepare(2), f.prepare(3)]);
+		expect(new Set([claimed.checkout, one.checkout, two.checkout]).size).toBe(3);
+		await writeFile(join(one.checkout, "only-one.md"), "one\n");
+		expect(await readdir(two.checkout)).not.toContain("only-one.md");
+		expect(one.head).toBe(latest);
+		expect(two.head).toBe(latest);
+		await f.owner.settle();
+	});
 
-		const held = heldFetches(root);
-		const warm = warmSpare(held.root, "tend", origin, "main");
-		await held.firstFetch;
-		const { expected, destination } = nextSlot("main");
-		const claimed = await claimSpare(held.root, expected, destination, "main");
-		const again = warmSpare(held.root, "tend", origin, "main");
-		held.release();
-		await Promise.all([warm, again, claimed!.caughtUp]);
-		expect((await readdir(root.path)).filter(isSpareStand)).toEqual([stand]);
+	test("a feature checkout seeded from main's spare is prepared privately before transfer", async () => {
+		await using f = await world();
+		const prepared = await f.prepare(1, "feature");
+		await f.owner.settle();
+		expect(await f.git(prepared.checkout, "branch", "--show-current")).toBe("feature");
+		expect(await f.git(prepared.checkout, "rev-parse", "HEAD")).toBe(await f.git(prepared.checkout, "rev-parse", "origin/feature"));
 	});
 });

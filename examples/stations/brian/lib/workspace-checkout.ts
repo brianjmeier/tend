@@ -1,11 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { chmod, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ManagedCommandOptions } from "./managed-command";
 import type { ManagedRepository } from "./managed-repositories";
-import { assertPrivateDirectory, hasCode } from "./private-state";
-import { assertCheckout, HEAD, inside, readMetadata, SLOT_ERROR, writeMetadata, type SlotIdentity } from "./workspace-metadata";
+import { hasCode } from "./private-state";
+import { HEAD, inside, SLOT_ERROR, type SlotIdentity } from "./workspace-metadata";
+import type { WorkspaceStorage } from "./workspace-storage";
 
 export type PreparedWorkspace = {
 	slot: string;
@@ -18,7 +17,7 @@ export type PreparedWorkspace = {
 
 export type ManagedRoot = {
 	readonly path: string;
-	readonly configured: string;
+	readonly storage: WorkspaceStorage;
 	git(argv: readonly string[], options: ManagedCommandOptions): Promise<string>;
 };
 
@@ -32,12 +31,16 @@ export const withTemporary = async <T>(
 	prefix: string,
 	work: (temporary: string) => Promise<T>,
 ): Promise<T> => {
-	const temporary = inside(root.path, join(root.path, `.${prefix}-${randomUUID()}.tmp`));
+	const temporary = inside(root.path, root.storage.temporary(root.path, prefix));
+	const [result] = await Promise.allSettled([work(temporary)]);
 	try {
-		return await work(temporary);
-	} finally {
-		await rm(temporary, { recursive: true, force: true });
+		await root.storage.remove(temporary);
+	} catch (error) {
+		if (result.status === "rejected") throw new AggregateError([result.reason, error], "Workspace operation and cleanup failed.");
+		throw error;
 	}
+	if (result.status === "rejected") throw result.reason;
+	return result.value;
 };
 
 export const cloneInto = async (
@@ -46,14 +49,14 @@ export const cloneInto = async (
 	origin: string,
 	branch: string,
 ): Promise<void> => {
-	await mkdir(temporary, { mode: 0o700 });
+	await root.storage.createDirectory(temporary);
 	await root.git(
 		["clone", "--depth", "1", "--single-branch", "--no-tags", "--filter=blob:none", "--branch", branch, origin, "checkout"],
 		{ cwd: temporary, timeoutMs: CLONE_TIMEOUT_MS },
 	);
 	const checkout = inside(root.path, join(temporary, "checkout"));
-	await chmod(checkout, 0o700);
-	await assertCheckout(root.path, checkout);
+	await root.storage.makePrivate(checkout);
+	await root.storage.assertCheckout(root.path, checkout);
 };
 
 export const loadExisting = async (
@@ -61,10 +64,10 @@ export const loadExisting = async (
 	destination: string,
 	expected: SlotIdentity,
 ): Promise<PreparedWorkspace> => {
-	await assertPrivateDirectory(destination, SLOT_ERROR);
-	const metadata = await readMetadata(join(destination, "metadata.json"), expected);
+	await root.storage.assertPrivateDirectory(destination, SLOT_ERROR);
+	const metadata = await root.storage.readMetadata(join(destination, "metadata.json"), expected);
 	const checkout = inside(root.path, join(destination, "checkout"));
-	await assertCheckout(root.path, checkout);
+	await root.storage.assertCheckout(root.path, checkout);
 	return {
 		slot: metadata.slot,
 		repository: metadata.repository,
@@ -89,9 +92,9 @@ export const publishCheckout = async (
 	const revision = await root.git(["rev-parse", "HEAD"], { cwd: checkout });
 	const head = revision.trim().toLowerCase();
 	if (!HEAD.test(head)) throw new Error("Git returned an invalid managed revision.");
-	await writeMetadata(join(temporary, "metadata.json"), { ...expected, head });
+	await root.storage.writeMetadata(join(temporary, "metadata.json"), { ...expected, head });
 	try {
-		await rename(temporary, destination);
+		await root.storage.move(temporary, destination);
 	} catch (error) {
 		if (!isOccupied(error)) throw error;
 		return loadExisting(root, destination, expected);

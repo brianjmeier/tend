@@ -23,6 +23,7 @@ type LiteLLMCatalogCache = ReturnType<typeof createLiteLLMCatalogCache>;
 export type WorkflowProfile = Readonly<{
 	execution: {
 		commands: StationIo["commands"];
+		workspaceStorage: StationIo["workspaceStorage"];
 		machine(withAgent?: boolean): ProfileMachine;
 		typescript: { executable: string; args: readonly string[] };
 	};
@@ -82,6 +83,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 	return {
 		execution: {
 			commands: io.commands,
+			workspaceStorage: io.workspaceStorage,
 			machine: (withAgent = true) =>
 				settings.machine === "local"
 					? local({ terminal: zellij(), ...(withAgent ? { agent, agents } : {}) })

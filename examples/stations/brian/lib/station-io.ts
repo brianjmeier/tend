@@ -4,6 +4,7 @@ import { createGitHubCommandService, type GitHubCommandEvent } from "./github-se
 import { createGitHubTelemetry } from "./github-telemetry";
 import { createManagedCommandRunner, type CommandDefaults, type CommandIo, type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
 import type { Tend } from "tend";
+import { createWorkspaceStorage, type WorkspaceStorage } from "./workspace-storage";
 
 export type StationIo = {
 	readonly clock: KitTimers;
@@ -11,6 +12,7 @@ export type StationIo = {
 	readonly fetch: typeof globalThis.fetch;
 	readonly processes: Pick<CommandIo, "spawn" | "signal"> & { readonly pid: number };
 	readonly newId: () => string;
+	readonly workspaceStorage: WorkspaceStorage;
 	wait(ms: number, signal?: AbortSignal): Promise<void>;
 	commands(tend: ManagedCommandHost & Partial<Pick<Tend, "requests">>, defaults?: CommandDefaults): ManagedCommandRunner;
 };
@@ -20,6 +22,7 @@ export const createStationIo = (ports: {
 	environment: Readonly<Record<string, string | undefined>>;
 	fetch: typeof globalThis.fetch;
 	newId: () => string;
+	workspaceStorage: WorkspaceStorage;
 	spawn: typeof Bun.spawn;
 	signal: typeof process.kill;
 	pid: number;
@@ -38,6 +41,7 @@ export const createStationIo = (ports: {
 		fetch: ports.fetch,
 		processes: { spawn: ports.spawn, signal: ports.signal, pid: ports.pid },
 		newId: ports.newId,
+		workspaceStorage: ports.workspaceStorage,
 		wait,
 		commands: (tend, defaults) => createManagedCommandRunner(tend, { ...ports, github, wait }, defaults),
 	};
@@ -52,6 +56,7 @@ export const realStationIo = (environment: Readonly<Record<string, string | unde
 	environment,
 	fetch,
 	newId: randomUUID,
+	workspaceStorage: createWorkspaceStorage(randomUUID),
 	spawn: Bun.spawn,
 	signal: process.kill,
 	pid: process.pid,

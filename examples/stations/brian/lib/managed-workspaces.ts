@@ -1,16 +1,15 @@
-import { createHash, randomUUID } from "node:crypto";
-import { readdir, rename, rm } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 
 import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
 import { dropServiceData, stopServicesIn } from "./clone-services";
-import { runChecked, type ManagedCommandOptions, type ManagedCommandRunner } from "./managed-command";
+import { runChecked, type ManagedCommandOptions, type ManagedCommandRunner, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories, ManagedRepository } from "./managed-repositories";
-import { ensurePrivateDirectory, stateRoot, UUID_SLOT, validNamespace, validSlot } from "./private-state";
+import { UUID_SLOT, validNamespace, validSlot } from "./private-state";
 import { cloneInto, loadExisting, publishCheckout, withTemporary, type ManagedRoot, type PreparedWorkspace } from "./workspace-checkout";
-import { assertCheckout, inside, readOwnedMetadata, SLOT_ERROR, standingAt, type SlotIdentity } from "./workspace-metadata";
-import { claimSpare, trimSpares, warmSpare } from "./workspace-spares";
+import { inside, SLOT_ERROR, type SlotIdentity } from "./workspace-metadata";
+import { createWorkspaceSpares, type WorkspaceBackgroundOutcome } from "./workspace-spares";
+import type { WorkspaceStorage } from "./workspace-storage";
 
 export {
 	githubNameOf,
@@ -103,27 +102,48 @@ const validBranch = (branch: string): string => {
 export const createManagedWorkspaces = ({
 	namespace,
 	root,
+	home,
 	runner,
 	repositories,
+	storage,
+	host,
+	report,
 }: {
 	namespace: string;
 	root: string;
+	home: string;
 	runner: ManagedCommandRunner;
 	repositories: ManagedRepositories;
+	storage: WorkspaceStorage;
+	host: ManagedCommandHost;
+	report(outcome: WorkspaceBackgroundOutcome): void;
 }): ManagedWorkspaces => {
 	validNamespace(namespace);
-	const configured = resolve(root);
-	const git = (argv: readonly string[], options: ManagedCommandOptions): Promise<string> =>
-		runChecked(runner, ["git", ...argv], options);
+	const git = async (argv: readonly string[], options: ManagedCommandOptions): Promise<string> => {
+		const reaping: Promise<void>[] = [];
+		const [result] = await Promise.allSettled([runChecked(runner, ["git", ...argv], {
+			...options,
+			onReaped: reaped => { reaping.push(reaped); options.onReaped?.(reaped); },
+		})]);
+		const joined = await Promise.allSettled(reaping);
+		const failures = joined.flatMap(outcome => outcome.status === "rejected" ? [outcome.reason] : []);
+		if (failures.length > 0) {
+			if (result.status === "rejected") failures.unshift(result.reason);
+			throw new AggregateError(failures, "Workspace git process reaping failed.");
+		}
+		if (result.status === "rejected") throw result.reason;
+		return result.value;
+	};
 	const ownedRoot = async (): Promise<ManagedRoot> => ({
-		path: await ensurePrivateDirectory(root, ROOT_ERROR),
-		configured,
+		path: await storage.ensurePrivateDirectory(root, ROOT_ERROR),
+		storage,
 		git,
 	});
+	const spares = createWorkspaceSpares({ host, report, ownedRoot });
 
 	const prepare: ManagedWorkspaces["prepare"] = async (input) => {
 		const owned = await ownedRoot();
-		await trimSpares(owned, input.warmSpare === false ? 0 : 1);
+		if (input.warmSpare === false) await spares.trim(owned, 0);
 		const repository = repositories[input.repository];
 		if (repository === undefined) throw new Error("The managed workspace repository is invalid.");
 		const slot = validSlot(input.slot);
@@ -137,18 +157,19 @@ export const createManagedWorkspaces = ({
 			branch,
 		};
 		const destination = inside(owned.path, join(owned.path, slot));
-		if ((await standingAt(destination)) !== undefined) {
+		if ((await storage.standingAt(destination)) !== undefined) {
 			return loadExisting(owned, destination, expected);
 		}
 
-		const claimed = await claimSpare(owned, expected, destination, spareBranch);
+		const claimed = await spares.claim(owned, expected, destination, spareBranch);
 		const prepared =
-			claimed?.prepared ??
+			claimed ??
 			(await withTemporary(owned, slot, async (temporary) => {
 				await cloneInto(owned, temporary, repository.origin, branch);
 				return publishCheckout(owned, temporary, destination, expected);
 			}));
-		if (input.warmSpare !== false) void warmSpare(owned, input.repository, repository.origin, spareBranch);
+		if (claimed?.created && spareBranch === branch) spares.fetch(owned, prepared);
+		if (input.warmSpare !== false) spares.warm(input.repository, repository.origin, spareBranch);
 		return prepared;
 	};
 
@@ -158,12 +179,12 @@ export const createManagedWorkspaces = ({
 		const destination = inside(owned.path, join(owned.path, slot));
 		const checkout = join(destination, "checkout");
 		const assessed = (status: WorkspaceCleanupAssessment["status"], why: CloneRetention): WorkspaceCleanupAssessment => ({ slot, checkout, status, reason: why.sentence, fragment: why.fragment });
-		const info = await standingAt(destination);
+		const info = await storage.standingAt(destination);
 		if (info === undefined) return assessed("missing", CLONE_RETENTION.removed);
 		if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(SLOT_ERROR);
-		const metadata = await readOwnedMetadata(join(destination, "metadata.json"), slot, repositories);
-		await assertCheckout(owned.path, checkout);
-		if ((await readdir(destination)).some((name) => name !== "checkout" && name !== "metadata.json")) {
+		const metadata = await storage.readOwnedMetadata(join(destination, "metadata.json"), slot, repositories);
+		await storage.assertCheckout(owned.path, checkout);
+		if ((await storage.names(destination)).some((name) => name !== "checkout" && name !== "metadata.json")) {
 			return assessed("preserved", CLONE_RETENTION.extraFiles);
 		}
 		const options = { cwd: checkout, source: "workers.clone-cleanup" };
@@ -192,7 +213,7 @@ export const createManagedWorkspaces = ({
 	const stopServices = async (slotInput: string): Promise<string[]> => {
 		if (!UUID_SLOT.test(slotInput)) return [];
 		const owned = await ownedRoot();
-		return (await stopServicesIn(runner, inside(owned.path, join(owned.path, validSlot(slotInput))), homedir())).dataOf;
+		return (await stopServicesIn(runner, inside(owned.path, join(owned.path, validSlot(slotInput))), home)).dataOf;
 	};
 
 	return {
@@ -202,38 +223,35 @@ export const createManagedWorkspaces = ({
 		stopServices,
 		dropServiceData: (projects) => dropServiceData(runner, projects),
 		pruneSpares: async (keep) => {
-			await trimSpares(await ownedRoot(), keep);
+			await spares.trim(await ownedRoot(), keep);
 		},
 		warm: async (name) => {
 			const repository = repositories[name];
 			if (repository === undefined) throw new Error("The managed workspace repository is invalid.");
-			void warmSpare(await ownedRoot(), name, repository.origin, repository.defaultBranch);
+			spares.warm(name, repository.origin, repository.defaultBranch);
 		},
 		list: async () => {
 			const owned = await ownedRoot();
-			const found = await readdir(owned.path, { withFileTypes: true });
-			return found
-				.filter((entry) => entry.isDirectory() && UUID_SLOT.test(entry.name))
-				.map((entry) => entry.name);
+			return (await storage.directories(owned.path)).filter(name => UUID_SLOT.test(name));
 		},
 		remove: async (slotInput, options) => {
 			const owned = await ownedRoot();
 			const slot = validSlot(slotInput);
 			const destination = inside(owned.path, join(owned.path, slot));
-			const info = await standingAt(destination);
+			const info = await storage.standingAt(destination);
 			if (info === undefined) return;
 			if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(SLOT_ERROR);
 			if (options?.discardLocalWork) {
-				await readOwnedMetadata(join(destination, "metadata.json"), slot, repositories);
-				await assertCheckout(owned.path, join(destination, "checkout"));
+				await storage.readOwnedMetadata(join(destination, "metadata.json"), slot, repositories);
+				await storage.assertCheckout(owned.path, join(destination, "checkout"));
 			} else {
 				const assessment = await inspectCleanup(slot);
 				if (assessment.status === "missing") return;
 				if (assessment.status !== "clean") throw new WorkspacePreservedError(assessment);
 			}
-			const quarantine = inside(owned.path, join(owned.path, `.${slot}-${randomUUID()}.remove`));
-			await rename(destination, quarantine);
-			await rm(quarantine, { recursive: true, force: true });
+			const quarantine = inside(owned.path, storage.temporary(owned.path, `${slot}-remove`));
+			await storage.move(destination, quarantine);
+			await storage.remove(quarantine);
 		},
 	};
 };

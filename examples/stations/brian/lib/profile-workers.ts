@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { defineStation, type StationConfig } from "tend";
 
@@ -94,15 +95,29 @@ export const createProfileWorkers = (
 		entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog),
 		namespace: workspaceNamespaceOf(sibling)(ISOLATED_NAMESPACE),
 	}];
+	const managedWorkspaces = new Map<string, ManagedWorkspaces>();
 	const createWorkspaces =
 		options.workspacesFor ??
-		((tend: WorkerTend, managedNamespace: string) =>
-			createManagedWorkspaces({
+		((tend: WorkerTend, managedNamespace: string) => {
+			const current = managedWorkspaces.get(managedNamespace);
+			if (current !== undefined) return current;
+			const workspaces = createManagedWorkspaces({
 				namespace: managedNamespace,
 				root: stateRoot(environment, validNamespace(managedNamespace), "workspaces"),
+				home: environment.HOME ?? homedir(),
 				runner: runnerFor(tend),
 				repositories: profile.repositories.catalog,
-			}));
+				storage: profile.execution.workspaceStorage,
+				host: tend,
+				report: outcome => {
+					if (outcome.status === "ready") return;
+					const target = outcome.work.kind === "fetch" ? outcome.work.workspace.checkout : `${outcome.work.repository}/${outcome.work.branch} spare`;
+					console.error(`[${namespace}] Background ${outcome.work.kind} ${outcome.status} for ${target}:`, outcome.error);
+				},
+			});
+			managedWorkspaces.set(managedNamespace, workspaces);
+			return workspaces;
+		});
 
 	return {
 		roster,

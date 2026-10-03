@@ -582,9 +582,11 @@ clone cleanup still preserves local work. Any clear error is shown on the page.
 A clone an archive kept is reached from its archived record: the Archive
 page's Delete and Clear all delete it with the record, local work included.
 
-Workers keep at most one spare clone total in the isolated workspace root,
-shared across all repository and branch requests. It is replenished after a
-worker claims it. A claim takes the spare as it stands; the claimed checkout
-fetches its branch in the background and fast-forwards only while the Worker
-has changed nothing. Shared workspaces do not maintain a second spare pool.
-The PR station disables spare cloning entirely.
+Workers keep one claimable spare in the isolated workspace root, shared across
+all repository and branch requests. Each warm clones a private generation and
+publishes it only after its subprocesses have been reaped; the standing spare
+is never mutated. A claim takes it as it stands without waiting for a warm.
+After custody transfers, the background catch-up fetches remote-tracking refs
+only: it never changes the Worker's HEAD, branch, index, or files. Fetch and
+warm failures reach the station's diagnostics. Shared workspaces do not
+maintain a second spare pool. The PR station disables spare cloning entirely.

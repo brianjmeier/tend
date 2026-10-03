@@ -1,128 +1,161 @@
 import { createHash } from "node:crypto";
-import { readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-
+import type { ManagedCommandHost } from "./managed-command";
 import type { ManagedRepository } from "./managed-repositories";
-import { assertPrivateDirectory } from "./private-state";
+import { isMissing } from "./private-state";
 import { CLONE_TIMEOUT_MS, cloneInto, publishCheckout, withTemporary, type ManagedRoot, type PreparedWorkspace } from "./workspace-checkout";
-import { assertCheckout, inside, SLOT_ERROR, type SlotIdentity } from "./workspace-metadata";
+import { inside, SLOT_ERROR, type SlotIdentity } from "./workspace-metadata";
 
 const spareStand = (repository: ManagedRepository, branch: string): string =>
 	`.spare-${repository}-${createHash("sha256").update(branch).digest("hex").slice(0, 16)}`;
-
 const SPARE_STAND = /^\.spare-[a-z0-9-]+-[a-f0-9]{16}$/;
-
 const trackingRef = (branch: string): string => `refs/remotes/origin/${branch}`;
-
 const branchRefspec = (branch: string): string => `+refs/heads/${branch}:${trackingRef(branch)}`;
 
-const fetchHead = async (root: ManagedRoot, checkout: string, branch: string): Promise<void> => {
-	await root.git(["fetch", "--depth", "1", "origin", branchRefspec(branch)], {
-		cwd: checkout,
-		timeoutMs: CLONE_TIMEOUT_MS,
+export type WorkspaceBackgroundWork =
+	| { kind: "warm"; repository: ManagedRepository; branch: string }
+	| { kind: "fetch"; workspace: PreparedWorkspace };
+export type WorkspaceBackgroundOutcome = { work: WorkspaceBackgroundWork } & (
+	| { status: "ready" }
+	| { status: "failed" | "cancelled"; error: unknown }
+);
+
+type WarmRequest = { repository: ManagedRepository; origin: string; branch: string };
+export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
+	host: ManagedCommandHost;
+	ownedRoot(): Promise<ManagedRoot>;
+	report(outcome: WorkspaceBackgroundOutcome): void;
+}) => {
+	let publishing = Promise.resolve();
+	let warming: Promise<void> | undefined;
+	let queued: WarmRequest | undefined;
+	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
+		const result = publishing.then(work);
+		publishing = result.then(() => undefined, () => undefined);
+		return result;
+	};
+	const checkActive = (signal: AbortSignal): void => {
+		if (signal.aborted) throw new Error("Workspace background work was cancelled.");
+	};
+	const managed = (work: WorkspaceBackgroundWork, perform: (signal: AbortSignal) => Promise<void>): Promise<void> => {
+		const controller = new AbortController();
+		let cancelled = false;
+		const operation = host.manage(() => {
+			let settled = false;
+			const result = Promise.resolve().then(() => perform(controller.signal)).finally(() => { settled = true; });
+			return {
+				result,
+				teardown: async () => {
+					if (!settled) { cancelled = true; controller.abort(); }
+					await Promise.allSettled([result]);
+				},
+			};
+		});
+		return operation.then(
+			() => report({ work, status: "ready" }),
+			(error) => report({ work, status: cancelled ? "cancelled" : "failed", error }),
+		);
+	};
+	const boundedRoot = (root: ManagedRoot, signal: AbortSignal, source: string): ManagedRoot => ({
+		...root,
+		git: async (argv, options) => {
+			checkActive(signal);
+			const result = await root.git(argv, { ...options, signal, source });
+			checkActive(signal);
+			return result;
+		},
 	});
-	const [head, fetched] = await Promise.all([
-		root.git(["rev-parse", "HEAD"], { cwd: checkout }),
-		root.git(["rev-parse", trackingRef(branch)], { cwd: checkout }),
-	]);
-	if (head.trim() !== fetched.trim()) await root.git(["reset", "--hard", trackingRef(branch)], { cwd: checkout });
-};
+	const names = async (root: ManagedRoot): Promise<string[]> => (await root.storage.names(root.path)).filter(name => SPARE_STAND.test(name)).sort();
 
-const catchUp = async (root: ManagedRoot, checkout: string, branch: string, claimedHead: string): Promise<void> => {
-	await root.git(["fetch", "--no-tags", "origin", branchRefspec(branch)], { cwd: checkout, timeoutMs: CLONE_TIMEOUT_MS });
-	const [onBranch, head, changes] = await Promise.all([
-		root.git(["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: checkout }),
-		root.git(["rev-parse", "HEAD"], { cwd: checkout }),
-		root.git(["status", "--porcelain=v1", "--untracked-files=all"], { cwd: checkout }),
-	]);
-	const isUntouched = onBranch.trim() === branch && head.trim().toLowerCase() === claimedHead && changes.trim() === "";
-	if (isUntouched) await root.git(["merge", "--ff-only", "--quiet", trackingRef(branch)], { cwd: checkout });
-};
-
-const warming = new Map<string, Promise<void>>();
-const queued = new Map<string, Promise<void>>();
-
-export const trimSpares = async (root: ManagedRoot, keep: number): Promise<string[]> => {
-	const entries = (await readdir(root.path)).filter((name) => SPARE_STAND.test(name)).sort();
-	for (const name of entries.slice(keep)) {
-		const path = inside(root.path, join(root.path, name));
-		await assertPrivateDirectory(path, SLOT_ERROR);
-		await rm(path, { recursive: true, force: true });
-	}
-	return entries.slice(0, keep);
-};
-
-export const warmSpare = (
-	root: ManagedRoot,
-	repository: ManagedRepository,
-	origin: string,
-	branch: string,
-): Promise<void> => {
-	const inFlight = warming.get(root.configured);
-	if (inFlight !== undefined) {
-		const waiting = queued.get(root.configured);
-		if (waiting !== undefined) return waiting;
-		const next = inFlight.then(() => {
-			queued.delete(root.configured);
-			return warmSpare(root, repository, origin, branch);
+	const trim = async (root: ManagedRoot, keep: number): Promise<void> => {
+		const retired: string[] = [];
+		await exclusive(async () => {
+			for (const name of (await names(root)).slice(keep)) {
+				const stand = inside(root.path, join(root.path, name));
+				await root.storage.assertPrivateDirectory(stand, SLOT_ERROR);
+				const quarantine = inside(root.path, root.storage.temporary(root.path, "spare-retired"));
+				await root.storage.move(stand, quarantine);
+				retired.push(quarantine);
+			}
 		});
-		queued.set(root.configured, next);
-		return next;
-	}
-	const name = spareStand(repository, branch);
-	const stand = inside(root.path, join(root.path, name));
-	const operation = (async () => {
-		const standing = await trimSpares(root, 1);
-		if (standing.length > 0 && standing[0] !== name) return;
-		if (standing.length > 0) await fetchHead(root, join(stand, "checkout"), branch);
-		else {
-			await withTemporary(root, "spare", async (temporary) => {
-				await cloneInto(root, temporary, origin, branch);
-				await rename(temporary, stand);
+		const removed = await Promise.allSettled(retired.map(path => root.storage.remove(path)));
+		const failures = removed.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+		if (failures.length > 0) throw new AggregateError(failures, "Spare cleanup failed.");
+	};
+
+	const standGeneration = async (request: WarmRequest, signal: AbortSignal): Promise<void> => {
+		const { repository, origin, branch } = request;
+		checkActive(signal);
+		const owned = await ownedRoot();
+		checkActive(signal);
+		const root = boundedRoot(owned, signal, "workers.spare-warm");
+		const name = spareStand(repository, branch);
+		const standing = await names(root);
+		checkActive(signal);
+		if (standing.some(other => other !== name)) return;
+		await withTemporary(root, "spare", async generation => {
+			await cloneInto(root, generation, origin, branch);
+			checkActive(signal);
+			const previous = inside(root.path, root.storage.temporary(root.path, "spare-retired"));
+			await exclusive(async () => {
+				checkActive(signal);
+				const stand = inside(root.path, join(root.path, name));
+				const existing = await root.storage.standingAt(stand);
+				checkActive(signal);
+				if (existing !== undefined) {
+					await root.storage.assertPrivateDirectory(stand, SLOT_ERROR);
+					checkActive(signal);
+					await root.storage.move(stand, previous);
+				}
+				try {
+					checkActive(signal);
+					await root.storage.move(generation, stand);
+				} catch (error) {
+					if (existing !== undefined) {
+						try { await root.storage.move(previous, stand); }
+						catch (rollback) { throw new AggregateError([error, rollback], "Spare publication and rollback failed; the previous generation is retained."); }
+					}
+					throw error;
+				}
 			});
-		}
-	})();
-	const settled = operation
-		.catch(() => undefined)
-		.finally(() => {
-			warming.delete(root.configured);
+			await root.storage.remove(previous);
 		});
-	warming.set(root.configured, settled);
-	return settled;
-};
+	};
 
-export type ClaimedSpare = {
-	prepared: PreparedWorkspace;
-	caughtUp: Promise<void>;
-};
+	const warm = (repository: ManagedRepository, origin: string, branch: string): void => {
+		const request = { repository, origin, branch };
+		if (warming !== undefined) { queued = request; return; }
+		warming = managed({ kind: "warm", repository, branch }, signal => standGeneration(request, signal))
+			.finally(() => {
+				warming = undefined;
+				const next = queued;
+				queued = undefined;
+				if (next !== undefined) warm(next.repository, next.origin, next.branch);
+			});
+	};
 
-export const claimSpare = async (
-	root: ManagedRoot,
-	expected: SlotIdentity,
-	destination: string,
-	spareBranch: string,
-): Promise<ClaimedSpare | undefined> => {
-	const prepared = await withTemporary(root, expected.slot, async (temporary) => {
-		const stand = inside(root.path, join(root.path, spareStand(expected.repository, spareBranch)));
-		try {
-			await rename(stand, temporary);
-		} catch {
-			return undefined;
-		}
-		const checkout = inside(root.path, join(temporary, "checkout"));
-		await assertCheckout(root.path, checkout);
-		if (spareBranch !== expected.branch) {
-			await fetchHead(root, checkout, expected.branch);
-			await root.git(["checkout", "-B", expected.branch], { cwd: checkout });
-		}
-		return publishCheckout(root, temporary, destination, expected);
-	}).catch(() => undefined);
-	if (prepared === undefined) return undefined;
-	const caughtUp =
-		spareBranch === expected.branch
-			? (warming.get(root.configured) ?? Promise.resolve())
-					.then(() => catchUp(root, prepared.checkout, expected.branch, prepared.head))
-					.catch(() => undefined)
-			: Promise.resolve();
-	return { prepared, caughtUp };
+	const claim = (root: ManagedRoot, expected: SlotIdentity, destination: string, spareBranch: string): Promise<PreparedWorkspace | undefined> =>
+		withTemporary(root, expected.slot, async temporary => {
+			const stand = inside(root.path, join(root.path, spareStand(expected.repository, spareBranch)));
+			const taken = await exclusive(async () => {
+				try { await root.storage.move(stand, temporary); return true; }
+				catch (error) { if (isMissing(error)) return false; throw error; }
+			});
+			if (!taken) return undefined;
+			const checkout = inside(root.path, join(temporary, "checkout"));
+			await root.storage.assertCheckout(root.path, checkout);
+			if (spareBranch !== expected.branch) {
+				await root.git(["fetch", "--no-tags", "--no-auto-maintenance", "origin", branchRefspec(expected.branch)], { cwd: checkout, timeoutMs: CLONE_TIMEOUT_MS });
+				await root.git(["checkout", "-B", expected.branch, trackingRef(expected.branch)], { cwd: checkout });
+			}
+			return publishCheckout(root, temporary, destination, expected);
+		});
+
+	const fetch = (root: ManagedRoot, workspace: PreparedWorkspace): void => {
+		void managed({ kind: "fetch", workspace }, async signal => {
+			const owned = boundedRoot(root, signal, "workers.clone-fetch");
+			await owned.git(["fetch", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "origin", branchRefspec(workspace.branch)], { cwd: workspace.checkout, timeoutMs: CLONE_TIMEOUT_MS });
+		});
+	};
+	return { claim, warm, fetch, trim };
 };
