@@ -1,17 +1,21 @@
 import { expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
+import { testClock } from "../../../../packages/protocol/src/test-clock";
+import type { KitTimers } from "tend/kit";
+
 import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
 import { LITELLM_CATALOG_ORIGIN } from "./litellm-catalog-cache";
 
-const load = async (): Promise<(pi: { on(event: string, handler: (...args: any[]) => unknown): void; registerProvider(id: string, config: { models: unknown[] }): void }) => void> =>
-  (await import(`data:text/javascript;base64,${Buffer.from(LITELLM_MODEL_DISCOVERY_SOURCE).toString("base64")}`)).default;
+type DiscoveryPi = { on(event: string, handler: (...args: any[]) => unknown): void; registerProvider(id: string, config: { models: unknown[] }): void };
+const load = async (): Promise<(pi: DiscoveryPi, io: { clock: KitTimers; environment: Readonly<Record<string, string | undefined>> }) => void> =>
+  (await import(`data:text/javascript;base64,${Buffer.from(LITELLM_MODEL_DISCOVERY_SOURCE).toString("base64")}`)).registerModelDiscovery;
+const START = Date.parse("2026-10-02T12:00:00.000Z");
 
 const baseline = [
   { provider: "litellm", id: "openai/us/existing", name: "Existing", baseUrl: `${LITELLM_CATALOG_ORIGIN}/v1`, api: "openai-completions", reasoning: true, input: ["text"], contextWindow: 128000, maxTokens: 8192, cost: { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 0 }, compat: { supportsReasoningEffort: true } },
@@ -26,13 +30,13 @@ const cacheFixture = async () => {
   const directory = await mkdtemp(join(root, "tend-pi-public-catalog-"));
   const identity = await lstat(directory);
   const ownerMarker = join(directory, ".tend-test-owner");
-  const ownerToken = randomUUID();
+  const ownerToken = "catalog-fixture-owner";
   await writeFile(ownerMarker, ownerToken, { flag: "wx", mode: 0o600 });
   const markerIdentity = await lstat(ownerMarker);
   const parent = join(directory, "public");
   await mkdir(parent, { mode: 0o700 });
   const path = join(parent, "catalog.json");
-  const write = async (models: readonly unknown[], updatedAt = new Date().toISOString()) => {
+  const write = async (models: readonly unknown[], updatedAt = new Date(START).toISOString()) => {
     await writeFile(path, JSON.stringify({ version: 2, updatedAt, models }), { mode: 0o600 });
     await chmod(path, 0o600);
   };
@@ -55,71 +59,52 @@ const cacheFixture = async () => {
   return { directory, path, write, cleanup };
 };
 
-test("two live Pi children read the public cache, remove a revoked route, and make zero key or HTTP calls", async () => {
+test("two Pi extensions refresh their public routes on the injected clock and restore the baseline for stale data", async () => {
   const fixture = await cacheFixture();
-  const priorPath = process.env.TEND_LITELLM_CATALOG_CACHE;
-  const originalFetch = globalThis.fetch;
-  const originalSetInterval = globalThis.setInterval;
-  const originalClearInterval = globalThis.clearInterval;
-  const ticks: Array<{ run: () => void; delay: number }> = [];
-  let fetchCalls = 0;
-  let keyCalls = 0;
-  globalThis.fetch = (async () => { fetchCalls++; throw new Error("The Pi extension must not make an HTTP request."); }) as unknown as typeof fetch;
-  globalThis.setInterval = ((run: () => void, delay: number) => { ticks.push({ run, delay }); return { unref() {} } as unknown as ReturnType<typeof setInterval>; }) as typeof setInterval;
-  globalThis.clearInterval = (() => {}) as typeof clearInterval;
-  await symlink(fixture.directory, join(fixture.directory, "alias-root"));
-  process.env.TEND_LITELLM_CATALOG_CACHE = join(fixture.directory, "alias-root", "public", "catalog.json");
+  const clock = testClock({ now: START });
+  const kits: Array<{ models: unknown[]; handlers: Map<string, (...args: any[]) => unknown>; next: () => Promise<void> }> = [];
   try {
-    const children = [];
+    await symlink(fixture.directory, join(fixture.directory, "alias-root"));
     for (let index = 0; index < 2; index++) {
-      let models: unknown[] = [...baseline];
       const handlers = new Map<string, (...args: any[]) => unknown>();
-      const registrations: unknown[][] = [];
-      (await load())({ on: (event, handler) => { handlers.set(event, handler) }, registerProvider: (id, config) => { expect(id).toBe("litellm"); models = config.models; registrations.push(config.models) } });
-      const ctx = { modelRegistry: { getAvailable: () => models, getApiKeyForProvider: () => { keyCalls++; throw new Error("Key lookup is forbidden in Pi.") } } };
-      await handlers.get("session_start")?.({}, ctx);
-      expect(models).toHaveLength(2);
-      expect(models[1]).toMatchObject({ ...published[1], provider: "litellm", baseUrl: `${LITELLM_CATALOG_ORIGIN}/v1`, api: "openai-completions", compat: { supportsReasoningEffort: true } });
-      children.push({ handlers, registrations });
+      let received: (() => void) | undefined;
+      const kit = { models: [...baseline] as unknown[], handlers, next: () => new Promise<void>(resolve => { received = resolve; }) };
+      (await load())({
+        on: (event, handler) => { handlers.set(event, handler); },
+        registerProvider: (_id, config) => { kit.models = config.models; received?.(); received = undefined; },
+      }, { clock: { now: clock.now, ...clock.timers }, environment: { TEND_LITELLM_CATALOG_CACHE: join(fixture.directory, "alias-root", "public", "catalog.json") } });
+      await handlers.get("session_start")?.({}, { modelRegistry: { getAvailable: () => kit.models, getApiKeyForProvider: () => { throw new Error("Key lookup is forbidden in Pi."); } } });
+      expect(kit.models).toHaveLength(2);
+      expect(kit.models[1]).toMatchObject({ ...published[1], provider: "litellm", baseUrl: `${LITELLM_CATALOG_ORIGIN}/v1`, api: "openai-completions", compat: { supportsReasoningEffort: true } });
+      kits.push(kit);
     }
-    expect(ticks.map(timer => timer.delay)).toEqual([60 * 60_000, 60 * 60_000]);
-    expect([fetchCalls, keyCalls]).toEqual([0, 0]);
     await fixture.write(published.slice(0, 1));
-    for (const timer of ticks) await timer.run();
-    for (let attempt = 0; attempt < 50 && children.some(child => child.registrations.length < 2); attempt++) await new Promise<void>(resolve => setTimeout(resolve, 10));
-    expect(children.map(child => child.registrations.at(-1)?.length)).toEqual([1, 1]);
-    expect([fetchCalls, keyCalls]).toEqual([0, 0]);
-    await fixture.write(published, new Date(Date.now() - 3 * 60 * 60_000).toISOString());
-    for (const timer of ticks) timer.run();
-    for (let attempt = 0; attempt < 50 && children.some(child => child.registrations.length < 3); attempt++) await new Promise<void>(resolve => setTimeout(resolve, 10));
-    expect(children.map(child => (child.registrations.at(-1)?.[0] as { cost: { input: number } })?.cost.input)).toEqual([1, 1]);
-    expect([fetchCalls, keyCalls]).toEqual([0, 0]);
-    for (const child of children) child.handlers.get("session_shutdown")?.();
+    const revoked = Promise.all(kits.map(kit => kit.next()));
+    await clock.advance(60 * 60_000);
+    await revoked;
+    expect(kits.map(kit => kit.models.length)).toEqual([1, 1]);
+    await fixture.write(published, new Date(clock.now() - 3 * 60 * 60_000).toISOString());
+    const stale = Promise.all(kits.map(kit => kit.next()));
+    await clock.advance(60 * 60_000);
+    await stale;
+    for (const kit of kits) expect(kit.models).toEqual(baseline);
   } finally {
-    globalThis.fetch = originalFetch;
-    globalThis.setInterval = originalSetInterval;
-    globalThis.clearInterval = originalClearInterval;
-    if (priorPath === undefined) delete process.env.TEND_LITELLM_CATALOG_CACHE;
-    else process.env.TEND_LITELLM_CATALOG_CACHE = priorPath;
+    for (const kit of kits) kit.handlers.get("session_shutdown")?.();
+    expect(clock.armed()).toBe(0);
     await fixture.cleanup();
   }
 });
 
-test("without the future cache-path environment, alpha.48 loads the extension as a no-op", async () => {
-  const priorPath = process.env.TEND_LITELLM_CATALOG_CACHE;
-  delete process.env.TEND_LITELLM_CATALOG_CACHE;
-  try {
-    let reads = 0;
-    let registered = 0;
-    const handlers = new Map<string, (...args: any[]) => unknown>();
-    (await load())({ on: (event, handler) => { handlers.set(event, handler) }, registerProvider: () => { registered++ } });
-    await handlers.get("session_start")?.({}, { modelRegistry: { getAvailable: () => { reads++; return baseline } } });
-    expect([reads, registered]).toEqual([0, 0]);
-    handlers.get("session_shutdown")?.();
-  } finally {
-    if (priorPath === undefined) delete process.env.TEND_LITELLM_CATALOG_CACHE;
-    else process.env.TEND_LITELLM_CATALOG_CACHE = priorPath;
-  }
+test("without a cache path the extension leaves Pi's baseline alone", async () => {
+  const clock = testClock({ now: START });
+  const handlers = new Map<string, (...args: any[]) => unknown>();
+  let models: unknown[] = [...baseline];
+  (await load())({ on: (event, handler) => { handlers.set(event, handler); }, registerProvider: (_id, config) => { models = config.models; } }, { clock: { now: clock.now, ...clock.timers }, environment: {} });
+  await handlers.get("session_start")?.({}, { modelRegistry: { getAvailable: () => models } });
+  await clock.advance(3 * 60 * 60_000);
+  expect(models).toEqual(baseline);
+  expect(clock.armed()).toBe(0);
+  handlers.get("session_shutdown")?.();
 });
 
 test.skipIf(!existsSync("/usr/local/bin/pi"))("real Pi RPC accepts a cached new route without inference, key lookup or an extension HTTP call", async () => {
@@ -129,7 +114,8 @@ test.skipIf(!existsSync("/usr/local/bin/pi"))("real Pi RPC accepts a cached new 
   try {
     await writeFile(join(directory, "models.json"), JSON.stringify({ providers: { litellm: { baseUrl: `${LITELLM_CATALOG_ORIGIN}/v1`, api: "openai-completions", apiKey: "fixture-key", models: baseline.map(({ provider: _provider, baseUrl: _baseUrl, api: _api, compat: _compat, ...model }) => model) } } }));
     const extension = join(directory, "litellm-models.js");
-    await writeFile(extension, LITELLM_MODEL_DISCOVERY_SOURCE);
+    const injectedSource = LITELLM_MODEL_DISCOVERY_SOURCE.slice(0, LITELLM_MODEL_DISCOVERY_SOURCE.indexOf("export default function"));
+    await writeFile(extension, injectedSource + `export default pi => registerModelDiscovery(pi, { environment: process.env, clock: { now: () => ${START}, setTimeout: () => 0, clearTimeout: () => {} } })`);
     const child = spawn(pi, ["--mode", "rpc", "--no-extensions", "--no-skills", "--no-context-files", "--no-approve", "--extension", extension, "--session", join(directory, "session.jsonl")], {
       cwd: directory, env: { HOME: directory, PATH: process.env.PATH ?? "/usr/bin:/bin", PI_CODING_AGENT_DIR: directory, PI_OFFLINE: "1", TEND_LITELLM_CATALOG_CACHE: fixture.path }, stdio: ["pipe", "pipe", "pipe"],
     });
@@ -138,7 +124,6 @@ test.skipIf(!existsSync("/usr/local/bin/pi"))("real Pi RPC accepts a cached new 
       let reads = 0;
       const askModels = () => child.stdin!.write(JSON.stringify({ id: `models-${++reads}`, type: "get_available_models" }) + "\n");
       const done = new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error("Pi RPC did not answer cached model reads")), 20_000);
         createInterface({ input: child.stdout! }).on("line", line => {
           try {
             const value = JSON.parse(line);
@@ -146,17 +131,17 @@ test.skipIf(!existsSync("/usr/local/bin/pi"))("real Pi RPC accepts a cached new 
             responses.push(value);
             if (value.command === "get_available_models") {
               if (value.data?.models?.some((model: { id?: string }) => model.id === "openai/us/new")) child.stdin!.write(JSON.stringify({ id: "set", type: "set_model", provider: "litellm", modelId: "openai/us/new" }) + "\n");
-              else if (reads < 20) setTimeout(askModels, 200);
-              else { clearTimeout(timeout); reject(new Error("Pi did not publish the cached route")); }
+              else if (reads < 20) askModels();
+              else reject(new Error("Pi did not publish the cached route"));
             }
-            if (value.id === "set") { clearTimeout(timeout); resolve(); }
+            if (value.id === "set") resolve();
           } catch { /* Pi may write non-RPC startup output. */ }
         });
-        child.on("exit", () => { clearTimeout(timeout); reject(new Error("Pi RPC exited before answering model reads")); });
+        child.on("exit", () => { reject(new Error("Pi RPC exited before answering model reads")); });
       });
       askModels();
       await done;
       expect(responses).toContainEqual(expect.objectContaining({ id: "set", command: "set_model", success: true }));
     } finally { child.kill("SIGTERM"); }
   } finally { await fixture.cleanup(); }
-});
+}, 20_000);

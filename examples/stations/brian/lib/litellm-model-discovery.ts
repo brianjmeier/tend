@@ -35,7 +35,7 @@ const trustedBaseline = existing => existing.length > 0 && existing.length <= MA
   } catch { return false }
 })
 
-async function readPublicCache(path) {
+async function readPublicCache(path, at) {
   if (typeof path !== "string" || !path.startsWith("/") || path.includes("\0")) return null
   const fs = await import("node:fs/promises")
   const { constants } = await import("node:fs")
@@ -71,7 +71,7 @@ async function readPublicCache(path) {
   if (Object.keys(cache).sort().join(",") !== "models,updatedAt,version" || cache.version !== CACHE_VERSION ||
       typeof cache.updatedAt !== "string" || !Array.isArray(cache.models) || cache.models.length === 0 || cache.models.length > MAX_MODELS) return null
   const observed = Date.parse(cache.updatedAt)
-  if (!Number.isFinite(observed) || new Date(observed).toISOString() !== cache.updatedAt || observed > Date.now() + 5 * 60 * 1000 || Date.now() - observed > MAX_AGE_MS) return null
+  if (!Number.isFinite(observed) || new Date(observed).toISOString() !== cache.updatedAt || observed > at + 5 * 60 * 1000 || at - observed > MAX_AGE_MS) return null
   const seen = new Set()
   const models = []
   for (const raw of cache.models) {
@@ -103,7 +103,7 @@ const register = (pi, baseline, cached) => {
   return true
 }
 
-export default function (pi) {
+export function registerModelDiscovery(pi, { clock, environment }) {
   let timer
   let active = false
   let activation = 0
@@ -111,13 +111,13 @@ export default function (pi) {
   let applied = false
   const refresh = async (ctx, generation) => {
     if (!active || generation !== activation) return
-    const path = process.env.TEND_LITELLM_CATALOG_CACHE
+    const path = environment.TEND_LITELLM_CATALOG_CACHE
     if (!path) return // alpha.48: no new environment or daemon contract required.
     try {
       const existing = ctx.modelRegistry.getAvailable().filter(model => model.provider === "litellm")
       baseline ??= [...existing]
       if (!trustedBaseline(baseline)) return
-      const cached = await readPublicCache(path).catch(() => null)
+      const cached = await readPublicCache(path, clock.now()).catch(() => null)
       if (!active || generation !== activation) return
       if (cached === null) {
         if (applied) { pi.registerProvider("litellm", { models: baseline }); applied = false }
@@ -127,14 +127,29 @@ export default function (pi) {
     } catch { /* Preserve Pi's baseline; never log a path or private setup. */ }
   }
   pi.on("session_start", async (_event, ctx) => {
-    clearInterval(timer)
+    clock.clearTimeout(timer)
     active = true
     const generation = ++activation
     await refresh(ctx, generation)
-    if (!active || generation !== activation || !process.env.TEND_LITELLM_CATALOG_CACHE) return
-    timer = setInterval(() => { void refresh(ctx, generation) }, REFRESH_MS)
-    timer.unref?.()
+    if (!active || generation !== activation || !environment.TEND_LITELLM_CATALOG_CACHE) return
+    const tick = () => {
+      if (!active || generation !== activation) return
+      timer = clock.setTimeout(tick, REFRESH_MS)
+      void refresh(ctx, generation)
+    }
+    timer = clock.setTimeout(tick, REFRESH_MS)
   })
-  pi.on("session_shutdown", () => { active = false; activation++; clearInterval(timer) })
+  pi.on("session_shutdown", () => { active = false; activation++; clock.clearTimeout(timer) })
+}
+
+export default function (pi) {
+  registerModelDiscovery(pi, {
+    environment: process.env,
+    clock: {
+      now: Date.now,
+      setTimeout: (callback, ms) => { const timer = setTimeout(callback, ms); timer.unref?.(); return timer },
+      clearTimeout: timer => clearTimeout(timer),
+    },
+  })
 }
 `
