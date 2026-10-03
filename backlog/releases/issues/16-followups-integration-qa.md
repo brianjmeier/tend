@@ -668,3 +668,54 @@ edit, real stations cutover or power-setting workaround is part of these checks.
   wall-clock reads, global patches or new clock implementations in this slice.
   Existing unrelated owned-code fakes/casts are unchanged, not blessed by this
   date-only migration. Whole-tree date/default enforcement remains open.
+
+2026-10-03 — Frame transport integration **`84f4adb49`** plus corrective
+**`24d72b532`**, and second controlled-date slice **`631f67db9`**:
+
+- The present `client.isolatedViews` capability owns the required frame-post
+  adapter; platform roots choose that capability or explicit absence. No new
+  prop/context or application import was introduced. All four frame spies were
+  removed. A throwing handoff retires both ports and shows fallback; source
+  review additionally found the real adapter silently accepting a missing
+  receiving window. It now refuses, proved through a real detached DOM iframe
+  and actual MessageChannel, without casts/spies.
+- Parent verification: **98 frame/client unit tests pass**, plus the actual
+  opaque iframe minute/draft/sandbox browser proof **one pass**. Core/UI/examples
+  types and dependency/runtime gates pass. Logs:
+  `.cache/frame-owner-integration-{unit,browser}.log`.
+- The second date slice changes only eight named fixture/test paths. Cache
+  fixtures require their world clock; one clock owns renewal, timers and waits.
+  Three real-time polling loops/manual timer schemes were replaced with the
+  canonical wait/readiness surface. The conversation minute test also reads
+  and advances its single clock; a 20 ms refusal sleep uses the existing event
+  turn instead. Baseline and final each report **208 pass, zero fail**. Final
+  **1,276 assertions** versus baseline **1,280** removes four internal polling
+  predicate guards, not observable behavior assertions. Types/dependencies and
+  runtime ownership pass; logs `.cache/controlled-dates-second-{baseline,
+  final,types,deps}.log`.
+- Retained timestamps are classified, not waived wholesale: three device
+  credential ISO values exercise successful-answer ISO→epoch decoding; three
+  catalog timestamps exercise display/explicit stale/selectable facts without
+  calculating age. Two dated `describe` names record an ADR/ruling, not test
+  instants. Other retained literals occur only inside explicit clock anchors.
+  No production source/kernel/gate or permission/custody behavior changed.
+
+2026-10-03 — MCP repair did not make progress while its worktree-entry tool
+call was pending. A bounded inspection of its latest recorded activity showed
+an `EnterWorktree` call at **16:45:31 UTC** with no return, not a completed
+rebase or a merge. The coordinator stopped that stalled task, preserving the
+managed PR source/rebase state, and resumed it for a **report-only checkpoint**:
+actual edits, conflicts, tests and the exact tool/capability blocker. No entry
+retry, alternate target, permission change or branch-history update was
+performed. #511 remains unmerged; the other local proofs are not a substitute.
+
+The report-only MCP handback confirms **worktree entry was rejected** with
+`The user doesn't want to proceed with this tool use ... STOP ... wait for
+the user to tell you how to proceed.` That rejection is binding; no retry or
+alternate entry/update path will be used. The worker made **no source edits,
+staging, commits, tests, fetches, history updates, remote writes or merges**.
+Its last read-only inspection had detached head `a6182b9a2` and the same six
+unresolved CLI/program/guidance/docs/Codex-test conflicts. No current lease or
+corrected MCP head exists. This is a permission/capability stop, not verified
+MCP compatibility or an active repair. All unrelated local tasks remain within
+their existing authorization.
