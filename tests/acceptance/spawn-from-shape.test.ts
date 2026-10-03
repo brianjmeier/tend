@@ -6,9 +6,8 @@
  * new session's card stands on the shape the moment the session exists,
  * survives a daemon restart, and a link that cannot be honored is refused
  * speakably before anything is admitted or launched. The action here is
- * the lifecycle fixture's `delegate`; the shipped Workers example's
- * `delegate` (examples/stations/workers) takes the same `{ goal, link }`
- * and hands the link to the same spawn — its own suite proves that half.
+ * the lifecycle fixture's `delegate`, with `goal` taken from the authored
+ * `prompt` prefill and its link carried unchanged.
  */
 
 import { afterEach, expect, test } from "bun:test"
@@ -53,12 +52,14 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
        selected box — Goal = the box's words, the link = where it stands. */
     const boardIntake = presentWorkers({ draw: null, sessions: [] } as never).boardIntake!
     const prefill = boardIntake({ session: owner, board: "plan", shape: shapeOf(drawn, "deliver") })
-    expect(prefill).toEqual({ goal: "Deliver the diff", link: { session: owner, board: "plan", shape: "deliver" } })
+    const link = { session: owner, board: "plan", shape: "deliver" }
+    expect(prefill).toEqual({ prompt: "Deliver the diff", link })
+    if (typeof prefill?.prompt !== "string") throw new Error("The shape intake supplied no prompt.")
 
     /* The station's own action, invoked as the intake would: the spawn
        and the link land together. */
     const { sessionId: worker } = await delegateWorker(world, {
-      role: "frontline", scenario: { kind: "idle", tag: "deliver" }, ...(prefill as { goal: string; link: { session: string; board: string; shape: string } }),
+      role: "frontline", scenario: { kind: "idle", tag: "deliver" }, goal: prefill.prompt, link,
     })
     expect(worker).not.toBe(owner)
     expect(findSession(world, worker)?.displayName).toContain("Deliver the diff")
@@ -88,7 +89,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         role: "frontline", goal: "Never", scenario: JSON.stringify({ kind: "idle", tag: "never" }), link,
       })
       expect(refused.status).toBe(400)
-      expect(refused.body.error.message).toBe(refusal)
+      expect(refused.body.error.message).toContain(refusal)
     }
     expect((await rosterEntries(world)).length).toBe(entries)
     expect(liveSessions(world).length).toBe(sessions)

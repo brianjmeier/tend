@@ -5,7 +5,8 @@ import { join } from "node:path"
 import { applyCompletion, type Draft } from "../../examples/file-authoring/typescript-completion"
 import { isVerifiedPlatform, UNVERIFIED_PLATFORM } from "../../examples/file-authoring/rooted-read"
 import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from "../../examples/file-authoring/typescript-completion"
-import { closeWorlds, expectOk, installTerminal, openWorld, rpc, TEST_TIMEOUT_MS } from "./world"
+import { closeWorlds, expectOk, installTerminal, openWorld, rpc, TEST_TIMEOUT_MS, until } from "./world"
+import { hostProcessGroupSignals } from "../../apps/daemon/src/conversations/process-groups"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip("acceptance suite: set TEND_ACCEPTANCE=1", () => {})
@@ -119,8 +120,8 @@ import { openExcerptStore } from './excerpt-store'
 import { createTypeScriptCompletion } from './typescript-completion'
 const terminal = ${terminal}
 const config = ${JSON.stringify(config)}
-const owners = new WeakMap()
-const owner = tend => { let value = owners.get(tend); if (!value) { value = createTypeScriptCompletion(tend, config); owners.set(tend, value) } return value }
+let completion
+const owner = tend => completion ??= createTypeScriptCompletion({ manage: tend.manage }, config)
 export default defineStation({ id: 'editing', title: 'Editing', machine: local({terminal}), actions: {
   read: { description: 'Read the saved file.', input: {path:'string'}, run(tend,input) { const roots=openRoots(config.roots); try {return readReference(roots,{root:'project',path:input.path})} finally {roots.close()} } },
   complete: { description: 'Complete this exact draft.', input: {path:'string',text:'string',version:'number',line:'number',column:'number'}, async run(tend,input) { return owner(tend).complete({reference:{root:'project',path:input.path},text:input.text,version:input.version},{line:input.line,column:input.column}) } },
@@ -146,13 +147,14 @@ export default defineStation({ id: 'editing', title: 'Editing', machine: local({
       const changed = applyCompletion(draft, completion, index)
       expect(changed.text).toContain(fixture.label)
       expect(() => applyCompletion({...draft,version:2},completion,index)).toThrow('stale')
-      const saved = await expectOk(world,"actions.editing.save",{path:fixture.path,text:changed.text,version:2,previousVersion:1,revision:source.revision})
+      const saved = await expectOk(world,"actions.editing.save",{path:fixture.path,text:changed.text,version:changed.version,previousVersion:completion.version,revision:source.revision})
       expect(saved.revision).not.toBe(source.revision)
       expect((await expectOk(world,"actions.editing.read",{path:fixture.path})).text).toBe(changed.text)
       const frozen = await expectOk(world,"actions.editing.freeze",{path:fixture.path,revision:saved.revision,column:changed.text.length})
       expect(frozen.text).toBe(changed.text)
-      const stale = await rpc(world,"actions.editing.save",{path:fixture.path,text:changed.text,version:2,previousVersion:1,revision:saved.revision})
+      const stale = await rpc(world,"actions.editing.save",{path:fixture.path,text:changed.text,version:changed.version,previousVersion:completion.version,revision:saved.revision})
       expect(stale.status).toBe(400)
+      expect(stale.body.error.message).toBe('Draft version is stale')
       await writeFile(join(sourceRoot,fixture.path),'external edit')
       const conflict = await rpc(world,"actions.editing.save",{path:fixture.path,text:changed.text+' ',version:3,previousVersion:2,revision:saved.revision})
       expect(conflict.status).toBe(400)
@@ -165,11 +167,9 @@ export default defineStation({ id: 'editing', title: 'Editing', machine: local({
     expect(() => process.kill(-processId!, 0)).not.toThrow()
     const originalPid = processId!
     process.kill(originalPid, 'SIGKILL')
-    for (;;) {
-      try { process.kill(-originalPid, 0) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') break; throw error }
-      await new Promise(resolve => setTimeout(resolve, 10))
-    }
-    expect(() => process.kill(-originalPid,0)).toThrow()
+    await until('the crashed language-server group to exit', () =>
+      hostProcessGroupSignals.signal(originalPid, 0) ? undefined : true)
+    expect(hostProcessGroupSignals.signal(originalPid, 0)).toBe(false)
     const recovery = fixtures[1]!
     const recoveryInput = {path:recovery.path,text:recovery.text,line:1,column:recovery.text.indexOf('props.ti')+'props.ti'.length}
     const [obsolete, fresh] = await Promise.all([
