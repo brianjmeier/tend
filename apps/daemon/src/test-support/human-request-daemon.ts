@@ -1,3 +1,5 @@
+import { testIds } from "./ids"
+const TEST_IDS = testIds(0)
 /** Private process runner for the authored restart proof. */
 import { join } from "node:path"
 import { startStationHosting } from "../stations/station-hosting"
@@ -21,7 +23,7 @@ try {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
   const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
-  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
   const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({

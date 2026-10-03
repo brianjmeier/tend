@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { createHash } from "node:crypto"
@@ -662,7 +664,7 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   const { id: agentSession } = await owner.sessions!.verbsFor("author").spawn({ displayName: "Worker", launch: { executable: "sh" } })
   const receipt = await owner.hosting.invokeAction("author", "version", {}, { sessionId: agentSession, stationId: "author" })
   const socketPath = join(setup.root, "rpc.sock")
-  const sessions = createSessionHost({ clock: testClock(), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, loadStation: input => owner.loads.load(user, input),
     drawStation: (id, draw) => owner.hosting.drawStation(id, draw), actionTools: audience => owner.hosting.actionTools(audience),
     releaseMachinePin: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
@@ -707,7 +709,7 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
     } }
   }
   const socketPath = join(setup.root, "retry.sock")
-  const sessions = createSessionHost({ clock: testClock(), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, loadStation: input => owner.loads.load(user, input),
     drawStation: async () => {}, actionTools: () => [], releaseMachinePin: async () => {},
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })

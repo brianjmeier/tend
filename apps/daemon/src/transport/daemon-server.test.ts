@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
@@ -287,7 +289,7 @@ const startSessionDaemon = async (
             return backingWriter.write(update, beforePublish)
           },
         }
-  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
   sessions.registerAdapter("workers", terminal)
   let observePendingLookup!: () => void
   const pendingLookup = new Promise<void>((resolve) => {
@@ -3415,7 +3417,7 @@ describe("board comments over the wire", () => {
     }))
     const grantStore = await openSessionGrantStore({ path: join(directory, "grants.json") })
     const grantJournal = await openGrantJournal({ path: join(directory, "grant-calls.json") })
-    const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     await sessions.verbsFor("workers").mintGrant!({
       sessionId: "sess-plan",
       for: "session",

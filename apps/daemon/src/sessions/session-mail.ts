@@ -297,6 +297,7 @@ export const createSessionMail = (options: {
   /** The clock a message's `createdAt` is stamped from and a wait's
    *  deadline arms on. */
   clock: OwnerClock
+  mintId: () => string
   /** Where a waiter's cleanup failure is spoken; the daemon log unless the
    *  owner (the session host) hands in its own. */
   report?: Report
@@ -391,7 +392,7 @@ export const createSessionMail = (options: {
     const { via, tags } = provenanceOf(sender, author, id, (decoded.tags ?? []) as readonly unknown[])
     const message = {
       id: decoded.requestId === undefined
-        ? `msg-${crypto.randomUUID().slice(0, 13)}`
+        ? options.mintId()
         : stableMessageId(id, author, decoded.requestId as string),
       from: author,
       body,

@@ -1,3 +1,5 @@
+import { testIds } from "../../../apps/daemon/src/test-support/ids"
+const TEST_IDS = testIds(0)
 /** Test composition only. Assertions use the ordinary page client and traffic
  * at its fetch boundary; transport framing and paging strategy stay opaque. */
 import { mkdtemp, rm } from "node:fs/promises"
@@ -35,7 +37,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   }))
   const state = { ...withItems(initialConversationState(1), rows), revision: 1, draft: "Keep my draft" }
   const pager = createConversationPager()
-  const host = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
+  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
   const server = await startDaemonServer({ clock: testClock(), scope: runtime.scope("services"), writer, conversationPager: pager,
     socketPath: join(directory, "daemon.sock"),

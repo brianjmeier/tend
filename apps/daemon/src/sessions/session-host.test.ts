@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { STATION_CLOSURE } from "./session-mail"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
@@ -61,9 +63,9 @@ const fromHere = (reports: { readonly lines: readonly ReportLine[] }) => {
  *  the runtime's services scope and the test socket unless a case says
  *  otherwise; everything else is the case's own. */
 const sessionHost = (
-  options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock">
-    & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock">>,
-) => createSessionHost({ report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", clock: testClock(), ...options })
+  options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock" | "randomId">
+    & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock" | "randomId">>,
+) => createSessionHost({randomId: TEST_IDS,  report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", clock: testClock(), ...options })
 /** These fixtures archive terminal sessions; the coupled union needs the raw
  *  launch arm named before a conversation run is put on one. */
 const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
@@ -133,6 +135,7 @@ const fakeTerminal = (id = "fake") => {
 
 const openWorld = async (
   options: {
+    randomId?: () => string
     programAdapterBinDirectory?: string
     inheritedPath?: string
     orphanCleanupCapacity?: number
@@ -634,6 +637,12 @@ const sessionsOf = (writer: StateWriter, stationId: string) =>
 const conditionsOf = (writer: StateWriter, stationId: string) =>
   writer.current().stations.find((station) => station.id === stationId)
     ?.conditions ?? []
+
+test("a terminal session's identity comes from the host's injected id source", async () => {
+  const { host } = await openWorld({ randomId: testIds(700) })
+  const { id } = await host.verbsFor("workers").spawn({ displayName: "Controlled identity", launch: { executable: "sh" } })
+  expect(id).toBe("sess-000002bd-0000")
+})
 
 describe("spawn", () => {
   test("a terminal this machine does not have refuses that one session with its install sentence: no record, no adapter call, no frame (C2)", async () => {

@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -72,7 +74,7 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
       }],
     }],
   }))
-  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", clock: { now: () => 0, timers: options.timers ?? testClock().timers }, report: options.report })
+  const host = createSessionHost({randomId: TEST_IDS,  scope: runtime.scope("services"), writer, socketPath: "/unused", clock: { now: () => 0, timers: options.timers ?? testClock().timers }, report: options.report })
   return { host, writer, runtime }
 }
 

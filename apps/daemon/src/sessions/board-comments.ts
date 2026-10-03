@@ -285,21 +285,20 @@ export const commentReplyMessage = (options: {
   ].join("\n\n")
 }
 
-const mintCommentId = (): string => `bc-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`
 
 export const createBoardComments = (options: {
   writer: StateWriter
   /** The clock every stamp (`createdAt`, `sentAt`, a reply's `at`) reads. */
   clock: Clock
   /** A fresh comment id; unique within its board is the writer's to check. */
-  mintId?: () => string
+  mintId: () => string
   /** A fresh mail message id. */
-  mintMessageId?: () => string
+  mintMessageId: () => string
 }): BoardComments => {
   const { writer } = options
   const now = (): Date => new Date(options.clock.now())
-  const mintId = options.mintId ?? mintCommentId
-  const mintMessageId = options.mintMessageId ?? (() => `msg-${crypto.randomUUID().slice(0, 13)}`)
+  const mintId = options.mintId
+  const mintMessageId = options.mintMessageId
 
   const holderIn = (
     document: StateDocument,

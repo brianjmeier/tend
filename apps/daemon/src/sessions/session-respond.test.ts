@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { STATION_CLOSURE } from "./session-mail"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -37,7 +39,7 @@ const world = async () => {
       }],
     }],
   }))
-  const host = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
+  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   /* A hand-written custody that keeps what it was handed: the answer the
      wire decoded is what the conversation host would relay. */
   const relayed: Array<{ id: string; requestId: string; answer: ConversationAnswer }> = []

@@ -1,3 +1,5 @@
+import { testIds } from "./ids"
+const TEST_IDS = testIds(0)
 /**
  * The one way a test boots daemon owners that run discovery (REL-02).
  *
@@ -127,7 +129,7 @@ export const bootTestHosting = async (options: {
     ?? await openStateWriter({ ...options.writerOptions, scope: runtime.scope("writer"), stateDirectory })
   const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
   const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
-  const sessions = createSessionHost({
+  const sessions = createSessionHost({randomId: TEST_IDS,
     clock: testClock(),
     ...options.sessions,
     scope: runtime.scope("services"),

@@ -153,11 +153,11 @@ export const createStationRequests = (options: {
   /** The clock `openedAt` and an outcome's `at` are stamped from. */
   clock: Clock
   /** The key minted for an open that brings none. */
-  mintId?: () => string
+  mintId: () => string
 }): StationRequests => {
   const { writer } = options
   const stamp = (): string => new Date(options.clock.now()).toISOString()
-  const mintId = options.mintId ?? (() => `req_${crypto.randomUUID()}`)
+  const mintId = options.mintId
   const scope = options.scope.child()
 
   const assertAccepting = (): void => {

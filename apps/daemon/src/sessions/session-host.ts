@@ -627,6 +627,7 @@ export const createSessionHost = (options: {
   machineId?: string
   /** Stamps, the alive poll and archive-cleanup retries read and arm here. */
   clock: OwnerClock
+  randomId: () => string
   /** Internal lifecycle seams: production uses the finite defaults; tests
    *  lower them to exercise capacity and exhaustion without spawning dozens
    *  of fake processes. */
@@ -643,7 +644,7 @@ export const createSessionHost = (options: {
    *  daemon log unless the owner hands in its own. */
   report?: Report
 }): SessionHost => {
-  const { writer, socketPath } = options
+  const { writer, socketPath, randomId } = options
   if (options.grantStore !== undefined && options.grantJournal !== undefined) {
     options.grantJournal.indexIssuers(options.grantStore.identity)
   }
@@ -701,11 +702,12 @@ export const createSessionHost = (options: {
     scope,
     writer,
     clock: options.clock,
+    mintId: () => `msg-${randomId().slice(0, 13)}`,
     report,
     canSteer: (id) => conversationCustody !== undefined && conversationCustody.canSteer(id),
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
   })
-  const requests = createStationRequests({ scope, writer, clock: options.clock })
+  const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
   /* Getting a committed message to its recipient is the daemon's work, not
      the sender's (mail-delivery.ts). The closures run only after
      createSessionHost has finished installing the lifecycle below. */
@@ -721,7 +723,10 @@ export const createSessionHost = (options: {
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
   const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()) })
-  const boardComments = createBoardComments({ writer, clock: options.clock })
+  const boardComments = createBoardComments({ writer, clock: options.clock,
+    mintId: () => `bc-${randomId().replaceAll("-", "").slice(0, 12)}`,
+    mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
+  })
   const presence = createBoardPresence({ scope, writer, clock: options.clock })
   let byStation = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
@@ -940,7 +945,7 @@ export const createSessionHost = (options: {
         }
         for (const scope of scopes) {
           await store.mint({ issuer, sessionId, for: "session", resources: [...scope.resources],
-            operations: [...scope.operations], epoch: `declared:${crypto.randomUUID()}` })
+            operations: [...scope.operations], epoch: `declared:${randomId()}` })
         }
       }
     }
@@ -1228,7 +1233,7 @@ export const createSessionHost = (options: {
     return byTerminalId.get(terminalId)
   }
 
-  const mintToken = (): string => crypto.randomUUID().replaceAll("-", "")
+  const mintToken = (): string => randomId().replaceAll("-", "")
 
   // -------------------------------------------------------------------------
   // Conversations (chat-surface §5): the walls live here, the custody in the
@@ -2196,7 +2201,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const missingTerminal = await missingTerminalProgram(neededTerminal, inheritedPath)
       if (missingTerminal !== undefined) speakably(missingTerminal)
     }
-    const id = `sess-${crypto.randomUUID().slice(0, 13)}`
+    const id = `sess-${randomId().slice(0, 13)}`
     const token = mintToken()
     const runtimeLaunch = withCredential(launch, token)
     const releaseCleanupCapacity = await terminalRuntime.reserve()

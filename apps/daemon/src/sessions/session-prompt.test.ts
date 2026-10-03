@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -38,7 +40,7 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
   const runtime = createDaemonRuntime()
   cleanup.push(() => runtime.dispose())
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const host = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
+  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   host.wireConversations({
     prompt: async (id: string, input: { message: string }) => {
       const refusal = refuse.next

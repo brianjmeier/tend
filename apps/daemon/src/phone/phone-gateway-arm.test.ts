@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -67,7 +69,7 @@ const world = async (
   /* Port 0: the arm binds an ephemeral port and the status names it. */
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
   let phoneApp
   if (options.phoneApp === true) {
     const dist = join(directory, "dist-mobile")

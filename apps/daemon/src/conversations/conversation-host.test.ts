@@ -2903,7 +2903,7 @@ describe("conversation scope ownership", () => {
     const { host, writer, runtime, directory } = await world()
     const control = fixtureDirectory("tend-configure-authority-")
     const agent = program(control, "--hold-compact")
-    const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: agent.id }),
@@ -2949,7 +2949,7 @@ describe("conversation scope ownership", () => {
     const { host, writer, runtime, directory } = await world()
     const control = fixtureDirectory("tend-configure-admitted-")
     const agent = program(control, "--hold-model")
-    const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: agent.id }),
@@ -7639,7 +7639,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       workers: ["fake-a", "fake-b"],
       destination: destinationOffers as readonly Named[],
     }
-    const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: stationId => ({ machine: "local", terminal: "unused", agent: declared[stationId]! }),

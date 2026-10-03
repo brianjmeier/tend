@@ -1,3 +1,5 @@
+import { testIds } from "../../daemon/src/test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -641,7 +643,7 @@ describe("the person's drafts, from a session's shell", () => {
     }))
     const grantStore = await openSessionGrantStore({ path: join(directory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(directory, "grant-calls.json") })
-    const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session",
       resources: ["@tool"], operations: ["board.comments.list", "board.comments.reply"], epoch: "comment-access" })

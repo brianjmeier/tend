@@ -1,3 +1,5 @@
+import { testIds } from "../test-support/ids"
+const TEST_IDS = testIds(0)
 import { afterEach as afterRuntime, beforeEach as beforeRuntime, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -83,7 +85,7 @@ const openWorld = async (clock: Clock = steppingClock()): Promise<World> => {
     ],
   }))
   const scope = runtime.scope("services")
-  const requests = createStationRequests({ scope, writer, clock })
+  const requests = createStationRequests({mintId: () => `req_${TEST_IDS()}`,  scope, writer, clock })
   return { writer, requests, close: () => scope.close() }
 }
 
@@ -375,7 +377,7 @@ describe("stations coming and going", () => {
     const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) => ({ ...document, stations: [bareStation("backlog")] }))
     const scope = runtime.scope("services")
-    const requests = createStationRequests({ scope, writer: first, clock: steppingClock() })
+    const requests = createStationRequests({mintId: () => `req_${TEST_IDS()}`,  scope, writer: first, clock: steppingClock() })
     await first.write((document) => ({ ...document, stations: [...document.stations, bareStation("workers")] }))
     await requests.open({ to: "workers", kind: "delegate", input: {}, id: "left-behind" }, BACKLOG)
     await scope.close()
@@ -386,7 +388,7 @@ describe("stations coming and going", () => {
     await first.close()
 
     const second = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
-    createStationRequests({ scope: runtime.scope("services"), writer: second, clock: steppingClock() })
+    createStationRequests({mintId: () => `req_${TEST_IDS()}`,  scope: runtime.scope("services"), writer: second, clock: steppingClock() })
     await settledWrites(second)
     expect(requestsAskedBy(second.current(), "backlog").map((request) => request.outcome)).toEqual([
       { state: "refused", refusal: requestReceiverGoneRefusal("workers"), at: "2026-09-23T10:00:00.000Z" },
@@ -608,7 +610,7 @@ const writeStation = async (stationsRoot: string, name: string, source: string):
  *  that outlives it. */
 const bootDaemon = async (root: string) => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  const sessions = createSessionHost({ clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
   const host = startTestHosting({
     runtime,
     stationsRoot: join(root, "stations"),
