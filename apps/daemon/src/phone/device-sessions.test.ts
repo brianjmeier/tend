@@ -52,7 +52,7 @@ const counting = () => {
 describe("device sessions", () => {
   test("a secret proves a secret device and opens an hour-long session", async () => {
     const clock = testClock({ now: 10_000 })
-    const ledger = createSessionLedger({ scope: fixtureScope(), now: clock.now, timers: clock.timers, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
     const device = { id: "d1", credential: { kind: "secret" as const, digest: digestSecret("s3cret") } }
     expect(await ledger.open(device, { kind: "secret", secret: "wrong" })).toEqual({ kind: "refused" })
     const opened = await ledger.open(device, { kind: "secret", secret: "s3cret" })
@@ -65,7 +65,7 @@ describe("device sessions", () => {
 
   test("a signature over a fresh nonce proves a key device; the nonce spends itself", async () => {
     const clock = testClock({ now: 50_000 })
-    const ledger = createSessionLedger({ scope: fixtureScope(), now: clock.now, timers: clock.timers, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
     const key = await deviceKey()
     const device = { id: "d2", credential: { kind: "publicKey" as const, jwk: key.jwk } }
     const nonce = ledger.nonce()
@@ -90,7 +90,7 @@ describe("device sessions", () => {
 
   test("a proof opens only the audience it names: this door's route and this door's seal", async () => {
     const clock = testClock({ now: 50_000 })
-    const ledger = createSessionLedger({ scope: fixtureScope(), now: clock.now, timers: clock.timers, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
     const key = await deviceKey()
     const device = { id: "d-aud", credential: { kind: "publicKey" as const, jwk: key.jwk } }
     const offer = async (named: LineAudience, door: LineAudience | undefined) =>
@@ -106,7 +106,7 @@ describe("device sessions", () => {
 
   test("a proof relabelled after signing refuses: the signature is checked over this door's own audience", async () => {
     const clock = testClock({ now: 50_000 })
-    const ledger = createSessionLedger({ scope: fixtureScope(), now: clock.now, timers: clock.timers, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
     const key = await deviceKey()
     const device = { id: "d-relabel", credential: { kind: "publicKey" as const, jwk: key.jwk } }
     const nonce = ledger.nonce()
@@ -122,7 +122,7 @@ describe("device sessions", () => {
     let sequence = 0
     const clock = testClock({ now: 50_000 })
     const ledger = createSessionLedger({ scope: fixtureScope(),
-      now: clock.now, timers: clock.timers,
+      clock,
       random: (count) => {
         const bytes = new Uint8Array(count)
         new DataView(bytes.buffer).setUint32(0, sequence++)
@@ -140,7 +140,7 @@ describe("device sessions", () => {
 
   test("ending a device ends every session it held", async () => {
     const clock = testClock({ now: 1 })
-    const ledger = createSessionLedger({ scope: fixtureScope(), now: clock.now, timers: clock.timers, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
     const device = { id: "d3", credential: { kind: "secret" as const, digest: digestSecret("k") } }
     const a = await ledger.open(device, { kind: "secret", secret: "k" })
     const b = await ledger.open(device, { kind: "secret", secret: "k" })
@@ -155,8 +155,7 @@ describe("device sessions", () => {
 
   test("a device is connected only while one of its sessions keeps beating", async () => {
     const clock = testClock({ now: 1_000 })
-    const ledger = createSessionLedger({ scope: fixtureScope(), now: clock.now,
-      timers: clock.timers, random: counting(),
+    const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting(),
     })
     const device = {
       id: "d-live",
@@ -209,7 +208,7 @@ describe("device sessions", () => {
 for (const retirement of ["revoke", "stop"] as const) {
   test(`a signed proof admitted before ${retirement} cannot grant a late session`, async () => {
     const clock = testClock({ now: 50_000 })
-    const ledger = createSessionLedger({ scope: fixtureScope(), now: clock.now, timers: clock.timers, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
     const key = await deviceKey()
     const device = { id: "retiring", credential: { kind: "publicKey" as const, jwk: key.jwk } }
     const proof = await key.sign(ledger.nonce(), device.id, clock.now())
@@ -233,7 +232,7 @@ test("ancestor shutdown refuses a signed proof before the ledger's own drain beg
   const gate = Promise.withResolvers<void>()
   const parent = runtime.scope("services").child(undefined, () => gate.promise)
   const clock = testClock({ now: 50_000 })
-  const ledger = createSessionLedger({ scope: parent, now: clock.now, timers: clock.timers, random: counting() })
+  const ledger = createSessionLedger({ scope: parent, clock, random: counting() })
   const key = await deviceKey()
   const device = { id: "retiring", credential: { kind: "publicKey" as const, jwk: key.jwk } }
   const proof = await key.sign(ledger.nonce(), device.id, clock.now())

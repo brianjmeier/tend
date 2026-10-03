@@ -531,8 +531,8 @@ export const createPhoneGateway = async (options: {
   const code = createLivePairingCode({ now, ...(options.random === undefined ? {} : { random: options.random }) })
   const sessions: SessionLedger = createSessionLedger({
     scope,
-    now,
-    ...(options.random === undefined ? {} : { random: options.random }),
+    clock: { now, timers: options.timers },
+    random: options.random ?? defaultRandom,
   })
   const homeDoor: DoorLabel = { route: HOME_ROUTE, direct: false, secrets: true }
   const directArm: DoorLabel = { route: HOME_ROUTE, direct: true, secrets: true }

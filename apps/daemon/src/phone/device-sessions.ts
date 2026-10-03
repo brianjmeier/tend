@@ -1,9 +1,9 @@
 
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { realTimers, type Timers } from "../runtime/timers"
+import type { OwnerClock } from "../runtime/timers"
 import { createLivenessLedger } from "../runtime/liveness"
-import { createHash, randomBytes, webcrypto } from "node:crypto"
+import { createHash, webcrypto } from "node:crypto"
 
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
@@ -30,7 +30,6 @@ export type DeviceCredentialRecord =
 
 export type RandomBytes = (count: number) => Uint8Array
 
-const defaultRandom: RandomBytes = (count) => new Uint8Array(randomBytes(count))
 
 export const digestSecret = (secret: string): string =>
   createHash("sha256").update(secret).digest("hex")
@@ -132,16 +131,14 @@ export type SessionLedger = {
 
 export const createSessionLedger = (options: {
   scope: DaemonScope
-  now?: () => number
-  random?: RandomBytes
-  timers?: Timers
+  clock: OwnerClock
+  random: RandomBytes
 }): SessionLedger => {
-  const now = options.now ?? Date.now
-  const random = options.random ?? defaultRandom
-  const timers = options.timers ?? realTimers
+  const { now } = options.clock
+  const random = options.random
   const nonces = new Map<string, number>()
   const sessions = new Map<string, { deviceId: string; expiresAt: number }>()
-  const heartbeats = createLivenessLedger<string>({ ttlMs: DEVICE_CONNECTION_TTL_MS, reaping: { kind: "timer", clock: { now, timers }, onExpired: () => {} } })
+  const heartbeats = createLivenessLedger<string>({ ttlMs: DEVICE_CONNECTION_TTL_MS, reaping: { kind: "timer", clock: options.clock, onExpired: () => {} } })
   let stopped = false
   const attempts = new Map<string, { epoch: number; pending: number }>()
   const scope = options.scope.child(() => {
