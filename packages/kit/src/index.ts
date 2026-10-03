@@ -15,6 +15,7 @@ export {
 export { Icon, ICON_NAMES, ICONS, PROGRAM_MARKS, ProgramFace, ProgramMark, programMarkOf, programNameOf, type ProgramIdentity, ToolGlyph, type AskKind, type ConversationAnswer, type ConversationAsk, type ConversationAskOption, type ConversationQuestion, type ConversationQuestionAnswer, type IconName, type QuestionKind, type ToolName } from "./icons"
 export { ageOf } from "./age"
 export { TimersContext, useTimers, type KitTimers } from "./clock"
+export { IdsContext, useMintId } from "./ids"
 export { readScreen, useScreen, type Screen, type ScreenKind } from "./screen"
 export {
   EMPTY_REGION_LAYOUT,

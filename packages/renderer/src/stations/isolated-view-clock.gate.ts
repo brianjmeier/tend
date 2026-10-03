@@ -23,9 +23,10 @@ const react = globalThis[Symbol.for("tend.view.react")]
 const kit = globalThis[Symbol.for("tend.view.tend/kit")]
 export default function View() {
   const now = kit.useNow()
+  const [id] = react.useState(kit.useMintId())
   const [draft, setDraft] = react.useState("")
   return react.createElement("div", null,
-    react.createElement("p", { "data-now": now }, String(now)),
+    react.createElement("p", { "data-now": now, "data-owner-id": id }, String(now)),
     react.createElement("input", { "aria-label": "Draft", value: draft, onChange: event => setDraft(event.target.value) }),
   )
 }
@@ -87,10 +88,14 @@ test("an opaque authored iframe reads each shell minute without losing its draft
       const iframe = page.frameLocator('iframe[title="Clock isolated view"]')
       await iframe.locator("[data-now]").waitFor({ timeout: 5_000 })
       expect(await iframe.locator("[data-now]").textContent()).toBe(String(START))
+      const ownedId = await iframe.locator("[data-owner-id]").getAttribute("data-owner-id")
+      expect(ownedId).toBeTruthy()
+      expect(ownedId).not.toBe("clock-root")
       await iframe.getByRole("textbox", { name: "Draft" }).fill("Keep these words")
       await page.getByRole("button", { name: "Advance minute" }).click()
       await iframe.locator(`[data-now="${START + 60_000}"]`).waitFor({ timeout: 5_000 })
       expect(await iframe.getByRole("textbox", { name: "Draft" }).inputValue()).toBe("Keep these words")
+      expect(await iframe.locator("[data-owner-id]").getAttribute("data-owner-id")).toBe(ownedId)
       expect(await page.locator("iframe").getAttribute("sandbox")).toBe("allow-scripts")
       const frame = page.frames().find(value => value.url().endsWith("/isolated-view.html"))
       if (frame === undefined) throw new Error("The isolated frame did not load.")

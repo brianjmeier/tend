@@ -243,6 +243,8 @@ export const STATION_VIEW_MODULES: Readonly<
     "useWait",
     "TimersContext",
     "useTimers",
+    "IdsContext",
+    "useMintId",
     "controlKey",
     "EMPTY_SELECTION",
     "Link",
