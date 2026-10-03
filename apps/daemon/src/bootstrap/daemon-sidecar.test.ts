@@ -434,7 +434,7 @@ test("SIGTERM and SIGINT share one shutdown that joins both cleanup outcomes bef
   let lockCalls = 0
   let socketCalls = 0
   const shutdown = createDaemonShutdown({
-    timers: testClock().timers,
+    timers: testClock({ startsAt: 0 }).timers,
     stopOwners: async () => {
       stopCalls += 1
       await ownersReleased
@@ -475,7 +475,7 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
   const exits: number[] = []
   let lockCalls = 0
   let socketCalls = 0
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const shutdown = createDaemonShutdown({
     timers: clock.timers,
     stopOwners: () => new Promise<never>(() => {}),
@@ -519,7 +519,7 @@ test("a boot-time signal drains every constructed owner before deciding the proc
 
   let boot!: ReturnType<typeof bootDaemonWithRollback<string>>
   const shutdown = createDaemonShutdown({
-    timers: testClock().timers,
+    timers: testClock({ startsAt: 0 }).timers,
     stopOwners: async () => {
       void runtime.dispose()
       try {
@@ -978,7 +978,7 @@ test("a fatal cause exits 1 even when the drain and the endpoints settle cleanly
   const exits: number[] = []
   const reports: unknown[] = []
   const shutdown = createDaemonShutdown({
-    timers: testClock().timers,
+    timers: testClock({ startsAt: 0 }).timers,
     stopOwners: async () => {},
     removeLock: async () => {},
     removeSocket: async () => {},
@@ -997,7 +997,7 @@ test("one handler owns unhandled rejections and uncaught exceptions: log, drain 
   const exits: number[] = []
   let drained = 0
   const shutdown = createDaemonShutdown({
-    timers: testClock().timers,
+    timers: testClock({ startsAt: 0 }).timers,
     stopOwners: async () => { drained += 1 },
     removeLock: async () => {},
     removeSocket: async () => {},

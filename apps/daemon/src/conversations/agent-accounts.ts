@@ -1,3 +1,4 @@
+import type { ChildProcess } from "./child"
 
 import { lstat, mkdir, readFile, rm, symlink } from "node:fs/promises"
 import { join } from "node:path"
@@ -191,7 +192,7 @@ const offerIn = (output: string, kind: ProgramAccounts): Offer | undefined => {
 export type SignInSpawn = (
   argv: string[],
   options: { env: Record<string, string | undefined>; stdin: "pipe"; stdout: "pipe"; stderr: "pipe" },
-) => Bun.Subprocess<"pipe", "pipe", "pipe">
+) => ChildProcess
 
 export const openAgentAccounts = async (options: {
   readonly spawn: SignInSpawn
@@ -200,7 +201,7 @@ export const openAgentAccounts = async (options: {
   readonly environment: Readonly<Record<string, string | undefined>>
   readonly randomId: () => string
   readonly timers: Timers
-  readonly clock: Clock
+  readonly clock: Pick<Clock, "now">
   readonly report?: Report
 }): Promise<AgentAccounts> => {
   const registryPath = join(options.stateDirectory, "accounts-v1.json")

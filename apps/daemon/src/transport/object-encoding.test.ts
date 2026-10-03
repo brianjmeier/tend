@@ -58,7 +58,7 @@ test("lazy board source finishes active revision and retains only newest pending
   const reader = source.stream.getReader(); const first = await reader.read()
   source.publish({ revision: 2 }); source.publish({ revision: 3 }); source.publish({ revision: 4 })
   expect(source.pendingObjects).toBe(1)
-  const seen: unknown[] = []; const decoder = createStreamObjectConsumer({ timers: testClock().timers, maxObjectBytes: 100000, onObject: v => { seen.push(v) }, onFailure: e => { throw e } })
+  const seen: unknown[] = []; const decoder = createStreamObjectConsumer({ timers: testClock({ startsAt: 0 }).timers, maxObjectBytes: 100000, onObject: v => { seen.push(v) }, onFailure: e => { throw e } })
   await decoder.receive(first.value!); while (seen.length < 2) { const chunk = await reader.read(); await decoder.receive(chunk.value!) }
   expect(seen.map(v => (v as { revision: number }).revision)).toEqual([1, 4])
   await reader.cancel(); expect(source.pendingObjects).toBe(0)

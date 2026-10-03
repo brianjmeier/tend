@@ -19,14 +19,14 @@ daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory), now: ()
 const runtime = createDaemonRuntime()
 try {
   const socketPath = join(root, "tend.sock")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
-  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
+  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
   const host = startStationHosting({ runtime, modelDiscovery: NO_MODEL_DISCOVERY, stationsRoot: join(root, "stations"), stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"), socketPath, writer,
     procedures: buildProcedures({
       sessions,

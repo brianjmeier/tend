@@ -1,14 +1,21 @@
-
+import type { Clock } from "./clock"
 import type { Timers } from "./timers"
 
-export type TestClock = {
-  readonly now: () => number
+export const SECOND = 1_000
+export const MINUTE = 60 * SECOND
+export const HOUR = 60 * MINUTE
+export const DAY = 24 * HOUR
+export const WEEK = 7 * DAY
+
+export type TestClock = Clock & {
+  readonly at: (offset: number) => number
   readonly wait: (ms: number, signal?: AbortSignal) => Promise<void>
   readonly timers: Timers
   advance(ms: number): Promise<void>
   next(): Promise<boolean>
   readonly armed: () => number
   readonly pending: () => number[]
+  whenPending(predicate: (pending: number[]) => boolean): Promise<void>
 }
 
 type Armed = { readonly at: number; readonly order: number; readonly fire: () => void }
@@ -16,13 +23,25 @@ type Armed = { readonly at: number; readonly order: number; readonly fire: () =>
 const yieldTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export const testClock = (options: {
-  readonly now?: number
-  readonly settle?: () => Promise<void>
-} = {}): TestClock => {
-  let now = options.now ?? 0
+  readonly startsAt: number
+  readonly settle?: () => void | Promise<void>
+}): TestClock => {
+  const { startsAt } = options
+  if (!Number.isFinite(startsAt)) throw new Error("A test clock needs a finite starting instant.")
+  let now = startsAt
   let order = 0
   const settle = options.settle ?? yieldTurn
   const armed = new Map<number, Armed>()
+  const pending = () => [...armed.values()].map((entry) => entry.at - now).sort((a, b) => a - b)
+  const watchers = new Set<{ predicate: (pending: number[]) => boolean; resolve: () => void }>()
+  const changed = () => {
+    for (const watcher of [...watchers]) {
+      if (watcher.predicate(pending())) {
+        watchers.delete(watcher)
+        watcher.resolve()
+      }
+    }
+  }
 
   const delayOf = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0)
 
@@ -35,21 +54,23 @@ export const testClock = (options: {
     return found
   }
 
-  const fire = async ([handle, entry]: [number, Armed]): Promise<void> => {
+  const fire = ([handle, entry]: [number, Armed]): void | Promise<void> => {
     armed.delete(handle)
     now = Math.max(now, entry.at)
     entry.fire()
-    await settle()
+    changed()
+    return settle()
   }
 
   const timers: Timers = {
     setTimeout: (callback, delayMs) => {
       const handle = ++order
       armed.set(handle, { at: now + delayOf(delayMs), order: handle, fire: callback })
+      changed()
       return handle
     },
     clearTimeout: (handle) => {
-      if (typeof handle === "number") armed.delete(handle)
+      if (typeof handle === "number" && armed.delete(handle)) changed()
     },
   }
 
@@ -71,17 +92,26 @@ export const testClock = (options: {
     })
 
   return {
+    ...timers,
     now: () => now,
+    at: (offset) => startsAt + offset,
     wait,
     timers,
-    advance: async (ms) => {
+    advance: (ms) => {
       const target = now + delayOf(ms)
-      for (;;) {
-        const due = earliest()
-        if (due === undefined || due[1].at > target) break
-        await fire(due)
+      const drain = (): Promise<void> => {
+        for (;;) {
+          const due = earliest()
+          if (due === undefined || due[1].at > target) break
+          const settling = fire(due)
+          if (settling !== undefined) return settling.then(drain)
+        }
+        now = target
+        changed()
+        return Promise.resolve()
       }
-      now = target
+      try { return drain() }
+      catch (error) { return Promise.reject(error) }
     },
     next: async () => {
       const due = earliest()
@@ -90,6 +120,10 @@ export const testClock = (options: {
       return true
     },
     armed: () => armed.size,
-    pending: () => [...armed.values()].map((entry) => entry.at - now).sort((a, b) => a - b),
+    pending,
+    whenPending: (predicate) => {
+      if (predicate(pending())) return Promise.resolve()
+      return new Promise<void>((resolve) => { watchers.add({ predicate, resolve }) })
+    },
   }
 }

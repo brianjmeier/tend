@@ -1016,7 +1016,7 @@ export const createConversationHost = (options: {
   spawnProcess?: TransportClientOptions["spawn"]
   replayBudget?: TransportClientOptions["replayBudget"]
   timers: Timers
-  clock: Clock
+  clock: Pick<Clock, "now">
   boot: number
   statusRun?: ProgramStatusRun
   transcriptFileOps?: TranscriptFileOps

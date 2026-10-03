@@ -120,7 +120,7 @@ const hostingWith = (mailRelations: HostingPort["mailRelations"]): HostingPort =
 
 const openWorld = async (): Promise<World> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-mail-"))
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
 
   await writer.write((document) => ({
     ...document,
@@ -131,7 +131,7 @@ const openWorld = async (): Promise<World> => {
   const host = createSessionHost({randomId: TEST_IDS,  scope: runtime.scope("services"),
     writer,
     socketPath: "/tmp/test-tend-mail.sock",
-    clock: { now: () => MAIL_CLOCK_AT, timers },
+    clock: { now: () => MAIL_CLOCK_AT, ...timers },
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
@@ -1152,14 +1152,14 @@ describe("the mailbox rides its session's life", () => {
 
   test("the mailbox survives a replacement daemon", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-mail-restart-"))
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
 
     await writer.write((document) => ({
       ...document,
       stations: [bareStation("workers")],
     }))
     const fake = fakeTerminal()
-    const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"),
+    const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend-mail.sock",
     })
@@ -1174,7 +1174,7 @@ describe("the mailbox rides its session's life", () => {
     await host.stop()
     await writer.close()
 
-    const restored = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const restored = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const session = restored
       .current()
       .stations.flatMap((station) => station.sessions)
@@ -1182,7 +1182,7 @@ describe("the mailbox rides its session's life", () => {
 
     expect(session.mail!.messages.map((message) => message.body)).toEqual(["durable", "answer"])
     expect(session.inputRevision).toBe(2)
-    const restoredMail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: runtime.scope("services"), writer: restored, relations: () => [], clock: testClock() })
+    const restoredMail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: runtime.scope("services"), writer: restored, relations: () => [], clock: testClock({ startsAt: 0 }) })
     await restoredMail.send(input, author)
     expect(restored.current().stations[0]!.sessions[0]!.mail!.revision).toBe(2)
     await expect(restoredMail.send({ ...input, expectedInputRevision: 1 }, author)).rejects.toThrow("changed on retry")
@@ -1197,7 +1197,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const { timers, scheduled } = fakeTimers()
-    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, timers } })
+    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...timers } })
     const pending = mail.await({ session: { id, until: "gone" } }, asUser)
     const outcome = pending.catch(error => error)
     try {
@@ -1216,7 +1216,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const { timers, scheduled } = fakeTimers()
-    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, timers } })
+    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...timers } })
     mail.drain()
     expect(await mail.await({ session: { id, until: "alive" } }, asUser,
       { signal: AbortSignal.abort() })).toEqual({ kind: "session", state: "alive" })
@@ -1234,7 +1234,7 @@ describe("mail wait ownership", () => {
         const id = await spawn(world)
         const owner = runtime.scope("services")
         const { timers, scheduled } = fakeTimers()
-        const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, timers } })
+        const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...timers } })
         const caller = new AbortController()
         const outcome = mail.await({ message: { afterRevision: 0 } },
           { kind: "agent", sessionId: id }, { signal: caller.signal }).then(
@@ -1268,7 +1268,7 @@ describe("mail wait ownership", () => {
       const owner = runtime.scope("services")
       const caller = new AbortController()
       const { timers, scheduled } = fakeTimers()
-      const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, timers: {
+      const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...{
         ...timers,
         setTimeout(callback, delayMs) {
           const handle = timers.setTimeout(callback, delayMs)
@@ -1297,7 +1297,7 @@ describe("mail wait ownership", () => {
     const { timers, scheduled } = fakeTimers()
     for (let round = 0; round < 20; round++) {
       const activation = owner.child()
-      const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: activation, writer: world.writer, relations: () => [], clock: { now: () => 0, timers } })
+      const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: activation, writer: world.writer, relations: () => [], clock: { now: () => 0, ...timers } })
       for (let wait = 0; wait < 10; wait++) {
         const answer = mail.await({ session: { id, until: "gone" }, timeoutMs: 1 }, asUser)
         scheduled.at(-1)!.callback()
@@ -1318,7 +1318,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const failure = new Error("timer unavailable")
-    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, timers: {
+    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...{
       setTimeout() { throw failure }, clearTimeout() {},
     } } })
     try {

@@ -5,7 +5,7 @@ import { expect, test } from "bun:test"
 import { createPhoneGateway } from "./phone-gateway"
 
 test("the direct gateway applies body limits even without content-length", async () => {
-  const gateway = await createPhoneGateway({ timers: testClock().timers,
+  const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(),
     document: { load: async () => ({ enabled: true, port: 0, devices: [] }), save: async () => {} },
     bind: "127.0.0.1", addresses: () => [],

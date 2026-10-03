@@ -287,7 +287,7 @@ const options = (
 }
 
 const fakeClock = () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   return { sleep: clock.advance, now: clock.now, timers: clock.timers }
 }
 
@@ -1744,7 +1744,7 @@ describe("remote Tend daemon provisioning", () => {
       },
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: provisionerScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,

@@ -20,7 +20,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
 test("one retirement closes admission and joins managed work and the loop exactly once", async () => {
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
     stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-")),
   })
   let releaseManaged!: () => void
@@ -77,7 +77,7 @@ test("one retirement closes admission and joins managed work and the loop exactl
 test("failed start preparation disposes its candidate without running authored code", async () => {
   const runtime = createDaemonRuntime()
   const parent = runtime.scope("hosting")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-failed-")) })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-failed-")) })
   let starts = 0
   let stops = 0
   expect(() => prepareStationActivation({
@@ -101,7 +101,7 @@ test("failed start preparation disposes its candidate without running authored c
 test("repeated completed activations detach from their hosting parent", async () => {
   const runtime = createDaemonRuntime()
   const parent = runtime.scope("hosting")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-cycles-")) })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-cycles-")) })
   for (let index = 0; index < 50; index++) {
     const activation = prepareStationActivation({ scope: parent, stationId: "work", writer })
     activation.install()

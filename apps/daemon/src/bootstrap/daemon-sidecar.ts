@@ -317,7 +317,7 @@ const boot = bootDaemonWithRollback({
     const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), environment: process.env, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     const sessions = createSessionHost({
       randomId: () => crypto.randomUUID(),
-      clock: { now: realClock.now, timers: realTimers },
+      clock: { now: realClock.now, ...realTimers },
       conversationPager,
       grantStore,
       grantJournal,
@@ -589,7 +589,7 @@ const boot = bootDaemonWithRollback({
     let machineGatewayReady = false
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
-      clock: { now: () => performance.now(), timers: realTimers },
+      clock: { now: () => performance.now(), ...realTimers },
       machineSealBinding: () => {
         if (!machineGatewayReady || machineCredential === undefined || gateway === undefined || !gateway.status().enabled) return undefined
         const fingerprint = gateway.status().fingerprint
@@ -665,7 +665,7 @@ const boot = bootDaemonWithRollback({
     runtime.checkpoint()
 
     void startBootRevive(runtime, {
-      clock: { now: realClock.now, timers: realTimers },
+      clock: { now: realClock.now, ...realTimers },
       document: writer.current(),
       machineId,
       revive: (id) => sessions.userVerbs().revive(id),

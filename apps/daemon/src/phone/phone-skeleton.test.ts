@@ -119,7 +119,7 @@ const openWorld = async (): Promise<World> => {
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const hosting = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath })
   const { writer, sessions, host } = hosting
-  const gateway = await createPhoneGateway({ timers: testClock().timers,
+  const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(stateDirectory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
@@ -231,7 +231,7 @@ const postsTo = (
 describe("the phone's walking skeleton", () => {
   test("a station on disk renders on a paired phone through the real arm, a verb round-trips, a revoke lands on the pairing sentence", async () => {
     const world = await openWorld()
-    const { client, deviceId } = await openPairedPhone(world, manualTimers())
+    const { client, deviceId } = await openPairedPhone(world, manualTimers({ startsAt: 0, settle: () => {} }))
     document.documentElement.dataset.shell = "mobile"
     setScreenWidth(390)
     screenStops.push(installScreenMark())
@@ -272,8 +272,8 @@ describe("the phone's walking skeleton", () => {
       displayName: "worker one",
       launch: { executable: "pi" },
     })
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
-    const clock = manualTimers(settle)
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
+    const clock = manualTimers({ startsAt: 0, settle })
     const { client, network } = await openPairedPhone(world, clock)
 
     document.documentElement.dataset.shell = "mobile"
@@ -294,7 +294,7 @@ describe("the phone's walking skeleton", () => {
     await waitFor(() => expect(clock.pending()).toContain(REOPEN_LADDER_MS[0]))
     for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) {
       await act(async () => {
-        await clock.fire()
+        await clock.next()
       })
     }
 
@@ -328,7 +328,7 @@ describe("the phone's walking skeleton", () => {
     const proofsBeforeReconnect = postsTo(network.calls, "/v1/session").length
     network.reconnect()
     await act(async () => {
-      await clock.fire()
+      await clock.next()
     })
     await waitFor(() => expect(client.getState().status).toBe("ready"), {
       timeout: 10_000,

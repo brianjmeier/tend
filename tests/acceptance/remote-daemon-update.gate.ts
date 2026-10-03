@@ -107,7 +107,7 @@ const exercise = async (candidateHealth: "exact" | "wrong" | "hold-refused") => 
     await writeFile(join(active, "daemon.mjs"), oldBundle, { mode: 0o600 })
     await writeFile(join(active, "manifest"), `runtime ${digest(oldRuntime)}\ndaemon ${digest(oldBundle)}\n`, { mode: 0o600 })
     const provisioner = createRemoteDaemonProvisioner({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: runtime.scope("services"), connection, buildId: "0.1.8", bunVersion: "1.4.2",
       localSocketPath: join(directory, "forward.sock"),
       readArtifactDescriptor: async () => descriptor,

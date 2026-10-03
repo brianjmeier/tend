@@ -49,7 +49,7 @@ export const prepareTestSource = (options: Omit<Parameters<typeof prepareCapture
 export const buildTestSource = (options: Omit<Parameters<typeof buildCapturedStationSource>[0], "worker">) =>
   buildCapturedStationSource({ ...options, worker: inProcessDiscoveryWorker })
 
-const FROZEN = testClock()
+const FROZEN = testClock({ startsAt: 0 })
 export const NO_MODEL_DISCOVERY: ModelDiscovery = {
   discover: (_program, _cwd, signal) => new Promise((_resolve, reject) => {
     const abandoned = () => reject(new Error("The model catalog is unavailable; retry shortly."))
@@ -92,11 +92,15 @@ export const bootTestHosting = async (options: {
 }): Promise<TestHostingWorld> => {
   const { runtime, stationsRoot, stateDirectory, machineId } = options
   const writer = options.writer
-    ?? await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, ...options.writerOptions, scope: runtime.scope("writer"), stateDirectory })
-  const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(stateDirectory, "session-grants.json") })
-  const grantJournal = await openGrantJournal({ id: testIds(0), path: join(stateDirectory, "grant-calls.json") })
+    ?? await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, ...options.writerOptions, scope: runtime.scope("writer"), stateDirectory })
+  let grantIds = testIds(0)
+  let callIds = testIds(0)
+  const grantStore = await openSessionGrantStore({ id: () => grantIds(), path: join(stateDirectory, "session-grants.json") })
+  const grantJournal = await openGrantJournal({ id: () => callIds(), path: join(stateDirectory, "grant-calls.json") })
+  grantIds = testIds((await grantStore.list()).length)
+  callIds = testIds((await grantJournal.list()).length)
   const sessions = createSessionHost({randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     ...options.sessions,
     scope: runtime.scope("services"),
     writer,
@@ -140,7 +144,7 @@ export const serveTestDaemon = async (
 ) => {
   const server = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
     socketPath,
     writer: world.writer,

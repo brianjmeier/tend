@@ -168,7 +168,7 @@ describe("Settings → Phone", () => {
       relay: async () => on,
       rekey: async () => on,
     }
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     {
       const view = render(
         <TimersContext.Provider value={{ ...clock.timers, now: clock.now }}>

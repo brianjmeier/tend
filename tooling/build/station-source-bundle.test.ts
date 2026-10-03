@@ -241,7 +241,7 @@ test.each(["prepared", "initial-copy"] as const)(
         }
         await writeFile(configurationPath, configuration)
       }
-      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+      const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
       let loads!: ReturnType<typeof createTestStationLoads>
       const hosting = startTestHosting({
         runtime, writer, stationsRoot, stateDirectory,

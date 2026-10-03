@@ -100,7 +100,7 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   setScreenWidth(390)
   installPairingScanner()
   const arm = networkArm()
-  const clock = manualTimers()
+  const clock = manualTimers({ startsAt: 0 })
   const store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
@@ -119,7 +119,7 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   expect(within(home(view) as HTMLElement).getByText("No stations yet")).toBeDefined()
   expect(store.held()?.deviceId).toBe("phone-1")
   expect(arm.calls).toEqual(expect.arrayContaining(["POST /v1/pair", "POST /v1/session", "GET /v1/board/stream"]))
-  await act(async () => clock.fire())
+  await act(async () => clock.next())
   expect(arm.calls).toContain("POST /v1/session/heartbeat")
 
   fireEvent.click(within(home(view) as HTMLElement).getByRole("button", { name: "New station…" }))
@@ -147,7 +147,7 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   })
   await waitFor(() => expect(clock.pending()).toContain(REOPEN_LADDER_MS[0]))
   await act(async () => {
-    await clock.fire()
+    await clock.next()
   })
   await waitFor(() => expect(view.queryByRole("textbox", { name: "Pairing code" })).not.toBeNull())
   expect(store.held()).toBeNull()
@@ -166,7 +166,7 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
     }
     return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
   }
-  const clock = manualTimers()
+  const clock = manualTimers({ startsAt: 0 })
   const store = memoryStore()
   const device: StoredDevice = { deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } }
   store.write(device)

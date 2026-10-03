@@ -11,7 +11,7 @@ afterEach(() => runtime.dispose())
 const opened = { id: "lease-one", sessionId: "recorded-session", rows: 24, cols: 80 }
 const recorded = async (_id: string): Promise<unknown> => ({ argv: ["ssh", "devbox", "zellij attach recorded"] })
 const harness = (options: { command?: (id: string) => Promise<unknown>; spawn?: AttachmentBackend; runtime?: DaemonRuntime; timers?: Timers } = {}) => {
-  const timers = options.timers ?? testClock().timers
+  const timers = options.timers ?? testClock({ startsAt: 0 }).timers
   const owner = (options.runtime ?? runtime).scope("services")
   const processes: Array<{
     options: Parameters<AttachmentBackend>[0]
@@ -177,7 +177,7 @@ test("root shutdown cancels a held lookup and fences its late command", async ()
 
 test("command lookup still expires after five seconds and cannot spawn on late completion", async () => {
   const command = Promise.withResolvers<unknown>()
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const { host, processes } = harness({ command: () => command.promise, timers: clock.timers })
   let settled = false
   const opening = host.open("device:A", opened, new AbortController().signal).finally(() => { settled = true })
@@ -267,7 +267,7 @@ for (const trigger of ["abort", "backpressure", "end", "abort with throwing diag
     let process: Parameters<AttachmentBackend>[0] | undefined
     let stops = 0
     const host = createTerminalAttachments({
-      scope: failing.scope("services"), command: recorded, timers: testClock().timers,
+      scope: failing.scope("services"), command: recorded, timers: testClock({ startsAt: 0 }).timers,
       onCleanupError: error => {
         diagnostics.push(error)
         if (trigger === "abort with throwing diagnostic") throw new Error("diagnostic sink failed")

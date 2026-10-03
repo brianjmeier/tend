@@ -136,9 +136,9 @@ const answerEverything = (call: Call): Response => {
 }
 
 let leases = 0
-const timed = (clock: ManualTimers = manualTimers()) => ({ timers: clock.timers, now: clock.now, leaseId: () => `lease-${++leases}` })
+const timed = (clock: ManualTimers = manualTimers({ startsAt: 0 })) => ({ timers: clock.timers, now: clock.now, leaseId: () => `lease-${++leases}` })
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 test("the chat client names a target program on the existing agentInfo read", async () => {
   const transport = fakeFetch(answerEverything)
@@ -338,13 +338,13 @@ describe("a 401 from the network arm", () => {
       streams += 1
       return streams === 1 ? new Response(ndjsonEnded(boardLines())) : unpaired()
     })
-    const clock = manualTimers(settle)
+    const clock = manualTimers({ startsAt: 0, settle })
     const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
     await client.start()
     await settle()
     expect(client.getState().status).toBe("ready")
     expect(rungs(clock)).toEqual([REOPEN_LADDER_MS[0]])
-    await clock.fire()
+    await clock.next()
     const state = client.getState()
     expect(state.status).toBe("unavailable")
     if (state.status === "unavailable") {
@@ -360,7 +360,7 @@ describe("a 401 from the network arm", () => {
         ? new Response(ndjsonEnded(boardLines()))
         : answerEverything(call),
     )
-    const clock = manualTimers(settle)
+    const clock = manualTimers({ startsAt: 0, settle })
     const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
     const reported: string[] = []
     client.subscribe(() => {
@@ -373,7 +373,7 @@ describe("a 401 from the network arm", () => {
     for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) {
       const [wait] = rungs(clock)
       if (wait !== undefined) waits.push(wait)
-      await clock.fire()
+      await clock.next()
     }
     expect(waits).toEqual([...REOPEN_LADDER_MS])
     const state = client.getState()
@@ -400,7 +400,7 @@ describe("a 401 from the network arm", () => {
       1 + REOPEN_LADDER_MS.length,
     )
     expect(rungs(clock)).toEqual([REOPEN_LADDER_MS.at(-1)!])
-    await clock.fire()
+    await clock.next()
     expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(
       2 + REOPEN_LADDER_MS.length,
     )
@@ -411,7 +411,7 @@ describe("a 401 from the network arm", () => {
     const { fetch } = fakeFetch((call) =>
       call.path === "/v1/board/stream" ? sessionExpired() : answerEverything(call),
     )
-    const clock = manualTimers(settle)
+    const clock = manualTimers({ startsAt: 0, settle })
     const client = createPageTendClient({
       session: { open: async () => ({ kind: "unreachable" as const }) },
       fetch,
@@ -420,7 +420,7 @@ describe("a 401 from the network arm", () => {
 
     await client.start()
     await settle()
-    for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) await clock.fire()
+    for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) await clock.next()
 
     const state = client.getState()
     expect(state.status).toBe("unavailable")
@@ -439,7 +439,7 @@ describe("a 401 from the network arm", () => {
       if (streams <= 4) throw new TypeError("Failed to fetch")
       return new Response(ndjson(boardLines()))
     })
-    const clock = manualTimers(settle)
+    const clock = manualTimers({ startsAt: 0, settle })
     const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
     const reported: string[] = []
     client.subscribe(() => {
@@ -448,7 +448,7 @@ describe("a 401 from the network arm", () => {
     })
     await client.start()
     await settle()
-    for (let step = 0; step < 4; step += 1) await clock.fire()
+    for (let step = 0; step < 4; step += 1) await clock.next()
     expect(client.getState().status).toBe("ready")
     expect(reported).toEqual([])
     expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(5)
@@ -467,11 +467,11 @@ describe("a 401 from the network arm", () => {
     const { fetch } = fakeFetch(
       () => new Response("nope", { status: 401 }),
     )
-    const clock = manualTimers(settle)
+    const clock = manualTimers({ startsAt: 0, settle })
     const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
     await client.start()
     await settle()
-    for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) await clock.fire()
+    for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) await clock.next()
     const state = client.getState()
     expect(state.status).toBe("unavailable")
     if (state.status === "unavailable") {
@@ -488,7 +488,7 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
 
   test("at start the client stops on session-proof-outdated: no stream, no retry, no second proof", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
-    const clock = manualTimers(settle)
+    const clock = manualTimers({ startsAt: 0, settle })
     const session = outdatedPort()
     const client = createPageTendClient({ session, fetch, ...timed(clock) })
     await client.start()
@@ -512,7 +512,7 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
       if (call.path.startsWith("/v1/views/")) return unpaired()
       return answerEverything(call)
     })
-    const clock = manualTimers(settle)
+    const clock = manualTimers({ startsAt: 0, settle })
     let proofs = 0
     const client = createPageTendClient({
       session: { open: async () => (++proofs === 1 ? { kind: "opened" as const, expiresAt: 3_600_000 } : { kind: "outdated" as const }) },
@@ -523,7 +523,7 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
     await settle()
     expect(client.getState().status).toBe("ready")
     expired = true
-    await clock.fire()
+    await clock.next()
     expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
     const streams = calls.filter((call) => call.path === "/v1/board/stream").length
     await expect(client.sessions.send("s-1", "hello", "queue")).rejects.toThrow(OUTDATED_SENTENCE)
@@ -563,7 +563,7 @@ describe("stream generations", () => {
         cancel() { cancelled += 1 },
       }))
     })
-    const client = createPageTendClient({ fetch, session: sessionPort(), ...timed(manualTimers(settle)) })
+    const client = createPageTendClient({ fetch, session: sessionPort(), ...timed(manualTimers({ startsAt: 0, settle })) })
     await client.start()
     await settle()
     await Promise.all([client.retry(), client.retry(), client.retry()])
@@ -576,7 +576,7 @@ describe("stream generations", () => {
   test("a truncated board stream reconnects automatically with the last snapshot retained", async () => {
     let streams = 0
     let source!: ReadableStreamDefaultController<Uint8Array>
-    const clock = manualTimers(settle)
+    const clock = manualTimers({ startsAt: 0, settle })
     const { fetch } = fakeFetch(() => {
       streams += 1
       if (streams > 1) return new Response(ndjson(boardLines()))
@@ -590,7 +590,7 @@ describe("stream generations", () => {
     source.close()
     await settle()
     expect(client.getState().snapshot?.revision).toBe(1)
-    await clock.fire()
+    await clock.next()
     expect(streams).toBe(2)
     expect(client.getState().status).toBe("ready")
   })
@@ -605,7 +605,7 @@ describe("stream generations", () => {
         ? new Response(ndjson(boardLines()))
         : new Promise<Response>((resolve) => { finishOpen = resolve })
     })
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0 })
     const client = createPageTendClient({ ...timed(clock), fetch, session: sessionPort() })
     await client.start()
     await settle()

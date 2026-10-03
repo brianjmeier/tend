@@ -250,7 +250,7 @@ const withManagedCatalog = (program: AgentProgram, read: NonNullable<AgentProgra
 
 export type ModelDiscovery = {
   readonly discover: (program: AgentProgram, cwd: string, signal: AbortSignal) => Promise<AgentModelInventory>
-  readonly clock: Clock
+  readonly clock: Pick<Clock, "now">
   readonly timers: Timers
 }
 

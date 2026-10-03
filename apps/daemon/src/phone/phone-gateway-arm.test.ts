@@ -62,8 +62,8 @@ const world = async (
   const directory = await mkdtemp(join(tmpdir(), "tend-gateway-arm-"))
   const socketPath = join(directory, "tend.sock")
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
   let phoneApp
   if (options.phoneApp === true) {
     const dist = join(directory, "dist-mobile")
@@ -72,13 +72,13 @@ const world = async (
     await writeFile(join(dist, "assets", "app-1.js"), "export {}")
     phoneApp = phoneAppFromDirectory(dist)
   }
-  const gateway = await createPhoneGateway({ timers: testClock().timers,
+  const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
     ...(phoneApp === undefined ? {} : { phoneApp }),
   })
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const server = await startDaemonServer({
     randomId: TEST_IDS,
     clock,
@@ -722,7 +722,7 @@ describe("the gateway arm", () => {
     retiringRuntime.scope("services").child(() => { siblingClosed = true })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-refused-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({ timers: testClock().timers,
+    const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
@@ -760,7 +760,7 @@ describe("the gateway arm", () => {
     })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-failed-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({ timers: testClock().timers,
+    const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.0.2.1" }],

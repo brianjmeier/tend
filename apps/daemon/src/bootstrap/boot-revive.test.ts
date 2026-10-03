@@ -56,7 +56,7 @@ describe("the boot revive sweep", () => {
     ])
     expect(restedByDaemonIds(document, "local")).toEqual(["a", "c", "d"])
 
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const revived: Array<{ id: string; at: number }> = []
     const sweeping = reviveRestedByDaemon({
       document,
@@ -89,7 +89,7 @@ describe("the boot revive sweep", () => {
       },
       stopped: () => false,
       gapMs: 0,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       report: (line) => lines.push(line),
     })
     expect(result).toEqual({ attempted: ["a", "b"], failed: ["a"] })
@@ -114,7 +114,7 @@ describe("the boot revive sweep", () => {
       stopped: () => stopping,
       concurrency: 1,
       gapMs: 0,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
     })
     expect(revived).toEqual(["a"])
     expect(result.attempted).toEqual(["a"])
@@ -131,7 +131,7 @@ describe("the boot revive sweep", () => {
       },
       stopped: () => false,
       gapMs: 0,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
     })
     expect(calls).toBe(0)
     expect(result).toEqual({ attempted: [], failed: [] })
@@ -154,7 +154,7 @@ describe("the boot revive sweep", () => {
     expect(restedByDaemonIds(document, "local")).toEqual(["local-a", "local-b"])
     expect(restedByDaemonIds(document, "devbox")).toEqual(["remote-a", "remote-b"])
     const local: string[] = []
-    await reviveRestedByDaemon({ document, machineId: "local", revive: async id => { local.push(id) }, stopped: () => false, gapMs: 0, clock: testClock() })
+    await reviveRestedByDaemon({ document, machineId: "local", revive: async id => { local.push(id) }, stopped: () => false, gapMs: 0, clock: testClock({ startsAt: 0 }) })
     expect(local).toEqual(["local-a", "local-b"])
   })
 })
@@ -169,7 +169,7 @@ test("runtime shutdown joins an admitted revive and refuses the remaining sweep"
   const sweep = startBootRevive(runtime, {
     document: documentWith([conversation("a", { restedByDaemon: true }), conversation("b", { restedByDaemon: true })]),
     machineId: "local",
-    concurrency: 1, gapMs: 0, clock: testClock(),
+    concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     revive: async (id) => { seen.push(id); entered.resolve(); await released.promise },
   })
   await entered.promise

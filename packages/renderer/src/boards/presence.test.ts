@@ -43,7 +43,7 @@ const me = { kind: "tablet" as const, name: "iPad", id: "hand-test" }
 describe("the heartbeat", () => {
   test("announces on mount, beats on the interval, says goodbye on unmount", async () => {
     const { presence, calls } = port()
-    const clock = testClock({ now: 0 })
+    const clock = testClock({ startsAt: 0 })
     const timers = clock.timers
     const view = render(
       createElement(Host, { presence, session: "sess-1", board: "plan", viewer: me, timers, visibility: document }),
@@ -69,7 +69,7 @@ describe("the heartbeat", () => {
 
   test("no board on the screen, no heartbeat; a refusal is swallowed", async () => {
     const { presence, calls } = port()
-    const clock = testClock({ now: 0 })
+    const clock = testClock({ startsAt: 0 })
     const timers = clock.timers
     render(createElement(Host, { presence, session: "sess-1", board: undefined, viewer: me, timers, visibility: document }))
     await settle()
@@ -88,7 +88,7 @@ describe("the heartbeat", () => {
 
   test("a hidden page pauses the heart and says goodbye; visible starts it again", async () => {
     const { presence, calls } = port()
-    const clock = testClock({ now: 0 })
+    const clock = testClock({ startsAt: 0 })
     const timers = clock.timers
     const visibility = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState })
     render(

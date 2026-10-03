@@ -18,7 +18,7 @@ const world = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-paged-read-"))
   const runtime = createDaemonRuntime()
   cleanup.push(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write(document => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
     pendingVersion: null, conditions: [], sessions: [{
@@ -36,7 +36,7 @@ const world = async () => {
   const state = { ...withItems(initialConversationState(1), rows), revision: 7 }
   const snapshot = state
   const pager = createConversationPager({ incarnation: "test-daemon" })
-  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
+  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
   return { host, state, snapshot, rows, pager, writer, runtime, directory }
 }
@@ -71,7 +71,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
   const { startDaemonServer, objectProcedure } = await import("../transport/daemon-server")
   const { createStreamObjectConsumer, decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE, STREAM_CHAT_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const { host, state, pager, writer, runtime, directory } = await world()
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer,
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer,
     socketPath: join(directory, "server.sock"), conversationPager: pager,
     procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string })) },
     conversations: { transcript: () => state, subscribe(_id, listener) {
@@ -83,7 +83,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
   const reader = response.body!.getReader()
   let baseline: any
   let wireBytes = 0
-  const consumer = createStreamObjectConsumer({ timers: testClock().timers, maxObjectBytes: STREAM_CHAT_MAX_BYTES,
+  const consumer = createStreamObjectConsumer({ timers: testClock({ startsAt: 0 }).timers, maxObjectBytes: STREAM_CHAT_MAX_BYTES,
     onObject: value => { if ((value as any).type === "snapshot") baseline = (value as any).state }, onFailure: error => { throw error } })
   try {
     while (!baseline) {
@@ -97,7 +97,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
       body: JSON.stringify({ id: "conversation", read: "older", cursor: baseline.page.before }),
     }), "/v1/rpc/sessions.transcript", { deviceId: "test", name: "Test" })
     expect(result.status).toBe(200)
-    const page = await decodeStreamObjectText(await result.text(), { timers: testClock().timers }) as any
+    const page = await decodeStreamObjectText(await result.text(), { timers: testClock({ startsAt: 0 }).timers }) as any
     expect(page.page.timeline).toEqual(baseline.page.timeline)
     expect(page.page.end).toBe(baseline.page.start)
     expect(page.items).toHaveLength(20)

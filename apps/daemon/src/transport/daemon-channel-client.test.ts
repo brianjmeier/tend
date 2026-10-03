@@ -295,7 +295,7 @@ test("forwarded conversation repeated cancellation leaves no reader locks or chi
 test("forwarded conversation header acquisition retains the five-second abort budget", async () => {
   let signal: AbortSignal | undefined
   const reports: number[] = []
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const { runtime, owner, client } = forwardedConversation(async (_url, init) => {
     signal = init.signal ?? undefined
     return new Promise<Response>((_resolve, reject) => {
@@ -404,7 +404,7 @@ test("a speakable remote RPC refusal crosses intact while transport and malforme
 })
 
 test("a slow RPC times out without dropping a concurrent conversation or the next request", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const runtime = createDaemonRuntime()
   const owner = runtime.scope("services")
   const rpcStarted = Promise.withResolvers<void>()
@@ -1809,7 +1809,7 @@ test("machine seal read deadline drains the response body without retiring the t
   expect(reported).toEqual([])
 })
 const deadlineFixture = () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const reports: number[] = []
   const paths: string[] = []
   const probeSignals: AbortSignal[] = []
@@ -2002,7 +2002,7 @@ test("a rejected forward probe preserves every original RPC deadline", async () 
 })
 
 test("a hosted activation has time to build its station and view beyond a control deadline", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const reply = Promise.withResolvers<Response>()
   let signal: AbortSignal | undefined
   const client = createDaemonChannelClient({
@@ -2022,7 +2022,7 @@ test("a hosted activation has time to build its station and view beyond a contro
 })
 
 test("a forward probe joins cancellation of its partial response before retiring the transport", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const release = Promise.withResolvers<void>()
   const reports: number[] = []
   let releasing = false
@@ -2053,7 +2053,7 @@ test("a forward probe joins cancellation of its partial response before retiring
 
 test("hosted activation remains bounded and honors a caller's shorter deadline", async () => {
   for (const deadlineMs of [undefined, 20]) {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const client = createDaemonChannelClient({
       socketPath: "/tmp/activation-bound.sock", machineId: "remote", timers: clock.timers, report: () => {},
       fetch: async (_url, init) => new Promise<Response>((_resolve, reject) => {
@@ -2071,7 +2071,7 @@ test("hosted activation remains bounded and honors a caller's shorter deadline",
 })
 
 test("successor deadlines wait for old probe custody and start only one new-generation probe", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const oldReply = Promise.withResolvers<Response>()
   const reports: number[] = []
   let generation = 7
@@ -2186,7 +2186,7 @@ test("without a bulk lane a bulk call rides the one forward", async () => {
 })
 
 test("a second consecutive upload deadline retires the bulk generation, an answered upload between them does not", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const bulkReports: number[] = []
   const interactiveReports: number[] = []
   let answers = false

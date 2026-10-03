@@ -19,7 +19,7 @@ export type MobileLink = { latencyMs: number; bytesPerSecond: number; fragmentBy
 export const createMobileStreamingWorld = async (turns: number, link: MobileLink, lastOutputBytes = 0) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-performance-"))
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const session = { id: "chat", displayName: "Performance conversation", alive: true, machine: "local", terminal: "conversation" as const,
     terminalSessionId: null, token: "synthetic", launch: { executable: "unused" }, card: { station: null, agent: null },
     run: { kind: "conversation" as const, program: "pi", sessionFile: "/unused", summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 } } }
@@ -32,9 +32,9 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   }))
   const state = { ...withItems(initialConversationState(1), rows), revision: 1, draft: "Keep my draft" }
   const pager = createConversationPager({ incarnation: "fixture-incarnation" })
-  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
+  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, conversationPager: pager,
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, conversationPager: pager,
     socketPath: join(directory, "daemon.sock"),
     procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string } & ConversationRead)) },
     conversations: { transcript: () => state, subscribe(_id, listener) {

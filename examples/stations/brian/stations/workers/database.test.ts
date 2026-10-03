@@ -32,7 +32,7 @@ const scratch = async (): Promise<string> => {
 };
 
 const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store: DatabaseWritesStore) => DatabaseWritesStore = (store) => store) => {
-	const clock = testClock();
+	const clock = testClock({ startsAt: 0 });
 	const kit = requestTestKit({ stations: ["workers", "pantry", "backlog"], now: () => new Date(clock.now()).toISOString() });
 	const clone = cwd ?? await scratch();
 	const state = join(await scratch(), "state");

@@ -23,7 +23,7 @@ const described = (commands: unknown[]) => ({
 
 test("a revived process does not claim its predecessor's registered guidance", () => {
   const w = port()
-  const controller = createChatController(w.chat, "sess-1", { schedule: run => run(), timers: testClock().timers, mintId: () => "invocation" })
+  const controller = createChatController(w.chat, "sess-1", { schedule: run => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })
   try {
     w.emit({ kind: "hello", epoch: 1 })
     w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", items: [], program: described([
@@ -40,8 +40,8 @@ test("a revived process does not claim its predecessor's registered guidance", (
 
 test("a replacement controller carries only what its own stream described", () => {
   const first = port()
-  const one = createChatController(first.chat, "sess-1", { schedule: run => run(), timers: testClock().timers, mintId: () => "invocation" })
-  const replacement = createChatController(port().chat, "sess-2", { schedule: run => run(), timers: testClock().timers, mintId: () => "invocation" })
+  const one = createChatController(first.chat, "sess-1", { schedule: run => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })
+  const replacement = createChatController(port().chat, "sess-2", { schedule: run => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })
   try {
     first.emit({ kind: "hello", epoch: 1 })
     first.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", items: [], program: described([]) } })

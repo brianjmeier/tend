@@ -918,7 +918,7 @@ describe("createBoardStreamConsumer", () => {
 })
 
 test("a framed board larger than the old line cap publishes its opaque draw atomically", async () => {
-  const world = collect(); const consumer = createBoardStreamByteConsumer({ ...world.handlers, timers: testClock().timers })
+  const world = collect(); const consumer = createBoardStreamByteConsumer({ ...world.handlers, timers: testClock({ startsAt: 0 }).timers })
   opening({ receive: event => { consumer.receive(new TextEncoder().encode(JSON.stringify(event) + "\n")) } })
   const snapshot = { revision: 1, stations: [wireStation({ draw: { opaque: "x".repeat(5 * 1024 * 1024) } })] }
   const records = await Array.fromAsync(encodeStreamObject(snapshotLine(snapshot, 2), { maxObjectBytes: STREAM_BOARD_MAX_BYTES, transferId: () => "renderer-transfer" }))

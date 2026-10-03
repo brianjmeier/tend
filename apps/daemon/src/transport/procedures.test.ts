@@ -50,14 +50,14 @@ const directories = temporaryDirectories()
 
 const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> = {}, grants = false) => {
   const directory = await directories.create("tend-procedures-")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [bareStation("workers")],
   }))
   const grantStore = grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") }) : undefined
   const grantJournal = grants ? await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") }) : undefined
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
     ...(grantStore === undefined ? {} : { grantStore }), ...(grantJournal === undefined ? {} : { grantJournal }) })
   sessions.registerAdapter("workers", quietTerminal)
   const reloads: Array<{

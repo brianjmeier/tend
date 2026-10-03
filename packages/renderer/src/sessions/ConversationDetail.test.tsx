@@ -10,7 +10,7 @@ import { ConversationDetail } from "./ConversationDetail"
 
 test("replacing and closing the detail dialog cancel response bodies while the conversation stays open", async () => {
   const signals: AbortSignal[] = []; let cancelled = 0
-  const clock = manualTimers()
+  const clock = manualTimers({ startsAt: 0 })
   const client = createPageTendClient({ timers: clock.timers, now: clock.now, leaseId: () => "lease", fetch: async (_url, init) => {
     signals.push(init!.signal!)
     return new Response(new ReadableStream({ cancel() { cancelled++ } }))

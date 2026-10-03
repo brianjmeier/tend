@@ -23,7 +23,7 @@ const world = async () => {
     await runtime.dispose()
     await rm(directory, { recursive: true, force: true })
   })
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [{
@@ -39,7 +39,7 @@ const world = async () => {
       }],
     }],
   }))
-  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: "/unused" })
+  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   const relayed: Array<{ id: string; requestId: string; answer: ConversationAnswer }> = []
   host.wireConversations({
     respond: (id: string, requestId: string, answer: ConversationAnswer) => {

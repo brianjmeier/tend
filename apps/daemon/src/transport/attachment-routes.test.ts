@@ -22,14 +22,14 @@ import { testClock } from "../../../../packages/protocol/src/test-clock"
 test("terminal HTTP routes require a user or paired device and isolate lease control", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-terminal-http-"))
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   let resolved = ""
   let spawned = 0
   let stopped = 0
   const writes: number[][] = []
   const server = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
     socketPath: join(directory, "daemon.sock"), writer,
     procedures: { "sessions.attach": async ({ id }: any) => { resolved = id; return { argv: ["ssh", "recorded-devbox", "attach"] } } },

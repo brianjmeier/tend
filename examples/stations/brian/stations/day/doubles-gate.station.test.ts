@@ -56,7 +56,7 @@ const dayWithADouble = async (options: { checker?: ((review: string) => string) 
   const openedAt = utc("2026-09-21T12:00:00Z")
   await createDayStore(path).save(options.isNight === true ? turnNightOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt, "07:00", () => "night-one") : turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt, testIds))
   const clock = { at: utc("2026-09-21T12:02:00Z") }
-  const timers = testClock({ now: clock.at })
+  const timers = testClock({ startsAt: clock.at })
   const waiting = Promise.withResolvers<void>()
   const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Decoder", work: "needs", ownNeeds: true,
     word: "waiting", hand: QUESTION, at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }

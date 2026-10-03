@@ -23,7 +23,7 @@ describe("foreignPromise", () => {
     const exit = await runtime.runPromise(Effect.exit(foreignPromise((signal) => {
       signal.addEventListener("abort", () => { aborted = true })
       throw primary
-    }, { boundMs: 10, timers: testClock().timers })))
+    }, { boundMs: 10, timers: testClock({ startsAt: 0 }).timers })))
     expect(Exit.isFailure(exit) && [...Cause.failures(exit.cause)]).toEqual([primary])
     expect(aborted).toBe(false)
   })
@@ -59,13 +59,13 @@ describe("foreignPromise", () => {
     const scope = runtime.scope("services")
     scope.runFork(foreignPromise((signal) => new Promise<void>((_, reject) => {
       signal.addEventListener("abort", () => reject(new Error("aborted")))
-    }), { boundMs: 1_000, timers: testClock().timers }))
+    }), { boundMs: 1_000, timers: testClock({ startsAt: 0 }).timers }))
     await settle()
     await expect(scope.close()).resolves.toBeUndefined()
   })
 
   test("a bounded join releases interruption at the bound and reports the unjoined work to the scope", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const { timers } = clock
     let lateResolve!: () => void
     const scope = runtime.scope("services")
@@ -90,7 +90,7 @@ describe("foreignPromise", () => {
   })
 
   test("a settlement inside the bound completes the join and clears the bounding timer", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const { timers } = clock
     let release!: () => void
     const scope = runtime.scope("services")
@@ -108,7 +108,7 @@ describe("foreignPromise", () => {
     const value = await runtime.runPromise(foreignPromise(async (signal) => {
       signal.addEventListener("abort", () => { aborted = true })
       return "done"
-    }, { boundMs: 1, timers: testClock().timers }))
+    }, { boundMs: 1, timers: testClock({ startsAt: 0 }).timers }))
     expect(value).toBe("done")
     await settle()
     expect(aborted).toBe(false)
@@ -130,7 +130,7 @@ describe("foreignCallback", () => {
   })
 
   test("interruption runs the cancel and a later settle is ignored", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const { timers } = clock
     const scope = runtime.scope("services")
     const fiber = scope.runFork(foreignCallback<void>((settle) => {
@@ -153,7 +153,7 @@ describe("foreignCallback", () => {
   })
 
   test("an asynchronous cancel is joined within its bound; the bound expiring reports the unjoined cancel", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const { timers } = clock
     const scope = runtime.scope("services")
     scope.runFork(foreignCallback<void>(() => () => new Promise<void>(() => {}), { boundMs: 250, timers }))
@@ -168,7 +168,7 @@ describe("foreignCallback", () => {
   })
 
   test("a rejected cancel is a cleanup failure and its rejection completes the join", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const { timers } = clock
     const scope = runtime.scope("services")
     scope.runFork(foreignCallback<void>(() => () => Promise.reject(new Error("kill refused")), { boundMs: 250, timers }))

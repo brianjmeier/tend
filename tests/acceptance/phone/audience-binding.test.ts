@@ -123,7 +123,7 @@ beforeAll(async () => {
       devices: [grant, lanGrant],
       ...(route === undefined ? { home: { id: INSTALLATION, secret: "e".repeat(64) } } : {}),
     }
-    const gateway = await createPhoneGateway({ timers: testClock().timers,
+    const gateway = await createPhoneGateway({ timers: testClock({ startsAt: 0 }).timers,
       scope,
       placement: "relay-only",
       document: { load: async () => document, save: async (next) => { document = next } },

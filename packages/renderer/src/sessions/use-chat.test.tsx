@@ -31,7 +31,7 @@ const portWithSubscriptions = () => {
 
 test("a fresh background chat stays warm briefly, then releases and reconnects on return", async () => {
   const chat = portWithSubscriptions()
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const Harness = ({ active }: { readonly active: boolean }) => {
     const controller = useChatController(chat.port, "sess-1", active, 300)
     return <span>{controller === null ? "cold" : "warm"}</span>

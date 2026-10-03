@@ -11,7 +11,7 @@ import type { ManagedCommandHost, ManagedCommandRunner } from "./managed-command
 const FIXTURE_COMMAND_SHA256 = createHash("sha256").update("!fixture-key-command", "utf8").digest("hex");
 type CatalogOptions = Parameters<typeof createLiteLLMCatalogCache>[0];
 const fixtureCatalog = (options: Partial<CatalogOptions> & Pick<CatalogOptions, "environment"> & { runCommand?: ManagedCommandRunner["run"] }) => {
-  const clock = testClock({ now: options.now?.() ?? 0 });
+  const clock = testClock({ startsAt: options.now?.() ?? 0 });
   return createLiteLLMCatalogCache({
     now: clock.now, timers: clock.timers, fetcher: async () => { throw new Error("No HTTP on this reader."); },
     wait: clock.wait, runnerFor: () => ({ run: options.runCommand ?? (async () => { throw new Error("No command on this reader."); }) }),

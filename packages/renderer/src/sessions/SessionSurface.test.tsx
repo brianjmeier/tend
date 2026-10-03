@@ -26,7 +26,7 @@ afterEach(() => {
 })
 
 const SURFACE_START = Date.parse("2026-09-03T12:00:00Z")
-const render = (element: ReactNode) => renderWithClock(element, testClock({ now: SURFACE_START })).view
+const render = (element: ReactNode) => renderWithClock(element, testClock({ startsAt: SURFACE_START })).view
 
 const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => ({
   id,
@@ -174,7 +174,7 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   )
   const { view, advance } = renderWithClock(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
-    testClock({ now: SURFACE_START }),
+    testClock({ startsAt: SURFACE_START }),
   )
   return { view, spoken, client, advanceSettled: advance }
 }
@@ -1329,7 +1329,7 @@ describe("the transcript", () => {
   })
 
   test("a child card's age moves with the shell's minute clock", async () => {
-    const timers = manualTimers()
+    const timers = manualTimers({ startsAt: 0 })
     let stamp = Date.parse("2026-09-03T12:00:00Z")
     const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
     const { view } = mount(
@@ -1349,7 +1349,7 @@ describe("the transcript", () => {
     expect(within(card).getByText("14m")).toBeDefined()
     stamp += MINUTE_MS
     await act(async () => {
-      await timers.fire()
+      await timers.next()
     })
     expect(within(card).getByText("15m")).toBeDefined()
   })

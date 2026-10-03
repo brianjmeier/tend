@@ -50,7 +50,7 @@ export const reviveRestedByDaemon = async ({
       const now = clock.now()
       const wait = nextStartAt - now
       nextStartAt = Math.max(now, nextStartAt) + gapMs
-      if (wait > 0) await new Promise<void>((resolve) => clock.timers.setTimeout(resolve, wait))
+      if (wait > 0) await new Promise<void>((resolve) => clock.setTimeout(resolve, wait))
       if (stopped()) return
       attempted.push(id)
       try {

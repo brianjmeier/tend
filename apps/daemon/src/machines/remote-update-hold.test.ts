@@ -12,7 +12,7 @@ test("a remote hold remains socket-owned through commit and releases on close", 
   const socket = join(directory, "daemon.sock")
   let committed = false
   let released = false
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const server = Bun.serve({
     unix: socket,
     fetch(request) {
@@ -56,7 +56,7 @@ test("a remote without the update route is refused before replacement", async ()
   const socket = join(directory, "daemon.sock")
   const server = Bun.serve({ unix: socket, fetch: () => new Response(null, { status: 404 }) })
   try {
-    await expect(openRemoteUpdateHold(socket, new AbortController().signal, testClock().timers)).rejects.toThrow(/left running/)
+    await expect(openRemoteUpdateHold(socket, new AbortController().signal, testClock({ startsAt: 0 }).timers)).rejects.toThrow(/left running/)
   } finally {
     server.stop(true)
     await rm(directory, { recursive: true, force: true })
@@ -82,7 +82,7 @@ test("a forced remote hold uses its separate socket route and has no commit oper
     },
   })
   try {
-    const hold = await openRemoteForcedUpdateHold(socket, new AbortController().signal, testClock().timers)
+    const hold = await openRemoteForcedUpdateHold(socket, new AbortController().signal, testClock({ startsAt: 0 }).timers)
     expect(hold.alive()).toBe(true)
     expect(hold).not.toHaveProperty("commit")
     expect(requests).toEqual(["/v1/update/force-hold"])

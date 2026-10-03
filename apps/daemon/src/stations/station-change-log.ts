@@ -190,7 +190,7 @@ export type StationChangeLog = {
   receive(stationId: string, changes: readonly StationChange[]): Promise<void>
 }
 
-export const createStationChangeLog = (options: { scope: DaemonScope; stateDirectory: string; clock: Clock }): StationChangeLog => {
+export const createStationChangeLog = (options: { scope: DaemonScope; stateDirectory: string; clock: Pick<Clock, "now"> }): StationChangeLog => {
   const directory = join(options.stateDirectory, DIRECTORY)
   const now = (): string => new Date(options.clock.now()).toISOString()
   const worker = createSerialWorker({ parent: options.scope, closedMessage: "The station change log is closed." })

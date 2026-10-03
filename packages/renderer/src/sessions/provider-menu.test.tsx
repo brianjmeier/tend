@@ -37,7 +37,7 @@ const stated = (id: string, state: ConversationProgram["state"], reason?: string
 
 
 test("the menu reads immediately while open, refreshes after each settlement, and stops on close", async () => {
-  const clock = manualTimers()
+  const clock = manualTimers({ startsAt: 0 })
   let calls = 0
   const load = async (): Promise<ConversationProgramsAnswer> => {
     calls += 1
@@ -49,7 +49,7 @@ test("the menu reads immediately while open, refreshes after each settlement, an
   )
   await waitFor(() => expect(calls).toBe(1))
   await waitFor(() => expect(clock.pending()).toEqual([40]))
-  await act(async () => { await clock.fire() })
+  await act(async () => { await clock.next() })
   await waitFor(() => expect(calls).toBe(2))
   await waitFor(() => expect(clock.pending()).toEqual([40]))
   rerender({ open: false, active: true, key: "s1" })
@@ -58,7 +58,7 @@ test("the menu reads immediately while open, refreshes after each settlement, an
 })
 
 test("closing never reads while the dropdown is shut", async () => {
-  const clock = manualTimers()
+  const clock = manualTimers({ startsAt: 0 })
   let calls = 0
   const load = async (): Promise<ConversationProgramsAnswer> => {
     calls += 1
@@ -71,7 +71,7 @@ test("closing never reads while the dropdown is shut", async () => {
 })
 
 test("a hidden surface reads nothing", async () => {
-  const clock = manualTimers()
+  const clock = manualTimers({ startsAt: 0 })
   let calls = 0
   const load = async (): Promise<ConversationProgramsAnswer> => {
     calls += 1
@@ -84,7 +84,7 @@ test("a hidden surface reads nothing", async () => {
 })
 
 test("a read that settles after close never paints", async () => {
-  const clock = testClock({ now: 0 })
+  const clock = testClock({ startsAt: 0 })
   let release: (value: ConversationProgramsAnswer) => void = () => {}
   const load = (): Promise<ConversationProgramsAnswer> =>
     new Promise((resolve) => {
@@ -103,7 +103,7 @@ test("a read that settles after close never paints", async () => {
 })
 
 test("changing the session clears rows and drops the old session's late answer", async () => {
-  const clock = testClock({ now: 0 })
+  const clock = testClock({ startsAt: 0 })
   const pending = new Map<string, (value: ConversationProgramsAnswer) => void>()
   let current = "s1"
   const load = (): Promise<ConversationProgramsAnswer> =>
@@ -133,7 +133,7 @@ test("changing the session clears rows and drops the old session's late answer",
 })
 
 test("a failed read keeps the previous rows and surfaces the error while open", async () => {
-  const clock = testClock({ now: 0 })
+  const clock = testClock({ startsAt: 0 })
   let calls = 0
   const load = async (): Promise<ConversationProgramsAnswer> => {
     calls += 1
@@ -150,7 +150,7 @@ test("a failed read keeps the previous rows and surfaces the error while open", 
 })
 
 test("a read already in flight when a switch is accepted never overwrites the accepted name", async () => {
-  const clock = testClock({ now: 0 })
+  const clock = testClock({ startsAt: 0 })
   let release: ((value: ConversationProgramsAnswer) => void) | null = null
   const load = (): Promise<ConversationProgramsAnswer> =>
     new Promise((resolve) => {
@@ -188,7 +188,7 @@ const controllerFor = (options: {
       await options.configure?.(change)
     },
   }
-  return createChatController(port, "sess-1", { schedule: (run) => run(), timers: testClock().timers, mintId: () => "invocation" })
+  return createChatController(port, "sess-1", { schedule: (run) => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })
 }
 
 const peers = answer("pi", [

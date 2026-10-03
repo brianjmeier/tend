@@ -67,9 +67,9 @@ const steppingClock = () => {
 
 type World = { writer: StateWriter; requests: StationRequests; close(): Promise<void> }
 
-const openWorld = async (clock: Clock = steppingClock()): Promise<World> => {
+const openWorld = async (clock: Pick<Clock, "now"> = steppingClock()): Promise<World> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-requests-"))
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [
@@ -356,7 +356,7 @@ describe("stations coming and going", () => {
 
   test("a daemon that stopped between a departure and its sweep finishes the sweep as it starts", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-requests-boot-"))
-    const first = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const first = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) => ({ ...document, stations: [bareStation("backlog")] }))
     const scope = runtime.scope("services")
     const requests = createStationRequests({mintId: () => `req_${TEST_IDS()}`,  scope, writer: first, clock: steppingClock() })
@@ -367,7 +367,7 @@ describe("stations coming and going", () => {
     expect(pendingRequestsFor(first.current(), "workers").map((request) => request.id)).toEqual(["left-behind"])
     await first.close()
 
-    const second = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const second = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     createStationRequests({mintId: () => `req_${TEST_IDS()}`,  scope: runtime.scope("services"), writer: second, clock: steppingClock() })
     await settledWrites(second)
     expect(requestsAskedBy(second.current(), "backlog").map((request) => request.outcome)).toEqual([
@@ -580,8 +580,8 @@ const writeStation = async (stationsRoot: string, name: string, source: string):
 }
 
 const bootDaemon = async (root: string) => {
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
   const host = startTestHosting({
     runtime,
     stationsRoot: join(root, "stations"),

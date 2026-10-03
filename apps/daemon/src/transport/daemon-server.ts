@@ -291,7 +291,7 @@ export const startDaemonServer = async (options: {
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
   const attachmentRoutes = createAttachmentRoutes({
     scope,
-    timers: options.clock.timers,
+    timers: options.clock,
     command: async id => {
       const attach = procedures["sessions.attach"]
       if (attach === undefined) throw new Error("Terminal attachments are unavailable on this daemon.")
@@ -411,7 +411,7 @@ export const startDaemonServer = async (options: {
   })
 
   const keepaliveMs = options.keepaliveMs ?? STREAM_KEEPALIVE_MS
-  const timers = options.clock.timers
+  const timers = options.clock
   const bodyTimeout = (expired: () => void): (() => void) => {
     const handle = timers.setTimeout(expired, PUBLICATION_BODY_TIMEOUT_MS)
     return () => timers.clearTimeout(handle)

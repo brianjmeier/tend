@@ -35,11 +35,11 @@ export const renderWithClock = (element: ReactNode, clock: TestClock, options?: 
   return { view, clock, advance: (ms: number) => act(async () => clock.advance(ms)) }
 }
 
-export const renderOnIO = (element: ReactNode, options?: RenderOptions) => renderWithClock(element, testClock({ now: 0 }), options)
+export const renderOnIO = (element: ReactNode, options?: RenderOptions) => renderWithClock(element, testClock({ startsAt: 0 }), options)
 
 export const render = (element: ReactNode, options?: RenderOptions) => renderOnIO(element, options).view
 
 export const renderHook = <Result, Props>(hook: (props: Props) => Result, options?: RenderHookOptions<Props>) => {
-  const io = controlledIO(testClock({ now: 0 }))
+  const io = controlledIO(testClock({ startsAt: 0 }))
   return renderDOMHook(hook, { ...options, wrapper: wrapped(io, options?.wrapper ?? null) })
 }

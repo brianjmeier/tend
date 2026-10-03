@@ -473,7 +473,7 @@ export const createSessionHost = (options: {
   }
   const report = reporterOf(options.report)
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
-  const timers = options.clock.timers
+  const timers = options.clock
   const stamp = (): string => new Date(options.clock.now()).toISOString()
   let pollingStarted = false
   let drainMail = () => {}

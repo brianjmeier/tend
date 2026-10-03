@@ -4,7 +4,7 @@ import { createLivenessLedger, createPeriodicSweep } from "./liveness"
 
 describe("createLivenessLedger", () => {
   test("an entry expires exactly when its TTL ends", async () => {
-    const clock = testClock({ now: 1_000 })
+    const clock = testClock({ startsAt: 1_000 })
     const ledger = createLivenessLedger<string, string>({ ttlMs: 100, reaping: { kind: "caller" } })
     ledger.heard("a", "A", clock.now())
     await clock.advance(50)
@@ -17,7 +17,7 @@ describe("createLivenessLedger", () => {
   })
 
   test("timed reaping expires each entry at its own bound", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const expired: string[] = []
     const ledger = createLivenessLedger<string>({ ttlMs: 100, reaping: { kind: "timer", clock,
       onExpired: rows => expired.push(...rows.map(([key]) => key)),
@@ -38,7 +38,7 @@ describe("createLivenessLedger", () => {
   })
 
   test("clear forgets entries and never reaps a later arrival", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const ledger = createLivenessLedger<string>({ ttlMs: 10, reaping: { kind: "timer", clock, onExpired: () => {} } })
     ledger.heard("a", undefined, clock.now())
     ledger.clear()
@@ -51,7 +51,7 @@ describe("createLivenessLedger", () => {
 
 describe("createPeriodicSweep", () => {
   test("reports a failed sweep and performs the next wanted sweep", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const reported: unknown[] = []
     const failure = new Error("first")
     let mustFail = true
@@ -78,7 +78,7 @@ describe("createPeriodicSweep", () => {
   })
 
   test("stop prevents a pending sweep and refuses another arm", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     let completed = false
     const sweep = createPeriodicSweep({ timers: clock.timers, everyMs: 5,
       sweep: async () => { completed = true }, report: () => {}, again: () => true,

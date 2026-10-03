@@ -83,7 +83,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
   const stationsRoot = join(stateDirectory, "hosted-stations")
   await mkdir(stationsRoot, { mode: 0o700, recursive: true })
   const machineId = "brian@dev.internal"
-  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
+  const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
   const { hooks, filesystem } = interposedFilesystem()
   const { writer, host } = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId, hosting: { changes } })
   const controller = startRemoteHostingController({ runtime,
@@ -1199,7 +1199,7 @@ describe("remote host.sync + host.activate", () => {
     await mkdir(victim, { mode: 0o700 })
     await writeFile(join(victim, "sentinel"), "untouched")
     await symlink(victim, stationsRoot)
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const machineId = "brian@dev.internal"
     const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, machineId })
     running.push({ root, host, writer })

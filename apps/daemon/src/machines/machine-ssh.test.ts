@@ -184,7 +184,7 @@ test.each([
     cancel: () => new Promise<void>(() => {}),
   })
   const runtimeDirectory = await privateRuntimeDirectory()
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const pool = createSshConnectionPool({
     timers: clock.timers,
     scope: poolScope,
@@ -219,7 +219,7 @@ test("an SSH master stderr read failure before startup cleanup stays generic and
   })
   const runtimeDirectory = await privateRuntimeDirectory()
   const pool = createSshConnectionPool({
-    timers: testClock().timers,
+    timers: testClock({ startsAt: 0 }).timers,
     scope: poolScope,
     runtimeDirectory,
     uid: process.getuid?.() ?? 0,
@@ -585,7 +585,7 @@ describe("one supervised SSH master per machine", () => {
     const masterExit = Promise.withResolvers<number>()
     let spawns = 0
     let live: ReturnType<typeof Bun.serve> | undefined
-    const pool = createSshConnectionPool({ timers: testClock().timers, scope: poolScope, runtimeDirectory,
+    const pool = createSshConnectionPool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runtimeDirectory,
       runner: {
         run: async argv => ({ exitCode: 0, stdout: argv[1] === "-G" ? "hostname dev.internal\nuser brian\n" : "", stderr: "" }),
         spawn: () => {
@@ -617,7 +617,7 @@ describe("one supervised SSH master per machine", () => {
   })
 
   test("owned SSH command clears its deadline when the runner throws synchronously", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     let signal: AbortSignal | undefined
     const masterExit = Promise.withResolvers<number>()
     const failure = new Error("runner refused before returning a promise")
@@ -653,7 +653,7 @@ describe("one supervised SSH master per machine", () => {
     let stopping: Promise<void> | undefined
     let stopped = false
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: {
         run: async argv => argv[1] === "-G"
@@ -687,7 +687,7 @@ describe("one supervised SSH master per machine", () => {
     const failure = new Error("master retirement has uncertain custody")
     let spawns = 0
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: {
         run: async argv => {
@@ -708,7 +708,7 @@ describe("one supervised SSH master per machine", () => {
   })
 
   test("canonical identity resolution is bounded before pool ownership", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const entered = Promise.withResolvers<void>()
     let resolutionSignal: AbortSignal | undefined
     let releaseResolution!: () => void
@@ -770,7 +770,7 @@ describe("one supervised SSH master per machine", () => {
         throw new Error("unexpected spawn")
       },
     }
-    const pool = createSshConnectionPool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const pool = createSshConnectionPool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     const uid = process.getuid?.() ?? 0
     const digest = new Bun.CryptoHasher("sha256").update("brian@dev.internal").digest("hex").slice(0, 32)
@@ -811,7 +811,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const { pool, runtimeDirectory } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {
@@ -874,7 +874,7 @@ describe("one supervised SSH master per machine", () => {
         },
       }
       const pool = createSshConnectionPool({
-        timers: testClock().timers,
+        timers: testClock({ startsAt: 0 }).timers,
         scope: poolScope,
         runner: transport,
         uid: process.getuid?.() ?? 0,
@@ -954,7 +954,7 @@ describe("one supervised SSH master per machine", () => {
       }),
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async (milliseconds) => {
@@ -1018,7 +1018,7 @@ describe("one supervised SSH master per machine", () => {
       }),
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async (milliseconds) => {
@@ -1037,7 +1037,7 @@ describe("one supervised SSH master per machine", () => {
 
   test("standalone root disposal closes an idle pool without an explicit stop sender", async () => {
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: {
         run: async () => ({ exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }),
@@ -1054,7 +1054,7 @@ describe("one supervised SSH master per machine", () => {
     const released = Promise.withResolvers<void>()
     let signal: AbortSignal | undefined
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: {
         run: async (_argv, options) => {
@@ -1087,7 +1087,7 @@ describe("one supervised SSH master per machine", () => {
     const released = Promise.withResolvers<void>()
     let reentered: Promise<void> | undefined
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: {
         run: async (_argv, options) => {
@@ -1118,7 +1118,7 @@ describe("one supervised SSH master per machine", () => {
     let finishMaster!: (code: number) => void
     const runtimeDirectory = await privateRuntimeDirectory()
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       ...(beforeStop === undefined ? {} : { beforeStop }),
       runner: {
@@ -1241,7 +1241,7 @@ describe("one supervised SSH master per machine", () => {
   test("standalone acquisition failure still retires its registered pool", async () => {
     const failure = new Error("identity acquisition failed")
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: {
         run: async () => { throw failure },
@@ -1273,7 +1273,7 @@ describe("one supervised SSH master per machine", () => {
         kill: () => finishMaster(0),
       }),
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
 
@@ -1323,7 +1323,7 @@ describe("one supervised SSH master per machine", () => {
         kill: () => finishMaster(0),
       }),
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
 
@@ -1352,7 +1352,7 @@ describe("one supervised SSH master per machine", () => {
   })
 
   test("an admitted remote command has a bounded deadline", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const entered = Promise.withResolvers<void>()
     let finishMaster!: (exitCode: number) => void
     let remoteSignal: AbortSignal | undefined
@@ -1434,7 +1434,7 @@ describe("one supervised SSH master per machine", () => {
         kill: () => finishMaster(0),
       }),
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
     const caller = new AbortController()
@@ -1568,7 +1568,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -1580,7 +1580,7 @@ describe("one supervised SSH master per machine", () => {
     const daemonBundle = new TextEncoder().encode("daemon")
     const daemonRuntime = createDaemonRuntime()
     const provisioner = createRemoteDaemonProvisioner({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: daemonRuntime.scope("services"),
       connection,
       buildId: "0.1.8",
@@ -1650,7 +1650,7 @@ describe("one supervised SSH master per machine", () => {
         }
       },
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     await connection.spawnRemote(["true"])
     await pool.stop()
@@ -1732,7 +1732,7 @@ describe("one supervised SSH master per machine", () => {
         }
       },
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     const remote = await connection.spawnRemote(["hold-open"])
 
@@ -1792,7 +1792,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {},
@@ -1855,7 +1855,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {},
@@ -1916,7 +1916,7 @@ describe("one supervised SSH master per machine", () => {
             },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {},
@@ -1992,7 +1992,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {},
@@ -2056,7 +2056,7 @@ describe("one supervised SSH master per machine", () => {
     }
     const slept: number[] = []
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async (milliseconds) => { slept.push(milliseconds) },
@@ -2108,7 +2108,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async (milliseconds) => {
@@ -2151,7 +2151,7 @@ describe("one supervised SSH master per machine", () => {
         return { exited: Promise.resolve(0), kill: () => {} }
       },
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
 
     const starting = connection.ensureMaster()
@@ -2202,7 +2202,7 @@ describe("one supervised SSH master per machine", () => {
     }
     const slept: number[] = []
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       onState: (_id, state) => states.push(state),
@@ -2255,7 +2255,7 @@ describe("one supervised SSH master per machine", () => {
         kill: () => finishMaster(0),
       }),
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     const starting = connection.ensureMaster()
     await enteredCheck
@@ -2320,7 +2320,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -2386,7 +2386,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {},
@@ -2433,7 +2433,7 @@ describe("one supervised SSH master per machine", () => {
       },
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -2471,7 +2471,7 @@ describe("one supervised SSH master per machine", () => {
         kill: () => finishMaster(0),
       }),
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     const hostile = `$(touch /tmp/never) ' " ;`
 
@@ -2566,7 +2566,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         kill: () => finishMaster(0),
       }),
     }
-    const { pool } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
 
     try {
       const connection = await pool.connection("dev-brian")
@@ -2633,7 +2633,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -2691,7 +2691,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       },
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -2747,7 +2747,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
 
   test("an idle bulk lane closes its master after the idle period and reopens on the next call", async () => {
     const runtimeDirectory = await mkdtemp("/tmp/tend-bulk-idle-")
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const masters: Array<{ readonly controlPath: string; killed: boolean }> = []
     const servers = new Map<string, ReturnType<typeof Bun.serve>>()
     const controlPathOf = (argv: readonly string[]) => argv[argv.indexOf("-S") + 1]!
@@ -2774,7 +2774,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       },
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -2849,7 +2849,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -2914,7 +2914,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -2990,7 +2990,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -3056,7 +3056,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         }),
       }
       const pool = createSshConnectionPool({
-        timers: testClock().timers,
+        timers: testClock({ startsAt: 0 }).timers,
         scope: poolScope,
         runner: transport,
         uid: process.getuid?.() ?? 0,
@@ -3112,7 +3112,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -3164,7 +3164,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -3213,7 +3213,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -3261,7 +3261,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -3308,7 +3308,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         kill: () => finishMaster(0),
       }),
     }
-    const { pool, runtimeDirectory } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool, runtimeDirectory } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
 
@@ -3361,7 +3361,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     }
     const slept: number[] = []
     const { pool, runtimeDirectory } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: (milliseconds) => { slept.push(milliseconds); return new Promise<void>(() => {}) },
@@ -3421,7 +3421,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       }),
     }
     const pool = createSshConnectionPool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
@@ -3478,7 +3478,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         },
       }),
     }
-    const { pool, runtimeDirectory } = await fixturePool({ timers: testClock().timers, scope: poolScope, runner: transport })
+    const { pool, runtimeDirectory } = await fixturePool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport })
     const connection = await pool.connection("dev-brian")
 
     await expect(
@@ -3542,7 +3542,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async (milliseconds) => {
@@ -3602,7 +3602,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {},
@@ -3667,7 +3667,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {},
@@ -3710,7 +3710,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
       },
     }
     const { pool } = await fixturePool({
-      timers: testClock().timers,
+      timers: testClock({ startsAt: 0 }).timers,
       scope: poolScope,
       runner: transport,
       sleep: async () => {},

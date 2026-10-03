@@ -17,7 +17,7 @@ beforeEach(() => { runtime = createDaemonRuntime() })
 afterEach(() => runtime.dispose())
 
 test("a dead supervising process drains the daemon", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const supervisor = Bun.spawn(["sleep", "0.2"])
   let drained = 0
   watchSupervisingProcess({ runtime, timers: clock.timers,
@@ -34,7 +34,7 @@ test("a dead supervising process drains the daemon", async () => {
 })
 
 test("a live supervising process does not drain the daemon", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const supervisor = Bun.spawn(["sleep", "30"])
   let drained = false
   const stop = watchSupervisingProcess({ runtime, timers: clock.timers,
@@ -54,7 +54,7 @@ test("a live supervising process does not drain the daemon", async () => {
 })
 
 test("an absent or invalid supervising pid disables the watch", () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   for (const argument of [undefined, "", "one", "0", "-1", "1.5"]) {
     expect(
       watchSupervisingProcess({ runtime, timers: clock.timers,
@@ -81,7 +81,7 @@ test("an absent or invalid supervising pid disables the watch", () => {
 })
 
 test("runtime disposal retires the parent watcher before its parent exits", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const parent = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"], {
     stdin: "ignore", stdout: "ignore", stderr: "ignore",
   })
@@ -108,7 +108,7 @@ test("EPERM and a changed parent mean the supervisor is gone; other probe failur
 })
 
 test("the watch drains on EPERM and on a reused pid whose parent link is broken", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const drains: string[] = []
   watchSupervisingProcess({ runtime, timers: clock.timers, supervisingPid: 4242, intervalMs: 1,
     probe: () => { throw Object.assign(new Error("not ours"), { code: "EPERM" }) },

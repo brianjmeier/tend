@@ -214,7 +214,7 @@ const openWorld = async (): Promise<World> => {
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
   await mkdir(stationsRoot, { recursive: true })
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const hosting = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath, hosting: { timers: clock.timers } })
   const { writer, sessions, host } = hosting
   const server = await serveTestDaemon(runtime, hosting, socketPath)
@@ -1399,7 +1399,7 @@ describe("an action over the wire — §7's complete integration", () => {
         return match === null ? [] : [match[1]!]
       })
     createTendPiExtension({
-      timers: testClock().timers, now: () => 0,
+      timers: testClock({ startsAt: 0 }).timers, now: () => 0,
       environment: {
         PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
         TEND_SOCKET: world.socketPath,

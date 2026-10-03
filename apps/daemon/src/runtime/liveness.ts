@@ -48,7 +48,8 @@ export const createLivenessLedger = <Key, Value = undefined>(options: {
   const arm = (): void => {
     const reaping = options.reaping
     if (reaping.kind === "caller") return
-    const { timers, now } = reaping.clock
+    const { now } = reaping.clock
+    const timers = reaping.clock
     if (reaper !== undefined) timers.clearTimeout(reaper)
     reaper = undefined
     if (cleared) return
@@ -77,7 +78,7 @@ export const createLivenessLedger = <Key, Value = undefined>(options: {
     clear: () => {
       cleared = true
       entries.clear()
-      if (reaper !== undefined && options.reaping.kind === "timer") options.reaping.clock.timers.clearTimeout(reaper)
+      if (reaper !== undefined && options.reaping.kind === "timer") options.reaping.clock.clearTimeout(reaper)
       reaper = undefined
     },
   }

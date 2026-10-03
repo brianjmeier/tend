@@ -1,9 +1,9 @@
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Clock, Duration, Effect, Fiber } from "effect"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, watch } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { clockOf, drainedExit, ProgramRefusal, spawnChild, type ChildSpawn, type NdjsonChild } from "./child"
 import { ReplayRefusal } from "./fanout"
@@ -17,7 +17,7 @@ const fixture = new URL("./test-support/ndjson-lifecycle-child.ts", import.meta.
 
 let defaultClock: TestClock
 let runtime: DaemonRuntime
-beforeEach(() => { runtime = createDaemonRuntime(); defaultClock = testClock() })
+beforeEach(() => { runtime = createDaemonRuntime(); defaultClock = testClock({ startsAt: 0 }) })
 
 const directories: string[] = []
 const fixtureDirectory = (prefix: string) => {
@@ -32,23 +32,21 @@ const actualChild = (input: ChildSpawn) => Bun.spawn([input.executable, ...input
   cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe",
 })
 const flatten = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(flatten) : [error]
-const waitFile = async (path: string) => {
-  const deadline = Date.now() + 5_000
-  for (;;) {
-    const text = await Bun.file(path).text().catch(() => "")
-    if (text !== "") return text
-    if (Date.now() > deadline) throw new Error(`Fixture did not write ${path}`)
-    await Bun.sleep(5)
+const waitFile = async (path: string): Promise<string> => {
+  const ready = Promise.withResolvers<string>()
+  const inspect = async () => {
+    try {
+      const text = await Bun.file(path).text()
+      if (text !== "") ready.resolve(text)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") ready.reject(error)
+    }
   }
+  const watcher = watch(dirname(path), () => { void inspect().catch(ready.reject) })
+  try { await inspect(); return await ready.promise }
+  finally { watcher.close() }
 }
-const gone = async (pid: number) => {
-  const deadline = Date.now() + 5_000
-  while (alive(pid)) {
-    if (Date.now() > deadline) return false
-    await Bun.sleep(10)
-  }
-  return true
-}
+const gone = async (pid: number) => !alive(pid)
 
 const frameCollector = (child: NdjsonChild) => collector<unknown>(listener => child.frames(listener), "frame")
 const pongOf = (id: string) => (frame: unknown) => (frame as { pong?: string }).pong === id
@@ -63,7 +61,7 @@ afterEach(async () => {
 
 describe("the child owner's clock", () => {
   test("sleeps, schedules and the time itself all run on the injected seam", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const effectClock = clockOf(clock.timers, clock.now)
     const program = Effect.withClock(effectClock)(Effect.gen(function* () {
       const before = yield* Clock.currentTimeMillis
@@ -75,7 +73,7 @@ describe("the child owner's clock", () => {
     const result = Effect.runPromise(Fiber.join(fiber))
     await clock.whenPending(pending => pending.length > 0)
     expect(clock.pending()).toEqual([250])
-    clock.advance(250)
+    await clock.advance(250)
     expect(await result).toEqual({ before: 0, after: 250, elapsed: 250 })
     expect(clockOf(clock.timers, clock.now).unsafeCurrentTimeMillis()).toBe(250)
   })
@@ -219,7 +217,7 @@ describe("the ndjson child owner", () => {
   })
 
   test("the drained exit is the last words when the readers finish, and the snapshot when they cannot within the bound", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const gate = Promise.withResolvers<void>()
     let processChild!: ReturnType<typeof actualChild>
     const child = await spawnChild(commandFor(fixtureDirectory("tend-child-drained-exit-")), { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), spawn: input => {
@@ -242,7 +240,7 @@ describe("the ndjson child owner", () => {
     const bounded = drainedExit(child, observed, { timers: clock.timers, drainBoundMs: 5_000 })
     await clock.whenPending(pending => pending.length > 0)
     expect(clock.pending()).toEqual([5_000])
-    clock.advance(5_000)
+    await clock.advance(5_000)
     expect(await bounded).toBe(observed)
     const drained = drainedExit(child, observed, { timers: clock.timers, drainBoundMs: 5_000 })
     gate.resolve()
@@ -277,7 +275,7 @@ describe("the ndjson child owner", () => {
   })
 
   test("the kill escalates to SIGKILL on injected time: a TERM-resistant child is not waited out", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const directory = fixtureDirectory("tend-child-escalation-")
     const child = await spawnChild(commandFor(directory, "--ignore-term"), { scope: runtime.scope("services"), timers: clock.timers, now: clock.now })
     children.push(child)
@@ -287,14 +285,14 @@ describe("the ndjson child owner", () => {
     await clock.whenPending(pending => pending.length > 0)
     expect(alive(pid)).toBe(true)
     expect(clock.pending()).toEqual([2_000])
-    clock.advance(2_000)
+    await clock.advance(2_000)
     const exit = await child.exited
     expect(exit.code).not.toBe(0)
     expect(await gone(pid)).toBe(true)
   })
 
   test("the drain waits a bounded, injected time for the exit, says so, and keeps custody of the exit", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const local = createDaemonRuntime()
     const reports: [string, unknown][] = []
     const reported = Promise.withResolvers<void>()
@@ -313,7 +311,7 @@ describe("the ndjson child owner", () => {
     void closing.then(() => { drained = true }, () => { drained = true })
     await clock.whenPending(pending => pending.includes(40))
     expect(reports).toEqual([])
-    clock.advance(40)
+    await clock.advance(40)
     await reported.promise
     expect(reports[0]![0]).toContain("did not exit within the drain bound")
     expect(reports[0]![1]).toBeInstanceOf(ForeignWorkUnjoinedError)
@@ -444,7 +442,7 @@ describe("the ndjson child owner", () => {
   }
 
   test("closing the owner ends the loop the child backgrounded, then forgets the group's note — on injected time", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const local = createDaemonRuntime()
     const directory = fixtureDirectory("tend-child-group-")
     const notes = fakeLedger()
@@ -458,7 +456,9 @@ describe("the ndjson child owner", () => {
       expect(alive(loop)).toBe(true)
       expect(notes.recorded).toEqual([pid])
       expect(notes.forgotten()).toBe(0)
-      await driven(clock, child.close(), { pauseMs: 25 })
+      const closing = child.close()
+      await child.exited
+      await driven(clock, closing)
       expect(await gone(pid)).toBe(true)
       expect(await gone(loop)).toBe(true)
       expect(notes.forgotten()).toBe(1)
@@ -486,7 +486,6 @@ describe("the ndjson child owner", () => {
     try {
       await recording.promise
       await processChild.exited
-      await Bun.sleep(200)
       releaseRecord.resolve()
       const child = await spawning
       await child.closed
@@ -497,7 +496,7 @@ describe("the ndjson child owner", () => {
   })
 
   test("a group that outlives SIGKILL is reported after its injected grace, and its note is kept", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const local = createDaemonRuntime()
     const notes = fakeLedger()
     const reports: [string, unknown][] = []

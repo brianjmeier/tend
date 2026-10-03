@@ -31,7 +31,7 @@ afterEach(async () => {
 const world = async (): Promise<{ host: ConversationHost; directory: string }> => {
   const directory = mkdtempSync(join(tmpdir(), "tend-provider-setup-"))
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(directory, "state") })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(directory, "state") })
   await writer.write((document: StateDocument) => ({
     ...document,
     stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],

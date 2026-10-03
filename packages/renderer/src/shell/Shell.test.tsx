@@ -1212,7 +1212,7 @@ describe("the sidebar and the panes", () => {
 
   test("a sidebar row's age moves on an idle board, off the shell's one minute clock", async () => {
     const start = Date.parse("2026-09-09T12:00:00Z")
-    const timers = manualTimers()
+    const timers = manualTimers({ startsAt: 0 })
     let stamp = start
     const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
     const state = world()
@@ -1230,7 +1230,7 @@ describe("the sidebar and the panes", () => {
 
     stamp += MINUTE_MS
     await act(async () => {
-      await timers.fire()
+      await timers.next()
     })
     expect(sidebar.getByText("3m")).toBeDefined()
   })

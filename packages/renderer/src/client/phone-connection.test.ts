@@ -8,7 +8,7 @@ const settle = () => new Promise<void>(resolve => setImmediate(resolve))
 const visiblePage = () => Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState })
 
 test("a visible, restored, or online phone reopens immediately and heartbeats on its supplied clock", async () => {
-  const clock = testClock({ now: 0 })
+  const clock = testClock({ startsAt: 0 })
   let retries = 0
   let beats = 0
   const page = visiblePage()
@@ -39,7 +39,7 @@ test("a visible, restored, or online phone reopens immediately and heartbeats on
 
 test("pairing and build-skew failures remain terminal on resume", async () => {
   for (const code of ["device-unpaired", "daemon-build-skew"] as const) {
-    const clock = testClock({ now: 0 })
+    const clock = testClock({ startsAt: 0 })
     let retries = 0
     const page = visiblePage()
     const browser = new EventTarget()

@@ -58,7 +58,7 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
     catch (error) { if (!options.expectUnjoined) throw error }
     await rm(directory, { recursive: true, force: true })
   })
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [{
@@ -74,7 +74,7 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
       }],
     }],
   }))
-  const host = createSessionHost({randomId: TEST_IDS,  scope: runtime.scope("services"), writer, socketPath: "/unused", clock: { now: () => 0, timers: options.timers ?? testClock().timers }, report: options.report })
+  const host = createSessionHost({randomId: TEST_IDS,  scope: runtime.scope("services"), writer, socketPath: "/unused", clock: { now: () => 0, ...options.timers ?? testClock({ startsAt: 0 }).timers }, report: options.report })
   return { host, writer, runtime }
 }
 

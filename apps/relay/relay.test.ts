@@ -44,7 +44,7 @@ import {
 
 const BUILD = "0.0.1-test+bun-core"
 const clocks = new WeakMap<Relay, TestClock>()
-const startRelay = (options: RelayOptions = {}, clock = testClock({ now: Date.now() })): Relay => {
+const startRelay = (options: RelayOptions = {}, clock = testClock({ startsAt: Date.now() })): Relay => {
   const relay = startBunRelay({ build: BUILD, now: clock.now, timers: clock.timers, wait: clock.wait, ...options })
   clocks.set(relay, clock)
   return relay
@@ -1487,7 +1487,7 @@ describe("relay keepalive on its clock", () => {
   })
 
   test("the sweep drops a home that fell silent, and a sweep that throws does not end the sweeps", async () => {
-    const clock = testClock({ now: Date.now() })
+    const clock = testClock({ startsAt: Date.now() })
     let ahead = 0
     const reports: string[] = []
     const relay = startRelay({

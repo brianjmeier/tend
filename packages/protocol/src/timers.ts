@@ -1,3 +1,5 @@
+import type { Clock } from "./clock"
+export type { Clock } from "./clock"
 
 export type Timers = {
   setTimeout(callback: () => void, delayMs: number): unknown
@@ -9,10 +11,7 @@ export const realTimers: Timers = {
   clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
 }
 
-export type Clock = {
-  now(): number
-}
-
 export const realClock: Clock = {
+  ...realTimers,
   now: () => Date.now(),
 }

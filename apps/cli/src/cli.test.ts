@@ -628,7 +628,7 @@ describe("the person's drafts, from a session's shell", () => {
   test("with a session token, board, sessions, comments and reply never show — or reach — a draft; without one the person sees it", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-cli-comments-"))
     const socketPath = join(directory, "tend.sock")
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     open.push(() => writer.close())
     await writer.write((document) => ({
       ...document,
@@ -643,14 +643,14 @@ describe("the person's drafts, from a session's shell", () => {
     }))
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") })
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session",
       resources: ["@tool"], operations: ["board.comments.list", "board.comments.reply"], epoch: "comment-access" })
     sessions.wireConversations({ deliverMail: async () => {} } as never)
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath,
       writer,

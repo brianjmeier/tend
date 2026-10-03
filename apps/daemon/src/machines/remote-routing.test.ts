@@ -380,17 +380,17 @@ const expectLostResponseReplay = async (options: {
   const machineId = "brian@dev.internal"
   const hostingSocket = join(root, "hosting.sock")
   const readingSocket = join(root, "reading.sock")
-  const hostingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+  const hostingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
     stateDirectory: join(root, "hosting"),
   })
-  const readingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+  const readingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
     stateDirectory: join(root, "reading"),
   })
   let runs = 0
   const mutate: Procedure = async () => ({ run: ++runs })
   const hostingServer = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
     socketPath: hostingSocket,
     writer: hostingWriter,
@@ -478,7 +478,7 @@ const expectLostResponseReplay = async (options: {
   })
   const readingServer = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
     socketPath: readingSocket,
     writer: readingWriter,
@@ -746,15 +746,15 @@ test("a forwarded remote action keeps the originating agent identity", async () 
   const machineId = "brian@dev.internal"
   const hostingSocket = join(root, "hosting.sock")
   const readingSocket = join(root, "reading.sock")
-  const hostingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+  const hostingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
     stateDirectory: join(root, "hosting"),
   })
-  const readingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+  const readingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
     stateDirectory: join(root, "reading"),
   })
   const hostingServer = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
     socketPath: hostingSocket,
     writer: hostingWriter,
@@ -820,7 +820,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
   const token = "a".repeat(32)
   const readingServer = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
     socketPath: readingSocket,
     writer: readingWriter,
@@ -1199,7 +1199,7 @@ test("a local station reload stays local through the installation view", async (
 test("a retained remote reload replays its exact remote activation after a lost committed response", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-reload-"))
   const socketPath = join(root, "reader.sock")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "reader") })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "reader") })
   let activations = 0
   let activeFingerprint: string | null = "fp-0"
   const activationInputs: Record<string, unknown>[] = []
@@ -1303,7 +1303,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
   })
   const server = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
     socketPath,
     writer,

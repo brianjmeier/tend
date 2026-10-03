@@ -86,7 +86,7 @@ const bareStation = (id: string): StationRecord => ({
 
 const openSeededWriter = async (): Promise<StateWriter> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-handle-"))
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [bareStation("pr-babysitters")],

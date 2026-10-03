@@ -227,7 +227,7 @@ export const commentReplyMessage = (options: {
 
 export const createBoardComments = (options: {
   writer: StateWriter
-  clock: Clock
+  clock: Pick<Clock, "now">
   mintId: () => string
   mintMessageId: () => string
 }): BoardComments => {

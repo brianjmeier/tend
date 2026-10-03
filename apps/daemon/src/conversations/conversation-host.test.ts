@@ -307,7 +307,7 @@ const faultable = (writer: StateWriter, faults: WriterFaults): StateWriter => ({
 const world = async (fileOptions: {
   randomId?: () => string
   now?: () => number
-  hostClock?: Clock
+  hostClock?: Pick<Clock, "now">
   hostTimers?: Timers
   temporaryLeaseMs?: number
   spawnProcess?: Parameters<typeof createConversationHost>[0]["spawnProcess"]
@@ -329,7 +329,7 @@ const world = async (fileOptions: {
 }> => {
   const directory = fixtureDirectory("tend-conversation-")
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document: StateDocument) => ({
     ...document,
     stations: [
@@ -382,7 +382,7 @@ const rebootedWorld = async (
   report?: Report,
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const files = createMachineFileStore({
     scope: runtime.scope("services"),
     machineId: "local",
@@ -642,7 +642,7 @@ describe("the conversation host", () => {
     await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
       revive: id => rebooted.host.revive(id, { program: fakeProgram }),
-      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock(),
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
     expect(runOf(rebooted.writer, active).summary.status).toBe("idle")
@@ -772,7 +772,7 @@ describe("the conversation host", () => {
     })).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
     expect(uncertainWriter.current().stations[0]?.sessions).toEqual([])
     expect(await Bun.file(source).text()).toBe("preserved")
-    const restored = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const restored = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     expect(restored.current().stations[0]?.sessions[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
     await restored.close()
     const stopFailure = await host.stop().catch(error => error)
@@ -2000,7 +2000,7 @@ describe("the conversation host", () => {
     const swept = await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
       revive: id => rebooted.host.revive(id, { program: fakeProgram }),
-      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock(),
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [worker, reviewer], failed: [] })
     expect(recordOf(rebooted.writer, worker)?.alive).toBe(true)
@@ -2024,7 +2024,7 @@ describe("the conversation host", () => {
     await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
       revive: id => rebooted.host.revive(id, { program: fakeProgram }),
-      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock(),
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
     expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
@@ -2830,7 +2830,7 @@ describe("conversation scope ownership", () => {
     const { host, writer, runtime, directory } = await world()
     const control = fixtureDirectory("tend-configure-authority-")
     const agent = program(control, "--hold-compact")
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: agent.id }),
@@ -2875,7 +2875,7 @@ describe("conversation scope ownership", () => {
     const { host, writer, runtime, directory } = await world()
     const control = fixtureDirectory("tend-configure-admitted-")
     const agent = program(control, "--hold-model")
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: agent.id }),
@@ -3220,7 +3220,7 @@ describe("a live history read under one overall deadline", () => {
   }
 
   test("an accepted page that never arrives expires on one overall deadline and leaves the timeline intact", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const seen: string[] = []
     const report: Report = (message) => { seen.push(message) }
@@ -3229,7 +3229,7 @@ describe("a live history read under one overall deadline", () => {
     child.ack(live!.id)
     await Bun.sleep(20)
     expect(clock.pending()).toEqual([30_000])
-    clock.advance(30_000)
+    await clock.advance(30_000)
     await until(() => seen.some((message) => message.includes("no history page arrived")) ? true : undefined, "the expiry diagnostic")
     expect(said(host, id)).toContain("seeded")
     child.page(live!.id, { items: [transcriptRow("late", "late-1")] })
@@ -3240,12 +3240,12 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a page that arrives before the deadline replaces the timeline whole", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, id } = await lane(child, clock)
     const live = await liveRead(host, child, id)
     child.ack(live!.id)
-    clock.advance(20_000)
+    await clock.advance(20_000)
     child.page(live!.id, { items: [transcriptRow("live one", "live-1")] })
     await until(() => said(host, id).includes("live one") ? true : undefined, "the replaced timeline")
     expect(said(host, id)).not.toContain("seeded")
@@ -3254,7 +3254,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a page that lands exactly on a deadline the timer never delivered refuses whole", async () => {
-    const clock = observedClock(manualTimers())
+    const clock = observedClock(manualTimers({ startsAt: 0, settle: () => {} }))
     const child = seeded()
     const seen: string[] = []
     const report: Report = (message) => { seen.push(message) }
@@ -3273,7 +3273,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a page that lands past a deadline the timer never delivered refuses whole", async () => {
-    const clock = observedClock(manualTimers())
+    const clock = observedClock(manualTimers({ startsAt: 0, settle: () => {} }))
     const child = seeded()
     const seen: string[] = []
     const report: Report = (message) => { seen.push(message) }
@@ -3291,7 +3291,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a page emitted as the parent stops cannot publish a stale complete", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, id } = await lane(child, clock)
     const snapshots: string[] = []
@@ -3306,7 +3306,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a completed read leaves no timer or request behind", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, id } = await lane(child, clock)
     const live = await liveRead(host, child, id)
@@ -3323,19 +3323,19 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("several pages consume one overall budget, never a fresh one", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, id } = await lane(child, clock)
     const first = await liveRead(host, child, id)
     child.ack(first!.id)
-    clock.advance(20_000)
+    await clock.advance(20_000)
     child.page(first!.id, { items: [transcriptRow("page one", "p1")], next: "p1" })
     const second = await until(() => child.history.length >= 3 ? child.history[2] : undefined, "the second page request")
     expect(second!.cursor).toBe("p1")
     child.ack(second!.id)
     await Bun.sleep(20)
     expect(clock.pending().every(delay => delay <= 10_000)).toBe(true)
-    clock.advance(10_000)
+    await clock.advance(10_000)
     await Bun.sleep(20)
     expect(said(host, id)).toContain("seeded")
     expect(said(host, id)).not.toContain("page one")
@@ -3344,7 +3344,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a live read that lands exactly on the row bound and still claims more refuses whole", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const seen: string[] = []
     const report: Report = (message) => { seen.push(message) }
@@ -3398,7 +3398,7 @@ describe("a live history read under one overall deadline", () => {
   }
 
   test("a live source past the row bound switches with its most recent rows, and the note says how many of the oldest were not read and where they are", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, writer, id } = await carryLane(child, clock)
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
@@ -3423,7 +3423,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a live source past the row bound forks with its most recent rows before the selected line, and the note says what was not read", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const branch = seeded()
     const { host, runtime, writer, id } = await carryLane(child, clock, branch)
@@ -3446,7 +3446,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a read that never reaches exhaustion refuses whole and never replaces the timeline", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const seen: string[] = []
     const report: Report = (message) => { seen.push(message) }
@@ -3462,7 +3462,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a refused read before its acknowledgement releases the timer and waiter and keeps the timeline", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const seen: string[] = []
     const report: Report = (message) => { seen.push(message) }
@@ -3476,12 +3476,12 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a read cancelled by the deadline does not stop a later read from completing", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, id } = await lane(child, clock)
     const first = await liveRead(host, child, id)
     child.ack(first!.id)
-    clock.advance(30_000)
+    await clock.advance(30_000)
     await Bun.sleep(20)
     await host.prompt(id, { recall: null, message: "go again" })
     const second = await until(() => child.history.length >= 3 ? child.history[2] : undefined, "the later read's request")
@@ -3494,7 +3494,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("the child leaving before its acknowledgement releases the timer and waiter", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, id } = await lane(child, clock)
     const live = await liveRead(host, child, id)
@@ -3505,7 +3505,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("the child leaving after its acknowledgement but before the page releases the read", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, id } = await lane(child, clock)
     const live = await liveRead(host, child, id)
@@ -3518,7 +3518,7 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("daemon shutdown joins a read that is waiting for its page", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, owner, id } = await lane(child, clock)
     const live = await liveRead(host, child, id)
@@ -3531,13 +3531,13 @@ describe("a live history read under one overall deadline", () => {
   })
 
   test("a seed whose history never arrives rolls the spawn back instead of standing an empty lane", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = historyChild({ items: [] }, false)
     const { host, writer } = await world({ spawnProcess: () => child.process, hostTimers: clock.timers, hostClock: clock })
     const attempt = host.spawnInto("workers", { displayName: "History", program: historyProgram() })
     void attempt.catch(() => {})
     await until(() => child.history.length >= 1 ? true : undefined, "the seed history request")
-    clock.advance(30_000)
+    await clock.advance(30_000)
     await expect(attempt).rejects.toThrow(/transcript could not be read/)
     expect(writer.current().stations.flatMap(station => station.sessions)).toHaveLength(0)
   })
@@ -5509,7 +5509,7 @@ describe("Claude live transcript custody", () => {
   }
 
   const observedClock = () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     let skew = 0
     return {
       timers: clock.timers,
@@ -5854,7 +5854,7 @@ describe("live transcript custody", () => {
   }
 
   const observedClock = () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     let skew = 0
     return {
       timers: clock.timers,
@@ -7133,7 +7133,7 @@ describe("a program switch", () => {
       revive: (session) => rebooted.host.revive(session, { program: b }),
       stopped: () => false,
       gapMs: 0,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [id], failed: [] })
     const revived = runOf(rebooted.writer, id)
@@ -7367,7 +7367,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       workers: ["fake-a", "fake-b"],
       destination: destinationOffers as readonly Named[],
     }
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: stationId => ({ machine: "local", terminal: "unused", agent: declared[stationId]! }),
@@ -7734,7 +7734,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", SPENT)
     const target = plainAgent("fake-b")
     const { policy, marks } = policyOf([source, target])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Limited", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -7756,7 +7756,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", SPENT)
     const target = plainAgent("fake-b", ["--refuse-compact"])
     const { policy } = policyOf([source, target])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Small", program: source }, "first attempt")
     const noted = new Set<string>()
@@ -7773,7 +7773,7 @@ describe("a usage limit", () => {
   test("a conversation under the compaction floor hands over and takes the failed prompt again without compacting, and the lane says why", async () => {
     const source = limitedAgent("fake-a", SPENT, true, 5)
     const { policy } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Barely started", program: source }, "first attempt")
     const noted = new Set<string>()
@@ -7790,7 +7790,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", SPENT)
     const target = plainAgent("fake-b", ["--compact-later"])
     const { policy } = policyOf([source, target])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Slow compaction", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -7811,7 +7811,7 @@ describe("a usage limit", () => {
     }
     const source: AgentProgram = { ...plainAgent(pi.id), command: pi.command, transport: { ...pi.transport, decode } }
     const { policy } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Queued mail", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: "ask me first" })
@@ -7828,7 +7828,7 @@ describe("a usage limit", () => {
   test("a snapshot that crosses the limit after a turn completed moves the conversation without running that turn again", async () => {
     const source = limitedAgent("fake-a", SPENT, false)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Crossed", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -7847,7 +7847,7 @@ describe("a usage limit", () => {
     const limited = limitedAgent("fake-a", SPENT)
     const source: AgentProgram = Object.freeze({ ...limited, transport: { ...limited.transport, modes: [] } })
     const { policy } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Mail", program: source }, "first attempt")
     const refused = `sleep, ${CUE}`
@@ -7864,7 +7864,7 @@ describe("a usage limit", () => {
   test("a spent named account falls back to the same program's own account by relaunching onto it", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy, marks } = policyOf([source])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a", account: "work" }, { program: "fake-a" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Own account", program: source }, "first attempt")
     await host.relaunch(id, source, { account: "work" })
@@ -7881,7 +7881,7 @@ describe("a usage limit", () => {
   test("a spent limit that names no reset holds its program and account for the window's length", async () => {
     const source = limitedAgent("fake-a", { window: "seven_day", exhausted: true, detail: "rejected" })
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "No reset", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -7893,7 +7893,7 @@ describe("a usage limit", () => {
   test("a handoff strategy no running station supplies falls back to compactOnTarget and names the missing id on the lane", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "gone-strategy")
     const { id } = await spawnSettled(host, writer, { displayName: "Missing strategy", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -7911,7 +7911,7 @@ describe("a usage limit", () => {
     }
     const source = limitedAgent("fake-a", WARNED)
     const { policy } = policyOf([source, plainAgent("fake-b")], [counted])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "counted")
     const { id } = await spawnSettled(host, writer, { displayName: "Warned twice", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -7936,7 +7936,7 @@ describe("a usage limit", () => {
       },
     }
     const { policy } = policyOf([limitedAgent("fake-a", WARNED), limitedAgent("fake-b", WARNED)], [movesOnWarning])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }], "moves-on-warning")
     const { id } = await spawnSettled(host, writer, { displayName: "Ping-pong", program: limitedAgent("fake-a", WARNED) }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -7961,7 +7961,7 @@ describe("a usage limit", () => {
     }
     const source = limitedAgent("fake-a", WARNED)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")], [observed])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "observed")
     const { id } = await spawnSettled(host, writer, { displayName: "Warned", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -7988,7 +7988,7 @@ describe("a usage limit", () => {
     }
     const source = limitedAgent("fake-a", WARNED)
     const { policy } = policyOf([source, plainAgent("fake-b")], [writeAFile])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b", effort: "high" }], "write-a-file")
     const { id } = await spawnSettled(host, writer, { displayName: "Summarised", program: source }, "first attempt")
     const sourceDir = runOf(writer, id).stateDir!
@@ -8019,7 +8019,7 @@ describe("a usage limit", () => {
     }
     const source = limitedAgent("fake-a", SPENT)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")], [probe])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "probe-source")
     const { id } = await spawnSettled(host, writer, { displayName: "Spent", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -8034,7 +8034,7 @@ describe("a usage limit", () => {
   test("a spent limit with nothing left on the ladder says so on the lane and switches nothing", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy, marks } = policyOf([source])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-gone" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Stranded", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -8048,7 +8048,7 @@ describe("a usage limit", () => {
   test("with no ladder written there is no fallback, and a ladder written in Settings later takes effect at the next limit", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     const { id } = await spawnSettled(host, writer, { displayName: "Unladdered", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
     await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no fallback agent is left")), "the stranded note")
@@ -8065,7 +8065,7 @@ describe("a usage limit", () => {
   test("a warning under rules that move waits for its turn to end, has the same agent write the handoff, starts the next rung from that alone, and records the way back", async () => {
     const source = limitedAgent("fake-a", WARNED)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } } } }))
     const { id } = await spawnSettled(host, writer, { displayName: "Handed", program: source }, "first attempt")
     await host.prompt(id, { recall: null, message: CUE })
@@ -8088,7 +8088,7 @@ describe("a usage limit", () => {
     const RESET_AT = Date.parse(RESETS)
 
     const movedBeforeReset = async (source: AgentProgram = limitedAgent("fake-a", SPENT)) => {
-      const clock = manualTimers()
+      const clock = manualTimers({ startsAt: 0, settle: () => {} })
       const target = plainAgent("fake-b")
       const { policy, marks } = policyOf([source, target])
       const { host, writer } = await world({ policy, ...turnedBy(clock, RESET_AT - HOUR) })
@@ -8187,7 +8187,7 @@ describe("a usage limit", () => {
   test("a relaunch onto another account of the same program stands a fresh child and records the account; the same choice again is a no-op", async () => {
     const program = plainAgent("fake-a")
     const { policy } = policyOf([program])
-    const { host, writer } = await world({ policy, ...turnedBy(manualTimers(), STARTED) })
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     const { id } = await spawnSettled(host, writer, { displayName: "Accounts", program }, "first attempt")
     const before = runOf(writer, id).stateDir
     await host.relaunch(id, program, { account: "work" })

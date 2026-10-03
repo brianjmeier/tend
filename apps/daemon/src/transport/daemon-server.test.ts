@@ -88,7 +88,7 @@ const startTestDaemon = async (
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: testRuntime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: testRuntime.scope("writer"), stateDirectory: directory })
   const server = await startDaemonServer({
     randomId: TEST_IDS,
     scope: testRuntime.scope("services"),
@@ -97,7 +97,7 @@ const startTestDaemon = async (
     procedures,
     snapshots,
     ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
-    clock: streaming.clock ?? testClock(),
+    clock: streaming.clock ?? testClock({ startsAt: 0 }),
     ...streaming,
     ...authorization,
   })
@@ -109,7 +109,7 @@ const boundArmed = (clock: TestClock): { readonly clock: TestClock; readonly arm
   const armed = Promise.withResolvers<void>()
   return {
     armed: armed.promise,
-    clock: { ...clock, timers: {
+    clock: { ...clock, ...{
       setTimeout: (callback, delayMs) => {
         if (delayMs === PUBLICATION_BODY_TIMEOUT_MS) armed.resolve()
         return clock.timers.setTimeout(callback, delayMs)
@@ -269,7 +269,7 @@ const startSessionDaemon = async (
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-starting-agent-"))
   const socketPath = join(directory, "tend.sock")
-  const backingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const backingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await backingWriter.write((document) => ({
     ...document,
     stations: [
@@ -295,7 +295,7 @@ const startSessionDaemon = async (
             return backingWriter.write(update, beforePublish)
           },
         }
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
   sessions.registerAdapter("workers", terminal)
   let observePendingLookup!: () => void
   const pendingLookup = new Promise<void>((resolve) => {
@@ -303,7 +303,7 @@ const startSessionDaemon = async (
   })
   const server = await startDaemonServer({
     randomId: TEST_IDS,
-    clock: testClock(),
+    clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
     socketPath,
     writer,
@@ -569,7 +569,7 @@ describe("/v1/board/stream", () => {
         return () => subscribers.delete(subscriber)
       },
     }
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const { socketPath } = await startTestDaemon({}, snapshots, {}, undefined, {
       clock: clock,
     })
@@ -725,7 +725,7 @@ describe("proxied conversation streams", () => {
       revision: 1,
       event: { type: "text_delta", text: "still here" },
     })}\n`
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const { server } = await startTestDaemon({}, undefined, {}, undefined, {
       keepaliveMs: 20,
       clock,
@@ -753,7 +753,7 @@ describe("proxied conversation streams", () => {
   })
 
   test("a quiet board stream on the socket says it is still there too — a tunneled reader must never time it out", async () => {
-    const clock = testClock()
+    const clock = testClock({ startsAt: 0 })
     const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, { keepaliveMs: 20, clock })
     const response = await call(socketPath, "/v1/board/stream")
     const reader = response.body!.getReader()
@@ -800,7 +800,7 @@ describe("POST /v1/rpc/<name>", () => {
   test("failed attachment retirement still joins an admitted gateway RPC before shutdown rejects", async () => {
     const failingRuntime = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-attachment-rpc-drain-"))
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const entered = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     const retirementAttempted = Promise.withResolvers<void>()
@@ -808,7 +808,7 @@ describe("POST /v1/rpc/<name>", () => {
     let handlerFinished = false
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: failingRuntime.scope("services"), socketPath: join(directory, "tend.sock"), writer,
       procedures: {
         "sessions.attach": async () => ({ argv: ["owned-fixture"] }),
@@ -1370,7 +1370,7 @@ describe("invocation ids", () => {
   test("user retention cannot alias an agent acknowledgement or procedure call", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-daemon-caller-key-"))
     const socketPath = join(directory, "tend.sock")
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const token = "0123456789abcdef0123456789abcdef"
     const invocationId = "pi-call"
     const oldAgentKey = `agent:${createHash("sha256").update(token).digest("hex")}:sessions.archive:${invocationId}`
@@ -1378,7 +1378,7 @@ describe("invocation ids", () => {
     let archives = 0
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath,
       writer,
@@ -1444,7 +1444,7 @@ describe("invocation ids", () => {
   test("an agent replay miss resolves identity immediately before new dispatch", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-daemon-agent-order-"))
     const socketPath = join(directory, "tend.sock")
-    const backingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const backingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const events: string[] = []
     const writer: StateWriter = {
       ...backingWriter,
@@ -1456,7 +1456,7 @@ describe("invocation ids", () => {
     const token = "0123456789abcdef0123456789abcdef"
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath,
       writer,
@@ -1713,7 +1713,7 @@ describe("invocation ids", () => {
     const socketPath = join(directory, "tend.sock")
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath,
       writer,
@@ -1770,12 +1770,12 @@ describe("invocation ids", () => {
     async (invocationId) => {
       const directory = await mkdtemp(join(tmpdir(), "tend-daemon-prototype-agent-"))
       const socketPath = join(directory, "tend.sock")
-      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+      const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
       const token = "abcdef0123456789abcdef0123456789"
       let runs = 0
       const server = await startDaemonServer({
         randomId: TEST_IDS,
-        clock: testClock(),
+        clock: testClock({ startsAt: 0 }),
         scope: runtime.scope("services"),
         socketPath,
         writer,
@@ -1872,7 +1872,7 @@ describe("when the answer cannot be stored", () => {
   test("a completed answer stays ambiguous until a later replay stores it", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-daemon-flaky-store-"))
     const socketPath = join(directory, "tend.sock")
-    const backingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const backingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     let stores = 0
     const store = <Result>(persist: () => Promise<Result>): Promise<Result> => {
       stores += 1
@@ -1890,7 +1890,7 @@ describe("when the answer cannot be stored", () => {
     let runs = 0
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath,
       writer,
@@ -1991,7 +1991,7 @@ describe("when the answer cannot be stored", () => {
       procedures.noise = async (input) => input
       const server = await startDaemonServer({
         randomId: TEST_IDS,
-        clock: testClock(),
+        clock: testClock({ startsAt: 0 }),
         scope: runtime.scope("services"),
         socketPath,
         writer,
@@ -2017,7 +2017,7 @@ describe("when the answer cannot be stored", () => {
         join(stationDirectory, "tend.station.ts"),
         stationSource("Workers one"),
       )
-      const backingWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+      const backingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
       let reloadCommitted = false
       let postCommitStoreAttempts = 0
       const firstWriter: StateWriter = {
@@ -2082,7 +2082,7 @@ describe("when the answer cannot be stored", () => {
         join(stationDirectory, "tend.station.ts"),
         stationSource("Workers three"),
       )
-      const replacementWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+      const replacementWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
       const replacement = await openWorld(replacementWriter)
       expect(replacementWriter.current().stations[0]?.title).toBe(
         "Workers two",
@@ -2215,7 +2215,7 @@ describe("the invocation store's bound", () => {
   test("a retained answer replays after daemon restart without re-running", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-daemon-restart-"))
     const socketPath = join(directory, "tend.sock")
-    const firstWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const firstWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     let runs = 0
     const procedure = async () => {
       runs += 1
@@ -2223,7 +2223,7 @@ describe("the invocation store's bound", () => {
     }
     const firstServer = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath,
       writer: firstWriter,
@@ -2238,10 +2238,10 @@ describe("the invocation store's bound", () => {
     await firstServer.stop()
     await firstWriter.close()
 
-    const secondWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const secondWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const secondServer = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath,
       writer: secondWriter,
@@ -2391,7 +2391,7 @@ test("forwarded conversation server stop aborts pending headers and joins the la
 })
 
 test("cancelling a kept-alive stream clears its timer immediately and joins the source reader", async () => {
-  const heartbeat = testClock()
+  const heartbeat = testClock({ startsAt: 0 })
   const release = Promise.withResolvers<void>()
   let cancelled: unknown
   const reason = new Error("consumer left")
@@ -2423,7 +2423,7 @@ test("cancelling a kept-alive stream clears its timer immediately and joins the 
 })
 
 test("a kept-alive source error clears the heartbeat and preserves its error", async () => {
-  const heartbeat = testClock()
+  const heartbeat = testClock({ startsAt: 0 })
   let upstream!: ReadableStreamDefaultController<Uint8Array>
   const source = new ReadableStream<Uint8Array>({ start(controller) { upstream = controller } })
   const { server } = await startTestDaemon({}, undefined, {}, undefined, {
@@ -2445,7 +2445,7 @@ test("a kept-alive source error clears the heartbeat and preserves its error", a
 })
 
 test("server stop closes kept-alive gateway streams and joins asynchronous source cancellation", async () => {
-  const heartbeat = testClock()
+  const heartbeat = testClock({ startsAt: 0 })
   const release = Promise.withResolvers<void>()
   let cancelled = false
   const source = new ReadableStream<Uint8Array>({
@@ -2474,7 +2474,7 @@ test("server stop closes kept-alive gateway streams and joins asynchronous sourc
 })
 
 test("server stop joins a late proxy acquisition without publishing a stream", async () => {
-  const heartbeat = testClock()
+  const heartbeat = testClock({ startsAt: 0 })
   const acquired = Promise.withResolvers<ReadableStream<Uint8Array>>()
   const entered = Promise.withResolvers<void>()
   const cancelled = Promise.withResolvers<void>()
@@ -2511,7 +2511,7 @@ test("server stop joins a late proxy acquisition without publishing a stream", a
 })
 
 test("server stop removes the board subscription and heartbeat on both arms", async () => {
-  const heartbeat = testClock()
+  const heartbeat = testClock({ startsAt: 0 })
   const listeners = new Set<unknown>()
   let unsubscribeCalls = 0
   const source: SnapshotSource = {
@@ -2538,7 +2538,7 @@ test("server stop removes the board subscription and heartbeat on both arms", as
 })
 
 test("a kept-alive source finishing normally keeps its final bytes and releases the timer", async () => {
-  const heartbeat = testClock()
+  const heartbeat = testClock({ startsAt: 0 })
   let source!: ReadableStream<Uint8Array>
   const { server } = await startTestDaemon({}, undefined, {}, undefined, {
     conversationStreamProxy: async () => source = new ReadableStream<Uint8Array>({
@@ -2557,7 +2557,7 @@ test("a kept-alive source finishing normally keeps its final bytes and releases 
 })
 
 test("a rejecting stream cancellation cannot skip another admitted stream drain", async () => {
-  const heartbeat = testClock()
+  const heartbeat = testClock({ startsAt: 0 })
   const failingRuntime = createDaemonRuntime()
   const release = Promise.withResolvers<void>()
   const failure = new Error("proxy cancel failed")
@@ -2596,7 +2596,7 @@ test("a rejecting stream cancellation cannot skip another admitted stream drain"
 })
 
 test("a slow board reader receives its opening frames before any heartbeat sequence", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const { server } = await startTestDaemon({}, undefined, {}, undefined, { keepaliveMs: 20, clock: clock })
   const path = "/v1/board/stream"
   const response = await server.arm.wire(new Request(`http://tend.local${path}`), path,
@@ -2623,7 +2623,7 @@ test("a slow board reader receives its opening frames before any heartbeat seque
 })
 
 test("paused heartbeats stay bounded and resumed board reads receive the latest coalesced snapshot in order", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   let current = { revision: 0, stations: [] }
   const listeners = new Set<(snapshot: typeof current) => void>()
   const snapshots: SnapshotSource = {
@@ -2663,7 +2663,7 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
 })
 
 test("heartbeat timers cannot overtake queued board frames while the consumer is paused", async () => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const { server } = await startTestDaemon({}, undefined, {}, undefined, { keepaliveMs: 20, clock })
   const path = "/v1/board/stream"
   const response = await server.arm.wire(new Request(`http://tend.local${path}`), path,
@@ -2690,7 +2690,7 @@ test("heartbeat timers cannot overtake queued board frames while the consumer is
 test("a paused local conversation keeps its hello and snapshot ahead of heartbeat envelopes", async () => {
   const { initialConversationState } = await import("../conversations/conversation-state")
   const state = initialConversationState(1)
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const { server, writer } = await startTestDaemon({}, undefined, {}, undefined, {
     keepaliveMs: 20,
     clock: clock,
@@ -2736,10 +2736,10 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
 
 test("publication custody accepts only its private owner header and bounds request bytes", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-publication-wire-")), socketPath = join(directory, "tend.sock")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   let calls = 0
   const credential = "b".repeat(64)
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
     if (supplied !== credential) throw new Error("wrong owner")
     calls++; return { method }
   } })
@@ -2757,10 +2757,10 @@ test("publication custody accepts only its private owner header and bounds reque
 
 test("publication owner registration is admitted only on the private socket without authorization", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-publication-registration-")), socketPath = join(directory, "tend.sock")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const registration = { version: 1, ownerId: "owner", machineId: "remote", credential: "c".repeat(64) }
   let calls = 0
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), socketPath, writer, procedures: {}, registerPublicationOwner: async input => {
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), socketPath, writer, procedures: {}, registerPublicationOwner: async input => {
     calls++
     expect(input).toEqual(registration)
     return { version: 1, ownerId: "owner", machineId: "remote" }
@@ -2785,8 +2785,8 @@ test("publication owner registration is admitted only on the private socket with
 
 test("publication timeout refuses a valid JSON prefix whose request body never finished", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-publication-timeout-")), socketPath = join(directory, "tend.sock")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const clock = testClock()
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const clock = testClock({ startsAt: 0 })
   const bodyBound = boundArmed(clock)
   let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
   const server = await startDaemonServer({ randomId: TEST_IDS,  clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async () => { calls++; return {} } })
@@ -2807,8 +2807,8 @@ test("publication timeout refuses a valid JSON prefix whose request body never f
 
 test("publication owner registration timeout cancels its body and never dispatches", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-publication-registration-timeout-")), socketPath = join(directory, "tend.sock")
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const clock = testClock()
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const clock = testClock({ startsAt: 0 })
   const bodyBound = boundArmed(clock)
   let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
   const server = await startDaemonServer({ randomId: TEST_IDS,  clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {},
@@ -2829,14 +2829,14 @@ for (const retirement of ["disconnect", "stop", "root"] as const) {
   test(`publication admission refuses a consumed JSON prefix on ${retirement}`, async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-publication-cancel-"))
     const socketPath = join(directory, "tend.sock")
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const consumed = Promise.withResolvers<void>()
     const released = Promise.withResolvers<void>()
     const prefix = JSON.stringify({ receipt: "publication-admission-cancellation" })
     let calls = 0
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"), socketPath, writer, procedures: {},
       publicationRpc: async () => { calls++; return {} },
       listen: (options) => Bun.serve({ ...options, fetch(request: Request) {
@@ -2890,13 +2890,13 @@ for (const retirement of ["stop", "root"] as const) {
   test(`publication ${retirement} joins already dispatched work after disconnect`, async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-publication-dispatched-"))
     const socketPath = join(directory, "tend.sock")
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const admitted = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     let calls = 0, completed = false
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"), socketPath, writer, procedures: {},
       publicationRpc: async () => {
         calls++
@@ -3209,7 +3209,7 @@ test("a board larger than the former 4MiB line ceiling arrives atomically with i
   const response = await server.arm.wire(new Request(`http://tend.local${path}`), path, { deviceId: "phone", name: "Test" })
   const reader = response.body!.getReader()
   const received: any[] = []
-  const consumer = createStreamObjectConsumer({ timers: testClock().timers, maxObjectBytes: STREAM_BOARD_MAX_BYTES,
+  const consumer = createStreamObjectConsumer({ timers: testClock({ startsAt: 0 }).timers, maxObjectBytes: STREAM_BOARD_MAX_BYTES,
     onObject: value => { received.push(value) }, onFailure: error => { throw error } })
   let records = 0
   try {
@@ -3243,7 +3243,7 @@ test("a procedure declaring object encoding negotiates compressed bounded answer
   expect(response.headers.get("content-type")).toBe(STREAM_OBJECT_CONTENT_TYPE)
   const body = await response.text()
   expect(Buffer.byteLength(body)).toBeLessThan(Buffer.byteLength(JSON.stringify(answer)))
-  expect(await decodeStreamObjectText(body, { timers: testClock().timers })).toEqual(answer)
+  expect(await decodeStreamObjectText(body, { timers: testClock({ startsAt: 0 }).timers })).toEqual(answer)
   const failure = await request({ id: "conversation", read: "older", cursor: "stale" })
   expect(failure.status).toBe(400)
   expect(await failure.json()).toEqual({ error: { code: "stale-cursor", message: "Timeline changed." } })
@@ -3310,8 +3310,8 @@ for (const retirement of ["timeout", "shutdown", "cancel-failure"] as const) {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-machine-binding-body-"))
     const socketPath = join(directory, "tend.sock")
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
-    const clock = testClock()
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
+    const clock = testClock({ startsAt: 0 })
     const bodyBound = boundArmed(clock)
     let calls = 0, cancelled = 0
     const body = new ReadableStream<Uint8Array>({
@@ -3370,7 +3370,7 @@ describe("board comments over the wire", () => {
   const commentWorld = async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-comments-wire-"))
     const socketPath = join(directory, "tend.sock")
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
       stations: [{
@@ -3380,7 +3380,7 @@ describe("board comments over the wire", () => {
     }))
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
     const grantJournal = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") })
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     await sessions.verbsFor("workers").mintGrant!({
       sessionId: "sess-plan",
       for: "session",
@@ -3396,7 +3396,7 @@ describe("board comments over the wire", () => {
     } as never)
     const server = await startDaemonServer({
       randomId: TEST_IDS,
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath,
       writer,

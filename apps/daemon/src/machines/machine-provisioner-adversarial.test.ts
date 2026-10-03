@@ -198,7 +198,7 @@ const connectionWith = (
 const fakeClock = (
   sleep: (milliseconds: number) => Promise<void> = async () => {},
 ) => {
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   return {
     sleep: async (milliseconds: number) => {
       await sleep(milliseconds)
@@ -3524,7 +3524,7 @@ done
       const artifacts = testArtifacts(buildId)
       artifactsByBuild.set(buildId, artifacts)
       return createRemoteDaemonProvisioner({
-        timers: testClock().timers,
+        timers: testClock({ startsAt: 0 }).timers,
         scope: provisionerScope,
         connection,
         buildId,

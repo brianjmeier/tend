@@ -15,7 +15,7 @@ import { collector } from "./test-support/waits"
 
 let defaultClock: TestClock
 let runtime: DaemonRuntime
-beforeEach(() => { runtime = createDaemonRuntime(); defaultClock = testClock() })
+beforeEach(() => { runtime = createDaemonRuntime(); defaultClock = testClock({ startsAt: 0 }) })
 
 const directories: string[] = []
 const clients: TransportClient[] = []
@@ -367,7 +367,7 @@ describe("the transport driver against the fake agent", () => {
   })
 
   test("a program that describes itself but never acknowledges the probe is still refused as one that does not speak the transport, on injected time", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const owner = runtime.scope("services")
     const described = Promise.withResolvers<void>()
     const attempt = spawnTransport({ executable: process.execPath, args: ["-e", announcing(describesItself)] }, {
@@ -392,36 +392,36 @@ describe("the transport driver against the fake agent", () => {
     void attempt.catch(() => {})
     await clock.whenPending(pending => pending.includes(120_000))
     await described.promise
-    clock.advance(120_000)
+    await clock.advance(120_000)
     await expect(attempt).rejects.toThrow('This agent program does not speak the transport Tend requires ("describe" refused: The agent program did not acknowledge "describe" within 120 seconds.)')
     expect(owner.activeChildren).toBe(0)
   })
 
   test("a program that never echoes the command id is refused at the probe, on injected time", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const owner = runtime.scope("services")
     const launch = launchOf("--mute")
     const attempt = spawnTransport(launch.spawn, { scope: owner, transport: launch.program.transport!, timers: clock.timers, now: clock.now, probeTimeoutMs: 120_000 })
     void attempt.catch(() => {})
     await clock.whenPending(pending => pending.includes(120_000))
-    clock.advance(120_000)
+    await clock.advance(120_000)
     await expect(attempt).rejects.toThrow('"describe" refused: The agent program did not acknowledge "describe" within 120 seconds.')
     await expect(attempt).rejects.toBeInstanceOf(ProgramRefusal)
     expect(owner.activeChildren).toBe(0)
   })
 
   test("a request the program never acknowledges answers refused on injected time, and the next request is unaffected", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { client } = await spawnFake(["--deaf"], { timers: clock.timers, now: clock.now, requestTimeoutMs: 30_000 })
     const pending = client.send({ kind: "configure", setting: "model", value: "fake-2" })
     await clock.whenPending(waits => waits.length > 0)
     expect(clock.pending()).toEqual([30_000])
-    clock.advance(30_000)
+    await clock.advance(30_000)
     expect(await pending).toEqual({ kind: "refused", message: 'The agent program did not acknowledge "configure" within 30 seconds.' })
     const second = client.send({ kind: "abort" }, { timeoutMs: 5_000 })
     await clock.whenPending(waits => waits.length > 0)
     expect(clock.pending()).toEqual([5_000])
-    clock.advance(5_000)
+    await clock.advance(5_000)
     expect(await second).toEqual({ kind: "refused", message: 'The agent program did not acknowledge "abort" within 5 seconds.' })
     expect(clock.pending()).toEqual([])
   })
@@ -748,7 +748,7 @@ describe("the transport driver's own laws", () => {
 
   test("closing the driver refuses what was still pending and every scope it opened is released", async () => {
     const owner = runtime.scope("services")
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const launch = launchOf("--deaf")
     const client = await spawnTransport(launch.spawn, { scope: owner, transport: launch.program.transport!, timers: clock.timers, now: clock.now })
     const pending = client.send({ kind: "abort" })
@@ -837,12 +837,12 @@ describe("the transport driver's own cancellation", () => {
   })
 
   test("a prompt stays admitted through a slow in-turn compaction and is delivered once", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { child, client } = await spawnHand({ timers: clock.timers, now: clock.now })
     const sent = client.request({ kind: "prompt", message: "compact, then send" })
     await clock.whenPending(waits => waits.length === 1)
     expect(child.written.filter(frame => frame.includes('"kind":"prompt"'))).toHaveLength(1)
-    clock.advance(31_000)
+    await clock.advance(31_000)
     expect(clock.pending()).toEqual([10 * 60_000 - 31_000])
     child.speak({ ok: sent.commandId })
     expect(await sent.outcome).toEqual({ kind: "accepted" })
@@ -851,17 +851,17 @@ describe("the transport driver's own cancellation", () => {
   })
 
   test("a prompt whose program never answers remains bounded", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { client } = await spawnHand({ timers: clock.timers, now: clock.now })
     const sent = client.request({ kind: "prompt", message: "unanswered" })
     await clock.whenPending(waits => waits.length === 1)
-    clock.advance(10 * 60_000)
+    await clock.advance(10 * 60_000)
     expect(await sent.outcome).toEqual({ kind: "refused", message: 'The agent program did not acknowledge "prompt" within 600 seconds.' })
     expect(clock.pending()).toEqual([])
   })
 
   test("cancelling a request before its acknowledgement settles it refused, releases its timer, and leaves other commands alone", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { child, client } = await spawnHand({ timers: clock.timers, now: clock.now })
     const controller = new AbortController()
     const cancelled = client.request({ kind: "prompt", message: "cancel me" }, { signal: controller.signal })
@@ -877,7 +877,7 @@ describe("the transport driver's own cancellation", () => {
   })
 
   test("an acknowledgement releases the client's timer and listener, and a later cancellation is inert", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { child, client } = await spawnHand({ timers: clock.timers, now: clock.now })
     const controller = new AbortController()
     const sent = client.request({ kind: "prompt", message: "ack me" }, { signal: controller.signal })
@@ -893,12 +893,12 @@ describe("the transport driver's own cancellation", () => {
   })
 
   test("a request that is never acknowledged and never cancelled still refuses on its own deadline", async () => {
-    const clock = manualTimers()
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { client } = await spawnHand({ timers: clock.timers, now: clock.now })
     const sent = client.request({ kind: "describe" })
     await clock.whenPending(waits => waits.length > 0)
     expect(clock.pending()).toEqual([30_000])
-    clock.advance(30_000)
+    await clock.advance(30_000)
     expect(await sent.outcome).toEqual({ kind: "refused", message: 'The agent program did not acknowledge "describe" within 30 seconds.' })
     expect(clock.pending()).toEqual([])
   })

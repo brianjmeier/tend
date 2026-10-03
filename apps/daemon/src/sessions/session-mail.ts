@@ -249,7 +249,7 @@ export const createSessionMail = (options: {
 }): SessionMail => {
   const { writer, relations } = options
   const report = reporterOf(options.report)
-  const timers = options.clock.timers
+  const timers = options.clock
   const now = (): Date => new Date(options.clock.now())
   const canSteer = options.canSteer ?? (() => false)
 

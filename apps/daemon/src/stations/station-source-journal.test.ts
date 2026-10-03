@@ -77,7 +77,7 @@ const canonicalWorld = async (remoteStations?: RemoteStationDelegate) => {
   await mkdir(stateDirectory, { mode: 0o700 })
   const open = async (overrides: { write?: typeof writeOwnerFile; host?: (host: StationHost) => StationHost } = {}) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const hosting = startTestHosting({ runtime, writer, stateDirectory, stationsRoot: setup.options.authority.destinationRoot.directory, remoteStations })
     runtime.own(() => hosting.stop())
     let preparations = 0, prepared: Awaited<ReturnType<typeof prepareTestSource>> | undefined

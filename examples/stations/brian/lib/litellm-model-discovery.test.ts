@@ -61,7 +61,7 @@ const cacheFixture = async () => {
 
 test("two Pi extensions refresh their public routes on the injected clock and restore the baseline for stale data", async () => {
   const fixture = await cacheFixture();
-  const clock = testClock({ now: START });
+  const clock = testClock({ startsAt: START });
   const kits: Array<{ models: unknown[]; handlers: Map<string, (...args: any[]) => unknown>; next: () => Promise<void> }> = [];
   try {
     await symlink(fixture.directory, join(fixture.directory, "alias-root"));
@@ -96,7 +96,7 @@ test("two Pi extensions refresh their public routes on the injected clock and re
 });
 
 test("without a cache path the extension leaves Pi's baseline alone", async () => {
-  const clock = testClock({ now: START });
+  const clock = testClock({ startsAt: START });
   const handlers = new Map<string, (...args: any[]) => unknown>();
   let models: unknown[] = [...baseline];
   (await load())({ on: (event, handler) => { handlers.set(event, handler); }, registerProvider: (_id, config) => { models = config.models; } }, { clock: { now: clock.now, ...clock.timers }, environment: {} });

@@ -100,7 +100,7 @@ const swept = (document: StateDocument, at: () => string): StateDocument | undef
 export const createStationRequests = (options: {
   scope: DaemonScope
   writer: StateWriter
-  clock: Clock
+  clock: Pick<Clock, "now">
   mintId: () => string
 }): StationRequests => {
   const { writer } = options

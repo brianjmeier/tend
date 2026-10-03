@@ -79,7 +79,7 @@ const world = async (): Promise<{
   directory: string
 }> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-boards-"))
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const station: StationRecord = {
     id: "planner",
     title: "Planner",
@@ -575,7 +575,7 @@ describe("board.patch", () => {
       await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
     }
     await writer.close()
-    const reopened = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const plan = reopened.current().stations[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
     expect(Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {}).sort()).toEqual(
       closed.slice(2).sort(),
@@ -685,7 +685,7 @@ describe("board.patch", () => {
       })),
     }))
     await writer.close()
-    const reopened = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const archiveOf = () => {
       const plan = reopened.current().stations[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
       return Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})
@@ -1259,7 +1259,7 @@ describe("file cards", () => {
 
   test("a read carries the card's reference and never its bytes; the image draws its provenance; a reopen keeps it", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-evidence-"))
-    const open = () => openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const open = () => openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     let writer = await open()
     await writer.write((document: StateDocument) => ({
       ...document,
@@ -1351,7 +1351,7 @@ describe("Mermaid diagrams", () => {
 
   test("every type's source comes back from board.read byte for byte after add, set and replace, and after a reopen", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-mermaid-"))
-    const open = () => openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const open = () => openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     let writer = await open()
     await writer.write((document: StateDocument) => ({
       ...document,
@@ -1465,7 +1465,7 @@ describe("Mermaid diagrams", () => {
 describe("station boards", () => {
   const twoStations = async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-station-boards-"))
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const station = (id: string, sessions: SessionRecord[]): StationRecord => ({
       id,
       title: id,
@@ -1598,7 +1598,7 @@ describe("station boards", () => {
       await boards.patch({ station: "prs", board: `pr:${index}`, create: true, ops: [{ op: "clear" }] }, user)
     }
     await writer.close()
-    const reopened = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const prs = reopened.current().stations.find((station) => station.id === "prs")
     expect(Object.keys(prs?.boards ?? {})).toHaveLength(BOARDS_MAX_PER_STATION)
     await reopened.close()

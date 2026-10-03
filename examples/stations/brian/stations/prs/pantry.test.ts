@@ -54,7 +54,7 @@ const sh = async (cwd: string, ...argv: string[]) => {
 };
 
 const cardWorld = async () => {
-	const clock = testClock();
+	const clock = testClock({ startsAt: 0 });
 	const kit = conversationTestKit();
 	const requests = requestTestKit({ stations: ["workers", "pantry", "prs"], now: () => new Date(clock.now()).toISOString() });
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);

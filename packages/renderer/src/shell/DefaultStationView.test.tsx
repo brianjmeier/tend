@@ -110,7 +110,7 @@ describe("the default interior's rows", () => {
   })
 
   test("the ages move on an idle board", async () => {
-    const timers = manualTimers()
+    const timers = manualTimers({ startsAt: 0 })
     let stamp = START
     const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
     const view = render(
@@ -123,7 +123,7 @@ describe("the default interior's rows", () => {
     expect(view.getByText("2m")).toBeDefined()
     stamp += MINUTE_MS
     await act(async () => {
-      await timers.fire()
+      await timers.next()
     })
     expect(view.getByText("3m")).toBeDefined()
   })

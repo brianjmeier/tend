@@ -54,7 +54,7 @@ describe("the transcript, found and waited for", () => {
   })
 
   const runAt = async (now: number, previous: MonitorPrevious | undefined) => {
-    const clock = testClock({ now })
+    const clock = testClock({ startsAt: now })
     const checker = compileMonitor(transcriptWaitMonitor(heldMeetingOf(meeting())).source)
     const tools = { run: async () => ({ exitCode: 0, stdout: "", stderr: "" }), previous, clock: { now: clock.now, ...clock.timers }, fetch: (async () => { throw new Error("The transcript monitor makes no HTTP call.") }) as unknown as typeof fetch }
     return (await runMonitorOnce(checker, tools, 1_000)).report

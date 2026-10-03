@@ -86,11 +86,11 @@ type Booted = Pick<World, "runtime" | "writer" | "host" | "server" | "sessions" 
 const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "socketPath" | "dependencies">): Promise<Booted> => {
   const runtime = createDaemonRuntime()
   try {
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
 
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(world.stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: testIds(0), path: join(world.stateDirectory, "grant-calls.json") })
-    const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, timers: realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
+    const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
     const machineFiles = createMachineFileStore({
       scope: runtime.scope("services"),
@@ -154,7 +154,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts, admitAgentAction: host.admitRemoteAgentAction })
     const server = await world.dependencies.startServer({
       randomId: () => crypto.randomUUID(),
-      clock: testClock(),
+      clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
       socketPath: world.socketPath,
       writer,

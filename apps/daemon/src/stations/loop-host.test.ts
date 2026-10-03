@@ -56,7 +56,7 @@ const fakeTimers = () => {
 const openLoopWorld = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-loop-"))
   temporaryDirectories.push(directory)
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     stations: [bareStation("c")],

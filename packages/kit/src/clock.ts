@@ -1,11 +1,11 @@
 
 import { createContext, useContext } from "react"
 
-import { realClock, realTimers, type Clock, type Timers } from "../../protocol/src/timers"
+import { realClock, type Clock } from "../../protocol/src/clock"
 
-export type KitTimers = Clock & Timers
+export type KitTimers = Clock
 
-export const hostTimers: KitTimers = { ...realClock, ...realTimers }
+export const hostTimers = realClock
 
 export const TimersContext = createContext<KitTimers | null>(null)
 

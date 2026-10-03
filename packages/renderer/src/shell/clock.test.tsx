@@ -13,7 +13,7 @@ afterEach(cleanup)
 const START = Date.parse("2026-09-09T12:00:00Z")
 
 const fakeClock = () => {
-  const timers = manualTimers()
+  const timers = manualTimers({ startsAt: 0 })
   let stamp = START
   const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp, period: MINUTE_MS })
   return {
@@ -22,7 +22,7 @@ const fakeClock = () => {
     tick: async () => {
       stamp += MINUTE_MS
       await act(async () => {
-        await timers.fire()
+        await timers.next()
       })
     },
   }

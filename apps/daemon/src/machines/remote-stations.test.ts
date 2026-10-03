@@ -226,7 +226,7 @@ const carriedGateway = (options: {
   readonly sleep?: (milliseconds: number) => Promise<void>
 }) =>
   createSshMachineGateway({
-    timers: testClock().timers,
+    timers: testClock({ startsAt: 0 }).timers,
     runtime,
     linuxRuntimePath: "/carried/runtime.gz",
     linuxDaemonBundlePath: "/carried/daemon.mjs",
@@ -646,7 +646,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
     },
   }
   const gateway = createSshMachineGateway({
-    timers: testClock().timers,
+    timers: testClock({ startsAt: 0 }).timers,
     runtime,
     linuxRuntimePath: join(runtimeDirectory, "runtime.gz"),
     linuxDaemonBundlePath: join(runtimeDirectory, "daemon.mjs"),

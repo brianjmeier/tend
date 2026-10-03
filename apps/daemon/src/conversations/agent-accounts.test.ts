@@ -9,6 +9,7 @@ import {
   redactedSignInOutput,
   SIGN_IN_DEADLINE_MS,
   type AgentAccounts,
+  type SignInSpawn,
 } from "./agent-accounts"
 import { driven, manualTimers, type ManualTimers } from "./test-support/manual-timers"
 import type { Clock } from "../runtime/timers"
@@ -73,11 +74,11 @@ const installFake = async (name: string, source: string): Promise<void> => {
   await chmod(path, 0o755)
 }
 
-const OPENED: Clock = { now: () => Date.parse("2026-09-30T12:00:00Z") }
+const OPENED = testClock({ startsAt: 0 })
 
-const open = (options: { timers?: ManualTimers; path?: string; clock?: Clock } = {}): Promise<AgentAccounts> =>
+const open = (options: { timers?: ManualTimers; path?: string; clock?: Pick<Clock, "now">; spawn?: SignInSpawn } = {}): Promise<AgentAccounts> =>
   openAgentAccounts({
-    spawn: (argv, options) => Bun.spawn(argv, options),
+    spawn: options.spawn ?? ((argv, options) => Bun.spawn(argv, options)),
     randomId: testIds(0),
     stateDirectory,
     scope: runtime.scope("services"),
@@ -86,7 +87,7 @@ const open = (options: { timers?: ManualTimers; path?: string; clock?: Clock } =
       HOME: join(root, "home"),
       TRIGGER: trigger,
     },
-    timers: options.timers?.timers ?? testClock().timers,
+    timers: options.timers?.timers ?? testClock({ startsAt: 0 }).timers,
     clock: options.clock ?? OPENED,
   })
 
@@ -195,7 +196,7 @@ describe("the Codex shadow home", () => {
 describe("the exhaustion ledger", () => {
   test("holds an account exhausted until its reset, across a restart, and shows it on the row", async () => {
     let at = Date.parse("2026-09-30T12:00:00Z")
-    const clock: Clock = { now: () => at }
+    const clock: Pick<Clock, "now"> = { now: () => at }
     const accounts = await open({ clock })
     await accounts.add("claude-code", "work")
     await accounts.markExhausted("claude-code", "work", { window: "five_hour", until: "2026-09-30T14:10:00Z" })
@@ -290,8 +291,19 @@ describe("signing in", () => {
 
   test("a sign-in not finished within ten minutes is stopped", async () => {
     await installFake("claude", STUCK_CLAUDE_SCRIPT)
-    const clock = manualTimers()
-    const accounts = await open({ timers: clock })
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
+    const exited = Promise.withResolvers<number>()
+    let output!: ReadableStreamDefaultController<Uint8Array>
+    const accounts = await open({ timers: clock, spawn: () => ({
+      stdout: new ReadableStream({ start(controller) {
+        output = controller
+        controller.enqueue(new TextEncoder().encode(CLAUDE_URL + "\n"))
+      } }),
+      stderr: new ReadableStream({ start(controller) { controller.close() } }),
+      stdin: { write: () => 0, flush: () => 0, end: () => 0 },
+      exited: exited.promise,
+      kill: () => { output.close(); exited.resolve(143) },
+    }) })
     await accounts.add("claude-code", "work")
     const started = await accounts.beginSignIn("claude-code", "work")
 

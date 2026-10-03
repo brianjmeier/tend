@@ -175,7 +175,7 @@ const createRecoverableHostedStage = async (input: {
     recursive: true,
     force: true,
   })
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
   const controller = startRemoteHostingController({ runtime,
     stateDirectory: input.stateDirectory,
     stationsRoot: input.stationsRoot,
@@ -717,7 +717,7 @@ describe("remote durable-state migration", () => {
       )
 
       await rename(world.legacy, retiredLegacy)
-      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
+      const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       const hosted = startRemoteHostingController({ runtime,
         stateDirectory: target,
         stationsRoot: join(target, "contexts"),
@@ -1040,7 +1040,7 @@ describe("remote durable-state migration", () => {
         expect(await Bun.file(join(world.legacy, runtimeOnly)).exists()).toBe(true)
       }
 
-      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
+      const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       await writer.write((standing) => ({
         ...standing,
         stations: standing.stations.map((station) => ({
@@ -1063,7 +1063,7 @@ describe("remote durable-state migration", () => {
         }),
       ).resolves.toEqual({ kind: "adopted" })
 
-      const adopted = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
+      const adopted = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       expect(adopted.current().stations[0]!.title).toBe(
         "persistent mutation after retirement interruption",
       )
@@ -1113,7 +1113,7 @@ describe("remote durable-state migration", () => {
 
       const migrated = await gatewayDocumentAt(target).load()
       expect(migrated).toEqual(gatewayFixture)
-      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
+      const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       try {
         const archived = writer.current().archived[0]!.session
         expect(archived.run?.kind).toBe("conversation")
@@ -1191,7 +1191,7 @@ describe("remote durable-state migration", () => {
       ).toBe(false)
       expect(await directorySnapshot(world.legacy)).toEqual(sourceBefore)
 
-      const publishedWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
+      const publishedWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       await publishedWriter.write((standing) => ({
         ...standing,
         stations: standing.stations.map((station) => ({
@@ -1236,7 +1236,7 @@ describe("remote durable-state migration", () => {
       expect(await readFile(world.service.service.migrationReceipt.path, "utf8")).toBe(
         world.service.service.migrationReceipt.text,
       )
-      const adoptedWriter = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
+      const adoptedWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       expect(adoptedWriter.current().stations[0]!.title).toBe(
         "written after publication",
       )
@@ -1275,7 +1275,7 @@ describe("remote durable-state migration", () => {
         }),
       ).resolves.toEqual({ kind: "published" })
 
-      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
+      const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       try {
         expect(writer.current()).toEqual({
           revision: 0,

@@ -78,7 +78,7 @@ describe("packaged remote-state migration mode", () => {
       ])
 
       expect(result.exitCode).toBe(0)
-      const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+      const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
         stateDirectory: world.service.daemon.stateDirectory,
       })
       try {

@@ -12,7 +12,7 @@ const snapshot = (start: number, end: number, revision: number, mode: Conversati
 const harness = (read: TendChatPort["transcript"], schedule: (run: () => void) => void = run => run()) => {
   let emit!: (line: TendChatStreamLine) => void; let failure!: (message: string) => void; let close!: () => void; let subscribes = 0
   const port = { transcript: read, subscribe: (_id, handlers) => { emit = handlers.onLine; failure = handlers.onProtocolFailure!; close = handlers.onClosed; subscribes++; return () => {} }, draft: async () => {}, prompt: async () => {}, fork: async () => { throw new Error("Fork is unavailable in this fixture.") }, abort: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }) } satisfies TendChatPort
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1, timers: clock.timers, mintId: () => "invocation" })
   return { controller, clock, progress: (revision: number, event: ConversationProgressEvent) => emit({ kind: "progress", revision, event }), emit: (state: unknown) => emit({ kind: "snapshot", state }), failure: (message: string) => failure(message), close: () => close(), subscribes: () => subscribes }
 }
@@ -214,7 +214,7 @@ test("retiring a conversation cancels an in-flight real page-client body", async
   let signal: AbortSignal | undefined; let cancelled = false
   let accepted!: () => void; const bodyStarted = new Promise<void>(resolve => { accepted = resolve })
   const { manualTimers } = await import("../shell/manual-timers.test-support")
-  const clock = manualTimers()
+  const clock = manualTimers({ startsAt: 0 })
   const client = createPageTendClient({ timers: clock.timers, now: clock.now, leaseId: () => "lease", fetch: async (_url, init) => {
     signal = init?.signal ?? undefined
     return new Response(new ReadableStream({ pull() { accepted() }, cancel() { cancelled = true } }), { headers: { "content-type": "application/x-tend-objects" } })

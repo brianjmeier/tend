@@ -28,7 +28,7 @@ const world = (items: ConversationItem[]) => {
     abort: async () => {}, respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
-  const controller = createChatController(port, "s", { schedule: run => run(), timers: testClock().timers, mintId: () => "invocation" })
+  const controller = createChatController(port, "s", { schedule: run => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })
   return { controller, close: () => { controller.stop(); pager.close() } }
 }
 
@@ -84,7 +84,7 @@ const live = () => {
     abort: async () => {}, respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
-  const controller = createChatController(port, "s", { schedule: run => run(), timers: testClock().timers, mintId: () => "invocation" })
+  const controller = createChatController(port, "s", { schedule: run => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })
   const publish = (items: ConversationItem[], revision: number, status: string) => {
     state.items = items.map(item => ({ item }))
     state.revision = revision

@@ -3,7 +3,7 @@ import { createStationIo } from "../lib/station-io";
 import { createWorkspaceStorage } from "../lib/workspace-storage";
 
 export const stationIoFixture = (options: { spawn?: typeof Bun.spawn; signal?: typeof process.kill } = {}) => {
-	const clock = testClock({ now: Date.parse("2026-10-02T12:00:00.000Z") });
+	const clock = testClock({ startsAt: Date.parse("2026-10-02T12:00:00.000Z") });
 	let nextId = 0;
 	const newId = () => `00000000-0000-4000-8000-${String(++nextId).padStart(12, "0")}`;
 	const io = createStationIo({

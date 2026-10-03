@@ -60,7 +60,7 @@ const world = (options?: {
   const drafts: string[] = []
   const promptInputs: Parameters<TendChatPort["prompt"]>[1][] = []
   const scheduled: (() => void)[] = []
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   let invocations = 0
   const port: TendChatPort = {
     subscribe: (_sessionId, handlers) => {

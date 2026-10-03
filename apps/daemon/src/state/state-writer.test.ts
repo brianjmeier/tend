@@ -74,7 +74,7 @@ const withStations = (
 describe("openStateWriter", () => {
   test("an empty directory opens to the empty document", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     expect(writer.current()).toEqual(emptyStateDocument())
     await writer.close()
   })
@@ -83,7 +83,7 @@ describe("openStateWriter", () => {
     const directory = await temporaryStateDirectory()
     await chmod(directory, 0o755)
 
-    await expect(openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
+    await expect(openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
       "The Tend state directory is not private.",
     )
 
@@ -98,7 +98,7 @@ describe("openStateWriter", () => {
     await mkdir(target, { mode: 0o700 })
     await symlink(target, linked)
 
-    await expect(openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: linked })).rejects.toThrow(
+    await expect(openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: linked })).rejects.toThrow(
       "The Tend state directory is not private.",
     )
 
@@ -165,7 +165,7 @@ describe("openStateWriter", () => {
     await writeFile(stateDocumentGenerationPath(directory, 1), encodeStateDocumentFile(emptyStateDocument(), "0.0.1-alpha.1"))
     const log = recordingLog()
     await expect(
-      openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log, buildId: "0.0.5" }),
+      openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log, buildId: "0.0.5" }),
     ).rejects.toThrow(
       `schema version ${STATE_DOCUMENT_SCHEMA_VERSION + 1}, written by build 0.0.9; this build (0.0.5) understands schema version ${STATE_DOCUMENT_SCHEMA_VERSION} at most`,
     )
@@ -195,7 +195,7 @@ describe("openStateWriter", () => {
     await mkdir(path)
     await writeFile(stateDocumentGenerationPath(directory, 1), encodeStateDocumentFile(emptyStateDocument(), "0.0.1-alpha.1"))
     const log = recordingLog()
-    await expect(openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })).rejects.toThrow(
+    await expect(openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })).rejects.toThrow(
       new RegExp(`The state document at ${path} could not be read`),
     )
     expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`])
@@ -208,7 +208,7 @@ describe("openStateWriter", () => {
     await writeFile(path, encodeStateDocumentFile(emptyStateDocument(), "0.0.1-alpha.1"))
     await chmod(path, 0o000)
     if (process.getuid?.() === 0) return
-    await expect(openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })).rejects.toThrow(
+    await expect(openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })).rejects.toThrow(
       /could not be read/,
     )
     expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
@@ -235,7 +235,7 @@ const readGeneration = async (directory: string, generation: number) =>
 describe("the kept generations", () => {
   test("every commit records this build and keeps the last three accepted documents beside the current one", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
     try {
       for (let step = 1; step <= 5; step += 1) {
         await writer.write((document) => withStations(document, [bareStation(`c${step}`)]))
@@ -268,7 +268,7 @@ describe("the kept generations", () => {
   test("keeping a generation never takes the current name away: `.1` is a copy under a fresh inode, and the document's own name is only ever replaced", async () => {
     const directory = await temporaryStateDirectory()
     const current = stateDocumentGenerationPath(directory, 0)
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
     try {
       await writer.write((document) => withStations(document, [bareStation("first")]))
       let absences = 0
@@ -305,7 +305,7 @@ describe("the kept generations", () => {
 
   test("the standing document is kept only once its replacement is durable: a commit that cannot write shifts nothing", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     try {
       await writer.write((document) => withStations(document, [bareStation("c1")]))
       await writer.write((document) => withStations(document, [bareStation("c2")]))
@@ -321,7 +321,7 @@ describe("the kept generations", () => {
   test("a commit whose destination is held by something that is not a file fails as it always did and moves nothing aside", async () => {
     const directory = await temporaryStateDirectory()
     const log = recordingLog()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
     try {
       await writer.write((document) => withStations(document, [bareStation("c1")]))
       await writer.write((document) => withStations(document, [bareStation("c2")]))
@@ -342,7 +342,7 @@ describe("the kept generations", () => {
 
   test("a commit after the current name went missing keeps the generations it found instead of shifting a hole into them", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     try {
       for (let step = 1; step <= 3; step += 1) {
         await writer.write((document) => withStations(document, [bareStation(`c${step}`)]))
@@ -360,7 +360,7 @@ describe("the kept generations", () => {
 
   test("a bad current document boots from the newest decodable generation, sets the bad ones aside and says which", async () => {
     const directory = await temporaryStateDirectory()
-    const first = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const first = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     for (let step = 1; step <= 3; step += 1) {
       await first.write((document) => withStations(document, [bareStation(`c${step}`)]))
     }
@@ -393,7 +393,7 @@ describe("the kept generations", () => {
     const directory = await temporaryStateDirectory()
     await writeFile(stateDocumentGenerationPath(directory, 2), encodeStateDocumentFile({ ...withStations(emptyStateDocument(), [bareStation("older")]), revision: 4 }, "0.0.1-alpha.1"))
     const log = recordingLog()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
     try {
       expect(writer.current().stations[0]?.id).toBe("older")
       expect(log.lines).toEqual([{ level: "warn", message: `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 4); set aside: nothing.` }])
@@ -490,7 +490,7 @@ describe("a document the writerBuild build wrote (#101)", () => {
     await writeFile(path, legacy)
     const log = recordingLog()
     await expect(
-      openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log, buildId: "0.0.1-alpha.15" }),
+      openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log, buildId: "0.0.1-alpha.15" }),
     ).rejects.toThrow("last written by build 0.0.1-alpha.16; this build (0.0.1-alpha.15) is older")
     expect(await readFile(path, "utf8")).toBe(legacy)
     expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
@@ -505,7 +505,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
   test("a committed file records the build that wrote it, beside the schema version", async () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({
-      now: testClock({ now: 1_000_000_000_000 }).now,
+      now: testClock({ startsAt: 1_000_000_000_000 }).now,
       scope: runtime.scope("writer"),
       stateDirectory: directory,
       buildId: "0.0.1-alpha.16",
@@ -526,7 +526,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
   test("a newer build takes over a document an older one wrote", async () => {
     const directory = await temporaryStateDirectory()
     const older = await openStateWriter({
-      now: testClock({ now: 1_000_000_000_000 }).now,
+      now: testClock({ startsAt: 1_000_000_000_000 }).now,
       scope: runtime.scope("writer"),
       stateDirectory: directory,
       buildId: "0.0.1-alpha.15",
@@ -535,7 +535,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
     await older.close()
 
     const newer = await openStateWriter({
-      now: testClock({ now: 1_000_000_000_000 }).now,
+      now: testClock({ startsAt: 1_000_000_000_000 }).now,
       scope: runtime.scope("writer"),
       stateDirectory: directory,
       buildId: "0.0.1-alpha.16",
@@ -551,7 +551,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
     const directory = await temporaryStateDirectory()
     const path = join(directory, STATE_DOCUMENT_FILENAME)
     const newer = await openStateWriter({
-      now: testClock({ now: 1_000_000_000_000 }).now,
+      now: testClock({ startsAt: 1_000_000_000_000 }).now,
       scope: runtime.scope("writer"),
       stateDirectory: directory,
       buildId: "0.0.1-alpha.16",
@@ -563,7 +563,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
     const log = recordingLog()
     await expect(
       openStateWriter({
-        now: testClock({ now: 1_000_000_000_000 }).now,
+        now: testClock({ startsAt: 1_000_000_000_000 }).now,
         scope: runtime.scope("writer"),
         stateDirectory: directory,
         buildId: "0.0.1-alpha.15",
@@ -590,7 +590,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
       JSON.stringify({ ...emptyStateDocument(), revision: 3 }),
     )
     const writer = await openStateWriter({
-      now: testClock({ now: 1_000_000_000_000 }).now,
+      now: testClock({ startsAt: 1_000_000_000_000 }).now,
       scope: runtime.scope("writer"),
       stateDirectory: directory,
       buildId: "0.0.1-alpha.2",
@@ -604,7 +604,7 @@ describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
 describe("write", () => {
   test("a write applies, bumps the revision by one, and answers the applied document", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const applied = await writer.write((document) =>
       withStations(document, [bareStation("c")]),
     )
@@ -616,7 +616,7 @@ describe("write", () => {
 
   test("station recency advances only for user-visible station changes", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) =>
       withStations(document, [
         { ...bareStation("a"), sessions: [bareSession()] },
@@ -676,7 +676,7 @@ describe("write", () => {
 
   test("a station's request counts are part of what the board observes, so they move its recency", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withStations(document, [bareStation("a"), bareStation("b")]))
     const pending = {
       id: "r-1",
@@ -702,7 +702,7 @@ describe("write", () => {
 
   test("JSON-equivalent opaque draws keep their recency across restore", async () => {
     const directory = await temporaryStateDirectory()
-    const first = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const first = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) =>
       withStations(document, [
         {
@@ -713,7 +713,7 @@ describe("write", () => {
     )
     await first.close()
 
-    const restored = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const restored = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const nullPrototypeDetail = Object.assign(Object.create(null), {
       two: 2,
       one: 1,
@@ -736,7 +736,7 @@ describe("write", () => {
 
   test("a resolved write is on disk — accept means committed", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withStations(document, [bareStation("c")]))
     const onDisk = JSON.parse(
       await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8"),
@@ -751,7 +751,7 @@ describe("write", () => {
     const outside = join(directory, "unrelated")
     await writeFile(outside, "keep me")
     await symlink(outside, join(directory, `${STATE_DOCUMENT_FILENAME}.tmp`))
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withStations(document, [bareStation("c")]))
     expect(await readFile(outside, "utf8")).toBe("keep me")
     expect((await lstat(join(directory, STATE_DOCUMENT_FILENAME))).mode & 0o777).toBe(0o600)
@@ -760,7 +760,7 @@ describe("write", () => {
 
   test("the revision is the writer's to bump — an update cannot fake one", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const applied = await writer.write((document) => ({
       ...document,
       revision: 999,
@@ -771,7 +771,7 @@ describe("write", () => {
 
   test("an update can derive the revision that its serialized write will accept", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     let serializedRevision = -1
     let derivedRevision = -1
 
@@ -790,7 +790,7 @@ describe("write", () => {
 
   test("concurrent writes apply one at a time, in call order", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const writes = Array.from({ length: 10 }, (_, index) =>
       writer.write((document) =>
         withStations(document, [
@@ -820,7 +820,7 @@ describe("write", () => {
 
   test("a conditional no-op is serialized without persistence or revision churn", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withStations(document, [bareStation("c")]))
     const standing = writer.current()
 
@@ -833,7 +833,7 @@ describe("write", () => {
 
   test("the current document is immutable — mutation throws", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withStations(document, [bareStation("c")]))
     const document = writer.current()
     expect(() => {
@@ -847,7 +847,7 @@ describe("write", () => {
 
   test("a throwing update rejects that write and applies nothing", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await expect(
       writer.write(() => {
         throw new Error("The update could not decide.")
@@ -862,7 +862,7 @@ describe("write", () => {
 
   test("a write after close is refused speakably", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.close()
     await expect(
       writer.write((document) => document),
@@ -871,7 +871,7 @@ describe("write", () => {
 
   test("persistence leaves no temporary files behind", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withStations(document, [bareStation("c")]))
     await writer.close()
     expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
@@ -880,7 +880,7 @@ describe("write", () => {
   test("a publication handoff defect cannot reject or hide an accepted write", async () => {
     const directory = await temporaryStateDirectory()
     const failures: unknown[] = []
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
       stateDirectory: directory,
       onPublicationFailure: (error) => failures.push(error),
     })
@@ -906,7 +906,7 @@ describe("write", () => {
 describe("subscribe", () => {
   test("a subscriber sees every committed document, in order", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const seen: number[] = []
     const unsubscribe = writer.subscribe((document) => {
       seen.push(document.revision)
@@ -924,7 +924,7 @@ describe("subscribe", () => {
 describe("subscribe isolation", () => {
   test("a throwing listener neither rejects the committed write nor starves the rest", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const seen: number[] = []
     writer.subscribe(() => {
       throw new Error("a broken subscriber")
@@ -944,7 +944,7 @@ describe("subscribe isolation", () => {
 describe("restore", () => {
   test("a replacement writer restores the document — the board survives retirement, draws included", async () => {
     const directory = await temporaryStateDirectory()
-    const first = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const first = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) =>
       withStations(document, [
         { ...bareStation("c"), draw: { survives: true } },
@@ -952,7 +952,7 @@ describe("restore", () => {
     )
     await first.close()
 
-    const second = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const second = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     expect(second.current().revision).toBe(1)
     expect(second.current().stations[0].draw).toEqual({ survives: true })
 
@@ -965,7 +965,7 @@ describe("restore", () => {
 test("an undefined publication failure is reported after all subscribers see the accepted revision", async () => {
   const failures: unknown[] = []
   const seen: number[] = []
-  const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: await temporaryStateDirectory(), onPublicationFailure: error => { failures.push(error) } })
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: await temporaryStateDirectory(), onPublicationFailure: error => { failures.push(error) } })
   writer.subscribe(document => { seen.push(document.revision) })
   const accepted = writer.write(document => document, () => { throw undefined })
   await writer.close()

@@ -8,7 +8,7 @@ export * from "@testing-library/react"
 let nextRoot = 0
 
 export const render = (element: ReactNode, options?: RenderOptions) => {
-  const clock = testClock({ now: 0 })
+  const clock = testClock({ startsAt: 0 })
   const rootId = ++nextRoot
   let nextId = 0
   const mint = () => `template-root-${rootId}-id-${++nextId}`

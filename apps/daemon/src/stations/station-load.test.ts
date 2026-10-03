@@ -124,9 +124,9 @@ const world = async () => {
   const input: StationLoadInput = { requestId: "request", source: { machine: "local", directory: source }, destinationName: "destination", operation: { kind: "create" } }
   const open = async (extra: Partial<Parameters<typeof createTestStationLoads>[0]> = {}, host?: (hosting: StationHost) => StationHost, agents = false) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
-    const writer = await openStateWriter({ now: testClock({ now: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     let loads!: ReturnType<typeof createTestStationLoads>
-    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock() })
+    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
     const hostingOptions = { changes,
       loadStation: (stationId: string, input: StationLoadInput, lease: never, actor?: never) => loads.load({ kind: "station", stationId, ...(actor === undefined ? {} : { actor }) }, input, lease) }
     const agentWorld = agents
@@ -655,11 +655,11 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   const { id: agentSession } = await owner.sessions!.verbsFor("author").spawn({ displayName: "Worker", launch: { executable: "sh" } })
   const receipt = await owner.hosting.invokeAction("author", "version", {}, { sessionId: agentSession, stationId: "author" })
   const socketPath = join(setup.root, "rpc.sock")
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, loadStation: input => owner.loads.load(user, input),
     drawStation: (id, draw) => owner.hosting.drawStation(id, draw), actionTools: audience => owner.hosting.actionTools(audience),
     releaseMachinePin: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
     resolveAgent: token => token === "a".repeat(32) ? { sessionId: "agent-session", stationId: "author" } : undefined })
   owner.runtime.own(() => server.stop())
   const call = (token?: string) => fetch("http://tend.local/v1/rpc/stations.load", { unix: socketPath, method: "POST",
@@ -700,12 +700,12 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
     } }
   }
   const socketPath = join(setup.root, "retry.sock")
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock(), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
+  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, loadStation: input => owner.loads.load(user, input),
     drawStation: async () => {}, actionTools: () => [], releaseMachinePin: async () => {},
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
   const token = "a".repeat(32)
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock(), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
+  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
     resolveAgent: supplied => supplied === token ? { sessionId: "agent-session", stationId: "loaded" } : undefined })
   owner.runtime.own(() => server.stop())
   const call = (authorization?: string) => fetch("http://tend.local/v1/rpc/stations.load", { unix: socketPath, method: "POST",

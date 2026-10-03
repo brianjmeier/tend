@@ -23,7 +23,7 @@ test("ids refuse to mint without their root provider", () => {
 })
 
 test("a renderer root retains its ids and advances its ages and timers on the supplied clock", async () => {
-  const clock = testClock({ now: 0 })
+  const clock = testClock({ startsAt: 0 })
   let nextId = 0
   function Surface({ label }: { label: string }) {
     const mint = useMintId()

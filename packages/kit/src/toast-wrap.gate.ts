@@ -82,7 +82,7 @@ const measure = async (width: number, sentence: string, appearance: "light" | "d
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 })
   try {
     const phone = width < 600 ? " data-phone" : ""
-    const clock = testClock({ now: 0 })
+    const clock = testClock({ startsAt: 0 })
     const markup = renderToStaticMarkup(createElement(
       TimersContext.Provider,
       { value: { ...clock.timers, now: clock.now } },

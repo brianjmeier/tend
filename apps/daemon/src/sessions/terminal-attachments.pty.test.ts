@@ -102,7 +102,7 @@ test("the shipped runtime carries real PTY input, output and resize; older Bun r
     return
   }
   const runtime = createDaemonRuntime()
-  const host = createTerminalAttachments({ scope: runtime.scope("services"), timers: testClock().timers, command: async () => ({ argv: ["/bin/sh", "-c",
+  const host = createTerminalAttachments({ scope: runtime.scope("services"), timers: testClock({ startsAt: 0 }).timers, command: async () => ({ argv: ["/bin/sh", "-c",
     "stty size; printf 'READY\\n'; read value; stty size; printf 'VALUE:%s\\n' \"$value\"; read finish",
   ] }) })
   const caller = new AbortController()
@@ -144,7 +144,7 @@ test("a real child ignoring TERM is killed after five seconds and reaped before 
   const marker = join(directory, "term-observed")
   const ready = Promise.withResolvers<number>()
   let output = ""
-  const clock = testClock()
+  const clock = testClock({ startsAt: 0 })
   const process = createAttachmentPty({ sleep: clock.wait })({
     command: { argv: [globalThis.process.execPath, "-e", `
       import { writeFileSync } from "node:fs";

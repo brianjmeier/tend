@@ -172,7 +172,7 @@ export const createBoardPresence = (options: {
   hostname?: string
 }): BoardPresence => {
   const { writer } = options
-  const timers = options.clock.timers
+  const timers = options.clock
   const now = options.clock.now
   const hostname = options.hostname ?? machineHostname()
   const ttlMs = options.ttlMs ?? BOARD_PRESENCE_TTL_MS

@@ -25,7 +25,7 @@ const rows: ModelChoice[] = [
 function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {}) {
   const calls: unknown[] = []
   const props: Parameters<typeof CombinedModelPicker>[0] = {
-    sessionId: "s1", face: { program: "pi", label: "Pi" }, active: true, busy: false, blocked: false, disabled: false, retryTimers: testClock({ now: 0 }).timers,
+    sessionId: "s1", face: { program: "pi", label: "Pi" }, active: true, busy: false, blocked: false, disabled: false, retryTimers: testClock({ startsAt: 0 }).timers,
     open: true, onOpenChange: () => {}, modelName: null, currentModel: null,
     rows, defaultKey: null, onModel: choice => { calls.push(["model", choice.value]) },
     onDefault: choice => { calls.push(["default", choice?.value ?? null]) }, loadPrograms: async () => programs,
@@ -37,7 +37,7 @@ function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {
 }
 
 const retryClock = () => {
-  const clock = testClock({ now: 0 })
+  const clock = testClock({ startsAt: 0 })
   return { timers: clock.timers, clock, fire: (ms: number) => act(async () => clock.advance(ms)) }
 }
 
@@ -366,7 +366,7 @@ test("browsing back during a target switch cannot submit a current model or stat
 test("the mounted dialog owns focus, traps Tab, and restores the opener", async () => {
   const Controlled = () => {
     const [open, setOpen] = useState(false)
-    const [clock] = useState(() => testClock({ now: 0 }))
+    const [clock] = useState(() => testClock({ startsAt: 0 }))
     return <CombinedModelPicker sessionId="focus" blocked={false} disabled={false} retryTimers={clock.timers} face={{ program: "pi", label: "Pi" }} active busy={false} open={open} onOpenChange={setOpen} modelName={null} currentModel={null} rows={rows} defaultKey={null} onModel={() => {}} onDefault={() => {}} loadPrograms={async () => programs} loadCatalog={async () => ({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })} onProgramModel={async () => true} />
   }
   const view = render(<Controlled />)
