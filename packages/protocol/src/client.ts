@@ -610,7 +610,11 @@ export interface TendClientPort {
   readonly machineFiles: TendMachineFilesPort
   readonly chat: TendChatPort
   readonly fetchViewBundle: (href: string) => Promise<string>
-  readonly isolatedViews?: { readonly frameUrl: string; readonly fetchBundle: (href: string) => Promise<string> }
+  readonly isolatedViews?: {
+    readonly frameUrl: string
+    readonly fetchBundle: (href: string) => Promise<string>
+    readonly postFrame: (frame: HTMLIFrameElement, port: MessagePort) => void
+  }
   readonly dispatchAction: (
     stationId: string,
     action: string,

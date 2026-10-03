@@ -31,7 +31,7 @@ function MobileRoot() {
     import.meta.env.DEV &&
     new URLSearchParams(window.location.search).has("unpaired")
   ) {
-    return <TendApp client={createPageTendClient({ fetch: (input, init) => fetch(input, init), timers: realTimers, now: Date.now, leaseId: randomLeaseId })} />
+    return <TendApp client={createPageTendClient({ isolatedViews: null, fetch: (input, init) => fetch(input, init), timers: realTimers, now: Date.now, leaseId: randomLeaseId })} />
   }
   return <PairedRoot credential={deviceCredential} {...pagePorts(window)} />
 }

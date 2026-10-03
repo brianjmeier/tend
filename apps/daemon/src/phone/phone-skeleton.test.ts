@@ -214,7 +214,7 @@ const openPairedPhone = async (world: World, clock: ManualTimers) => {
   expect(paired.status).toBe(200)
   const answer = (await paired.json()) as { deviceId: string; token?: string }
   const device = await enrolment.remember(answer.deviceId, answer.token)
-  const client = createPageTendClient({
+  const client = createPageTendClient({ isolatedViews: null,
     fetch: network.fetch,
     session: createSessionPort({ fetch: network.fetch, credential, device }),
     timers: clock.timers,

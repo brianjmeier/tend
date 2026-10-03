@@ -1,3 +1,4 @@
+import type { TendClientPort } from "../../../protocol/src/client"
 
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024
 const MAX_PROPS_BYTES = 1024 * 1024
@@ -27,10 +28,17 @@ export const decodeViewAction = (value: unknown): ViewAction | null => {
 export const viewPayloadFits = (source: string, props: unknown): boolean =>
   encoder.encode(source).byteLength <= MAX_SOURCE_BYTES && bytes(props) <= MAX_PROPS_BYTES
 
+type IsolatedFramePost = NonNullable<TendClientPort["isolatedViews"]>["postFrame"]
+
+export const postIsolatedViewPort: IsolatedFramePost = (frame, port) => {
+  frame.contentWindow?.postMessage({ kind: "tend-isolated-view-port" }, "*", [port])
+}
+
 export const openIsolatedViewChannel = (
   frame: HTMLIFrameElement,
   stationId: string,
   dispatch: (stationId: string, action: string, input: object) => Promise<object>,
+  postFrame: IsolatedFramePost,
   onStatus?: (status: { readonly kind: "rendered" } | { readonly kind: "error"; readonly message: string }) => void,
 ): { readonly port: MessagePort; readonly close: () => void } => {
   if (frame.sandbox.value !== "allow-scripts") throw new Error("The authored view frame must have an opaque origin.")
@@ -56,6 +64,12 @@ export const openIsolatedViewChannel = (
       (error: unknown) => channel.port1.postMessage({ kind: "action-error", id: action.id, message: error instanceof Error ? error.message.slice(0, 1000) : "The action failed." }),
     ).finally(() => { pending.delete(action.id) })
   }
-  frame.contentWindow?.postMessage({ kind: "tend-isolated-view-port" }, "*", [channel.port2])
+  try {
+    postFrame(frame, channel.port2)
+  } catch (error) {
+    channel.port1.close()
+    channel.port2.close()
+    throw error
+  }
   return { port: channel.port1, close: () => { channel.port1.close(); channel.port2.close() } }
 }

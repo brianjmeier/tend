@@ -7,6 +7,7 @@ const START = 137_000
 const parentSource = `
 import { useNow } from "${new URL("../shell/clock.ts", import.meta.url).pathname}"
 import { RegionView } from "${new URL("./RegionView.tsx", import.meta.url).pathname}"
+import { postIsolatedViewPort } from "${new URL("./isolated-view-bridge.ts", import.meta.url).pathname}"
 import { TendViewProvider } from "${new URL("../../../kit/src/view.tsx", import.meta.url).pathname}"
 import { createRendererRoot } from "${new URL("../platform/renderer-io.tsx", import.meta.url).pathname}"
 import { makeMinuteClock, MINUTE_MS } from "${new URL("../shell/clock.ts", import.meta.url).pathname}"
@@ -35,7 +36,7 @@ const client = {
   fetchViewBundle: async () => { throw new Error("Authored code must not run in the parent.") },
   dispatchAction: async () => ({}),
   stationPrograms: async () => { throw new Error("No program request in this fixture.") },
-  isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => source },
+  isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => source, postFrame: postIsolatedViewPort },
 }
 function Parent() {
   const now = useNow()

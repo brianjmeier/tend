@@ -21,7 +21,7 @@ installDetachedWindowPort(createBrowserDetachedWindowPort(browserWindowDependenc
 const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("Tend live root is missing")
 
-const client = createPageTendClient({
+const client = createPageTendClient({ isolatedViews: null,
   fetch: (input, init) => fetch(input, init),
   timers: realTimers,
   now: Date.now,

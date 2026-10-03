@@ -31,7 +31,7 @@ import type { Timers } from "../../../protocol/src/timers"
 const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 export interface PageTendClientOptions {
-  readonly isolateMachineViews?: boolean
+  readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle"> | null
   readonly session?: SessionPort
   readonly fetch: FetchLike
   readonly timers: Timers
@@ -575,10 +575,10 @@ export const createPageTendClient = (
     machineFiles: ports.machineFiles,
     attachment,
     chat: chatPort,
-    fetchViewBundle: (href) => options.isolateMachineViews
+    fetchViewBundle: (href) => options.isolatedViews !== null
       ? Promise.reject(new Error("Machine views run only in an isolated frame."))
       : fetchViewBundleRaw(href),
-    ...(options.isolateMachineViews ? { isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: (href: string) => fetchViewBundleRaw(href) } } : {}),
+    ...(options.isolatedViews === null ? {} : { isolatedViews: { ...options.isolatedViews, fetchBundle: (href: string) => fetchViewBundleRaw(href) } }),
     dispatchAction: ports.dispatchAction,
     stationPrograms: ports.stationPrograms,
     gateway: ports.gateway,

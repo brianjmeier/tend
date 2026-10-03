@@ -50,7 +50,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
     const timer = setTimeout(finish, ms)
     signal.addEventListener("abort", finish, { once: true })
   })
-  const client = createPageTendClient({ timers: realTimers, now: Date.now, leaseId: randomLeaseId, fetch: async (path, init) => {
+  const client = createPageTendClient({ isolatedViews: null, timers: realTimers, now: Date.now, leaseId: randomLeaseId, fetch: async (path, init) => {
     if (closed) throw new Error("Test connection closed")
     const abort = new AbortController()
     const response = await server.arm.wire(new Request(`http://tend.local${path}`, init), path, { deviceId: "synthetic-phone", name: "Synthetic phone" })

@@ -142,7 +142,7 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 test("the chat client names a target program on the existing agentInfo read", async () => {
   const transport = fakeFetch(answerEverything)
-  const client = createPageTendClient({ ...timed(), fetch: transport.fetch })
+  const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch: transport.fetch })
   await client.chat.agentInfo?.("sess-one", "opencode")
   const read = transport.calls.find(call => call.path === "/v1/rpc/sessions.agentInfo")
   expect(read?.body === undefined ? undefined : JSON.parse(read.body)).toEqual({ id: "sess-one", program: "opencode" })
@@ -156,7 +156,7 @@ test("a phone terminal streams daemon output and sends input, size and detach un
         cancel() { cancelled = true },
       }))
     : Response.json({}))
-  const client = createPageTendClient({ ...timed(), fetch: transport.fetch })
+  const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch: transport.fetch })
   const events: unknown[] = []
   await client.attachment.attach({ attachmentId: "remote-session", rows: 24, cols: 80, onEvent: event => events.push(event) })
   await settle()
@@ -192,7 +192,7 @@ test("terminal sizes reach the daemon in order during keyboard and orientation c
     }
     return new Response(null, { status: 204 })
   })
-  const client = createPageTendClient({ ...timed(), fetch: transport.fetch })
+  const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch: transport.fetch })
   await client.attachment.attach({ attachmentId: "phone-shell", rows: 24, cols: 80, onEvent() {} })
   const first = client.attachment.resize("phone-shell", 12, 80)
   const next = client.attachment.resize("phone-shell", 20, 100)
@@ -215,7 +215,7 @@ const rungs = (clock: { pending: () => number[] }): number[] =>
 describe("the session", () => {
   test("machine view source is data for the isolated frame and never the parent loader", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
-    const client = createPageTendClient({ ...timed(), fetch, isolateMachineViews: true })
+    const client = createPageTendClient({ ...timed(), fetch, isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
     await expect(client.fetchViewBundle("/v1/views/workers/abc")).rejects.toThrow("isolated frame")
     expect(calls).toEqual([])
     expect(await client.isolatedViews?.fetchBundle("/v1/views/workers/abc")).toBe("export {}")
@@ -225,7 +225,7 @@ describe("the session", () => {
   test("is proven before the first request and its cookie rides every route", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
     const session = sessionPort()
-    const client = createPageTendClient({ ...timed(), session, fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), session, fetch })
 
     await client.start()
     await client.sessions.archive("s-1")
@@ -251,7 +251,7 @@ describe("the session", () => {
 
   test("the live harness's client proves nothing", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
-    const client = createPageTendClient({ ...timed(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch })
     await client.start()
     await client.sessions.archive("s-1")
     expect(calls.map((call) => call.path)).toEqual(["/v1/board/stream", "/v1/rpc/sessions.archive"])
@@ -268,7 +268,7 @@ describe("the session", () => {
       return answerEverything(call)
     })
     const session = sessionPort()
-    const client = createPageTendClient({ ...timed(), session, fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), session, fetch })
     await client.start()
     await client.sessions.archive("s-1")
     expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(2)
@@ -286,7 +286,7 @@ describe("the session", () => {
       return answerEverything(call)
     })
     const session = sessionPort()
-    const client = createPageTendClient({ ...timed(), session, fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), session, fetch })
 
     await expect(client.fetchViewBundle("/v1/views/prs/abc")).resolves.toBe(
       "export const ready = true",
@@ -300,7 +300,7 @@ describe("the session", () => {
       call.path === "/v1/board/stream" ? sessionExpired() : answerEverything(call),
     )
     const session = { open: async () => ({ kind: "unpaired" as const }) }
-    const client = createPageTendClient({ ...timed(), session, fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), session, fetch })
     await client.start()
     await settle()
     const state = client.getState()
@@ -310,7 +310,7 @@ describe("the session", () => {
 
   test("the rpc's own headers still ride beside it", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
-    const client = createPageTendClient({ ...timed(), session: sessionPort(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), session: sessionPort(), fetch })
     await client.sessions.send("s-1", "hello", "queue")
     expect(calls[0]?.headers["content-type"]).toBe("application/json")
     expect(calls[0]?.body).toBe(JSON.stringify({ id: "s-1", body: "hello", delivery: "queue" }))
@@ -320,7 +320,7 @@ describe("the session", () => {
 describe("a 401 from the network arm", () => {
   test("on the board stream becomes the device-unpaired state, no retry implied", async () => {
     const { fetch } = fakeFetch(unpaired)
-    const client = createPageTendClient({ ...timed(), session: sessionPort(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), session: sessionPort(), fetch })
     await client.start()
     await settle()
     const state = client.getState()
@@ -339,7 +339,7 @@ describe("a 401 from the network arm", () => {
       return streams === 1 ? new Response(ndjsonEnded(boardLines())) : unpaired()
     })
     const clock = manualTimers({ startsAt: 0, settle })
-    const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
+    const client = createPageTendClient({ isolatedViews: null, session: sessionPort(), fetch, ...timed(clock) })
     await client.start()
     await settle()
     expect(client.getState().status).toBe("ready")
@@ -361,7 +361,7 @@ describe("a 401 from the network arm", () => {
         : answerEverything(call),
     )
     const clock = manualTimers({ startsAt: 0, settle })
-    const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
+    const client = createPageTendClient({ isolatedViews: null, session: sessionPort(), fetch, ...timed(clock) })
     const reported: string[] = []
     client.subscribe(() => {
       const state = client.getState()
@@ -412,7 +412,7 @@ describe("a 401 from the network arm", () => {
       call.path === "/v1/board/stream" ? sessionExpired() : answerEverything(call),
     )
     const clock = manualTimers({ startsAt: 0, settle })
-    const client = createPageTendClient({
+    const client = createPageTendClient({ isolatedViews: null,
       session: { open: async () => ({ kind: "unreachable" as const }) },
       fetch,
       ...timed(clock),
@@ -440,7 +440,7 @@ describe("a 401 from the network arm", () => {
       return new Response(ndjson(boardLines()))
     })
     const clock = manualTimers({ startsAt: 0, settle })
-    const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
+    const client = createPageTendClient({ isolatedViews: null, session: sessionPort(), fetch, ...timed(clock) })
     const reported: string[] = []
     client.subscribe(() => {
       const state = client.getState()
@@ -457,7 +457,7 @@ describe("a 401 from the network arm", () => {
 
   test("on an rpc rejects as DeviceUnpairedError", async () => {
     const { fetch } = fakeFetch(unpaired)
-    const client = createPageTendClient({ ...timed(), session: sessionPort(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), session: sessionPort(), fetch })
     await expect(client.sessions.archive("s-1")).rejects.toBeInstanceOf(
       DeviceUnpairedError,
     )
@@ -468,7 +468,7 @@ describe("a 401 from the network arm", () => {
       () => new Response("nope", { status: 401 }),
     )
     const clock = manualTimers({ startsAt: 0, settle })
-    const client = createPageTendClient({ session: sessionPort(), fetch, ...timed(clock) })
+    const client = createPageTendClient({ isolatedViews: null, session: sessionPort(), fetch, ...timed(clock) })
     await client.start()
     await settle()
     for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) await clock.next()
@@ -490,7 +490,7 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
     const { fetch, calls } = fakeFetch(answerEverything)
     const clock = manualTimers({ startsAt: 0, settle })
     const session = outdatedPort()
-    const client = createPageTendClient({ session, fetch, ...timed(clock) })
+    const client = createPageTendClient({ isolatedViews: null, session, fetch, ...timed(clock) })
     await client.start()
     await settle()
     expect(client.getState()).toMatchObject({
@@ -514,7 +514,7 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
     })
     const clock = manualTimers({ startsAt: 0, settle })
     let proofs = 0
-    const client = createPageTendClient({
+    const client = createPageTendClient({ isolatedViews: null,
       session: { open: async () => (++proofs === 1 ? { kind: "opened" as const, expiresAt: 3_600_000 } : { kind: "outdated" as const }) },
       fetch,
       ...timed(clock),
@@ -537,7 +537,7 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
 describe("stream generations", () => {
   test("retry aborts a fetch still waiting for headers", async () => {
     const signals: AbortSignal[] = []
-    const client = createPageTendClient({
+    const client = createPageTendClient({ isolatedViews: null,
       ...timed(),
       fetch: async (_path, init) => {
         signals.push(init!.signal!)
@@ -563,7 +563,7 @@ describe("stream generations", () => {
         cancel() { cancelled += 1 },
       }))
     })
-    const client = createPageTendClient({ fetch, session: sessionPort(), ...timed(manualTimers({ startsAt: 0, settle })) })
+    const client = createPageTendClient({ isolatedViews: null, fetch, session: sessionPort(), ...timed(manualTimers({ startsAt: 0, settle })) })
     await client.start()
     await settle()
     await Promise.all([client.retry(), client.retry(), client.retry()])
@@ -582,7 +582,7 @@ describe("stream generations", () => {
       if (streams > 1) return new Response(ndjson(boardLines()))
       return new Response(new ReadableStream({ start(controller) { source = controller } }))
     })
-    const client = createPageTendClient({ fetch, session: sessionPort(), ...timed(clock) })
+    const client = createPageTendClient({ isolatedViews: null, fetch, session: sessionPort(), ...timed(clock) })
     await client.start()
     for (const line of boardLines()) source.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`))
     await settle()
@@ -606,7 +606,7 @@ describe("stream generations", () => {
         : new Promise<Response>((resolve) => { finishOpen = resolve })
     })
     const clock = manualTimers({ startsAt: 0 })
-    const client = createPageTendClient({ ...timed(clock), fetch, session: sessionPort() })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(clock), fetch, session: sessionPort() })
     await client.start()
     await settle()
     const states: string[] = []
@@ -642,7 +642,7 @@ describe("stream generations", () => {
         ? new Response(ndjsonEnded(boardLines()))
         : new Promise<Response>(() => {})
     })
-    const client = createPageTendClient({ ...timed(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch })
 
     await client.start()
     await settle()
@@ -666,7 +666,7 @@ describe("stream generations", () => {
     const { fetch } = fakeFetch(
       () => new Promise<Response>((resolve) => pending.push(resolve)),
     )
-    const client = createPageTendClient({ ...timed(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch })
 
     await client.start()
     expect(pending).toHaveLength(1)
@@ -682,7 +682,7 @@ describe("stream generations", () => {
 describe("the gateway port", () => {
   test("speaks the four socket procedures and hands back the status", async () => {
     const { fetch, calls } = fakeFetch(() => Response.json(gatewayStatus))
-    const client = createPageTendClient({ ...timed(), session: sessionPort(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), session: sessionPort(), fetch })
     expect(await client.gateway.status()).toEqual(gatewayStatus)
     expect(await client.gateway.configure(false)).toEqual(gatewayStatus)
     expect(await client.gateway.pair()).toEqual(gatewayStatus)
@@ -697,7 +697,7 @@ describe("the gateway port", () => {
 
   test("refuses a gateway answer outside the shared wire shape", async () => {
     const { fetch } = fakeFetch(() => Response.json({ ...gatewayStatus, extra: true }))
-    const client = createPageTendClient({ ...timed(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch })
     await expect(client.gateway.status()).rejects.toThrow('unknown key "extra"')
   })
 })
@@ -705,7 +705,7 @@ describe("the gateway port", () => {
 describe("the page's first appearance", () => {
   test("follows the OS as a preference until told otherwise, and keeps an explicit choice", async () => {
     const { fetch } = fakeFetch(answerEverything)
-    const client = createPageTendClient({ ...timed(), fetch })
+    const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch })
     expect(client.getState().settings?.appearance).toBe("system")
     await client.start()
     await settle()
@@ -729,7 +729,7 @@ test("transcript reads negotiate the object codec and retain typed stale-cursor 
     }
     throw new Error(`Unexpected request ${call.path}`)
   })
-  const client = createPageTendClient({ ...timed(), fetch: transport.fetch })
+  const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch: transport.fetch })
   expect(await client.chat.transcript("s")).toEqual(value)
   await expect(client.chat.transcript("s", { read: "older", cursor: "stale" })).rejects.toMatchObject({ code: "stale-cursor", message: "Timeline changed." })
 })
@@ -739,7 +739,7 @@ test("a station held on another machine rejects with the host named", async () =
   const { fetch } = fakeFetch(call => call.path === "/v1/rpc/stations.load"
     ? new Response(JSON.stringify({ error: { code: "station-held-elsewhere", message: sentence } }), { status: 400 })
     : Response.json({}))
-  const client = createPageTendClient({ ...timed(), fetch })
+  const client = createPageTendClient({ isolatedViews: null, ...timed(), fetch })
   const refusal = await client.loadStation({
     requestId: "load-1",
     source: { machine: "local", directory: "/tmp/alpha" },

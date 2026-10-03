@@ -1,3 +1,4 @@
+import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
 
 import { decodeViewAction, openIsolatedViewChannel, viewPayloadFits } from "./isolated-view-bridge"
@@ -13,15 +14,14 @@ test("an isolated view has only a bounded action message, never a signing reques
 
 test("the message port dispatches only this station's bounded action", async () => {
   let visitor: MessagePort | undefined
-  const frame = { sandbox: { value: "allow-scripts" }, contentWindow: {
-    postMessage: (_message: unknown, _target: string, ports: MessagePort[]) => { visitor = ports[0] },
-  } } as unknown as HTMLIFrameElement
+  const frame = document.createElement("iframe")
+  frame.setAttribute("sandbox", "allow-scripts")
   let release!: () => void
   const acted = new Promise<void>((resolve) => { release = resolve })
   const calls: unknown[] = []
   const channel = openIsolatedViewChannel(frame, "workers", async (station, action, input) => {
     calls.push({ station, action, input }); release(); return { accepted: true }
-  })
+  }, (_frame, port) => { visitor = port })
   visitor!.postMessage({ kind: "sign", audience: "home.home-seal" })
   visitor!.postMessage({ kind: "action", id: 1, name: "fix", input: { pr: 42 } })
   await acted

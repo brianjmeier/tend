@@ -2,7 +2,8 @@
 import { useEffect } from "react"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
-import { createPageTendClient, OUTDATED_SENTENCE } from "../../../../packages/renderer/src/client/page-client"
+import { createPageTendClient, OUTDATED_SENTENCE, type PageTendClientOptions } from "../../../../packages/renderer/src/client/page-client"
+import { postIsolatedViewPort } from "../../../../packages/renderer/src/stations/isolated-view-bridge"
 import { randomLeaseId } from "../../../../packages/renderer/src/client/page-attachments"
 import { installPhoneConnection } from "../../../../packages/renderer/src/client/phone-connection"
 import { usePhoneCredential, type SkewReloadStore } from "../../../../packages/renderer/src/client/use-phone-credential"
@@ -16,7 +17,7 @@ import type { TendClientPort } from "../../../../packages/protocol/src/client"
 import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
 
 export interface PairedRootPorts {
-  readonly isolateMachineViews?: boolean
+  readonly isolatedViews: PageTendClientOptions["isolatedViews"]
   readonly credential: DeviceCredentialPort
   readonly page: Document
   readonly browser: Window
@@ -35,7 +36,9 @@ export interface PairedRootPorts {
 export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => ({
   page: page.document,
   browser: page,
-  isolateMachineViews: page.document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]') !== null,
+  isolatedViews: page.document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]') === null
+    ? null
+    : { frameUrl: "/isolated-view.html", postFrame: postIsolatedViewPort },
   fetch: (input, init) => page.fetch(input, init),
   reload: () => page.location.reload(),
   skewStore: page.sessionStorage,
@@ -56,7 +59,7 @@ export function PairedRoot(ports: PairedRootPorts) {
     openClient: (device) =>
       createPageTendClient({
         fetch: ports.fetch,
-        ...(ports.isolateMachineViews ? { isolateMachineViews: true } : {}),
+        isolatedViews: ports.isolatedViews,
         timers: ports.timers,
         now: ports.now,
         leaseId: ports.leaseId,

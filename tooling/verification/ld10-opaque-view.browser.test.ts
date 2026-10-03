@@ -45,7 +45,7 @@ browserProof("a machine view in an opaque frame cannot use the phone key for hom
       ;(window as Window & { bridgeCalls?: Promise<unknown[]> }).bridgeCalls = actionResult.then(() => calls)
       frame.onload = () => { bridge.openIsolatedViewChannel(frame, "workers", async (station, action, input) => {
         calls.push({ station, action, input }); acted(); return { accepted: true }
-      }) }
+      }, bridge.postIsolatedViewPort) }
       ;(window as Window & { isolationResult?: Promise<Record<string, unknown>> }).isolationResult =
         new Promise((resolve) => window.addEventListener("message", (event) => {
           if (event.data?.kind === "isolation-result") resolve(event.data)
@@ -147,7 +147,7 @@ browserProof("the built view runtime imports machine source only inside its opaq
           if (event.data?.kind === "attack-result") answer(event.data)
         }))
         frame.onload = () => {
-          const channel = bridge.openIsolatedViewChannel(frame, "workers", async () => ({ accepted: true }), status => {
+          const channel = bridge.openIsolatedViewChannel(frame, "workers", async () => ({ accepted: true }), bridge.postIsolatedViewPort, status => {
             if (status.kind === "error") { clearTimeout(timer); reportFailure(status.message); reject(new Error(status.message)) }
             else {
               ;(window as Window & { renderedCount?: number }).renderedCount = ((window as Window & { renderedCount?: number }).renderedCount ?? 0) + 1

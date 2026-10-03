@@ -215,7 +215,7 @@ test("retiring a conversation cancels an in-flight real page-client body", async
   let accepted!: () => void; const bodyStarted = new Promise<void>(resolve => { accepted = resolve })
   const { manualTimers } = await import("../shell/manual-timers.test-support")
   const clock = manualTimers({ startsAt: 0 })
-  const client = createPageTendClient({ timers: clock.timers, now: clock.now, leaseId: () => "lease", fetch: async (_url, init) => {
+  const client = createPageTendClient({ isolatedViews: null, timers: clock.timers, now: clock.now, leaseId: () => "lease", fetch: async (_url, init) => {
     signal = init?.signal ?? undefined
     return new Response(new ReadableStream({ pull() { accepted() }, cancel() { cancelled = true } }), { headers: { "content-type": "application/x-tend-objects" } })
   } })

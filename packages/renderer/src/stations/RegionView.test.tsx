@@ -1,7 +1,7 @@
 
 import "../../test-support/test-dom"
 
-import { afterEach, describe, expect, spyOn, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -153,6 +153,43 @@ const renderRegion = (
     </TendViewProvider>,
   )
 
+const isolatedFrame = (fetchBundle: (href: string) => Promise<string>) => {
+  const ports = new WeakMap<HTMLIFrameElement, MessagePort>()
+  return {
+    frameUrl: "/isolated-view.html",
+    fetchBundle,
+    postFrame: (frame: HTMLIFrameElement, port: MessagePort) => { ports.set(frame, port) },
+    portFor: (frame: HTMLIFrameElement): MessagePort => {
+      const port = ports.get(frame)
+      if (port === undefined) throw new Error("The foreign frame has not received its port.")
+      return port
+    },
+  }
+}
+
+test("a refused frame handoff falls back and its unjoined visitor cannot act afterward", async () => {
+  const station = aStation("workers", "refused-handoff")
+  const frame = isolatedFrame(async () => "export default function Region() { return null }")
+  const dispatched: string[] = []
+  const client = {
+    fetchViewBundle: async () => { throw new Error("parent import attempted") },
+    dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} },
+    stationPrograms: noStationPrograms,
+    isolatedViews: { ...frame, postFrame: (target: HTMLIFrameElement, port: MessagePort) => {
+      frame.postFrame(target, port)
+      throw new Error("The frame handoff was refused.")
+    } },
+  }
+  const view = renderRegion(station, client)
+  const target = view.container.querySelector("iframe")!
+  fireEvent.load(target)
+  await waitFor(() => expect(view.container.querySelector("iframe")).toBeNull())
+  expect(view.getByText("The frame handoff was refused.")).toBeDefined()
+  frame.portFor(target).postMessage({ kind: "action", id: 1, name: "fix", input: {} })
+  await new Promise<void>(resolve => setImmediate(resolve))
+  expect(dispatched).toEqual([])
+})
+
 const noStationPrograms = async () => { throw new Error("No program read in an isolated view test.") }
 
 test("a machine region never imports its authored bundle in the phone key origin", async () => {
@@ -163,10 +200,7 @@ test("a machine region never imports its authored bundle in the phone key origin
     fetchViewBundle: async () => { parentImports++; throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
     stationPrograms: noStationPrograms,
-    isolatedViews: {
-      frameUrl: "/isolated-view.html",
-      fetchBundle: async () => { fetchedAsData++; return "export default function Region() { return null }" },
-    },
+    isolatedViews: isolatedFrame(async () => { fetchedAsData++; return "export default function Region() { return null }" }),
   }
   const view = renderRegion(station, client)
   await waitFor(() => expect(fetchedAsData).toBe(1))
@@ -183,13 +217,12 @@ test("an isolated view failure removes its frame and closes its action port", as
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} },
     stationPrograms: noStationPrograms,
-    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
+    isolatedViews: isolatedFrame(async () => "export default function Region() { return null }"),
   }
   const view = renderRegion(station, client)
   const frame = view.container.querySelector("iframe")!
-  const posting = spyOn(frame.contentWindow!, "postMessage")
   fireEvent.load(frame)
-  const visitor = ((posting.mock.calls as unknown as unknown[][])[0]?.[2] as MessagePort[] | undefined)?.[0]
+  const visitor = client.isolatedViews.portFor(frame)
   expect(visitor).toBeDefined()
   visitor!.postMessage({ kind: "error", message: "render failed" })
   await waitFor(() => expect(view.container.querySelector("iframe")).toBeNull())
@@ -209,7 +242,7 @@ test("isolated fetch and size failures remove the frame before fallback", async 
       fetchViewBundle: async () => { throw new Error("parent import attempted") },
       dispatchAction: async () => ({}),
       stationPrograms: noStationPrograms,
-      isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle },
+      isolatedViews: isolatedFrame(fetchBundle),
     }
     const view = renderRegion(station, client)
     if (fingerprint === "bundle-oversize") fireEvent.load(view.container.querySelector("iframe")!)
@@ -225,13 +258,12 @@ test("new snapshots update an isolated frame without resending its source", asyn
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
     stationPrograms: noStationPrograms,
-    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
+    isolatedViews: isolatedFrame(async () => "export default function Region() { return null }"),
   }
   const view = renderRegion(station, client)
   const frame = view.container.querySelector("iframe")!
-  const posting = spyOn(frame.contentWindow!, "postMessage")
   fireEvent.load(frame)
-  const visitor = ((posting.mock.calls as unknown as unknown[][])[0]?.[2] as MessagePort[] | undefined)?.[0]
+  const visitor = client.isolatedViews.portFor(frame)
   expect(visitor).toBeDefined()
   const messages: Array<Record<string, unknown>> = []
   visitor!.onmessage = event => messages.push(event.data as Record<string, unknown>)
@@ -251,13 +283,12 @@ test("a later same-href reload receives the isolated frame's rendered acknowledg
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
     stationPrograms: noStationPrograms,
-    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
+    isolatedViews: isolatedFrame(async () => "export default function Region() { return null }"),
   }
   const view = renderRegion(station, client)
   const frame = view.container.querySelector("iframe")!
-  const posting = spyOn(frame.contentWindow!, "postMessage")
   fireEvent.load(frame)
-  const visitor = ((posting.mock.calls as unknown as unknown[][])[0]?.[2] as MessagePort[] | undefined)?.[0]
+  const visitor = client.isolatedViews.portFor(frame)
   expect(visitor).toBeDefined()
   const messages: unknown[] = []
   visitor!.onmessage = event => messages.push(event.data)
@@ -279,11 +310,11 @@ test("a newer snapshot retries an isolated bundle fetch refused at the same href
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
     stationPrograms: noStationPrograms,
-    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => {
+    isolatedViews: isolatedFrame(async () => {
       attempts++
       if (attempts === 1) throw new Error("temporarily unavailable")
       return "export default function Region() { return null }"
-    } },
+    }),
   }
   const view = renderRegion(station, client, 1)
   await waitFor(() => expect(view.container.querySelector("iframe")).toBeNull())
@@ -303,11 +334,11 @@ test("a recovered connection can retry the same isolated href without a new snap
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
     stationPrograms: noStationPrograms,
-    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => {
+    isolatedViews: isolatedFrame(async () => {
       attempts++
       if (!connected) throw new Error("machine is away")
       return "export default function Region() { return null }"
-    } },
+    }),
   }
   const view = renderRegion(station, client, 7)
   await waitFor(() => expect(view.container.querySelector("iframe")).toBeNull())
@@ -329,13 +360,12 @@ test("replacing an isolated view retires the previous frame's action port", asyn
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} },
     stationPrograms: noStationPrograms,
-    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
+    isolatedViews: isolatedFrame(async () => "export default function Region() { return null }"),
   }
   const view = renderRegion(station, client)
   const oldFrame = view.container.querySelector("iframe")!
-  const posting = spyOn(oldFrame.contentWindow!, "postMessage")
   fireEvent.load(oldFrame)
-  const oldPort = ((posting.mock.calls as unknown as unknown[][])[0]?.[2] as MessagePort[] | undefined)?.[0]
+  const oldPort = client.isolatedViews.portFor(oldFrame)
   expect(oldPort).toBeDefined()
   const next = aStation("workers", "second-module")
   await act(async () => {

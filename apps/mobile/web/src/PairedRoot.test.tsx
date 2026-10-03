@@ -20,12 +20,16 @@ import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary
 import { PairedRoot, pagePorts } from "./PairedRoot"
 
 test("only the native machine shell marker selects isolated view loading", () => {
-  expect(pagePorts(window).isolateMachineViews).toBe(false)
+  expect(pagePorts(window).isolatedViews).toBeNull()
   const meta = document.createElement("meta")
   meta.name = "tend-isolated-machine-views"
   meta.content = "required"
   document.head.append(meta)
-  try { expect(pagePorts(window).isolateMachineViews).toBe(true) }
+  try {
+    const isolated = pagePorts(window).isolatedViews
+    expect(isolated?.frameUrl).toBe("/isolated-view.html")
+    expect(typeof isolated?.postFrame).toBe("function")
+  }
   finally { meta.remove() }
 })
 
@@ -104,7 +108,7 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   const store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
-    <PairedRoot page={document} browser={window} credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
+    <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
 
   const field = await view.findByRole("textbox", { name: "Pairing code" })
@@ -172,7 +176,7 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   store.write(device)
   const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
-    <PairedRoot page={document} browser={window} credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
+    <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
   await waitFor(() => expect(view.getByText(OUTDATED_SENTENCE)).toBeDefined())
   expect(view.container.querySelector("[data-app-outdated]")).not.toBeNull()
