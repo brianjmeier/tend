@@ -24,7 +24,7 @@ const answer = <A>(value: A): A => {
 }
 
 /** Local authored policy, using public station/session facts and explicit roots. */
-export function createFilesBackend(tend: Tend<FilesDraw, FilesCard>, configuration: FilesConfiguration) {
+export function createFilesBackend(configuration: FilesConfiguration) {
   // One predicate with the file helper: Darwin arm64 and Linux x64 both have
   // an executed libc proof; every other pair, Linux arm64 included, refuses.
   if (!isVerifiedPlatform()) throw new Error('These file actions require a verified local platform: Darwin arm64 or Linux x64.')
@@ -65,7 +65,7 @@ export function createFilesBackend(tend: Tend<FilesDraw, FilesCard>, configurati
     const roots = openRoots(configured)
     try { return answer(readReference(roots, input)) } finally { roots.close() }
   }
-  const draw = async (ctx: StationProps) => {
+  const draw = async (tend: Pick<Tend<FilesDraw, FilesCard>, 'draw'>, ctx: StationProps) => {
     for (const id of reveals.keys()) if (!ctx.sessions.some(session => session.id === id)) reveals.delete(id)
     await tend.draw({
       roots: configuration.roots.map(({ name, label }) => ({ name, label })),
@@ -93,7 +93,7 @@ export function createFilesBackend(tend: Tend<FilesDraw, FilesCard>, configurati
         }
       } finally { roots.close() }
     },
-    async complete(input: FilesCompleteInput, ctx: ActionProps): Promise<FilesCompleteAnswer> {
+    async complete(tend: Pick<Tend, 'manage'>, input: FilesCompleteInput, ctx: ActionProps): Promise<FilesCompleteAnswer> {
       authority(input, ctx)
       if (!lsp) throw new Error('No TypeScript language server is configured.')
       boundedString(input.editorId, 'Editor id', 128)
@@ -116,7 +116,7 @@ export function createFilesBackend(tend: Tend<FilesDraw, FilesCard>, configurati
       editor.active++; queued++
       const run = async (): Promise<FilesCompleteAnswer> => {
         if (editor.request !== request) throw new Error('Completion is stale')
-        completion ??= createTypeScriptCompletion(tend, lsp)
+        completion ??= createTypeScriptCompletion({ manage: tend.manage }, lsp)
         // Browser versions are per editor; one real URI has one LSP version.
         const version = ++nextDocumentVersion
         const reply = await completion.complete({ reference: { root: input.root, path: input.path }, version, text: input.text }, { line: input.line, column: input.column })
@@ -127,7 +127,7 @@ export function createFilesBackend(tend: Tend<FilesDraw, FilesCard>, configurati
       serial = result.then(() => {}, () => {})
       return result
     },
-    async reveal(input: RevealInput, ctx: ActionProps) {
+    async reveal(tend: Pick<Tend<FilesDraw, FilesCard>, 'draw'>, input: RevealInput, ctx: ActionProps) {
       if (ctx.caller.kind !== 'agent') throw new Error('A reveal is the agent’s cue.')
       const sessionId = ctx.caller.sessionId
       const file = { ...input, sessionId, machine: ctx.machine }
@@ -143,7 +143,7 @@ export function createFilesBackend(tend: Tend<FilesDraw, FilesCard>, configurati
       }
       const at = new Date(cueTime = Math.max(Date.now(), cueTime + 1)).toISOString()
       reveals.set(sessionId, { root: input.root, path: input.path, at, by: 'agent', ...(range ? { range } : {}), ...(input.note === undefined ? {} : { note: input.note }), ...(input.revision === undefined ? {} : { revision: input.revision }) })
-      await draw(ctx)
+      await draw(tend, ctx)
       return { sessionId, at }
     },
   }

@@ -509,6 +509,7 @@ artboard.
 | [DK-27 — Shell terminal copy, paste, and application colours](desk/issues/27-shell-terminal-clipboard-and-colour.md) | bug | ready-for-agent |
 | [DK-28 — Workers can own several terminals beside their work](desk/issues/28-worker-terminals-and-placement.md) | task | needs-triage |
 | [DK-29 — The Worker file explorer reaches paths and creates and renames entries](desk/issues/29-file-explorer-reach-and-authoring.md) | task | needs-triage |
+| [DK-30 — Files keeps editor versions and reveal cues for its activation](desk/issues/30-files-activation-owns-state.md) | bug | done |
 
 ## Whiteboard
 

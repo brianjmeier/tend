@@ -14,12 +14,12 @@ afterEach(() => { for (const path of garbage.splice(0)) rmSync(path, {recursive:
 const fixture = () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'files-'))); garbage.push(root)
   const draws: FilesDraw[] = []
-  const tend = { draw: async (draw: FilesDraw) => { draws.push(draw) } } as Tend<FilesDraw, FilesCard>
-  const backend = createFilesBackend(tend, { roots:[{name:'project',label:'Project',absolutePath:root}] })
+  const tend: Pick<Tend<FilesDraw, FilesCard>, 'draw'> = { draw: async (draw) => { draws.push(draw) } }
+  const backend = createFilesBackend({ roots:[{name:'project',label:'Project',absolutePath:root}] })
   const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'} }
   const input = {sessionId:'s',machine:'local',root:'project',path:'a.ts'}
   writeFileSync(join(root, 'a.ts'), '\uFEFFhello😀\r\n')
-  return {root,backend,ctx,input,draws}
+  return {root,backend,ctx,input,draws,tend}
 }
 nativeTest('the files backend saves independently of completion and reports exact external conflicts', async () => {
   const {root,backend,ctx,input} = fixture()
@@ -36,21 +36,21 @@ nativeTest('the files backend saves independently of completion and reports exac
   expect(() => backend.save({...input,text:'x'.repeat(8193),expectedRevision:conflict.saved.revision},ctx)).toThrow('limit')
 })
 nativeTest('the files backend rejects forged authority and uses only the agent caller for reveal', async () => {
-  const {root,backend,ctx,input,draws} = fixture()
+  const {root,backend,ctx,input,draws,tend} = fixture()
   for (const bad of [{...input,sessionId:'missing'},{...input,machine:'elsewhere'},{...input,root:'missing'},{...input,path:'../a.ts'}]) expect(() => backend.read(bad,ctx)).toThrow()
   expect(() => backend.read(input,{...ctx,sessions:[{...ctx.sessions[0]!,machine:'remote'}]})).toThrow('machine')
   symlinkSync('a.ts',join(root,'link.ts'))
   expect(() => backend.read({...input,path:'link.ts'},ctx)).toThrow()
-  await expect(backend.reveal({root:'project',path:'a.ts'},ctx)).rejects.toThrow('agent')
+  await expect(backend.reveal(tend, {root:'project',path:'a.ts'},ctx)).rejects.toThrow('agent')
   const agent: ActionProps = {...ctx,caller:{kind:'agent',sessionId:'s'}}
-  const one = await backend.reveal({root:'project',path:'a.ts'},agent)
-  const two = await backend.reveal({root:'project',path:'a.ts'},agent)
+  const one = await backend.reveal(tend, {root:'project',path:'a.ts'},agent)
+  const two = await backend.reveal(tend, {root:'project',path:'a.ts'},agent)
   expect(one.sessionId).toBe('s'); expect(two.at > one.at).toBe(true)
   expect(draws.at(-1)?.reveal.s?.by).toBe('agent')
   expect(draws.at(-1)?.lsp.kind).toBe('off')
 })
 nativeTest('the files backend authorizes files against the hosting machine it is told, never a local literal', async () => {
-  const {backend,input,draws} = fixture()
+  const {backend,input,draws,tend} = fixture()
   // Hosted on a remote daemon, the station's canonical machine is that daemon's
   // id; its sessions stand there and their files are its. The wire's machine
   // must say so honestly: the local literal is a mismatch, not a default.
@@ -62,7 +62,7 @@ nativeTest('the files backend authorizes files against the hosting machine it is
   expect(() => backend.read(input, hosted)).toThrow(`machine (${peer})`)
   expect(() => backend.read(remoteFile, {...hosted, sessions:[{...hosted.sessions[0]!, machine:'local'}]})).toThrow(`machine (${peer})`)
   expect(() => backend.read(remoteFile, {...hosted, machine: undefined} as unknown as ActionProps)).toThrow('execution machine is unavailable')
-  const cue = await backend.reveal({root:'project',path:'a.ts',note:'Look here'}, {...hosted, caller:{kind:'agent',sessionId:'s'}})
+  const cue = await backend.reveal(tend, {root:'project',path:'a.ts',note:'Look here'}, {...hosted, caller:{kind:'agent',sessionId:'s'}})
   expect(cue.sessionId).toBe('s')
   expect(draws.at(-1)?.reveal.s).toMatchObject({root:'project',path:'a.ts',note:'Look here',by:'agent',at:cue.at})
 })
@@ -81,7 +81,6 @@ nativeTest('the files backend bounds encoded read replies and preserves save UTF
 
 nativeTest('a TypeScript configuration is refused where process-group retirement is unproven, files are not', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'files-'))); garbage.push(root)
-  const tend = { draw: async (_draw: FilesDraw) => {} } as Tend<FilesDraw, FilesCard>
   const roots = [{name:'project',label:'Project',absolutePath:root}]
   const typescript = { roots:{project:root}, root:'project', executable:process.execPath, args:[], tsserverPath:join(root,'tsserver.js') }
   // Linux x64 has the file ABI proof and no process-group proof: exactly the
@@ -91,10 +90,10 @@ nativeTest('a TypeScript configuration is refused where process-group retirement
   try {
     expect(isVerifiedPlatform()).toBe(true)
     expect(isProvenProcessGroupPlatform()).toBe(false)
-    expect(() => createFilesBackend(tend, { roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
+    expect(() => createFilesBackend({ roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
     // The narrower capability is refused on its own; reading files still is not.
     writeFileSync(join(root, 'a.ts'), 'hello')
-    const backend = createFilesBackend(tend, { roots })
+    const backend = createFilesBackend({ roots })
     const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'} }
     expect(backend.read({sessionId:'s',machine:'local',root:'project',path:'a.ts'}, ctx).text).toBe('hello')
   } finally { for (const [key, value] of described) Object.defineProperty(process, key, value) }

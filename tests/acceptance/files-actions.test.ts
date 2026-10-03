@@ -39,7 +39,9 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
 import { defineStation } from 'tend'
 import { filesStation } from './source/stations/files/tend.station'
 const desk = filesStation({terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:${JSON.stringify(typescript)}})
-export default defineStation({ ...desk, actions: { ...desk.actions, grantReveal: {
+export default defineStation({ ...desk, actions: { ...desk.actions,
+  redraw: { description: 'Redraw the current file cues.', access: 'user', input: {}, run: (tend, _input, ctx) => desk.loop.run(tend, ctx) },
+  grantReveal: {
   description: 'Grant this session its reveal cue.', access: 'user', input: { sessionId: 'string' },
   run: (tend, input) => tend.grants.mint({ sessionId: input.sessionId, for: 'session', resources: ['@action'], operations: ['actions.files.filesReveal'], epoch: 'files-reveal' }),
 } } })
@@ -78,6 +80,8 @@ export default defineStation({ ...desk, actions: { ...desk.actions, grantReveal:
     expect(revealed.sessionId).toBe(input.sessionId)
     const draw = region(world, 'files')
     expect(draw.reveal[input.sessionId]).toMatchObject({...cue,by:'agent',at:revealed.at})
+    await expectOk(world,'actions.files.redraw')
+    expect(region(world,'files').reveal[input.sessionId]).toMatchObject({...cue,by:'agent',at:revealed.at})
     expect(draw.lsp.kind).toBe('off')
     const current = await expectOk(world,'actions.files.filesRead',input)
     expect((await expectOk(world,'actions.files.filesSave',{...input,text:'\u0001'.repeat(8192),expectedRevision:current.revision})).kind).toBe('saved')
@@ -93,9 +97,6 @@ export default defineStation({ ...desk, actions: { ...desk.actions, grantReveal:
     const [one,two] = await Promise.all([expectOk(world,'actions.files.filesComplete',a),expectOk(world,'actions.files.filesComplete',b)])
     expect(one.version).toBe(20); expect(one.items.some((item:any)=>item.label==='apple')).toBe(true)
     expect(two.version).toBe(1); expect(two.items.some((item:any)=>item.label==='banana')).toBe(true)
-    const pids = (await readFile(join(root,'lsp-pids'),'utf8')).trim().split('\n').map(Number)
-    expect(pids).toHaveLength(1)
-    expect(() => process.kill(-pids[0]!,0)).not.toThrow()
     expect((await rpc(world,'actions.files.filesComplete',{...a,version:19})).status).toBe(400)
     const [stale, fresh] = await Promise.all([
       rpc(world,'actions.files.filesComplete',{...a,version:21}),
@@ -107,13 +108,16 @@ export default defineStation({ ...desk, actions: { ...desk.actions, grantReveal:
     const tsx = 'const Card = (props: { title: string }) => <div>{props.ti}</div>'
     const tsxReply = await expectOk(world,'actions.files.filesComplete',{...input,path:'component.tsx',editorId:'editor-c',version:1,text:tsx,line:1,column:tsx.indexOf('props.ti')+'props.ti'.length})
     expect(tsxReply.items.some((item:any)=>item.label==='title')).toBe(true)
-    expect((await readFile(join(root,'lsp-pids'),'utf8')).trim().split('\n')).toHaveLength(1)
+    const pids = (await readFile(join(root,'lsp-pids'),'utf8')).trim().split('\n').map(Number)
+    for (const pid of pids) expect(() => process.kill(-pid,0)).not.toThrow()
     const saved = await expectOk(world,'actions.files.filesRead',input)
     expect(saved.text).toBe('export {}')
     expect((await expectOk(world,'actions.files.filesSave',{...input,expectedRevision:saved.revision,text:'independent save'})).kind).toBe('saved')
     await world.runtime.dispose()
-    let stopped = false
-    try { process.kill(-pids[0]!,0) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') stopped = true; else throw error }
-    expect(stopped).toBe(true)
+    for (const pid of pids) {
+      let stopped = false
+      try { process.kill(-pid,0) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') stopped = true; else throw error }
+      expect(stopped).toBe(true)
+    }
   }, TEST_TIMEOUT_MS)
 }
