@@ -30,6 +30,7 @@ const ROUTE_B = "defghijklmnopqrstuvwxyzabc"
 const PHONE = "phone-1"
 const LAN_PHONE = "lan-phone"
 const LAN_SECRET = "5".repeat(48)
+const clock = testClock({ startsAt: Date.parse("2026-09-24T00:00:00.000Z") })
 
 type Route = {
   readonly name: "home" | "A" | "B"
@@ -45,7 +46,7 @@ const memoryStore = (): DeviceStore => {
 }
 
 const vault = createMemoryKeyVault()
-const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault, store: memoryStore(), now: Date.now })
+const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault, store: memoryStore(), now: clock.now })
 let device: StoredDevice
 let relay: Relay
 let runtime: DaemonRuntime
@@ -101,13 +102,13 @@ beforeAll(async () => {
     id: PHONE,
     name: "The phone",
     credential: { kind: "publicKey" as const, jwk: enrolment.publicKey! },
-    pairedAt: "2026-09-24T00:00:00.000Z",
+    pairedAt: new Date(clock.now()).toISOString(),
   }
   const lanGrant = {
     id: LAN_PHONE,
     name: "The LAN phone",
     credential: { kind: "secret" as const, digest: digestSecret(LAN_SECRET) },
-    pairedAt: "2026-09-24T00:00:00.000Z",
+    pairedAt: new Date(clock.now()).toISOString(),
   }
   const fences = createMemoryMachineFenceRegistry()
   const secrets: Record<string, string> = { [ROUTE_A]: "2".repeat(64), [ROUTE_B]: "3".repeat(64) }
@@ -125,17 +126,17 @@ beforeAll(async () => {
       devices: [grant, lanGrant],
       ...(route === undefined ? { home: { id: INSTALLATION, secret: "e".repeat(64) } } : {}),
     }
-    const gateway = await createPhoneGateway({ now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
       scope,
       placement: "relay-only",
       document: { load: async () => document, save: async (next) => { document = next } },
-      ...(route === undefined ? { relay: { timers: testClock({ startsAt: 0 }).timers, url: relayUrl } } : { machineRoute: route }),
+      ...(route === undefined ? { relay: { timers: clock.timers, url: relayUrl } } : { machineRoute: route }),
     })
     await gateway.open(routesNamed(name))
     if (route === undefined) {
       await eventually(() => gateway.status().away?.state === "connected")
     } else {
-      const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+      const link = createMachineLink({ timers: clock.timers, now: clock.now,
         scope,
         relayUrl,
         identity: { installationId: INSTALLATION, machineRouteId: route, generation: 0, secret: secrets[route]! },
@@ -147,7 +148,7 @@ beforeAll(async () => {
     }
     const fingerprint = gateway.status().fingerprint!
     const path = route === undefined ? `h/${INSTALLATION}` : `i/${INSTALLATION}/m/${route}`
-    const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
+    const line = await openSealedLine({ timers: clock.timers,
       socket: new WebSocket(`ws://127.0.0.1:${relay.port}/${path}/pipe`) as unknown as SealSocket,
       fingerprint,
       handshakeTimeoutMs: 2_000,
@@ -244,7 +245,7 @@ test("a version 1 proof is refused as outdated on every route, and the phone kee
   const pair = await vault.load(PHONE)
   for (const route of [home, machineA, machineB]) {
     const nonce = await nonceFrom(route.line)
-    const ts = Date.now()
+    const ts = clock.now()
     const signature = Buffer.from(
       await crypto.subtle.sign(
         { name: "ECDSA", hash: "SHA-256" },
