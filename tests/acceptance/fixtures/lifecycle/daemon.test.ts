@@ -64,7 +64,7 @@ export default lifecycleStation({
   store: lifecycleStore(${JSON.stringify(rosterPath)}), terminal: processTerminal(),
   program: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}),
   scenarioEnvironment: scenarioEnvironment(${JSON.stringify(root)}),
-  workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(root)}, repository: ${JSON.stringify(repository)}, gitExecutable: ${JSON.stringify(git)}, commands: createCommandRunner(tend) }),
+  workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(root)}, repository: ${JSON.stringify(repository)}, gitExecutable: ${JSON.stringify(git)}, commands: createCommandRunner(tend, { timers: { setTimeout, clearTimeout }, spawn: Bun.spawn, signal: process.kill }) }),
 })
 `)
     await cp(Bun.fileURLToPath(new URL("../../../../examples/stations/pr-reviewers/command.ts", import.meta.url)), join(directory, "command.ts"))
