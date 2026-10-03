@@ -1229,6 +1229,7 @@ function Connected({
     <CombinedModelPicker
       key={sessionId}
       sessionId={sessionId}
+      retryTimers={timers}
       active={surfaceActive}
       face={identityOf(glance)}
       busy={busy}

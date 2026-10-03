@@ -5,6 +5,7 @@ import { useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
 import type { ProgramMenuTimers } from "../../../kit/src/index"
 import { CombinedModelPicker } from "./combined-model-picker"
+import { testClock } from "../../../protocol/src/test-clock"
 import type { ModelChoice } from "./use-chat"
 
 afterEach(() => { cleanup(); setScreenWidth(1440) })
@@ -24,7 +25,7 @@ const rows: ModelChoice[] = [
 function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {}) {
   const calls: unknown[] = []
   const props: Parameters<typeof CombinedModelPicker>[0] = {
-    sessionId: "s1", face: { program: "pi", label: "Pi" }, active: true, busy: false,
+    sessionId: "s1", face: { program: "pi", label: "Pi" }, active: true, busy: false, blocked: false, disabled: false, retryTimers: testClock({ now: 0 }).timers,
     open: true, onOpenChange: () => {}, modelName: null, currentModel: null,
     rows, defaultKey: null, onModel: choice => { calls.push(["model", choice.value]) },
     onDefault: choice => { calls.push(["default", choice?.value ?? null]) }, loadPrograms: async () => programs,
@@ -35,23 +36,13 @@ function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {
   return { ...render(<CombinedModelPicker {...props} />), calls, props }
 }
 
-const manualRetryTimers = () => {
-  const scheduled: Array<{ callback: () => void; ms: number; active: boolean }> = []
-  const timers: ProgramMenuTimers = {
-    setTimeout: (callback, ms) => { const timer = { callback, ms, active: true }; scheduled.push(timer); return timer },
-    clearTimeout: handle => { (handle as typeof scheduled[number]).active = false },
-  }
-  const fire = async (ms: number) => {
-    const timer = scheduled.find(entry => entry.active && entry.ms === ms)
-    if (timer === undefined) throw new Error(`No ${ms} ms retry was scheduled`)
-    timer.active = false
-    await act(async () => timer.callback())
-  }
-  return { timers, scheduled, fire }
+const retryClock = () => {
+  const clock = testClock({ now: 0 })
+  return { timers: clock.timers, clock, fire: (ms: number) => act(async () => clock.advance(ms)) }
 }
 
 test("an open chat menu retries an unavailable target catalog and can choose its recovered route", async () => {
-  const retry = manualRetryTimers()
+  const retry = retryClock()
   let reads = 0
   const view = mount({ retryTimers: retry.timers, loadCatalog: async program => ++reads === 1
     ? { status: "unavailable", sourceProgram: program, models: { models: [] } }
@@ -64,11 +55,12 @@ test("an open chat menu retries an unavailable target catalog and can choose its
   fireEvent.click(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ }))
   await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", "sonnet"]]))
   expect(reads).toBe(2)
-  expect(retry.scheduled.filter(entry => entry.active)).toHaveLength(0)
+  view.rerender(<CombinedModelPicker {...view.props} open={false} />)
+  expect(retry.clock.armed()).toBe(0)
 })
 
 test("a stale chat target becomes selectable when its open-menu retry refreshes", async () => {
-  const retry = manualRetryTimers()
+  const retry = retryClock()
   let reads = 0
   const catalog = { updatedAt: "2026-09-28T12:00:00.000Z", stale: false, selectable: true }
   const view = mount({ retryTimers: retry.timers, loadCatalog: async program => ({
@@ -87,7 +79,7 @@ test("a stale chat target becomes selectable when its open-menu retry refreshes"
 })
 
 test("a cold chat target can recover after the discovery deadline, then stops retrying", async () => {
-  const retry = manualRetryTimers()
+  const retry = retryClock()
   let reads = 0
   const view = mount({ retryTimers: retry.timers, loadCatalog: async program => ++reads === 7
     ? { status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }
@@ -101,11 +93,15 @@ test("a cold chat target can recover after the discovery deadline, then stops re
   await retry.fire(4_000)
   expect(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })).toBeDefined()
   expect(reads).toBe(7)
-  expect(retry.scheduled.filter(entry => entry.active)).toHaveLength(0)
+  await retry.fire(60_000)
+  expect(reads).toBe(7)
+  expect(within(dialog).getByRole("menuitemradio", { name: /Sonnet 5/ }).getAttribute("aria-disabled")).toBeNull()
+  view.rerender(<CombinedModelPicker {...view.props} open={false} />)
+  expect(retry.clock.armed()).toBe(0)
 })
 
 test("chat retries cannot paint another tab, reset per visit, and clear the timer on close", async () => {
-  const retry = manualRetryTimers()
+  const retry = retryClock()
   let reads = 0
   let release!: (value: unknown) => void
   const held = new Promise<unknown>(resolve => { release = resolve })
@@ -114,16 +110,16 @@ test("chat retries cannot paint another tab, reset per visit, and clear the time
     : reads === 2 ? held : { status: "unavailable", sourceProgram: program, models: { models: [] } } })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  await waitFor(() => expect(retry.scheduled.some(entry => entry.active && entry.ms === 1_000)).toBe(true))
+  await waitFor(() => expect(retry.clock.pending().includes(1_000)).toBe(true))
   await retry.fire(1_000)
   expect(reads).toBe(2)
   fireEvent.click(within(dialog).getByRole("tab", { name: "Pi" }))
   await act(async () => release({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }))
   expect(within(dialog).queryByRole("menuitemradio", { name: /Sonnet 5/ })).toBeNull()
   fireEvent.click(within(dialog).getByRole("tab", { name: "Claude Code" }))
-  await waitFor(() => expect(retry.scheduled.some(entry => entry.active && entry.ms === 1_000)).toBe(true))
+  await waitFor(() => expect(retry.clock.pending().includes(1_000)).toBe(true))
   view.rerender(<CombinedModelPicker {...view.props} open={false} />)
-  expect(retry.scheduled.filter(entry => entry.active)).toHaveLength(0)
+  expect(retry.clock.armed()).toBe(0)
 })
 
 test("one trigger opens the catalog even when the resting worker has no model name", async () => {
@@ -370,7 +366,8 @@ test("browsing back during a target switch cannot submit a current model or stat
 test("the mounted dialog owns focus, traps Tab, and restores the opener", async () => {
   const Controlled = () => {
     const [open, setOpen] = useState(false)
-    return <CombinedModelPicker sessionId="focus" face={{ program: "pi", label: "Pi" }} active busy={false} open={open} onOpenChange={setOpen} modelName={null} currentModel={null} rows={rows} defaultKey={null} onModel={() => {}} onDefault={() => {}} loadPrograms={async () => programs} loadCatalog={async () => ({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })} onProgramModel={async () => true} />
+    const [clock] = useState(() => testClock({ now: 0 }))
+    return <CombinedModelPicker sessionId="focus" blocked={false} disabled={false} retryTimers={clock.timers} face={{ program: "pi", label: "Pi" }} active busy={false} open={open} onOpenChange={setOpen} modelName={null} currentModel={null} rows={rows} defaultKey={null} onModel={() => {}} onDefault={() => {}} loadPrograms={async () => programs} loadCatalog={async () => ({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })} onProgramModel={async () => true} />
   }
   const view = render(<Controlled />)
   const trigger = view.getByRole("button", { name: /Provider and model:/ })

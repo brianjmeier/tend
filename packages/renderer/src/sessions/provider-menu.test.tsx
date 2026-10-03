@@ -89,13 +89,14 @@ test("a hidden surface reads nothing", async () => {
 })
 
 test("a read that settles after close never paints", async () => {
+  const clock = testClock({ now: 0 })
   let release: (value: ConversationProgramsAnswer) => void = () => {}
   const load = (): Promise<ConversationProgramsAnswer> =>
     new Promise((resolve) => {
       release = resolve
     })
   const { result, rerender } = renderHook(
-    (props) => useProgramAvailability({ ...props, load, intervalMs: 1000 }),
+    (props) => useProgramAvailability({ ...props, load, intervalMs: 1000, timers: clock.timers }),
     { initialProps: { open: true, active: true, key: "s1" } },
   )
   await waitFor(() => expect(release).not.toBe(undefined))
@@ -107,6 +108,7 @@ test("a read that settles after close never paints", async () => {
 })
 
 test("changing the session clears rows and drops the old session's late answer", async () => {
+  const clock = testClock({ now: 0 })
   const pending = new Map<string, (value: ConversationProgramsAnswer) => void>()
   let current = "s1"
   const load = (): Promise<ConversationProgramsAnswer> =>
@@ -114,7 +116,7 @@ test("changing the session clears rows and drops the old session's late answer",
       pending.set(current, resolve)
     })
   const { result, rerender } = renderHook(
-    (props) => useProgramAvailability({ ...props, load, intervalMs: 1000 }),
+    (props) => useProgramAvailability({ ...props, load, intervalMs: 1000, timers: clock.timers }),
     { initialProps: { open: true, active: true, key: "s1" } },
   )
   await waitFor(() => expect(pending.has("s1")).toBe(true))
@@ -136,6 +138,7 @@ test("changing the session clears rows and drops the old session's late answer",
 })
 
 test("a failed read keeps the previous rows and surfaces the error while open", async () => {
+  const clock = testClock({ now: 0 })
   let calls = 0
   const load = async (): Promise<ConversationProgramsAnswer> => {
     calls += 1
@@ -143,21 +146,23 @@ test("a failed read keeps the previous rows and surfaces the error while open", 
     throw new Error("the machine is unreachable")
   }
   const { result } = renderHook(() =>
-    useProgramAvailability({ open: true, active: true, key: "s1", load, intervalMs: 20 }),
+    useProgramAvailability({ open: true, active: true, key: "s1", load, intervalMs: 20, timers: clock.timers }),
   )
   await waitFor(() => expect(result.current.rows.map((entry) => entry.id)).toEqual(["pi"]))
-  await waitFor(() => expect(result.current.error).toBe("the machine is unreachable"))
+  await act(async () => clock.advance(20))
+  expect(result.current.error).toBe("the machine is unreachable")
   expect(result.current.rows.map((entry) => entry.id)).toEqual(["pi"])
 })
 
 test("a read already in flight when a switch is accepted never overwrites the accepted name", async () => {
+  const clock = testClock({ now: 0 })
   let release: ((value: ConversationProgramsAnswer) => void) | null = null
   const load = (): Promise<ConversationProgramsAnswer> =>
     new Promise((resolve) => {
       release = resolve
     })
   const { result } = renderHook(() =>
-    useProgramAvailability({ open: true, active: true, key: "s1", load, intervalMs: 1000 }),
+    useProgramAvailability({ open: true, active: true, key: "s1", load, intervalMs: 1000, timers: clock.timers }),
   )
   await waitFor(() => expect(release).not.toBeNull())
   await act(async () => {

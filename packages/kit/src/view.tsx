@@ -50,7 +50,7 @@ import { refusalOf } from "./intents"
 import { Loader } from "./loader"
 import { cx } from "./cx"
 import { FOCUS_RING, Press } from "./primitives"
-import { ProgramPicker, PROVIDER_FIELD_LABEL } from "./program-menu"
+import { ProgramPicker, PROVIDER_FIELD_LABEL, PROVIDER_REFRESH_MS } from "./program-menu"
 import { useDismiss } from "./use-dismiss"
 import { useScreen } from "./screen"
 
@@ -702,7 +702,7 @@ export function RegionIntake({
      bottom sheet, as every other choice row of the screen opens. */
   const programPicker =
     start === undefined ? null : (
-      <ProgramPicker stationId={station.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row={phone} blocked={pending} />
+      <ProgramPicker stationId={station.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} intervalMs={PROVIDER_REFRESH_MS} row={phone} blocked={pending} />
     )
   const picker =
     programPicker === null || phone ? programPicker : (

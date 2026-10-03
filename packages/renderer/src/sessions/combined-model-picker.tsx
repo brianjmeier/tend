@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
 import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useProgramAvailability, type ProgramIdentity, type ProgramMenuTimers } from "../../../kit/src/index"
+import { PROVIDER_REFRESH_MS } from "../../../kit/src/program-menu"
 import { useDismiss } from "../shell/use-dismiss"
 import { ModelMenu } from "./model-menu"
 import { shortModel } from "./names"
@@ -14,7 +15,7 @@ export type CombinedModelPickerProps = {
   readonly active: boolean
   readonly busy: boolean
   /** A pending answer must be resolved before opening this control. */
-  readonly blocked?: boolean
+  readonly blocked: boolean
   readonly busyReason?: string
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
@@ -27,7 +28,7 @@ export type CombinedModelPickerProps = {
   readonly onDefault?: (choice: ModelChoice | null) => void
   readonly loadPrograms: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly loadCatalog: (program: string) => Promise<unknown>
-  readonly retryTimers?: ProgramMenuTimers
+  readonly retryTimers: ProgramMenuTimers
   /** One catalogued configure with `setting: "program"` and `targetModel`. */
   readonly onProgramModel: (program: string, choice: ModelChoice) => Promise<boolean>
   /** The controller records a refusal notice before a configure returns false. */
@@ -35,7 +36,7 @@ export type CombinedModelPickerProps = {
   readonly note?: string
   readonly emptyMessage?: string
   readonly modelLabel?: string
-  readonly disabled?: boolean
+  readonly disabled: boolean
 }
 
 const matches = (choice: ModelChoice, query: string): boolean => {
@@ -84,13 +85,9 @@ const targetCatalogOf = (program: string, answer: unknown): TargetCatalog => {
    A tab visit gets one finite budget (0, 1, 3, 7, 11, 15, 19 s with
    immediate answers); leaving the tab cancels it, returning starts anew. */
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 4_000, 4_000, 4_000] as const
-const WINDOW_TIMERS: ProgramMenuTimers = {
-  setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
-}
 
 export function CombinedModelPicker(props: CombinedModelPickerProps) {
-  const { sessionId, face, active, busy, blocked = false, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, note, emptyMessage, modelLabel, disabled = false, retryTimers = WINDOW_TIMERS } = props
+  const { sessionId, face, active, busy, blocked, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, note, emptyMessage, modelLabel, disabled, retryTimers } = props
   const [tab, setTab] = useState(face.program)
   const [query, setQuery] = useState("")
   const [target, setTarget] = useState<TargetCatalog | null>(null)
@@ -111,7 +108,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const busyId = useId()
   const load = useCallback((signal: AbortSignal) => loadPrograms(signal), [loadPrograms])
   const shownOpen = open && !blocked
-  const availability = useProgramAvailability({ open: shownOpen, active, key: sessionId, load })
+  const availability = useProgramAvailability({ open: shownOpen, active, key: sessionId, load, timers: retryTimers, intervalMs: PROVIDER_REFRESH_MS })
   useDismiss(shownOpen, target => target instanceof Node && (container.current?.contains(target) ?? false), () => onOpenChange(false))
 
   useEffect(() => { if (blocked && open) onOpenChange(false) }, [blocked, open, onOpenChange])

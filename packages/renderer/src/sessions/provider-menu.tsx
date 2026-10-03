@@ -31,6 +31,8 @@ import {
   useProgramAvailability,
   type ProgramIdentity,
 } from "../../../kit/src/index"
+import { useTimers } from "../../../kit/src/clock"
+import { PROVIDER_REFRESH_MS } from "../../../kit/src/program-menu"
 import type { ChatController } from "../chat/chat-session"
 import { useDismiss } from "../shell/use-dismiss"
 
@@ -83,7 +85,8 @@ export function ProviderMenu({
   useEffect(() => {
     if (busy) setOpen(false)
   }, [busy])
-  const availability = useProgramAvailability({ open: shownOpen, active, key: sessionId, load })
+  const timers = useTimers()
+  const availability = useProgramAvailability({ open: shownOpen, active, key: sessionId, load, timers, intervalMs: PROVIDER_REFRESH_MS })
   useDismiss(
     shownOpen,
     (target) => target instanceof Node && (container.current?.contains(target) ?? false),

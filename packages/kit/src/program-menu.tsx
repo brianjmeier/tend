@@ -34,6 +34,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import type { Timers } from "../../protocol/src/timers"
+import { useTimers } from "./clock"
 
 import type { ConversationProgram, ConversationProgramsAnswer } from "../../tend/src/handle"
 import { cx } from "./cx"
@@ -47,15 +49,7 @@ import { useDismiss, useRestoreFocus } from "./use-dismiss"
 export const PROVIDER_REFRESH_MS = 5_000
 
 /** The clock the refresh waits on; a test drives it by hand. */
-export type ProgramMenuTimers = {
-  readonly setTimeout: (callback: () => void, ms: number) => unknown
-  readonly clearTimeout: (handle: unknown) => void
-}
-
-const WINDOW_TIMERS: ProgramMenuTimers = {
-  setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>) },
-}
+export type ProgramMenuTimers = Timers
 
 const reasonOf = (failure: unknown): string =>
   failure instanceof Error ? failure.message : "The programs could not be read."
@@ -101,11 +95,11 @@ export const useProgramAvailability = (input: {
    *  not yet started. A change clears the rows and drops the old answer. */
   readonly key: string
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
-  readonly intervalMs?: number
-  readonly timers?: ProgramMenuTimers
+  readonly intervalMs: number
+  readonly timers: ProgramMenuTimers
 }): ProgramAvailability => {
   const { open, active, key, load, intervalMs } = input
-  const timers = input.timers ?? WINDOW_TIMERS
+  const timers = input.timers
   const [availability, setAvailability] = useState<Availability>(EMPTY_AVAILABILITY)
   const loadedFor = useRef<string | null>(null)
   const generation = useRef(0)
@@ -137,7 +131,7 @@ export const useProgramAvailability = (input: {
           setAvailability((held) => ({ ...held, error: reasonOf(failure), loading: false }))
         }
       }
-      if (!cancelled.current) timer = timers.setTimeout(() => void tick(), intervalMs ?? PROVIDER_REFRESH_MS)
+      if (!cancelled.current) timer = timers.setTimeout(() => void tick(), intervalMs)
     }
     void tick()
     return () => {
@@ -359,9 +353,8 @@ export function ProgramPicker({
   onPick,
   load,
   intervalMs,
-  timers,
-  row = false,
-  blocked = false,
+  row,
+  blocked,
 }: {
   readonly stationId: string
   /** The station's declared agent — the default — with its face. */
@@ -370,14 +363,14 @@ export function ProgramPicker({
   readonly value: string | null
   readonly onPick: (program: string) => void
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
-  readonly intervalMs?: number
-  readonly timers?: ProgramMenuTimers
+  readonly intervalMs: number
   /** A submitted intake keeps the program it sent; its picker cannot change until that answer settles. */
-  readonly blocked?: boolean
+  readonly blocked: boolean
   /** A phone form's row: the picker is the whole 44px line — the field's
    *  word, the mark, a chevron — as every other choice row of the form. */
-  readonly row?: boolean
+  readonly row: boolean
 }) {
+  const timers = useTimers()
   const [open, setOpen] = useState(false)
   useEffect(() => { if (blocked) setOpen(false) }, [blocked])
   const container = useRef<HTMLDivElement | null>(null)
@@ -390,8 +383,8 @@ export function ProgramPicker({
     active: true,
     key: stationId,
     load,
-    ...(intervalMs === undefined ? {} : { intervalMs }),
-    ...(timers === undefined ? {} : { timers }),
+    intervalMs,
+    timers,
   })
   useDismiss(
     open && !blocked,
