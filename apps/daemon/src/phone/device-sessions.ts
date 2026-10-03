@@ -141,7 +141,7 @@ export const createSessionLedger = (options: {
   const timers = options.timers ?? realTimers
   const nonces = new Map<string, number>()
   const sessions = new Map<string, { deviceId: string; expiresAt: number }>()
-  const heartbeats = createLivenessLedger<string>({ ttlMs: DEVICE_CONNECTION_TTL_MS, now, timers })
+  const heartbeats = createLivenessLedger<string>({ ttlMs: DEVICE_CONNECTION_TTL_MS, reaping: { kind: "timer", clock: { now, timers }, onExpired: () => {} } })
   let stopped = false
   const attempts = new Map<string, { epoch: number; pending: number }>()
   const scope = options.scope.child(() => {
@@ -251,7 +251,7 @@ export const createSessionLedger = (options: {
         heartbeats.forget(sessionId)
         return false
       }
-      heartbeats.heard(sessionId, undefined)
+      heartbeats.heard(sessionId, undefined, now())
       return true
     },
     connected: (deviceId) => {

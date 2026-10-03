@@ -299,6 +299,7 @@ export const createMachineFileStore = (options: {
   const sweeper = createPeriodicSweep({
     timers,
     everyMs: sweepMs,
+    again: () => true,
     sweep: () => mutate(collectExpired),
     report: (error) => { defaultReport("[tend] the machine attachment sweep failed:", error) },
   })

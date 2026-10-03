@@ -1,8 +1,8 @@
 
-import type { Timers } from "./timers"
+import type { OwnerClock, Timers } from "./timers"
 
 export type LivenessLedger<Key, Value = undefined> = {
-  heard(key: Key, value: Value, at?: number): void
+  heard(key: Key, value: Value, at: number): void
   get(key: Key): Value | undefined
   heardAt(key: Key): number | undefined
   has(key: Key): boolean
@@ -10,18 +10,17 @@ export type LivenessLedger<Key, Value = undefined> = {
   readonly size: number
   keys(): IterableIterator<Key>
   entries(): IterableIterator<[Key, Value]>
-  expire(at?: number): Array<[Key, Value]>
+  expire(at: number): Array<[Key, Value]>
   nextExpiry(): number | undefined
   clear(): void
 }
 
 export const createLivenessLedger = <Key, Value = undefined>(options: {
   readonly ttlMs: number
-  readonly now?: () => number
-  readonly timers?: Timers
-  readonly onExpired?: (expired: ReadonlyArray<[Key, Value]>) => void
+  readonly reaping:
+    | { readonly kind: "caller" }
+    | { readonly kind: "timer"; readonly clock: OwnerClock; readonly onExpired: (expired: ReadonlyArray<[Key, Value]>) => void }
 }): LivenessLedger<Key, Value> => {
-  const now = options.now ?? Date.now
   const entries = new Map<Key, { value: Value; heardAt: number }>()
   let reaper: unknown
   let cleared = false
@@ -35,7 +34,7 @@ export const createLivenessLedger = <Key, Value = undefined>(options: {
     return next
   }
 
-  const expire = (at = now()): Array<[Key, Value]> => {
+  const expire = (at: number): Array<[Key, Value]> => {
     const expired: Array<[Key, Value]> = []
     for (const [key, entry] of entries) {
       if (entry.heardAt + options.ttlMs <= at) {
@@ -47,8 +46,9 @@ export const createLivenessLedger = <Key, Value = undefined>(options: {
   }
 
   const arm = (): void => {
-    const timers = options.timers
-    if (timers === undefined) return
+    const reaping = options.reaping
+    if (reaping.kind === "caller") return
+    const { timers, now } = reaping.clock
     if (reaper !== undefined) timers.clearTimeout(reaper)
     reaper = undefined
     if (cleared) return
@@ -57,14 +57,14 @@ export const createLivenessLedger = <Key, Value = undefined>(options: {
     reaper = timers.setTimeout(() => {
       reaper = undefined
       if (cleared) return
-      const expired = expire()
-      if (expired.length > 0) options.onExpired?.(expired)
+      const expired = expire(now())
+      if (expired.length > 0) reaping.onExpired(expired)
       arm()
     }, Math.max(1, next - now()))
   }
 
   return {
-    heard: (key, value, at = now()) => { entries.set(key, { value, heardAt: at }); arm() },
+    heard: (key, value, at) => { entries.set(key, { value, heardAt: at }); arm() },
     get: (key) => entries.get(key)?.value,
     heardAt: (key) => entries.get(key)?.heardAt,
     has: (key) => entries.has(key),
@@ -77,7 +77,7 @@ export const createLivenessLedger = <Key, Value = undefined>(options: {
     clear: () => {
       cleared = true
       entries.clear()
-      if (reaper !== undefined) options.timers?.clearTimeout(reaper)
+      if (reaper !== undefined && options.reaping.kind === "timer") options.reaping.clock.timers.clearTimeout(reaper)
       reaper = undefined
     },
   }
@@ -94,7 +94,7 @@ export const createPeriodicSweep = (options: {
   readonly everyMs: number
   readonly sweep: () => Promise<void>
   readonly report: (error: unknown) => void
-  readonly again?: () => boolean
+  readonly again: () => boolean
 }): PeriodicSweep => {
   let pending: unknown
   let stopped = false
@@ -105,7 +105,7 @@ export const createPeriodicSweep = (options: {
       if (stopped) return
       void options.sweep()
         .catch((error: unknown) => { options.report(error) })
-        .finally(() => { if (options.again?.() ?? true) arm() })
+        .finally(() => { if (options.again()) arm() })
     }, options.everyMs)
   }
   return {

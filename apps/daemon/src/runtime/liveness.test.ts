@@ -5,10 +5,10 @@ import { createLivenessLedger, createPeriodicSweep } from "./liveness"
 describe("createLivenessLedger", () => {
   test("an entry expires exactly when its TTL ends", async () => {
     const clock = testClock({ now: 1_000 })
-    const ledger = createLivenessLedger<string, string>({ ttlMs: 100, now: clock.now })
-    ledger.heard("a", "A")
+    const ledger = createLivenessLedger<string, string>({ ttlMs: 100, reaping: { kind: "caller" } })
+    ledger.heard("a", "A", clock.now())
     await clock.advance(50)
-    ledger.heard("b", "B")
+    ledger.heard("b", "B", clock.now())
     expect(ledger.expire(clock.now() + 49)).toEqual([])
     expect(ledger.expire(clock.now() + 50)).toEqual([["a", "A"]])
     expect(ledger.has("a")).toBe(false)
@@ -19,12 +19,12 @@ describe("createLivenessLedger", () => {
   test("timed reaping expires each entry at its own bound", async () => {
     const clock = testClock()
     const expired: string[] = []
-    const ledger = createLivenessLedger<string>({ ttlMs: 100, now: clock.now, timers: clock.timers,
+    const ledger = createLivenessLedger<string>({ ttlMs: 100, reaping: { kind: "timer", clock,
       onExpired: rows => expired.push(...rows.map(([key]) => key)),
-    })
-    ledger.heard("a", undefined)
+    } })
+    ledger.heard("a", undefined, clock.now())
     await clock.advance(40)
-    ledger.heard("b", undefined)
+    ledger.heard("b", undefined, clock.now())
     await clock.advance(59)
     expect(expired).toEqual([])
     expect([...ledger.keys()]).toEqual(["a", "b"])
@@ -39,11 +39,11 @@ describe("createLivenessLedger", () => {
 
   test("clear forgets entries and never reaps a later arrival", async () => {
     const clock = testClock()
-    const ledger = createLivenessLedger<string>({ ttlMs: 10, now: clock.now, timers: clock.timers })
-    ledger.heard("a", undefined)
+    const ledger = createLivenessLedger<string>({ ttlMs: 10, reaping: { kind: "timer", clock, onExpired: () => {} } })
+    ledger.heard("a", undefined, clock.now())
     ledger.clear()
     expect(ledger.size).toBe(0)
-    ledger.heard("late", undefined)
+    ledger.heard("late", undefined, clock.now())
     await clock.advance(10)
     expect(ledger.has("late")).toBe(true)
   })
@@ -81,7 +81,7 @@ describe("createPeriodicSweep", () => {
     const clock = testClock()
     let completed = false
     const sweep = createPeriodicSweep({ timers: clock.timers, everyMs: 5,
-      sweep: async () => { completed = true }, report: () => {},
+      sweep: async () => { completed = true }, report: () => {}, again: () => true,
     })
     sweep.arm()
     sweep.stop()

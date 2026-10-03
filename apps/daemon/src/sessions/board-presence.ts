@@ -177,7 +177,7 @@ export const createBoardPresence = (options: {
   const hostname = options.hostname ?? machineHostname()
   const ttlMs = options.ttlMs ?? BOARD_PRESENCE_TTL_MS
   const sweepMs = options.sweepMs ?? BOARD_PRESENCE_SWEEP_MS
-  const heard = createLivenessLedger<string, Heard>({ ttlMs, now })
+  const heard = createLivenessLedger<string, Heard>({ ttlMs, reaping: { kind: "caller" } })
 
   const scope = options.scope.child(() => {
     sweeper.stop()
