@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { chmod, mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -51,6 +52,7 @@ const inputFor = (
   overrides: Partial<ProgramAvailabilityInput> = {},
 ): ProgramAvailabilityInput => ({
   root: "/tmp/tend-availability-root",
+  newId: testIds(0),
   sessionId: "sess-availability",
   programs,
   currentProgram: programs[0]?.id ?? "",

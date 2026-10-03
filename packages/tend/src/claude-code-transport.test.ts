@@ -952,7 +952,7 @@ describe("claudeCode() is a whole program with its transport", () => {
 
   test("the launch: stream-json both ways, approvals over stdio, the guidance appended, no config override, a fresh session id or the resume", () => {
     const program = claudeCode({ model: "opus", permissionMode: "acceptEdits", effort: "high", args: ["--add-dir", "/src"] })
-    const first = program.command({ stateDir: "/s", files: { "tend-claude-code.md": "/launch/tend-claude-code.md" }, environment: home })
+    const first = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/launch/tend-claude-code.md" }, environment: home })
     expect(first.executable).toBe("claude")
     expect(first.env).toBeUndefined()
     const args = first.args.join(" ")
@@ -960,32 +960,32 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(args).toEndWith(" --add-dir /src")
     expect(first.args[first.args.indexOf("--session-id") + 1]).toMatch(/^[0-9a-f-]{36}$/)
     expect(first.args).not.toContain("--bare")
-    const defaulted = claudeCode().command({ stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
+    const defaulted = claudeCode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
     expect(defaulted).not.toContain("--permission-mode")
-    const unknown = claudeCode({ permissionMode: "delegate" }).command({ stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
+    const unknown = claudeCode({ permissionMode: "delegate" }).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
     expect(unknown[unknown.indexOf("--permission-mode") + 1]).toBe("delegate")
-    const revived = program.command({ stateDir: "/s", files: { "tend-claude-code.md": "/launch/g.md" }, resume: { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" }, environment: home })
+    const revived = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/launch/g.md" }, resume: { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" }, environment: home })
     expect(revived.args).toContain("--resume")
     expect(revived.args[revived.args.indexOf("--resume") + 1]).toBe("88888888-8888-4888-8888-888888888888")
     expect(revived.args).not.toContain("--session-id")
-    expect(claudeCode({ bare: true }).command({ stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args).toContain("--bare")
-    expect(() => program.command({ stateDir: "/s", environment: home })).toThrow(/prepared presence file/)
+    expect(claudeCode({ bare: true }).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args).toContain("--bare")
+    expect(() => program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", environment: home })).toThrow(/prepared presence file/)
   })
 
   test("the home is the captured environment's: an explicit config wins, a missing one refuses clearly, a recorded private home is honored", () => {
     const program = claudeCode()
     const files = { "tend-claude-code.md": "/g" }
-    expect(program.command({ stateDir: "/s", files, environment: { HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" } }).env).toBeUndefined()
-    expect(() => program.command({ stateDir: "/s", files, environment: {} })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
-    expect(() => program.command({ stateDir: "/s", files, environment: { HOME: "" } })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
-    expect(() => program.command({ stateDir: "/s", files })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files, environment: { HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" } }).env).toBeUndefined()
+    expect(() => program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files, environment: {} })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
+    expect(() => program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files, environment: { HOME: "" } })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
+    expect(() => program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files })).toThrow(/needs HOME or CLAUDE_CONFIG_DIR/)
     const recorded = { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w", configDir: "/legacy/home" }
-    expect(program.command({ stateDir: "/s", files, resume: recorded, environment: { HOME: "/home/me" } }).env).toEqual({ CLAUDE_CONFIG_DIR: "/legacy/home" })
-    expect(program.command({ stateDir: "/s", files, resume: recorded, environment: { HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" } }).env).toBeUndefined()
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files, resume: recorded, environment: { HOME: "/home/me" } }).env).toEqual({ CLAUDE_CONFIG_DIR: "/legacy/home" })
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files, resume: recorded, environment: { HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" } }).env).toBeUndefined()
     const init = { type: "system", subtype: "init", session_id: recorded.sessionId, cwd: "/w", model: "claude-sonnet-5" }
     const spoken = program.transport.decode(init, program.transport.memo0, { resume: recorded }).events.find(event => event.kind === "resume")
     expect(spoken).toEqual({ kind: "resume", resume: recorded })
-    expect(program.command({ stateDir: "/s", files, resume: (spoken as { resume: unknown }).resume, environment: { HOME: "/home/me" } }).env).toEqual({ CLAUDE_CONFIG_DIR: "/legacy/home" })
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files, resume: (spoken as { resume: unknown }).resume, environment: { HOME: "/home/me" } }).env).toEqual({ CLAUDE_CONFIG_DIR: "/legacy/home" })
     const other = program.transport.decode({ ...init, session_id: "99999999-9999-4999-8999-999999999999" }, program.transport.memo0, { resume: recorded }).events.find(event => event.kind === "resume")
     expect(other).toEqual({ kind: "resume", resume: { sessionId: "99999999-9999-4999-8999-999999999999", cwd: "/w" } })
   })
@@ -1041,7 +1041,7 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(() => claudeCode({ permissionMode: 7 } as never)).toThrow(/permissionMode must be a non-empty string/)
     expect(() => claudeCode({ effort: "extreme" })).toThrow(/effort takes/)
     const supplied = ["--permission-mode", "bypassPermissions", "--permission-prompt-tool", "mcp__x", "--dangerously-skip-permissions", "--permission-mode=dontAsk"]
-    const carried = claudeCode({ args: supplied }).command({ stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
+    const carried = claudeCode({ args: supplied }).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
     expect(carried.join(" ")).toEndWith(supplied.join(" "))
     expect(claudeCode({ args: ["--add-dir", "/src", "--settings", "/s.json", "--allowedTools", "Read"] })).toBeDefined()
     expect(() => claudeCode({ bare: "yes" } as never)).toThrow(/bare must be a boolean/)
@@ -1069,7 +1069,7 @@ const playFakeClaude = async (script: (
       const stateDir = join(directory, "state")
       const environment = Object.freeze({ HOME: join(directory, "home"), CLAUDE_CONFIG_DIR: join(directory, "config") })
       const program = claudeCode({ executable: "bun" })
-      const launch = program.command({ stateDir, files: { "tend-claude-code.md": guidance }, environment })
+      const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir, files: { "tend-claude-code.md": guidance }, environment })
       const roots = program.transcriptRoots!({ stateDir, cwd: directory, environment })
       return { argv: ["bun", FAKE_CLAUDE, ...launch.args], env: { ...process.env, ...environment }, launched: { stateDir, roots } }
     },

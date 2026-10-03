@@ -896,7 +896,7 @@ describe("the conversation host", () => {
         files: sources,
         command: ({ stateDir, files, resume }) => {
           supplied = files?.["instructions.md"]
-          return { ...fakeProgram.command({ stateDir, resume }), env: { PROGRAM_SOURCE: supplied!, SELECTED: "program" } }
+          return { ...fakeProgram.command({ newId: testIds(0), stateDir, resume }), env: { PROGRAM_SOURCE: supplied!, SELECTED: "program" } }
         },
       },
       env: { SELECTED: "spawn" },
@@ -912,7 +912,7 @@ describe("the conversation host", () => {
     const restarted = await rebootedWorld(directory)
     await restarted.host.bootReconcile()
     await restarted.host.revive(id, { program: { ...fakeProgram, files: sources, command: ({ stateDir, files, resume }) =>
-      ({ ...fakeProgram.command({ stateDir, resume }), env: { PROGRAM_SOURCE: files!["instructions.md"]!, SELECTED: "program" } }) } })
+      ({ ...fakeProgram.command({ newId: testIds(0), stateDir, resume }), env: { PROGRAM_SOURCE: files!["instructions.md"]!, SELECTED: "program" } }) } })
     expect(await Bun.file(supplied!).text()).toBe("the original instructions")
     expect(recordOf(restarted.writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "spawn" } })
     await restarted.host.rest(id)
@@ -4599,7 +4599,7 @@ describe("transcript access", () => {
     const access = await captureTranscriptAccess({ stateDir, roots: [external], epoch: 1 })
     const script = join(directory, "fake-agent.mjs")
     writeFileSync(script, fakeAgent().files!["fake-agent.mjs"]!)
-    const recorded = { executable: "bun", args: [script, "--session", join(external, "fake-agent.jsonl")] }
+    const recorded = { executable: "bun", args: [script, "--session", join(external, "fake-agent.jsonl"), "--incarnation", testIds(0)()] }
     await writer.write((document: StateDocument) => ({
       ...document,
       stations: document.stations.map((station) => station.id === "workers"
@@ -6240,9 +6240,9 @@ describe("actual child working directory", () => {
         if (input.cwd !== undefined) received.push(input.cwd)
         return []
       },
-      command: ({ stateDir: at, resume }) => ({ executable: "bun", args: [script, "--session", fakeSessionFileOf(at, resume)] }),
+      command: ({ stateDir: at, resume, newId }) => ({ executable: "bun", args: [script, "--session", fakeSessionFileOf(at, resume), "--incarnation", newId()] }),
     }
-    const recordedLaunch = { executable: "bun", args: [script, "--session", fakeSessionFileOf(stateDir)], cwd: alias }
+    const recordedLaunch = { executable: "bun", args: [script, "--session", fakeSessionFileOf(stateDir), "--incarnation", testIds(0)()], cwd: alias }
     await writer.write((document: StateDocument) => ({
       ...document,
       stations: document.stations.map((station) => station.id === "workers"
@@ -6486,10 +6486,10 @@ describe("a program switch", () => {
     return Object.freeze({
       ...base,
       id,
-      command: ({ stateDir, files, resume }: Parameters<AgentProgram["command"]>[0]) => {
+      command: ({ stateDir, files, resume, newId }: Parameters<AgentProgram["command"]>[0]) => {
         const named = isRecordValue(resume) && typeof resume.session === "string" ? resume.session : undefined
-        const session = named ?? `${stateDir}/session-${crypto.randomUUID()}.jsonl`
-        return { executable: process.execPath, args: [files!["fake-agent.mjs"]!, "--session", session] }
+        const session = named ?? `${stateDir}/session-${newId()}.jsonl`
+        return { executable: process.execPath, args: [files!["fake-agent.mjs"]!, "--session", session, "--incarnation", newId()] }
       },
     })
   }

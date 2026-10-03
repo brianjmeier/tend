@@ -198,7 +198,7 @@ const checkTargetCommand = (conversations: string, stationId: string, session: S
   const run = session.run
   if (run?.kind !== "conversation") throw new Error("A target Pi derivation has no conversation.")
   const stateDir = run.stateDir ?? join(conversations, session.id)
-  const launch = program.command({
+  const launch = program.command({ newId: () => crypto.randomUUID(),
     stateDir,
     files: targetPaths(conversations, session.id, manifest),
     ...(run.stateDir === undefined || run.resume === undefined ? {} : { resume: run.resume }),

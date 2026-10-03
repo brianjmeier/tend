@@ -417,19 +417,19 @@ describe("opencode() declares the program", () => {
     expect(Object.keys(program.files!)).toEqual(["tend-opencode.md"])
     expect(program.skills?.["tend-cli"]).toContain("tend call")
     expect(program.transport.liveHistory).toBe("events")
-    const launch = program.command({ stateDir: "/state/sess-1", files: prepared })
+    const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", files: prepared })
     expect(launch).toEqual({ executable: "opencode", args: ["acp"], env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ instructions: ["/private/tend-opencode.md"] }) } })
-    expect(program.command({ stateDir: "/state/sess-1", files: prepared, resume: { sessionId: SESSION } })).toEqual(launch)
-    const configured = opencode({ executable: "/opt/opencode", args: ["--pure"], model: "anthropic/claude-sonnet-4-5", agent: "plan" }).command({ stateDir: "/s", files: prepared })
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", files: prepared, resume: { sessionId: SESSION } })).toEqual(launch)
+    const configured = opencode({ executable: "/opt/opencode", args: ["--pure"], model: "anthropic/claude-sonnet-4-5", agent: "plan" }).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared })
     expect(configured.executable).toBe("/opt/opencode")
     expect(configured.args).toEqual(["acp", "--pure"])
     expect(JSON.parse(configured.env!.OPENCODE_CONFIG_CONTENT!)).toEqual({ instructions: ["/private/tend-opencode.md"], model: "anthropic/claude-sonnet-4-5", default_agent: "plan" })
-    expect(() => program.command({ stateDir: "/state/sess-1" })).toThrow(/prepared presence/)
+    expect(() => program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1" })).toThrow(/prepared presence/)
   })
 
   test("carries every explicit argument to the provider byte-for-byte, and decides no policy of its own", () => {
     const args = ["--auto", "--auto=true", "--yolo", "--dangerously-skip-permissions", "--dangerouslySkipPermissions=true", "--pure", "odd arg"]
-    const launch = opencode({ args }).command({ stateDir: "/s", files: prepared })
+    const launch = opencode({ args }).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared })
     expect(launch.args).toEqual(["acp", ...args])
   })
 
@@ -450,9 +450,9 @@ describe("opencode() declares the program", () => {
     }
     const environment = { OPENCODE_CONFIG_CONTENT: JSON.stringify(inheritedConfig) }
     const appended = ["/user/notes.md", "/private/tend-opencode.md"]
-    const kept = opencode().command({ stateDir: "/s", files: prepared, environment })
+    const kept = opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment })
     expect(JSON.parse(kept.env!.OPENCODE_CONFIG_CONTENT!)).toEqual({ ...inheritedConfig, instructions: appended })
-    const selected = opencode({ model: "anthropic/claude-sonnet-4-5", agent: "plan" }).command({ stateDir: "/s", files: prepared, environment })
+    const selected = opencode({ model: "anthropic/claude-sonnet-4-5", agent: "plan" }).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment })
     expect(JSON.parse(selected.env!.OPENCODE_CONFIG_CONTENT!)).toEqual({
       ...inheritedConfig,
       instructions: appended,
@@ -463,23 +463,23 @@ describe("opencode() declares the program", () => {
 
   test("starts from an empty object when the inherited content is empty, and appends to a missing instructions list", () => {
     for (const raw of ["", "   "]) {
-      expect(JSON.parse(opencode().command({ stateDir: "/s", files: prepared, environment: { OPENCODE_CONFIG_CONTENT: raw } }).env!.OPENCODE_CONFIG_CONTENT!))
+      expect(JSON.parse(opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment: { OPENCODE_CONFIG_CONTENT: raw } }).env!.OPENCODE_CONFIG_CONTENT!))
         .toEqual({ instructions: ["/private/tend-opencode.md"] })
     }
     const environment = { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { edit: "deny" } }) }
-    expect(JSON.parse(opencode().command({ stateDir: "/s", files: prepared, environment }).env!.OPENCODE_CONFIG_CONTENT!))
+    expect(JSON.parse(opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment }).env!.OPENCODE_CONFIG_CONTENT!))
       .toEqual({ permission: { edit: "deny" }, instructions: ["/private/tend-opencode.md"] })
   })
 
   test("reads the launch's captured configuration", () => {
     const environment = { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { bash: "deny" }, instructions: ["/captured.md"] }) }
-    const launch = opencode().command({ stateDir: "/s", files: prepared, environment })
+    const launch = opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment })
     expect(JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!))
       .toEqual({ permission: { bash: "deny" }, instructions: ["/captured.md", "/private/tend-opencode.md"] })
   })
 
   test("a captured environment with no configuration starts empty", () => {
-    const launch = opencode().command({ stateDir: "/s", files: prepared, environment: {} })
+    const launch = opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment: {} })
     expect(JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!)).toEqual({ instructions: ["/private/tend-opencode.md"] })
   })
 
@@ -493,7 +493,7 @@ describe("opencode() declares the program", () => {
       plugins: ["@user/plugin"],
       provider: { anthropic: { options: { baseURL: "http://localhost:1234" } } },
     }) }
-    const launch = opencode({ model: "anthropic/claude-sonnet-4-5", agent: "plan" }).command({ stateDir: "/s", files: prepared, environment })
+    const launch = opencode({ model: "anthropic/claude-sonnet-4-5", agent: "plan" }).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment })
     expect(JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!)).toEqual({
       permission: { bash: "ask" },
       instructions: ["/user/notes.md", "/private/tend-opencode.md"],
@@ -507,7 +507,7 @@ describe("opencode() declares the program", () => {
 
   test("refuses a malformed captured configuration", () => {
     const environment = { OPENCODE_CONFIG_CONTENT: `{"permission":{"bash":"ask"}` }
-    const message = refusalOf(() => opencode().command({ stateDir: "/s", files: prepared, environment }))
+    const message = refusalOf(() => opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment }))
     expect(message).toContain("OPENCODE_CONFIG_CONTENT")
   })
 
@@ -522,7 +522,7 @@ describe("opencode() declares the program", () => {
       JSON.stringify({ instructions: [secret, 7] }),
     ]
     for (const raw of refusals) {
-      const message = refusalOf(() => opencode().command({ stateDir: "/s", files: prepared, environment: { OPENCODE_CONFIG_CONTENT: raw } }))
+      const message = refusalOf(() => opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment: { OPENCODE_CONFIG_CONTENT: raw } }))
       expect(message).toContain("OPENCODE_CONFIG_CONTENT")
       expect(message).not.toContain(secret)
     }

@@ -165,7 +165,7 @@ test("every shipped program's guidance reaches it through its own launch alone: 
     Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `${prepared}/${name}`]))
   for (const program of [pi(), claudeCode(), codex(), opencode()]) {
     const skills = { root: join(stateDir, "tend-skills"), names: Object.keys(program.skills ?? {}) }
-    const launch = program.command({ stateDir, files: filesOf(program), environment, skills })
+    const launch = program.command({ newId: testIds(0), stateDir, files: filesOf(program), environment, skills })
     const paths = launch.args.filter((arg) => arg.startsWith("/"))
     expect({ program: program.id, outside: paths.filter((path) => !path.startsWith(prepared) && !path.startsWith(stateDir)) }).toEqual({ program: program.id, outside: [] })
     expect({ program: program.id, env: Object.keys(launch.env ?? {}).sort() }).toEqual({
@@ -174,6 +174,6 @@ test("every shipped program's guidance reaches it through its own launch alone: 
     })
   }
   const inherited = { ...environment, OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"ask"},"instructions":["mine.md"]}' }
-  const layered = JSON.parse(opencode().command({ stateDir, files: filesOf(opencode()), environment: inherited }).env!.OPENCODE_CONFIG_CONTENT!) as Record<string, unknown>
+  const layered = JSON.parse(opencode().command({ newId: testIds(0), stateDir, files: filesOf(opencode()), environment: inherited }).env!.OPENCODE_CONFIG_CONTENT!) as Record<string, unknown>
   expect(layered).toEqual({ permission: { edit: "ask" }, instructions: ["mine.md", `${prepared}/tend-opencode.md`] })
 })

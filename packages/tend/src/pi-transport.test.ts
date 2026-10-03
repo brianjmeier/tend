@@ -769,7 +769,7 @@ describe("pi() is a whole program with its transport", () => {
     expect(program.transport).toBeDefined()
     expect(program.transport!.modes).toEqual([{ id: "steer", label: "Steer the current turn" }, { id: "followUp", label: "After this turn", queued: true }])
     expect(program.transport!.probe).toEqual([{ kind: "describe" }, { kind: "history" }])
-    expect(program.command({ stateDir: "/s" }).args).toEqual(["--mode", "rpc", "--session", "/s/session.jsonl"])
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" }).args).toEqual(["--mode", "rpc", "--session", "/s/session.jsonl"])
     expect(program.transport!.transcript!.file("/s")).toBe("/s/session.jsonl")
     expect(program.transport!.transcript!.file("/s", { sessionFile: "/s/session-fork-2.jsonl" })).toBe("/s/session-fork-2.jsonl")
     expect(program.transport!.transcript!.file("/s", { sessionFile: "/t/session-fork-2.jsonl" })).toBe("/s/session-fork-2.jsonl")

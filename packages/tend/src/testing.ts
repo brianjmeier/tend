@@ -1,4 +1,4 @@
-export { testClock, type TestClock } from "../../protocol/src/test-clock"
+export { testClock, SECOND, MINUTE, HOUR, DAY, WEEK, type TestClock } from "../../protocol/src/test-clock"
 
 
 import type {
@@ -453,7 +453,8 @@ import { createInterface } from "node:readline"
 const argv = process.argv.slice(2)
 const flag = (name) => { const at = argv.indexOf(name); return at === -1 ? undefined : argv[at + 1] }
 let session = flag("--session")
-if (session === undefined) { process.stderr.write("fake-agent: --session <file> is required\\n"); process.exit(64) }
+const incarnation = flag("--incarnation")
+if (session === undefined || incarnation === undefined) { process.stderr.write("fake-agent: --session <file> and --incarnation <id> are required\\n"); process.exit(64) }
 const old = argv.includes("--old")
 const mute = argv.includes("--mute")
 const deaf = argv.includes("--deaf")
@@ -627,7 +628,7 @@ const handle = (frame) => {
         const at = Number(frame.value)
         if (!lines.some((entry) => entry.n === at && entry.who === "user")) return no("The fake agent has no user line " + JSON.stringify(frame.value) + " to branch before.")
         forks += 1
-        const next = session.replace(/(-fork-\\d+-\\d+)?\\.jsonl$/, "") + "-fork-" + String(Date.now()) + "-" + String(forks) + ".jsonl"
+        const next = session.replace(/(-fork-[^/]+)?\\.jsonl$/, "") + "-fork-" + encodeURIComponent(incarnation) + "-" + String(forks) + ".jsonl"
         lines = lines.filter((entry) => entry.n < at)
         writeFileSync(next, lines.map((entry) => JSON.stringify(entry) + "\\n").join(""))
         session = next
@@ -801,10 +802,10 @@ export const fakeAgent = (options?: { executable?: string; args?: string[] }): A
   return Object.freeze({
     id: "fake-agent",
     files,
-    command: ({ stateDir, files: prepared, resume }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ stateDir, files: prepared, resume, newId }: Parameters<AgentProgram["command"]>[0]) => {
       const script = prepared?.["fake-agent.mjs"]
       if (script === undefined) speakably("fakeAgent() needs its prepared program files; launch it through the daemon's launch-file custody.")
-      return { executable, args: [script!, "--session", transport.transcript!.file(stateDir, resume), ...extra] }
+      return { executable, args: [script!, "--session", transport.transcript!.file(stateDir, resume), "--incarnation", newId(), ...extra] }
     },
     transport,
   })

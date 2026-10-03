@@ -6287,7 +6287,7 @@ export default defineStation({
         spawned.push({
           stationId,
           displayName: input.displayName,
-          executable: input.program.command({ stateDir: "/state" }).executable,
+          executable: input.program.command({ newId: testIds(0), stateDir: "/state" }).executable,
           ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
           ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
         })
@@ -6759,7 +6759,7 @@ export default defineStation({
     await writeStationDirectory(stationsRoot, "alpha", agentSettingsSource("station-pi"))
     await host.tick()
 
-    const commandOf = (stationId: string) => host.agentProgram(stationId)?.command({ stateDir: "/state" })
+    const commandOf = (stationId: string) => host.agentProgram(stationId)?.command({ newId: testIds(0), stateDir: "/state" })
     expect(host.agentProgram("dir:typo")?.id).toBe("pi")
     expect(commandOf("dir:typo")?.executable).toBe("pi")
     expect(commandOf("alpha")?.executable).toBe("station-pi")

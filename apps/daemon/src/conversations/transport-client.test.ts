@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
@@ -31,7 +32,7 @@ const launchOf = (...args: string[]) => {
   const program = fakeAgent({ executable: process.execPath, args })
   const script = join(directory, "prepared-fake-agent.mjs")
   writeFileSync(script, program.files!["fake-agent.mjs"]!)
-  return { directory, program, spawn: program.command({ stateDir: directory, files: { "fake-agent.mjs": script } }) }
+  return { directory, program, spawn: program.command({ newId: testIds(0), stateDir: directory, files: { "fake-agent.mjs": script } }) }
 }
 
 const spawnFake = async (args: string[] = [], options: Partial<Parameters<typeof spawnTransport>[1]> = {}) => {

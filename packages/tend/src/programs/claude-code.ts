@@ -94,7 +94,7 @@ export const claudeCode = (options?: {
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
       ] }),
     } : undefined,
-    command: ({ files: prepared, resume, environment, wear = NO_WEAR, skills: carried }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ files: prepared, resume, environment, newId, wear = NO_WEAR, skills: carried }: Parameters<AgentProgram["command"]>[0]) => {
       const wornModel = wear.model ?? model
       const wornEffort = wear.effort ?? effort
       if (wornEffort !== undefined && !CLAUDE_EFFORTS.includes(wornEffort)) speakably('claudeCode() wears effort "low", "medium", "high", "xhigh" or "max".')
@@ -123,7 +123,7 @@ export const claudeCode = (options?: {
           ...(wornModel === undefined ? [] : ["--model", wornModel]),
           ...(permissionMode === undefined ? [] : ["--permission-mode", permissionMode]),
           ...(wornEffort === undefined ? [] : ["--effort", wornEffort]),
-          ...(named === undefined ? ["--session-id", crypto.randomUUID()] : ["--resume", named.sessionId]),
+          ...(named === undefined ? ["--session-id", newId()] : ["--resume", named.sessionId]),
           ...extra,
         ],
         ...(recordedHomeEnv === undefined ? {} : { env: recordedHomeEnv }),

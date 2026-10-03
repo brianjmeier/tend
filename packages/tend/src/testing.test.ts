@@ -206,16 +206,16 @@ describe("the fake agent (SDK-03's second program)", () => {
     expect(program.id).toBe("fake-agent")
     expect(Object.keys(program.files!)).toEqual(["fake-agent.mjs"])
     expect(program.transport?.kind).toBe("child")
-    const launch = program.command({ stateDir: "/private/sess-1", files: { "fake-agent.mjs": "/private/abc-fake-agent.mjs" } })
-    expect(launch).toEqual({ executable: "bun", args: ["/private/abc-fake-agent.mjs", "--session", "/private/sess-1/fake-agent.jsonl", "--old"] })
+    const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/private/sess-1", files: { "fake-agent.mjs": "/private/abc-fake-agent.mjs" } })
+    expect(launch).toEqual({ executable: "bun", args: ["/private/abc-fake-agent.mjs", "--session", "/private/sess-1/fake-agent.jsonl", "--incarnation", "11111111-1111-4111-8111-111111111111", "--old"] })
     expect(program.transport.transcript?.file("/private/sess-1")).toBe(launch.args[2])
     const forked = { session: "/private/sess-1/fake-agent-fork-7-1.jsonl" }
-    expect(program.command({ stateDir: "/private/sess-1", files: { "fake-agent.mjs": "/p.mjs" }, resume: forked }).args[2]).toBe("/private/sess-1/fake-agent-fork-7-1.jsonl")
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/private/sess-1", files: { "fake-agent.mjs": "/p.mjs" }, resume: forked }).args[2]).toBe("/private/sess-1/fake-agent-fork-7-1.jsonl")
     expect(program.transport.transcript?.file("/moved/sess-1", forked)).toBe("/moved/sess-1/fake-agent-fork-7-1.jsonl")
     for (const resume of [{ session: "/private/sess-1/" }, { session: ".." }, "x", null]) {
       expect(program.transport.transcript?.file("/private/sess-1", resume)).toBe("/private/sess-1/fake-agent.jsonl")
     }
-    expect(() => program.command({ stateDir: "/private/sess-1" })).toThrow(/prepared/)
+    expect(() => program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/private/sess-1" })).toThrow(/prepared/)
     expect(() => fakeAgent({ executable: "" })).toThrow(/executable/)
     expect(() => fakeAgent({ args: [1] as never })).toThrow(/args/)
   })

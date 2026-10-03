@@ -6,6 +6,16 @@ import type { AgentProgram } from "./index"
 
 const programWithId = (id: string): AgentProgram => ({ ...fakeAgent(), id })
 
+test("a new native session uses its launch identity source and a resume keeps the recorded identity", () => {
+  const program = claudeCode()
+  const first = "11111111-1111-4111-8111-111111111111"
+  const launch = { stateDir: "/state/s", files: { "tend-claude-code.md": "/state/presence.md" }, environment: { HOME: "/home/me" }, newId: () => first }
+  const started = program.command(launch)
+  expect(started.args[started.args.indexOf("--session-id") + 1]).toBe(first)
+  const resumed = program.command({ ...launch, resume: { sessionId: first, cwd: "/home/me" }, newId: () => { throw new Error("A resume keeps its identity.") } })
+  expect(resumed.args[resumed.args.indexOf("--resume") + 1]).toBe(first)
+})
+
 const PROGRAMS = [
   { name: "pi", make: (guidance?: false | { source: string }) => pi(guidance === undefined ? undefined : { guidance }), pairsByDefault: true },
   { name: "claudeCode", make: (guidance?: false | { source: string }) => claudeCode(guidance === undefined ? undefined : { guidance }), pairsByDefault: false },
@@ -24,7 +34,7 @@ test.each(PROGRAMS.map((program) => [program.name, program] as const))("%s carri
 })
 
 test.each(SHIPPED_AGENT_CATALOG.map((program) => [program.id, program] as const))("the launch's skills reach %s by its own route, and none reach it without them", (_id, program) => {
-  const launch = { stateDir: "/state/s", files: { "tend-claude-code.md": "/g", "tend-opencode.md": "/g" }, environment: { HOME: "/home/me" } }
+  const launch = { newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/s", files: { "tend-claude-code.md": "/g", "tend-opencode.md": "/g" }, environment: { HOME: "/home/me" } }
   const skills = { root: "/state/s/tend-skills", names: ["day-assistant"] }
   const reached = (input: Parameters<AgentProgram["command"]>[0]) => JSON.stringify([
     program.command(input),
@@ -46,22 +56,22 @@ test("a program may carry more skills beside its own, whichever program it is", 
 
 test("pi opens the session file its resume names, inside its own state directory", () => {
   const ordinary = pi()
-  expect(ordinary.command({ stateDir: "/state/sess-1" }).args).toEqual(["--mode", "rpc", "--session", "/state/sess-1/session.jsonl"])
-  expect(ordinary.command({ stateDir: "/state/sess-1", resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args)
+  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1" }).args).toEqual(["--mode", "rpc", "--session", "/state/sess-1/session.jsonl"])
+  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args)
     .toEqual(["--mode", "rpc", "--session", "/state/sess-1/session-fork-1.jsonl"])
-  expect(ordinary.command({ stateDir: "/moved/sess-1", resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args[3])
+  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/moved/sess-1", resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args[3])
     .toBe("/moved/sess-1/session-fork-1.jsonl")
   for (const resume of [{ sessionFile: "/elsewhere/session.jsonl" }, { sessionFile: "/state/sess-1/deeper/session.jsonl" }, { sessionFile: "/state/sess-1/" }, { sessionFile: ".." }, "x", null]) {
-    expect(ordinary.command({ stateDir: "/state/sess-1", resume }).args[3]).toBe("/state/sess-1/session.jsonl")
+    expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", resume }).args[3]).toBe("/state/sess-1/session.jsonl")
   }
 })
 
 test("pi loads its extensions from their prepared files, and refuses one not prepared", () => {
   const withTools = pi({ extensions: { "tools.ts": "export default () => {}" } })
   expect(withTools.files).toEqual({ "tools.ts": "export default () => {}" })
-  const args = withTools.command({ stateDir: "/s", files: { "tools.ts": "/prepared/tools.ts" } }).args
+  const args = withTools.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tools.ts": "/prepared/tools.ts" } }).args
   expect(args[args.indexOf("--extension") + 1]).toBe("/prepared/tools.ts")
-  expect(() => withTools.command({ stateDir: "/s" })).toThrow(/not prepared/)
+  expect(() => withTools.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" })).toThrow(/not prepared/)
 })
 
 test("Pi inventory carries the same prepared extensions as launch without creating a session", () => {
@@ -130,7 +140,7 @@ test("a configured Pi replaces the shipped entry by identity, keeping its execut
   const configured = pi({ executable: "/custom/pi" })
   const programs = agentProgramsFor({ agent: configured })
   expect(programs[0]).toBe(configured)
-  expect(programs[0]!.command({ stateDir: "/state/s" }).executable).toBe("/custom/pi")
+  expect(programs[0]!.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/s" }).executable).toBe("/custom/pi")
 })
 
 test("unrelated custom programs append after the shipped list in authored order", () => {
@@ -153,7 +163,7 @@ test("a custom program replaces its same-id shipped entry in place", () => {
   expect(programs[2]!.id).toBe("codex")
   expect(programs[3]).toBe(customOpencode)
   expect(programs[3]!.label).toBe("Custom OpenCode")
-  expect(programs[3]!.command({ stateDir: "/state/s", files: { "tend-opencode.md": "/private/tend-opencode.md" }, environment: {} }).executable).toBe("/custom/opencode")
+  expect(programs[3]!.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/s", files: { "tend-opencode.md": "/private/tend-opencode.md" }, environment: {} }).executable).toBe("/custom/opencode")
 })
 
 test("an explicit default appends when it is neither shipped nor custom", () => {
@@ -218,7 +228,7 @@ test("the tend-board skill teaches the file card and says plainly how a change m
 })
 
 test("Claude Code wears the resolved model and effort on its command line over its own options", () => {
-  const launch = { stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: { HOME: "/home/me" } }
+  const launch = { newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: { HOME: "/home/me" } }
   const flagsOf = (args: readonly string[]) => args.filter((_, index) => ["--model", "--effort"].includes(args[index - 1] ?? ""))
   const authored = claudeCode({ model: "opus", effort: "medium" })
   expect(flagsOf(authored.command(launch).args)).toEqual(["opus", "medium"])
@@ -250,7 +260,7 @@ test("a custom program's efforts are a non-empty list of one-line words, checked
 
 
 test("OpenCode keeps inherited skill sources and refuses a malformed block rather than dropping it", () => {
-  const base = { stateDir: "/s", files: { "tend-opencode.md": "/presence" }, skills: { root: "/session/tend-skills", names: ["notes"] } }
+  const base = { newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-opencode.md": "/presence" }, skills: { root: "/session/tend-skills", names: ["notes"] } }
   const inherited = { paths: ["/my/skills"], urls: ["https://example.com/skills"] }
   const launch = opencode().command({ ...base, environment: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ skills: inherited }) } })
   expect(JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!).skills).toEqual({ ...inherited, paths: ["/my/skills", "/session/tend-skills/skills"] })

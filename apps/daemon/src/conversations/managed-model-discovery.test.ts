@@ -1,3 +1,4 @@
+import { testIds } from "../test-support/ids"
 import { hostProcessGroupSignals } from "./process-groups"
 import { expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
@@ -101,7 +102,7 @@ test("Claude discovery keeps the Worker's provider auth, removes Tend credential
         TEND_SOCKET: "/secret.sock", TEND_SESSION_TOKEN: "secret-token", ...providerAuth, CUSTOM_SAFE: "kept",
       } }),
   } }
-  const workerEnv = candidate.command({ stateDir: "unused", environment: {} }).env!
+  const workerEnv = candidate.command({ newId: testIds(0), stateDir: "unused", environment: {} }).env!
   let failure: unknown
   try { await discoverModelInventory(candidate, process.cwd(), new AbortController().signal,
     { files: unusedFiles, spawn: (_command, options) => {

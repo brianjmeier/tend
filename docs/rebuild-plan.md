@@ -1339,8 +1339,14 @@ those skills. A revive keeps pinned sources; a switch takes the target program's
 skills and carries the conversation's own; a collision refuses. Workers and Day
 use this same route, never program-specific wrappers or a flattened system
 prompt. Only the short presence note for CLI programs stays always in context.
-Optional `AgentProgram.files` remains for non-skill launch sources, such as
-extensions. No instruction grants tools or adds workflow policy. See the
+Optional `AgentProgram.files` remains for non-skill sources used by a launch
+or no-session discovery, such as extensions. The existing launch-files owner
+prepares one private immutable lease for a discovery probe; its command receives
+`{ environment, files }`, without a fake session or a second file pipeline.
+The lease closes only after the child and exchange have been reaped. An unjoined
+resource retains its files and fails discovery; cleanup failure prevents a
+successful inventory from being published. No instruction grants tools or adds
+workflow policy. See the
 [instruction-port decision](adr/2026-10-02-program-instruction-port.md).
 
 ## 10. Machines and terminals
@@ -1437,7 +1443,7 @@ vocabulary spoken over the child's stdio.
 interface AgentProgram {
   readonly id: string                        // a program universe — compared, never interpreted
   readonly label?: string                    // the name a person reads, printed as given
-  readonly files?: Readonly<Record<string, string>>   // non-skill sources copied to private immutable launch files
+  readonly files?: Readonly<Record<string, string>>   // non-skill sources prepared privately for launch or discovery
   readonly skills?: Skills                    // name -> SKILL.md source; one route for every program
   readonly install?: string                  // how to get it: ends a missing row's and a refused spawn's sentence
   readonly status?: {                        // a cheap, non-interactive, side-effect-free login-status command; no model call
@@ -1445,13 +1451,17 @@ interface AgentProgram {
     read(result: { exitCode: number; stdout: string; stderr: string }): "signed-in" | "signed-out" | undefined
     signIn?: string
   }
+  readonly modelDiscovery?: {
+    readonly protocol: "pi-rpc" | "claude-initialize" | "codex-app-server" | "opencode-models"
+    command(input: { environment: Readonly<Record<string, string>>; files: Readonly<Record<string, string>> }): { executable: string; args: readonly string[]; env?: Readonly<Record<string, string>> }
+  }
   command(input: AgentLaunchInput): { executable: string; args: string[]; env?: Record<string, string> }
   transcriptRoots?(input: TranscriptRootsInput): readonly string[]   // extra resting-read roots, captured once
   readonly transport: ConversationTransport  // today: ChildTransport, kind "child", framing "ndjson"
 }
 type Skills = Readonly<Record<string, string>>
 type LaunchSkills = { root: string; names: readonly string[] }
-type AgentLaunchInput = { stateDir: string; files?: Readonly<Record<string, string>>; skills?: LaunchSkills; resume?: unknown; environment?: Readonly<Record<string, string>> }
+type AgentLaunchInput = { stateDir: string; newId: () => string; files?: Readonly<Record<string, string>>; skills?: LaunchSkills; resume?: unknown; environment?: Readonly<Record<string, string>> }
 type TranscriptRootsInput = { stateDir: string; cwd?: string; environment: Readonly<Record<string, string>> }  // cwd is the canonical child directory, not the authored string
 
 interface ChildTransport {
@@ -1524,6 +1534,10 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
   every one before it is trusted; a refusal, a silence past the deadline,
   or an exit is a speakable refusal in the program's own words. A probe
   must change nothing.
+- **Launch identities come from the host.** `AgentLaunchInput.newId` is a
+  required identity source from the daemon's existing owner. A program uses it
+  when a new launch needs a native identity; a resume keeps its recorded
+  identity. No adapter derives identity from wall time or ambient entropy.
 - **The state directory.** The daemon owns `<conversations>/<id>/` for
   each conversation and hands it to `command` as `stateDir`; the program
   keeps its durable state inside it (pi: `session.jsonl`; a program with a

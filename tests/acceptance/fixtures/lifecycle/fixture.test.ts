@@ -172,7 +172,7 @@ test("the declared program launches its exact executable and refuses a configure
   const sessionId = "fixture-session"
   const stateDir = join(root, "state", "conversations", sessionId)
   const program = scenarioProgram(process.execPath, Bun.fileURLToPath(new URL("./scenario-runner.ts", import.meta.url)))
-  const launch = program.command({ stateDir })
+  const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir })
   const child = Bun.spawn([launch.executable, ...launch.args], {
     env: { ...process.env, ...scenarioEnvironment(root)({ kind: "refuse", tag: "refused" }, "An ordinary goal with no markers", null) },
     stdin: "pipe", stdout: "pipe", stderr: "pipe",

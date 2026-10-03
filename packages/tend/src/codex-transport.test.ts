@@ -952,11 +952,11 @@ describe("codex() is a whole program with its transport", () => {
 
   test("the launch: app-server with the extra args passed exactly, the same argv and no forced environment at every revive", () => {
     const program = codex({ model: "gpt-5.3-codex", approvalPolicy: "never", sandbox: "danger-full-access", effort: "high", args: ["-c", "model_provider=azure"] })
-    const first = program.command({ stateDir: "/s" })
+    const first = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" })
     expect(first).toEqual({ executable: "codex", args: ["app-server", "-c", "model_provider=azure"] })
     expect(first.env).toBeUndefined()
-    expect(program.command({ stateDir: "/s", resume: { threadId: CODEX_THREAD_ID } })).toEqual(first)
-    expect(program.command({ stateDir: "/s", environment: { CODEX_HOME: "/home/u/.codex" } })).toEqual(first)
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", resume: { threadId: CODEX_THREAD_ID } })).toEqual(first)
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", environment: { CODEX_HOME: "/home/u/.codex" } })).toEqual(first)
     expect(threadRequestOf(program.transport as ChildTransport).params).toMatchObject({ model: "gpt-5.3-codex", approvalPolicy: "never", sandbox: "danger-full-access" })
   })
 
@@ -983,7 +983,7 @@ describe("codex() is a whole program with its transport", () => {
 
   test("explicit options pass exactly; only malformed options are refused at definition time", () => {
     const permissive = codex({ approvalPolicy: "never", sandbox: "danger-full-access", args: ["-a", "never", "--full-auto", "-s", "danger-full-access", "-c", "sandbox_mode=danger-full-access", "-capproval_policy=never"] })
-    expect(permissive.command({ stateDir: "/s" }).args).toEqual(["app-server", "-a", "never", "--full-auto", "-s", "danger-full-access", "-c", "sandbox_mode=danger-full-access", "-capproval_policy=never"])
+    expect(permissive.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" }).args).toEqual(["app-server", "-a", "never", "--full-auto", "-s", "danger-full-access", "-c", "sandbox_mode=danger-full-access", "-capproval_policy=never"])
     expect(() => codex({ approvalPolicy: "" })).toThrow(/approvalPolicy must be a non-empty string/)
     expect(() => codex({ sandbox: "" })).toThrow(/sandbox must be a non-empty string/)
     expect(() => codex({ approvalPolicy: 7 } as never)).toThrow(/approvalPolicy must be a non-empty string/)
@@ -1014,7 +1014,7 @@ const playFakeCodex = async (program: AgentProgram, script: (
       const inherited: Record<string, string> = {}
       for (const [key, value] of Object.entries(process.env)) if (value !== undefined) inherited[key] = value
       const environment = Object.freeze({ ...inherited, CODEX_HOME: join(directory, "codex-home") })
-      const launch = program.command({ stateDir, environment })
+      const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir, environment })
       const roots = program.transcriptRoots === undefined ? [] : program.transcriptRoots({ stateDir, cwd: directory, environment })
       return { argv: ["bun", FAKE_CODEX, ...launch.args], env: { ...environment, ...launch.env }, launched: { stateDir, roots } }
     },

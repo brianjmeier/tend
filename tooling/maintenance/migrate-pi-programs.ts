@@ -135,7 +135,7 @@ export const runPiMigrationCli = async (argv: readonly string[]): Promise<void> 
     for (const [stationId, program] of Object.entries(loaded.programs)) {
       if (program.id !== "pi") throw new Error(`The reviewed ${stationId} program is not pi.`)
       const files = Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/private/tmp/tend-pi-probe/${name}`]))
-      const command = program.command({ stateDir: "/private/tmp/tend-pi-probe", files, environment: { HOME: homedir(), PATH: "/usr/bin:/bin" } })
+      const command = program.command({ newId: () => crypto.randomUUID(), stateDir: "/private/tmp/tend-pi-probe", files, environment: { HOME: homedir(), PATH: "/usr/bin:/bin" } })
       if (command.executable !== "/bin/sh" || !command.args.some((arg) => arg.includes("nix develop --command"))) {
         throw new Error(`The reviewed ${stationId} program does not derive the dev-shell Pi launch.`)
       }

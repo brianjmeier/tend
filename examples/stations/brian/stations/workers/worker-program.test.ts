@@ -19,7 +19,7 @@ const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
 const prepared = (program: AgentProgram): Record<string, string> =>
   Object.fromEntries(Object.entries(program.files ?? {}).map(([name, source]) => [name, `/prepared/${createHash("sha256").update(source).digest("hex")}-${name}`]))
 
-const launchOf = (program: AgentProgram) => program.command({
+const launchOf = (program: AgentProgram) => program.command({ newId: () => "11111111-1111-4111-8111-111111111111",
   stateDir: "/state/w1",
   files: prepared(program),
   environment: { HOME: "/home/me", PATH: "/usr/bin" },
@@ -102,7 +102,7 @@ test.each([
     const catalog = agentProgramsFor(machineOn(named, { pantry: true, ...extra }))
     expect(catalog.map((program) => program.id).sort()).toEqual(["claude-code", "codex", "opencode", "pi"])
     for (const program of catalog) {
-      const launch = program.command({ stateDir: "/state/w1", files: prepared(program), environment: { HOME: "/home/me", XDG_STATE_HOME: "/home/me/.local/state", PATH: "/usr/bin:/bin" } })
+      const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/w1", files: prepared(program), environment: { HOME: "/home/me", XDG_STATE_HOME: "/home/me/.local/state", PATH: "/usr/bin:/bin" } })
       expect(launch.env?.PATH, program.id).toBe(`${shim}:/usr/bin:/bin`)
       expect(launch.env?.TEND_PATH_FRONT, program.id).toBe(shim)
       expect(taughtTo(program), program.id).toContain("worker-databases")

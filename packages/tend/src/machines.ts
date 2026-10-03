@@ -138,6 +138,7 @@ export type AgentLaunchInput = {
    *  `<stateDir>/session.jsonl`, a program with a whole home of its own can
    *  be pointed at `<stateDir>/<its-home>`. */
   readonly stateDir: string
+  readonly newId: () => string
   /** The private immutable launch files Tend prepared from `files`. */
   readonly files?: Readonly<Record<string, string>>
   /** Whatever this program last emitted as `{kind:"resume"}`, handed back

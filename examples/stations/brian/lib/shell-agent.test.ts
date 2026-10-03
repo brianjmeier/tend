@@ -29,7 +29,7 @@ test("Brian's pi on a devbox loads model discovery and the tend workflow profile
 	expect(agent.label).toBe("Pi");
 	expect(agent.files?.[MODEL_DISCOVERY_FILE]).not.toContain("getApiKeyForProvider");
 	expect(agent.files?.[MODEL_DISCOVERY_FILE]).not.toContain("fetch(");
-	const command = agent.command({ stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, environment: { HOME: directory, XDG_STATE_HOME: directory } });
+	const command = agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, environment: { HOME: directory, XDG_STATE_HOME: directory } });
 	expect(command.env?.TEND_LITELLM_CATALOG_CACHE).toBe(join(directory, "tend", "workers", "model-catalog", "catalog.json"));
 	const result = spawnSync(command.executable, command.args, { encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
 	expect(result.status, result.stderr).toBe(0);
@@ -38,8 +38,8 @@ test("Brian's pi on a devbox loads model discovery and the tend workflow profile
 
 test("a pinned old pi extension refuses before a child can launch", () => {
 	const agent = piIn("nix develop --command");
-	expect(() => agent.command({ stateDir: "/state/worker", files: { [MODEL_DISCOVERY_FILE]: "/prepared/old-litellm-models.js" } })).toThrow(/outdated/);
-	expect(() => agent.command({ stateDir: "/state/worker" })).toThrow(/outdated/);
+	expect(() => agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker", files: { [MODEL_DISCOVERY_FILE]: "/prepared/old-litellm-models.js" } })).toThrow(/outdated/);
+	expect(() => agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker" })).toThrow(/outdated/);
 });
 
 test("Pi inventory uses the launch's pinned model extension and public catalog cache", () => {
@@ -56,7 +56,7 @@ test("Pi inventory uses the launch's pinned model extension and public catalog c
 
 test("every program on a devbox runs through the one dev-shell launcher", () => {
 	for (const program of programsIn("nix develop --command")) {
-		const command = program.command({ stateDir: "/state/worker", files: Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/prepared/${name === MODEL_DISCOVERY_FILE ? `${LITELLM_MODEL_DISCOVERY_SHA256}-` : ""}${name}`])), environment: { HOME: "/home/me" } });
+		const command = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker", files: Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/prepared/${name === MODEL_DISCOVERY_FILE ? `${LITELLM_MODEL_DISCOVERY_SHA256}-` : ""}${name}`])), environment: { HOME: "/home/me" } });
 		expect(command.executable, program.id).toBe("/bin/sh");
 		expect(command.args[1], program.id).toContain('enter="nix develop --command"');
 		expect(program.availabilityNote, program.id).toBe("Dev shell · executable unverified");
@@ -78,7 +78,7 @@ test.each([
 	await chmod(join(bin, "nix"), 0o700);
 	await chmod(join(bin, "agent"), 0o700);
 	const program = inShell({ id: "agent", transport: piTransport(), command: () => ({ executable: "agent", args: [] }) }, "nix develop --command");
-	const command = program.command({ stateDir: directory });
+	const command = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory });
 	const result = spawnSync(command.executable, command.args, { cwd: checkout, encoding: "utf8", env: { HOME: directory, PATH: `${bin}:/usr/bin:/bin`, TEND_PI_PARENT_PATH: "" } });
 	expect(result.stderr).toBe("");
 	expect(result.stdout.trim().split("\n")).toEqual([...entered, "agent"]);
@@ -89,7 +89,7 @@ test("a machine without nix starts the program plainly", () => scratch("tend-she
 	await writeFile(join(directory, "agent"), '#!/bin/sh\nprintf "agent\\n"\n');
 	await chmod(join(directory, "agent"), 0o700);
 	const program = inShell({ id: "agent", transport: piTransport(), command: () => ({ executable: "agent", args: [] }) }, "nix develop --command");
-	const command = program.command({ stateDir: directory });
+	const command = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory });
 	const result = spawnSync(command.executable, command.args, { cwd: directory, encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
 	expect(result.status).toBe(0);
 	expect(result.stdout.trim()).toBe("agent");
@@ -99,7 +99,7 @@ test("the conversation's skills reach pi through the dev shell", () => scratch("
 	await writeFile(join(directory, "pi"), "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
 	await chmod(join(directory, "pi"), 0o700);
 	const skills = { root: join(directory, "tend-skills"), names: ["day-assistant"] };
-	const command = piIn("/usr/bin/env").command({ stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, skills, environment: { HOME: directory } });
+	const command = piIn("/usr/bin/env").command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, skills, environment: { HOME: directory } });
 	const result = spawnSync(command.executable, command.args, { encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
 	expect(result.status, result.stderr).toBe(0);
 	const args = result.stdout.trim().split("\n");
@@ -118,7 +118,7 @@ test("a program starts inside the dev shell with its arguments, environment and 
 	await writeFile(peer, '#!/bin/sh\nprintf "PATH=%s\\nAUTH_ROOT=%s\\n" "$PATH" "$AUTH_ROOT"\nprintf "ARG=%s\\n" "$@"\n');
 	await chmod(peer, 0o700);
 	const agent = inShell({ id: "peer", transport: piTransport(), command: () => ({ executable: "peer-cli", args: ["--mode", "rpc"], env: { AUTH_ROOT: "/private/auth" } }) }, shell);
-	const launch = agent.command({ stateDir: directory });
+	const launch = agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory });
 	expect(launch.env).toEqual({ AUTH_ROOT: "/private/auth" });
 	const parent = "/usr/bin:/bin";
 	const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: `${adapterBin}:${parent}`, TEND_PI_PARENT_PATH: parent, FAKE_DEV_PATH: devBin, ...launch.env } });
@@ -157,7 +157,7 @@ test("a launch naming TEND_PATH_FRONT keeps that directory first after the dev s
 	await chmod(shell, 0o700);
 	await writeFile(join(adapterBin, "pi"), '#!/bin/sh\nprintf "PATH=%s\\n" "$PATH"\n');
 	await chmod(join(adapterBin, "pi"), 0o700);
-	const launch = piIn(shell).command({ stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, environment: { HOME: directory } });
+	const launch = piIn(shell).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, environment: { HOME: directory } });
 	const parent = `${front}:/usr/bin:/bin`;
 	const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: `${adapterBin}:${parent}`, TEND_PI_PARENT_PATH: parent, TEND_PATH_FRONT: front, FAKE_DEV_PATH: devBin } });
 	expect(result.status, result.stderr).toBe(0);

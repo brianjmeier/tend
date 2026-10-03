@@ -1905,7 +1905,7 @@ export const createConversationHost = (options: {
       const skills = launchSkillsOf(stateDir, programSkills, ownSkills)
       const base = accountBaseOf(inherited, input.program.id, configured)
       const environment = launchEnvironment(base, authoredEnv)
-      const launch = input.program.command({ stateDir, files: prepared.files, environment, wear: wearOf(configured), ...(skills === undefined ? {} : { skills }) })
+      const launch = input.program.command({ newId: randomId, stateDir, files: prepared.files, environment, wear: wearOf(configured), ...(skills === undefined ? {} : { skills }) })
       await requireInstalled(input.program, launch.executable, lookupPathOf(authoredEnv, launch.env, base), actualCwd)
       const recordedLaunch: ConfiguredAgentLaunchRecord = {
         kind: "configured-agent",
@@ -2149,7 +2149,7 @@ export const createConversationHost = (options: {
       const base = accountBaseOf(inherited, program.id, run.configured)
       const pinned = await prepareReviveSkills(skillStateDir(stateDir), run.skills, launch.skills, program.skills)
       const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
-      const derived = program.command({
+      const derived = program.command({ newId: randomId,
         stateDir,
         files: launchFilePaths(conversationsDirectory, id, run.files),
         ...(run.resume === undefined ? {} : { resume: run.resume }),
@@ -2219,7 +2219,7 @@ export const createConversationHost = (options: {
     migrated = { ...migrated, skills: pinned.program }
     const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
     const base = accountBaseOf(inherited, program.id, run.configured)
-    const derived = program.command({
+    const derived = program.command({ newId: randomId,
       stateDir,
       files: launchFilePaths(conversationsDirectory, id, run.files),
       ...(migrated.resume === undefined ? {} : { resume: migrated.resume }),
@@ -2766,7 +2766,7 @@ export const createConversationHost = (options: {
     let derived: Readonly<Record<string, string>> | undefined
     try {
       const skills = launchSkillsOf(run.stateDir ?? stateDirOf(id), run.skills ?? Object.keys(source.skills ?? {}), base.skills)
-      derived = source.command({
+      derived = source.command({ newId: randomId,
         stateDir: run.stateDir ?? stateDirOf(id),
         files: launchFilePaths(conversationsDirectory, id, run.files),
         ...(run.resume === undefined ? {} : { resume: run.resume }),
@@ -2969,7 +2969,7 @@ export const createConversationHost = (options: {
           const targetFiles = launchFilePaths(conversationsDirectory, id, launchFileManifest(program.files))
           const stateDir = found.session.run.stateDir ?? stateDirOf(id)
           const skills = launchSkillsOf(stateDir, Object.keys(program.skills ?? {}), carriedSkills?.manifest)
-          return program.command({
+          return program.command({ newId: randomId,
             stateDir,
             ...(targetFiles === undefined ? {} : { files: targetFiles }),
             environment: launchEnvironment(base, found.session.launch.env),
@@ -3088,7 +3088,7 @@ export const createConversationHost = (options: {
         const ownSkills = await writeSkills(targetDir, carriedSources)
         const skills = launchSkillsOf(targetDir, targetSkills, ownSkills)
         const environment = launchEnvironment(base, authored)
-        const launch = program.command({ stateDir: targetDir, files: prepared.files, environment, wear, ...(skills === undefined ? {} : { skills }) })
+        const launch = program.command({ newId: randomId, stateDir: targetDir, files: prepared.files, environment, wear, ...(skills === undefined ? {} : { skills }) })
         const childEnv = effectiveEnv(base, launch.env, authored, token)
         const access = await captureAccess(program, {
           stateDir: targetDir,
@@ -3714,7 +3714,7 @@ export const createConversationHost = (options: {
     const actualCwd = await canonicalLaunchCwd(daemonCwd(), input.cwd)
     const pathFor = (derived: Readonly<Record<string, string>> | undefined) =>
       env?.PATH ?? derived?.PATH ?? inheritedPath ?? inherited.PATH
-    const rows = await programAvailability({
+    const rows = await programAvailability({ newId: randomId,
       root: conversationsDirectory,
       sessionId: input.sessionId,
       programs: input.candidates,

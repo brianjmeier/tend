@@ -25,6 +25,7 @@ const digest = (source: string): string =>
 
 export type ProgramAvailabilityInput = {
   readonly root: string
+  readonly newId: () => string
   readonly sessionId: string
   readonly programs: readonly AgentProgram[]
   readonly currentProgram: string
@@ -134,7 +135,7 @@ const candidateState = async (
     expectConversationTransport(program.transport, `The agent program "${program.id}"`)
     const files = launchFilePaths(input.root, input.sessionId, launchFileManifest(program.files))
     const skills = input.skillsFor(program)
-    const derived = program.command({
+    const derived = program.command({ newId: input.newId,
       stateDir: input.stateDir,
       ...(skills === undefined ? {} : { skills }),
       ...(files === undefined ? {} : { files }),
