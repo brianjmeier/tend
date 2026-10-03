@@ -51,7 +51,16 @@ export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata =
         ? { input: [...new Set(row.input)], image: row.input.includes("image") } : {}),
     }
   })
-  return { commands: { commands: [] }, models: { models, catalog: { updatedAt: catalog.updatedAt, stale: catalog.stale, selectable: catalog.selectable } }, thinkingLevels: { levels: [] }, stats: null }
+  const native = catalog.nativeDefault
+  if (native !== undefined) {
+    if (native.model !== undefined && (!clean(native.model.value, 4096) || native.model.name !== undefined && !clean(native.model.name, MAX_NAME))) throw unavailable()
+    if (native.effort !== undefined && !clean(native.effort, 80)) throw unavailable()
+  }
+  const nativeDefault = native === undefined ? {} : { nativeDefault: {
+    ...(native.model === undefined ? {} : { model: { value: native.model.value, ...(native.model.name === undefined ? {} : { name: native.model.name }) } }),
+    ...(native.effort === undefined ? {} : { effort: native.effort }),
+  } }
+  return { commands: { commands: [] }, models: { models, catalog: { updatedAt: catalog.updatedAt, stale: catalog.stale, selectable: catalog.selectable, ...(includeMetadata ? nativeDefault : {}) } }, thinkingLevels: { levels: [] }, stats: null }
 }
 
 export const startRestingModelCatalogRead = (

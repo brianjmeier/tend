@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { codex, opencode } from "../packages/tend/src/agents"
-import { discoverModelRows } from "../apps/daemon/src/conversations/managed-model-discovery"
+import { discoverModelInventory } from "../apps/daemon/src/conversations/managed-model-discovery"
 
 const root = await mkdtemp(join(tmpdir(), "tend-model-smoke-"))
 const environment = {
@@ -23,9 +23,9 @@ const environment = {
 try {
   for (const program of [codex(), opencode()]) {
     try {
-      const rows = await discoverModelRows(program, root, new AbortController().signal,
+      const inventory = await discoverModelInventory(program, root, new AbortController().signal,
         { spawn: (command, options) => Bun.spawn(command, { ...options, env: environment }), timers: realTimers, environment, groupSignals: hostProcessGroupSignals })
-      console.log(`${program.id}: ${rows.length} catalog rows with an isolated, empty profile`)
+      console.log(`${program.id}: ${inventory.rows.length} catalog rows with an isolated, empty profile`)
     } catch {
       console.log(`${program.id}: catalog unavailable with an isolated, empty profile`)
       process.exitCode = 1

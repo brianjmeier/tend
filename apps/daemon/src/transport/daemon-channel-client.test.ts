@@ -804,8 +804,11 @@ test("a remote station's declared agent rides the wire as a program id with its 
     await client.readSnapshots({
       onOpen: () => {},
       onSnapshot: (snapshot) => {
-        const { agent, agentLabel, agentIcon } = snapshot.stations[0] ?? {}
-        seen.push("agent" in (snapshot.stations[0] ?? {}) ? { agent, agentLabel, agentIcon } : "absent")
+        const station = snapshot.stations[0] ?? {}
+        const { agent, agentLabel, agentIcon, launchPreview } = station
+        if ("launchPreview" in station) seen.push({ launchPreview })
+        else if ("agent" in station) seen.push({ agent, agentLabel, agentIcon })
+        else seen.push("absent")
       },
       onClosed: () => {},
     })
@@ -815,6 +818,9 @@ test("a remote station's declared agent rides the wire as a program id with its 
   expect(await read({ agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" })).toEqual([
     { agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" },
   ])
+  const preview = { program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-policy", name: "GPT Policy" }, effort: { kind: "named", name: "high" } }
+  expect(await read({ launchPreview: preview })).toEqual([{ launchPreview: preview }])
+  await expect(read({ launchPreview: { ...preview, model: { kind: "named", value: "bad\nmodel", name: "Bad" } } })).rejects.toThrow()
   expect(await read({})).toEqual(["absent"])
   await expect(read({ agent: 7 })).rejects.toThrow()
   await expect(read({ agent: "" })).rejects.toThrow()

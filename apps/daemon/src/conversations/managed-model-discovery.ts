@@ -1,6 +1,7 @@
 import { Effect } from "effect"
-import type { AgentModelCatalog, AgentModelCatalogRow, AgentProgram } from "../../../../packages/tend/src/index"
-import { claudeCatalogRequest, claudeCatalogRowsFromFrame } from "../../../../packages/tend/src/claude-code-transport"
+import type { AgentModelCatalog, AgentModelCatalogRow, AgentModelInventory, AgentProgram } from "../../../../packages/tend/src/index"
+import { claudeCatalogRequest, claudeCatalogInventoryFromFrame } from "../../../../packages/tend/src/claude-code-transport"
+import { piCatalogExchange } from "../../../../packages/tend/src/pi-transport"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
@@ -44,6 +45,22 @@ export const codexModelRows = (pages: readonly unknown[]): AgentModelCatalogRow[
   return rows
 }
 
+export const codexModelInventory = (pages: readonly unknown[]): AgentModelInventory => {
+  const rows = codexModelRows(pages)
+  const defaults = pages.flatMap(page => {
+    const data = record(page)?.data
+    return Array.isArray(data) ? data.filter(model => record(model)?.isDefault === true && record(model)?.hidden !== true) : []
+  })
+  if (defaults.length > 1) throw unavailable()
+  const picked = record(defaults[0])
+  if (picked === undefined) return { rows }
+  if (!label(picked.id, 4096) || !label(picked.displayName)) throw unavailable()
+  const effort = picked.defaultReasoningEffort
+  return { rows, nativeDefault: {
+    model: { value: picked.id, name: picked.displayName },
+    ...(label(effort, 80) ? { effort } : {}),
+  } }
+}
 export const opencodeModelRows = (output: string): AgentModelCatalogRow[] => {
   if (!output.endsWith("\n") || Buffer.byteLength(output) > MAX_BYTES) throw unavailable()
   const rows: AgentModelCatalogRow[] = []
@@ -69,15 +86,16 @@ export type ModelDiscoveryIo = {
   readonly environment: Readonly<Record<string, string | undefined>>
 }
 
-export const discoverModelRows = async (
+export const discoverModelInventory = async (
   program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo,
-): Promise<AgentModelCatalogRow[]> => {
+): Promise<AgentModelInventory> => {
   const { spawn, groupSignals, timers } = io
   const discovery = program.modelDiscovery
   if (!discovery) throw unavailable()
   const environment = Object.fromEntries(Object.entries(io.environment).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
   if (signal.aborted) throw unavailable()
   const command = discovery.command({ environment })
+  const chosen = discovery.nativeChoice?.({ environment })
   const env = { ...environment, ...command.env }
   if (discovery.protocol === "claude-initialize") {
     delete env.TEND_SOCKET
@@ -113,12 +131,30 @@ export const discoverModelRows = async (
     }
   }
   const exchange = (async () => {
+      if (discovery.protocol === "pi-rpc") {
+        const pi = piCatalogExchange()
+        for (const request of pi.requests) child.stdin.write(JSON.stringify(request) + "\n")
+        await child.stdin.flush()
+        let complete = false
+        for (let count = 0; count < 128 && !complete; count++) complete = pi.accept(JSON.parse(await readLine()))
+        if (!complete) throw unavailable()
+        const inventory = pi.inventory()
+        await child.stdin.end()
+        for (;;) {
+          const chunk = await reader.read()
+          if (chunk.done) break
+          bytes += chunk.value.byteLength
+          if (bytes > MAX_BYTES) throw unavailable()
+        }
+        if (await child.exited !== 0 || signal.aborted) throw unavailable()
+        return inventory
+      }
       if (discovery.protocol === "claude-initialize") {
         try {
           if (signal.aborted) throw unavailable()
           child.stdin.write(JSON.stringify(claudeCatalogRequest()) + "\n")
           await child.stdin.flush()
-          const rows = claudeCatalogRowsFromFrame(JSON.parse(await readLine()))
+          const inventory = claudeCatalogInventoryFromFrame(JSON.parse(await readLine()))
           await child.stdin.end()
           if (pending !== "") throw unavailable()
           for (;;) {
@@ -129,7 +165,7 @@ export const discoverModelRows = async (
             if (bytes > MAX_BYTES || chunk.value.byteLength > 0) throw unavailable()
           }
           if (await child.exited !== 0 || signal.aborted) throw unavailable()
-          return rows
+          return inventory
         } catch {
           throw unavailable()
         }
@@ -158,7 +194,7 @@ export const discoverModelRows = async (
           await write({ id, method: "model/list", params: { limit: MAX_ROWS, includeHidden: false, ...(cursor === undefined ? {} : { cursor }) } })
           const page = await response(id)
           pages.push(page)
-          if (page.nextCursor == null) return codexModelRows(pages)
+          if (page.nextCursor == null) return codexModelInventory(pages)
           if (!label(page.nextCursor, 4096) || cursors.has(page.nextCursor)) throw unavailable()
           cursors.add(page.nextCursor)
           cursor = page.nextCursor
@@ -177,7 +213,10 @@ export const discoverModelRows = async (
         }
         output += decoder.decode()
         if (await child.exited !== 0) throw unavailable()
-        return opencodeModelRows(output)
+        const rows = opencodeModelRows(output)
+        const value = chosen?.model
+        const row = rows.find(candidate => candidate.value === value)
+        return { rows, ...(value === undefined ? {} : { nativeDefault: { model: { value, ...(row === undefined ? {} : { name: row.name }) } } }) }
       }
       throw unavailable()
   })()
@@ -222,7 +261,7 @@ const withManagedCatalog = (program: AgentProgram, read: NonNullable<AgentProgra
 }
 
 export type ModelDiscovery = {
-  readonly discover: (program: AgentProgram, cwd: string, signal: AbortSignal) => Promise<AgentModelCatalogRow[]>
+  readonly discover: (program: AgentProgram, cwd: string, signal: AbortSignal) => Promise<AgentModelInventory>
   readonly clock: Clock
   readonly timers: Timers
 }
@@ -237,6 +276,8 @@ type ShelfEntry = { catalog?: AgentModelCatalog; readonly holders: Set<DaemonSco
 export const createModelCatalogShelf = (options: {
   readonly scope: DaemonScope
   readonly discovery: ModelDiscovery
+  /** New facts can change a station's resolved preview without a session. */
+  readonly onChanged: (program: AgentProgram) => void
 }): ModelCatalogShelf => {
   const { discovery } = options
   const { timers } = discovery
@@ -247,12 +288,18 @@ export const createModelCatalogShelf = (options: {
   })
   const learn = (entry: ShelfEntry, program: AgentProgram, cwd: string) => foreignPromise(async (signal): Promise<boolean> => {
     try {
-      const rows = await discovery.discover(program, cwd, signal)
-      if (entry.runner.accepting) entry.catalog = { rows, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false, selectable: true }
+      const inventory = await discovery.discover(program, cwd, signal)
+      if (entry.runner.accepting) {
+        entry.catalog = { ...inventory, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false, selectable: true }
+        options.onChanged(program)
+      }
       return true
     } catch (error) {
       if (error instanceof DiscoveryCleanupFailure) throw error
-      if (entry.runner.accepting && entry.catalog) entry.catalog = { ...entry.catalog, stale: true, selectable: false }
+      if (entry.runner.accepting && entry.catalog) {
+        entry.catalog = { ...entry.catalog, stale: true, selectable: false }
+        options.onChanged(program)
+      }
       return false
     }
   }, { boundMs: CLOSE_MS, timers })

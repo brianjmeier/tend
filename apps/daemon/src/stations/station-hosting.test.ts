@@ -68,7 +68,7 @@ import {
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { discoverModelRows } from "../conversations/managed-model-discovery"
+import { discoverModelInventory } from "../conversations/managed-model-discovery"
 import type { Timers } from "../runtime/timers"
 import {
   collectTestTransferSnapshot,
@@ -7616,7 +7616,7 @@ export default defineStation({
 
 test("a declared program warms its catalog without a session", async () => {
   const clock = testClock({ now: Date.parse("2026-10-02T12:00:00.000Z") })
-  const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: { discover: (program, cwd, signal) => discoverModelRows(program, cwd, signal, {
+  const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
     spawn: (command, options) => Bun.spawn(command, options), environment: {},
     timers: clock.timers, groupSignals: hostProcessGroupSignals,
   }), clock, timers: clock.timers } })
@@ -7642,6 +7642,46 @@ export default defineStation({ id: "inventory", title: "Inventory", machine: loc
   expect(stationsOf(writer).find(station => station.id === "inventory")?.sessions).toEqual([])
 })
 
+test("a station publishes the spawning machine's policy choice before any Worker exists, and updates it when policy changes", async () => {
+  const clock = testClock({ now: Date.parse("2026-10-02T12:00:00.000Z") })
+  const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: {
+    clock, timers: clock.timers,
+    discover: async program => {
+      if (program.id === "codex") return { rows: [{ value: "gpt-policy", name: "GPT Policy" }], nativeDefault: { model: { value: "gpt-native", name: "GPT Native" }, effort: "medium" } }
+      if (program.id === "claude-code") return { rows: [{ value: "sonnet", name: "Sonnet 5.5" }, { value: "opus", name: "Opus 5.5" }], nativeDefault: { model: { value: "default", name: "Opus 5.5" } } }
+      throw new Error("No catalog")
+    },
+  } })
+  const source = `
+    import { defineStation, local, type Terminal } from "tend"
+    import { claudeCode } from "tend/agents"
+    const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+    export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal, agent: claudeCode({ model: "sonnet", effort: "low" }) }) })`
+  await writeStationDirectory(stationsRoot, "workers", source)
+  const previewNamed = (name: string): Promise<NonNullable<ReturnType<typeof stationsOf>[number]["launchPreview"]>> => {
+    const current = stationsOf(writer).find(station => station.id === "workers")?.launchPreview
+    if (current?.model.kind === "named" && current.model.name === name) return Promise.resolve(current)
+    return new Promise(resolve => {
+      const stop = writer.subscribe(document => {
+        const preview = document.stations.find(station => station.id === "workers")?.launchPreview
+        if (preview?.model.kind !== "named" || preview.model.name !== name) return
+        stop()
+        resolve(preview)
+      })
+    })
+  }
+  const beforeReady = previewNamed("Sonnet 5.5")
+  await host.reconcileBeforeServing()
+  const initial = await beforeReady
+  const before = stationsOf(writer).find(station => station.id === "workers")!
+  expect(before.sessions).toEqual([])
+  expect(initial).toMatchObject({ program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", name: "Sonnet 5.5" }, effort: { kind: "named", name: "low" } })
+  const afterReady = previewNamed("GPT Policy")
+  await writer.write(document => ({ ...document, agents: { default: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" } } }))
+  const after = await afterReady
+  expect(after).toMatchObject({ program: { id: "codex", label: "Codex" }, model: { kind: "named", name: "GPT Policy" }, effort: { kind: "named", name: "high" } })
+})
+
 test("Claude Code is known at rest where no station declares it, asked once however many stations offer it", async () => {
   const asked: string[] = []
   const learned = Promise.withResolvers<void>()
@@ -7651,7 +7691,7 @@ test("Claude Code is known at rest where no station declares it, asked once howe
       asked.push(program.id)
       if (program.id !== "claude-code") throw new Error("The model catalog is unavailable; retry shortly.")
       learned.resolve()
-      return [{ value: "opus", name: "Opus 5.5" }]
+      return { rows: [{ value: "opus", name: "Opus 5.5" }] }
     },
     clock,
     timers: clock.timers,

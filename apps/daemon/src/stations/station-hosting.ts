@@ -82,7 +82,7 @@ import {
   unpinnedActivationMessage,
 } from "../runtime/product-copy"
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
-import { resolveStationChoice, stationAgentsOf } from "../conversations/agent-policy"
+import { NO_AGENT_OVERRIDE, resolveLaunchPreview, resolveStationChoice, stationAgentsOf } from "../conversations/agent-policy"
 import {
   cloneRefs,
   declaredAgentFieldsOf,
@@ -535,7 +535,10 @@ export const startStationHosting = (options: {
   const machineId = options.machineId ?? "local"
   const credentialBackend = options.credentials ?? openCredentialFiles(credentialsDirectoryOf(stateDirectory))
   const timers = options.timers ?? realTimers
-  const modelCatalogShelf = createModelCatalogShelf({ scope: hostingScope, discovery: options.modelDiscovery })
+  const refreshLaunchPreviews = () => {
+    void publishLaunchPreviews().catch(reportReconciliationFailureSafely)
+  }
+  const modelCatalogShelf = createModelCatalogShelf({ scope: hostingScope, discovery: options.modelDiscovery, onChanged: refreshLaunchPreviews })
   const programs = options.programs
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const directories = new Map<string, DirectoryState>()
@@ -837,9 +840,41 @@ export const startStationHosting = (options: {
     return activation?.ownerStationId === undefined ? activation : activationOf(activation.ownerStationId)
   }
 
-  const publishedAgentOf = (state: DirectoryState, config: StationConfig<unknown, unknown>) => {
-    const agent = state.owner === undefined ? config.machine.agent : activationOf(state.owner.stationId)?.config.machine.agent
-    return agent === undefined ? {} : declaredAgentOf(agent)
+  const agentFieldsOf = (stationId: string, spawning: StationConfig<unknown, unknown> | undefined, document: StateDocument): Pick<StationRecord, "agent" | "agentLabel" | "agentIcon" | "launchPreview"> => {
+    const agent = spawning?.machine.agent
+    const declared = agent === undefined ? {} : declaredAgentOf(agent)
+    if (spawning === undefined) return declared
+    const programs = agentProgramsFor(spawning.machine)
+    const station = stationAgentsOf(stationId, agent, programs)
+    try {
+      const choice = resolveStationChoice(document, station, NO_AGENT_OVERRIDE)
+      const selected = programs.find(program => program.id === choice?.program)
+      return choice === undefined || selected === undefined ? declared : {
+        ...declared,
+        launchPreview: resolveLaunchPreview(choice, selected, modelCatalogShelf.catalogOf(selected)),
+      }
+    } catch {
+      return declared
+    }
+  }
+  const publishedAgentOf = (state: DirectoryState, config: StationConfig<unknown, unknown>) =>
+    agentFieldsOf(state.owner?.stationId ?? config.id, state.owner === undefined ? config : activationOf(state.owner.stationId)?.config, writer.current())
+  const publishLaunchPreviews = async (): Promise<void> => {
+    if (!admitting()) return
+    await writer.writeIfChanged(document => {
+      let changed = false
+      const stations = document.stations.map(record => {
+        const activation = activationOf(record.id)
+        if (activation === undefined) return record
+        const stationId = activation.ownerStationId ?? record.id
+        const next = agentFieldsOf(stationId, runsOn(record.id)?.config, document).launchPreview
+        if (JSON.stringify(record.launchPreview) === JSON.stringify(next)) return record
+        changed = true
+        const { launchPreview: _previous, ...rest } = record
+        return next === undefined ? rest : { ...rest, launchPreview: next }
+      })
+      return changed ? { ...document, stations } : undefined
+    })
   }
 
   const requireOwnersMachine = (config: StationConfig<unknown, unknown>, ownerStationId: string): void => {
@@ -1248,6 +1283,7 @@ export const startStationHosting = (options: {
     agent?: string
     agentLabel?: string
     agentIcon?: string
+    launchPreview?: import("../../../../packages/protocol/src/agents-wire").AgentLaunchPreview
     conditions: Array<{ kind: FrameKind; detail: string }>
     real: boolean
     hasLoop: boolean
@@ -1733,12 +1769,14 @@ export const startStationHosting = (options: {
             )
             const icon = entry.real ? entry.icon : record?.icon
             const actions = entry.real ? entry.actions : record?.actions
+            const launchPreview = entry.real ? entry.launchPreview : record?.launchPreview
             return {
               id: entry.id,
               title: entry.real ? entry.title : (record?.title ?? entry.title),
               ...(icon === undefined ? {} : { icon }),
               ...(actions === undefined ? {} : { actions }),
               ...declaredAgentFieldsOf(entry.real ? entry : record),
+              ...(launchPreview === undefined ? {} : { launchPreview }),
               updatedRevision: record?.updatedRevision ?? 0,
               ...(record?.defaults === undefined
                 ? {}
@@ -3152,6 +3190,17 @@ export const startStationHosting = (options: {
       await publishWorld()
     })
   }
+  const previewChoicesOf = (document: StateDocument): string => JSON.stringify([
+    document.agents?.default,
+    document.stations.map(station => [station.id, station.defaults?.agent]),
+  ])
+  let previewChoices = previewChoicesOf(writer.current())
+  hostingScope.own(writer.subscribe(document => {
+    const next = previewChoicesOf(document)
+    if (next === previewChoices) return
+    previewChoices = next
+    refreshLaunchPreviews()
+  }))
   hostingScope.own(writer.subscribe(document => {
     if (retiringOrphans || !admitting() || orphanedOwned(document).length === 0) return
     retiringOrphans = true

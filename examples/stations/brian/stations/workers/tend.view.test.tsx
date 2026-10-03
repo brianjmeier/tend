@@ -1720,7 +1720,7 @@ describe("Day suggests (rulings 9, 10 — 2026-09-30)", () => {
 
 
 describe("New worker at the press", () => {
-  afterEach(() => { forgetPendingDraft() })
+  afterEach(() => { act(() => forgetPendingDraft()) })
   const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend" })
   const claude = (id: string, displayName: string, createdAt: string, model: string, thinkingLevel: string): Session => ({
     ...session(id, displayName),
@@ -1731,7 +1731,11 @@ describe("New worker at the press", () => {
   const newest = claude("w-newest", "The newest Worker", "2026-10-02T10:00:00.000Z", "Opus 5.5 (Claude Code's default)", "medium")
   const stationWith = (people: Session[]): TendViewRuntime => ({
     ...runtime,
-    station: { ...runtime.station, agent: "claude-code", agentLabel: "Claude Code", draw: region, sessions: people } as TendViewRuntime["station"],
+    station: { ...runtime.station, agent: "claude-code", agentLabel: "Claude Code", launchPreview: {
+      program: { id: "codex", label: "Codex" },
+      model: { kind: "named", value: "gpt-policy", name: "GPT Policy" },
+      effort: { kind: "named", name: "high" },
+    }, draw: region, sessions: people } as TendViewRuntime["station"],
   })
   const slowDaemon = () => {
     const calls: Array<{ action: string; input: object }> = []
@@ -1763,15 +1767,24 @@ describe("New worker at the press", () => {
     titleActions.remove()
   })
 
-  test("its composer wears the program, model and effort the draft will start on, by name, before the spawn answers", () => {
+  test("its composer wears the policy's real program, model and effort before spawn answers, not the newest session's", () => {
     const d = slowDaemon()
     const view = render(newWorkerDesk(d, [older, newest], []))
     const composer = view.container.querySelector("[data-composer]") as HTMLElement
-    expect(within(composer).getByRole("img", { name: "Claude Code" })).toBeDefined()
-    expect(within(composer).getByText("Opus 5.5")).toBeDefined()
-    expect(within(composer).getByText("medium")).toBeDefined()
+    expect(within(composer).getByRole("img", { name: "Codex" })).toBeDefined()
+    expect(within(composer).getByText("GPT Policy")).toBeDefined()
+    expect(within(composer).getByText("high")).toBeDefined()
+    expect(within(composer).queryByText("Opus 5.5")).toBeNull()
     expect(view.queryByText(/Default/)).toBeNull()
     expect(within(view.container.querySelector("[data-draft-head]") as HTMLElement).getByRole("button", { name: "Fresh clone of main" })).toBeDefined()
+  })
+
+  test("the policy's names appear even with no existing Workers to copy", () => {
+    const view = render(newWorkerDesk(slowDaemon(), [], []))
+    const composer = view.container.querySelector("[data-composer]") as HTMLElement
+    expect(within(composer).getByRole("img", { name: "Codex" })).toBeDefined()
+    expect(within(composer).getByText("GPT Policy")).toBeDefined()
+    expect(within(composer).getByText("high")).toBeDefined()
   })
 
   test("words typed while the session is made wait in its composer; the desk becomes the session's when it stands", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { Composer, Press, ProgramMark, sessionKey, useStationView, UserTurn, type DeskProps, type TendBoardSession } from "tend/kit";
+import { Composer, Press, ProgramMark, sessionKey, useStationView, UserTurn, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { DraftBar, defaultWorkspaceOf, draftWorkspaceOf, letDraftGo, sessionIdOf, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
@@ -150,23 +150,6 @@ const discard = (draft: PendingDraft, dispatch: Dispatch, stage: Stage): void =>
 	stage.close();
 };
 
-const modelWordOf = (model: string | undefined): string =>
-	(model ?? "").slice((model ?? "").lastIndexOf("/") + 1).replace(/\s*\([^()]*\)\s*$/, "").trim();
-
-export const launchFaceOf = (station: { readonly agent?: string; readonly agentLabel?: string; readonly agentIcon?: string; readonly sessions: readonly TendBoardSession[] }) => {
-	const newest = [...station.sessions]
-		.filter((session) => session.conversation !== undefined && (station.agent === undefined || session.conversation.program === station.agent))
-		.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))[0]?.conversation;
-	const program = station.agent ?? newest?.program ?? "";
-	return {
-		program,
-		label: station.agentLabel ?? newest?.programLabel ?? program,
-		...(station.agentIcon === undefined ? {} : { icon: station.agentIcon }),
-		model: modelWordOf(newest?.model),
-		effort: newest?.thinkingLevel ?? "",
-	};
-};
-
 export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { readonly requestId?: () => string }) {
 	const { draw, sessions, dispatch, stage } = props;
 	const requestId = props.requestId ?? (() => crypto.randomUUID());
@@ -181,7 +164,13 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { rea
 		if (draft !== null && landed !== undefined && failure === undefined) land(draft, landed, sessions, dispatch, stage, requestId);
 	}, [draft?.requestId, landed?.id, draft?.chosen, draft?.handoff, draft?.sent, failure]);
 	if (draft === null) return null;
-	const face = launchFaceOf(station);
+	const preview = station.launchPreview;
+	let model = "Model not known yet";
+	if (preview?.model.kind === "named") model = preview.model.name;
+	if (preview?.model.kind === "selected") model = "Model name unavailable";
+	let effort = "Effort not known yet";
+	if (preview?.effort.kind === "named") effort = preview.effort.name;
+	if (preview?.effort.kind === "not-offered") effort = "";
 	const refusal = draft.refusal ?? failure ?? null;
 	const send = () => {
 		const text = draft.words.trim();
@@ -208,9 +197,11 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard> & { rea
 				onChange={(words) => change(draft.requestId, { words })}
 				onSend={send}
 				attachable={false}
-				provider={face.program === "" ? undefined : <span className="inline-flex h-6 items-center px-[6px] text-muted" title={face.label}><ProgramMark program={face.program} label={face.label} {...(face.icon === undefined ? {} : { icon: face.icon })} size={14} standalone /></span>}
-				model={face.model}
-				level={face.effort}
+				provider={preview === undefined
+					? <span className="text-note text-muted">Agent choice not known yet</span>
+					: <span className="inline-flex h-6 items-center px-[6px] text-muted" title={preview.program.label}><ProgramMark program={preview.program.id} label={preview.program.label} {...(preview.program.icon === undefined ? {} : { icon: preview.program.icon })} size={14} standalone /></span>}
+				model={model}
+				level={effort}
 			/>
 		</div>
 	</section>;

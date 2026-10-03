@@ -107,12 +107,20 @@ export const opencode = (options?: {
     id: "opencode",
     label: "OpenCode",
     install: OPENCODE_INSTALL,
+    effortSupported: false,
+    launchWear: { ...(model === undefined ? {} : { model }) },
     files,
     skills: Object.freeze(cliSkillsOf("opencode", options?.guidance)),
     transport: opencodeTransport(),
     modelDiscovery: extra.length === 0 ? {
       protocol: "opencode-models" as const,
       command: () => ({ executable, args: ["--pure", "models"] }),
+      nativeChoice: ({ environment }: { readonly environment: Readonly<Record<string, string>> }) => {
+        const raw = environment.OPENCODE_CONFIG_CONTENT
+        if (raw === undefined || raw.trim() === "") return {}
+        const inherited = opencodeInheritedConfig(raw)
+        return typeof inherited.model === "string" && MODEL_ID.test(inherited.model) ? { model: inherited.model } : {}
+      },
     } : undefined,
     command: ({ files: prepared, environment, skills }: Parameters<AgentProgram["command"]>[0]) => {
       const presence = prepared?.["tend-opencode.md"]

@@ -198,6 +198,8 @@ export interface TendBoardStation {
    *  mark the renderer finds by `agent`. */
   readonly agentLabel?: string
   readonly agentIcon?: string
+  /** The spawning machine's resolved program, model and effort before a session exists. */
+  readonly launchPreview?: import("./agents-wire").AgentLaunchPreview
   /** The station's own whiteboards, by id — a drawing that outlives any one
    *  of its conversations (a PR's board), exactly as a conversation carries
    *  its own. Absent when the station holds none. */

@@ -90,6 +90,20 @@ test("shipped no-session discovery uses each provider's read-only entry and refu
   expect(claudeCode().modelDiscovery?.protocol).toBe("claude-initialize")
 })
 
+test("configured programs expose their own launch wear without inventing a native effort", () => {
+  expect(claudeCode({ model: "opus", effort: "high" }).launchWear).toEqual({ model: "opus", effort: "high" })
+  expect(codex({ model: "gpt-configured", effort: "low" }).launchWear).toEqual({ model: "gpt-configured", effort: "low" })
+  expect(opencode({ model: "provider/model" }).launchWear).toEqual({ model: "provider/model" })
+  expect(opencode().effortSupported).toBe(false)
+  expect(pi().effortSupported).toBe(true)
+  expect(claudeCode().launchWear).toEqual({})
+  expect(claudeCode().modelDiscovery?.protocol).toBe("claude-initialize")
+  expect(pi({ args: ["--model-profile", "sub"] }).modelDiscovery?.command({ environment: {} }).args)
+    .toEqual(["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills", "--model-profile", "sub"])
+  expect(opencode().modelDiscovery?.nativeChoice?.({ environment: { OPENCODE_CONFIG_CONTENT: '{"model":"provider/from-config","permission":{"edit":"ask"}}' } }))
+    .toEqual({ model: "provider/from-config" })
+})
+
 test("a machine with no configuration resolves to the shipped programs, Pi first", () => {
   const programs = agentProgramsFor({})
   expect(programs.map((program) => program.id)).toEqual(["pi", "claude-code", "codex", "opencode"])

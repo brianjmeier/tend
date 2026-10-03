@@ -1,6 +1,8 @@
 
 import { speakably } from "../../../../packages/protocol/src/errors"
-import type { AgentChoice, AgentOverride } from "../../../../packages/tend/src/index"
+import type { AgentChoice, AgentOverride, AgentModelCatalog, AgentProgram } from "../../../../packages/tend/src/index"
+import { modelValueOf } from "../../../../packages/tend/src/agent-model"
+import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agents-wire"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AgentPolicyRecord, StateDocument } from "../state/state-document"
 
@@ -94,6 +96,28 @@ export const resolveStationChoice = (
   })
 }
 
+export const resolveLaunchPreview = (
+  choice: AgentChoice,
+  program: Pick<AgentProgram, "id" | "label" | "icon" | "launchWear" | "effortSupported">,
+  catalog: Pick<AgentModelCatalog, "rows" | "nativeDefault"> & Partial<Pick<AgentModelCatalog, "selectable">> | undefined,
+): AgentLaunchPreview => {
+  const nativeModel = catalog?.selectable === false ? undefined : catalog?.nativeDefault?.model
+  const model = choice.model === undefined ? program.launchWear?.model ?? nativeModel?.value : modelValueOf(choice.model)
+  const row = catalog?.rows.find(candidate => candidate.value === model || candidate.value === undefined && `${candidate.provider}/${candidate.id}` === model)
+  const name = row?.name ?? (model !== undefined && model === nativeModel?.value ? nativeModel.name : undefined)
+  let shownModel: AgentLaunchPreview["model"] = { kind: "unknown" }
+  if (model !== undefined && name === undefined) shownModel = { kind: "selected", value: model }
+  if (model !== undefined && name !== undefined) shownModel = { kind: "named", value: model, name }
+  const effort = choice.effort ?? program.launchWear?.effort ?? (catalog?.selectable === false ? undefined : catalog?.nativeDefault?.effort)
+  let shownEffort: AgentLaunchPreview["effort"] = { kind: "unknown" }
+  if (program.effortSupported === false) shownEffort = { kind: "not-offered" }
+  if (effort !== undefined) shownEffort = { kind: "named", name: effort }
+  return {
+    program: { id: program.id, label: program.label ?? program.id, ...(program.icon === undefined ? {} : { icon: program.icon }) },
+    model: shownModel,
+    effort: shownEffort,
+  }
+}
 export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined): readonly AgentChoice[] =>
   policy?.fallback?.rungs ?? []
 

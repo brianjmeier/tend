@@ -3,14 +3,17 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { pi, opencode } from "../../../../packages/tend/src/agents"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
 import { claudeModelRows } from "../../../../packages/tend/src/claude-code-transport"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { publicModelCatalog } from "./resting-model-catalog"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
-import { codexModelRows, createModelCatalogShelf, discoverModelRows, opencodeModelRows, prepareManagedModelCatalogs } from "./managed-model-discovery"
+import { piModelInventory } from "../../../../packages/tend/src/pi-transport"
+import { codexModelInventory, codexModelRows, createModelCatalogShelf, discoverModelInventory, opencodeModelRows, prepareManagedModelCatalogs } from "./managed-model-discovery"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
-const program = (protocol: "claude-initialize" | "codex-app-server" | "opencode-models"): AgentProgram => ({
+const program = (protocol: "pi-rpc" | "claude-initialize" | "codex-app-server" | "opencode-models"): AgentProgram => ({
   id: protocol, transport: {} as AgentProgram["transport"], command: () => ({ executable: "unused", args: [] }),
   modelDiscovery: { protocol, command: () => ({ executable: "unused", args: protocol === "opencode-models" ? ["models"] : [] }) },
 })
@@ -50,10 +53,10 @@ test("Claude discovery sends one initialize control frame, closes stdin and reap
     process.stdin.on("end", () => { writeFileSync(${JSON.stringify(captured)}, JSON.stringify(text.trim().split("\\n").map(JSON.parse))); process.exit(0) });`
   let argv: string[] = []
   try {
-    const rows = await discoverModelRows(program("claude-initialize"), directory, new AbortController().signal,
+    const rows = await discoverModelInventory(program("claude-initialize"), directory, new AbortController().signal,
       { spawn: (command, options) => { argv = command; expect(options.cwd).toBe(directory); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
     expect(argv).toEqual(["unused"])
-    expect(rows).toEqual([{ value: "sonnet[1m]", name: "Sonnet · 1M" }])
+    expect(rows).toEqual({ rows: [{ value: "sonnet[1m]", name: "Sonnet · 1M" }] })
     expect(JSON.parse(readFileSync(captured, "utf8"))).toEqual([{ type: "control_request", request_id: "tend-model-catalog", request: { subtype: "initialize" } }])
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
@@ -71,7 +74,7 @@ test("Claude discovery refuses mismatched, extra, malformed and oversized frames
   for (const script of scripts) {
     let failure: unknown
     try {
-      await discoverModelRows(program("claude-initialize"), process.cwd(), new AbortController().signal,
+      await discoverModelInventory(program("claude-initialize"), process.cwd(), new AbortController().signal,
         { spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options), timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
     } catch (error) { failure = error }
     expect(String(failure)).toContain("unavailable")
@@ -96,7 +99,7 @@ test("Claude discovery keeps the Worker's provider auth, removes Tend credential
   } }
   const workerEnv = candidate.command({ stateDir: "unused", environment: {} }).env!
   let failure: unknown
-  try { await discoverModelRows(candidate, process.cwd(), new AbortController().signal,
+  try { await discoverModelInventory(candidate, process.cwd(), new AbortController().signal,
     { spawn: (_command, options) => {
       expect(options.env.TEND_SOCKET).toBeUndefined()
       expect(options.env.TEND_SESSION_TOKEN).toBeUndefined()
@@ -114,7 +117,7 @@ test("Claude discovery does not publish the catalog before its child exits", asy
   const closed = Promise.withResolvers<void>()
   let exitCode: number | null = null
   let returned = false
-  const waiting = discoverModelRows(program("claude-initialize"), process.cwd(), new AbortController().signal,
+  const waiting = discoverModelInventory(program("claude-initialize"), process.cwd(), new AbortController().signal,
     { spawn: () => ({
       pid: 0,
       get exitCode() { return exitCode },
@@ -131,13 +134,13 @@ test("Claude discovery does not publish the catalog before its child exits", asy
   expect(returned).toBe(false)
   exitCode = 0
   exited.resolve(0)
-  expect(await waiting).toEqual([{ value: "ready", name: "Ready" }])
+  expect(await waiting).toEqual({ rows: [{ value: "ready", name: "Ready" }] })
 })
 
 test("Claude discovery aborts and reaps a silent no-prompt child", async () => {
   const controller = new AbortController()
   let child: Bun.Subprocess | undefined
-  const waiting = discoverModelRows(program("claude-initialize"), process.cwd(), controller.signal,
+  const waiting = discoverModelInventory(program("claude-initialize"), process.cwd(), controller.signal,
     { spawn: (_command, options) => {
       child = Bun.spawn([process.execPath, "-e", "process.stdin.resume()"], options)
       return child as never
@@ -159,6 +162,68 @@ test("Codex inventory takes exact selectable values and explicit upgrade metadat
   ])
 })
 
+test("the resting catalog carries only the program's selected default facts into Settings", () => {
+  const answer = publicModelCatalog({
+    rows: [{ value: "opus", name: "Opus 5.5" }],
+    nativeDefault: { model: { value: "default", name: "Opus 5.5" }, effort: "high" },
+    updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true,
+  }, true)
+  expect(answer.models).toMatchObject({ catalog: { nativeDefault: { model: { value: "default", name: "Opus 5.5" }, effort: "high" } } })
+  expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus" }], nativeDefault: { model: { value: "secret\nmodel" } },
+    updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true }, true)).toThrow(/unavailable/)
+})
+
+test("Codex's model/list names its default model and that model's default effort, not the first row", () => {
+  const pages = [{ data: [
+    { id: "gpt-older", displayName: "Older", isDefault: false },
+    { id: "gpt-native", displayName: "GPT Native", isDefault: true, defaultReasoningEffort: "high" },
+  ] }]
+  expect(codexModelInventory(pages).nativeDefault).toEqual({ model: { value: "gpt-native", name: "GPT Native" }, effort: "high" })
+})
+
+test("Pi's state names the configured launch model and thinking level, not the first available model", () => {
+  expect(piModelInventory(
+    { model: { provider: "litellm", id: "opus", name: "Opus" }, thinkingLevel: "medium" },
+    { models: [{ provider: "litellm", id: "sonnet", name: "Sonnet" }, { provider: "litellm", id: "opus", name: "Opus" }] },
+  )).toEqual({
+    rows: [{ value: "litellm/sonnet", provider: "litellm", id: "sonnet", name: "Sonnet" }, { value: "litellm/opus", provider: "litellm", id: "opus", name: "Opus" }],
+    nativeDefault: { model: { value: "litellm/opus", name: "Opus" }, effort: "medium" },
+  })
+})
+
+test("Pi no-session RPC probes the configured launch flags without a prompt or saved session", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "tend-pi-inventory-"))
+  const captured = join(directory, "commands.json")
+  const script = `import { createInterface } from "node:readline"; import { writeFileSync } from "node:fs";
+    const commands = []; for await (const line of createInterface({ input: process.stdin })) {
+      const frame = JSON.parse(line); commands.push(frame.type);
+      if (frame.type === "get_state") console.log(JSON.stringify({ type: "response", id: frame.id, command: frame.type, success: true, data: { model: { provider: "litellm", id: "opus", name: "Opus" }, thinkingLevel: "high" } }));
+      if (frame.type === "get_available_models") console.log(JSON.stringify({ type: "response", id: frame.id, command: frame.type, success: true, data: { models: [{ provider: "litellm", id: "opus", name: "Opus" }] } }));
+    } writeFileSync(${JSON.stringify(captured)}, JSON.stringify(commands));`
+  const configured = pi({ executable: "pi", args: ["--model-profile", "sub"] })
+  let args: string[] = []
+  try {
+    const inventory = await discoverModelInventory(configured, directory, new AbortController().signal,
+      { spawn: (command, options) => { args = command; return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers,
+        environment: { HOME: directory, XDG_CONFIG_HOME: join(directory, "config"), XDG_STATE_HOME: join(directory, "state") }, groupSignals: hostProcessGroupSignals })
+    expect(inventory.nativeDefault).toEqual({ model: { value: "litellm/opus", name: "Opus" }, effort: "high" })
+    expect(args).toContain("--model-profile")
+    expect(args).toContain("sub")
+    expect(args).toContain("--no-session")
+    expect(args).not.toContain("--session")
+    expect(JSON.parse(readFileSync(captured, "utf8"))).toEqual(["get_state", "get_available_models"])
+  } finally { rmSync(directory, { recursive: true, force: true }) }
+})
+
+test("OpenCode's captured config supplies its model without leaking the config into its inventory", async () => {
+  const configured = opencode({ executable: "opencode" })
+  const inventory = await discoverModelInventory(configured, process.cwd(), new AbortController().signal,
+    { spawn: (_command, options) => Bun.spawn([process.execPath, "-e", "console.log('provider/selected')"], options),
+      timers: testClock().timers, environment: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ model: "provider/selected", permission: { edit: "ask" } }) }, groupSignals: hostProcessGroupSignals })
+  expect(inventory.nativeDefault).toEqual({ model: { value: "provider/selected", name: "selected" } })
+  expect(JSON.stringify(inventory)).not.toContain("permission")
+})
+
 test("OpenCode inventory retains exact CLI routes without invented prices", () => {
   expect(opencodeModelRows("a/one\nb/two-with/slash\n")).toEqual([
     { value: "a/one", provider: "a", id: "one", name: "one" },
@@ -178,9 +243,9 @@ test("Codex discovery sends initialize and model/list only, with no thread or pr
       else if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact", model: "underlying", displayName: "Exact", hidden: false }], nextCursor: null } }));
       else if (f.method !== "initialized") console.log(JSON.stringify({ id: f.id, error: { message: "unexpected" } }));
     }`
-  const rows = await discoverModelRows(program("codex-app-server"), process.cwd(), new AbortController().signal,
+  const rows = await discoverModelInventory(program("codex-app-server"), process.cwd(), new AbortController().signal,
     { spawn: (command, options) => { seen.push(...command); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
-  expect(rows).toEqual([{ value: "exact", name: "Exact" }])
+  expect(rows).toEqual({ rows: [{ value: "exact", name: "Exact" }] })
   expect(seen).toEqual(["unused"])
 })
 
@@ -188,21 +253,21 @@ test("OpenCode discovery runs only models in the project directory, with no prom
   const script = `console.log('mine/live');`
   let argv: string[] = []
   const cwd = process.cwd()
-  const rows = await discoverModelRows(program("opencode-models"), cwd, new AbortController().signal,
+  const rows = await discoverModelInventory(program("opencode-models"), cwd, new AbortController().signal,
     { spawn: (command, options) => { argv = command; expect(options.cwd).toBe(cwd); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
-  expect(rows).toEqual([{ value: "mine/live", provider: "mine", id: "live", name: "live" }])
+  expect(rows).toEqual({ rows: [{ value: "mine/live", provider: "mine", id: "live", name: "live" }] })
   expect(argv).toEqual(["unused", "models"])
 })
 
 test("OpenCode rejects nonzero and oversized fake output and cancels a silent child", async () => {
   const fake = (script: string) => (_command: string[], options: Parameters<typeof Bun.spawn>[1]) =>
     Bun.spawn([process.execPath, "-e", script], options as never)
-  await expect(discoverModelRows(program("opencode-models"), process.cwd(), new AbortController().signal,
+  await expect(discoverModelInventory(program("opencode-models"), process.cwd(), new AbortController().signal,
     { spawn: fake(`console.log('mine/live'); process.exit(3)`) as never, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })).rejects.toThrow(/unavailable/)
-  await expect(discoverModelRows(program("opencode-models"), process.cwd(), new AbortController().signal,
+  await expect(discoverModelInventory(program("opencode-models"), process.cwd(), new AbortController().signal,
     { spawn: fake(`console.log('mine/' + 'x'.repeat(1024 * 1024))`) as never, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })).rejects.toThrow(/unavailable/)
   const controller = new AbortController()
-  const waiting = discoverModelRows(program("opencode-models"), process.cwd(), controller.signal,
+  const waiting = discoverModelInventory(program("opencode-models"), process.cwd(), controller.signal,
     { spawn: fake(`process.stdin.resume()`) as never, timers: testClock().timers, environment: {}, groupSignals: hostProcessGroupSignals })
   controller.abort()
   await expect(waiting).rejects.toThrow(/unavailable/)
@@ -212,7 +277,7 @@ test("discovery bounds an unresponsive stdout cancel and child exit", async () =
   const clock = testClock()
   const controller = new AbortController()
   let killed = false
-  const waiting = discoverModelRows(program("opencode-models"), process.cwd(), controller.signal,
+  const waiting = discoverModelInventory(program("opencode-models"), process.cwd(), controller.signal,
     { spawn: () => ({
       pid: 0,
       exitCode: null,
@@ -236,7 +301,7 @@ test("discovery bounds an unresponsive stdout cancel and child exit", async () =
 test("discovery bounds an unresponsive stdin flush after kill", async () => {
   const clock = testClock()
   const controller = new AbortController()
-  const waiting = discoverModelRows(program("codex-app-server"), process.cwd(), controller.signal,
+  const waiting = discoverModelInventory(program("codex-app-server"), process.cwd(), controller.signal,
     { spawn: () => ({
       pid: 0,
       exitCode: null,
@@ -255,7 +320,7 @@ test("discovery bounds an unresponsive stdin flush after kill", async () => {
 test("completed discovery never signals an exited child's reused group number", async () => {
   const groupCalls: number[] = []
   let childKills = 0
-  const rows = await discoverModelRows(program("opencode-models"), process.cwd(), new AbortController().signal,
+  const rows = await discoverModelInventory(program("opencode-models"), process.cwd(), new AbortController().signal,
     { spawn: () => ({
       pid: 12345,
       exitCode: 0,
@@ -264,7 +329,7 @@ test("completed discovery never signals an exited child's reused group number", 
       exited: Promise.resolve(0),
       kill() { childKills++ },
     }) as never, timers: testClock().timers, environment: {}, groupSignals: { signal(pgid) { groupCalls.push(pgid); return true } } })
-  expect(rows[0]?.value).toBe("provider/live")
+  expect(rows.rows[0]?.value).toBe("provider/live")
   expect(groupCalls).toEqual([])
   expect(childKills).toBe(0)
 })
@@ -276,7 +341,7 @@ test("a live child is signalled and its exit joined on abort", async () => {
   let exit!: (value: number) => void
   const exited = new Promise<number>(resolve => { exit = resolve })
   const controller = new AbortController()
-  const waiting = discoverModelRows(program("opencode-models"), process.cwd(), controller.signal,
+  const waiting = discoverModelInventory(program("opencode-models"), process.cwd(), controller.signal,
     { spawn: () => ({
       pid: 12345,
       get exitCode() { return exitCode },
@@ -302,9 +367,9 @@ test("one program is asked once for every activation that offers it, hourly, unt
   const hosting = runtime.scope("hosting")
   const clock = testClock({ now: STAMP })
   const asked: string[] = []
-  const shelf = createModelCatalogShelf({ scope: hosting, discovery: { clock, timers: clock.timers, discover: async (_program, cwd) => {
+  const shelf = createModelCatalogShelf({ scope: hosting, onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async (_program, cwd) => {
     asked.push(cwd)
-    return [{ value: "exact", name: "Exact" }]
+    return { rows: [{ value: "exact", name: "Exact" }] }
   } } })
   const offered = program("claude-initialize")
   const first = prepareManagedModelCatalogs([offered], "/first", shelf)
@@ -341,9 +406,9 @@ test("a program that cannot answer is asked again within a minute, and a later r
   const hosting = runtime.scope("hosting")
   const clock = testClock({ now: STAMP })
   const answers = [false, true, false]
-  const shelf = createModelCatalogShelf({ scope: hosting, discovery: { clock, timers: clock.timers, discover: async () => {
+  const shelf = createModelCatalogShelf({ scope: hosting, onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async () => {
     if (answers.shift() !== true) throw new Error("The model catalog is unavailable; retry shortly.")
-    return [{ value: "exact", name: "Exact" }]
+    return { rows: [{ value: "exact", name: "Exact" }] }
   } } })
   const managed = prepareManagedModelCatalogs([program("claude-initialize")], "/station", shelf)
   const read = managed.programs[0]!.modelCatalog!
@@ -361,7 +426,7 @@ test("a program that cannot answer is asked again within a minute, and a later r
 test("every offered program that can describe its models is learned, and an authored catalog is kept", () => {
   const runtime = createDaemonRuntime()
   const clock = testClock({ now: STAMP })
-  const shelf = createModelCatalogShelf({ scope: runtime.scope("hosting"), discovery: { clock, timers: clock.timers, discover: async () => [] } })
+  const shelf = createModelCatalogShelf({ scope: runtime.scope("hosting"), onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async () => ({ rows: [] }) } })
   const declared = program("codex-app-server")
   const shipped = program("claude-initialize")
   const silent: AgentProgram = { ...program("opencode-models"), modelDiscovery: undefined }
@@ -389,9 +454,9 @@ test("class-backed programs keep prototype, nonenumerable state and private laun
   const runtime = createDaemonRuntime()
   const scope = runtime.scope("hosting")
   const clock = testClock({ now: STAMP })
-  const shelf = createModelCatalogShelf({ scope, discovery: { clock, timers: clock.timers, discover: async candidate => {
+  const shelf = createModelCatalogShelf({ scope, onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async candidate => {
     expect(candidate).toBe(authored)
-    return [{ value: "provider/model", name: "model" }]
+    return { rows: [{ value: "provider/model", name: "model" }] }
   } } })
   const managed = prepareManagedModelCatalogs([authored], process.cwd(), shelf)
   const offered = managed.programs[0]!

@@ -18,6 +18,7 @@ import {
   type ConversationQuestion,
   type WireSessionRef,
 } from "./wire-vocabulary"
+import type { AgentLaunchPreview } from "./agents-wire"
 import type { AgentModel } from "../../tend/src/agent-model"
 import { WARNING_MOVES, type AgentFallback, type FallbackRules } from "../../tend/src/handoff"
 
@@ -297,6 +298,40 @@ export const decodeDeclaredAgent = (
   }
 }
 
+export const decodeLaunchPreview = (value: unknown, where: string, refuse: Refuse): AgentLaunchPreview => {
+  const preview = expectRecord(value, where, refuse)
+  expectExactKeys(preview, ["program", "model", "effort"], where, refuse)
+  const program = expectRecord(preview.program, `${where}.program`, refuse)
+  expectKeys(program, ["id", "label"], ["icon"], `${where}.program`, refuse)
+  if (typeof program.id !== "string" || program.id.length === 0 || program.id.length > 4096 || !isProgramLabel(program.label)) refuse(`${where}.program must name a program`)
+  const icon = optionalProgramIcon(program, "icon", `${where}.program`, refuse)
+  const model = expectRecord(preview.model, `${where}.model`, refuse)
+  const text = (candidate: unknown, max: number): candidate is string => typeof candidate === "string" && candidate.length > 0 && candidate.length <= max && !/[\x00-\x1f\x7f]/.test(candidate)
+  let resolvedModel: AgentLaunchPreview["model"]
+  if (model.kind === "unknown") {
+    expectExactKeys(model, ["kind"], `${where}.model`, refuse)
+    resolvedModel = { kind: "unknown" }
+  } else if (model.kind === "selected") {
+    expectExactKeys(model, ["kind", "value"], `${where}.model`, refuse)
+    if (!text(model.value, 4096)) refuse(`${where}.model.value must name a model`)
+    resolvedModel = { kind: "selected", value: model.value }
+  } else if (model.kind === "named") {
+    expectExactKeys(model, ["kind", "value", "name"], `${where}.model`, refuse)
+    if (!text(model.value, 4096) || !text(model.name, 200)) refuse(`${where}.model must name a model`)
+    resolvedModel = { kind: "named", value: model.value, name: model.name }
+  } else refuse(`${where}.model has no known state`)
+  const effort = expectRecord(preview.effort, `${where}.effort`, refuse)
+  let resolvedEffort: AgentLaunchPreview["effort"]
+  if (effort.kind === "named") {
+    expectExactKeys(effort, ["kind", "name"], `${where}.effort`, refuse)
+    if (!text(effort.name, 80)) refuse(`${where}.effort.name must be one level`)
+    resolvedEffort = { kind: "named", name: effort.name }
+  } else if (effort.kind === "unknown" || effort.kind === "not-offered") {
+    expectExactKeys(effort, ["kind"], `${where}.effort`, refuse)
+    resolvedEffort = { kind: effort.kind }
+  } else refuse(`${where}.effort has no known state`)
+  return { program: { id: program.id, label: program.label as string, ...(icon === undefined ? {} : { icon }) }, model: resolvedModel, effort: resolvedEffort }
+}
 export const decodeConversationAsk = (value: unknown, where: string, refuse: Refuse): ConversationAsk => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["requestId", "kind"], ["options", "allowFreeform", "multiple", "open", "questions"], where, refuse)

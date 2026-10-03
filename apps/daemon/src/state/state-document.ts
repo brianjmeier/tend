@@ -24,7 +24,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -285,6 +285,7 @@ export type StationRecord = {
   agent?: string
   agentLabel?: string
   agentIcon?: string
+  launchPreview?: import("../../../../packages/protocol/src/agents-wire").AgentLaunchPreview
   draw: unknown
   view: { href: string; fingerprint: string } | null
   pendingVersion: { fingerprint: string } | null
@@ -399,6 +400,7 @@ export type WireStation = {
   agent?: string
   agentLabel?: string
   agentIcon?: string
+  launchPreview?: import("../../../../packages/protocol/src/agents-wire").AgentLaunchPreview
   draw: unknown
   view: { href: string; fingerprint: string } | null
   pendingVersion: { fingerprint: string } | null
@@ -496,6 +498,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
     ? {}
     : { actions: station.actions.map((action) => ({ ...action })) }),
   ...declaredAgentFieldsOf(station),
+  ...(station.launchPreview === undefined ? {} : { launchPreview: station.launchPreview }),
   draw: station.draw,
   view: station.view === null ? null : { ...station.view },
   pendingVersion:
@@ -1415,7 +1418,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "agent", ...STATION_AGENT_FACE_KEYS, "ownerSessionId"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1441,6 +1444,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       ? { actions: decodeStationActions(record.actions, `${where}.actions`) }
       : {}),
     ...decodeDeclaredAgent(record, where, refuse),
+    ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, `${where}.launchPreview`, refuse) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId")
       ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) }
       : {}),

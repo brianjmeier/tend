@@ -1,5 +1,6 @@
 
 import { decodeEfforts } from "./conversation-wire"
+import { decodeLaunchPreview } from "./decode"
 import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeAgentFallback as decodeAgentFallbackOf, decoderWith } from "./decode"
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
 import type { AgentChoice, AgentFallback, AgentOverride } from "../../tend/src/index"
@@ -13,6 +14,24 @@ export type AgentAccountRow = {
   readonly name: string
   readonly state: AgentAccountState
   readonly exhausted?: AgentExhaustion
+}
+
+export type AgentLaunchModel =
+  | { readonly kind: "named"; readonly value: string; readonly name: string }
+  | { readonly kind: "selected"; readonly value: string }
+  | { readonly kind: "unknown" }
+
+export type AgentLaunchEffort =
+  | { readonly kind: "named"; readonly name: string }
+  | { readonly kind: "unknown" }
+  | { readonly kind: "not-offered" }
+
+/** The choice a session started with no explicit selection will actually launch on,
+ * resolved by the daemon that owns its station and the program it runs. */
+export type AgentLaunchPreview = {
+  readonly program: { readonly id: string; readonly label: string; readonly icon?: string }
+  readonly model: AgentLaunchModel
+  readonly effort: AgentLaunchEffort
 }
 
 export type AgentStationProgram = {
@@ -32,6 +51,7 @@ export type AgentStationRow = {
   readonly declared: string
   readonly override?: AgentOverride
   readonly effective?: AgentChoice
+  readonly launchPreview?: AgentLaunchPreview
   readonly refusal?: string
   readonly programs: readonly AgentStationProgram[]
 }
@@ -40,6 +60,7 @@ type AgentHost = { readonly machine: string; readonly local: boolean }
 
 export type AgentPolicyHost = AgentHost & {
   readonly default?: AgentChoice
+  readonly defaultPreview?: AgentLaunchPreview
   readonly fallback: AgentFallback | null
   readonly handoff: string
   readonly stations: readonly AgentStationRow[]
@@ -146,6 +167,7 @@ const stationOf = (value: unknown): AgentStationRow => {
     declared: expectNonEmptyString(station.declared, "declared"),
     ...optional(station, "override", decodeAgentOverride),
     ...optional(station, "effective", decodeAgentChoice),
+    ...optional(station, "launchPreview", (value, where) => decodeLaunchPreview(value, where, refuse)),
     ...optional(station, "refusal", expectString),
     programs: listOf(station.programs, programOf),
   }
@@ -166,6 +188,7 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
   return {
     ...hostOf(host),
     ...optional(host, "default", decodeAgentChoice),
+    ...optional(host, "defaultPreview", (value, where) => decodeLaunchPreview(value, where, refuse)),
     fallback: host.fallback === null ? null : fallbackOf(host.fallback),
     handoff: expectNonEmptyString(host.handoff, "handoff"),
     stations: listOf(host.stations, stationOf),

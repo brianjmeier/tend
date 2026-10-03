@@ -82,6 +82,7 @@ export const claudeCode = (options?: {
     label: "Claude Code",
     install: CLAUDE_CODE_INSTALL,
     efforts: CLAUDE_EFFORTS,
+    launchWear: { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) },
     files,
     skills,
     transport: claudeCodeTransport({ ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }),

@@ -113,6 +113,9 @@ export type AgentModelCatalogRow = AgentModelCatalogRowFacts & (
 
 export type AgentModelCatalog = {
   readonly rows: readonly AgentModelCatalogRow[]
+  /** The program's own no-session answer, not the first selectable model.
+   * A missing field means it did not disclose its native choice. */
+  readonly nativeDefault?: { readonly model?: { readonly value: string; readonly name?: string }; readonly effort?: string }
   /** Last complete successful observation, for an honest resting menu. */
   readonly updatedAt: string
   readonly stale: boolean
@@ -120,6 +123,8 @@ export type AgentModelCatalog = {
    * refuse them at launch; only current rows may be selected. */
   readonly selectable: boolean
 }
+
+export type AgentModelInventory = Pick<AgentModelCatalog, "rows" | "nativeDefault">
 
 /** What a program is handed to build its launch, at spawn and at every
  *  revive. */
@@ -199,6 +204,11 @@ export interface AgentProgram {
    *  what a settings picker offers before any conversation runs it. Absent,
    *  the program names no fixed effort vocabulary. */
   readonly efforts?: readonly string[]
+  /** A program with no effort setting says so; absent means not yet known. */
+  readonly effortSupported?: boolean
+  /** Model and effort this configured adapter already puts on a launch when
+   * Tend's policy names neither. The adapter owns the meaning of its options. */
+  readonly launchWear?: AgentWear
   /** An authored, read-only catalog of public model facts for resting
    *  conversations. A live child remains authoritative. This callback must
    *  read an activation-owned cache; it must not launch a child per read. */
@@ -206,7 +216,11 @@ export interface AgentProgram {
   /** A program's no-session inventory connection. Hosting runs this
    *  only for an explicitly selected program, under its activation scope. */
   readonly modelDiscovery?: {
-    readonly protocol: "claude-initialize" | "codex-app-server" | "opencode-models"
+    readonly protocol: "pi-rpc" | "claude-initialize" | "codex-app-server" | "opencode-models"
+    /** A program may know its native selection from the same captured
+     * launch environment without starting a conversation. Only the selected
+     * value crosses into the public inventory; never the environment. */
+    readonly nativeChoice?: (input: { readonly environment: Readonly<Record<string, string>> }) => AgentWear
     command(input: { readonly environment: Readonly<Record<string, string>> }): {
       executable: string
       args: readonly string[]
@@ -685,6 +699,11 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   if (agent.efforts !== undefined && (!Array.isArray(agent.efforts) || agent.efforts.length === 0 || !agent.efforts.every(oneLine))) {
     speakably(`${where} needs efforts as a non-empty list of one-line words.`)
   }
+  if (agent.effortSupported !== undefined && typeof agent.effortSupported !== "boolean") speakably(`${where} effortSupported must be boolean.`)
+  const wear = agent.launchWear as unknown
+  if (wear !== undefined && (!isNonNullObject(wear) || Object.keys(wear).some(key => key !== "model" && key !== "effort") ||
+    (wear.model !== undefined && (!oneLine(wear.model) || String(wear.model).length > 4096)) ||
+    (wear.effort !== undefined && (!oneLine(wear.effort) || String(wear.effort).length > 80)))) speakably(`${where} launchWear needs bounded model and effort names.`)
   if (agent.skills !== undefined) validSkills(agent.skills)
   if (agent.modelCatalog !== undefined && typeof agent.modelCatalog !== "function") {
     speakably(`${where} needs a model catalog read function.`)
@@ -692,8 +711,9 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   const discovery = agent.modelDiscovery
   if (discovery !== undefined && (
     typeof discovery !== "object" || discovery === null ||
-    (discovery.protocol !== "claude-initialize" && discovery.protocol !== "codex-app-server" && discovery.protocol !== "opencode-models") ||
-    typeof discovery.command !== "function"
+    (discovery.protocol !== "pi-rpc" && discovery.protocol !== "claude-initialize" && discovery.protocol !== "codex-app-server" && discovery.protocol !== "opencode-models") ||
+    typeof discovery.command !== "function" ||
+    (discovery.nativeChoice !== undefined && typeof discovery.nativeChoice !== "function")
   )) {
     speakably(`${where} needs a supported no-session model discovery command.`)
   }

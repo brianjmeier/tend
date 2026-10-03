@@ -1330,6 +1330,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
           agent: "acme-agent",
           agentLabel: "Acme agent",
           agentIcon: "M12 3 L22 20 L2 20 Z",
+          launchPreview: { program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-policy", name: "GPT Policy" }, effort: { kind: "named", name: "high" } },
           sessions: [
             {
               ...workers.sessions[0]!,
@@ -1357,6 +1358,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     expect(wire.icon).toBe("users")
     expect(wire.actions).toEqual([{ name: "delegate", title: "New worker…", primary: true, takesInput: true }])
     expect(wire).toMatchObject({ agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" })
+    expect(wire.launchPreview).toEqual(extended.stations[0]!.launchPreview)
     expect("agent" in projectStation(workers)).toBe(false)
     expect("agentLabel" in projectStation(workers)).toBe(false)
     const withStation = (patch: Record<string, unknown>) => {

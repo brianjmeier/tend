@@ -2,6 +2,8 @@
 import {
   compactOnTarget,
   type AgentChoice,
+  type AgentModelCatalog,
+  type AgentProgram,
   type ConversationAgentInfoAnswer,
   type ConversationProgramsAnswer,
 } from "../../../../packages/tend/src/index"
@@ -15,7 +17,7 @@ import type {
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
-import { NO_AGENT_OVERRIDE, resolveStationChoice, type StationAgents } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
@@ -23,6 +25,8 @@ export type AgentStationsPort = {
   stationAgents(input: { stationId: string }): StationAgents
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
+  /** The actual configured adapter that a spawn on this station uses. */
+  programForPreview(input: { stationId: string; program: string }): AgentProgram | undefined
 }
 
 export type AgentSettings = {
@@ -42,6 +46,35 @@ const catalogUnavailable = (error: unknown): ConversationAgentInfoAnswer => ({
   thinkingLevels: { levels: [] },
   stats: null,
 })
+
+const recordOf = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+
+const previewCatalogOf = (answer: unknown): Pick<AgentModelCatalog, "rows" | "nativeDefault"> & Partial<Pick<AgentModelCatalog, "selectable">> | undefined => {
+  const info = recordOf(answer)
+  const models = recordOf(info?.models)
+  if (info?.status !== "ok" || !Array.isArray(models?.models)) return undefined
+  const rows = models.models.flatMap(raw => {
+    const row = recordOf(raw)
+    if (row === undefined) return []
+    let value: string | undefined
+    if (typeof row.value === "string") value = row.value
+    else if (typeof row.provider === "string" && typeof row.id === "string") value = `${row.provider}/${row.id}`
+    let name: string | undefined
+    if (typeof row.name === "string") name = row.name
+    else if (typeof row.label === "string") name = row.label
+    return value === undefined || name === undefined ? [] : [{ value, name }]
+  })
+  const catalog = recordOf(models.catalog)
+  const native = recordOf(catalog?.nativeDefault)
+  const model = recordOf(native?.model)
+  const selected = typeof model?.value === "string" ? { value: model.value, ...(typeof model.name === "string" ? { name: model.name } : {}) } : undefined
+  const effort = typeof native?.effort === "string" ? native.effort : undefined
+  return { rows, ...(typeof catalog?.selectable === "boolean" ? { selectable: catalog.selectable } : {}), ...(selected === undefined && effort === undefined ? {} : { nativeDefault: {
+    ...(selected === undefined ? {} : { model: selected }),
+    ...(effort === undefined ? {} : { effort }),
+  } }) }
+}
 
 const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyChange): AgentPolicyRecord => {
   const next: AgentPolicyRecord = { ...current }
@@ -79,13 +112,24 @@ export const createAgentSettings = (options: {
     catalog: await options.stations.models({ stationId, program: program.id }).catch(catalogUnavailable),
   })
 
+  const previewFor = (stationId: string, choice: AgentChoice, programs: readonly AgentStationProgram[]) => {
+    const program = options.stations.programForPreview({ stationId, program: choice.program })
+    if (program === undefined) return undefined
+    const catalog = previewCatalogOf(programs.find(row => row.id === choice.program)?.catalog)
+    return resolveLaunchPreview(choice, program, catalog)
+  }
+
   const resolutionOf = (
     document: StateDocument,
     station: StationAgents,
-  ): { effective?: AgentChoice } | { refusal: string } => {
+    programStationId: string,
+    programs: readonly AgentStationProgram[],
+  ): { effective?: AgentChoice; launchPreview?: ReturnType<typeof resolveLaunchPreview> } | { refusal: string } => {
     try {
       const effective = resolveStationChoice(document, station, NO_AGENT_OVERRIDE)
-      return effective === undefined ? {} : { effective }
+      if (effective === undefined) return {}
+      const launchPreview = previewFor(programStationId, effective, programs)
+      return { effective, ...(launchPreview === undefined ? {} : { launchPreview }) }
     } catch (error) {
       return { refusal: messageOf(error) }
     }
@@ -96,27 +140,34 @@ export const createAgentSettings = (options: {
     const offered = await options.stations.stationPrograms({ stationId: record.id }).catch(() => undefined)
     if (offered === undefined || station.declared === undefined) return NO_STATION
     const override = record.defaults?.agent
+    const programs = await Promise.all(offered.programs.map((program) => programRowOf(record.id, program)))
     return [{
       stationId: record.id,
       title: record.title,
       declared: station.declared,
       ...(override === undefined ? {} : { override }),
-      ...resolutionOf(document, station),
-      programs: await Promise.all(offered.programs.map((program) => programRowOf(record.id, program))),
+      ...resolutionOf(document, station, record.id, programs),
+      programs,
     }]
   }
 
   const policy = async (): Promise<AgentPolicyHost> => {
     const document = options.writer.current()
     const record = document.agents ?? {}
-    const stations = await Promise.all(document.stations.map((station) => stationRowsOf(document, station)))
+    const stations = (await Promise.all(document.stations.map((station) => stationRowsOf(document, station)))).flat()
+    const defaultChoice = record.default
+    const relevant = defaultChoice === undefined ? [] : stations.filter(station => station.programs.some(program => program.id === defaultChoice.program))
+    const defaultPreviews = defaultChoice === undefined ? [] : relevant.map(station => previewFor(station.stationId, defaultChoice, station.programs))
+    const firstPreview = defaultPreviews[0]
+    const commonDefault = firstPreview !== undefined && defaultPreviews.every(preview => preview !== undefined && JSON.stringify(preview) === JSON.stringify(firstPreview)) ? firstPreview : undefined
     return {
       machine: options.machine,
       local: true,
       ...(record.default === undefined ? {} : { default: record.default }),
+      ...(commonDefault === undefined ? {} : { defaultPreview: commonDefault }),
       fallback: record.fallback ?? null,
       handoff: record.handoff ?? compactOnTarget.id,
-      stations: stations.flat(),
+      stations,
       accounts: await options.accounts.list(),
     }
   }

@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import type { AgentChoice } from "../../../../packages/tend/src/index"
-import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, nextFallback, resolveAgentChoice, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
+import type { AgentChoice, AgentProgram } from "../../../../packages/tend/src/index"
+import { claudeCode, codex } from "../../../../packages/tend/src/agents"
+import { emptyStateDocument, type StateDocument } from "../state/state-document"
+import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
+import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, nextFallback, resolveAgentChoice, resolveLaunchPreview, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -57,6 +60,141 @@ describe("resolveAgentChoice", () => {
       'The station "Workers" does not offer the agent "opencode".',
     )
   })
+})
+
+describe("resolveLaunchPreview", () => {
+  const codex = { id: "codex", label: "Codex", launchWear: { model: "gpt-configured", effort: "medium" } }
+  const catalog = {
+    rows: [{ value: "gpt-policy", name: "GPT Policy" }, { value: "gpt-configured", name: "GPT Configured" }, { value: "gpt-native", name: "GPT Native" }],
+    nativeDefault: { model: { value: "gpt-native", name: "GPT Native" }, effort: "low" },
+    updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true,
+  }
+
+  test("a station policy wins over configured and native program defaults without consulting past sessions", () => {
+    expect(resolveLaunchPreview({ program: "codex", model: { modelId: "gpt-policy" }, effort: "high" }, codex, catalog)).toEqual({
+      program: { id: "codex", label: "Codex" },
+      model: { kind: "named", value: "gpt-policy", name: "GPT Policy" },
+      effort: { kind: "named", name: "high" },
+    })
+  })
+
+  test("the program's configured launch variant beats its native default", () => {
+    expect(resolveLaunchPreview({ program: "codex" }, codex, catalog)).toEqual({
+      program: { id: "codex", label: "Codex" },
+      model: { kind: "named", value: "gpt-configured", name: "GPT Configured" },
+      effort: { kind: "named", name: "medium" },
+    })
+  })
+
+  test("a program-reported native default stands without a session or configured choice", () => {
+    expect(resolveLaunchPreview({ program: "codex" }, { id: "codex", label: "Codex" }, catalog)).toEqual({
+      program: { id: "codex", label: "Codex" },
+      model: { kind: "named", value: "gpt-native", name: "GPT Native" },
+      effort: { kind: "named", name: "low" },
+    })
+  })
+
+  test("a native model without a reported effort names only the model; stale native facts are not asserted as current", () => {
+    const program = { id: "claude-code", label: "Claude Code" }
+    const observed = { rows: [{ value: "opus", name: "Opus 5.5" }], nativeDefault: { model: { value: "default", name: "Opus 5.5" } }, selectable: true }
+    expect(resolveLaunchPreview({ program: "claude-code" }, program, observed)).toEqual({
+      program: { id: "claude-code", label: "Claude Code" },
+      model: { kind: "named", value: "default", name: "Opus 5.5" },
+      effort: { kind: "unknown" },
+    })
+    expect(resolveLaunchPreview({ program: "claude-code" }, program, { ...observed, selectable: false }).model).toEqual({ kind: "unknown" })
+  })
+
+  test("a program that cannot name a model or effort says so, not Default or the first model in the catalog", () => {
+    expect(resolveLaunchPreview({ program: "custom" }, { id: "custom", label: "Custom" }, { ...catalog, nativeDefault: undefined })).toEqual({
+      program: { id: "custom", label: "Custom" },
+      model: { kind: "unknown" },
+      effort: { kind: "unknown" },
+    })
+  })
+})
+
+test("Settings reports the station's and machine default's actual policy choice before any session, then changes with policy", async () => {
+  const configured = codex({ model: "gpt-configured", effort: "medium" })
+  const claude = claudeCode({ model: "sonnet", effort: "low" })
+  const programs: readonly AgentProgram[] = [configured, claude]
+  let document: StateDocument = {
+    ...emptyStateDocument(),
+    agents: { default: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" } },
+    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, agent: "claude-code", draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
+  }
+  const unavailable = async (): Promise<never> => { throw new Error("unused") }
+  const accounts: AgentAccountsPort = {
+    list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable,
+    signInStatus: () => { throw new Error("unused") },
+  }
+  const settings = createAgentSettings({
+    machine: "dev-brian", accounts,
+    writer: { current: () => document, write: async update => { document = update(document); return document } },
+    stations: {
+      stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["codex", "claude-code"] }),
+      stationPrograms: async () => ({ currentProgram: "claude-code", programs: programs.map(program => ({ id: program.id, label: program.label ?? program.id, state: "installed" as const, available: true })) }),
+      programForPreview: ({ program }) => programs.find(candidate => candidate.id === program),
+      models: async ({ program }) => ({ status: "ok" as const, sourceProgram: program, commands: { commands: [] }, thinkingLevels: { levels: [] }, stats: null,
+        models: program === "codex"
+          ? { models: [{ value: "gpt-policy", label: "GPT Policy" }, { value: "gpt-configured", label: "GPT Configured" }], catalog: { nativeDefault: { model: { value: "gpt-native", name: "GPT Native" }, effort: "low" } } }
+          : { models: [{ value: "sonnet", label: "Sonnet 5.5" }, { value: "opus", label: "Opus 5.5" }], catalog: { nativeDefault: { model: { value: "default", name: "Opus 5.5" } } } },
+      }),
+    },
+  })
+  const first = await settings.policy()
+  expect(first.stations[0]?.launchPreview).toMatchObject({ program: { id: "codex", label: "Codex" }, model: { kind: "named", name: "GPT Policy" }, effort: { kind: "named", name: "high" } })
+  expect(first.defaultPreview).toEqual(first.stations[0]?.launchPreview)
+  await settings.configure({ default: { program: "claude-code", model: { modelId: "opus" }, effort: "max" } })
+  const changed = await settings.policy()
+  expect(changed.stations[0]?.launchPreview).toMatchObject({ program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", name: "Opus 5.5" }, effort: { kind: "named", name: "max" } })
+  expect(changed.defaultPreview).toEqual(changed.stations[0]?.launchPreview)
+})
+
+test("two machines preview their own configured program variants, not a shared shipped default", async () => {
+  const policyOn = async (machine: string, configured: AgentProgram) => {
+    const document: StateDocument = { ...emptyStateDocument(), stations: [
+      { id: "workers", title: "Workers", updatedRevision: 0, agent: "claude-code", draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] },
+    ] }
+    const unavailable = async (): Promise<never> => { throw new Error("unused") }
+    return createAgentSettings({
+      machine,
+      writer: { current: () => document, write: async () => document },
+      accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
+      stations: {
+        stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["claude-code"] }),
+        stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
+        programForPreview: () => configured,
+        models: async () => ({ status: "ok", sourceProgram: "claude-code", commands: { commands: [] }, models: { models: [{ value: "opus", label: "Opus 5.5" }, { value: "sonnet", label: "Sonnet 5.5" }] }, thinkingLevels: { levels: [] }, stats: null }),
+      },
+    }).policy()
+  }
+  const mac = await policyOn("mac", claudeCode({ model: "opus", effort: "high" }))
+  const devbox = await policyOn("devbox", claudeCode({ model: "sonnet", effort: "low" }))
+  expect(mac.stations[0]?.launchPreview).toMatchObject({ model: { name: "Opus 5.5" }, effort: { name: "high" } })
+  expect(devbox.stations[0]?.launchPreview).toMatchObject({ model: { name: "Sonnet 5.5" }, effort: { name: "low" } })
+  expect(mac.stations[0]?.launchPreview).not.toEqual(devbox.stations[0]?.launchPreview)
+})
+
+test("a machine with different station variants does not pretend its global default has one model", async () => {
+  const document: StateDocument = { ...emptyStateDocument(), agents: { default: { program: "claude-code" } }, stations: ["workers", "prs"].map(id => ({
+    id, title: id, updatedRevision: 0, agent: "claude-code", draw: null, view: null, pendingVersion: null, conditions: [], sessions: [],
+  })) }
+  const unavailable = async (): Promise<never> => { throw new Error("unused") }
+  const programs = { workers: claudeCode({ model: "opus", effort: "high" }), prs: claudeCode({ model: "sonnet", effort: "low" }) }
+  const settings = createAgentSettings({
+    machine: "devbox", writer: { current: () => document, write: async () => document },
+    accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
+    stations: {
+      stationAgents: ({ stationId }) => ({ stationId, declared: "claude-code", offered: ["claude-code"] }),
+      stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
+      programForPreview: ({ stationId }) => programs[stationId as keyof typeof programs],
+      models: async () => ({ status: "ok", sourceProgram: "claude-code", commands: { commands: [] }, models: { models: [{ value: "opus", label: "Opus 5.5" }, { value: "sonnet", label: "Sonnet 5.5" }] }, thinkingLevels: { levels: [] }, stats: null }),
+    },
+  })
+  const policy = await settings.policy()
+  expect(policy.stations.map(row => row.launchPreview?.model)).toEqual([{ kind: "named", value: "opus", name: "Opus 5.5" }, { kind: "named", value: "sonnet", name: "Sonnet 5.5" }])
+  expect(policy.defaultPreview).toBeUndefined()
 })
 
 describe("stationAgentsOf", () => {

@@ -50,6 +50,19 @@ test("a station's declared agent rides the snapshot as a program id (AG-03); an 
   expect(decodeOne(wireStation({ agent: "acme-agent", agentIcon: "<svg/>" })).snapshots).toEqual([])
 })
 
+test("the launching machine's resolved choice reaches the draft before any session, and malformed facts refuse the snapshot", () => {
+  const decodeOne = (station: unknown) => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(snapshotLine({ revision: 1, stations: [station] }, 2))
+    return world
+  }
+  const launchPreview = { program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-policy", name: "GPT Policy" }, effort: { kind: "named", name: "high" } } as const
+  expect(decodeOne(wireStation({ launchPreview, sessions: [] })).snapshots[0]?.stations[0]?.launchPreview).toEqual(launchPreview)
+  expect(decodeOne(wireStation({ launchPreview: { ...launchPreview, effort: { kind: "named", name: "high", token: "secret" } } })).snapshots).toEqual([])
+})
+
 test("a station's owner rides the snapshot as its session id; a non-string owner refuses the frame", () => {
   const decodeOne = (station: unknown) => {
     const world = collect()

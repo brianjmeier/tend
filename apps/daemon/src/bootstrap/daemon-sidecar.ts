@@ -4,7 +4,7 @@ import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
-import { discoverModelRows } from "../conversations/managed-model-discovery"
+import { discoverModelInventory } from "../conversations/managed-model-discovery"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
@@ -407,7 +407,7 @@ const boot = bootDaemonWithRollback({
     const hosting = startStationHosting({
       runtime,
       stationsRoot,
-      modelDiscovery: { discover: (program, cwd, signal) => discoverModelRows(program, cwd, signal, {
+      modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
         spawn: (command, options) => Bun.spawn(command, options),
         environment: process.env,
         timers: realTimers,
@@ -516,7 +516,10 @@ const boot = bootDaemonWithRollback({
     const agents = createAgentSettings({
       machine: machineId,
       writer,
-      stations: sessions.userVerbs(),
+      stations: {
+        ...sessions.userVerbs(),
+        programForPreview: ({ stationId, program }) => hosting.agentPrograms(stationId).find(candidate => candidate.id === program),
+      },
       accounts: agentAccounts,
     })
     const localProcedures = buildProcedures({

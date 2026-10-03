@@ -1,5 +1,6 @@
 
 import type {
+  AgentModelInventory,
   ChildTransport,
   ConversationAskRequest,
   ConversationChip,
@@ -21,6 +22,50 @@ import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-page
 import { LAST_REPLY_STATUS_KEY, outputRateOf, providerReplyOf } from "../../protocol/src/provider-output-rate"
 import { isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, withoutKey, type ToolPart } from "./transport-helpers"
 
+const PI_CATALOG_STATE = "tend-model-state"
+const PI_CATALOG_MODELS = "tend-model-list"
+const piCatalogUnavailable = () => new Error("The model catalog is unavailable; retry shortly.")
+const catalogText = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
+export const piModelInventory = (state: unknown, models: unknown): AgentModelInventory => {
+  const offered = isRecord(models) ? models.models : undefined
+  if (!Array.isArray(offered) || offered.length === 0 || offered.length > 512) throw piCatalogUnavailable()
+  const seen = new Set<string>()
+  const rows = offered.map(raw => {
+    if (!isRecord(raw) || !catalogText(raw.provider, 64) || !catalogText(raw.id, 200)) throw piCatalogUnavailable()
+    const value = `${raw.provider}/${raw.id}`
+    if (seen.has(value)) throw piCatalogUnavailable()
+    seen.add(value)
+    return { value, provider: raw.provider, id: raw.id, name: catalogText(raw.name, 200) ? raw.name : raw.id }
+  })
+  const data = isRecord(state) ? state : undefined
+  const selected = isRecord(data?.model) ? data.model : undefined
+  const value = selected && catalogText(selected.provider, 64) && catalogText(selected.id, 200) ? `${selected.provider}/${selected.id}` : undefined
+  const name = catalogText(selected?.name, 200) ? selected.name : rows.find(row => row.value === value)?.name
+  const effort = catalogText(data?.thinkingLevel, 80) ? data.thinkingLevel : undefined
+  return { rows, ...(value === undefined && effort === undefined ? {} : { nativeDefault: {
+    ...(value === undefined ? {} : { model: { value, ...(name === undefined ? {} : { name }) } }),
+    ...(effort === undefined ? {} : { effort }),
+  } }) }
+}
+export const piCatalogExchange = () => {
+  let state: unknown
+  let models: unknown
+  return {
+    requests: [{ type: "get_state", id: PI_CATALOG_STATE }, { type: "get_available_models", id: PI_CATALOG_MODELS }],
+    accept(frame: unknown): boolean {
+      if (!isRecord(frame) || frame.type !== "response" || frame.id !== PI_CATALOG_STATE && frame.id !== PI_CATALOG_MODELS) return false
+      if (frame.success !== true) throw piCatalogUnavailable()
+      if (frame.id === PI_CATALOG_STATE) state = frame.data
+      if (frame.id === PI_CATALOG_MODELS) models = frame.data
+      return state !== undefined && models !== undefined
+    },
+    inventory(): AgentModelInventory {
+      if (state === undefined || models === undefined) throw piCatalogUnavailable()
+      return piModelInventory(state, models)
+    },
+  }
+}
 const HAND_STATUS_KEY = "hand"
 
 /** The session file pi opens for a conversation: the one it last named

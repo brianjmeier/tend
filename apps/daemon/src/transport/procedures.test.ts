@@ -1609,6 +1609,7 @@ describe("Settings › Agents procedures", () => {
   const agentCaller = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
 
   const workerStations: AgentStationsPort = {
+    programForPreview: () => undefined,
     stationAgents: ({ stationId }) => stationId === "workers"
       ? { stationId, declared: "pi", offered: ["pi", "codex"] }
       : { stationId, declared: undefined, offered: [] },

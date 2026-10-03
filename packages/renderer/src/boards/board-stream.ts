@@ -17,7 +17,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import { decodeAgentModel, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
+import { decodeAgentModel, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -264,7 +264,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards", "icon", "actions", "agent", ...STATION_AGENT_FACE_KEYS, "ownerSessionId", "requests"],
+    ["defaults", "boards", "icon", "actions", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "requests"],
     where,
   )
   let defaults: TendBoardStation["defaults"]
@@ -349,6 +349,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, `${where}.requests`, refuse) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeStationActions(record.actions, `${where}.actions`) } : {}),
     ...decodeDeclaredAgent(record, where, refuse),
+    ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, `${where}.launchPreview`, refuse) } : {}),
   }
 }
 

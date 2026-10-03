@@ -1707,6 +1707,13 @@ const s2DeskStations: readonly TendBoardStation[] = s2Stations.map((entry) => (e
 const WORKERS_FILED_AT = "2026-09-10T09:00:00.000Z"
 const brianWorkersStation: TendBoardStation = {
   ...s2Stations[0]!,
+  agent: "claude-code",
+  agentLabel: "Claude Code",
+  launchPreview: {
+    program: { id: "codex", label: "Codex" },
+    model: { kind: "named", value: "gpt-policy", name: "GPT Policy" },
+    effort: { kind: "named", name: "high" },
+  },
   draw: {
     ...(s2Draws.workers as object),
     files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },

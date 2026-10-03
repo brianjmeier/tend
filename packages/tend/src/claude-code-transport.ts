@@ -1,6 +1,7 @@
 
 import type {
   AgentModelCatalogRow,
+  AgentModelInventory,
   ChildTransport,
   ConversationAskRequest,
   ConversationChip,
@@ -56,7 +57,7 @@ const modelMenuOf = (models: readonly ClaudeModel[]): ClaudeModel[] => {
   })
 }
 
-export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] => {
+const catalogModelsOf = (models: unknown): ClaudeModel[] => {
   if (!Array.isArray(models) || models.length === 0 || models.length > CATALOG_ROWS_MAX) throw catalogUnavailable()
   const offered: ClaudeModel[] = []
   const seen = new Set<string>()
@@ -66,16 +67,31 @@ export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] => {
     seen.add(raw.value)
     offered.push(claudeModelOf({ ...raw, value: raw.value }))
   }
-  return modelMenuOf(offered).map(model => ({ value: model.value, name: model.label }))
+  return offered
 }
 
-export const claudeCatalogRowsFromFrame = (frame: unknown): AgentModelCatalogRow[] => {
+export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] =>
+  modelMenuOf(catalogModelsOf(models)).map(model => ({ value: model.value, name: model.label }))
+
+/** The default alias's resolved model is a fact even when the alias itself
+ * is omitted from the picker beside another row for the same model. */
+export const claudeCatalogInventoryFromFrame = (frame: unknown): AgentModelInventory => {
   if (!isRecord(frame) || frame.type !== "control_response" || !isRecord(frame.response)) throw catalogUnavailable()
   const envelope = frame.response
   if (envelope.request_id !== CATALOG_REQUEST_ID || envelope.subtype !== "success" || !isRecord(envelope.response)) throw catalogUnavailable()
-  return claudeModelRows(envelope.response.models)
+  const offered = catalogModelsOf(envelope.response.models)
+  const rows = modelMenuOf(offered).map(model => ({ value: model.value, name: model.label }))
+  const own = offered.find(model => model.value === CLAUDE_CODE_PICKS)
+  const resolved = own?.resolved
+  const alias = offered.find(model => model.value !== CLAUDE_CODE_PICKS && model.resolved === resolved)
+  return {
+    rows,
+    ...(resolved === undefined ? {} : { nativeDefault: { model: { value: CLAUDE_CODE_PICKS, name: alias?.label ?? modelNameOf(resolved) } } }),
+  }
 }
 
+export const claudeCatalogRowsFromFrame = (frame: unknown): AgentModelCatalogRow[] =>
+  claudeCatalogInventoryFromFrame(frame).rows as AgentModelCatalogRow[]
 
 export const CLAUDE_HOME = "claude"
 

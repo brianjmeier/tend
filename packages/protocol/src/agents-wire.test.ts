@@ -62,6 +62,17 @@ test("a policy listing that is not the shape is refused", () => {
     .toThrow("The agents answer was refused.")
 })
 
+test("a policy listing carries a resolved launch preview, refusing malformed or extra model facts", () => {
+  const launchPreview = { program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-5.6", name: "GPT 5.6" }, effort: { kind: "named", name: "high" } } as const
+  const station = { stationId: "workers", title: "Workers", declared: "pi", effective: { program: "codex" }, launchPreview, programs: [] }
+  const host = { machine: "dev-brian", local: false, default: { program: "codex" }, defaultPreview: launchPreview, fallback: null, handoff: "compact-on-target", stations: [station], accounts: [] }
+  const listing = decodeAgentPolicyListing({ hosts: [host], unreachable: [] })
+  expect(listing.hosts[0]?.defaultPreview).toEqual(launchPreview)
+  expect(listing.hosts[0]?.stations[0]?.launchPreview).toEqual(launchPreview)
+  const bad = { ...launchPreview, model: { ...launchPreview.model, token: "secret" } }
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, stations: [{ ...station, launchPreview: bad }] }], unreachable: [] })).toThrow("The agents answer was refused.")
+})
+
 test("an account listing and the configure answer keep only their fields", () => {
   expect(decodeAgentAccountListing({
     hosts: [{ machine: "local", local: true, accounts: [{ program: "codex", name: "own", state: "own", secret: "s" }] }],

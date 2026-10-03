@@ -67,6 +67,7 @@ export const codex = (options?: {
     label: "Codex",
     install: CODEX_INSTALL,
     efforts: REASONING_EFFORTS,
+    launchWear: { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) },
     skills: Object.freeze(cliSkillsOf("codex", options?.guidance)),
     transport: codexTransport({
       guidance: TEND_CLI_PRESENCE,
