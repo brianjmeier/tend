@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { join } from "node:path"
 import { defineStation, type ActionProps, type Tend } from "tend"
 import { deliveryStation, type DeliveryOptions } from "./lib/delivery/station"
-import { deliveryControl, deliveryFiles, type DeliveryFiles } from "./lib/delivery/state"
+import { deliveryControl, type DeliveryFiles } from "./lib/delivery/state"
 import { coordinatorState } from "./state"
 import type { CoordinatorState, ReviewDecision, UnitDefinition, UnitRecord, WorkSubmission } from "./types"
 
@@ -23,7 +23,7 @@ const strings = {type:"array" as const,items:"string" as const}
 const unitInput = {unitId:"string" as const}
 const submissionInput = {...unitInput,submissionId:"string" as const}
 
-export const coordinatorStation = (options:CoordinatorOptions,files:DeliveryFiles=deliveryFiles) => {
+export const coordinatorStation = (options:CoordinatorOptions,files:DeliveryFiles) => {
   const definitions=new Map<string,UnitDefinition>()
   for (const unit of options.units) {
     if (!unit.id.trim() || !unit.brief.trim() || definitions.has(unit.id) || unit.paths.length===0) throw new Error("Each unit needs a unique stable ID, brief and reserved paths.")

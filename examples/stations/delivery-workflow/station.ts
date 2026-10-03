@@ -2,7 +2,7 @@ import type { KitTimers } from "tend/kit"
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { defineStation, modelValueOf, type AgentModel, type MachineDeclaration, type Tend, type ActionProps, type StationProps } from "tend"
-import { deliveryControl, deliveryFiles, deliveryState, type DeliveryFiles } from "./state"
+import { deliveryControl, deliveryState, type DeliveryFiles } from "./state"
 import { sourceFingerprint } from "./source"
 import type { ChildClaim, DeliveryDraw, SetupPolicy } from "./types"
 
@@ -38,7 +38,7 @@ const isHandedResources = (value: unknown): value is HandedResources => {
   return Object.entries(record.files).every(([name, text]) => name !== "" && basename(name) === name && typeof text === "string")
 }
 
-export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles = deliveryFiles) => {
+export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles) => {
   const store = deliveryState(join(options.stateDirectory, "delivery.json"), files)
   const control = deliveryControl(join(options.stateDirectory, "control.json"), options.clock, files)
   const resources = join(options.stateDirectory, "resources")

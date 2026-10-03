@@ -2,7 +2,7 @@ import type { KitTimers } from "tend/kit"
 import { cp, mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { defineStation, modelValueOf, type AgentModel, type MachineDeclaration, type Tend, type ActionProps, type StationProps } from "tend"
-import { deliveryControl, deliveryFiles, deliveryState, type DeliveryFiles } from "./state"
+import { deliveryControl, deliveryState, type DeliveryFiles } from "./state"
 import { sourceFingerprint } from "./source"
 import type { ChildClaim, DeliveryDraw, SetupPolicy } from "./types"
 
@@ -28,7 +28,7 @@ const exists = async (path: string) => {
 }
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles = deliveryFiles) => {
+export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles) => {
   const store = deliveryState(join(options.stateDirectory, "delivery.json"), files)
   const control = deliveryControl(join(options.stateDirectory, "control.json"), options.clock, files)
   const resources = join(options.stateDirectory, "resources")

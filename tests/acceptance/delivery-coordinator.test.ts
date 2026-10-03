@@ -13,9 +13,10 @@ test("real hosting frames a refused coordinator helper without aborting reconcil
     recursive:true,filter:path=>!path.endsWith(".test.ts")&&!path.endsWith(".test.tsx"),
   })
   await writeFile(join(directory,"tend.station.ts"),`import { deliveryStation } from '../delivery-workflow/station'
+import { deliveryFiles } from '../delivery-workflow/state'
 import { local } from 'tend'
 ${terminal.import}
-export default deliveryStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
+export default deliveryStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})}, deliveryFiles)
 `)
   await world.host.tick()
   expect(world.writer.current().stations.find(station => station.id === "dir:coordinator")).toMatchObject({
@@ -34,9 +35,10 @@ test("self-contained coordinator helpers survive real capture, activation and re
   await cp(join(import.meta.dir,"../../examples/stations/delivery-workflow"),external,{recursive:true})
   await cp(join(import.meta.dir,"../../examples/stations/delivery-coordinator/lib"),join(directory,"lib"),{recursive:true})
   await writeFile(join(directory,"tend.station.ts"),`import {deliveryStation} from './lib/delivery/station'
+import {deliveryFiles} from './lib/delivery/state'
 import {local} from 'tend'
 ${terminal.import}
-export default deliveryStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
+export default deliveryStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})}, deliveryFiles)
 `)
   await world.host.tick()
   expect(await expectOk(world,"actions.coordinator.inspect")).toMatchObject({stationId:"coordinator",admission:{mode:"running"}})
@@ -64,10 +66,11 @@ const installCoordinator = async (world:World, definitions=units) => {
   await cp(join(import.meta.dir,"../../examples/stations/delivery-coordinator"),directory,{recursive:true,filter:path=>!path.endsWith(".test.ts")})
   const entry=join(directory,"tend.station.ts")
   await writeFile(entry,`import {coordinatorStation} from './station'
+import {deliveryFiles} from './lib/delivery/state'
 import {defineStation,local} from 'tend'
 import {piSessionFileOf,piTransport} from 'tend/agents'
 ${terminal.import}
-const base = coordinatorStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/stations/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
+const base = coordinatorStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/stations/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})}, deliveryFiles)
 export default defineStation({...base, ${coordinatorCapabilitySection}})
 `)
   return entry
@@ -160,9 +163,8 @@ test("a stale review racing a newer submission cannot accept it or unblock depen
   const world=await openWorld()
   const entry=await installCoordinator(world)
   const entered=join(world.root,"new-submission-entered"),release=join(world.root,"new-submission-release"),reviewEntered=join(world.root,"review-entered")
-  const original=(await readFile(entry,"utf8")).replace(/\nexport default defineStation\([\s\S]*$/,"").replace(/\)\s*$/,", files)\n")
-  await writeFile(entry,`import {deliveryFiles} from './lib/delivery/state'
-import {writeFile} from 'node:fs/promises'
+  const original=(await readFile(entry,"utf8")).replace(/\nexport default defineStation\([\s\S]*$/,"").replace(/, deliveryFiles\)\s*$/,", files)\n")
+  await writeFile(entry,`import {writeFile} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 const files={read:deliveryFiles.read,replace:async(path,contents)=>{
   if(path.endsWith('/coordinator.json') && JSON.parse(contents).units.some(unit=>unit.submissions.at(-1)?.submissionId==='new') && !existsSync(${JSON.stringify(entered)})) {

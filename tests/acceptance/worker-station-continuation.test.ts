@@ -9,10 +9,11 @@ const install = async (world: World, directory: string, id: string, builder = fa
   const terminal = await installTerminal(world, directory)
   await cp(example, join(directory, "source"), { recursive: true, filter: source => !source.endsWith(".test.ts") && !source.endsWith(".test.tsx") })
   await writeFile(join(directory, "tend.station.ts"), `import { deliveryStation } from './source/station'
+import { deliveryFiles } from './source/state'
 import { defineStation, local } from 'tend'
 import { piSessionFileOf, piTransport } from 'tend/agents'
 ${terminal.import}
-const base = deliveryStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:${JSON.stringify(id)},machine:local({terminal:${terminal.terminal},agent:{id:"delivery-peer",transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(example,"tests/worker-peer.ts"))},"--session",piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}}),stateDirectory:${JSON.stringify(join(world.root, "authored", id))},setup:${JSON.stringify(setup)},childModel:{provider:"fixture",modelId:"review-model"},${builder ? `creation:{templateDirectory:${JSON.stringify(join(world.root,"template"))},sourceDirectory:${JSON.stringify(join(world.root,"written"))},destinationName:'review',stationId:'review',stationsRoot:${JSON.stringify(world.stationsRoot)}},` : ""}})
+const base = deliveryStation({newId:()=>crypto.randomUUID(),clock:{ now: Date.now, setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) },id:${JSON.stringify(id)},machine:local({terminal:${terminal.terminal},agent:{id:"delivery-peer",transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(example,"tests/worker-peer.ts"))},"--session",piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}}),stateDirectory:${JSON.stringify(join(world.root, "authored", id))},setup:${JSON.stringify(setup)},childModel:{provider:"fixture",modelId:"review-model"},${builder ? `creation:{templateDirectory:${JSON.stringify(join(world.root,"template"))},sourceDirectory:${JSON.stringify(join(world.root,"written"))},destinationName:'review',stationId:'review',stationsRoot:${JSON.stringify(world.stationsRoot)}},` : ""}}, deliveryFiles)
 
 export default defineStation({...base, sessionCapabilities: { forSession(session, ctx) {
   const held = ctx.sessions.find(candidate => candidate.id === session.id && candidate.conversation)
@@ -258,8 +259,8 @@ test("cleanup refuses while another authored generation owns resource setup, the
   await world.host.tick()
   const child = await expectOk(world, "actions.chunks.spawn", { key: "custody", brief: "Keep resource ownership", invocationId: "start" })
   const directory = join(world.root, "authored", "chunks")
-  const { deliveryState } = await import("../../examples/stations/delivery-workflow/state")
-  const previousGeneration = deliveryState(join(directory, "delivery.json"))
+  const { deliveryState, deliveryFiles } = await import("../../examples/stations/delivery-workflow/state")
+  const previousGeneration = deliveryState(join(directory, "delivery.json"), deliveryFiles)
   let admitted!: () => void, release!: () => void
   const entered = new Promise<void>(resolve => { admitted = resolve })
   const gate = new Promise<void>(resolve => { release = resolve })
@@ -286,7 +287,7 @@ test("ordinary reload keeps a previous authored operation exclusive until it set
 import { deliveryState } from './source/state'
 import { writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-const state = deliveryState(${JSON.stringify(join(world.root, "authored", "chunks", "delivery.json"))})
+const state = deliveryState(${JSON.stringify(join(world.root, "authored", "chunks", "delivery.json"))}, deliveryFiles)
 export default { ...base, actions: { ...base.actions, holdResources: {
   description: 'Finish an outstanding authored resource operation', input: {},
   async run() {
@@ -338,8 +339,8 @@ test("authored Pause aborts a real active conversation despite busy claims and p
   const child = await expectOk(world, "actions.chunks.spawn", { key: "pause-child", brief: "Await human steering", invocationId: "spawn-pause-child" })
   await expectOk(world, "sessions.prompt", { id: child.id, message: JSON.stringify({ tag: "hold", holdUntilAbort: true }), recall: null })
   await until("worker holds its actual turn", async () => (await observations(world)).some(row => row.id === child.id && row.value.holding) ? true : undefined)
-  const { deliveryState } = await import("../../examples/stations/delivery-workflow/state")
-  const store = deliveryState(join(world.root, "authored", "chunks", "delivery.json"))
+  const { deliveryState, deliveryFiles } = await import("../../examples/stations/delivery-workflow/state")
+  const store = deliveryState(join(world.root, "authored", "chunks", "delivery.json"), deliveryFiles)
   let entered!: () => void, release!: () => void
   const inside = new Promise<void>(resolve => { entered = resolve })
   const gate = new Promise<void>(resolve => { release = resolve })
@@ -478,8 +479,7 @@ for (const change of ["move", "reload"] as const) test(`setup held across ${chan
   await install(world,join(world.stationsRoot,"other"),"other")
   const entered=join(world.root,"setup-entered"),release=join(world.root,"setup-release")
   const entry=join(directory,"tend.station.ts")
-  const source=`import {deliveryFiles} from './source/state'
-import {writeFile} from 'node:fs/promises'
+  const source=`import {writeFile} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 const files={read:deliveryFiles.read,replace:async(path,contents)=>{
   if (path.endsWith('/delivery.json') && JSON.parse(contents).setups?.some(request=>request.status==='requested')) {
@@ -490,7 +490,7 @@ const files={read:deliveryFiles.read,replace:async(path,contents)=>{
   }
   await deliveryFiles.replace(path,contents)
 }}
-${(await readFile(entry,"utf8")).replace(/\nexport default defineStation\([\s\S]*$/, "").replace(/\)\s*$/,", files)\n")}
+${(await readFile(entry,"utf8")).replace(/\nexport default defineStation\([\s\S]*$/, "").replace(/, deliveryFiles\)\s*$/,", files)\n")}
 export default base`
   await writeFile(entry,source)
   await world.host.tick()

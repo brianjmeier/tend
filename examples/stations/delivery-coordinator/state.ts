@@ -1,10 +1,10 @@
 import { mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
 import { Database } from "bun:sqlite"
-import { deliveryFiles, type DeliveryFiles } from "./lib/delivery/state"
+import type { DeliveryFiles } from "./lib/delivery/state"
 import type { CoordinatorState } from "./types"
 
-export const coordinatorState = (path: string, files: DeliveryFiles = deliveryFiles) => {
+export const coordinatorState = (path: string, files: DeliveryFiles) => {
   let tail: Promise<unknown> = Promise.resolve()
   const read = async (): Promise<CoordinatorState> => {
     try { return JSON.parse(await files.read(path)) as CoordinatorState }

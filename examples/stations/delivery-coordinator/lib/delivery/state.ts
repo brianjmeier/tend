@@ -27,7 +27,7 @@ const readJson = async <T>(files: DeliveryFiles, path: string, initial: () => T)
   }
 }
 
-export const deliveryState = (path: string, files: DeliveryFiles = deliveryFiles) => {
+export const deliveryState = (path: string, files: DeliveryFiles) => {
   let tail: Promise<unknown> = Promise.resolve()
   const read = () => readJson<DeliveryState>(files, path, () => ({ children: [] }))
   const save = (state: DeliveryState) => files.replace(path, JSON.stringify(state))
@@ -58,7 +58,7 @@ export const deliveryState = (path: string, files: DeliveryFiles = deliveryFiles
 
 type DeliveryControl = { mode: "running" | "paused"; generation: number }
 
-export const deliveryControl = (path: string, clock: KitTimers, files: DeliveryFiles = deliveryFiles) => {
+export const deliveryControl = (path: string, clock: KitTimers, files: DeliveryFiles) => {
   const read = () => readJson<DeliveryControl>(files, path, () => ({ mode: "running", generation: 0 }))
   const exclusive = async <T>(operation: (state: DeliveryControl) => Promise<T>): Promise<T> => {
     await mkdir(dirname(path), { recursive: true })
