@@ -31,7 +31,9 @@ export const viewPayloadFits = (source: string, props: unknown): boolean =>
 type IsolatedFramePost = NonNullable<TendClientPort["isolatedViews"]>["postFrame"]
 
 export const postIsolatedViewPort: IsolatedFramePost = (frame, port) => {
-  frame.contentWindow?.postMessage({ kind: "tend-isolated-view-port" }, "*", [port])
+  const receiver = frame.contentWindow
+  if (receiver === null) throw new Error("The authored view frame has no receiving window.")
+  receiver.postMessage({ kind: "tend-isolated-view-port" }, "*", [port])
 }
 
 export const openIsolatedViewChannel = (

@@ -1,7 +1,19 @@
 import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
 
-import { decodeViewAction, openIsolatedViewChannel, viewPayloadFits } from "./isolated-view-bridge"
+import { decodeViewAction, openIsolatedViewChannel, postIsolatedViewPort, viewPayloadFits } from "./isolated-view-bridge"
+
+test("the real frame poster refuses a frame with no receiving window", () => {
+  const frame = document.createElement("iframe")
+  const channel = new MessageChannel()
+  try {
+    expect(frame.contentWindow).toBeNull()
+    expect(() => postIsolatedViewPort(frame, channel.port2)).toThrow("The authored view frame has no receiving window.")
+  } finally {
+    channel.port1.close()
+    channel.port2.close()
+  }
+})
 
 test("an isolated view has only a bounded action message, never a signing request", () => {
   expect(decodeViewAction({ kind: "sign", audience: "home.peer-seal", nonce: "stolen" })).toBeNull()
