@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { KitTimers } from "tend/kit";
 import { createGitHubCommandService, type GitHubCommandEvent } from "./github-service";
 import { createGitHubTelemetry } from "./github-telemetry";
-import { createManagedCommandRunner, type CommandDefaults, type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
+import { createManagedCommandRunner, type CommandDefaults, type CommandIo, type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
 import type { Tend } from "tend";
 
 export type StationIo = {
 	readonly clock: KitTimers;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly fetch: typeof globalThis.fetch;
+	readonly processes: Pick<CommandIo, "spawn" | "signal"> & { readonly pid: number };
 	readonly newId: () => string;
 	wait(ms: number, signal?: AbortSignal): Promise<void>;
 	commands(tend: ManagedCommandHost & Partial<Pick<Tend, "requests">>, defaults?: CommandDefaults): ManagedCommandRunner;
@@ -35,6 +36,7 @@ export const createStationIo = (ports: {
 		clock: ports.clock,
 		environment: ports.environment,
 		fetch: ports.fetch,
+		processes: { spawn: ports.spawn, signal: ports.signal, pid: ports.pid },
 		newId: ports.newId,
 		wait,
 		commands: (tend, defaults) => createManagedCommandRunner(tend, { ...ports, github, wait }, defaults),

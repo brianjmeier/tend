@@ -43,7 +43,7 @@ test("a Workers with nothing configured stands at import on this machine and ref
   expect(profile.repositories.default).toBeUndefined()
   expect(profile.execution.machine()).toMatchObject({ transport: "local" })
   expect(profile.execution.machine().agent?.id).toBe("pi")
-  expect(() => createWorkersStation(profile, { clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} }, fetch: (async () => { throw new Error("no HTTP here") }) as unknown as typeof fetch, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } })).not.toThrow()
+  expect(() => createWorkersStation(profile, stationIoFixture().io)).not.toThrow()
   const admission = admissionOf(admissionPolicyOf(profile))
   expect(() => admission.assertAllowedRepository({ mode: "isolated" })).toThrow(
     "No repository is configured for Workers — add one in Settings › Stations or in workers/settings.json.",

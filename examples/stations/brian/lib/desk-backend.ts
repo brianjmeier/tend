@@ -1,3 +1,4 @@
+import type { CompletionIo } from "./file-authoring/typescript-completion"
 /**
  * The pairing file backend, root-agnostic (docs/pairing-on-workers.md).
  *
@@ -88,6 +89,7 @@ export type DeskBackendConfiguration = {
   /** What runs git for `status`, `index` and `grep` — the managed runner
    *  over `tend` unless a harness hands its own. */
   commands: ManagedCommandRunner
+  runtime: CompletionIo
 }
 
 export type RevealInput = {
@@ -119,9 +121,9 @@ const off = (reason: string): DeskLsp => ({ kind: "off", reason })
 
 /** ISO stamps that only grow: the desk compares each with the last it saw,
  *  so two in one millisecond must still differ or the second would be silent. */
-const strictlyLaterStamps = () => {
+const strictlyLaterStamps = (now: () => number) => {
   let last = 0
-  return { next: (): string => new Date((last = Math.max(Date.now(), last + 1))).toISOString() }
+  return { next: (): string => new Date((last = Math.max(now(), last + 1))).toISOString() }
 }
 
 /** What a map keyed by session id still holds once the sessions that left
@@ -189,8 +191,8 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
      beside the cues because it is the same kind of fact: something the
      agent tells the desk, drawn per session, meaningless to Tend core. */
   const treesMoved = new Map<string, string>()
-  const movedStamps = strictlyLaterStamps()
-  const cueStamps = strictlyLaterStamps()
+  const movedStamps = strictlyLaterStamps(configuration.runtime.clock.now)
+  const cueStamps = strictlyLaterStamps(configuration.runtime.clock.now)
   const commands = configuration.commands
   /* No optional locks: a poll must never hold the index against the
      person's own git in a terminal, which is exactly when it runs. */
@@ -219,7 +221,7 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     const key = JSON.stringify(decided.configuration)
     let server = completions.get(key)
     if (server === undefined) {
-      server = createTypeScriptCompletion(tend, decided.configuration)
+      server = createTypeScriptCompletion(tend, decided.configuration, configuration.runtime)
       completions.set(key, server)
     }
     return server

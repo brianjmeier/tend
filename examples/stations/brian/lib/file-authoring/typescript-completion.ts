@@ -1,3 +1,4 @@
+import type { StationIo } from "../station-io"
 import type { Tend } from 'tend'
 import { pathToFileURL } from 'node:url'
 import { join, isAbsolute } from 'node:path'
@@ -46,7 +47,7 @@ export function applyCompletion(draft: Draft, reply: CompletionReply, index: num
   draftBytes(text)
   return { ...draft, version: draft.version + 1, text }
 }
-const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+export type CompletionIo = Pick<StationIo, "clock" | "wait" | "processes" | "environment">
 // Retiring an owned detached process group is a different platform question
 // from the directory ABI in rooted-read.ts, and the libc proof behind
 // `isVerifiedPlatform` says nothing about it. The budget below — SIGTERM, 500ms
@@ -63,11 +64,11 @@ export const UNPROVEN_PROCESS_GROUP = 'Unsupported platform: owned process-group
 export const isProvenProcessGroupPlatform = (platform: string = process.platform, arch: string = process.arch) =>
   PROVEN_PROCESS_GROUP_PLATFORMS.some(target => target.platform === platform && target.arch === arch)
 /** Retire an owned detached process group and join its actual exit. */
-export async function retireProcessGroup(pid: number, exited: Promise<unknown>): Promise<void> {
+export async function retireProcessGroup(pid: number, exited: Promise<unknown>, io: CompletionIo): Promise<void> {
   if (!Number.isSafeInteger(pid) || pid <= 1) throw new Error('Invalid owned process group')
   let permissionFailure: unknown
   const signal = (value: NodeJS.Signals | 0): boolean => {
-    try { process.kill(-pid, value); return true }
+    try { io.processes.signal(-pid, value); return true }
     catch (error) {
       const code = (error as NodeJS.ErrnoException).code
       if (code === 'ESRCH') return false
@@ -78,17 +79,17 @@ export async function retireProcessGroup(pid: number, exited: Promise<unknown>):
       return true
     }
   }
-  const started = Date.now()
+  const started = io.clock.now()
   let present = signal('SIGTERM')
-  while (present && Date.now() < started + 500) { await sleep(10); present = signal(0) }
+  while (present && io.clock.now() < started + 500) { await io.wait(10); present = signal(0) }
   if (present && permissionFailure === undefined) present = signal('SIGKILL')
-  while (present && Date.now() < started + 2000) { await sleep(10); present = signal(0) }
+  while (present && io.clock.now() < started + 2000) { await io.wait(10); present = signal(0) }
   if (present) throw permissionFailure ?? new Error('TypeScript descendants did not exit')
   await exited
 }
 // Station-owned, deliberately limited to full-document UTF-16 TS/TSX completion.
 // One process survives multiple requests; no SDK or per-request process wrapper.
-export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: TypeScriptConfiguration) {
+export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: TypeScriptConfiguration, io: CompletionIo) {
   // This owner spawns a detached group it must be able to retire; the file ABI
   // proof does not cover that, so it has its own predicate.
   if (!isProvenProcessGroupPlatform()) throw new Error(UNPROVEN_PROCESS_GROUP)
@@ -101,10 +102,10 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
   const start = () => {
     let owned: any
     const lifetime = tend.manage(() => {
-    const child = Bun.spawn([config.executable, ...config.args], { cwd: root, detached: true, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+    const child = io.processes.spawn([config.executable, ...config.args], { cwd: root, env: { ...io.environment }, detached: true, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
     const pid = child.pid
     let closed = false; let stopPromise: Promise<void> | undefined; let nextId = 0
-    const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; method: string; timer: ReturnType<typeof setTimeout> }>()
+    const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; method: string; timer: unknown }>()
     const documents = new Map<string, { version: number; text: string }>()
     const send = (value: unknown) => {
       if (closed) throw new Error('TypeScript server unavailable')
@@ -112,13 +113,13 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
       if (data.length > 60 * 1024) throw new Error('LSP request byte limit exceeded')
       child.stdin.write(Buffer.concat([Buffer.from(`Content-Length: ${data.length}\r\n\r\n`), data])); void Promise.resolve(child.stdin.flush()).catch(fail)
     }
-    const rejectPending = (error: Error) => { for (const [id, entry] of pending) { clearTimeout(entry.timer); entry.reject(error); pending.delete(id) } }
+    const rejectPending = (error: Error) => { for (const [id, entry] of pending) { io.clock.clearTimeout(entry.timer); entry.reject(error); pending.delete(id) } }
     const fail = (error: unknown) => { if (closed) return; closed = true; rejectPending(error instanceof Error ? error : new Error(String(error))); void stop().catch(() => {}) }
     const request = (method: string, params: unknown) => new Promise<any>((resolve, reject) => {
       const id = ++nextId
-      const timer = setTimeout(() => { pending.delete(id); reject(new Error('TypeScript request timed out')); try { if (!closed) send({ jsonrpc: '2.0', method: '$/cancelRequest', params: { id } }) } catch (error) { fail(error) } }, timeoutMs)
+      const timer = io.clock.setTimeout(() => { pending.delete(id); reject(new Error('TypeScript request timed out')); try { if (!closed) send({ jsonrpc: '2.0', method: '$/cancelRequest', params: { id } }) } catch (error) { fail(error) } }, timeoutMs)
       pending.set(id, { resolve, reject, timer, method })
-      try { send({ jsonrpc: '2.0', id, method, params }) } catch (error) { clearTimeout(timer); pending.delete(id); reject(error) }
+      try { send({ jsonrpc: '2.0', id, method, params }) } catch (error) { io.clock.clearTimeout(timer); pending.delete(id); reject(error) }
     })
     const stdout = (async () => {
       const reader = child.stdout.getReader(); let buffered = Buffer.alloc(0)
@@ -140,7 +141,7 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
             if (message.method && message.id !== undefined) send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Unsupported client request' } })
             else if (typeof message.id === 'number') {
               const entry = pending.get(message.id); if (!entry) continue
-              pending.delete(message.id); clearTimeout(entry.timer)
+              pending.delete(message.id); io.clock.clearTimeout(entry.timer)
               if (message.error) entry.reject(new Error('TypeScript request refused')); else entry.resolve(message.result)
             }
           }
@@ -155,11 +156,11 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
     const exited = child.exited.then(() => { closed = true; rejectPending(new Error('TypeScript server exited')) })
     const stop = () => stopPromise ??= (async () => {
       closed = true; rejectPending(new Error('TypeScript server retired'))
-      await retireProcessGroup(pid, child.exited)
+      await retireProcessGroup(pid, child.exited, io)
       await Promise.all([stdout, stderr])
     })()
     const ready = request('initialize', {
-      processId: process.pid, rootUri: pathToFileURL(root).href,
+      processId: io.processes.pid, rootUri: pathToFileURL(root).href,
       capabilities: { general: { positionEncodings: ['utf-16'] }, textDocument: { completion: { completionItem: { snippetSupport: false } } } },
       initializationOptions: { tsserver: { path: config.tsserverPath }, disableAutomaticTypingAcquisition: true },
     }).then(result => {
@@ -170,7 +171,7 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
     owned = { pid, ready, documents, request, send, closed: () => closed, stop,
       cancelCompletion: () => {
         for (const [id, entry] of pending) if (entry.method === 'textDocument/completion') {
-          pending.delete(id); clearTimeout(entry.timer); entry.reject(new Error('Completion is stale'))
+          pending.delete(id); io.clock.clearTimeout(entry.timer); entry.reject(new Error('Completion is stale'))
           if (!closed) send({ jsonrpc: '2.0', method: '$/cancelRequest', params: { id } })
         }
       },

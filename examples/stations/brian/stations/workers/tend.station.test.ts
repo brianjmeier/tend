@@ -54,10 +54,7 @@ let environment: Readonly<Record<string, string>> = {}
 beforeEach(() => { environment = { XDG_STATE_HOME: temp("tend-state-") } })
 /** No Worker in this suite reaches the network: a monitor's fetch is refused by name. */
 const noFetch = (async () => { throw new Error("The Workers suite makes no HTTP call.") }) as unknown as typeof fetch
-const io = () => {
-  const clock = testClock({ now: START })
-  return { clock: { now: clock.now, ...clock.timers }, fetch: noFetch, environment }
-}
+const io = () => ({ ...stationIoFixture().io, environment })
 
 const work = (): WorkflowProfile => createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
 

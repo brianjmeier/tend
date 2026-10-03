@@ -8,6 +8,8 @@ const io = realStationIo(process.env);
 
 export default createWorkersStation(createWorkersProfile(workersSettingsOf(values), io), {
   clock: io.clock,
+  wait: io.wait,
+  processes: io.processes,
   fetch: io.fetch,
   environment: process.env,
 })

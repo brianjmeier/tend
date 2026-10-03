@@ -1,3 +1,4 @@
+import type { StationIo } from "./lib/station-io";
 import type { KitTimers } from "tend/kit";
 import { type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
 
@@ -142,6 +143,8 @@ export const MESSAGE_GONE =
 export type WorkersIo = {
 	/** The station's clock: the instant, in epoch milliseconds, and the timers waits are armed on. */
 	readonly clock: KitTimers;
+	readonly wait: StationIo["wait"];
+	readonly processes: StationIo["processes"];
 	/** The HTTP a monitor's checker reaches. */
 	readonly fetch: typeof fetch;
 	/** Where every state root this station keeps or reads stands. */
@@ -202,7 +205,7 @@ export const createWorkersStation = (
 	const { environment } = io;
 	const now = (): number => io.clock.now();
 	const stamp = (): string => new Date(now()).toISOString();
-	const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => { io.clock.setTimeout(resolve, ms); });
+	const sleep = io.wait;
 	const dayFeedRoot = dayWorkerFeedRoot(environment, profile.state.namespace("workers"));
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
@@ -365,6 +368,7 @@ export const createWorkersStation = (
 		if (backend === undefined) {
 			backend = createDeskBackend(tend, {
 				commands: profile.execution.commands(tend),
+				runtime: io,
 				rootFor,
 				typescriptFor: (root) => workspaceTypeScript(profile, root),
 				/* A cue redraws the whole region, so it carries everything a
